@@ -1,21 +1,19 @@
 //! Vocabolario configurabile (analisi §15.2): etichette dei termini principali per tutto l'ente
 //! o per un'unità, nella lingua dell'ente. Vuoto = vale il termine predefinito dell'interfaccia.
 
-use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Query;
-use axum::http::StatusCode;
-use laravel::auth::Authorizable as _;
 use laravel::db;
+use laravel::http::{Json, NoContent};
 use laravel::model::update as save;
-use serde::{Deserialize, Serialize};
+use laravel::prelude::{Authorizable as _, Valid};
+use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::levels::{self, Level, Origin};
+use crate::levels::{self, Level};
 use crate::models::{self, TermLabelPolicy};
+use crate::sql::Fetch as _;
 
 pub const TERMS: &[&str] = &[
     "section",
@@ -40,7 +38,7 @@ pub struct TermLabel {
 /// Etichette personalizzate nella lingua dell'ente. Per ogni account del back-office.
 #[utoipa::path(get, path = "/terms", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<TermLabel>)))]
-pub async fn list(current: CurrentAccount) -> Result<Json<Vec<TermLabel>>, AppError> {
+pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<TermLabel>>> {
     let locale = current.tenant.default_locale.as_str();
     let rows = models::TermLabel::query()
         .order_by(db::raw!("section_id is not null"))
@@ -63,7 +61,9 @@ pub async fn list(current: CurrentAccount) -> Result<Json<Vec<TermLabel>>, AppEr
     Ok(Json(labels))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct TermInput {
     pub section_id: Option<Uuid>,
     pub term: String,
@@ -77,12 +77,12 @@ pub struct TermInput {
     responses((status = 204, description = "Salvata"),
               (status = 400, body = ErrorBody, description = "`term.unknown`, `structure.name_required`"),
               (status = 404, body = ErrorBody, description = "`not_found`: unità inesistente")))]
-pub async fn set(
+pub async fn update(
     current: CurrentAccount,
-    Json(t): Json<TermInput>,
-) -> Result<StatusCode, AppError> {
+    Valid(t): Valid<TermInput>,
+) -> laravel::Result<NoContent> {
     if !TERMS.contains(&t.term.as_str()) {
-        return Err(AppError::TermUnknown);
+        return Err(AppError::TermUnknown.into());
     }
     let level = if t.section_id.is_some() {
         Level::Unit
@@ -113,7 +113,7 @@ pub async fn set(
         }
     } else {
         if singular.is_empty() || plural.is_empty() {
-            return Err(AppError::NameRequired);
+            return Err(AppError::NameRequired.into());
         }
         // SQL: upsert che fonde le lingue nel jsonb (`labels || excluded.labels`)
         crate::sql::query(
@@ -132,98 +132,5 @@ pub async fn set(
             _ => e.into(),
         })?;
     }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-pub struct ResolvedQuery {
-    /// Unità di cui si vuole il vocabolario; assente = tutto l'ente.
-    pub section_id: Option<Uuid>,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct ResolvedTerm {
-    pub term: String,
-    /// Etichetta valida in questo ambito; assente = termine predefinito dell'interfaccia.
-    pub singular: Option<String>,
-    pub plural: Option<String>,
-    /// Livello da cui viene l'etichetta; assente = termine predefinito.
-    pub origin: Option<Origin>,
-    /// L'etichetta è impostata proprio in questo ambito (si può ripristinare quella ereditata).
-    pub own: bool,
-}
-
-/// Vocabolario valido per l'ente o per un'unità, con il livello da cui viene ogni termine.
-/// Permesso `structure.manage`.
-#[utoipa::path(get, path = "/terms/resolved", tag = "structure", params(ResolvedQuery),
-    security(("session" = [])), responses((status = 200, body = Vec<ResolvedTerm>)))]
-pub async fn resolved(
-    current: CurrentAccount,
-    Query(q): Query<ResolvedQuery>,
-) -> Result<Json<Vec<ResolvedTerm>>, AppError> {
-    current.authorize(TermLabelPolicy::manage, ()).await?;
-    let locale = &current.tenant.default_locale;
-    let rows: Vec<(Option<Uuid>, String, Value)> = models::TermLabel::query()
-        .filter(
-            models::TermLabel::section_id.is_null()
-                | models::TermLabel::section_id.eq(q.section_id),
-        )
-        .get()
-        .await?
-        .into_iter()
-        .filter_map(|row| Some((row.section_id, row.term, row.labels.get(locale)?.clone())))
-        .collect();
-    let unit_name = match q.section_id {
-        Some(id) => {
-            let unit = models::Section::find(id).await?.ok_or(AppError::NotFound)?;
-            models::localized(&unit.name_i18n, locale)
-        }
-        None => None,
-    };
-    let value = |section: Option<Uuid>, term: &str| {
-        rows.iter()
-            .find(|(s, t, _)| *s == section && t == term)
-            .map(|(_, _, v)| v.clone())
-    };
-    let terms = TERMS
-        .iter()
-        .map(|&term| {
-            let mut chain = vec![(
-                Origin {
-                    level: Level::Tenant,
-                    id: None,
-                    name: current.tenant.name.clone(),
-                },
-                value(None, term),
-            )];
-            if let (Some(id), Some(name)) = (q.section_id, &unit_name) {
-                chain.push((
-                    Origin {
-                        level: Level::Unit,
-                        id: Some(id),
-                        name: name.clone(),
-                    },
-                    value(Some(id), term),
-                ));
-            }
-            let r = levels::resolve(chain);
-            let own = r.origin.as_ref().is_some_and(|o| {
-                o.id == q.section_id
-                    && o.level
-                        == if q.section_id.is_some() {
-                            Level::Unit
-                        } else {
-                            Level::Tenant
-                        }
-            });
-            ResolvedTerm {
-                term: term.to_owned(),
-                singular: r.value.get(0).and_then(|v| v.as_str()).map(str::to_owned),
-                plural: r.value.get(1).and_then(|v| v.as_str()).map(str::to_owned),
-                origin: r.origin,
-                own,
-            }
-        })
-        .collect();
-    Ok(Json(terms))
+    Ok(NoContent)
 }

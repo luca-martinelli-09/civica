@@ -8066,9 +8066,9 @@ export interface paths {
             cookie?: never;
         };
         /** Etichette personalizzate nella lingua dell'ente. Per ogni account del back-office. */
-        get: operations["terms.list"];
+        get: operations["terms.index"];
         /** Imposta o toglie l'etichetta di un termine, per l'ente o per un'unità. Permesso `structure.manage`. */
-        put: operations["terms.set"];
+        put: operations["terms.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8087,7 +8087,7 @@ export interface paths {
          * Vocabolario valido per l'ente o per un'unità, con il livello da cui viene ogni termine.
          *     Permesso `structure.manage`.
          */
-        get: operations["terms.resolved"];
+        get: operations["resolved_terms.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -31162,7 +31162,7 @@ export interface operations {
             };
         };
     };
-    "terms.list": {
+    "terms.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -31181,7 +31181,7 @@ export interface operations {
             };
         };
     };
-    "terms.set": {
+    "terms.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -31221,7 +31221,7 @@ export interface operations {
             };
         };
     };
-    "terms.resolved": {
+    "resolved_terms.index": {
         parameters: {
             query?: {
                 /** @description Unità di cui si vuole il vocabolario; assente = tutto l'ente. */

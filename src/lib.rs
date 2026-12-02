@@ -122,7 +122,6 @@ pub mod teaching;
 pub mod template_texts;
 pub mod templates;
 pub mod tenancy;
-pub mod terms;
 pub mod testing;
 pub mod transfers;
 pub mod twofa;

@@ -25740,7 +25740,7 @@
           "structure"
         ],
         "summary": "Etichette personalizzate nella lingua dell'ente. Per ogni account del back-office.",
-        "operationId": "terms.list",
+        "operationId": "terms.index",
         "responses": {
           "200": {
             "description": "",
@@ -25767,7 +25767,7 @@
           "structure"
         ],
         "summary": "Imposta o toglie l'etichetta di un termine, per l'ente o per un'unità. Permesso `structure.manage`.",
-        "operationId": "terms.set",
+        "operationId": "terms.update",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25816,7 +25816,7 @@
           "structure"
         ],
         "summary": "Vocabolario valido per l'ente o per un'unità, con il livello da cui viene ogni termine.\nPermesso `structure.manage`.",
-        "operationId": "terms.resolved",
+        "operationId": "resolved_terms.index",
         "parameters": [
           {
             "name": "section_id",
