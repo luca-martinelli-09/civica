@@ -14,6 +14,7 @@ mod consent;
 mod custom_field_group;
 mod document_request;
 mod document_template;
+mod engagement;
 mod enrollment;
 mod enrollment_suspension;
 mod estimate;
@@ -84,6 +85,9 @@ pub use consent::{Consent, ConsentPolicy};
 pub use custom_field_group::{CustomFieldGroup, CustomFieldGroupPolicy};
 pub use document_request::{DocumentRequest, DocumentRequestPolicy, RequestKind, RequestStatus};
 pub use document_template::{DocumentTemplate, DocumentTemplatePolicy};
+pub use engagement::{
+    Compensation, Engagement, ExpenseClaim, PayeeBankAccount, PayoutBatch, StaffPolicy,
+};
 pub use enrollment::{Enrollment, EnrollmentPolicy};
 pub use enrollment_suspension::EnrollmentSuspension;
 pub use estimate::Estimate;

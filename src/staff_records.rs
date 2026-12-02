@@ -8,27 +8,23 @@ use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use chrono::NaiveDate;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, values};
+use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{PAYOUT_MANAGE, PERSON_READ, STAFF_MANAGE, has};
+use crate::models::{self, StaffPolicy};
+use crate::permissions::{PERSON_READ, has};
+use crate::support::time::{from_naive, to_naive};
 
 fn invalid(why: impl Into<String>) -> AppError {
     AppError::StaffInvalid(why.into())
 }
 
-/// Lo staff o la persona stessa.
-async fn may_edit(current: &CurrentAccount, person: Uuid) -> Result<(), AppError> {
-    if person == current.person_id || has(current.id, STAFF_MANAGE).await? {
-        Ok(())
-    } else {
-        Err(AppError::Forbidden(STAFF_MANAGE))
-    }
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct ExpenseClaim {
     pub id: Uuid,
     pub legal_entity_id: Uuid,
@@ -44,11 +40,6 @@ pub struct ExpenseClaim {
     pub rejection_reason: Option<String>,
     pub paid: bool,
 }
-
-const CLAIMS: &str = "select c.id, c.legal_entity_id, c.person_id, p.first_name || ' ' || p.last_name as person_name,
-        c.kind, c.description, c.amount_cents, c.incurred_on, c.status, c.rejection_reason,
-        c.payout_batch_id is not null as paid
-     from expense_claim c join person p on p.tenant_id = c.tenant_id and p.id = c.person_id";
 
 #[derive(Deserialize, utoipa::IntoParams)]
 pub struct ClaimQuery {
@@ -69,13 +60,30 @@ pub async fn claims(
     } else {
         Some(current.person_id)
     };
-    let rows = crate::sql::query_built(&format!(
-        "{CLAIMS} where ($1::text is null or c.status = $1) and ($2::uuid is null or c.person_id = $2)
-         order by c.status = 'submitted' desc, c.incurred_on desc"
-    ))
-    .bind(&q.status)
-    .bind(person).all()
-    .await?;
+    use models::ExpenseClaim as Claim;
+    let rows = Claim::query()
+        .filter(q.status.as_deref().map(|s| Claim::status.eq(s)))
+        .filter(person.map(|p| Claim::person_id.eq(p)))
+        .order_by(db::raw!("status = 'submitted'").desc())
+        .order_by(Claim::incurred_on.desc())
+        .with(Claim::person)
+        .get()
+        .await?
+        .into_iter()
+        .map(|c| ExpenseClaim {
+            person_name: format!("{} {}", c.person.first_name, c.person.last_name),
+            id: c.id,
+            legal_entity_id: c.legal_entity_id,
+            person_id: c.person_id,
+            kind: c.kind,
+            description: c.description,
+            amount_cents: c.amount_cents,
+            incurred_on: to_naive(c.incurred_on),
+            status: c.status,
+            rejection_reason: c.rejection_reason,
+            paid: c.payout_batch_id.is_some(),
+        })
+        .collect();
     Ok(Json(rows))
 }
 
@@ -104,19 +112,18 @@ pub async fn submit(
     {
         return Err(invalid("tipo, descrizione, importo e data della spesa"));
     }
-    may_edit(&current, person).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into expense_claim (legal_entity_id, person_id, kind, description, amount_cents, incurred_on, created_by_account_id)
-         values ($1, $2, $3, $4, $5, $6, $7) returning id",
-    )
-    .bind(c.legal_entity_id)
-    .bind(person)
-    .bind(&c.kind)
-    .bind(c.description.trim())
-    .bind(c.amount_cents)
-    .bind(c.incurred_on)
-    .bind(current.id).scalar_one()
-    .await?;
+    current.authorize(StaffPolicy::edit_person, &person).await?;
+    let id = create!(models::ExpenseClaim {
+        legal_entity_id: c.legal_entity_id,
+        person_id: person,
+        kind: &c.kind,
+        description: c.description.trim(),
+        amount_cents: c.amount_cents,
+        incurred_on: from_naive(c.incurred_on),
+        created_by_account_id: current.id,
+    })
+    .await?
+    .id;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -141,15 +148,14 @@ pub async fn decide(
     if !d.approve && reason.is_none() {
         return Err(invalid("il motivo per respingere"));
     }
-    current.require(PAYOUT_MANAGE).await?;
-    let done = crate::sql::query(
-        "update expense_claim set status = $2, rejection_reason = $3, decided_by_account_id = $4, decided_at = now()
-         where id = $1 and status = 'submitted'",
-    )
-    .bind(id)
-    .bind(if d.approve { "approved" } else { "rejected" })
-    .bind(reason)
-    .bind(current.id).exec()
+    current.authorize(StaffPolicy::pay, ()).await?;
+    use models::ExpenseClaim as Claim;
+    let done = update!(Claim::query().filter(Claim::id.eq(id) & Claim::status.eq("submitted")) {
+        status: if d.approve { "approved" } else { "rejected" },
+        rejection_reason: reason,
+        decided_by_account_id: current.id,
+        decided_at: laravel::now(),
+    })
     .await?;
     if done == 0 {
         return Err(AppError::NotFound);
@@ -175,7 +181,8 @@ pub struct InsurancePolicy {
 #[utoipa::path(get, path = "/insurance-policies", tag = "staff", security(("session" = [])),
     responses((status = 200, body = Vec<InsurancePolicy>)))]
 pub async fn policies(current: CurrentAccount) -> Result<Json<Vec<InsurancePolicy>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(StaffPolicy::view_any, ()).await?;
+    // SQL: `covers` è un `text[]`, che i modelli non hanno
     let rows = crate::sql::query(
         "select id, legal_entity_id, insurer, number, covers, valid_from, valid_to, note,
                 valid_to < current_date + 30 as expiring
@@ -205,7 +212,8 @@ pub async fn add_policy(
     current: CurrentAccount,
     Json(p): Json<InsurancePolicyInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    current.require(STAFF_MANAGE).await?;
+    current.authorize(StaffPolicy::manage, ()).await?;
+    // SQL: `covers` è un `text[]`, che i modelli e il query builder non scrivono
     let id: Uuid = crate::sql::query(
         "insert into insurance_policy (legal_entity_id, insurer, number, covers, valid_from, valid_to, note)
          values ($1, $2, $3, $4, $5, $6, $7) returning id",
@@ -243,7 +251,8 @@ pub struct VolunteerCoverage {
 pub async fn volunteer_coverage(
     current: CurrentAccount,
 ) -> Result<Json<VolunteerCoverage>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(StaffPolicy::view_any, ()).await?;
+    // SQL: `union all` con `count(distinct)` e la ricerca nel `text[]` delle coperture
     let (volunteers, insured): (i64, bool) = crate::sql::query(
         "select (select count(distinct person_id) from (
                     select r.person_id from person_relationship r
@@ -297,7 +306,8 @@ pub async fn thresholds(
     current: CurrentAccount,
     Query(q): Query<YearQuery>,
 ) -> Result<Json<Vec<ThresholdRow>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(StaffPolicy::view_any, ()).await?;
+    // SQL: somme con `filter` per anno e la dichiarazione in sottoquery, raggruppate per persona
     let rows: Vec<(Uuid, String, i64, Option<i64>)> = crate::sql::query(
         "select g.person_id, p.first_name || ' ' || p.last_name,
                 coalesce(sum(c.amount_cents) filter (where extract(year from c.period_end) = $1), 0)::bigint,
@@ -350,15 +360,20 @@ pub async fn declare(
     if d.other_entities_cents < 0 || !(2000..=2100).contains(&d.year) {
         return Err(invalid("anno e importo"));
     }
-    may_edit(&current, person).await?;
-    crate::sql::query(
-        "insert into compensation_declaration (person_id, year, other_entities_cents) values ($1, $2, $3)
-         on conflict (tenant_id, person_id, year) do update
-         set other_entities_cents = excluded.other_entities_cents, declared_on = current_date",
-    )
-    .bind(person)
-    .bind(d.year)
-    .bind(d.other_entities_cents).exec()
-    .await?;
+    current.authorize(StaffPolicy::edit_person, &person).await?;
+    db::table("compensation_declaration")
+        .upsert(
+            values! {
+                person_id: person,
+                year: d.year,
+                other_entities_cents: d.other_entities_cents,
+            },
+            ["tenant_id", "person_id", "year"],
+            values! {
+                other_entities_cents: db::excluded("other_entities_cents"),
+                declared_on: db::raw!("current_date"),
+            },
+        )
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
