@@ -5172,7 +5172,7 @@ export interface paths {
         put: operations["persons.update"];
         post?: never;
         /** Sposta una persona nel cestino. Chi ha un account attivo si disattiva prima. Permesso `person.write`. */
-        delete: operations["trash.delete"];
+        delete: operations["persons.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5647,7 +5647,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Ripristina una persona dal cestino, con tutti i collegamenti. Permesso `trash.restore`. */
-        post: operations["trash.restore"];
+        post: operations["trashed_persons.restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8124,7 +8124,7 @@ export interface paths {
             cookie?: never;
         };
         /** Persone nel cestino ancora ripristinabili. Permesso `trash.restore`. */
-        get: operations["trash.list"];
+        get: operations["trashed_persons.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -25625,7 +25625,7 @@ export interface operations {
             };
         };
     };
-    "trash.delete": {
+    "persons.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -26585,7 +26585,7 @@ export interface operations {
             };
         };
     };
-    "trash.restore": {
+    "trashed_persons.restore": {
         parameters: {
             query?: never;
             header?: never;
@@ -31270,7 +31270,7 @@ export interface operations {
             };
         };
     };
-    "trash.list": {
+    "trashed_persons.index": {
         parameters: {
             query?: never;
             header?: never;

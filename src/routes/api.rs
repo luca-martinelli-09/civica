@@ -15,7 +15,7 @@ use crate::http::handlers::{
     person_data_exports, person_documents, person_exports, person_imports, person_labels,
     person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
     portal_document_requests, relation_types, relationship_types, search, standing_group_members,
-    standing_groups, tenant_exports, tenant_modules, timeline,
+    standing_groups, tenant_exports, tenant_modules, timeline, trashed_persons,
 };
 use crate::*;
 
@@ -252,7 +252,7 @@ fn routes_1() -> Api {
         .routes(routes!(passkeys::login_start))
         .routes(routes!(passkeys::login_finish))
         .routes(routes!(persons::index, persons::store))
-        .routes(routes!(persons::show, persons::update, trash::delete))
+        .routes(routes!(persons::show, persons::update, persons::destroy))
         .routes(routes!(search::index))
         .routes(routes!(places::places))
         .routes(routes!(places::compute))
@@ -279,8 +279,8 @@ fn routes_1() -> Api {
         .routes(routes!(languages::tenant, languages::set_tenant))
         .routes(routes!(family_signups::set_enabled))
         .routes(routes!(tenant_modules::update))
-        .routes(routes!(trash::list))
-        .routes(routes!(trash::restore))
+        .routes(routes!(trashed_persons::index))
+        .routes(routes!(trashed_persons::restore))
         .routes(routes!(timeline::index))
         .routes(routes!(notes::store))
         .routes(routes!(notes::update, notes::destroy))

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, NaiveDate, Utc};
 use laravel::db::sqlx::AssertSqlSafe;
 use laravel::db::{self, col};
-use laravel::http::{Created, Json};
+use laravel::http::{Created, Json, NoContent};
 use laravel::model::update;
 use laravel::prelude::{Authorizable, Query, Valid};
 use serde::Serialize;
@@ -15,10 +15,11 @@ use uuid::Uuid;
 
 use crate::actions::persons::{store as insert, tax_code_taken, validate};
 use crate::auth::CurrentAccount;
-use crate::error::ErrorBody;
+use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::models::{self, Person as PersonModel, PersonPolicy};
 use crate::pagination::{Page, PageQuery};
+use crate::permissions::PERSON_WRITE;
 use crate::support::time::{to_naive, to_utc};
 
 pub use crate::models::Sex;
@@ -332,4 +333,35 @@ pub async fn update(
     .map_err(tax_code_taken)?;
     events::emit("person.updated", "person", person.id, json!({})).await?;
     Ok(Json(card(person).await?))
+}
+
+/// Sposta una persona nel cestino. Chi ha un account attivo si disattiva prima. Permesso `person.write`.
+#[utoipa::path(delete, path = "/persons/{person}", tag = "persons", params(("person" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Nel cestino"),
+              (status = 400, body = ErrorBody, description = "`person.has_account`: ha un account attivo"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    mut person: PersonModel,
+) -> laravel::Result<NoContent> {
+    current.require(PERSON_WRITE).await?;
+    if person.deleted_at.is_some() {
+        return Err(AppError::NotFound.into());
+    }
+    let id = person.id;
+    let has_account = models::Account::query()
+        .filter(models::Account::person_id.eq(id) & models::Account::status.eq("active"))
+        .exists()
+        .await?;
+    if has_account {
+        return Err(AppError::PersonHasAccount.into());
+    }
+    update!(person {
+        deleted_at: laravel::now().timestamp(),
+        deleted_by_account_id: current.id,
+    })
+    .await?;
+    events::emit("person.deleted", "person", id, json!({})).await?;
+    Ok(NoContent)
 }

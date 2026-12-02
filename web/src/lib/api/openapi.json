@@ -17200,7 +17200,7 @@
           "persons"
         ],
         "summary": "Sposta una persona nel cestino. Chi ha un account attivo si disattiva prima. Permesso `person.write`.",
-        "operationId": "trash.delete",
+        "operationId": "persons.destroy",
         "parameters": [
           {
             "name": "person",
@@ -18766,7 +18766,7 @@
           "persons"
         ],
         "summary": "Ripristina una persona dal cestino, con tutti i collegamenti. Permesso `trash.restore`.",
-        "operationId": "trash.restore",
+        "operationId": "trashed_persons.restore",
         "parameters": [
           {
             "name": "person",
@@ -25887,7 +25887,7 @@
           "persons"
         ],
         "summary": "Persone nel cestino ancora ripristinabili. Permesso `trash.restore`.",
-        "operationId": "trash.list",
+        "operationId": "trashed_persons.index",
         "responses": {
           "200": {
             "description": "",

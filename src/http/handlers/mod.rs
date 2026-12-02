@@ -41,3 +41,4 @@ pub mod standing_groups;
 pub mod tenant_exports;
 pub mod tenant_modules;
 pub mod timeline;
+pub mod trashed_persons;

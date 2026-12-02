@@ -272,7 +272,7 @@ async fn note_ricerca_e_cestino(app: laravel::Application) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    app::trash::purge().await.unwrap();
+    app::actions::trash::purge().await.unwrap();
     let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
     let (first, notes): (String, i64) = sqlx::query_as(
         "select p.first_name, (select count(*) from person_note n where n.person_id = p.id)

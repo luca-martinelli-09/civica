@@ -141,7 +141,7 @@ async fn credit() -> laravel::Result<()> {
 }
 
 async fn trash() -> laravel::Result<()> {
-    done(crate::trash::purge().await)
+    done(crate::actions::trash::purge().await)
 }
 
 async fn recoveries() -> laravel::Result<()> {

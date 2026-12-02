@@ -126,7 +126,6 @@ pub mod tenancy;
 pub mod terms;
 pub mod testing;
 pub mod transfers;
-pub mod trash;
 pub mod twofa;
 pub mod waitlist;
 pub mod webhooks;
