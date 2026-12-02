@@ -14490,7 +14490,7 @@
           "offers"
         ],
         "summary": "Approva o ritira in blocco iscrizioni dell'offerta. Permesso `enrollment.write`.",
-        "operationId": "enrollment_bulk.bulk",
+        "operationId": "offer_enrollment_bulk.store",
         "parameters": [
           {
             "name": "offer",

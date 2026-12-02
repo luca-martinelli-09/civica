@@ -3,17 +3,18 @@
 //! ripescaggio dalla lista d'attesa alla fine). Le iscrizioni non nello stato giusto si saltano.
 
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use laravel::auth::Authorizable as _;
-use serde::{Deserialize, Serialize};
+use laravel::http::Json;
+use laravel::prelude::{Authorizable as _, Params, Valid};
+use serde::Serialize;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::EnrollmentPolicy;
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct BulkInput {
     pub enrollment_ids: Vec<Uuid>,
     /// `approve` o `withdraw`.
@@ -36,11 +37,11 @@ pub struct BulkOutcome {
 #[utoipa::path(post, path = "/offers/{offer}/enrollments/bulk", tag = "offers", params(("offer" = Uuid, Path)),
     request_body = BulkInput, security(("session" = [])),
     responses((status = 200, body = BulkOutcome), (status = 400, body = ErrorBody, description = "`enrollment.bulk_invalid`")))]
-pub async fn bulk(
+pub async fn store(
     current: CurrentAccount,
-    Path(offer): Path<Uuid>,
-    Json(b): Json<BulkInput>,
-) -> Result<Json<BulkOutcome>, AppError> {
+    Params(offer): Params<Uuid>,
+    Valid(b): Valid<BulkInput>,
+) -> laravel::Result<Json<BulkOutcome>> {
     let sql = match b.action.as_str() {
         "approve" => {
             "update enrollment set status = 'active', activated_at = now()
@@ -52,7 +53,7 @@ pub async fn bulk(
              where offer_id = $1 and id = any($2) and status not in ('withdrawn', 'rejected', 'transferred')
              returning id"
         }
-        _ => return Err(AppError::BulkInvalid),
+        _ => return Err(AppError::BulkInvalid.into()),
     };
     current.authorize(EnrollmentPolicy::write, ()).await?;
     // SQL: `update … returning` degli id toccati, in una sola istruzione

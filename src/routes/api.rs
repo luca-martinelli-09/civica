@@ -18,11 +18,11 @@ use crate::http::handlers::{
     membership_applications, membership_book, membership_categories, membership_fees,
     membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
     membership_types, memberships, merges, my_locale, national_holidays, not_duplicates, notes,
-    notices, offer_enrollments, offer_options, offer_requirements, offer_rule_previews,
-    offer_type_requirements, offer_types, offers, option_lists, organizations, person_access,
-    person_anonymizations, person_cards, person_checks, person_conditions, person_consents,
-    person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
-    person_issued_documents, person_labels, person_relations, person_relationships,
+    notices, offer_enrollment_bulk, offer_enrollments, offer_options, offer_requirements,
+    offer_rule_previews, offer_type_requirements, offer_types, offers, option_lists, organizations,
+    person_access, person_anonymizations, person_cards, person_checks, person_conditions,
+    person_consents, person_custom_values, person_data_exports, person_documents, person_exports,
+    person_imports, person_issued_documents, person_labels, person_relations, person_relationships,
     person_standing_groups, persons, portal_document_files, portal_document_requests, profiles,
     public_widget_origins, public_widgets, relation_types, relationship_types, resolved_terms,
     role_assignments, roles, search, seasons, site, standing_group_members, standing_groups,
@@ -349,7 +349,7 @@ fn routes_2() -> Api {
         .routes(routes!(notices::publish))
         .routes(routes!(person_consents::index, person_consents::store))
         .routes(routes!(issued_document_signatures::store))
-        .routes(routes!(enrollment_bulk::bulk))
+        .routes(routes!(offer_enrollment_bulk::store))
         .routes(routes!(waitlist::accept))
         .routes(routes!(addons::list, addons::put))
         .routes(routes!(prices::natures))

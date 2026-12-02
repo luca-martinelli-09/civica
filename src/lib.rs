@@ -26,7 +26,6 @@ pub mod delivery;
 pub mod dns;
 pub mod donations;
 pub mod dunning;
-pub mod enrollment_bulk;
 pub mod enrollment_summary;
 pub mod error;
 pub mod estimates;

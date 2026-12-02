@@ -52,6 +52,7 @@ pub mod national_holidays;
 pub mod not_duplicates;
 pub mod notes;
 pub mod notices;
+pub mod offer_enrollment_bulk;
 pub mod offer_enrollments;
 pub mod offer_options;
 pub mod offer_requirements;

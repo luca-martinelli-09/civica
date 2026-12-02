@@ -4409,7 +4409,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Approva o ritira in blocco iscrizioni dell'offerta. Permesso `enrollment.write`. */
-        post: operations["enrollment_bulk.bulk"];
+        post: operations["offer_enrollment_bulk.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -23881,7 +23881,7 @@ export interface operations {
             };
         };
     };
-    "enrollment_bulk.bulk": {
+    "offer_enrollment_bulk.store": {
         parameters: {
             query?: never;
             header?: never;
