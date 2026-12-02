@@ -1,0 +1,60 @@
+# Gestionale ASD — backend Laravel Rust
+
+API JSON multi-ente (`/api`) su Laravel Rust 0.1.4, con il frontend SvelteKit separato in `web/`
+(niente Inertia). Il diario del passaggio da axum è in `docs/migrazione-laravel.md`: leggerlo
+prima di toccare un'area, e tenerlo aggiornato.
+
+## Struttura
+
+- `src/app.rs` — configurazione dell'applicazione: migrazioni, rotte, middleware, errori, servizi, lavori periodici.
+- `src/routes.rs` — le rotte: la macro `routes!` registra ogni handler in Laravel e nel contratto OpenAPI (utoipa).
+- `src/models/` — i modelli (`#[model]`), con la loro policy e factory nello stesso file.
+- `src/<area>.rs` — gli handler di ogni area (persone, soci, prenotazioni…), uno per file come prima.
+- `src/tenancy.rs` — l'ente della richiesta e il gancio della RLS (vedi sotto).
+- `src/support/` — valori condivisi (conversioni di date fra modelli e contratto).
+- `database/migrations/` — le migrazioni: ogni `.rs` esegue il suo `.sql`. In sviluppo si correggono sul posto, niente migrazioni di rimozione.
+- `tests/it/` — test d'integrazione (`#[laravel::test]`), uno per area.
+- `web/` — le pagine (SvelteKit + shadcn-svelte); i tipi dell'API vengono da `web/src/lib/api/openapi.json`.
+
+## Regole che il framework non dà
+
+- **Isolamento per ente (FORCE RLS)**. Ogni query deve girare in una transazione con
+  `app.tenant_id` (e `app.reach`, `app.account_id` quando c'è un account): fuori, la RLS non mostra
+  nulla e rifiuta le scritture. Sulle rotte dell'ente lo fa il middleware `tenancy::resolve_tenant`
+  (transazione di Laravel per tutta la richiesta, annullata se la risposta è un errore) e
+  l'estrattore `CurrentAccount` (`tenancy::act_as`). Job, task e comandi usano `tenancy::run(ente, …)`.
+  Mai filtrare su `tenant_id` a mano al posto di questo, mai usare la connessione `owner` per i dati.
+- **Contratto OpenAPI identico**. Dopo ogni modifica: `ops/cargo.sh run -q -- openapi` deve
+  coincidere byte per byte con `web/src/lib/api/openapi.json` (anche i commenti `///` sui tipi del
+  contratto finiscono lì). Se il contratto cambia apposta, rigenerare i tipi del web (`npm run gen:api`).
+- **Errori nel formato dell'API**: `{"error": {"code", "detail"}}`, tradotti dal web. `AppError` resta
+  il tipo degli errori di dominio; `error::laravel_response` porta lì validazione (400, il messaggio
+  della regola è il codice), policy (il messaggio del rifiuto è il codice) e 404 dei modelli.
+- **Date**: i modelli usano `laravel::time` (jiff), il contratto chrono; si converte con `support::time`.
+
+## Comandi
+
+Rust 1.99 è solo nel container: `ops/cargo.sh <comando cargo>`.
+
+- Test: `ENV_FILE=.env.testing ops/cargo.sh test` (database `gestionale_test`)
+- Migrazioni: `ops/cargo.sh run -- migrate --force --database owner`
+- Lint e formato: `ops/cargo.sh clippy --all-targets -- -D warnings`, `ops/cargo.sh fmt`
+- Sviluppo (API 3110 e pagine 5180): `ops/dev.sh`
+- Web: `npm --prefix web run check`, `npm --prefix web run gen:api`
+
+## Dati
+
+Il database di sviluppo `gestionale` contiene dati reali dell'ente `banda-sona` (anche minori): mai
+usarlo per test o schermate. Prove nel browser solo sugli enti `esempio-*`.
+
+## Convenzioni
+
+- Leggere sempre la documentazione della versione installata prima di usare un'API del framework
+  (skill `writing-laravel-rust-apps`), non andare a memoria né copiare da Laravel PHP.
+- Commenti e messaggi di commit in italiano; commit convenzionali.
+
+## Skill
+
+In `.agents/skills/`: `writing-laravel-rust-apps`, `database-and-models`, `validation-and-input`,
+`auth-and-authorization`, `queues-and-workflows`, `testing-laravel-rust-apps`. `inertia-frontend`
+non serve: il frontend è SvelteKit.

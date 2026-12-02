@@ -1,5 +1,5 @@
 //! Audit automatico ed eventi di dominio dal lato dell'API: l'autore delle scritture è l'account
-//! della transazione. Richiede RLS_DATABASE_URL e DATABASE_URL, vedi .env.example.
+//! della transazione. Richiede DATABASE_URL e OWNER_DATABASE_URL, vedi .env.example.
 
 use app::tenancy::{begin, begin_as};
 use app::{events, seed};
@@ -15,12 +15,12 @@ fn env(name: &str) -> String {
 #[laravel::test]
 async fn modifica_ed_evento_con_autore_nella_stessa_transazione(app: laravel::Application) {
     crate::common::migrate(&app).await;
-    let owner = PgPool::connect(&env("DATABASE_URL")).await.unwrap();
+    let owner = PgPool::connect(&env("OWNER_DATABASE_URL")).await.unwrap();
     let slug = format!("test-audit-{:012x}", rand::random::<u64>() >> 16);
     let tenant = seed::tenant_with_account(&owner, &slug, "anna@example.org", "password")
         .await
         .unwrap();
-    let pool = PgPool::connect(&env("RLS_DATABASE_URL")).await.unwrap();
+    let pool = PgPool::connect(&env("DATABASE_URL")).await.unwrap();
 
     let mut tx = begin(&pool, tenant).await.unwrap();
     let (account, person): (Uuid, Uuid) = sqlx::query_as("select id, person_id from account")

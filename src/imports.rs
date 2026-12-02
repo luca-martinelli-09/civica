@@ -426,7 +426,7 @@ async fn person(
         )
         .bind(&p.first_name)
         .bind(&p.last_name)
-        .bind(born)
+        .bind(crate::support::time::to_naive(born))
         .fetch_all(&mut *conn)
         .await?,
         (None, None) => vec![],

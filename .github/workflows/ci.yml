@@ -26,8 +26,8 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
     env:
       APP_ENV: testing
-      RLS_DATABASE_URL: postgres://app_user:app_user@127.0.0.1:5433/gestionale
-      DATABASE_URL: postgres://app_owner:app_owner@127.0.0.1:5433/gestionale
+      DATABASE_URL: postgres://app_user:app_user@127.0.0.1:5433/gestionale
+      OWNER_DATABASE_URL: postgres://app_owner:app_owner@127.0.0.1:5433/gestionale
       BASE_DOMAIN: localhost
       MAIL_MAILER: log
       MASTER_KEY: c29sby1zdmlsdXBwby1tYWktaW4tcHJvZHV6aW9uZSE=  # solo test

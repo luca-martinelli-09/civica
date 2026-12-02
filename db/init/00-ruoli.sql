@@ -1,6 +1,6 @@
 -- Ruoli del database di sviluppo (password solo per uso locale).
--- app_owner esegue le migrazioni (è la connessione di Laravel, DATABASE_URL); app_user è il ruolo
--- dell'API (RLS_DATABASE_URL), soggetto alla RLS.
+-- app_owner esegue le migrazioni (connessione `owner` di Laravel, OWNER_DATABASE_URL); app_user è il
+-- ruolo dell'API e dei modelli (DATABASE_URL, la connessione predefinita), soggetto alla RLS.
 create role app_owner login password 'app_owner';
 create role app_user login password 'app_user';
 grant create on database gestionale to app_owner;

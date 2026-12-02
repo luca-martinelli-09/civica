@@ -255,7 +255,7 @@ pub async fn add_child(
         PersonInput {
             first_name: c.first_name,
             last_name: c.last_name,
-            birth_date: Some(c.birth_date),
+            birth_date: Some(crate::support::time::from_naive(c.birth_date)),
             tax_code: c.tax_code,
             sex: c.sex,
             ..Default::default()

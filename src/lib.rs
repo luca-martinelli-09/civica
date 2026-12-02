@@ -76,6 +76,7 @@ pub mod membership;
 pub mod membership_fees;
 pub mod merge;
 pub mod messages;
+pub mod models;
 pub mod modifications;
 pub mod networks;
 pub mod notes;
@@ -123,6 +124,7 @@ pub mod staff_records;
 pub mod stocktake;
 pub mod stripe;
 pub mod structure;
+pub mod support;
 pub mod suspensions;
 pub mod tabular;
 pub mod tax_code;
@@ -182,12 +184,12 @@ fn env(name: &str) -> Result<String, String> {
 }
 
 impl AppState {
-    /// Lo stato dalle variabili d'ambiente: si connette come app_user (`RLS_DATABASE_URL`, RLS
-    /// attiva). La connessione di Laravel (`DATABASE_URL`, app_owner) serve alle migrazioni.
+    /// Lo stato dalle variabili d'ambiente: si connette come app_user (`DATABASE_URL`, RLS attiva),
+    /// come la connessione predefinita di Laravel. `app_owner` (`OWNER_DATABASE_URL`) è per le migrazioni.
     pub async fn from_env() -> Result<Self, Box<dyn Error + Send + Sync>> {
         let pool = PgPoolOptions::new()
             .max_connections(20)
-            .connect_lazy(&env("RLS_DATABASE_URL")?)?;
+            .connect_lazy(&env("DATABASE_URL")?)?;
         Ok(Self {
             pool,
             base_domain: env("BASE_DOMAIN")?.into(),

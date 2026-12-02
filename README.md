@@ -18,7 +18,7 @@ lì dentro, in rete con l'host), Node 24.
 cp .env.example .env   # poi cambiare DEV_SEED_PASSWORD; .env.testing uguale ma con gestionale_test e MAIL_MAILER=log
 docker compose up -d --wait
 ops/cargo.sh run -- key:generate
-ops/cargo.sh run -- migrate --force && ops/cargo.sh run -- seed-dev
+ops/cargo.sh run -- migrate --force --database owner && ops/cargo.sh run -- seed-dev
 (cd web && npm install)
 ```
 

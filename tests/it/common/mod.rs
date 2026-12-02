@@ -1,6 +1,6 @@
 //! Strumenti comuni dei test dell'API: due enti nuovi a ogni test e richieste HTTP in memoria,
 //! attraverso l'applicazione Laravel del test (`#[laravel::test]`, middleware e rotte veri).
-//! Richiede RLS_DATABASE_URL (app_user) e DATABASE_URL (app_owner) nell'ambiente, da
+//! Richiede DATABASE_URL (app_user) e OWNER_DATABASE_URL (app_owner) nell'ambiente, da
 //! `.env.testing` (vedi .env.example).
 #![allow(dead_code)] // ogni file di test ne usa una parte
 
@@ -11,6 +11,7 @@ use axum::http::{Method, Request, StatusCode, header};
 use http_body_util::BodyExt;
 use laravel::Application;
 use laravel::testing::MakesConsoleRequests;
+use laravel::testing::MakesHttpRequests;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -37,7 +38,9 @@ pub fn env(name: &str) -> String {
 pub async fn migrate(app: &Application) {
     static DONE: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
     DONE.get_or_init(|| async {
-        app.command("migrate --force").await.assert_successful();
+        app.command("migrate --force --database owner")
+            .await
+            .assert_successful();
     })
     .await;
 }
@@ -50,7 +53,7 @@ pub async fn setup(app: &Application) -> Ctx {
 /// Come `setup`; con `secure` l'API si comporta come in produzione (https, cookie Secure).
 pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
     migrate(app).await;
-    let owner = PgPool::connect(&env("DATABASE_URL")).await.unwrap();
+    let owner = PgPool::connect(&env("OWNER_DATABASE_URL")).await.unwrap();
     let suffix = format!("{:012x}", rand::random::<u64>() >> 16);
     let (a, b) = (format!("test-a-{suffix}"), format!("test-b-{suffix}"));
     seed::tenant_with_account(&owner, &a, "anna@example.org", "password-di-a")
@@ -66,7 +69,7 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
         .execute(&owner)
         .await
         .unwrap();
-    let pool = PgPool::connect(&env("RLS_DATABASE_URL")).await.unwrap();
+    let pool = PgPool::connect(&env("DATABASE_URL")).await.unwrap();
     let dns = Arc::new(StaticDns::default());
     let state = AppState {
         pool: pool.clone(),
@@ -188,6 +191,34 @@ pub async fn send_raw(
         body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         raw: bytes.to_vec(),
     }
+}
+
+/// L'host di un ente, per le richieste del client di test di Laravel.
+pub fn host(slug: &str) -> String {
+    format!("{slug}.localhost:5173")
+}
+
+impl Ctx {
+    /// L'id dell'ente dal suo slug.
+    pub async fn tenant(&self, slug: &str) -> uuid::Uuid {
+        sqlx::query_scalar("select id from platform.tenant where slug = $1")
+            .bind(slug)
+            .fetch_one(&self.owner)
+            .await
+            .unwrap()
+    }
+}
+
+/// Il cookie `sid` dopo l'accesso, per le richieste del client di test di Laravel
+/// (`.cookie("sid", &sid)`).
+pub async fn session(app: &Application, slug: &str, email: &str, password: &str) -> String {
+    app.post("/api/auth/login")
+        .header("host", host(slug))
+        .json(json!({ "email": email, "password": password }))
+        .await
+        .assert_no_content()
+        .cookie("sid")
+        .expect("cookie di sessione dopo l'accesso")
 }
 
 pub async fn login(app: &Router, slug: &str, email: &str, password: &str) -> Resp {

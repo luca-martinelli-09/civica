@@ -120,6 +120,7 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
 
         let (id, person_id, two_factor_enabled, has_roles, operator_id) =
             row.ok_or(AppError::Unauthenticated)?;
+        crate::tenancy::act_as(id, operator_id).await?;
         let current = Self {
             id,
             person_id,

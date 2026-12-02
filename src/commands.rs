@@ -15,11 +15,11 @@ fn fail(e: impl std::fmt::Display) -> laravel::Error {
     laravel::Error::msg(e.to_string())
 }
 
-/// Il pool come `app_owner` (`DATABASE_URL`, la connessione di Laravel): fuori dalla RLS di un ente.
+/// Il pool come `app_owner` (`OWNER_DATABASE_URL`, la connessione `owner` di Laravel): fuori dalla RLS di un ente.
 async fn owner_pool() -> laravel::Result<PgPool> {
     PgPoolOptions::new()
         .max_connections(2)
-        .connect(&env("DATABASE_URL")?)
+        .connect(&env("OWNER_DATABASE_URL")?)
         .await
         .map_err(fail)
 }

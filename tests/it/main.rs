@@ -36,6 +36,7 @@ mod import_export;
 mod import_guidato;
 mod inventario;
 mod isolamento_api;
+mod isolamento_orm;
 mod limiti;
 mod lingue;
 mod mcp;

@@ -189,3 +189,45 @@ impl CurrentAccount {
         }
     }
 }
+
+/// Come `has`, nella transazione dell'ente di Laravel.
+pub async fn allows(account_id: Uuid, permission: &str) -> laravel::Result<bool> {
+    if crate::mcp::current().is_some()
+        && [HEALTH_DATA_READ, SAFEGUARDING_MANAGE].contains(&permission)
+    {
+        return Ok(false);
+    }
+    Ok(laravel::db::query!(
+        "select exists (
+             select 1
+             from role_assignment ra
+             join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
+             left join role_permission rp on rp.tenant_id = r.tenant_id and rp.role_id = r.id and rp.permission = {permission}
+             where ra.account_id = {account_id}
+               and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)
+               and ((r.is_system and r.key = 'admin') or rp.permission is not null))"
+    )
+    .scalar::<bool>()
+    .await?
+    .unwrap_or(false))
+}
+
+impl laravel::auth::Authorizable for CurrentAccount {}
+
+impl CurrentAccount {
+    /// L'esito per le policy: come `require`, con il codice d'errore come messaggio del rifiuto.
+    pub async fn permits(
+        &self,
+        permission: &'static str,
+    ) -> laravel::Result<laravel::auth::Access> {
+        use laravel::auth::Access;
+        if !self.tenant.backoffice {
+            return Ok(Access::deny(AppError::BackofficeElsewhere.code()));
+        }
+        Ok(if allows(self.id, permission).await? {
+            Access::allow()
+        } else {
+            Access::deny(AppError::Forbidden(permission).code())
+        })
+    }
+}

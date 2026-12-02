@@ -133,9 +133,82 @@ pub async fn resolve_tenant(
     if tenant.read_only && !req.method().is_safe() && !path.starts_with("/auth/") {
         return Err(AppError::TenantReadOnly);
     }
+    let tenant_id = tenant.id;
     req.extensions_mut().insert(tenant);
     let ip = client_ip(&req, state.trust_proxy);
-    Ok(CLIENT_IP.scope(ip, next.run(req)).await)
+    CLIENT_IP
+        .scope(ip, Box::pin(in_request(tenant_id, ip, next.run(req))))
+        .await
+}
+
+/// La richiesta gira in una transazione di Laravel con l'ente impostato: modelli, query builder,
+/// regole di validazione e `db::query!` la usano, e la RLS vede solo le righe dell'ente.
+/// Una risposta d'errore annulla le scritture, come il `?` sulle transazioni a mano.
+async fn in_request(
+    tenant: Uuid,
+    ip: Option<IpAddr>,
+    work: impl Future<Output = Response>,
+) -> Result<Response, AppError> {
+    let mut tx = laravel::db::begin().await?;
+    settings(&mut tx, tenant, ip).await?;
+    let work = Box::pin(work);
+    let response = tx.scope(async |_| Ok(work.await)).await?;
+    if response.status().is_client_error() || response.status().is_server_error() {
+        tx.rollback().await?;
+    } else {
+        tx.commit().await?;
+    }
+    Ok(response)
+}
+
+/// Esegue `work` nell'ente fuori da una richiesta (job, task pianificati, comandi, test), in una
+/// transazione che si conferma se `work` riesce.
+pub async fn run<T>(
+    tenant: Uuid,
+    work: impl AsyncFnOnce() -> laravel::Result<T>,
+) -> laravel::Result<T> {
+    laravel::db::transaction(async |tx| {
+        settings(tx, tenant, None).await?;
+        work().await
+    })
+    .await
+}
+
+/// L'account che agisce nella transazione dell'ente: l'audit lo registra come autore e le policy
+/// `reach` gli nascondono le persone fuori dal suo ruolo. Lo chiama l'autenticazione.
+pub async fn act_as(account: Uuid, operator: Option<Uuid>) -> laravel::Result<()> {
+    let account = account.to_string();
+    let operator = operator.map(|id| id.to_string()).unwrap_or_default();
+    laravel::db::query!(
+        "select set_config('app.account_id', {account}, true), set_config('app.operator_id', {operator}, true)"
+    )
+    .select()
+    .await?;
+    laravel::db::query!("select set_config('app.reach', coalesce(app_reach(), ''), true)")
+        .select()
+        .await?;
+    Ok(())
+}
+
+async fn settings(
+    tx: &mut laravel::db::AnyTransaction<'_>,
+    tenant: Uuid,
+    ip: Option<IpAddr>,
+) -> laravel::Result<()> {
+    let tenant = tenant.to_string();
+    let ip = ip.map(|ip| ip.to_string()).unwrap_or_default();
+    laravel::db::query!(
+        tx,
+        "select set_config('app.tenant_id', {tenant}, true), set_config('app.ip', {ip}, true),
+                set_config('timezone', 'Europe/Rome', true)"
+    )
+    .select()
+    .await?;
+    // vedi `begin_by`: i piani in cache nati per un altro ente si rifanno
+    laravel::db::query!(tx, "discard plans")
+        .unprepared()
+        .await?;
+    Ok(())
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for Tenant {

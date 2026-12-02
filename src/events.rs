@@ -25,3 +25,20 @@ pub async fn emit(
     .await?;
     Ok(())
 }
+
+/// Come `emit`, nella transazione dell'ente di Laravel.
+pub async fn record(
+    kind: &str,
+    subject_table: &str,
+    subject_id: Uuid,
+    payload: Value,
+) -> laravel::Result<()> {
+    let payload = laravel::db::Json(payload);
+    laravel::db::query!(
+        "insert into domain_event (type, subject_table, subject_id, payload)
+         values ({kind}, {subject_table}, {subject_id}, {payload})"
+    )
+    .insert()
+    .await?;
+    Ok(())
+}

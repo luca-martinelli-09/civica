@@ -371,9 +371,11 @@ pub(crate) fn row_input(
             "tax_code" => p.tax_code = value,
             "birth_date" => {
                 p.birth_date = match cell {
-                    Cell::Date(d) => Some(*d),
+                    Cell::Date(d) => Some(crate::support::time::from_naive(*d)),
                     Cell::Empty => None,
-                    Cell::Text(t) => Some(parse_date(t).ok_or(AppError::DateUnreadable)?),
+                    Cell::Text(t) => Some(crate::support::time::from_naive(
+                        parse_date(t).ok_or(AppError::DateUnreadable)?,
+                    )),
                     Cell::Money(_) => return Err(AppError::DateUnreadable),
                 }
             }

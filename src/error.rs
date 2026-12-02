@@ -293,6 +293,12 @@ pub enum AppError {
     Db(#[from] sqlx::Error),
 }
 
+impl From<laravel::Error> for AppError {
+    fn from(e: laravel::Error) -> Self {
+        Self::Internal(e.to_string())
+    }
+}
+
 impl AppError {
     /// Dettaglio non tradotto per chi corregge, dove c'è.
     pub fn detail(&self) -> Option<String> {
@@ -639,16 +645,60 @@ pub struct ErrorCode {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        let status = self.status();
-        if status.is_server_error() {
+        if self.status().is_server_error() {
             tracing::error!(error = %self, "errore interno");
         }
-        let body = ErrorBody {
-            error: ErrorCode {
-                code: self.code().to_owned(),
-                detail: self.detail(),
-            },
-        };
-        (status, Json(body)).into_response()
+        body(self.status(), self.code().to_owned(), self.detail())
     }
+}
+
+fn body(status: StatusCode, code: String, detail: Option<String>) -> Response {
+    (
+        status,
+        Json(ErrorBody {
+            error: ErrorCode { code, detail },
+        }),
+    )
+        .into_response()
+}
+
+/// Le risposte d'errore di Laravel nel formato dell'API (`{"error": {"code"}}`), che il web
+/// traduce: i nostri errori com'erano; un input non valido è un 400 col codice del primo messaggio
+/// (le regole hanno per messaggio il codice); i rifiuti delle policy hanno il codice per
+/// messaggio; gli altri (modello non trovato, 401…) prendono il codice del loro stato.
+pub fn laravel_response(
+    response: laravel::http::Response,
+    error: &laravel::Error,
+    _request: &laravel::http::Request,
+) -> laravel::http::Response {
+    if let Some(e) = error.downcast_ref::<AppError>() {
+        return laravel::http::Response::new(body(e.status(), e.code().to_owned(), e.detail()));
+    }
+    if let Some(invalid) = error.downcast_ref::<laravel::validation::InvalidInput>() {
+        let code = invalid.errors().values().flatten().next().cloned();
+        return laravel::http::Response::new(body(
+            StatusCode::BAD_REQUEST,
+            code.unwrap_or_else(|| "request.invalid".into()),
+            None,
+        ));
+    }
+    let status = response.status();
+    let message = error.to_string();
+    let is_code = !message.is_empty()
+        && message
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_');
+    let code = if is_code {
+        message
+    } else {
+        match status {
+            StatusCode::NOT_FOUND => AppError::NotFound.code(),
+            StatusCode::UNAUTHORIZED => AppError::Unauthenticated.code(),
+            StatusCode::FORBIDDEN => AppError::Forbidden("").code(),
+            s if s.is_server_error() => "internal",
+            _ => "request.invalid",
+        }
+        .to_owned()
+    };
+    laravel::http::Response::new(body(status, code, None))
 }

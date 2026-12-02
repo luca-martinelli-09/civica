@@ -79,3 +79,61 @@ Da fare:
   cambiano solo le porte predefinite e il percorso di `error.rs` in `check-i18n.js`);
 - la CI (`.github/workflows/ci.yml`) è aggiornata ma mai eseguita;
 - i test SQL (`db/test.sh`) non sono stati rilanciati: le migrazioni sono le stesse.
+
+## Seconda fase: il backend nello stile di Laravel (dal 2/12/2026)
+
+Richiesta: tutto su Laravel, test e ORM compresi, dove il framework offre lo strumento: modelli e
+query builder al posto dell'SQL a mano, `#[laravel::input]`/`Valid<T>`, `#[policy]`, autenticazione,
+code e scheduler, filesystem, mailable, test con factory e fake. Si procede per aree, ognuna verde
+(test, clippy, contratto identico) e provata nel browser sugli enti `esempio-*` prima della successiva.
+
+### Fondamenta
+
+- **Connessioni**: la predefinita di Laravel è `app_user` (`DATABASE_URL`, soggetta alla RLS): la
+  usano modelli, query builder e il pool sqlx delle aree non ancora convertite. `app_owner`
+  (`OWNER_DATABASE_URL`) è la connessione `owner`, solo per migrazioni (`migrate --database owner`)
+  e comandi della piattaforma. `RLS_DATABASE_URL` non c'è più.
+- **Gancio della RLS**: Laravel non ha un aggancio "a ogni transazione"; ha però le transazioni a
+  cui si uniscono tutte le query del contesto (modelli, `db::query!`, regole `exists`/`unique`). Il
+  middleware dell'ente (`tenancy::resolve_tenant`) apre una transazione di Laravel per tutta la
+  richiesta con `app.tenant_id`, `app.ip` e il fuso, e la conferma solo se la risposta non è un
+  errore (come il `?` sulle transazioni a mano di prima). `CurrentAccount` aggiunge `app.account_id`,
+  `app.operator_id` e `app.reach` (`tenancy::act_as`). Fuori da lì una query non vede né scrive
+  nulla: lo verificano i test `isolamento_orm`. Job, task e comandi: `tenancy::run(ente, …)`.
+- **Errori**: le risposte d'errore di Laravel passano da `error::laravel_response`
+  (`with_errors(...respond)`), che le porta al formato dell'API: `AppError` com'era; input non
+  valido → 400 col codice del primo messaggio (le regole hanno il codice per messaggio, es.
+  `required.message("person.name_required")`); rifiuto di una policy → 403 col codice del rifiuto
+  (`Access::deny("auth.forbidden")`); modello non trovato → `not_found`.
+- **Permessi come policy**: `CurrentAccount` è `Authorizable`; le policy chiamano
+  `account.permits(PERMESSO)` (backoffice + ruoli, come `require`).
+- **Date**: modelli e input di Laravel usano `laravel::time` (jiff); il contratto resta in chrono
+  (o con `#[schema(value_type = …)]`), convertito con `support::time`. I commenti `///` sui tipi del
+  contratto finiscono nell'OpenAPI: le note per chi sviluppa vanno in `//`.
+- **Transizione**: un handler è o tutto vecchio (pool sqlx, `tenancy::begin`) o tutto Laravel; le
+  funzioni condivise con aree non ancora convertite (es. `persons::insert`) restano in sqlx finché
+  servono, e spariscono con l'ultima area che le usa. Durante la transizione una richiesta tiene
+  due connessioni (quella di Laravel e quella del pool vecchio): `DB_MAX_CONNECTIONS=20`.
+- **Test**: `refresh_database` (ogni test in una transazione mai confermata) si potrà usare solo
+  quando nessun codice scriverà più dal pool sqlx o dalla connessione `owner` fuori da quella
+  transazione; fino ad allora i test si isolano con enti nuovi a ogni test, come prima.
+
+### Cosa resta codice nostro (il framework non lo dà)
+
+- RLS con FORCE e il gancio sopra; il contratto OpenAPI con utoipa; MCP e server OAuth; modelli
+  MiniJinja nel database con versioni.
+- **Cifratura**: `Encrypted<T>` di Laravel cifra con `APP_KEY`, una chiave sola; i nostri segreti sono
+  cifrati con la chiave dati di ogni ente, a sua volta cifrata con `MASTER_KEY` (una copia del
+  database non basta a leggerli, e un ente si esporta con le sue chiavi). Non è compatibile: resta
+  `crypto.rs`.
+
+### Aree
+
+| Area | Stato |
+|---|---|
+| Fondamenta (connessioni, gancio RLS, errori, policy) | fatta |
+| Persone (elenco, scheda, creazione, modifica, ricerca) | fatta: modello `Person` con policy e factory, `PersonInput` con `Valid<T>`, query builder (anche la ricerca per similarità con `db::raw!`), test in stile Laravel (client di test, factory, `tenancy::run`); browser su `esempio-sport` |
+
+Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
+su `colonna is null`. Le funzioni `persons::insert`/`overwrite`/`validate` restano in sqlx per
+famiglie, fusione e import finché non si convertono.
