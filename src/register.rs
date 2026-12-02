@@ -7,15 +7,22 @@ use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
-use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use chrono::{DateTime, Days, NaiveDate, NaiveDateTime, Utc};
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
+use crate::models::{
+    Assignment, Enrollment, Occurrence, OccurrencePolicy, Offer, OfferPolicy, RecoveryCredit,
+};
 use crate::offer_types::{AttendanceState, OccurrenceState};
-use crate::permissions::{OCCURRENCE_RECORD, OFFER_MANAGE, PERSON_READ, has};
+use crate::permissions::{OCCURRENCE_RECORD, PERSON_READ, has};
+use crate::support::time::{from_utc, to_naive, to_utc};
 
 const ZONE: &str = "Europe/Rome";
 
@@ -27,17 +34,6 @@ type Plan = (
     Option<String>,
     Option<Uuid>,
     Option<Uuid>,
-);
-/// Contenuti e recuperi di un'occorrenza.
-type Extra = (Value, Option<String>, Option<Uuid>, i64, Vec<Uuid>);
-/// Occorrenza da registrare: offerta, insegnante, spazio, inizio, fine, attiva.
-type Facts = (
-    Uuid,
-    Option<Uuid>,
-    Option<Uuid>,
-    DateTime<Utc>,
-    DateTime<Utc>,
-    bool,
 );
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -61,6 +57,16 @@ pub struct ScheduleInput {
     pub rrule: Option<String>,
     pub space_id: Option<Uuid>,
     pub staff_person_id: Option<Uuid>,
+}
+
+/// La mezzanotte di un giorno in ora italiana, come istante (`::timestamp at time zone`).
+pub(crate) fn midnight(day: NaiveDate) -> DateTime<Utc> {
+    use chrono::TimeZone as _;
+    chrono_tz::Europe::Rome
+        .from_local_datetime(&day.and_time(chrono::NaiveTime::MIN))
+        .earliest()
+        .expect("a Roma l'ora legale cambia alle 2: la mezzanotte c'è sempre")
+        .with_timezone(&Utc)
 }
 
 /// Gli inizi di un calendario in `[from, to)`, con l'ora legale di Roma.
@@ -107,7 +113,8 @@ pub async fn schedules(
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Vec<Schedule>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(OfferPolicy::view_any, ()).await?;
+    // SQL: la durata è un `interval` e l'inizio un `timestamp` del contratto (chrono)
     let rows = crate::sql::query_built(&format!(
         "{SCHEDULES} where c.offer_id = $1 order by c.dtstart"
     ))
@@ -134,6 +141,7 @@ pub async fn add_schedule(
     // la regola si prova subito, così un errore non arriva alla generazione
     starts(c.dtstart, c.rrule.as_deref(), Utc::now(), Utc::now())?;
     crate::teaching::require_course(&current, offer, c.staff_person_id).await?;
+    // SQL: la durata è un `interval`, che i modelli e il query builder non scrivono
     let id: Uuid = crate::sql::query(
         "insert into offer_schedule (offer_id, dtstart, duration, rrule, space_id, staff_person_id)
          values ($1, $2, make_interval(mins => $3), $4, $5, $6) returning id",
@@ -161,7 +169,8 @@ pub async fn remove_schedule(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    current.require(OFFER_MANAGE).await?;
+    current.authorize(OfferPolicy::manage, ()).await?;
+    // SQL: `delete … returning`, le lezioni tolte liberano poi il loro spazio
     let future: Vec<Uuid> = crate::sql::query(
         "delete from occurrence where schedule_id = $1 and starts_at > now() and state is null returning id",
     )
@@ -170,9 +179,9 @@ pub async fn remove_schedule(
     for o in future {
         crate::spaces::release("occurrence", o).await?;
     }
-    let done = crate::sql::query("delete from offer_schedule where id = $1")
-        .bind(id)
-        .exec()
+    let done = db::table("offer_schedule")
+        .filter(col("id").eq(id))
+        .delete()
         .await?;
     if done == 0 {
         return Err(AppError::NotFound);
@@ -211,16 +220,12 @@ pub async fn generate(
     Json(g): Json<GenerateInput>,
 ) -> Result<Json<Generated>, AppError> {
     crate::teaching::require_course(&current, offer, Some(current.person_id)).await?;
-    let (from, to): (DateTime<Utc>, DateTime<Utc>) = crate::sql::query(
-        "select coalesce(starts_on, current_date)::timestamp at time zone 'Europe/Rome',
-                (least(coalesce(ends_on, current_date + 90), coalesce($2, 'infinity'::date)) + 1)::timestamp
-                    at time zone 'Europe/Rome'
-         from offer where id = $1",
-    )
-    .bind(offer)
-    .bind(g.until).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let o = Offer::find(offer).await?.ok_or(AppError::NotFound)?;
+    let today = crate::tenancy::today().await?;
+    let last = o.ends_on.map_or(today + Days::new(90), to_naive);
+    let from = midnight(o.starts_on.map_or(today, to_naive));
+    let to = midnight(g.until.map_or(last, |until| last.min(until)) + Days::new(1));
+    // SQL: la durata è un `interval`
     let plans: Vec<Plan> =
         crate::sql::query(
             "select id, dtstart, (extract(epoch from duration) / 60)::int, rrule, space_id, staff_person_id
@@ -277,6 +282,7 @@ pub(crate) async fn place(
         Source::Schedule(id) => ("schedule_id", id),
         Source::Assignment(id) => ("assignment_id", id),
     };
+    // SQL: `on conflict … do nothing returning id`, atomico se due generano insieme
     let id: Option<Uuid> = crate::sql::query_built(&format!(
         "insert into occurrence (offer_id, {column}, starts_at, ends_at, space_id, staff_person_id)
          values ($1, $2, $3, $4, $5, $6) on conflict (tenant_id, {column}, starts_at) do nothing returning id"
@@ -372,6 +378,7 @@ const ROWS: &str = "select o.id, o.offer_id, coalesce(f.name_i18n ->> $1, f.name
 
 /// Le lezioni di oggi (ora italiana) di chi insegna, per la home.
 pub(crate) async fn today_for(locale: &str, person: Uuid) -> laravel::Result<Vec<OccurrenceRow>> {
+    // SQL: le righe del registro (`ROWS`) con sottoquery e nomi, e il contratto in chrono
     let rows = crate::sql::query_built(&format!(
         "{ROWS} where o.staff_person_id = $2 and o.active
                   and (o.starts_at at time zone 'Europe/Rome')::date = (now() at time zone 'Europe/Rome')::date
@@ -392,6 +399,7 @@ pub async fn list(
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Vec<OccurrenceRow>>, AppError> {
     let all = has(current.id, PERSON_READ).await?;
+    // SQL: le righe del registro (`ROWS`), come sopra
     let rows = crate::sql::query_built(&format!(
         "{ROWS} where o.starts_at < $3 and o.ends_at > $2 and ($4::uuid is null or o.offer_id = $4)
                   and (($5 and o.staff_person_id = $6) or (not $5 and ($7 or o.staff_person_id = $6)))
@@ -445,17 +453,20 @@ pub struct OccurrenceDetail {
     pub recovers: Option<Uuid>,
 }
 
+/// L'offerta col suo tipo, se ce l'ha (`o` e `t`).
+pub(crate) fn with_type(offer: Uuid) -> db::Builder {
+    db::table("offer as o")
+        .left_join("offer_type as t", col("t.id").eq(col("o.offer_type_id")))
+        .filter(col("o.id").eq(offer))
+}
+
 /// Stati del registro e delle presenze dell'offerta: quelli del tipo, o i predefiniti.
 async fn states_of(offer: Uuid) -> Result<(Vec<OccurrenceState>, Vec<AttendanceState>), AppError> {
-    let (occ, att): (Option<Value>, Option<Value>) = crate::sql::query(
-        "select t.occurrence_states, t.attendance_states
-         from offer o left join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id
-         where o.id = $1",
-    )
-    .bind(offer)
-    .optional()
-    .await?
-    .unwrap_or((None, None));
+    let (occ, att): (Option<Value>, Option<Value>) = with_type(offer)
+        .select(["t.occurrence_states", "t.attendance_states"])
+        .first()
+        .await?
+        .unwrap_or((None, None));
     let occ = occ
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_else(crate::offer_types::default_occurrence);
@@ -463,11 +474,6 @@ async fn states_of(offer: Uuid) -> Result<(Vec<OccurrenceState>, Vec<AttendanceS
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_else(crate::offer_types::default_attendance);
     Ok((occ, att))
-}
-
-/// Può registrare: è l'insegnante dell'occorrenza o ha `occurrence.record`.
-async fn may_record(current: &CurrentAccount, staff: Option<Uuid>) -> Result<bool, AppError> {
-    Ok(staff == Some(current.person_id) || has(current.id, OCCURRENCE_RECORD).await?)
 }
 
 /// Un'occorrenza con chi partecipa e le presenze. L'insegnante vede le sue; chi ha `person.read`
@@ -478,31 +484,31 @@ pub async fn detail(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<OccurrenceDetail>, AppError> {
+    let o = Occurrence::find_or_fail(id).await?;
+    current.authorize(OccurrencePolicy::view, &o).await?;
+    let can_record = OccurrencePolicy::records(&current, &o).await?;
+    // SQL: le righe del registro (`ROWS`)
     let occurrence: OccurrenceRow = crate::sql::query_built(&format!("{ROWS} where o.id = $2"))
         .bind(&current.tenant.default_locale)
         .bind(id)
-        .optional()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let can_record = may_record(&current, occurrence.staff_person_id).await?;
-    if !can_record && !has(current.id, PERSON_READ).await? {
-        return Err(AppError::NotFound);
-    }
-    let (content, private_note, recovers, open_credits, recovered_by): Extra = crate::sql::query(
-        "select content, private_note, recovers_occurrence_id,
-                (select count(*) from recovery_credit where source_occurrence_id = o.id and status = 'open'),
-                array(select r.id from occurrence r where r.recovers_occurrence_id = o.id order by r.starts_at)
-         from occurrence o where id = $1",
-    )
-    .bind(id).one()
-    .await?;
+        .one()
+        .await?;
+    let open_credits = RecoveryCredit::query()
+        .filter(RecoveryCredit::source_occurrence_id.eq(id) & RecoveryCredit::status.eq("open"))
+        .count()
+        .await? as i64;
+    let recovered_by = Occurrence::query()
+        .filter(Occurrence::recovers_occurrence_id.eq(id))
+        .order_by(Occurrence::starts_at)
+        .pluck(Occurrence::id)
+        .await?;
     let (states, attendance_states) = states_of(occurrence.offer_id).await?;
     let roster = roster(id).await?;
     let can_grant = can_record && has(current.id, crate::permissions::RECOVERY_GRANT).await?;
     Ok(Json(OccurrenceDetail {
         occurrence: with_labels(vec![occurrence]).remove(0),
-        content,
-        private_note: private_note.filter(|_| can_record),
+        content: o.content,
+        private_note: o.private_note.filter(|_| can_record),
         states,
         attendance_states,
         roster,
@@ -510,12 +516,13 @@ pub async fn detail(
         can_grant,
         open_credits,
         recovered_by,
-        recovers,
+        recovers: o.recovers_occurrence_id,
     }))
 }
 
 /// Chi partecipa all'occorrenza, con l'iscrizione: gli iscritti vivi quel giorno (in ora locale:
 /// chi si ritira dal 10 non c'è il 10) e non sospesi; per un recupero, chi ne usa il diritto.
+/// `$1` è l'occorrenza, `$2` gli stati di chi frequenta (`Enrollment::ATTENDING`).
 const ENROLLED: &str = "with o as (select offer_id, origin, assignment_id, enrollment_id, (starts_at at time zone 'Europe/Rome')::date as day
                     from occurrence where id = $1),
      enrolled as (
@@ -528,7 +535,7 @@ const ENROLLED: &str = "with o as (select offer_id, origin, assignment_id, enrol
               or not exists (select 1 from enrollment_option x
                              join offer_option_choice ch on ch.tenant_id = x.tenant_id and ch.id = x.offer_option_choice_id
                              where x.enrollment_id = e.id and x.removed_at is null and not ch.in_group_lessons))
-         and (e.status in ('active', 'trial', 'suspended')
+         and (e.status = any($2)
               or (e.status in ('withdrawn', 'transferred') and e.ended_on > o.day))
          and not exists (select 1 from enrollment_suspension s
                          where s.enrollment_id = e.id and s.starts_on <= o.day
@@ -539,6 +546,7 @@ const ENROLLED: &str = "with o as (select offer_id, origin, assignment_id, enrol
        where r.used_by_occurrence_id = $1)";
 
 pub(crate) async fn roster(occurrence: Uuid) -> Result<Vec<RosterEntry>, AppError> {
+    // SQL: CTE (`ENROLLED`), `union` e il semaforo dei documenti
     Ok(crate::sql::query_built(&format!(
         "{ENROLLED},
          who as (select person_id from enrolled union select person_id from attendance where occurrence_id = $1)
@@ -552,7 +560,9 @@ pub(crate) async fn roster(occurrence: Uuid) -> Result<Vec<RosterEntry>, AppErro
          order by p.last_name, p.first_name",
         crate::documents::light_of("p.id")
     ))
-    .bind(occurrence).all()
+    .bind(occurrence)
+    .bind(Enrollment::ATTENDING.to_vec())
+    .all()
     .await?)
 }
 
@@ -561,10 +571,12 @@ pub(crate) async fn enrollment_in(
     occurrence: Uuid,
     person: Uuid,
 ) -> Result<Option<Uuid>, AppError> {
+    // SQL: CTE (`ENROLLED`)
     Ok(crate::sql::query_built(&format!(
-        "{ENROLLED} select enrollment_id from enrolled where person_id = $2 limit 1"
+        "{ENROLLED} select enrollment_id from enrolled where person_id = $3 limit 1"
     ))
     .bind(occurrence)
+    .bind(Enrollment::ATTENDING.to_vec())
     .bind(person)
     .scalar_optional()
     .await?)
@@ -611,16 +623,24 @@ async fn may_add(
     if has(current.id, OCCURRENCE_RECORD).await? {
         return Ok(());
     }
-    let teaches: bool = crate::sql::query(
-        "select exists (select 1 from offer_schedule where offer_id = $1 and staff_person_id = $2)
-             or exists (select 1 from offer_teacher where offer_id = $1 and person_id = $2)
-             or exists (select 1 from assignment a join enrollment e on e.tenant_id = a.tenant_id and e.id = a.enrollment_id
-                        where e.offer_id = $1 and a.staff_person_id = $2)
-             or exists (select 1 from occurrence where offer_id = $1 and staff_person_id = $2)",
-    )
-    .bind(offer)
-    .bind(current.person_id).scalar_one()
-    .await?;
+    let me = current.person_id;
+    let teaches = db::table("offer_schedule")
+        .filter(col("offer_id").eq(offer) & col("staff_person_id").eq(me))
+        .exists()
+        .await?
+        || db::table("offer_teacher")
+            .filter(col("offer_id").eq(offer) & col("person_id").eq(me))
+            .exists()
+            .await?
+        || Assignment::query()
+            .join("enrollment", Enrollment::id.eq(Assignment::enrollment_id))
+            .filter(Enrollment::offer_id.eq(offer) & Assignment::staff_person_id.eq(me))
+            .exists()
+            .await?
+        || Occurrence::query()
+            .filter(Occurrence::offer_id.eq(offer) & Occurrence::staff_person_id.eq(me))
+            .exists()
+            .await?;
     if teaches && staff == Some(current.person_id) {
         Ok(())
     } else {
@@ -647,13 +667,12 @@ pub async fn add_extra(
             "la durata va da 5 a 600 minuti".into(),
         ));
     }
-    let individual: bool = crate::sql::query(
-        "select coalesce(t.delivery = 'individual', false) from offer o
-         left join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id where o.id = $1",
-    )
-    .bind(offer).scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let delivery: Option<String> = with_type(offer)
+        .select(["t.delivery"])
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let individual = delivery.as_deref() == Some("individual");
     let staff = match x.staff_person_id {
         Some(s) => Some(s),
         None if !has(current.id, OCCURRENCE_RECORD).await? => Some(current.person_id),
@@ -661,13 +680,10 @@ pub async fn add_extra(
     };
     may_add(&current, offer, staff).await?;
     if let Some(e) = x.enrollment_id {
-        let ours: bool = crate::sql::query(
-            "select exists (select 1 from enrollment where id = $1 and offer_id = $2)",
-        )
-        .bind(e)
-        .bind(offer)
-        .scalar_one()
-        .await?;
+        let ours = Enrollment::query()
+            .filter(Enrollment::id.eq(e) & Enrollment::offer_id.eq(offer))
+            .exists()
+            .await?;
         if !ours {
             return Err(AppError::OccurrenceInvalid(
                 "l'iscrizione non è di questa offerta".into(),
@@ -678,6 +694,7 @@ pub async fn add_extra(
             "per una lezione individuale serve l'allievo".into(),
         ));
     }
+    // SQL: inizio e fine dall'ora locale con `at time zone` del database, anche la notte del cambio d'ora
     let (id, start, end): (Uuid, DateTime<Utc>, DateTime<Utc>) = crate::sql::query(
         "insert into occurrence (offer_id, origin, starts_at, ends_at, staff_person_id, space_id, enrollment_id)
          values ($1, 'extra', $2::timestamp at time zone 'Europe/Rome',
@@ -708,25 +725,20 @@ pub async fn remove_extra(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    let (offer, staff, extra, recorded): (Uuid, Option<Uuid>, bool, bool) = crate::sql::query(
-        "select offer_id, staff_person_id, origin = 'extra',
-                recorded_at is not null or exists (select 1 from attendance a where a.occurrence_id = o.id)
-         from occurrence o where id = $1",
-    )
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    may_add(&current, offer, staff).await?;
-    if !extra || recorded {
+    let o = Occurrence::find(id).await?.ok_or(AppError::NotFound)?;
+    may_add(&current, o.offer_id, o.staff_person_id).await?;
+    let recorded = o.recorded_at.is_some()
+        || db::table("attendance")
+            .filter(col("occurrence_id").eq(id))
+            .exists()
+            .await?;
+    if o.origin != "extra" || recorded {
         return Err(AppError::OccurrenceInvalid(
             "si tolgono solo le lezioni fuori calendario non ancora registrate".into(),
         ));
     }
     crate::spaces::release("occurrence", id).await?;
-    crate::sql::query("delete from occurrence where id = $1")
-        .bind(id)
-        .exec()
-        .await?;
+    o.delete().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -741,16 +753,15 @@ pub async fn record(
     Path(id): Path<Uuid>,
     Json(r): Json<RecordInput>,
 ) -> Result<StatusCode, AppError> {
-    let row: Option<Facts> =
-        crate::sql::query(
-            "select offer_id, staff_person_id, space_id, starts_at, ends_at, active from occurrence where id = $1 for update",
-        )
-        .bind(id).optional()
-        .await?;
-    let (offer, staff, space, start, end, was_active) = row.ok_or(AppError::NotFound)?;
-    if !may_record(&current, staff).await? {
-        return Err(AppError::NotFound);
-    }
+    let mut o = Occurrence::query()
+        .filter(Occurrence::id.eq(id))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    current.authorize(OccurrencePolicy::record, &o).await?;
+    let (offer, space, was_active) = (o.offer_id, o.space_id, o.active);
+    let (start, end) = (to_utc(o.starts_at), to_utc(o.ends_at));
     let (states, attendance_states) = states_of(offer).await?;
     let chosen = states
         .iter()
@@ -777,23 +788,19 @@ pub async fn record(
         return Err(AppError::OccurrenceInvalid("contenuti".into()));
     }
     let active = chosen.counts_as_held;
-    crate::sql::query(
-        "update occurrence set state = $2, active = $3, content = $4, private_note = $5,
-                recorded_at = now(), recorded_by_account_id = $6
-         where id = $1",
-    )
-    .bind(id)
-    .bind(&chosen.code)
-    .bind(active)
-    .bind(&content)
-    .bind(
-        r.private_note
-            .as_deref()
-            .map(str::trim)
-            .filter(|n| !n.is_empty()),
-    )
-    .bind(current.id)
-    .exec()
+    let private_note = r
+        .private_note
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty());
+    update!(o {
+        state: &chosen.code,
+        active,
+        content,
+        private_note,
+        recorded_at: laravel::now(),
+        recorded_by_account_id: current.id,
+    })
     .await
     .map_err(staff_busy)?;
     if let Some(space) = space {
@@ -803,20 +810,23 @@ pub async fn record(
             _ => {}
         }
     }
-    crate::sql::query("delete from attendance where occurrence_id = $1")
-        .bind(id)
-        .exec()
+    db::table("attendance")
+        .filter(col("occurrence_id").eq(id))
+        .delete()
         .await?;
     for a in &r.attendances {
-        crate::sql::query("insert into attendance (occurrence_id, person_id, status, note) values ($1, $2, $3, $4)")
-            .bind(id)
-            .bind(a.person_id)
-            .bind(&a.status)
-            .bind(a.note.as_deref().map(str::trim).filter(|n| !n.is_empty())).exec()
+        db::table("attendance")
+            .insert(values! {
+                occurrence_id: id,
+                person_id: a.person_id,
+                status: &a.status,
+                note: a.note.as_deref().map(str::trim).filter(|n| !n.is_empty()),
+            })
             .await?;
     }
     // un recupero a ciascuno; cambiando idea i diritti non ancora usati decadono
     if chosen.generates_recovery {
+        // SQL: CTE (`ENROLLED`) e upsert con una `where` (torna aperto solo un diritto annullato)
         crate::sql::query_built(&format!(
             "{ENROLLED}
              insert into recovery_credit (enrollment_id, source_occurrence_id, reason)
@@ -825,15 +835,17 @@ pub async fn record(
                  do update set status = 'open' where recovery_credit.status = 'void'"
         ))
         .bind(id)
+        .bind(Enrollment::ATTENDING.to_vec())
         .exec()
         .await?;
     } else {
-        crate::sql::query(
-            "update recovery_credit set status = 'void'
-             where source_occurrence_id = $1 and status = 'open' and reason = 'cancelled_by_staff'",
-        )
-        .bind(id)
-        .exec()
+        update!(RecoveryCredit::query().filter(
+            RecoveryCredit::source_occurrence_id.eq(id)
+                & RecoveryCredit::status.eq("open")
+                & RecoveryCredit::reason.eq("cancelled_by_staff")
+        ) {
+            status: "void",
+        })
         .await?;
     }
     Ok(StatusCode::NO_CONTENT)
@@ -865,50 +877,41 @@ pub async fn recover(
             "la fine viene dopo l'inizio".into(),
         ));
     }
-    let source: Option<Facts> = crate::sql::query(
-        "select offer_id, staff_person_id, space_id, starts_at, ends_at, active from occurrence where id = $1",
-    )
-    .bind(id).optional()
-    .await?;
-    let (offer, staff, space, ..) = source.ok_or(AppError::NotFound)?;
-    if !may_record(&current, staff).await? {
-        return Err(AppError::NotFound);
-    }
-    let open: Vec<Uuid> = crate::sql::query(
-        "select id from recovery_credit
-         where source_occurrence_id = $1 and status = 'open' and (expires_on is null or expires_on >= ($2 at time zone 'Europe/Rome')::date)
-         for update",
-    )
-    .bind(id)
-    .bind(r.starts_at).scalar_all()
-    .await?;
+    let source = Occurrence::find(id).await?.ok_or(AppError::NotFound)?;
+    current.authorize(OccurrencePolicy::record, &source).await?;
+    // i diritti ancora validi il giorno del recupero, bloccati finché non sono usati
+    let day = crate::support::time::from_naive(crate::booking_flow::day_of(r.starts_at));
+    let open = RecoveryCredit::query()
+        .filter(RecoveryCredit::source_occurrence_id.eq(id) & RecoveryCredit::status.eq("open"))
+        .filter(RecoveryCredit::expires_on.is_null() | RecoveryCredit::expires_on.ge(day))
+        .lock_for_update()
+        .pluck(RecoveryCredit::id)
+        .await?;
     if open.is_empty() {
         return Err(AppError::OccurrenceInvalid(
             "nessun recupero da fare".into(),
         ));
     }
-    let (space, staff) = (r.space_id.or(space), r.staff_person_id.or(staff));
-    let recovery: Uuid = crate::sql::query(
-        "insert into occurrence (offer_id, origin, recovers_occurrence_id, starts_at, ends_at, space_id, staff_person_id)
-         values ($1, 'recovery', $2, $3, $4, $5, $6) returning id",
-    )
-    .bind(offer)
-    .bind(id)
-    .bind(r.starts_at)
-    .bind(r.ends_at)
-    .bind(space)
-    .bind(staff).scalar_one()
+    let space = r.space_id.or(source.space_id);
+    let recovery = create!(Occurrence {
+        offer_id: source.offer_id,
+        origin: "recovery",
+        recovers_occurrence_id: id,
+        starts_at: from_utc(r.starts_at),
+        ends_at: from_utc(r.ends_at),
+        space_id: space,
+        staff_person_id: r.staff_person_id.or(source.staff_person_id),
+    })
     .await
-    .map_err(staff_busy)?;
+    .map_err(staff_busy)?
+    .id;
     if let Some(space) = space {
         crate::spaces::occupy(space, r.starts_at, r.ends_at, "occurrence", recovery).await?;
     }
-    crate::sql::query(
-        "update recovery_credit set status = 'used', used_by_occurrence_id = $2 where id = any($1)",
-    )
-    .bind(&open)
-    .bind(recovery)
-    .exec()
+    update!(RecoveryCredit::query().filter(RecoveryCredit::id.is_in(open)) {
+        status: "used",
+        used_by_occurrence_id: recovery,
+    })
     .await?;
     Ok((
         StatusCode::CREATED,
@@ -944,6 +947,7 @@ pub async fn staff_hours(
     Query(q): Query<PeriodQuery>,
 ) -> Result<Json<Vec<StaffHours>>, AppError> {
     let all = has(current.id, PERSON_READ).await?;
+    // SQL: aggregati con `filter` e minuti da un intervallo
     let rows = crate::sql::query(
         "select o.staff_person_id, concat_ws(' ', p.first_name, p.last_name) as staff_name,
                 count(*) filter (where o.state is not null and o.active) as held,
@@ -988,6 +992,7 @@ pub(crate) async fn lessons_of(
     from: DateTime<Utc>,
     to: DateTime<Utc>,
 ) -> Result<Vec<FamilyLesson>, AppError> {
+    // SQL: le righe del registro (`ROWS`)
     let candidates: Vec<OccurrenceRow> = crate::sql::query_built(&format!(
         "{ROWS} where o.starts_at < $3 and o.ends_at > $2
                   and o.offer_id in (select offer_id from enrollment where person_id = $4)
@@ -1009,10 +1014,11 @@ pub(crate) async fn lessons_of(
             continue;
         };
         let (_, attendance_states) = states_of(row.offer_id).await?;
-        let content: Value = crate::sql::query("select content from occurrence where id = $1")
-            .bind(row.id)
-            .scalar_one()
-            .await?;
+        let content = Occurrence::query()
+            .filter(Occurrence::id.eq(row.id))
+            .value(Occurrence::content)
+            .await?
+            .unwrap_or_default();
         out.push(FamilyLesson {
             id: row.id,
             offer_name: row.offer_name,
