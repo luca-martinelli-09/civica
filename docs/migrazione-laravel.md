@@ -168,6 +168,7 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | Prenotazioni: spazi e chiusure, periodi di apertura, tariffe degli spazi, impostazioni e orari, percorso della prenotazione (trattenuta, attesa, lista d'attesa, conferma, annullo, cambi), quote divise, prenotazioni senza accesso e link firmati, carnet e abbonamenti, liste d'ingresso e passaggi (anche senza rete), webhook in entrata | fatta: modelli `Space`, `SpacePeriod`, `Booking`, `BookingParticipant`, `BookingPass`, `PassUse`, `CheckinList`, `CheckinAccess`, `Checkin`, `InboundHook`; policy `SpacePolicy` (lettura, configurazione), `BookingPolicy` (segreteria), `InboundHookPolicy`; gli addebiti delle prenotazioni e dei prestiti con `Charge` e `Installment`; restano 35 `sql::query` (erano 123), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 | Registro: calendari delle offerte e generazione delle lezioni, lezioni fuori calendario, registrazione con presenze e contenuti, recuperi (programmati, per assenza avvisata, concessi), assegnazioni delle lezioni individuali, insegnanti dei corsi e "i miei allievi", modifica delle scelte di un'iscrizione pagata | fatta: modelli `Occurrence`, `RecoveryCredit`, `Assignment`; policy `OccurrencePolicy` (l'insegnante della lezione, o `occurrence.record` / `person.read`; per gli altri 404), `OfferPolicy` ed `EnrollmentPolicy` dove bastava un permesso; `Enrollment::ATTENDING` (attiva, in prova, sospesa) è l'elenco che anche l'SQL del registro lega come array; restano 21 `sql::query` (erano 64), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 | Staff (incarichi, lettere, compensi, IBAN, distinte SEPA), rimborsi spese, polizze e soglie, organi e cariche con le consegne, pratiche e trasparenza, safeguarding (responsabili, codice di condotta, segnalazioni), home | fatta: modelli `Engagement`, `Compensation`, `PayeeBankAccount`, `PayoutBatch`, `ExpenseClaim` (con `person`), `Body`, `Office`, `Task`, `Practice`, `SafeguardingOfficer` (con `person`), `ConductCode`, `ConductAcceptance`, `SafeguardingReport`; policy `StaffPolicy` (con `edit_person`: lo staff o la persona stessa), `GovernancePolicy`, `PracticePolicy`, `SafeguardingPolicy` (solo `safeguarding.manage`, come prima: le segnalazioni restano filtrate sul responsabile in carica nella query); restano 39 `sql::query` (erano 97), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
+| Inventario (categorie, beni, articoli a quantità, manutenzioni e promemoria, etichette), consegne (cauzioni, restituzioni, passaggi, danni, verbale), kit dell'iscrizione, richieste dal portale, giri di inventario, file dei beni, messaggi in uscita e loro invio, notifiche (preferenze, disiscrizione, rimbalzi, riepilogo serale, centro notifiche), esportazioni, import guidato, elenchi, webhook | fatta: modelli `AssetCategory`, `Asset`, `AssetStock`, `AssetMaintenance`, `AssetFile`, `AssetLoan`, `LoanRequest`, `InventorySession`, `InventoryCheck`, `Message`, `ExportRun`, `ImportRun`, `WebhookSubscription`, `WebhookDelivery`; policy `InventoryPolicy` (lettura, gestione, consegne), `ExportPolicy`, `ImportPolicy`, `WebhookPolicy`; gli stati di chi frequenta legati da `Enrollment::ATTENDING` anche in consegne, kit, elenchi e richieste di documenti; restano 41 `sql::query` (erano 161), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
 su `colonna is null`. Le funzioni `persons::insert`/`overwrite`/`validate` restano in sqlx per
@@ -383,6 +384,40 @@ Note delle aree del registro e dello staff (2/12/2026):
   degli IBAN, `done_at` delle consegne;
 - l'accettazione del codice di condotta è un `create!`: un codice (o una persona) che non c'è lo
   rifiuta la chiave esterna e la risposta resta `not_found` (prima un `insert … where exists`).
+
+Note delle aree dell'inventario, delle comunicazioni e dei dati (2/12/2026):
+- restano senza modello le tabelle con colonne array: `export_template` (`columns`, `recipients`
+  text[]), `membership_type` (letta dall'import); `import_row`, `import_mapping`,
+  `notification_preference`, `notification_digest`, `unsubscribe_token`, `audit_log` e
+  `platform.email_suppression` passano dal query builder. La chiave di `import_row` la dà il
+  database (uuidv7): l'annullo di un import cancella in ordine inverso di creazione, quindi niente
+  `create!` (la chiave v7 di Laravel non è ordinata dentro lo stesso millisecondo);
+- `Enrollment::ATTENDING` è legato come array (`= any($n)`, o `{...attending}` in `db::raw!`)
+  negli avvisi delle consegne, nei kit, negli elenchi per l'assicurazione e nelle richieste di
+  documenti: nessuna copia a mano dell'elenco;
+- restano SQL perché atomici o non esprimibili: gli elenchi creati una volta (`on conflict do
+  nothing returning id`), l'upsert della categoria che fonde il nome jsonb, l'upsert dei rimbalzi
+  che somma e restituisce l'esito, l'`update … returning` che accoda le consegne dei webhook,
+  i `delete … returning` (file dei beni, consegne annullate dall'import), gli `insert … select`
+  (mancanti alla chiusura di un giro, consegna di prova di un webhook), l'`update … from` dei beni
+  cambiati, la funzione `webhook_enqueue`; le letture con sottoquery ordinate, CTE, `jsonb` o date
+  del contratto (elenco e scheda dei beni, consegne con gli avvisi, giri, richieste, esportazioni,
+  centro notifiche, storico degli import);
+- le scritture condizionate restano una sola istruzione: restituzione di una consegna, firma del
+  verbale, decisione su una richiesta, campi personalizzati del bene fusi in `update_values`
+  (`jsonb_strip_nulls(custom || …)`), tentativi dei webhook (`attempts + 1`), segreti tolti dal
+  payload dei messaggi; dove serviva una riga bloccata (`for update`) si blocca col modello
+  (`lock_for_update`) e si scrive con `update!`: bene e articolo da consegnare (i pezzi fuori si
+  contano dopo il lucchetto), consegna da passare o con accessori rientrati, giro da chiudere,
+  import da eseguire o annullare;
+- `now()` del database resta dove si confronta (scadenza dei link delle esportazioni, finestre dei
+  webhook, `delivered_at`/`sent_at` di consegne e messaggi, `notifications_seen_at` confrontato con
+  `queued_at`, `updated_at` delle preferenze); è diventato `laravel::now()` dove è un'ora scritta:
+  `decided_at` delle richieste, `closed_at` dei giri e `at` delle letture, `imported_at` e
+  `undone_at` degli import, `expires_at` dei link (ora + 7 giorni);
+- l'ora e il giorno italiani del riepilogo serale si calcolano in Rust (`chrono_tz`), senza andare
+  al database; l'ente di un messaggio o di un'esportazione viene dal `tenant_id` del modello invece
+  di `select app_tenant()`.
 
 Restano su `sql::query` (connessione e transazione di Laravel, ma SQL scritto a mano) le aree non
 ancora passate da qui: `grep -c 'crate::sql::query' src/*.rs` dà la mappa.
