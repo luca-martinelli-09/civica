@@ -13,9 +13,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::model::{create, update};
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::PRACTICE_MANAGE;
+use crate::models::{self, LegalEntity, PracticePolicy};
+use crate::support::time::from_naive;
 
 fn invalid(why: impl Into<String>) -> AppError {
     AppError::PracticeInvalid(why.into())
@@ -55,6 +59,7 @@ const DEFAULTS: &[(&str, &str, &str, &[&str], bool)] = &[
 
 async fn ensure_types() -> laravel::Result<()> {
     for (code, it, en, states, grant) in DEFAULTS {
+        // SQL: gli stati sono un `text[]`, che il query builder non lega
         crate::sql::query(
             "insert into practice_type (code, name_i18n, states, public_grant) values ($1, $2, $3, $4)
              on conflict (tenant_id, code) do nothing",
@@ -81,8 +86,9 @@ pub struct PracticeType {
 #[utoipa::path(get, path = "/practice-types", tag = "practices", security(("session" = [])),
     responses((status = 200, body = Vec<PracticeType>)))]
 pub async fn types(current: CurrentAccount) -> Result<Json<Vec<PracticeType>>, AppError> {
-    current.require(PRACTICE_MANAGE).await?;
+    current.authorize(PracticePolicy::manage, ()).await?;
     ensure_types().await?;
+    // SQL: gli stati sono un `text[]`
     let rows = crate::sql::query(
         "select id, code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, states, public_grant
          from practice_type order by public_grant, code",
@@ -124,7 +130,8 @@ pub async fn list(
     current: CurrentAccount,
     Query(q): Query<PracticeQuery>,
 ) -> Result<Json<Vec<Practice>>, AppError> {
-    current.require(PRACTICE_MANAGE).await?;
+    current.authorize(PracticePolicy::manage, ()).await?;
+    // SQL: nomi da tipo e organizzazione, ordine con `nulls last`, contratto in chrono
     let rows = crate::sql::query(
         "select p.id, p.practice_type_id, coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
                 t.public_grant, p.legal_entity_id, p.organization_id, o.name as organization_name, p.title,
@@ -175,6 +182,7 @@ async fn checked(p: &PracticeInput) -> Result<String, AppError> {
     if p.amount_cents.is_some_and(|a| a < 0) || p.received_cents.is_some_and(|a| a < 0) {
         return Err(invalid("importo"));
     }
+    // SQL: gli stati sono un `text[]`
     let states: Vec<String> = crate::sql::query("select states from practice_type where id = $1")
         .bind(p.practice_type_id)
         .scalar_optional()
@@ -194,26 +202,24 @@ pub async fn create(
     current: CurrentAccount,
     Json(p): Json<PracticeInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    current.require(PRACTICE_MANAGE).await?;
+    current.authorize(PracticePolicy::manage, ()).await?;
     let st = checked(&p).await?;
-    let id = crate::sql::query(
-        "insert into practice (practice_type_id, legal_entity_id, organization_id, title, state, amount_cents, due_on,
-                               received_on, received_cents, published, note, created_by_account_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id",
-    )
-    .bind(p.practice_type_id)
-    .bind(p.legal_entity_id)
-    .bind(p.organization_id)
-    .bind(p.title.trim())
-    .bind(st)
-    .bind(p.amount_cents)
-    .bind(p.due_on)
-    .bind(p.received_on)
-    .bind(p.received_cents)
-    .bind(p.published)
-    .bind(p.note.filter(|n| !n.trim().is_empty()))
-    .bind(current.id).scalar_one()
-    .await?;
+    let id = create!(models::Practice {
+        practice_type_id: p.practice_type_id,
+        legal_entity_id: p.legal_entity_id,
+        organization_id: p.organization_id,
+        title: p.title.trim(),
+        state: st,
+        amount_cents: p.amount_cents,
+        due_on: p.due_on.map(from_naive),
+        received_on: p.received_on.map(from_naive),
+        received_cents: p.received_cents,
+        published: p.published,
+        note: p.note.filter(|n| !n.trim().is_empty()),
+        created_by_account_id: current.id,
+    })
+    .await?
+    .id;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -226,25 +232,22 @@ pub async fn update(
     Path(id): Path<Uuid>,
     Json(p): Json<PracticeInput>,
 ) -> Result<StatusCode, AppError> {
-    current.require(PRACTICE_MANAGE).await?;
+    current.authorize(PracticePolicy::manage, ()).await?;
     let st = checked(&p).await?;
-    let done = crate::sql::query(
-        "update practice set practice_type_id = $2, legal_entity_id = $3, organization_id = $4, title = $5, state = $6,
-                amount_cents = $7, due_on = $8, received_on = $9, received_cents = $10, published = $11, note = $12
-         where id = $1 and deleted_at is null",
-    )
-    .bind(id)
-    .bind(p.practice_type_id)
-    .bind(p.legal_entity_id)
-    .bind(p.organization_id)
-    .bind(p.title.trim())
-    .bind(st)
-    .bind(p.amount_cents)
-    .bind(p.due_on)
-    .bind(p.received_on)
-    .bind(p.received_cents)
-    .bind(p.published)
-    .bind(p.note.filter(|n| !n.trim().is_empty())).exec()
+    use models::Practice;
+    let done = update!(Practice::query().filter(Practice::id.eq(id) & Practice::is_kept()) {
+        practice_type_id: p.practice_type_id,
+        legal_entity_id: p.legal_entity_id,
+        organization_id: p.organization_id,
+        title: p.title.trim(),
+        state: st,
+        amount_cents: p.amount_cents,
+        due_on: p.due_on.map(from_naive),
+        received_on: p.received_on.map(from_naive),
+        received_cents: p.received_cents,
+        published: p.published,
+        note: p.note.filter(|n| !n.trim().is_empty()),
+    })
     .await?;
     if done == 0 {
         return Err(AppError::NotFound);
@@ -260,7 +263,7 @@ pub struct PublicGrant {
     pub received_cents: i64,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct PublicOfficer {
     pub name: String,
     pub contact_email: Option<String>,
@@ -319,12 +322,14 @@ pub async fn transparency(
     let year = q
         .year
         .unwrap_or_else(|| crate::tenancy::today_offline().year() - 1);
-    let entities: Vec<(Uuid, String, Option<String>)> =
-        crate::sql::query("select id, name, tax_code from legal_entity order by name")
-            .all()
-            .await?;
+    let entities = LegalEntity::query()
+        .order_by(LegalEntity::name)
+        .get()
+        .await?;
     let mut out = Vec::with_capacity(entities.len());
-    for (id, name, tax_code) in entities {
+    for entity in entities {
+        let id = entity.id;
+        // SQL: contributi con il nome dell'ente che li dà, contratto in chrono
         let grants = crate::sql::query(
             "select coalesce(o.name, '') as grantor, p.title, p.received_on, p.received_cents
              from practice p
@@ -337,13 +342,14 @@ pub async fn transparency(
         .bind(id)
         .bind(year).all()
         .await?;
-        let safeguarding_officer = crate::sql::query(
-            "select p.first_name || ' ' || p.last_name as name, coalesce(o.contact_email, p.email) as contact_email
-             from safeguarding_officer o join person p on p.tenant_id = o.tenant_id and p.id = o.person_id
-             where o.legal_entity_id = $1 and o.valid_to is null and o.public",
-        )
-        .bind(id).optional()
-        .await?;
+        let safeguarding_officer = crate::safeguarding::officer_of(id)
+            .await?
+            .filter(|o| o.public)
+            .map(|o| PublicOfficer {
+                contact_email: o.contact(),
+                name: format!("{} {}", o.person.first_name, o.person.last_name),
+            });
+        // SQL: le cariche dell'anno in `jsonb_agg`, con l'etichetta dall'elenco
         let bodies = crate::sql::query(
             "select coalesce(b.name_i18n ->> $3, b.name_i18n ->> 'it') as name,
                     coalesce((select jsonb_agg(jsonb_build_object(
@@ -363,8 +369,8 @@ pub async fn transparency(
         .bind(&tenant.default_locale).all()
         .await?;
         out.push(TransparencyEntity {
-            name,
-            tax_code,
+            name: entity.name,
+            tax_code: Some(entity.tax_code),
             grants,
             safeguarding_officer,
             bodies,
