@@ -11,9 +11,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::{
-    CurrentAccount, hash_password, new_token, session_cookie, start_session, token_hash,
-};
+use crate::auth::{CurrentAccount, hash_password, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::messages::{NewEmail, enqueue_email};
@@ -74,9 +72,7 @@ fn check_password(password: &str) -> Result<(), AppError> {
 }
 
 async fn hash_password_blocking(password: String) -> Result<String, AppError> {
-    tokio::task::spawn_blocking(move || hash_password(&password))
-        .await
-        .map_err(|e| AppError::Internal(e.to_string()))
+    Ok(hash_password(&password).await?)
 }
 
 /// Crea il token (gli altri ancora validi dello stesso tipo smettono di valere) e accoda l'email.
@@ -241,7 +237,7 @@ pub async fn password_reset_confirm(
     }
     // chi cambia la password per un'intrusione la chiude tutta: sessioni, passkey e app collegate
     // (MCP) che qualcuno può aver aggiunto con una sessione rubata; si riaggiungono dopo l'accesso
-    crate::sql::query("delete from session where account_id = $1")
+    crate::sql::query("delete from sessions where user_id = $1")
         .bind(account_id)
         .exec()
         .await?;
@@ -287,8 +283,8 @@ pub struct TokenRequest {
               (status = 202, body = crate::auth::SecondStep, description = "Link valido: serve il codice della verifica in due passaggi"),
               (status = 400, body = ErrorBody, description = "`auth.token_invalid`")))]
 pub async fn magic_link_confirm(
-    State(state): State<AppState>,
     _tenant: Tenant,
+    auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
     Json(req): Json<TokenRequest>,
 ) -> Result<crate::auth::LoginOutcome, AppError> {
@@ -316,10 +312,8 @@ pub async fn magic_link_confirm(
             crate::auth::SecondStep { challenge },
         )));
     }
-    let session = start_session(account_id).await?;
-    Ok(crate::auth::LoginOutcome::Session(
-        jar.add(session_cookie(&state, session)),
-    ))
+    crate::auth::log_in(&auth, account_id).await?;
+    Ok(crate::auth::LoginOutcome::Session(jar))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -436,8 +430,8 @@ pub(crate) async fn remind(
     responses((status = 204, description = "Account attivo, cookie di sessione impostato"),
               (status = 400, body = ErrorBody, description = "`auth.token_invalid`, `auth.password_too_short`")))]
 pub async fn invitation_accept(
-    State(state): State<AppState>,
     _tenant: Tenant,
+    auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
     Json(req): Json<NewPasswordRequest>,
 ) -> Result<(CookieJar, StatusCode), AppError> {
@@ -460,9 +454,6 @@ pub async fn invitation_accept(
         return Err(AppError::TokenInvalid);
     }
     events::emit("account.activated", "account", account_id, json!({})).await?;
-    let session = start_session(account_id).await?;
-    Ok((
-        jar.add(session_cookie(&state, session)),
-        StatusCode::NO_CONTENT,
-    ))
+    crate::auth::log_in(&auth, account_id).await?;
+    Ok((jar, StatusCode::NO_CONTENT))
 }

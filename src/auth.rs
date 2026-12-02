@@ -1,17 +1,13 @@
 //! Accesso per ente: login con email e password, sessioni server-side in cookie HttpOnly.
 
 use crate::sql::Fetch as _;
-use std::sync::LazyLock;
 
-use crate::State;
-use argon2::Argon2;
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::PasswordVerifier as _;
 use axum::Json;
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use axum_extra::extract::CookieJar;
-use axum_extra::extract::cookie::{Cookie, SameSite};
 use rand::RngCore;
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
@@ -22,32 +18,73 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{AppError, ErrorBody};
 use crate::tenancy::Tenant;
+use laravel::auth::Auth;
 
 pub const SESSION_COOKIE: &str = "sid";
-const SESSION_DAYS: i64 = 30;
 /// Dopo `MAX_FAILURES` accessi falliti per la stessa email, stop per `LOCKOUT_MINUTES`.
 const MAX_FAILURES: i64 = 5;
 const LOCKOUT_MINUTES: i32 = 15;
 
-pub fn hash_password(password: &str) -> String {
-    let salt = SaltString::generate(&mut OsRng);
-    Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
-        .expect("argon2 con parametri di default")
-        .to_string()
+/// L'hash di una password nuova: bcrypt, con l'hashing di Laravel (`BCRYPT_ROUNDS`).
+pub async fn hash_password(password: &str) -> laravel::Result<String> {
+    Ok(laravel::hash::make(password).await?.into_string())
 }
 
-pub(crate) fn verify_password(password: &str, hash: &str) -> bool {
-    PasswordHash::new(hash).is_ok_and(|parsed| {
-        Argon2::default()
-            .verify_password(password.as_bytes(), &parsed)
-            .is_ok()
-    })
+/// L'esito del controllo di una password.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Checked {
+    Wrong,
+    Right,
+    /// Giusta, con un hash da rifare: argon2 di prima di Laravel, o bcrypt con meno giri.
+    Rehash,
 }
 
-// Si verifica comunque una password quando l'account non esiste: i tempi di risposta non
-// devono rivelare quali email sono registrate.
-static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| hash_password("password-che-non-esiste"));
+/// Controlla una password contro l'hash salvato. Senza hash (o account) ci mette lo stesso tempo:
+/// i tempi di risposta non rivelano quali email sono registrate. Gli hash argon2 di prima del
+/// passaggio a Laravel valgono ancora, e si rifanno in bcrypt al primo accesso riuscito.
+pub(crate) async fn check_password(password: &str, hash: Option<&str>) -> Checked {
+    match hash {
+        Some(hash) if hash.starts_with("$argon2") => {
+            let (password, hash) = (password.to_owned(), hash.to_owned());
+            let right = tokio::task::spawn_blocking(move || {
+                argon2::PasswordHash::new(&hash).is_ok_and(|parsed| {
+                    argon2::Argon2::default()
+                        .verify_password(password.as_bytes(), &parsed)
+                        .is_ok()
+                })
+            })
+            .await
+            .unwrap_or(false);
+            if right {
+                Checked::Rehash
+            } else {
+                Checked::Wrong
+            }
+        }
+        Some(hash) => {
+            if !laravel::hash::check(password, hash).await {
+                Checked::Wrong
+            } else if laravel::hash::needs_rehash(hash) {
+                Checked::Rehash
+            } else {
+                Checked::Right
+            }
+        }
+        None => {
+            // un controllo vero contro un hash qualsiasi: stessi tempi di un account esistente
+            static DUMMY: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
+            let dummy = DUMMY
+                .get_or_init(async || {
+                    hash_password("password-che-non-esiste")
+                        .await
+                        .unwrap_or_default()
+                })
+                .await;
+            let _ = laravel::hash::check(password, dummy).await;
+            Checked::Wrong
+        }
+    }
+}
 
 pub(crate) fn new_token() -> String {
     let mut bytes = [0u8; 32];
@@ -103,29 +140,36 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
         if mcp.is_some_and(|call| !call.write && !parts.method.is_safe()) {
             return Err(AppError::Forbidden("mcp.write"));
         }
-        let sql = match mcp {
-            Some(_) => format!(
-                "{COLUMNS}, null::uuid from account a where a.id = $1 and a.status = 'active'"
-            ),
-            None => format!(
-                "{COLUMNS}, s.operator_id
-                 from session s
-                 join account a on a.tenant_id = s.tenant_id and a.id = s.account_id
-                 where s.token_hash = $1 and s.expires_at > now() and a.status = 'active'"
-            ),
-        };
-        let query = crate::sql::query_built(&sql);
-        let row = match mcp {
-            Some(call) => query.bind(call.account_id),
+        // l'account: quello del token per un tool MCP, quello della sessione di Laravel altrimenti
+        let (account, operator_id) = match mcp {
+            Some(call) => (call.account_id, None),
             None => {
-                let jar = CookieJar::from_headers(&parts.headers);
-                let token = jar.get(SESSION_COOKIE).ok_or(AppError::Unauthenticated)?;
-                query.bind(token_hash(token.value()))
+                let auth = Auth::<crate::models::Account>::from_request_parts(parts, s)
+                    .await
+                    .map_err(|_| AppError::Unauthenticated)?;
+                let account = auth.id().await?.ok_or(AppError::Unauthenticated)?;
+                let session = laravel::session::Session::from_request_parts(parts, s)
+                    .await
+                    .map_err(|_| AppError::Unauthenticated)?;
+                // l'accesso di supporto di un operatore vale fino alla fine dell'accesso
+                let support: Option<Support> = session.get(SUPPORT);
+                if support
+                    .as_ref()
+                    .is_some_and(|s| s.until <= chrono::Utc::now())
+                {
+                    auth.logout().await?;
+                    return Err(AppError::Unauthenticated);
+                }
+                (account, support.map(|s| s.operator))
             }
-        }
-        .optional::<(Uuid, Uuid, bool, bool, Option<Uuid>)>()
+        };
+        let row = crate::sql::query_built(&format!(
+            "{COLUMNS} from account a where a.id = $1 and a.status = 'active'"
+        ))
+        .bind(account)
+        .optional::<(Uuid, Uuid, bool, bool)>()
         .await?;
-        let (id, person_id, two_factor_enabled, has_roles, operator_id) =
+        let (id, person_id, two_factor_enabled, has_roles) =
             row.ok_or(AppError::Unauthenticated)?;
         crate::tenancy::act_as(id, operator_id).await?;
         let current = Self {
@@ -165,8 +209,8 @@ pub struct LoginRequest {
               (status = 404, body = ErrorBody, description = "`tenant.not_found`"),
               (status = 429, body = ErrorBody, description = "`auth.too_many_attempts`: troppi accessi falliti con questa email, riprovare tra 15 minuti")))]
 pub async fn login(
-    State(state): State<AppState>,
     tenant: Tenant,
+    auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
     Json(req): Json<LoginRequest>,
 ) -> Result<LoginOutcome, AppError> {
@@ -187,17 +231,11 @@ pub async fn login(
             .optional()
             .await?;
 
-    let hash = account
-        .as_ref()
-        .and_then(|(_, hash, _)| hash.clone())
-        .unwrap_or_else(|| DUMMY_HASH.clone());
-    let password = req.password;
-    let password_ok = tokio::task::spawn_blocking(move || verify_password(&password, &hash))
-        .await
-        .map_err(|e| AppError::Internal(e.to_string()))?;
+    let hash = account.as_ref().and_then(|(_, hash, _)| hash.as_deref());
+    let checked = check_password(&req.password, hash).await;
 
     let account_id = match account {
-        Some((id, Some(_), status)) if password_ok && status == "active" => id,
+        Some((id, Some(_), status)) if checked != Checked::Wrong && status == "active" => id,
         _ => {
             // il tentativo fallito resta anche se la risposta è un errore: fuori dalla richiesta
             crate::tenancy::run(tenant.id, async || {
@@ -210,6 +248,13 @@ pub async fn login(
             return Err(AppError::InvalidCredentials);
         }
     };
+    if checked == Checked::Rehash {
+        crate::sql::query("update account set password_hash = $2 where id = $1")
+            .bind(account_id)
+            .bind(hash_password(&req.password).await?)
+            .exec()
+            .await?;
+    }
     let two_factor: bool =
         crate::sql::query("select totp_enabled_at is not null from account where id = $1")
             .bind(account_id)
@@ -224,10 +269,8 @@ pub async fn login(
         .bind(&email)
         .exec()
         .await?;
-    let token = start_session(account_id).await?;
-    Ok(LoginOutcome::Session(
-        jar.add(session_cookie(&state, token)),
-    ))
+    crate::auth::log_in(&auth, account_id).await?;
+    Ok(LoginOutcome::Session(jar))
 }
 
 /// Dopo la password serve il codice della verifica in due passaggi (`/auth/2fa/verify`).
@@ -251,37 +294,35 @@ impl IntoResponse for LoginOutcome {
     }
 }
 
-/// Nuova sessione per l'account, con la riga di audit dell'accesso. Restituisce il token in chiaro.
-pub(crate) async fn start_session(account_id: Uuid) -> Result<String, AppError> {
-    let token = new_token();
-    crate::sql::query(
-        "insert into session (account_id, token_hash, expires_at)
-         values ($1, $2, now() + make_interval(days => $3))",
-    )
-    .bind(account_id)
-    .bind(token_hash(&token))
-    .bind(SESSION_DAYS as i32)
-    .exec()
-    .await?;
+/// L'accesso di un account nella sessione di Laravel (cookie `sid`), con la riga di audit.
+pub(crate) async fn log_in(
+    auth: &Auth<crate::models::Account>,
+    account_id: Uuid,
+) -> Result<(), AppError> {
+    let account = crate::models::Account::find_or_fail(account_id).await?;
+    auth.login(&account).await?;
     crate::sql::query("update account set last_login_at = now() where id = $1")
         .bind(account_id)
         .exec()
         .await?;
-    crate::sql::query("insert into audit_log (account_id, action, entity, entity_id) values ($1, 'login', 'account', $1)")
-        .bind(account_id).exec()
-        .await?;
-    Ok(token)
+    // con l'IP del client (dietro un proxy fidato, quello di `X-Forwarded-For`)
+    crate::sql::query(
+        "insert into audit_log (account_id, ip, action, entity, entity_id)
+         values ($1, nullif(current_setting('app.ip', true), '')::inet, 'login', 'account', $1)",
+    )
+    .bind(account_id)
+    .exec()
+    .await?;
+    Ok(())
 }
 
-/// Nessun attributo Domain: il cookie vale solo sul dominio di questo ente.
-pub(crate) fn session_cookie(state: &AppState, token: String) -> Cookie<'static> {
-    Cookie::build((SESSION_COOKIE, token))
-        .http_only(true)
-        .secure(state.secure_cookies)
-        .same_site(SameSite::Lax)
-        .path("/")
-        .max_age(time::Duration::days(SESSION_DAYS))
-        .build()
+/// Nella sessione: l'accesso è di un operatore della piattaforma, per assistenza, fino a `until`.
+pub(crate) const SUPPORT: &str = "support";
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Support {
+    pub operator: Uuid,
+    pub until: chrono::DateTime<chrono::Utc>,
 }
 
 /// Chiude la sessione corrente.
@@ -290,18 +331,10 @@ pub(crate) fn session_cookie(state: &AppState, token: String) -> Cookie<'static>
               (status = 401, body = ErrorBody, description = "`auth.unauthenticated`")))]
 pub async fn logout(
     _account: CurrentAccount,
-    jar: CookieJar,
-) -> Result<(CookieJar, StatusCode), AppError> {
-    if let Some(cookie) = jar.get(SESSION_COOKIE) {
-        crate::sql::query("delete from session where token_hash = $1")
-            .bind(token_hash(cookie.value()))
-            .exec()
-            .await?;
-    }
-    Ok((
-        jar.remove(Cookie::build(SESSION_COOKIE).path("/")),
-        StatusCode::NO_CONTENT,
-    ))
+    auth: Auth<crate::models::Account>,
+) -> Result<StatusCode, AppError> {
+    auth.logout().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -371,10 +404,17 @@ mod tests {
 
     #[test]
     fn password_verificata_solo_se_corretta() {
-        let hash = hash_password("corretta");
-        assert!(verify_password("corretta", &hash));
-        assert!(!verify_password("sbagliata", &hash));
-        assert!(!verify_password("corretta", "non-un-hash"));
+        // gli hash argon2 di prima di Laravel valgono ancora (e vanno rifatti)
+        let salt = argon2::password_hash::SaltString::from_b64("c2FsZS1kaS1wcm92YQ").unwrap();
+        let old =
+            argon2::PasswordHasher::hash_password(&argon2::Argon2::default(), b"corretta", &salt)
+                .unwrap()
+                .to_string();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        assert!(rt.block_on(check_password("corretta", Some(&old))) == Checked::Rehash);
+        assert!(rt.block_on(check_password("sbagliata", Some(&old))) == Checked::Wrong);
     }
 
     #[test]

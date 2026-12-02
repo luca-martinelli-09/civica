@@ -410,9 +410,12 @@ pub async fn set_deceased(
     )
     .bind(person).exec()
     .await?;
-    crate::sql::query("delete from session s using account a where a.tenant_id = s.tenant_id and a.id = s.account_id and a.person_id = $1")
-        .bind(person).exec()
-        .await?;
+    crate::sql::query(
+        "delete from sessions s using account a where a.id = s.user_id and a.person_id = $1",
+    )
+    .bind(person)
+    .exec()
+    .await?;
     events::emit(
         "person.deceased",
         "person",

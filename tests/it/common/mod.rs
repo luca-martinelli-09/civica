@@ -293,3 +293,10 @@ pub async fn send_queued(ctx: &Ctx, tenant: uuid::Uuid) {
         app::delivery::send_message(tenant, id).await.unwrap();
     }
 }
+
+/// Il cookie di sessione (se la risposta ne ha uno) non dà accesso: la sessione di Laravel parte
+/// anche per chi non è entrato, ma senza account.
+pub async fn assert_guest(ctx: &Ctx, slug: &str, cookie: Option<&str>) {
+    let me = send(&ctx.app, "GET", slug, "/api/me", cookie, None).await;
+    assert_eq!(me.status, StatusCode::UNAUTHORIZED, "{}", me.body);
+}

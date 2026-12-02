@@ -148,7 +148,7 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     // accesso: dopo la password serve il codice
     let first = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a").await;
     assert_eq!(first.status, StatusCode::ACCEPTED);
-    assert!(first.session_cookie.is_none());
+    crate::common::assert_guest(&ctx, &ctx.a, first.session_cookie.as_deref()).await;
     let challenge = first.body["challenge"].as_str().unwrap().to_owned();
 
     // la sfida non vale su un altro ente; un codice già usato non vale di nuovo
@@ -259,7 +259,7 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     )
     .await;
     assert_eq!(res.status, StatusCode::ACCEPTED, "{:?}", res.body);
-    assert!(res.session_cookie.is_none());
+    crate::common::assert_guest(&ctx, &ctx.a, res.session_cookie.as_deref()).await;
     assert!(res.body["challenge"].is_string());
 }
 

@@ -130,7 +130,7 @@ pub async fn signup(
     )
     .bind(person)
     .bind(&email)
-    .bind(hash_password(&s.password)).scalar_one()
+    .bind(hash_password(&s.password).await?).scalar_one()
     .await?;
     crate::sql::query(
         "with r as (insert into role (key, name_i18n, is_system)

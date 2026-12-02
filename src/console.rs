@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::{CurrentAccount, new_token, token_hash, verify_password};
+use crate::auth::{CurrentAccount, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::ROLE_MANAGE;
 use crate::tenancy::Tenant;
@@ -89,9 +89,18 @@ pub async fn login(
     )
     .bind(&l.email).optional()
     .await?;
-    let Some((id, name, _)) = row.filter(|(_, _, h)| verify_password(&l.password, h)) else {
+    let hash = row.as_ref().map(|(_, _, hash)| hash.as_str());
+    let checked = crate::auth::check_password(&l.password, hash).await;
+    let Some((id, name, _)) = row.filter(|_| checked != crate::auth::Checked::Wrong) else {
         return Err(AppError::InvalidCredentials);
     };
+    if checked == crate::auth::Checked::Rehash {
+        crate::sql::query("update platform.operator set password_hash = $2 where id = $1")
+            .bind(id)
+            .bind(crate::auth::hash_password(&l.password).await?)
+            .exec()
+            .await?;
+    }
     let token = new_token();
     crate::sql::query(
         "insert into platform.operator_session (operator_id, token_hash, expires_at)
@@ -337,9 +346,9 @@ pub struct HandoffQuery {
 #[utoipa::path(get, path = "/auth/support", tag = "auth", params(HandoffQuery),
     responses((status = 303, description = "Al back-office"), (status = 400, body = ErrorBody)))]
 pub async fn handoff(
-    State(state): State<AppState>,
     tenant: Tenant,
-    jar: CookieJar,
+    auth: laravel::auth::Auth<crate::models::Account>,
+    session: laravel::session::Session,
     Query(q): Query<HandoffQuery>,
 ) -> Result<Response, AppError> {
     let claimed: Option<(Uuid, Uuid, DateTime<Utc>)> = crate::sql::query(
@@ -352,18 +361,16 @@ pub async fn handoff(
     .optional()
     .await?;
     let (account, operator, ends_at) = claimed.ok_or(AppError::TokenInvalid)?;
-    let session = new_token();
-    crate::sql::query("insert into session (account_id, token_hash, expires_at, operator_id) values ($1, $2, $3, $4)")
-        .bind(account)
-        .bind(token_hash(&session))
-        .bind(ends_at)
-        .bind(operator).exec()
-        .await?;
-    Ok((
-        jar.add(crate::auth::session_cookie(&state, session)),
-        Redirect::to("/"),
-    )
-        .into_response())
+    let account = crate::models::Account::find_or_fail(account).await?;
+    auth.login(&account).await?;
+    session.put(
+        crate::auth::SUPPORT,
+        crate::auth::Support {
+            operator,
+            until: ends_at,
+        },
+    );
+    Ok(Redirect::to("/").into_response())
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]

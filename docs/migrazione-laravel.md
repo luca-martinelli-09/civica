@@ -149,6 +149,7 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | Fondamenta (connessioni, gancio RLS, errori, policy) | fatta |
 | Tutte le query sulla connessione e nella transazione di Laravel | fatta; browser: giro di tutte le rotte GET sui quattro enti `esempio-*` (118 a 200, nessun 5xx), accesso SSO, cestino |
 | Code e scheduler di Laravel al posto di `platform.job` e dei tick | fatta; browser: email di reimpostazione della password su `esempio-sport` passata dal job `messages.send` e arrivata in Mailpit |
+| Autenticazione di Laravel: password in bcrypt (le argon2 di prima si rifanno al primo accesso), guardia di sessione con `Account` | fatta; browser: accesso con password, uscita e SSO su `esempio-banda` (hash diventato `$2y$`, sessione in `sessions`) |
 | Persone (elenco, scheda, creazione, modifica, ricerca) | fatta: modello `Person` con policy e factory, `PersonInput` con `Valid<T>`, query builder (anche la ricerca per similarità con `db::raw!`), test in stile Laravel (client di test, factory, `tenancy::run`); browser su `esempio-sport` |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
@@ -179,3 +180,32 @@ famiglie, fusione e import finché non si convertono.
 - **Database di sviluppo**: migrazioni 0012–0014 nuove; le modifiche sul posto a 0001/0010/0011
   (via `platform.job`, `queued_at`, `platform.webhook_pending`) applicate a mano. Le eventuali
   consegne di webhook in attesa di prima non si riaccodano da sole.
+
+### Autenticazione (3/12/2026)
+
+- **Password**: hash di Laravel (bcrypt, `BCRYPT_ROUNDS`). Gli hash argon2 di prima valgono ancora
+  (`auth::check_password`) e al primo accesso riuscito si riscrivono in bcrypt, per gli account
+  degli enti e per gli operatori della piattaforma: nessuno deve reimpostare la password. Un
+  accesso con un'email inesistente controlla comunque un hash, per non rivelare chi è registrato.
+- **Sessione**: la guardia di sessione di Laravel con `models::Account` (`#[derive(Authenticatable)]`,
+  colonna `remember_token` aggiunta ad `account`), tabella `sessions` con `user_id` uuid e cookie
+  `sid` (il nome del contratto). Accesso (`auth::log_in` → `Auth::login`), uscita (`Auth::logout`),
+  password reimpostata o persona anonimizzata o unita (via le righe di `sessions`); l'accesso di
+  supporto di un operatore sta nella sessione (`support`: operatore e scadenza). La tabella
+  `session` di prima non c'è più.
+- **Dove parte la sessione**: solo sulle rotte che il contratto vuole con la sessione e su
+  `/auth/…`; le pubbliche (widget nei siti degli enti, biglietti, webhook, chiavi API, MCP) non
+  mettono cookie né scrivono in `sessions` (test `le_rotte_pubbliche_non_aprono_sessioni`).
+  `StartSession` sta prima della transazione dell'ente (che ora si apre rotta per rotta), così la
+  sessione si salva anche quando un errore ha annullato la transazione.
+- **Differenze per chi usa il gestionale**: dopo il passaggio tutti rientrano una volta; la
+  sessione dura 30 giorni dall'ultimo uso (`SESSION_LIFETIME`) invece che dall'accesso; dopo un
+  tentativo d'accesso fallito c'è un cookie `sid` di sessione vuota (non dà accesso). L'IP
+  dell'accesso sta nella riga di audit `login`.
+- **Non adottati**: `Passwords<User>` (reimpostazione) e la verifica dell'email di Laravel mandano
+  email loro, non quelle dei modelli dell'ente in italiano/inglese, e un account per ente: restano
+  i nostri flussi con i token (`recovery.rs`), sopra la sessione di Laravel. Gli operatori della
+  piattaforma hanno la loro sessione (`platform.operator_session`): Laravel ha una sola guardia di
+  sessione per un tipo di utente.
+- **Sviluppo**: serve `APP_KEY` (`ops/cargo.sh run -- key:generate`): la guardia lo usa. Nel
+  database di sviluppo la vecchia tabella `session` resta, non più usata.

@@ -55,7 +55,9 @@ pub async fn enqueue_email(email: NewEmail<'_>) -> laravel::Result<Option<Uuid>>
     .await?;
     // parte dopo la conferma della transazione; annullata questa, il job non parte
     crate::jobs::SendMessage {
-        tenant: crate::sql::query("select app_tenant()").scalar_one().await?,
+        tenant: crate::sql::query("select app_tenant()")
+            .scalar_one()
+            .await?,
         message_id,
     }
     .dispatch()

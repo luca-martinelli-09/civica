@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::{CurrentAccount, new_token, session_cookie, start_session, token_hash};
+use crate::auth::{CurrentAccount, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::DOMAIN_MANAGE;
 use crate::tenancy::{Tenant, host_name, slug_from_host};
@@ -375,8 +375,8 @@ pub struct HandoffRedeem {
     responses((status = 303, description = "Sessione aperta, reindirizzamento alla pagina"),
               (status = 400, body = ErrorBody, description = "`auth.token_invalid`")))]
 pub async fn handoff_redeem(
-    State(state): State<AppState>,
     _tenant: Tenant,
+    auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
     Query(q): Query<HandoffRedeem>,
 ) -> Result<Response, AppError> {
@@ -389,12 +389,8 @@ pub async fn handoff_redeem(
     .scalar_optional()
     .await?
     .ok_or(AppError::TokenInvalid)?;
-    let session = start_session(account_id).await?;
-    let mut response = (
-        jar.add(session_cookie(&state, session)),
-        Redirect::to(&safe_next(q.next.as_deref())),
-    )
-        .into_response();
+    crate::auth::log_in(&auth, account_id).await?;
+    let mut response = (jar, Redirect::to(&safe_next(q.next.as_deref()))).into_response();
     // il token nell'indirizzo non deve finire nei log di altri siti
     response.headers_mut().insert(
         header::REFERRER_POLICY,

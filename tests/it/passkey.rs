@@ -152,7 +152,7 @@ async fn accesso_con_passkey(app: laravel::Application) {
     .await;
     let res = finish(&ctx, &ctx.b, &ceremony, &credential).await;
     assert_eq!(res.status, StatusCode::BAD_REQUEST);
-    assert!(res.session_cookie.is_none());
+    crate::common::assert_guest(&ctx, &ctx.b, res.session_cookie.as_deref()).await;
 
     // rimossa, non apre più nulla
     let res = send(

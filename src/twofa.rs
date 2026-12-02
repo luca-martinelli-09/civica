@@ -15,7 +15,7 @@ use totp_rs::{Algorithm, Secret, TOTP};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::{CurrentAccount, new_token, session_cookie, start_session, token_hash};
+use crate::auth::{CurrentAccount, new_token, token_hash};
 use crate::crypto;
 use crate::error::{AppError, ErrorBody};
 use crate::tenancy::Tenant;
@@ -350,6 +350,7 @@ pub struct VerifyRequest {
 pub async fn verify(
     State(state): State<AppState>,
     tenant: Tenant,
+    auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
     Json(req): Json<VerifyRequest>,
 ) -> Result<(CookieJar, StatusCode), AppError> {
@@ -385,11 +386,8 @@ pub async fn verify(
         .bind(&email)
         .exec()
         .await?;
-    let session = start_session(account_id).await?;
-    Ok((
-        jar.add(session_cookie(&state, session)),
-        StatusCode::NO_CONTENT,
-    ))
+    crate::auth::log_in(&auth, account_id).await?;
+    Ok((jar, StatusCode::NO_CONTENT))
 }
 
 /// Verifica fresca per le operazioni delicate (importare la configurazione): serve la verifica

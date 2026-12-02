@@ -448,9 +448,70 @@ async fn ip_del_client_dal_proxy_fidato(app: laravel::Application) {
     let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
         .await
         .unwrap();
-    let ip: String = sqlx::query_scalar("select host(ip) from session")
-        .fetch_one(&mut *tx)
+    // l'IP del client nella riga di audit dell'accesso
+    let ip: String = sqlx::query_scalar(
+        "select host(ip) from audit_log where action = 'login' order by at desc limit 1",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(ip, "198.51.100.7");
+}
+
+#[laravel::test]
+async fn una_password_di_prima_vale_e_diventa_bcrypt(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let tenant = tenant_id(&ctx, &ctx.a).await;
+    // l'hash di prima di Laravel (argon2), per la stessa password
+    let salt = argon2::password_hash::SaltString::from_b64("c2FsZS1kaS1wcm92YQ").unwrap();
+    let old =
+        argon2::PasswordHasher::hash_password(&argon2::Argon2::default(), b"password-di-a", &salt)
+            .unwrap()
+            .to_string();
+    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
+    sqlx::query("update account set password_hash = $1 where email = 'anna@example.org'")
+        .bind(&old)
+        .execute(&mut *tx)
         .await
         .unwrap();
-    assert_eq!(ip, "198.51.100.7");
+    tx.commit().await.unwrap();
+
+    let res = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a").await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
+    let now: String =
+        sqlx::query_scalar("select password_hash from account where email = 'anna@example.org'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    drop(tx);
+    assert!(now.starts_with("$2"), "rifatto in bcrypt: {now}");
+    // e la password vale ancora, ora col nuovo hash
+    let again = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a").await;
+    assert_eq!(again.status, StatusCode::NO_CONTENT);
+    let wrong = login(&ctx.app, &ctx.a, "anna@example.org", "sbagliata").await;
+    assert_eq!(wrong.status, StatusCode::UNAUTHORIZED);
+}
+
+#[laravel::test]
+async fn le_rotte_pubbliche_non_aprono_sessioni(app: laravel::Application) {
+    use tower::ServiceExt;
+    let ctx = setup(&app).await;
+    // i widget stanno nei siti degli enti: niente cookie né righe in `sessions` per chi li apre
+    let offers = ctx
+        .app
+        .clone()
+        .oneshot(
+            axum::http::Request::get("/api/public/offers")
+                .header("host", format!("{}.localhost:5173", ctx.a))
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(offers.status(), StatusCode::OK);
+    assert!(offers.headers().get("set-cookie").is_none());
+    // la sessione invece parte per l'accesso
+    let login = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a").await;
+    assert!(login.session_cookie.is_some());
 }

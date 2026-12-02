@@ -291,7 +291,8 @@ async fn apply_outcome(
 
 /// Applica un evento una volta sola: `applied`, `duplicate` (già visto) o `ignored` (incasso
 /// già concluso o sconosciuto).
-pub(crate) async fn apply_event(tenant: &Tenant,
+pub(crate) async fn apply_event(
+    tenant: &Tenant,
     e: &Event<'_>,
     origin: &str,
 ) -> Result<&'static str, AppError> {

@@ -16,7 +16,7 @@ use crate::error::AppError;
 use crate::permissions::DATA_EXPORT;
 
 /// Tabelle che non sono dati dell'ente ma meccanismi d'accesso.
-const SKIP_TABLES: &[&str] = &["session", "unsubscribe_token"];
+const SKIP_TABLES: &[&str] = &["unsubscribe_token"];
 
 /// Colonne segrete o cifrate: non escono mai.
 const SKIP_COLUMNS: &[&str] = &[
@@ -310,7 +310,12 @@ pub(crate) async fn anonymize(
     .bind(id)
     .scalar_all()
     .await?;
-    for table in ["session", "account_passkey", "recovery_code", "auth_token"] {
+    // le sessioni di Laravel (`sessions.user_id`) e le credenziali dell'account
+    crate::sql::query("delete from sessions where user_id = any($1)")
+        .bind(&accounts)
+        .exec()
+        .await?;
+    for table in ["account_passkey", "recovery_code", "auth_token"] {
         crate::sql::query_built(&format!("delete from {table} where account_id = any($1)"))
             .bind(&accounts)
             .exec()

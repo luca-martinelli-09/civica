@@ -36,9 +36,7 @@ pub struct NetworkAggregates {
 }
 
 /// Gli aggregati concessi da un ente, letti con la RLS di quell'ente.
-async fn aggregates(tenant: Uuid,
-    shares: &[String],
-) -> Result<NetworkAggregates, AppError> {
+async fn aggregates(tenant: Uuid, shares: &[String]) -> Result<NetworkAggregates, AppError> {
     let has = |s: &str| shares.iter().any(|x| x == s);
     crate::tenancy::run(tenant, async || {
         let year = crate::tenancy::today().await?.year();

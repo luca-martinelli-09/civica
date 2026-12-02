@@ -106,7 +106,7 @@ pub async fn operator_add(
     )
     .bind(email.trim())
     .bind(name.trim())
-    .bind(auth::hash_password(&password))
+    .bind(auth::hash_password(&password).await?)
     .execute(&owner_pool().await?)
     .await
     .map_err(fail)?;

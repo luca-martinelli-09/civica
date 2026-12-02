@@ -15,7 +15,7 @@ async fn accesso_di_supporto_registrato_e_visibile_all_ente(app: laravel::Applic
     let email = format!("op-{}@piattaforma.example", uuid::Uuid::new_v4().simple());
     sqlx::query("insert into platform.operator (email, name, password_hash) values ($1, 'Olga Supporto', $2)")
         .bind(&email)
-        .bind(app::auth::hash_password("password-dell-operatore"))
+        .bind(app::auth::hash_password("password-dell-operatore").await.unwrap())
         .execute(&ctx.owner)
         .await
         .unwrap();
@@ -117,7 +117,7 @@ async fn ente_disattivato_in_sola_lettura_e_riattivato(app: laravel::Application
     let email = format!("op-{}@piattaforma.example", uuid::Uuid::new_v4().simple());
     sqlx::query("insert into platform.operator (email, name, password_hash) values ($1, 'Olga Supporto', $2)")
         .bind(&email)
-        .bind(app::auth::hash_password("password-dell-operatore"))
+        .bind(app::auth::hash_password("password-dell-operatore").await.unwrap())
         .execute(&ctx.owner)
         .await
         .unwrap();
@@ -251,7 +251,7 @@ async fn accessi_falliti_sulla_piattaforma(app: laravel::Application) {
     let email = format!("op-{}@piattaforma.example", uuid::Uuid::new_v4().simple());
     sqlx::query("insert into platform.operator (email, name, password_hash) values ($1, 'Olga Supporto', $2)")
         .bind(&email)
-        .bind(app::auth::hash_password("password-dell-operatore"))
+        .bind(app::auth::hash_password("password-dell-operatore").await.unwrap())
         .execute(&ctx.owner)
         .await
         .unwrap();

@@ -1,4 +1,4 @@
--- 0002_ente_e_accessi.sql — Ente, sezioni, account, sessioni e credenziali, ruoli e permessi, identità visiva, configurazione.
+-- 0002_ente_e_accessi.sql — Ente, sezioni, account e credenziali, ruoli e permessi, identità visiva, configurazione.
 --
 -- Schema compatto (7/11/2026): sostituisce le migrazioni 0001–0179 (nella storia di git), generato
 -- dal database che le aveva applicate tutte e verificato con pg_dump: uguale, salvo i nomi
@@ -104,26 +104,13 @@ create table account (
     -- Centro notifiche: le comunicazioni ricevute si rileggono nell'app; il segno dice fin dove le
     -- ha già viste chi accede.
     notifications_seen_at timestamptz,
+    -- "ricordami" della guardia di sessione di Laravel (non usato: le sessioni durano già 30 giorni)
+    remember_token        text,
     primary key (tenant_id, id),
     unique (tenant_id, person_id)
 );
 create unique index account_email on account (tenant_id, lower(email));
 
-create table session (
-    tenant_id    uuid not null default app_tenant() references platform.tenant (id),
-    id           uuid not null default uuidv7(),
-    account_id   uuid not null,
-    token_hash   bytea not null unique,
-    created_at   timestamptz not null default now(),
-    expires_at   timestamptz not null,
-    last_seen_at timestamptz,
-    ip           inet default app_ip(),
-    user_agent   text,
-    -- la sessione di un account aperta da un operatore per assistenza
-    operator_id  uuid references platform.operator (id),
-    primary key (tenant_id, id),
-    foreign key (tenant_id, account_id) references account (tenant_id, id) on delete cascade
-);
 
 -- Token monouso legato a un account: nel database solo l'hash, come per le sessioni.
 create table auth_token (

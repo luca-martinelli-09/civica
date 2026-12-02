@@ -143,9 +143,11 @@ async fn elenco_per_l_assicurazione_ogni_mese(app: laravel::Application) {
         .unwrap()
         .to_owned();
     // il job accodato, eseguito qui
-    app::tenancy::run(tenant, async || app::exports::build_run(run.parse().unwrap()).await)
-        .await
-        .unwrap();
+    app::tenancy::run(tenant, async || {
+        app::exports::build_run(run.parse().unwrap()).await
+    })
+    .await
+    .unwrap();
     let overview = ok(call(&ctx, &c, "GET", "/api/exports", None).await);
     let done = overview["runs"]
         .as_array()

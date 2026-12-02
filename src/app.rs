@@ -13,6 +13,10 @@ use crate::AppState;
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(laravel::db::migrations!("database/migrations"))
+        .with_auth(|auth, _| {
+            // gli account dell'ente nella sessione di Laravel (cookie `sid`, tabella `sessions`)
+            auth.session::<laravel::model::Users<crate::models::Account>>();
+        })
         .with_routing(|routing, _| {
             routing.api(crate::routes::api).health("/health");
         })

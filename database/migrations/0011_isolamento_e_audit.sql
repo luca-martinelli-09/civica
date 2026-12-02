@@ -240,7 +240,7 @@ begin
                    'config_snapshot', 'document_reminder', 'domain_event', 'expense_attachment', 'export_run',
                    'import_row', 'import_run', 'login_attempt', 'membership_status_change', 'message',
                    'notification_digest', 'oauth_client', 'oauth_token', 'person_document_file', 'person_merge',
-                   'person_not_duplicate', 'recovery_code', 'safeguarding_report', 'session', 'tenant_profile',
+                   'person_not_duplicate', 'recovery_code', 'safeguarding_report', 'tenant_profile',
                    'unsubscribe_token', 'webauthn_challenge', 'webhook_delivery', 'account_passkey',
                    'cash_closing', 'dunning_log', 'guardian_signature', 'oauth_grant', 'widget_origin'])
     loop

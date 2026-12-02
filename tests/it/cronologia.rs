@@ -54,7 +54,7 @@ async fn second_operator(ctx: &Ctx, admin: &str) -> String {
     let mut tx = begin(&ctx.pool, tenant).await.unwrap();
     sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
         .bind(Uuid::parse_str(&account).unwrap())
-        .bind(app::auth::hash_password("password-di-carla"))
+        .bind(app::auth::hash_password("password-di-carla").await.unwrap())
         .execute(&mut *tx)
         .await
         .unwrap();

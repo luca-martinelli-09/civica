@@ -21,7 +21,8 @@ use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouter};
 use crate::*;
 
 /// Una registrazione nel router di Laravel, fatta quando Laravel costruisce le rotte.
-pub(crate) type Register = Box<dyn FnOnce(&mut Router) + Send>;
+/// La registrazione di un handler: `tenant` dice se la rotta è di un ente (con la sua transazione).
+pub(crate) type Register = Box<dyn FnOnce(&mut Router, bool) + Send>;
 
 /// Un handler axum montato nel router di Laravel così com'è.
 pub struct Axum<H, T>(H, PhantomData<fn() -> T>);
@@ -51,7 +52,8 @@ impl<H, T> Axum<H, T> {
     }
 }
 
-fn methods(item: &PathItem) -> Vec<Method> {
+/// I metodi di un percorso, ognuno con l'indicazione se usa la sessione di Laravel.
+fn methods(path: &str, item: &PathItem) -> Vec<(Method, bool)> {
     [
         (&item.get, Method::GET),
         (&item.post, Method::POST),
@@ -61,8 +63,19 @@ fn methods(item: &PathItem) -> Vec<Method> {
         (&item.options, Method::OPTIONS),
     ]
     .into_iter()
-    .filter_map(|(op, m)| op.is_some().then_some(m))
+    .filter_map(|(op, m)| op.as_ref().map(|op| (m, uses_session(path, op))))
     .collect()
+}
+
+/// La sessione di Laravel (cookie `sid`) solo dove serve: le rotte che il contratto vuole con la
+/// sessione e quelle dell'accesso (`/auth/…`). Le pubbliche (widget nei siti degli enti, biglietti,
+/// webhook, chiavi API, MCP) restano senza cookie e senza righe in `sessions`.
+fn uses_session(path: &str, op: &utoipa::openapi::path::Operation) -> bool {
+    path.starts_with("/auth/")
+        || path == "/me"
+        || op.security.iter().flatten().any(|requirement| {
+            serde_json::to_value(requirement).is_ok_and(|v| v.get("session").is_some())
+        })
 }
 
 /// La registrazione di un handler nel router di Laravel, col percorso e i metodi del suo
@@ -73,16 +86,26 @@ where
     T: 'static,
 {
     let (_, paths, _) = documented;
-    Box::new(move |route| {
+    Box::new(move |route, tenant| {
         for (path, item) in paths.paths {
-            for method in methods(&item) {
+            for (method, session) in methods(&path, &item) {
                 let h = Axum::new(handler.clone());
                 // `get` risponde anche a HEAD, come faceva axum
-                if method == Method::GET {
-                    route.get(&path, h);
+                let registered = if method == Method::GET {
+                    route.get(&path, h)
                 } else {
-                    route.on(&[method], &path, h);
-                }
+                    route.on(&[method], &path, h)
+                };
+                // la sessione fuori dalla transazione dell'ente: si salva anche se la richiesta
+                // finisce con un errore che ha annullato la transazione
+                match (session, tenant) {
+                    (true, true) => {
+                        registered.middleware((laravel::session::StartSession, in_tenant()))
+                    }
+                    (true, false) => registered.middleware(laravel::session::StartSession),
+                    (false, true) => registered.middleware(in_tenant()),
+                    (false, false) => registered,
+                };
             }
         }
     })
@@ -142,7 +165,7 @@ impl Api {
     pub fn body_limit(mut self, bytes: usize) -> Self {
         self.doc = self.doc.layer(DefaultBodyLimit::max(bytes));
         let inner = std::mem::take(&mut self.laravel);
-        self.laravel.push(Box::new(move |route| {
+        self.laravel.push(Box::new(move |route, tenant| {
             route
                 .middleware((
                     LimitBody::bytes(bytes),
@@ -151,16 +174,16 @@ impl Api {
                 ))
                 .group(|route| {
                     for r in inner {
-                        r(route);
+                        r(route, tenant);
                     }
                 });
         }));
         self
     }
 
-    fn register(self, route: &mut Router) {
+    fn register(self, route: &mut Router, tenant: bool) {
         for r in self.laravel {
-            r(route);
+            r(route, tenant);
         }
     }
 }
@@ -806,30 +829,33 @@ fn oauth_axum() -> axum::Router {
 /// Il file delle rotte API di Laravel (prefisso `/api`).
 pub fn api(route: &mut Router) {
     // rotte dell'ente: prima si risolve l'ente dal dominio della richiesta
-    route
-        .middleware(layer(axum::middleware::from_fn(tenancy::resolve_tenant)))
-        .group(|route| {
-            api_router().register(route);
-            route.get(
-                "/.well-known/oauth-authorization-server",
-                Axum::new(oauth::server_metadata),
-            );
-            route.get(
-                "/.well-known/oauth-protected-resource",
-                Axum::new(oauth::resource_metadata),
-            );
-            route.post("/oauth/register", Axum::new(oauth::register));
-            route.post("/oauth/token", Axum::new(oauth::token));
-            route.post("/oauth/revoke", Axum::new(oauth::revoke));
-            route.post("/mcp", Axum::new(mcp::handle));
-            route.get("/mcp", Axum::new(mcp::no_stream));
-            route.delete("/mcp", Axum::new(mcp::no_stream));
-        });
+    api_router().register(route, true);
+    route.middleware(in_tenant()).group(|route| {
+        route.get(
+            "/.well-known/oauth-authorization-server",
+            Axum::new(oauth::server_metadata),
+        );
+        route.get(
+            "/.well-known/oauth-protected-resource",
+            Axum::new(oauth::resource_metadata),
+        );
+        route.post("/oauth/register", Axum::new(oauth::register));
+        route.post("/oauth/token", Axum::new(oauth::token));
+        route.post("/oauth/revoke", Axum::new(oauth::revoke));
+        route.post("/mcp", Axum::new(mcp::handle));
+        route.get("/mcp", Axum::new(mcp::no_stream));
+        route.delete("/mcp", Axum::new(mcp::no_stream));
+    });
     // fuori dall'ente: webhook dei provider, SSO, console della piattaforma, documentazione
-    platform_routes().register(route);
+    platform_routes().register(route, false);
     route.post("/sso/dev/authorize", Axum::new(sso::dev_login));
     route.get("/docs", Axum::new(docs_page));
     route.get("/openapi.json", Axum::new(openapi_json));
+}
+
+/// L'ente della richiesta dal dominio, con la sua transazione (`tenancy::resolve_tenant`).
+fn in_tenant() -> impl laravel::http::IntoMiddleware {
+    layer(axum::middleware::from_fn(tenancy::resolve_tenant))
 }
 
 /// Documentazione navigabile (`/api/docs`), uguale per ogni ente.

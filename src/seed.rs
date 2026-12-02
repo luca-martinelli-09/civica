@@ -46,7 +46,11 @@ pub async fn tenant_with_account(
         )
         .bind(person_id)
         .bind(email)
-        .bind(hash_password(password))
+        .bind(
+            hash_password(password)
+                .await
+                .map_err(|e| sqlx::Error::Protocol(e.to_string()))?,
+        )
         .execute(&mut *tx)
         .await?;
     }

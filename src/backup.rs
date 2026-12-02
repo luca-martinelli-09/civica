@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-/// Righe di passaggio che non si ripristinano: code dei job, stati dei login esterni, sessioni.
-const SKIP: &[&str] = &["platform.webhook_pending", "platform.sso_state", "public.session"];
+/// Righe di passaggio che non si ripristinano: webhook da accodare, stati dei login esterni.
+const SKIP: &[&str] = &["platform.webhook_pending", "platform.sso_state"];
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 

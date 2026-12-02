@@ -87,7 +87,7 @@ async fn credenziali_valgono_solo_nel_proprio_ente(app: laravel::Application) {
     let ctx = setup(&app).await;
     let res = login(&ctx.app, &ctx.b, "anna@example.org", "password-di-a").await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
-    assert!(res.session_cookie.is_none());
+    crate::common::assert_guest(&ctx, &ctx.b, res.session_cookie.as_deref()).await;
 }
 
 #[laravel::test]

@@ -167,7 +167,9 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
             .unwrap();
     drop(tx);
     let old = chrono::Utc::now() + chrono::Duration::minutes(115);
-    app::webhooks::deliver(tenant, delivery, old, 1, 5).await.unwrap();
+    app::webhooks::deliver(tenant, delivery, old, 1, 5)
+        .await
+        .unwrap();
     assert_eq!(received.lock().unwrap().len(), 2);
 
     // una prenotazione cancellata: niente luci, ma l'avviso istantaneo della cancellazione

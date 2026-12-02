@@ -131,8 +131,9 @@ pub async fn dispatch_due() -> laravel::Result<usize> {
             .all()
             .await?;
             for (delivery_id, scheduled_at) in &due {
-                let at = laravel::time::Timestamp::from_millisecond(scheduled_at.timestamp_millis())
-                    .map_err(|e| laravel::Error::msg(e.to_string()))?;
+                let at =
+                    laravel::time::Timestamp::from_millisecond(scheduled_at.timestamp_millis())
+                        .map_err(|e| laravel::Error::msg(e.to_string()))?;
                 crate::jobs::DeliverWebhook {
                     tenant,
                     delivery_id: *delivery_id,
@@ -151,7 +152,8 @@ pub async fn dispatch_due() -> laravel::Result<usize> {
             .await?;
             Ok(due.len())
         });
-        queued += crate::tenancy::logged(tenant, "webhook da accodare", one.await.map_err(Into::into));
+        queued +=
+            crate::tenancy::logged(tenant, "webhook da accodare", one.await.map_err(Into::into));
     }
     Ok(queued)
 }

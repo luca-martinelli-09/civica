@@ -42,7 +42,7 @@ async fn invito_solo_dopo_attesa_e_senza_opposizioni(app: laravel::Application) 
     let email = format!("op-{}@piattaforma.example", Uuid::new_v4().simple());
     sqlx::query("insert into platform.operator (email, name, password_hash) values ($1, 'Olga Supporto', $2)")
         .bind(&email)
-        .bind(app::auth::hash_password("password-dell-operatore"))
+        .bind(app::auth::hash_password("password-dell-operatore").await.unwrap())
         .execute(&ctx.owner)
         .await
         .unwrap();

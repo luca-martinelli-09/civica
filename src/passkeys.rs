@@ -16,7 +16,7 @@ use webauthn_rs::prelude::{
 };
 
 use crate::AppState;
-use crate::auth::{CurrentAccount, session_cookie, start_session};
+use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::recovery::origin;
 use crate::tenancy::{Tenant, host_name};
@@ -238,6 +238,7 @@ pub async fn login_finish(
     State(state): State<AppState>,
     tenant: Tenant,
     headers: HeaderMap,
+    auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
     Json(req): Json<LoginFinish>,
 ) -> Result<(CookieJar, StatusCode), AppError> {
@@ -270,9 +271,6 @@ pub async fn login_finish(
     .bind(serde_json::to_value(&passkey).map_err(|e| AppError::Internal(e.to_string()))?)
     .exec()
     .await?;
-    let token = start_session(account_id).await?;
-    Ok((
-        jar.add(session_cookie(&state, token)),
-        StatusCode::NO_CONTENT,
-    ))
+    crate::auth::log_in(&auth, account_id).await?;
+    Ok((jar, StatusCode::NO_CONTENT))
 }
