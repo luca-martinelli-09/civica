@@ -222,6 +222,7 @@ pub async fn tenant_restore(file: String, console: &mut Console) -> laravel::Res
 #[command("files:from-database")]
 pub async fn files_from_database(console: &mut Console) -> laravel::Result<()> {
     use crate::sql::Fetch as _;
+    use laravel::db::{self, col};
     // tabella, chiave, vecchia colonna, tipo di file
     const OLD: &[(&str, &str, &str, &str)] = &[
         ("person_document_file", "id", "data", "documenti"),
@@ -231,24 +232,23 @@ pub async fn files_from_database(console: &mut Console) -> laravel::Result<()> {
         ("import_run", "id", "data", "import"),
         ("brand_asset", "sha256", "content_bytes", "immagini"),
     ];
-    let tenants: Vec<uuid::Uuid> = crate::sql::query("select id from platform.tenant")
-        .scalar_all()
-        .await?;
+    let tenants: Vec<uuid::Uuid> = db::table("platform.tenant").pluck("id").await?;
     for (table, key, column, kind) in OLD {
-        let present: bool = crate::sql::query(
-            "select exists (select 1 from information_schema.columns
-                            where table_schema = 'public' and table_name = $1 and column_name = $2)",
-        )
-        .bind(*table)
-        .bind(*column)
-        .scalar_one()
-        .await?;
+        let present = db::table("information_schema.columns")
+            .filter(
+                col("table_schema").eq("public")
+                    & col("table_name").eq(*table)
+                    & col("column_name").eq(*column),
+            )
+            .exists()
+            .await?;
         if !present {
             continue;
         }
         let mut moved = 0;
         for tenant in &tenants {
             moved += tenancy::run(*tenant, async || -> laravel::Result<usize> {
+                // SQL: tabella, chiave e colonna variabili, chiave letta come testo (uuid o sha256)
                 let rows: Vec<(String, Vec<u8>)> = crate::sql::query_built(&format!(
                     "select {key}::text, {column} from {table} where path is null and {column} is not null"
                 ))
@@ -258,6 +258,7 @@ pub async fn files_from_database(console: &mut Console) -> laravel::Result<()> {
                     let path = crate::files::put(*tenant, kind, bytes)
                         .await
                         .map_err(|e| laravel::Error::msg(e.to_string()))?;
+                    // SQL: come sopra, tabella e chiave variabili
                     crate::sql::query_built(&format!(
                         "update {table} set path = $2 where {key}::text = $1"
                     ))
