@@ -8,6 +8,9 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{Duration, NaiveDate};
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -15,7 +18,8 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::levels::{self, Level, Origin};
-use crate::permissions::ENROLLMENT_WRITE;
+use crate::models::{Enrollment, EnrollmentPolicy, EnrollmentSuspension, Offer, OfferType};
+use crate::support::time::from_naive;
 
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct SuspensionInput {
@@ -50,18 +54,20 @@ pub async fn suspend(
     if s.reason.trim().is_empty() || s.ends_on.is_some_and(|e| e < s.starts_on) {
         return Err(invalid("motivo e date"));
     }
-    current.require(ENROLLMENT_WRITE).await?;
-    let (status, offer_policy, type_policy): (String, Option<Value>, Option<Value>) =
-        crate::sql::query(
-            "select e.status, o.suspension_policy, t.suspension_policy
-         from enrollment e join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
-         left join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id
-         where e.id = $1 for update of e",
-        )
-        .bind(id)
-        .optional()
+    current.authorize(EnrollmentPolicy::write, ()).await?;
+    let mut enrollment = Enrollment::query()
+        .filter(Enrollment::id.eq(id))
+        .lock_for_update()
+        .first()
         .await?
         .ok_or(AppError::NotFound)?;
+    let status = enrollment.status.clone();
+    let offer = Offer::find_or_fail(enrollment.offer_id).await?;
+    let type_policy = match offer.offer_type_id {
+        Some(t) => OfferType::find(t).await?.and_then(|t| t.suspension_policy),
+        None => None,
+    };
+    let offer_policy = offer.suspension_policy;
     if ![
         "active",
         "pending_payment",
@@ -99,21 +105,19 @@ pub async fn suspend(
     if effect == "shift" && s.ends_on.is_none() {
         return Err(invalid("per spostare le rate serve la data di fine"));
     }
-    crate::sql::query(
-        "insert into enrollment_suspension (enrollment_id, starts_on, ends_on, reason, effect, previous_status)
-         values ($1, $2, $3, $4, $5, $6)",
-    )
-    .bind(id)
-    .bind(s.starts_on)
-    .bind(s.ends_on)
-    .bind(s.reason.trim())
-    .bind(&effect)
-    .bind(&status).exec()
+    create!(EnrollmentSuspension {
+        enrollment_id: id,
+        starts_on: from_naive(s.starts_on),
+        ends_on: s.ends_on.map(from_naive),
+        reason: s.reason.trim(),
+        effect: &effect,
+        previous_status: &status,
+    })
     .await?;
-    crate::sql::query("update enrollment set status = 'suspended' where id = $1")
-        .bind(id)
-        .exec()
-        .await?;
+    update!(enrollment {
+        status: "suspended",
+    })
+    .await?;
     let touched = apply(
         &current,
         id,
@@ -141,6 +145,7 @@ async fn apply(
     if effect == "due" {
         return Ok(0);
     }
+    // SQL: rate senza incassi validi (`not exists` su ripartizioni e incassi), bloccate con `for update of`
     let unpaid: Vec<(Uuid, Uuid, NaiveDate, i64)> = crate::sql::query(
         "select i.id, i.charge_id, i.due_date, i.amount_cents
          from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
@@ -160,24 +165,16 @@ async fn apply(
         .map(|e| e - starts_on + Duration::days(1))
         .unwrap_or_default();
     for (id, charge, due, amount) in &unpaid {
-        crate::sql::query(
-            "update installment set cancelled_at = now(), cancel_reason = $2 where id = $1",
-        )
-        .bind(id)
-        .bind(format!("Sospensione: {reason}"))
-        .exec()
-        .await?;
+        crate::transfers::cancel_installment(*id, &format!("Sospensione: {reason}")).await?;
         if effect == "shift" {
-            let next: i16 = crate::sql::query(
-                "select (coalesce(max(seq), 0) + 1)::smallint from installment where charge_id = $1",
-            )
-            .bind(charge).scalar_one()
-            .await?;
-            crate::sql::query("insert into installment (charge_id, seq, due_date, amount_cents) values ($1, $2, $3, $4)")
-                .bind(charge)
-                .bind(next)
-                .bind(*due + shift)
-                .bind(amount).exec()
+            let next = crate::transfers::next_seq(*charge).await?;
+            db::table("installment")
+                .insert(values! {
+                    charge_id: *charge,
+                    seq: next,
+                    due_date: from_naive(*due + shift),
+                    amount_cents: *amount,
+                })
                 .await?;
         }
     }
@@ -191,35 +188,46 @@ async fn apply(
             }
         }
         for (charge, total) in by_charge {
-            crate::sql::query(
-                "insert into charge_adjustment (charge_id, kind, amount_cents, reason, created_by_account_id)
-                 values ($1, 'suspension', $2, $3, $4)",
-            )
-            .bind(charge)
-            .bind(-total)
-            .bind(format!("Sospensione: {reason}"))
-            .bind(current.id).exec()
-            .await?;
+            db::table("charge_adjustment")
+                .insert(values! {
+                    charge_id: charge,
+                    kind: "suspension",
+                    amount_cents: -total,
+                    reason: format!("Sospensione: {reason}"),
+                    created_by_account_id: current.id,
+                })
+                .await?;
         }
     }
     Ok(unpaid.len())
 }
 
 async fn resume_in(enrollment: Uuid) -> Result<bool, AppError> {
-    let previous: Option<String> = crate::sql::query(
-        "update enrollment_suspension set resumed_at = now(), ends_on = coalesce(ends_on, current_date)
-         where enrollment_id = $1 and resumed_at is null returning previous_status",
-    )
-    .bind(enrollment).scalar_optional()
-    .await?;
-    let Some(previous) = previous else {
+    // bloccata: con due riprese insieme la seconda aspetta e non la trova più aperta
+    let suspension = EnrollmentSuspension::query()
+        .filter(EnrollmentSuspension::enrollment_id.eq(enrollment))
+        .filter(EnrollmentSuspension::resumed_at.is_null())
+        .lock_for_update()
+        .first()
+        .await?;
+    let Some(mut suspension) = suspension else {
         return Ok(false);
     };
-    crate::sql::query("update enrollment set status = $2 where id = $1 and status = 'suspended'")
-        .bind(enrollment)
-        .bind(previous)
-        .exec()
-        .await?;
+    let ends_on = match suspension.ends_on {
+        Some(day) => day,
+        None => from_naive(crate::tenancy::today().await?),
+    };
+    update!(suspension {
+        resumed_at: laravel::now(),
+        ends_on,
+    })
+    .await?;
+    let suspended = Enrollment::query()
+        .filter(Enrollment::id.eq(enrollment) & Enrollment::status.eq("suspended"));
+    update!(suspended {
+        status: suspension.previous_status,
+    })
+    .await?;
     Ok(true)
 }
 
@@ -227,7 +235,7 @@ async fn resume_in(enrollment: Uuid) -> Result<bool, AppError> {
 #[utoipa::path(post, path = "/enrollments/{id}/resume", tag = "offers", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn resume(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(ENROLLMENT_WRITE).await?;
+    current.authorize(EnrollmentPolicy::write, ()).await?;
     if !resume_in(id).await? {
         return Err(AppError::NotFound);
     }
@@ -236,19 +244,19 @@ pub async fn resume(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Sta
 
 /// Riprende le iscrizioni la cui sospensione è finita, ente per ente. Restituisce quante.
 pub async fn resume_due() -> Result<usize, AppError> {
-    let tenants: Vec<Uuid> =
-        crate::sql::query("select id from platform.tenant where status = 'active'")
-            .scalar_all()
-            .await?;
+    let tenants: Vec<Uuid> = db::table("platform.tenant")
+        .filter(col("status").eq("active"))
+        .pluck("id")
+        .await?;
     let today = crate::tenancy::today_offline();
     let mut resumed = 0;
     for tenant in tenants {
         let one = crate::tenancy::run(tenant, async || {
-            let due: Vec<Uuid> = crate::sql::query(
-                "select enrollment_id from enrollment_suspension where resumed_at is null and ends_on < $1",
-            )
-            .bind(today).scalar_all()
-            .await?;
+            let due = EnrollmentSuspension::query()
+                .filter(EnrollmentSuspension::resumed_at.is_null())
+                .filter(EnrollmentSuspension::ends_on.lt(from_naive(today)))
+                .pluck(EnrollmentSuspension::enrollment_id)
+                .await?;
             for enrollment in due {
                 if resume_in(enrollment).await? {
                     resumed += 1;
