@@ -19,6 +19,8 @@ alter schema public owner to app_owner;
 SQL
 
 for f in ../database/migrations/*.sql; do
+    # i permessi sulle tabelle di code e cache, che crea Laravel con le sue macro (0012, 0013)
+    [[ $f == *0014_permessi_laravel.sql ]] && continue
     echo "migrazione $f"
     { echo 'set role app_owner;'; cat "$f"; } | su
 done

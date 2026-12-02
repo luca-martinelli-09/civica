@@ -75,10 +75,11 @@ incassi online) come tick.
 Da fare:
 - prova nel browser delle altre aree e degli altri enti d'esempio (`esempio-banda`, `-aps`,
   `-oratorio`), e `npm run demo` per riempirli;
-- `npm run build/lint/check/check:i18n` del web nella cartella nuova (il codice è lo stesso;
-  cambiano solo le porte predefinite e il percorso di `error.rs` in `check-i18n.js`);
+- web: `check:i18n` (3120 chiavi, nessuna mancante), `check` (0 errori, 0 avvisi) e `build` passano
+  (3/12/2026);
 - la CI (`.github/workflows/ci.yml`) è aggiornata ma mai eseguita;
-- i test SQL (`db/test.sh`) non sono stati rilanciati: le migrazioni sono le stesse.
+- i test SQL (`db/test.sh`) passano (3/12/2026; salta i permessi sulle tabelle di Laravel, che
+  crea `migrate`).
 
 ## Seconda fase: il backend nello stile di Laravel (dal 2/12/2026)
 
@@ -130,9 +131,14 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 - **Stack dei test**: una richiesta in memoria sta tutta sullo stack del thread del test; con le
   query di Laravel il test MCP superava i 2 MB: `RUST_MIN_STACK=8388608` in `.env.testing` e nella CI.
   In produzione ogni connessione è un task sull'heap.
-- **Test**: `refresh_database` (ogni test in una transazione mai confermata) si potrà usare solo
-  quando nessun codice scriverà più dal pool sqlx o dalla connessione `owner` fuori da quella
-  transazione; fino ad allora i test si isolano con enti nuovi a ogni test, come prima.
+- **Test e `refresh_database`**: non adottato, per scelta. `refresh_database` tiene ogni test in una
+  transazione mai confermata, ma l'applicazione deve scrivere anche fuori dalla transazione della
+  richiesta, su un'altra connessione (`tenancy::run`): tentativi d'accesso, token OAuth revocati,
+  codici 2FA consumati, registro delle chiamate MCP, lavoro ente per ente dei task e dei job.
+  Quella connessione non vedrebbe le righe del test (chiavi esterne che falliscono) e le sue
+  scritture resterebbero per davvero. I test restano isolati con due enti nuovi e casuali a ogni
+  test, nel database `gestionale_test`; per il resto sono in stile Laravel dove serve (client di
+  test, factory, `tenancy::run` per preparare e leggere i dati, lavoro dei job chiamato direttamente).
 
 ### Cosa resta codice nostro (il framework non lo dà)
 
