@@ -6,15 +6,11 @@
 use crate::sql::Fetch as _;
 use std::collections::{HashMap, HashSet};
 
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col, values};
-use laravel::model::{create, update};
+use laravel::model::create;
 
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
-use chrono::{DateTime, NaiveDate, Utc};
-use serde::{Deserialize, Serialize};
+use chrono::{DateTime, Utc};
+use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -22,13 +18,14 @@ use crate::actions::conditions::{self, Facts};
 use crate::actions::offers::{ALIVE, Choice, OfferOption, options_of, requirements_of};
 use crate::actions::signatures;
 use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
+use crate::error::AppError;
 use crate::messages::{NewEmail, enqueue_email};
-use crate::models::{self, EnrollmentPolicy, GuardianSignature, Offer, Person};
-use crate::support::time::from_naive;
+use crate::models::{self, GuardianSignature, Offer, Person};
 use crate::waitlist;
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct EnrollInput {
     pub person_id: Uuid,
     /// Scelte delle opzioni dell'offerta.
@@ -626,184 +623,6 @@ pub(crate) async fn chosen_choices(id: Uuid) -> laravel::Result<Vec<Uuid>> {
         .filter(col("enrollment_id").eq(id) & col("removed_at").is_null())
         .pluck("offer_option_choice_id")
         .await
-}
-
-/// Iscrive una persona allo sportello. Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/offers/{offer}/enrollments", tag = "offers", params(("offer" = Uuid, Path)),
-    request_body = EnrollInput, security(("session" = [])),
-    responses((status = 201, body = EnrollOutcome),
-              (status = 400, body = ErrorBody, description = "`enrollment.choices_invalid` (con `detail`), `enrollment.requirement_failed` (con `detail`), `enrollment.window_closed`"),
-              (status = 409, body = ErrorBody, description = "`enrollment.already_enrolled`, `offer.full`, `offer.closed`")))]
-pub async fn create(
-    current: CurrentAccount,
-    Path(offer): Path<Uuid>,
-    Json(input): Json<EnrollInput>,
-) -> Result<(StatusCode, Json<EnrollOutcome>), AppError> {
-    current.authorize(EnrollmentPolicy::write, ()).await?;
-    let outcome = enroll(&current, offer, &input).await?;
-    Ok((StatusCode::CREATED, Json(outcome)))
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct Enrollment {
-    pub id: Uuid,
-    pub person_id: Uuid,
-    pub first_name: String,
-    pub last_name: String,
-    pub status: String,
-    pub channel: String,
-    pub participant_category: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub waitlisted_at: Option<DateTime<Utc>>,
-    /// Scadenza del posto offerto dalla lista d'attesa.
-    pub place_offered_until: Option<DateTime<Utc>>,
-    /// Add-on vivi di questa iscrizione (nomi delle offerte).
-    pub addons: Vec<String>,
-    /// Etichette delle scelte.
-    pub choices: Vec<String>,
-    /// Le stesse scelte, per modificarle.
-    pub choice_ids: Vec<Uuid>,
-}
-
-/// Iscrizioni di un'offerta: prima chi ha il posto, poi la lista d'attesa in ordine.
-/// Permesso `person.read`.
-#[utoipa::path(get, path = "/offers/{offer}/enrollments", tag = "offers", params(("offer" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Vec<Enrollment>)))]
-pub async fn list(
-    current: CurrentAccount,
-    Path(offer): Path<Uuid>,
-) -> Result<Json<Vec<Enrollment>>, AppError> {
-    current.authorize(EnrollmentPolicy::view_any, ()).await?;
-    // SQL: add-on e scelte come array (`array`, `array_agg`) di sottoquery correlate
-    let rows = crate::sql::query(
-        "select e.id, e.person_id, p.first_name, p.last_name, e.status, e.channel, e.participant_category,
-                e.created_at, e.waitlisted_at, e.place_offered_until,
-                array(select coalesce(ao.name_i18n ->> $2, ao.name_i18n ->> 'it') from enrollment ae
-                      join offer ao on ao.tenant_id = ae.tenant_id and ao.id = ae.offer_id
-                      where ae.parent_enrollment_id = e.id
-                        and ae.status not in ('withdrawn', 'rejected', 'transferred')) as addons,
-                coalesce((select array_agg(coalesce(c.label_i18n ->> $2, c.label_i18n ->> 'it') order by o.sort, c.sort)
-                          from enrollment_option x
-                          join offer_option_choice c on c.tenant_id = x.tenant_id and c.id = x.offer_option_choice_id
-                          join offer_option o on o.tenant_id = c.tenant_id and o.id = c.offer_option_id
-                          where x.enrollment_id = e.id and x.removed_at is null), '{}') as choices,
-                array(select x.offer_option_choice_id from enrollment_option x
-                      where x.enrollment_id = e.id and x.removed_at is null) as choice_ids
-         from enrollment e join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
-         where e.offer_id = $1
-         order by e.status = 'waitlisted', e.status in ('withdrawn', 'rejected', 'transferred'),
-                  e.waitlisted_at, p.last_name, p.first_name",
-    )
-    .bind(offer)
-    .bind(&current.tenant.default_locale).all()
-    .await?;
-    Ok(Json(rows))
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct Withdrawal {
-    pub reason: String,
-    /// Data di efficacia (predefinita oggi): le rate che scadono dopo si annullano.
-    #[serde(default)]
-    pub effective_on: Option<NaiveDate>,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct WithdrawOutcome {
-    /// Iscrizioni passate dalla lista d'attesa al posto liberato.
-    pub promoted: Vec<Uuid>,
-    /// Iscrizioni vive agli add-on dell'iscrizione ritirata: da proporre per il ritiro.
-    pub addons: Vec<Uuid>,
-    /// Già pagato per le rate annullate: torna libero sugli incassi, da rimborsare o mettere a credito.
-    pub released_cents: i64,
-}
-
-/// Ritira un'iscrizione e ripesca dalla lista d'attesa. Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/enrollments/{enrollment}/withdrawal", tag = "offers", params(("enrollment" = Uuid, Path)),
-    request_body = Withdrawal, security(("session" = [])),
-    responses((status = 200, body = WithdrawOutcome), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn withdraw(
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(w): Json<Withdrawal>,
-) -> Result<Json<WithdrawOutcome>, AppError> {
-    current.authorize(EnrollmentPolicy::write, ()).await?;
-    let effective_on = w.effective_on.unwrap_or(crate::tenancy::today().await?);
-    let withdrawn = update!(models::Enrollment::query().filter(models::Enrollment::id.eq(id) & models::Enrollment::is_open()) {
-        status: "withdrawn",
-        withdrawn_at: laravel::now(),
-        withdrawal_reason: w.reason.trim(),
-        ended_on: from_naive(effective_on),
-    })
-    .await?;
-    if withdrawn == 0 {
-        return Err(AppError::NotFound);
-    }
-    let offer = models::Enrollment::find_or_fail(id).await?.offer_id;
-    let released = crate::credit::withdraw_charges(id, effective_on, w.reason.trim()).await?;
-    let promoted = promote(&current, offer).await?;
-    let addons = crate::addons::children(id).await?;
-    Ok(Json(WithdrawOutcome {
-        promoted,
-        addons,
-        released_cents: released,
-    }))
-}
-
-/// Approva un'iscrizione in attesa di approvazione. Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/enrollments/{enrollment}/approval", tag = "offers", params(("enrollment" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 204, description = "Approvata"), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn approve(
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    current.authorize(EnrollmentPolicy::write, ()).await?;
-    let pending = models::Enrollment::query()
-        .filter(models::Enrollment::id.eq(id) & models::Enrollment::status.eq("pending_approval"));
-    let done = update!(pending {
-        status: "active",
-        activated_at: laravel::now(),
-    })
-    .await?;
-    if done == 0 {
-        return Err(AppError::NotFound);
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct SignOutcome {
-    /// Stato dell'iscrizione dopo la firma.
-    pub status: String,
-}
-
-/// Registra la firma di un tutore su un'iscrizione e ne ricalcola lo stato: con l'ultima firma
-/// che serve, l'iscrizione esce da "manca una firma". Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/enrollments/{enrollment}/signatures", tag = "offers", params(("enrollment" = Uuid, Path)),
-    request_body = SignatureInput, security(("session" = [])),
-    responses((status = 200, body = SignOutcome),
-              (status = 400, body = ErrorBody, description = "`enrollment.signature_not_allowed`: non è un tutore che può firmare"),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn sign(
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(sig): Json<SignatureInput>,
-) -> Result<Json<SignOutcome>, AppError> {
-    current.authorize(EnrollmentPolicy::write, ()).await?;
-    let enrollment = models::Enrollment::query()
-        .filter(models::Enrollment::id.eq(id) & models::Enrollment::is_open())
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let (ward, status) = (enrollment.person_id, enrollment.status);
-    signatures::record("enrollment", id, ward, &sig, "desk").await?;
-    let status = if status == "pending_signature" {
-        settle(&current, id).await?
-    } else {
-        status
-    };
-    Ok(Json(SignOutcome { status }))
 }
 
 #[cfg(test)]

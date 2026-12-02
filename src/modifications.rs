@@ -55,8 +55,9 @@ pub async fn change(
         .await?
         .ok_or(AppError::NotFound)?;
     let options = crate::actions::offers::options_of(locale, enrollment.offer_id).await?;
-    crate::enrollments::check_choices(&options, &c.choices).map_err(AppError::ChoicesInvalid)?;
-    let now = crate::enrollments::chosen_choices(id).await?;
+    crate::actions::enrollments::check_choices(&options, &c.choices)
+        .map_err(AppError::ChoicesInvalid)?;
+    let now = crate::actions::enrollments::chosen_choices(id).await?;
     let removed: Vec<Uuid> = now
         .iter()
         .filter(|x| !c.choices.contains(x))
@@ -69,7 +70,7 @@ pub async fn change(
         .copied()
         .collect();
     // solo i posti delle scelte nuove: l'iscrizione occupa già il suo
-    if !crate::enrollments::fits(Uuid::nil(), None, &added).await? {
+    if !crate::actions::enrollments::fits(Uuid::nil(), None, &added).await? {
         return Err(AppError::OfferFull);
     }
     db::table("enrollment_option")

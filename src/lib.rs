@@ -29,7 +29,6 @@ pub mod dunning;
 pub mod enrollment_bulk;
 pub mod enrollment_rules;
 pub mod enrollment_summary;
-pub mod enrollments;
 pub mod error;
 pub mod estimates;
 pub mod events;

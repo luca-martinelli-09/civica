@@ -569,13 +569,13 @@ const REQUIRED_NOTICES: [&str; 2] = ["privacy", "regulation"];
 /// Iscrive online sé o un figlio che si può iscrivere; per un figlio firma chi accede. Stessa
 /// logica dello sportello, con le finestre d'iscrizione. Basta l'accesso.
 #[utoipa::path(post, path = "/portal/enroll", tag = "portal", request_body = PortalEnroll, security(("session" = [])),
-    responses((status = 201, body = crate::enrollments::EnrollOutcome), (status = 404, body = ErrorBody),
+    responses((status = 201, body = crate::actions::enrollments::EnrollOutcome), (status = 404, body = ErrorBody),
               (status = 400, body = ErrorBody, description = "`enrollment.choices_invalid`, `enrollment.requirement_failed`, `enrollment.window_closed`"),
               (status = 409, body = ErrorBody, description = "`enrollment.already_enrolled`, `offer.full`, `offer.closed`")))]
 pub async fn enroll(
     current: CurrentAccount,
     Json(e): Json<PortalEnroll>,
-) -> Result<(StatusCode, Json<crate::enrollments::EnrollOutcome>), AppError> {
+) -> Result<(StatusCode, Json<crate::actions::enrollments::EnrollOutcome>), AppError> {
     let person = visible(current.person_id, e.person_id).await?;
     if !person.can_enroll {
         return Err(AppError::NotFound);
@@ -594,17 +594,17 @@ pub async fn enroll(
         }
     }
     let signatures = if ward {
-        vec![crate::enrollments::SignatureInput {
+        vec![crate::actions::enrollments::SignatureInput {
             guardian_id: current.person_id,
             declaration: e.declaration,
         }]
     } else {
         vec![]
     };
-    let outcome = crate::enrollments::enroll(
+    let outcome = crate::actions::enrollments::enroll(
         &current,
         e.offer_id,
-        &crate::enrollments::EnrollInput {
+        &crate::actions::enrollments::EnrollInput {
             person_id: e.person_id,
             choices: e.choices,
             participant_category: None,

@@ -69,7 +69,7 @@ pub async fn bulk(
         }
     }
     let promoted = if b.action == "withdraw" && !done.is_empty() {
-        crate::enrollments::promote(&current, offer).await?
+        crate::actions::enrollments::promote(&current, offer).await?
     } else {
         vec![]
     };

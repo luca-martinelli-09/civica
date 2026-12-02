@@ -12,12 +12,13 @@ use crate::http::handlers::{
     co_guardians, coming_of_age, config_exports, config_imports, config_schema,
     consistency_check_people, consistency_checks, custom_field_groups, custom_fields, deceased,
     document_files, document_requests, document_template_versions, document_templates,
-    document_types, documents, domains, duplicates, email_notices, family_signups, guardianships,
-    handoffs, holidays, issued_document_signatures, issued_documents, lapsing_memberships,
-    legal_entities, membership_applications, membership_book, membership_categories,
-    membership_fees, membership_periods, membership_ratifications, membership_renewals,
-    membership_status_rules, membership_types, memberships, merges, my_locale, national_holidays,
-    not_duplicates, notes, notices, offer_options, offer_requirements, offer_type_requirements,
+    document_types, documents, domains, duplicates, email_notices, enrollment_approvals,
+    enrollment_signatures, enrollment_withdrawals, family_signups, guardianships, handoffs,
+    holidays, issued_document_signatures, issued_documents, lapsing_memberships, legal_entities,
+    membership_applications, membership_book, membership_categories, membership_fees,
+    membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
+    membership_types, memberships, merges, my_locale, national_holidays, not_duplicates, notes,
+    notices, offer_enrollments, offer_options, offer_requirements, offer_type_requirements,
     offer_types, offers, option_lists, organizations, person_access, person_anonymizations,
     person_cards, person_checks, person_conditions, person_consents, person_custom_values,
     person_data_exports, person_documents, person_exports, person_imports, person_issued_documents,
@@ -495,12 +496,12 @@ fn routes_4() -> Api {
         .routes(routes!(offer_requirements::update))
         .routes(routes!(enrollment_rules::preview))
         .routes(routes!(offer_type_requirements::update))
-        .routes(routes!(enrollments::list, enrollments::create))
-        .routes(routes!(enrollments::withdraw))
+        .routes(routes!(offer_enrollments::index, offer_enrollments::store))
+        .routes(routes!(enrollment_withdrawals::store))
         .routes(routes!(credit::withdrawal_preview))
         .routes(routes!(modifications::change))
-        .routes(routes!(enrollments::approve))
-        .routes(routes!(enrollments::sign))
+        .routes(routes!(enrollment_approvals::store))
+        .routes(routes!(enrollment_signatures::store))
         .routes(routes!(standing_groups::index, standing_groups::store))
         .routes(routes!(standing_groups::update))
         .routes(routes!(

@@ -12,8 +12,8 @@ use laravel::db::{self, col, values};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::actions::enrollments::{EnrollInput, enroll};
 use crate::auth::CurrentAccount;
-use crate::enrollments::{EnrollInput, enroll};
 use crate::error::{AppError, ErrorBody};
 use crate::models::EnrollmentPolicy;
 use crate::support::time::from_naive;
@@ -295,7 +295,7 @@ pub async fn transfer(
     let applied = apply_difference(&current, outcome.id, effective_on, difference).await?;
     let (reduced, released) =
         reduce_paid(&current, outcome.id, effective_on, applied - difference).await?;
-    crate::enrollments::promote(&current, from_offer).await?;
+    crate::actions::enrollments::promote(&current, from_offer).await?;
     Ok(Json(TransferOutcome {
         id: outcome.id,
         status: outcome.status,

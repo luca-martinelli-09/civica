@@ -13,8 +13,8 @@ use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::actions::enrollments::{fits_enrollment, settle, waitlisted};
 use crate::auth::CurrentAccount;
-use crate::enrollments::{fits_enrollment, settle, waitlisted};
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
 use crate::models::{Enrollment, EnrollmentPolicy, Offer};

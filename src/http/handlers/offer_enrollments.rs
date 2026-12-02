@@ -1,0 +1,86 @@
+//! Iscrizioni di un'offerta: l'elenco e l'iscrizione allo sportello.
+
+use crate::sql::Fetch as _;
+use laravel::http::{Created, Json};
+use laravel::prelude::{Authorizable as _, Params, Valid};
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::actions::enrollments::{EnrollInput, EnrollOutcome, enroll};
+use crate::auth::CurrentAccount;
+use crate::error::ErrorBody;
+use crate::models::EnrollmentPolicy;
+
+/// Iscrive una persona allo sportello. Permesso `enrollment.write`.
+#[utoipa::path(post, path = "/offers/{offer}/enrollments", tag = "offers", params(("offer" = Uuid, Path)),
+    request_body = EnrollInput, security(("session" = [])),
+    responses((status = 201, body = EnrollOutcome),
+              (status = 400, body = ErrorBody, description = "`enrollment.choices_invalid` (con `detail`), `enrollment.requirement_failed` (con `detail`), `enrollment.window_closed`"),
+              (status = 409, body = ErrorBody, description = "`enrollment.already_enrolled`, `offer.full`, `offer.closed`")))]
+pub async fn store(
+    current: CurrentAccount,
+    Params(offer): Params<Uuid>,
+    Valid(input): Valid<EnrollInput>,
+) -> laravel::Result<Created<EnrollOutcome>> {
+    current.authorize(EnrollmentPolicy::write, ()).await?;
+    let outcome = enroll(&current, offer, &input).await?;
+    Ok(Created(outcome))
+}
+
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct Enrollment {
+    pub id: Uuid,
+    pub person_id: Uuid,
+    pub first_name: String,
+    pub last_name: String,
+    pub status: String,
+    pub channel: String,
+    pub participant_category: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub waitlisted_at: Option<DateTime<Utc>>,
+    /// Scadenza del posto offerto dalla lista d'attesa.
+    pub place_offered_until: Option<DateTime<Utc>>,
+    /// Add-on vivi di questa iscrizione (nomi delle offerte).
+    pub addons: Vec<String>,
+    /// Etichette delle scelte.
+    pub choices: Vec<String>,
+    /// Le stesse scelte, per modificarle.
+    pub choice_ids: Vec<Uuid>,
+}
+
+/// Iscrizioni di un'offerta: prima chi ha il posto, poi la lista d'attesa in ordine.
+/// Permesso `person.read`.
+#[utoipa::path(get, path = "/offers/{offer}/enrollments", tag = "offers", params(("offer" = Uuid, Path)),
+    security(("session" = [])), responses((status = 200, body = Vec<Enrollment>)))]
+pub async fn index(
+    current: CurrentAccount,
+    Params(offer): Params<Uuid>,
+) -> laravel::Result<Json<Vec<Enrollment>>> {
+    current.authorize(EnrollmentPolicy::view_any, ()).await?;
+    // SQL: add-on e scelte come array (`array`, `array_agg`) di sottoquery correlate
+    let rows = crate::sql::query(
+        "select e.id, e.person_id, p.first_name, p.last_name, e.status, e.channel, e.participant_category,
+                e.created_at, e.waitlisted_at, e.place_offered_until,
+                array(select coalesce(ao.name_i18n ->> $2, ao.name_i18n ->> 'it') from enrollment ae
+                      join offer ao on ao.tenant_id = ae.tenant_id and ao.id = ae.offer_id
+                      where ae.parent_enrollment_id = e.id
+                        and ae.status not in ('withdrawn', 'rejected', 'transferred')) as addons,
+                coalesce((select array_agg(coalesce(c.label_i18n ->> $2, c.label_i18n ->> 'it') order by o.sort, c.sort)
+                          from enrollment_option x
+                          join offer_option_choice c on c.tenant_id = x.tenant_id and c.id = x.offer_option_choice_id
+                          join offer_option o on o.tenant_id = c.tenant_id and o.id = c.offer_option_id
+                          where x.enrollment_id = e.id and x.removed_at is null), '{}') as choices,
+                array(select x.offer_option_choice_id from enrollment_option x
+                      where x.enrollment_id = e.id and x.removed_at is null) as choice_ids
+         from enrollment e join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
+         where e.offer_id = $1
+         order by e.status = 'waitlisted', e.status in ('withdrawn', 'rejected', 'transferred'),
+                  e.waitlisted_at, p.last_name, p.first_name",
+    )
+    .bind(offer)
+    .bind(&current.tenant.default_locale).all()
+    .await?;
+    Ok(Json(rows))
+}

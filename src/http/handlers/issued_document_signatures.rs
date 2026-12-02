@@ -5,9 +5,9 @@ use laravel::http::NoContent;
 use laravel::prelude::{Params, Valid};
 use uuid::Uuid;
 
+use crate::actions::enrollments::SignatureInput;
 use crate::actions::signatures::record;
 use crate::auth::CurrentAccount;
-use crate::enrollments::SignatureInput;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::PERSON_WRITE;
 

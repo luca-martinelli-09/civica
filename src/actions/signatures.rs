@@ -8,7 +8,7 @@ use laravel::db::{self, col, values};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::enrollments::SignatureInput;
+use crate::actions::enrollments::SignatureInput;
 use crate::error::AppError;
 use crate::models::{GuardianSignature, Guardianship};
 use crate::support::time::to_utc;

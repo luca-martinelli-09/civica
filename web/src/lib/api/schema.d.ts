@@ -2045,7 +2045,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Approva un'iscrizione in attesa di approvazione. Permesso `enrollment.write`. */
-        post: operations["enrollments.approve"];
+        post: operations["enrollment_approvals.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2129,7 +2129,7 @@ export interface paths {
          * Registra la firma di un tutore su un'iscrizione e ne ricalcola lo stato: con l'ultima firma
          *     che serve, l'iscrizione esce da "manca una firma". Permesso `enrollment.write`.
          */
-        post: operations["enrollments.sign"];
+        post: operations["enrollment_signatures.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2180,7 +2180,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Ritira un'iscrizione e ripesca dalla lista d'attesa. Permesso `enrollment.write`. */
-        post: operations["enrollments.withdraw"];
+        post: operations["enrollment_withdrawals.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4389,10 +4389,10 @@ export interface paths {
          * Iscrizioni di un'offerta: prima chi ha il posto, poi la lista d'attesa in ordine.
          *     Permesso `person.read`.
          */
-        get: operations["enrollments.list"];
+        get: operations["offer_enrollments.index"];
         put?: never;
         /** Iscrive una persona allo sportello. Permesso `enrollment.write`. */
-        post: operations["enrollments.create"];
+        post: operations["offer_enrollments.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18888,7 +18888,7 @@ export interface operations {
             };
         };
     };
-    "enrollments.approve": {
+    "enrollment_approvals.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -19058,7 +19058,7 @@ export interface operations {
             };
         };
     };
-    "enrollments.sign": {
+    "enrollment_signatures.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -19185,7 +19185,7 @@ export interface operations {
             };
         };
     };
-    "enrollments.withdraw": {
+    "enrollment_withdrawals.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -23817,7 +23817,7 @@ export interface operations {
             };
         };
     };
-    "enrollments.list": {
+    "offer_enrollments.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -23838,7 +23838,7 @@ export interface operations {
             };
         };
     };
-    "enrollments.create": {
+    "offer_enrollments.store": {
         parameters: {
             query?: never;
             header?: never;

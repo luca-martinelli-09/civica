@@ -226,7 +226,7 @@ pub async fn preview(
             "{} {}",
             enrollment.person.first_name, enrollment.person.last_name
         );
-        let chosen = crate::enrollments::chosen_choices(enrollment.id).await?;
+        let chosen = crate::actions::enrollments::chosen_choices(enrollment.id).await?;
         let picked = picked(&options, &chosen);
         let facts = crate::actions::conditions::person_facts(person, today).await?;
         let outcome = passes(&input.script, &facts, &picked);
