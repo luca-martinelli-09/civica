@@ -725,7 +725,7 @@ pub struct PortalDocumentType {
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct PortalDocuments {
-    pub documents: Vec<crate::documents::PersonDocument>,
+    pub documents: Vec<crate::actions::documents::PersonDocument>,
     /// Tipi che la famiglia può registrare.
     pub types: Vec<PortalDocumentType>,
 }
@@ -740,7 +740,7 @@ pub async fn documents(
 ) -> Result<Json<PortalDocuments>, AppError> {
     let locale = &current.tenant.default_locale;
     visible(current.person_id, id).await?;
-    let documents = crate::documents::list(id, locale).await?;
+    let documents = crate::actions::documents::list(id, locale).await?;
     let types = db::table("document_type")
         .select((
             "id",
@@ -757,18 +757,18 @@ pub async fn documents(
 /// La famiglia registra un documento (es. il nuovo certificato medico): resta da verificare per
 /// la segreteria. Basta l'accesso.
 #[utoipa::path(post, path = "/portal/people/{person}/documents", tag = "portal", params(("person" = Uuid, Path)),
-    request_body = crate::documents::DocumentInput, security(("session" = [])),
-    responses((status = 201, body = crate::documents::DocumentSaved), (status = 404, body = ErrorBody),
+    request_body = crate::actions::documents::DocumentInput, security(("session" = [])),
+    responses((status = 201, body = crate::actions::documents::DocumentSaved), (status = 404, body = ErrorBody),
               (status = 400, body = ErrorBody, description = "`document.expiry_required`, `structure.dates_invalid`")))]
 pub async fn add_document(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
-    Json(d): Json<crate::documents::DocumentInput>,
-) -> Result<(StatusCode, Json<crate::documents::DocumentSaved>), AppError> {
+    Json(d): Json<crate::actions::documents::DocumentInput>,
+) -> Result<(StatusCode, Json<crate::actions::documents::DocumentSaved>), AppError> {
     visible(current.person_id, id).await?;
-    let saved = crate::documents::insert(id, &d, current.id).await?;
+    let saved = crate::actions::documents::insert(id, &d, current.id).await?;
     Ok((
         StatusCode::CREATED,
-        Json(crate::documents::DocumentSaved { id: saved }),
+        Json(crate::actions::documents::DocumentSaved { id: saved }),
     ))
 }

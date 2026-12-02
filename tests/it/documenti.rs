@@ -97,13 +97,13 @@ async fn certificato_in_scadenza(app: laravel::Application) {
                 .fetch_one(&mut *tx).await.unwrap()
         }
     };
-    app::documents::send_reminders().await.unwrap();
+    app::actions::documents::send_reminders().await.unwrap();
     assert_eq!(
         messages(&ctx).await,
         1,
         "avviso alla mamma, che riceve le comunicazioni"
     );
-    app::documents::send_reminders().await.unwrap();
+    app::actions::documents::send_reminders().await.unwrap();
     assert_eq!(messages(&ctx).await, 1, "una volta sola");
 
     // rinnovato: il semaforo torna verde

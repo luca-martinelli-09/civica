@@ -34,7 +34,6 @@ pub mod dns;
 pub mod document_files;
 pub mod document_requests;
 pub mod document_templates;
-pub mod documents;
 pub mod domains;
 pub mod donations;
 pub mod dunning;

@@ -5302,7 +5302,7 @@
           "persons"
         ],
         "summary": "Tipi di documento dell'ente. Permesso `person.read`.",
-        "operationId": "documents.types",
+        "operationId": "document_types.index",
         "responses": {
           "200": {
             "description": "",
@@ -5329,7 +5329,7 @@
           "persons"
         ],
         "summary": "Nuovo tipo di documento. Permesso `structure.manage`.",
-        "operationId": "documents.create_type",
+        "operationId": "document_types.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5385,7 +5385,7 @@
           "persons"
         ],
         "summary": "Modifica un tipo di documento. Permesso `structure.manage`.",
-        "operationId": "documents.update_type",
+        "operationId": "document_types.update",
         "parameters": [
           {
             "name": "document_type",
@@ -5435,7 +5435,7 @@
           "persons"
         ],
         "summary": "Toglie un documento registrato per errore. Permesso `person.write`.",
-        "operationId": "documents.remove",
+        "operationId": "documents.destroy",
         "parameters": [
           {
             "name": "document",
@@ -18013,7 +18013,7 @@
           "persons"
         ],
         "summary": "Documenti di una persona, i più recenti per primi. Permesso `person.read`.",
-        "operationId": "documents.of_person",
+        "operationId": "person_documents.index",
         "parameters": [
           {
             "name": "person",
@@ -18051,7 +18051,7 @@
           "persons"
         ],
         "summary": "Registra un documento della persona. Permesso `person.write`.",
-        "operationId": "documents.create",
+        "operationId": "person_documents.store",
         "parameters": [
           {
             "name": "person",

@@ -126,7 +126,7 @@ async fn document_lights(people: &[models::Person]) -> laravel::Result<HashMap<U
     let ids: Vec<Uuid> = people.iter().map(|p| p.id).collect();
     let sql = format!(
         "select p.id, {} as light from person p where p.id = any($1)",
-        crate::documents::light_of("p.id")
+        crate::actions::documents::light_of("p.id")
     );
     let rows = db::default_connection_for::<db::sqlx::Postgres>()?
         .query(AssertSqlSafe(sql))

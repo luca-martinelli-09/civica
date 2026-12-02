@@ -121,7 +121,7 @@ async fn maintenance() -> laravel::Result<()> {
 }
 
 async fn documents() -> laravel::Result<()> {
-    done(crate::documents::send_reminders().await)
+    done(crate::actions::documents::send_reminders().await)
 }
 
 async fn members() -> laravel::Result<()> {

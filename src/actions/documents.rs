@@ -1,28 +1,20 @@
 //! Documenti a scadenza (analisi M8): certificato medico, casellario, brevetti. Ogni tipo dice
 //! se scade e con quanti giorni di anticipo avvisare; il semaforo (`ok`, `expiring`, `expired`)
-//! guarda l'ultimo documento di ogni tipo della persona.
+//! guarda l'ultimo documento di ogni tipo della persona. Qui quello che usano anche il portale,
+//! gli elenchi e gli avvisi del mattino.
 
-use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
 use chrono::NaiveDate;
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col, values};
-use laravel::model::{create, update};
-use serde::{Deserialize, Serialize};
+use laravel::model::create;
+use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
+use crate::error::AppError;
 use crate::events;
 use crate::messages::{NewEmail, enqueue_email};
-use crate::models::{DocumentStatus, PersonDocument as Document, PersonDocumentPolicy};
-use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
-use crate::support::time::from_naive;
-
-const NAME: &str = "coalesce(name_i18n ->> $1, name_i18n ->> 'it', (select value from jsonb_each_text(name_i18n) limit 1))";
+use crate::models::PersonDocument as Document;
+use crate::sql::Fetch as _;
 
 /// Semaforo di un documento: scaduto, in scadenza entro il più lungo dei giorni di avviso (o 30),
 /// altrimenti a posto. `d` è il documento, `t` il suo tipo.
@@ -44,147 +36,9 @@ pub(crate) fn light_of(person: &str) -> String {
     )
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct DocumentType {
-    pub id: Uuid,
-    pub code: String,
-    pub name: String,
-    pub has_expiry: bool,
-    /// `common` o `special` (dato sanitario: scadenza visibile, contenuto riservato).
-    pub privacy_class: String,
-    pub needs_verification: bool,
-    pub reminder_days: Vec<i32>,
-    pub active: bool,
-}
-
-/// Tipi di documento dell'ente. Permesso `person.read`.
-#[utoipa::path(get, path = "/document-types", tag = "persons", security(("session" = [])),
-    responses((status = 200, body = Vec<DocumentType>)))]
-pub async fn types(current: CurrentAccount) -> Result<Json<Vec<DocumentType>>, AppError> {
-    current.require(PERSON_READ).await?;
-    // SQL: `reminder_days` è un array di interi, che il query builder non legge
-    let rows = crate::sql::query_built(&format!(
-        "select id, code, {NAME} as name, has_expiry, privacy_class, needs_verification, reminder_days, active
-         from document_type order by not active, 3"
-    ))
-    .bind(&current.tenant.default_locale).all()
-    .await?;
-    Ok(Json(rows))
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct DocumentTypeInput {
-    pub code: String,
-    pub name: String,
-    pub has_expiry: bool,
-    /// `common` o `special`.
-    pub privacy_class: String,
-    #[serde(default)]
-    pub needs_verification: bool,
-    /// Giorni di anticipo degli avvisi, fra 0 e 365.
-    pub reminder_days: Vec<i32>,
-    pub active: bool,
-}
-
-fn check_type(t: &DocumentTypeInput) -> Result<(String, String), AppError> {
-    let code = t.code.trim().to_lowercase();
-    let ok = code
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_ascii_alphanumeric())
-        && code
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
-    if !ok {
-        return Err(AppError::CodeInvalid);
-    }
-    let name = t.name.trim();
-    if name.is_empty() {
-        return Err(AppError::NameRequired);
-    }
-    if !matches!(t.privacy_class.as_str(), "common" | "special")
-        || t.reminder_days.iter().any(|d| !(0..=365).contains(d))
-    {
-        return Err(AppError::DocumentTypeInvalid);
-    }
-    Ok((code, name.to_owned()))
-}
-
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct DocumentSaved {
     pub id: Uuid,
-}
-
-/// Nuovo tipo di documento. Permesso `structure.manage`.
-#[utoipa::path(post, path = "/document-types", tag = "persons", request_body = DocumentTypeInput,
-    security(("session" = [])),
-    responses((status = 201, body = DocumentSaved),
-              (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `document.type_invalid`"),
-              (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
-pub async fn create_type(
-    current: CurrentAccount,
-    Json(t): Json<DocumentTypeInput>,
-) -> Result<(StatusCode, Json<DocumentSaved>), AppError> {
-    let (code, name) = check_type(&t)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    // SQL: `reminder_days` è un array di interi, che i modelli non scrivono
-    let id = crate::sql::query(
-        "insert into document_type (code, name_i18n, has_expiry, privacy_class, needs_verification, reminder_days, active)
-         values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6, $7, $8) returning id",
-    )
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(name)
-    .bind(t.has_expiry)
-    .bind(&t.privacy_class)
-    .bind(t.needs_verification)
-    .bind(&t.reminder_days)
-    .bind(t.active).scalar_one()
-    .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
-        _ => e.into(),
-    })?;
-    Ok((StatusCode::CREATED, Json(DocumentSaved { id })))
-}
-
-/// Modifica un tipo di documento. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/document-types/{document_type}", tag = "persons", params(("document_type" = Uuid, Path)),
-    request_body = DocumentTypeInput, security(("session" = [])),
-    responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn update_type(
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(t): Json<DocumentTypeInput>,
-) -> Result<StatusCode, AppError> {
-    let (code, name) = check_type(&t)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    // SQL: `reminder_days` è un array di interi; il nome si fonde nel jsonb
-    let updated = crate::sql::query(
-        "update document_type set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
-                has_expiry = $5, privacy_class = $6, needs_verification = $7, reminder_days = $8, active = $9
-         where id = $1",
-    )
-    .bind(id)
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(name)
-    .bind(t.has_expiry)
-    .bind(&t.privacy_class)
-    .bind(t.needs_verification)
-    .bind(&t.reminder_days)
-    .bind(t.active).exec()
-    .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
-        _ => e.into(),
-    })?
-    ;
-    if updated == 0 {
-        Err(AppError::NotFound)
-    } else {
-        Ok(StatusCode::NO_CONTENT)
-    }
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -206,20 +60,6 @@ pub struct PersonDocument {
     pub attrs: Value,
 }
 
-/// Documenti di una persona, i più recenti per primi. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{person}/documents", tag = "persons", params(("person" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Vec<PersonDocument>)))]
-pub async fn of_person(
-    current: CurrentAccount,
-    Path(person): Path<Uuid>,
-) -> Result<Json<Vec<PersonDocument>>, AppError> {
-    current
-        .authorize(PersonDocumentPolicy::view_any, ())
-        .await?;
-    let rows = list(person, &current.tenant.default_locale).await?;
-    Ok(Json(rows))
-}
-
 /// Documenti di una persona col semaforo: dal back-office o dal portale.
 pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<PersonDocument>, AppError> {
     // SQL: funzione di finestra (`row_number`) per l'ultimo documento di ogni tipo
@@ -239,11 +79,15 @@ pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<PersonDocumen
     .await?)
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct DocumentInput {
     pub document_type_id: Uuid,
-    pub issued_on: Option<NaiveDate>,
-    pub expires_on: Option<NaiveDate>,
+    #[schema(value_type = Option<NaiveDate>)]
+    pub issued_on: Option<laravel::time::civil::Date>,
+    #[schema(value_type = Option<NaiveDate>)]
+    pub expires_on: Option<laravel::time::civil::Date>,
     /// Dati del tipo: sport, medico o centro, numero…
     #[schema(value_type = serde_json::Value)]
     #[serde(default)]
@@ -276,22 +120,6 @@ async fn check_document(d: &DocumentInput) -> Result<Value, AppError> {
     }
 }
 
-/// Registra un documento della persona. Permesso `person.write`.
-#[utoipa::path(post, path = "/persons/{person}/documents", tag = "persons", params(("person" = Uuid, Path)),
-    request_body = DocumentInput, security(("session" = [])),
-    responses((status = 201, body = DocumentSaved),
-              (status = 400, body = ErrorBody, description = "`document.expiry_required`, `structure.dates_invalid`"),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn create(
-    current: CurrentAccount,
-    Path(person): Path<Uuid>,
-    Json(d): Json<DocumentInput>,
-) -> Result<(StatusCode, Json<DocumentSaved>), AppError> {
-    current.authorize(PersonDocumentPolicy::create, ()).await?;
-    let id = insert(person, &d, current.id).await?;
-    Ok((StatusCode::CREATED, Json(DocumentSaved { id })))
-}
-
 /// Registra un documento della persona, da verificare: dal back-office o dal portale.
 pub(crate) async fn insert(
     person: Uuid,
@@ -302,8 +130,8 @@ pub(crate) async fn insert(
     let id = create!(Document {
         person_id: person,
         document_type_id: d.document_type_id,
-        issued_on: d.issued_on.map(from_naive),
-        expires_on: d.expires_on.map(from_naive),
+        issued_on: d.issued_on,
+        expires_on: d.expires_on,
         attrs,
         uploaded_by_account_id: account,
     })
@@ -321,38 +149,6 @@ pub(crate) async fn insert(
     )
     .await?;
     Ok(id)
-}
-
-/// Segna un documento come verificato dalla segreteria. Permesso `person.write`.
-#[utoipa::path(post, path = "/documents/{document}/verify", tag = "persons", params(("document" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 204, description = "Verificato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn verify(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    let mut document = Document::find_or_fail(id).await?;
-    current
-        .authorize(PersonDocumentPolicy::update, &document)
-        .await?;
-    update!(document {
-        status: DocumentStatus::Verified,
-        verified_by_account_id: current.id,
-        verified_at: laravel::now().timestamp(),
-        rejection_reason: None::<String>,
-    })
-    .await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Toglie un documento registrato per errore. Permesso `person.write`.
-#[utoipa::path(delete, path = "/documents/{document}", tag = "persons", params(("document" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 204, description = "Tolto"), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    let document = Document::find_or_fail(id).await?;
-    current
-        .authorize(PersonDocumentPolicy::update, &document)
-        .await?;
-    document.delete().await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 // ───────────────────────── Avvisi di scadenza ─────────────────────────

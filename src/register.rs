@@ -558,7 +558,7 @@ pub(crate) async fn roster(occurrence: Uuid) -> Result<Vec<RosterEntry>, AppErro
          from who join person p on p.id = who.person_id
          left join attendance a on a.occurrence_id = $1 and a.person_id = p.id
          order by p.last_name, p.first_name",
-        crate::documents::light_of("p.id")
+        crate::actions::documents::light_of("p.id")
     ))
     .bind(occurrence)
     .bind(Enrollment::ATTENDING.to_vec())

@@ -1728,10 +1728,10 @@ export interface paths {
             cookie?: never;
         };
         /** Tipi di documento dell'ente. Permesso `person.read`. */
-        get: operations["documents.types"];
+        get: operations["document_types.index"];
         put?: never;
         /** Nuovo tipo di documento. Permesso `structure.manage`. */
-        post: operations["documents.create_type"];
+        post: operations["document_types.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1747,7 +1747,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un tipo di documento. Permesso `structure.manage`. */
-        put: operations["documents.update_type"];
+        put: operations["document_types.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1766,7 +1766,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Toglie un documento registrato per errore. Permesso `person.write`. */
-        delete: operations["documents.remove"];
+        delete: operations["documents.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5428,10 +5428,10 @@ export interface paths {
             cookie?: never;
         };
         /** Documenti di una persona, i più recenti per primi. Permesso `person.read`. */
-        get: operations["documents.of_person"];
+        get: operations["person_documents.index"];
         put?: never;
         /** Registra un documento della persona. Permesso `person.write`. */
-        post: operations["documents.create"];
+        post: operations["person_documents.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18189,7 +18189,7 @@ export interface operations {
             };
         };
     };
-    "documents.types": {
+    "document_types.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -18208,7 +18208,7 @@ export interface operations {
             };
         };
     };
-    "documents.create_type": {
+    "document_types.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -18249,7 +18249,7 @@ export interface operations {
             };
         };
     };
-    "documents.update_type": {
+    "document_types.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -18282,7 +18282,7 @@ export interface operations {
             };
         };
     };
-    "documents.remove": {
+    "documents.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -26140,7 +26140,7 @@ export interface operations {
             };
         };
     };
-    "documents.of_person": {
+    "person_documents.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -26161,7 +26161,7 @@ export interface operations {
             };
         };
     };
-    "documents.create": {
+    "person_documents.store": {
         parameters: {
             query?: never;
             header?: never;

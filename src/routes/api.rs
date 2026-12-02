@@ -8,10 +8,10 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    children, co_guardians, custom_field_groups, custom_fields, family_signups, guardianships,
-    notes, option_lists, organizations, person_custom_values, person_relations,
-    person_relationships, persons, relation_types, relationship_types, search, tenant_modules,
-    timeline,
+    children, co_guardians, custom_field_groups, custom_fields, document_types, documents,
+    family_signups, guardianships, notes, option_lists, organizations, person_custom_values,
+    person_documents, person_relations, person_relationships, persons, relation_types,
+    relationship_types, search, tenant_modules, timeline,
 };
 use crate::*;
 
@@ -475,11 +475,11 @@ fn routes_4() -> Api {
         .routes(routes!(groups::of_person))
         .routes(routes!(groups::change))
         .routes(routes!(groups::leave))
-        .routes(routes!(documents::types, documents::create_type))
-        .routes(routes!(documents::update_type))
-        .routes(routes!(documents::of_person, documents::create))
+        .routes(routes!(document_types::index, document_types::store))
+        .routes(routes!(document_types::update))
+        .routes(routes!(person_documents::index, person_documents::store))
         .routes(routes!(documents::verify))
-        .routes(routes!(documents::remove))
+        .routes(routes!(documents::destroy))
         .routes(routes!(
             document_templates::list,
             document_templates::create
