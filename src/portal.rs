@@ -535,7 +535,7 @@ pub struct PortalConsent {
 async fn offer_notices(
     offer: Uuid,
     locale: &str,
-) -> Result<Vec<crate::consents::Notice>, AppError> {
+) -> Result<Vec<crate::actions::consents::Notice>, AppError> {
     // SQL: l'entità dell'offerta da una sottoquery, date chrono del contratto
     Ok(crate::sql::query(
         "select n.id, n.legal_entity_id, n.kind, n.version, n.locale, n.title, n.body, n.self_consent_age,
@@ -554,11 +554,11 @@ async fn offer_notices(
 /// Informative da leggere per iscriversi a un'offerta: privacy e regolamento da accettare, le
 /// altre (immagini, comunicazioni) a scelta. Basta l'accesso.
 #[utoipa::path(get, path = "/portal/offers/{offer}/notices", tag = "portal", params(("offer" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Vec<crate::consents::Notice>)))]
+    security(("session" = [])), responses((status = 200, body = Vec<crate::actions::consents::Notice>)))]
 pub async fn notices(
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
-) -> Result<Json<Vec<crate::consents::Notice>>, AppError> {
+) -> Result<Json<Vec<crate::actions::consents::Notice>>, AppError> {
     let rows = offer_notices(offer, &current.tenant.default_locale).await?;
     Ok(Json(rows))
 }
@@ -621,9 +621,9 @@ pub async fn enroll(
         if !notices.iter().any(|n| n.id == c.notice_id) {
             return Err(AppError::NotFound);
         }
-        crate::consents::record_act(
+        crate::actions::consents::record_act(
             e.person_id,
-            &crate::consents::ConsentInput {
+            &crate::actions::consents::ConsentInput {
                 notice_id: c.notice_id,
                 granted: c.granted,
                 given_by_person_id: ward.then_some(current.person_id),

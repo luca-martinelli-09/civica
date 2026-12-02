@@ -25,7 +25,6 @@ mod commands;
 pub mod conditions;
 pub mod config_api;
 pub mod config_io;
-pub mod consents;
 pub mod console;
 pub mod credit;
 pub mod crypto;

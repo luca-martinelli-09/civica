@@ -3971,10 +3971,10 @@ export interface paths {
             cookie?: never;
         };
         /** Informative di tutte le versioni, le più recenti prima. Permesso `person.read`. */
-        get: operations["consents.notices"];
+        get: operations["notices.index"];
         put?: never;
         /** Nuova informativa in bozza. Permesso `structure.manage`. */
-        post: operations["consents.create_notice"];
+        post: operations["notices.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3993,7 +3993,7 @@ export interface paths {
          * Modifica di un'informativa ancora in bozza: una pubblicata non cambia più, se ne fa una nuova
          *     versione. Permesso `structure.manage`.
          */
-        put: operations["consents.update_notice"];
+        put: operations["notices.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4015,7 +4015,7 @@ export interface paths {
          *     I consensi dati alla versione ritirata restano, segnati come "versione precedente".
          *     Permesso `structure.manage`.
          */
-        post: operations["consents.publish_notice"];
+        post: operations["notices.publish"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5320,14 +5320,14 @@ export interface paths {
          * Consensi della persona per ogni informativa in vigore, con lo stato e lo storico.
          *     Permesso `person.read`.
          */
-        get: operations["consents.of_person"];
+        get: operations["person_consents.index"];
         put?: never;
         /**
          * Registra un consenso o una revoca allo sportello. Finché la persona non ha l'età per decidere da
          *     sé lo dà un tutore che può firmare; con la regola `one_with_declaration` e più tutori serve la
          *     dichiarazione. Permesso `person.write`.
          */
-        post: operations["consents.record"];
+        post: operations["person_consents.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -22879,7 +22879,7 @@ export interface operations {
             };
         };
     };
-    "consents.notices": {
+    "notices.index": {
         parameters: {
             query?: {
                 legal_entity_id?: string | null;
@@ -22900,7 +22900,7 @@ export interface operations {
             };
         };
     };
-    "consents.create_notice": {
+    "notices.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -22941,7 +22941,7 @@ export interface operations {
             };
         };
     };
-    "consents.update_notice": {
+    "notices.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -22982,7 +22982,7 @@ export interface operations {
             };
         };
     };
-    "consents.publish_notice": {
+    "notices.publish": {
         parameters: {
             query?: never;
             header?: never;
@@ -25893,7 +25893,7 @@ export interface operations {
             };
         };
     };
-    "consents.of_person": {
+    "person_consents.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -25914,7 +25914,7 @@ export interface operations {
             };
         };
     };
-    "consents.record": {
+    "person_consents.store": {
         parameters: {
             query?: never;
             header?: never;

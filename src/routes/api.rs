@@ -9,10 +9,10 @@ use utoipa::OpenApi;
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
     children, co_guardians, custom_field_groups, custom_fields, document_files, document_requests,
-    document_types, documents, family_signups, guardianships, notes, option_lists, organizations,
-    person_custom_values, person_documents, person_relations, person_relationships, persons,
-    portal_document_files, portal_document_requests, relation_types, relationship_types, search,
-    tenant_modules, timeline,
+    document_types, documents, family_signups, guardianships, notes, notices, option_lists,
+    organizations, person_consents, person_custom_values, person_documents, person_relations,
+    person_relationships, persons, portal_document_files, portal_document_requests, relation_types,
+    relationship_types, search, tenant_modules, timeline,
 };
 use crate::*;
 
@@ -323,10 +323,10 @@ fn routes_2() -> Api {
         .routes(routes!(affiliations::of_person))
         .routes(routes!(affiliations::set_number))
         .routes(routes!(affiliations::export))
-        .routes(routes!(consents::notices, consents::create_notice))
-        .routes(routes!(consents::update_notice))
-        .routes(routes!(consents::publish_notice))
-        .routes(routes!(consents::of_person, consents::record))
+        .routes(routes!(notices::index, notices::store))
+        .routes(routes!(notices::update))
+        .routes(routes!(notices::publish))
+        .routes(routes!(person_consents::index, person_consents::store))
         .routes(routes!(signatures::sign_document))
         .routes(routes!(enrollment_bulk::bulk))
         .routes(routes!(waitlist::accept))

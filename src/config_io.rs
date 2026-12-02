@@ -15,12 +15,13 @@ use laravel::db::{self, col, values};
 use laravel::model::{create, row, update};
 use laravel::time::civil::Date;
 
+use crate::actions::consents;
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::models::{Branding, DocumentTemplate, LegalEntityRegistration, Role, TermLabel};
 use crate::offers::{OfferOption, Requirement, save_options, save_requirements};
 use crate::permissions::{CATALOG, CONFIG_IMPORT, HEALTH_DATA_READ, ROLE_MANAGE, TEMPLATE_CODE};
-use crate::{branding, charges, conditions, consents, document_templates, prices, terms};
+use crate::{branding, charges, conditions, document_templates, prices, terms};
 
 pub const FORMAT_VERSION: &str = "1";
 /// Permessi che un import assegna a un ruolo solo con una conferma esplicita.
