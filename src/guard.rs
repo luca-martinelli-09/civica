@@ -9,6 +9,7 @@ use axum::extract::Request;
 use axum::http::{HeaderValue, Method, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use laravel::db;
 
 use crate::AppState;
 use crate::error::AppError;
@@ -57,6 +58,7 @@ pub async fn limit(State(state): State<AppState>, req: Request, next: Next) -> R
 /// Conta una richiesta per la chiave nella finestra di `window` secondi; restituisce quante ne
 /// ha contate la finestra in corso.
 pub(crate) async fn hit(key: &str, window: i32) -> laravel::Result<i32> {
+    // SQL: upsert che azzera la finestra scaduta e restituisce il conteggio, fuori dalla richiesta
     crate::sql::query_outside(
         "insert into platform.rate_limit (key, window_started_at, hits) values ($1, now(), 1)
          on conflict (key) do update set
@@ -74,16 +76,14 @@ pub(crate) async fn hit(key: &str, window: i32) -> laravel::Result<i32> {
 /// Toglie i contatori più vecchi di un giorno e gli accessi falliti più vecchi di 30 giorni. La
 /// chiama il worker.
 pub async fn sweep() -> laravel::Result<u64> {
-    let counters = crate::sql::query(
-        "delete from platform.rate_limit where window_started_at < now() - interval '1 day'",
-    )
-    .exec()
-    .await?;
-    let failures = crate::sql::query(
-        "delete from platform.login_failure where at < now() - interval '30 days'",
-    )
-    .exec()
-    .await?;
+    let counters = db::table("platform.rate_limit")
+        .filter(db::raw!("window_started_at < now() - interval '1 day'"))
+        .delete()
+        .await?;
+    let failures = db::table("platform.login_failure")
+        .filter(db::raw!("at < now() - interval '30 days'"))
+        .delete()
+        .await?;
     Ok(counters + failures)
 }
 
