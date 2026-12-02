@@ -16,12 +16,17 @@ use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::create;
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::membership::{self, Duration};
-use crate::permissions::{LEDGER_MANAGE, MEMBERSHIP_ADMIT, PAYMENT_RECORD};
+use crate::models::{self, LedgerPolicy, MembershipPolicy, PaymentPolicy};
 use crate::receipts::Receipt;
+use crate::support::time::{from_naive, to_naive};
 
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct AssignInput {
@@ -87,19 +92,21 @@ pub async fn assign(
     Path(id): Path<Uuid>,
     Json(a): Json<AssignInput>,
 ) -> Result<(StatusCode, Json<Assigned>), AppError> {
-    let (entity, account, booked_on, amount, assigned): (Uuid, Uuid, NaiveDate, i64, bool) =
-        crate::sql::query(
-            "select legal_entity_id, cash_account_id, booked_on, amount_cents,
-                    num_nonnulls(payment_id, expense_id, cash_entry_id, cash_transfer_id) > 0
-             from bank_transaction where id = $1 for update",
-        )
-        .bind(id)
-        .optional()
+    let found = models::BankTransaction::query()
+        .filter(models::BankTransaction::id.eq(id))
+        .lock_for_update()
+        .first()
         .await?
         .ok_or(AppError::NotFound)?;
-    if assigned {
+    if found.assigned() {
         return Err(AppError::PaymentInvalid("movimento già abbinato".into()));
     }
+    let (entity, account, booked_on, amount) = (
+        found.legal_entity_id,
+        found.cash_account_id,
+        to_naive(found.booked_on),
+        found.amount_cents,
+    );
     let row = Row {
         id,
         entity,
@@ -113,7 +120,7 @@ pub async fn assign(
     };
     match a.kind.as_str() {
         "charge" | "membership" => {
-            current.require(PAYMENT_RECORD).await?;
+            current.authorize(PaymentPolicy::record, ()).await?;
             if amount <= 0 {
                 return Err(AppError::PaymentInvalid(
                     "una quota si paga con un'entrata".into(),
@@ -125,14 +132,13 @@ pub async fn assign(
                     .ok_or_else(|| AppError::PaymentInvalid("persona".into()))?;
                 let description = text(&a.description, "descrizione della quota")?;
                 let (category, nature): (Option<Uuid>, String) = match &a.revenue_category {
-                    Some(code) => crate::sql::query(
-                        "select id, revenue_nature_code from revenue_category where code = $1",
-                    )
-                    .bind(code)
-                    .optional::<(Uuid, String)>()
-                    .await?
-                    .map(|(id, nature)| (Some(id), nature))
-                    .ok_or(AppError::NotFound)?,
+                    Some(code) => db::table("revenue_category")
+                        .select(["id", "revenue_nature_code"])
+                        .filter(col("code").eq(code.as_str()))
+                        .first::<(Uuid, String)>()
+                        .await?
+                        .map(|(id, nature)| (Some(id), nature))
+                        .ok_or(AppError::NotFound)?,
                     None => (None, "specific_consideration".into()),
                 };
                 let charge = NewCharge {
@@ -145,7 +151,7 @@ pub async fn assign(
                 };
                 pay(&current, &row, &charge).await?
             } else {
-                current.require(MEMBERSHIP_ADMIT).await?;
+                current.authorize(MembershipPolicy::admit, ()).await?;
                 let membership = a
                     .membership_id
                     .ok_or_else(|| AppError::PaymentInvalid("socio".into()))?;
@@ -165,64 +171,58 @@ pub async fn assign(
             out.payment_id = Some(payment);
         }
         "entry" | "expense" => {
-            current.require(LEDGER_MANAGE).await?;
+            current.authorize(LedgerPolicy::manage, ()).await?;
             let description = text(&a.description, "descrizione del movimento")?;
-            let (column, source, created): (&str, &str, Uuid) = if a.kind == "entry" {
-                let created = crate::sql::query(
-                    "insert into cash_entry (cash_account_id, entry_date, amount_cents, description, created_by_account_id)
-                     values ($1, $2, $3, $4, $5) returning id",
-                )
-                .bind(account)
-                .bind(booked_on)
-                .bind(amount)
-                .bind(&description)
-                .bind(current.id).scalar_one()
-                .await?;
-                ("cash_entry_id", "cash_entry", created)
+            let (target, source, created) = if a.kind == "entry" {
+                let created = create!(models::CashEntry {
+                    cash_account_id: account,
+                    entry_date: from_naive(booked_on),
+                    amount_cents: amount,
+                    description: &description,
+                    created_by_account_id: current.id,
+                })
+                .await?
+                .id;
+                (Link::CashEntry(created), "cash_entry", created)
             } else {
                 if amount >= 0 {
                     return Err(AppError::PaymentInvalid("una spesa è un'uscita".into()));
                 }
-                let created = crate::sql::query(
-                    "insert into expense (cash_account_id, organization_id, supplier, description, amount_cents,
-                                          paid_on, created_by_account_id)
-                     values ($1, $2, nullif(trim($3), ''), $4, $5, $6, $7) returning id",
-                )
-                .bind(account)
-                .bind(a.organization_id)
-                .bind(&a.supplier)
-                .bind(&description)
-                .bind(-amount)
-                .bind(booked_on)
-                .bind(current.id).scalar_one()
-                .await?;
-                ("expense_id", "expense", created)
+                let created = create!(models::Expense {
+                    cash_account_id: account,
+                    organization_id: a.organization_id,
+                    supplier: a
+                        .supplier
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned),
+                    description: &description,
+                    amount_cents: -amount,
+                    paid_on: from_naive(booked_on),
+                    created_by_account_id: current.id,
+                })
+                .await?
+                .id;
+                (Link::Expense(created), "expense", created)
             };
             if let Some(tag) = a.tag_id {
-                crate::sql::query(
-                    "insert into tag_link (tag_id, source, source_id) values ($1, $2, $3)",
-                )
-                .bind(tag)
-                .bind(source)
-                .bind(created)
-                .exec()
-                .await?;
+                db::table("tag_link")
+                    .insert(values! { tag_id: tag, source: source, source_id: created })
+                    .await?;
             }
-            link(id, column, created).await?;
+            link(id, target).await?;
         }
         "transfer" => {
-            current.require(LEDGER_MANAGE).await?;
+            current.authorize(LedgerPolicy::manage, ()).await?;
             let other = a
                 .other_account_id
                 .filter(|o| *o != account)
                 .ok_or_else(|| AppError::PaymentInvalid("l'altro conto".into()))?;
-            let same: bool = crate::sql::query(
-                "select exists (select 1 from cash_account where id = $1 and legal_entity_id = $2)",
-            )
-            .bind(other)
-            .bind(entity)
-            .scalar_one()
-            .await?;
+            let same = db::table("cash_account")
+                .filter(col("id").eq(other) & col("legal_entity_id").eq(entity))
+                .exists()
+                .await?;
             if !same {
                 return Err(AppError::PaymentInvalid(
                     "un conto della stessa entità".into(),
@@ -234,33 +234,41 @@ pub async fn assign(
             } else {
                 (other, account)
             };
-            let created: Uuid = crate::sql::query(
-                "insert into cash_transfer (from_cash_account_id, to_cash_account_id, amount_cents, transferred_on,
-                                            note, created_by_account_id)
-                 values ($1, $2, $3, $4, 'Da estratto conto', $5) returning id",
-            )
-            .bind(from)
-            .bind(to)
-            .bind(amount.abs())
-            .bind(booked_on)
-            .bind(current.id).scalar_one()
-            .await?;
-            link(id, "cash_transfer_id", created).await?;
+            let created = create!(models::CashTransfer {
+                from_cash_account_id: from,
+                to_cash_account_id: to,
+                amount_cents: amount.abs(),
+                transferred_on: from_naive(booked_on),
+                note: "Da estratto conto",
+                created_by_account_id: current.id,
+            })
+            .await?
+            .id;
+            link(id, Link::CashTransfer(created)).await?;
         }
         _ => return Err(AppError::PaymentInvalid("tipo di assegnazione".into())),
     }
     Ok((StatusCode::CREATED, Json(out)))
 }
 
-async fn link(id: Uuid, column: &str, target: Uuid) -> Result<(), AppError> {
-    // `column` viene da questo file, mai dall'esterno
-    crate::sql::query_built(&format!(
-        "update bank_transaction set {column} = $2, matched_at = now() where id = $1"
-    ))
-    .bind(id)
-    .bind(target)
-    .exec()
-    .await?;
+/// Il movimento che la riga dell'estratto conto diventa.
+enum Link {
+    Payment(Uuid),
+    Expense(Uuid),
+    CashEntry(Uuid),
+    CashTransfer(Uuid),
+}
+
+async fn link(id: Uuid, target: Link) -> Result<(), AppError> {
+    let row = models::BankTransaction::query().filter(models::BankTransaction::id.eq(id));
+    let matched_at = laravel::now().timestamp();
+    let update = row.update().matched_at(matched_at);
+    match target {
+        Link::Payment(p) => update.payment_id(p).await?,
+        Link::Expense(e) => update.expense_id(e).await?,
+        Link::CashEntry(e) => update.cash_entry_id(e).await?,
+        Link::CashTransfer(t) => update.cash_transfer_id(t).await?,
+    };
     Ok(())
 }
 
@@ -275,48 +283,45 @@ struct NewCharge<'a> {
 
 /// La quota nuova, con una rata sola, pagata per intero dal bonifico sul suo conto.
 async fn pay(current: &CurrentAccount, row: &Row, c: &NewCharge<'_>) -> Result<Uuid, AppError> {
-    let charge: Uuid = crate::sql::query(
-        "insert into charge (legal_entity_id, person_id, section_id, source, description, fiscal_year,
-                             list_amount_cents, revenue_category_id, revenue_nature_code, created_by_account_id)
-         values ($1, $2, $3, 'manual', $4, $5, $6, $7, $8, $9) returning id",
-    )
-    .bind(row.entity)
-    .bind(c.person)
-    .bind(c.section)
-    .bind(c.description)
-    .bind(row.booked_on.year() as i16)
-    .bind(row.amount)
-    .bind(c.category)
-    .bind(c.nature)
-    .bind(current.id).scalar_one()
+    let charge = create!(models::Charge {
+        legal_entity_id: row.entity,
+        person_id: c.person,
+        section_id: c.section,
+        source: "manual",
+        description: c.description,
+        fiscal_year: row.booked_on.year() as i16,
+        list_amount_cents: row.amount,
+        revenue_category_id: c.category,
+        revenue_nature_code: c.nature,
+        created_by_account_id: current.id,
+    })
     .await
-    .map_err(|_| AppError::NotFound)?;
-    let installment: Uuid = crate::sql::query(
-        "insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, $2, $3) returning id",
-    )
-    .bind(charge)
-    .bind(row.booked_on)
-    .bind(row.amount).scalar_one()
-    .await?;
-    let payment: Uuid = crate::sql::query(
-        "insert into payment (legal_entity_id, payer_person_id, method, amount_cents, status, received_on,
-                              recorded_by_account_id, note, cash_account_id)
-         values ($1, $2, 'bank_transfer', $3, 'succeeded', $4, $5, 'Da estratto conto', $6) returning id",
-    )
-    .bind(row.entity)
-    .bind(c.payer)
-    .bind(row.amount)
-    .bind(row.booked_on)
-    .bind(current.id)
-    .bind(row.account).scalar_one()
+    .map_err(|_| AppError::NotFound)?
+    .id;
+    let installment = create!(models::Installment {
+        charge_id: charge,
+        seq: 1_i16,
+        due_date: from_naive(row.booked_on),
+        amount_cents: row.amount,
+    })
+    .await?
+    .id;
+    let payment = create!(models::Payment {
+        legal_entity_id: row.entity,
+        payer_person_id: c.payer,
+        method: "bank_transfer",
+        amount_cents: row.amount,
+        status: "succeeded",
+        received_on: from_naive(row.booked_on),
+        recorded_by_account_id: current.id,
+        note: "Da estratto conto",
+        cash_account_id: row.account,
+    })
     .await
-    .map_err(|_| AppError::NotFound)?;
-    crate::sql::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
-        .bind(payment)
-        .bind(installment)
-        .bind(row.amount).exec()
-        .await?;
-    link(row.id, "payment_id", payment).await?;
+    .map_err(|_| AppError::NotFound)?
+    .id;
+    crate::payments::allocate_to(payment, &[(installment, row.amount)]).await?;
+    link(row.id, Link::Payment(payment)).await?;
     Ok(payment)
 }
 
@@ -332,6 +337,7 @@ async fn renew(row: &Row, membership: Uuid) -> Result<Uuid, AppError> {
         Option<String>,
         bool,
     );
+    // SQL: la durata del tipo di tessera è un `interval` (`extract`), che i modelli non hanno
     let found: Option<Found> = crate::sql::query(
         "select m.person_id, t.id, t.period_kind,
                 (extract(year from t.duration) * 12 + extract(month from t.duration))::int,
@@ -356,14 +362,13 @@ async fn renew(row: &Row, membership: Uuid) -> Result<Uuid, AppError> {
             row.booked_on,
         )
         .ok_or(AppError::MembershipInvalid)?;
-        crate::sql::query(
-            "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, source)
-             values ($1, $2, $3, $4, 'payment')",
-        )
-        .bind(membership)
-        .bind(type_id)
-        .bind(starts_on)
-        .bind(ends_on).exec()
+        create!(models::MembershipPeriod {
+            membership_id: membership,
+            membership_type_id: type_id,
+            starts_on: from_naive(starts_on),
+            ends_on: from_naive(ends_on),
+            source: "payment",
+        })
         .await?;
         let today = crate::tenancy::today().await?;
         membership::recompute(Some(membership), today, "quota da estratto conto").await?;
