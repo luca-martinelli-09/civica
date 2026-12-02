@@ -10,15 +10,21 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::create;
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
+use crate::models::{self, HolidayPolicy};
+use crate::support::time::{from_naive, to_naive};
 
 const HOLIDAY: &str = "holiday";
 
 /// Segna «Festività» le lezioni da registrare che cadono in una festività (tutte, o di un'offerta).
 /// Solo dove il tipo di offerta ha lo stato `holiday`; le lezioni fuori calendario no: sono volute.
 pub(crate) async fn apply(offer: Option<Uuid>) -> Result<u64, AppError> {
+    // SQL: update con join su offerta e tipo, data nel fuso e contenimento jsonb
     let done = crate::sql::query(
         "update occurrence o set state = $1, holiday_id = h.id
          from holiday h, offer f left join offer_type t on t.tenant_id = f.tenant_id and t.id = f.offer_type_id
@@ -70,7 +76,7 @@ pub(crate) fn national(year: i32) -> Vec<(NaiveDate, &'static str)> {
     ]
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct Holiday {
     pub id: Uuid,
     pub starts_on: NaiveDate,
@@ -92,16 +98,36 @@ pub async fn list(
     current: CurrentAccount,
     Query(q): Query<YearQuery>,
 ) -> Result<Json<Vec<Holiday>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select h.id, h.starts_on, h.ends_on, h.name,
-                (select count(*) from occurrence o where o.holiday_id = h.id and o.state = $2) as lessons
-         from holiday h where extract(year from h.starts_on) <= $1 and extract(year from h.ends_on) >= $1
-         order by h.starts_on, h.name",
-    )
-    .bind(q.year)
-    .bind(HOLIDAY).all()
-    .await?;
+    current.authorize(HolidayPolicy::view_any, ()).await?;
+    let year = q.year;
+    let holidays = models::Holiday::query()
+        .filter(db::raw!(
+            "extract(year from starts_on) <= {year} and extract(year from ends_on) >= {year}"
+        ))
+        .order_by(models::Holiday::starts_on)
+        .order_by(models::Holiday::name)
+        .get()
+        .await?;
+    let ids: Vec<Uuid> = holidays.iter().map(|h| h.id).collect();
+    let lessons: Vec<(Uuid, i64)> = db::table("occurrence")
+        .select(("holiday_id", col("*").count().alias("lessons")))
+        .filter(col("holiday_id").is_in(&ids) & col("state").eq(HOLIDAY))
+        .group_by(["holiday_id"])
+        .get()
+        .await?;
+    let rows = holidays
+        .into_iter()
+        .map(|h| Holiday {
+            lessons: lessons
+                .iter()
+                .find(|(id, _)| *id == h.id)
+                .map_or(0, |l| l.1),
+            id: h.id,
+            starts_on: to_naive(h.starts_on),
+            ends_on: to_naive(h.ends_on),
+            name: h.name,
+        })
+        .collect();
     Ok(Json(rows))
 }
 
@@ -128,15 +154,14 @@ pub async fn create(
             "periodo e nome della festività".into(),
         ));
     }
-    current.require(STRUCTURE_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into holiday (starts_on, ends_on, name) values ($1, $2, $3) returning id",
-    )
-    .bind(h.starts_on)
-    .bind(ends_on)
-    .bind(name)
-    .scalar_one()
-    .await?;
+    current.authorize(HolidayPolicy::manage, ()).await?;
+    let id = create!(models::Holiday {
+        starts_on: from_naive(h.starts_on),
+        ends_on: from_naive(ends_on),
+        name,
+    })
+    .await?
+    .id;
     apply(None).await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
@@ -157,18 +182,23 @@ pub async fn add_national(
     if !(2000..=2100).contains(&n.year) {
         return Err(AppError::OccurrenceInvalid("anno".into()));
     }
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(HolidayPolicy::manage, ()).await?;
     let mut added = 0;
     for (day, name) in national(n.year) {
-        let done = crate::sql::query(
-            "insert into holiday (starts_on, ends_on, name) select $1, $1, $2
-             where not exists (select 1 from holiday where $1 between starts_on and ends_on)",
-        )
-        .bind(day)
-        .bind(name)
-        .exec()
-        .await?;
-        added += done as i64;
+        let day = from_naive(day);
+        let taken = models::Holiday::query()
+            .filter(models::Holiday::starts_on.le(day) & models::Holiday::ends_on.ge(day))
+            .exists()
+            .await?;
+        if !taken {
+            create!(models::Holiday {
+                starts_on: day,
+                ends_on: day,
+                name,
+            })
+            .await?;
+            added += 1;
+        }
     }
     apply(None).await?;
     Ok(Json(added))
@@ -179,18 +209,14 @@ pub async fn add_national(
 #[utoipa::path(delete, path = "/holidays/{id}", tag = "register", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(STRUCTURE_MANAGE).await?;
-    crate::sql::query("update occurrence set state = null, holiday_id = null where holiday_id = $1 and state = $2 and recorded_at is null")
-        .bind(id)
-        .bind(HOLIDAY).exec()
+    current.authorize(HolidayPolicy::manage, ()).await?;
+    let holiday = models::Holiday::find(id).await?.ok_or(AppError::NotFound)?;
+    db::table("occurrence")
+        .filter(col("holiday_id").eq(id) & col("state").eq(HOLIDAY))
+        .filter(col("recorded_at").is_null())
+        .update(values! { state: None::<String>, holiday_id: None::<Uuid> })
         .await?;
-    let done = crate::sql::query("delete from holiday where id = $1")
-        .bind(id)
-        .exec()
-        .await?;
-    if done == 0 {
-        return Err(AppError::NotFound);
-    }
+    holiday.delete().await?;
     // un'altra festività negli stessi giorni le riprende
     apply(None).await?;
     Ok(StatusCode::NO_CONTENT)
