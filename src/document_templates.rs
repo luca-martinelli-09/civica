@@ -18,6 +18,7 @@ use laravel::db;
 use laravel::model::{Relation as _, create};
 
 use crate::AppState;
+use crate::actions::signatures;
 use crate::auth::CurrentAccount;
 use crate::branding;
 use crate::error::{AppError, ErrorBody};
@@ -25,7 +26,6 @@ use crate::layouts::{Layout, compose};
 use crate::models::{self, DocumentTemplate, DocumentTemplatePolicy, PersonPolicy};
 use crate::pdf::{self, Paper};
 use crate::permissions::{PERSON_READ, PERSON_WRITE, TEMPLATE_CODE};
-use crate::signatures;
 use crate::support::time::to_utc;
 use crate::templates;
 
@@ -622,7 +622,7 @@ fn given(v: &Option<String>) -> Option<&str> {
 
 pub(crate) fn check(kind: &str, d: &Draft) -> Result<(), AppError> {
     if d.rule
-        .is_some_and(|r| !crate::signatures::RULES.contains(&r))
+        .is_some_and(|r| !crate::actions::signatures::RULES.contains(&r))
     {
         return Err(AppError::TemplateInvalid(format!(
             "regola delle firme non ammessa: {}",

@@ -11,9 +11,9 @@ use laravel::model::{create, update};
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::signatures::RULES;
 use crate::error::AppError;
 use crate::models;
-use crate::signatures::RULES;
 use crate::support::time::to_utc;
 
 const KINDS: [&str; 5] = [
@@ -227,7 +227,7 @@ pub(crate) async fn record_act(
         return Err(AppError::NoticeNotPublished);
     }
     let age = age_of(id).await?;
-    let guardians = crate::signatures::signing_guardians(id).await?;
+    let guardians = crate::actions::signatures::signing_guardians(id).await?;
     match c.given_by_person_id {
         None if !decides(age, self_age) => return Err(AppError::ConsentGuardianRequired),
         Some(g) if !guardians.contains(&g) => return Err(AppError::SignatureNotAllowed),

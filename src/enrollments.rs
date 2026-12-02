@@ -18,13 +18,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::actions::signatures;
 use crate::auth::CurrentAccount;
 use crate::conditions::{self, Facts};
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
 use crate::models::{self, EnrollmentPolicy, GuardianSignature, Offer, Person};
 use crate::offers::{ALIVE, Choice, OfferOption, options_of, requirements_of};
-use crate::signatures;
 use crate::support::time::from_naive;
 use crate::waitlist;
 
@@ -53,7 +53,9 @@ pub struct EnrollInput {
 }
 
 /// Firma di un tutore raccolta insieme all'iscrizione o dopo.
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct SignatureInput {
     pub guardian_id: Uuid,
     /// Il tutore che firma dichiara che l'altro è d'accordo.

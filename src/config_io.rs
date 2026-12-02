@@ -1456,7 +1456,7 @@ async fn import_rows(
                     .map(str::to_owned);
                 if rule
                     .as_deref()
-                    .is_some_and(|r| !crate::signatures::RULES.contains(&r))
+                    .is_some_and(|r| !crate::actions::signatures::RULES.contains(&r))
                 {
                     return Err(invalid(name, &key, "regola delle firme non ammessa"));
                 }

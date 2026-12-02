@@ -3128,7 +3128,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Firma di un tutore su un documento emesso a un minore. Permesso `person.write`. */
-        post: operations["signatures.sign_document"];
+        post: operations["issued_document_signatures.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -21116,7 +21116,7 @@ export interface operations {
             };
         };
     };
-    "signatures.sign_document": {
+    "issued_document_signatures.store": {
         parameters: {
             query?: never;
             header?: never;

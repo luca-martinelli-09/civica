@@ -3,19 +3,14 @@
 //! dichiarazione che l'altro è d'accordo, o servono entrambi. Firmano i tutori con tutela in corso
 //! e `can_sign`; ogni firma si registra per tutore, solo in aggiunta.
 
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use laravel::db::{self, col, values};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::auth::CurrentAccount;
 use crate::enrollments::SignatureInput;
-use crate::error::{AppError, ErrorBody};
+use crate::error::AppError;
 use crate::models::{GuardianSignature, Guardianship};
-use crate::permissions::PERSON_WRITE;
 use crate::support::time::to_utc;
 
 pub const RULES: [&str; 3] = ["one", "one_with_declaration", "both"];
@@ -149,26 +144,6 @@ pub(crate) async fn of_document(
         signed,
         complete,
     })
-}
-
-/// Firma di un tutore su un documento emesso a un minore. Permesso `person.write`.
-#[utoipa::path(post, path = "/issued-documents/{issued_document}/signatures", tag = "documents",
-    params(("issued_document" = Uuid, Path)), request_body = SignatureInput, security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`enrollment.signature_not_allowed`"),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn sign_document(
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(sig): Json<SignatureInput>,
-) -> Result<StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
-    let ward: Uuid = db::table("issued_document")
-        .filter(col("id").eq(id) & col("person_id").is_not_null())
-        .value("person_id")
-        .await?
-        .ok_or(AppError::NotFound)?;
-    record("issued_document", id, ward, &sig, "desk").await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]

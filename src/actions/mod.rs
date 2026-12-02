@@ -7,3 +7,4 @@ pub mod documents;
 pub mod families;
 pub mod persons;
 pub mod relationships;
+pub mod signatures;

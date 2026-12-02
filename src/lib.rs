@@ -107,7 +107,6 @@ pub mod safeguarding;
 mod schedule;
 pub mod section_revenue;
 pub mod seed;
-pub mod signatures;
 pub mod signup;
 pub mod smtp;
 pub mod space_periods;

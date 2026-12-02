@@ -9881,7 +9881,7 @@
           "documents"
         ],
         "summary": "Firma di un tutore su un documento emesso a un minore. Permesso `person.write`.",
-        "operationId": "signatures.sign_document",
+        "operationId": "issued_document_signatures.store",
         "parameters": [
           {
             "name": "issued_document",

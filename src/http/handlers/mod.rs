@@ -10,6 +10,7 @@ pub mod document_types;
 pub mod documents;
 pub mod family_signups;
 pub mod guardianships;
+pub mod issued_document_signatures;
 pub mod notes;
 pub mod notices;
 pub mod option_lists;
