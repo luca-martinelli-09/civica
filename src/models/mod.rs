@@ -30,6 +30,7 @@ mod ledger;
 mod legal_entity;
 mod legal_entity_registration;
 mod legal_form;
+mod loan_request;
 mod membership;
 mod membership_application;
 mod membership_period;
@@ -110,6 +111,7 @@ pub use ledger::{
 pub use legal_entity::{LegalEntity, LegalEntityPolicy};
 pub use legal_entity_registration::LegalEntityRegistration;
 pub use legal_form::LegalForm;
+pub use loan_request::LoanRequest;
 pub use membership::{Membership, MembershipPolicy};
 pub use membership_application::MembershipApplication;
 pub use membership_period::MembershipPeriod;

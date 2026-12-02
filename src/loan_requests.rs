@@ -11,9 +11,13 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::{create, update};
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{LOAN_MANAGE, PERSON_READ};
+use crate::models::{self, AssetCategory, InventoryPolicy};
 use crate::structure::Saved;
 
 fn invalid(why: impl Into<String>) -> AppError {
@@ -42,7 +46,7 @@ const REQUESTS: &str =
      join person p on p.tenant_id = r.tenant_id and p.id = r.person_id
      join asset_category c on c.tenant_id = r.tenant_id and c.id = r.asset_category_id";
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct RequestableCategory {
     pub code: String,
     pub name: String,
@@ -54,13 +58,16 @@ pub struct RequestableCategory {
 pub async fn categories(
     current: CurrentAccount,
 ) -> Result<Json<Vec<RequestableCategory>>, AppError> {
-    let rows = crate::sql::query(
-        "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name from asset_category
-         where active order by 2",
-    )
-    .bind(&current.tenant.default_locale)
-    .all()
-    .await?;
+    let locale = &current.tenant.default_locale;
+    let rows = db::table("asset_category")
+        .select(["code"])
+        .add_select([
+            db::raw!("coalesce(name_i18n ->> {locale}, name_i18n ->> 'it')").alias("name"),
+        ])
+        .filter(col("active").eq(true))
+        .order_by("name")
+        .get()
+        .await?;
     Ok(Json(rows))
 }
 
@@ -86,32 +93,30 @@ pub async fn ask(
         return Err(invalid("nota troppo lunga"));
     }
     crate::portal::visible(current.person_id, r.person_id).await?;
-    let category: Uuid =
-        crate::sql::query("select id from asset_category where code = $1 and active")
-            .bind(&r.category)
-            .scalar_optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
-    let open: bool = crate::sql::query(
-        "select exists (select 1 from loan_request where person_id = $1 and asset_category_id = $2 and status = 'open')",
-    )
-    .bind(r.person_id)
-    .bind(category).scalar_one()
-    .await?;
+    let category = AssetCategory::query()
+        .filter(AssetCategory::code.eq(&r.category) & AssetCategory::active.eq(true))
+        .value(AssetCategory::id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let open = models::LoanRequest::query()
+        .filter(
+            models::LoanRequest::person_id.eq(r.person_id)
+                & models::LoanRequest::asset_category_id.eq(category)
+                & models::LoanRequest::status.eq("open"),
+        )
+        .exists()
+        .await?;
     if open {
         return Err(invalid("c'è già una richiesta aperta"));
     }
-    let id: Uuid = crate::sql::query(
-        "insert into loan_request (person_id, asset_category_id, note, requested_by_account_id)
-         values ($1, $2, $3, $4) returning id",
-    )
-    .bind(r.person_id)
-    .bind(category)
-    .bind(note)
-    .bind(current.id)
-    .scalar_one()
+    let request = create!(models::LoanRequest {
+        person_id: r.person_id,
+        asset_category_id: category,
+        note: note.map(str::to_owned),
+        requested_by_account_id: current.id,
+    })
     .await?;
-    Ok((StatusCode::CREATED, Json(Saved { id })))
+    Ok((StatusCode::CREATED, Json(Saved { id: request.id })))
 }
 
 /// Le richieste della famiglia, con l'esito. Basta l'accesso.
@@ -123,6 +128,7 @@ pub async fn mine(current: CurrentAccount) -> Result<Json<Vec<LoanRequest>>, App
         .into_iter()
         .map(|p| p.id)
         .collect();
+    // SQL: persona e categoria dalle loro tabelle, date del contratto
     let rows = crate::sql::query_built(&format!(
         "{REQUESTS} where r.person_id = any($2) order by r.created_at desc"
     ))
@@ -137,7 +143,8 @@ pub async fn mine(current: CurrentAccount) -> Result<Json<Vec<LoanRequest>>, App
 #[utoipa::path(get, path = "/loan-requests", tag = "inventory", security(("session" = [])),
     responses((status = 200, body = Vec<LoanRequest>)))]
 pub async fn open(current: CurrentAccount) -> Result<Json<Vec<LoanRequest>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
+    // SQL: persona e categoria dalle loro tabelle, date del contratto
     let rows = crate::sql::query_built(&format!(
         "{REQUESTS} where r.status = 'open' order by r.created_at"
     ))
@@ -170,15 +177,14 @@ pub async fn decide(
     if note.is_some_and(|n| n.chars().count() > 1000) {
         return Err(invalid("nota troppo lunga"));
     }
-    current.require(LOAN_MANAGE).await?;
-    let done = crate::sql::query(
-        "update loan_request set status = $2, decision_note = $3, decided_at = now()
-         where id = $1 and status = 'open'",
-    )
-    .bind(id)
-    .bind(&d.status)
-    .bind(note)
-    .exec()
+    current.authorize(InventoryPolicy::lend, ()).await?;
+    let open = models::LoanRequest::query()
+        .filter(models::LoanRequest::id.eq(id) & models::LoanRequest::status.eq("open"));
+    let done = update!(open {
+        status: &d.status,
+        decision_note: note.map(str::to_owned),
+        decided_at: laravel::now(),
+    })
     .await?;
     if done == 0 {
         return Err(AppError::NotFound);
