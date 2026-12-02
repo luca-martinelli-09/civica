@@ -14,12 +14,19 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update};
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::crypto;
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
-use crate::permissions::SAFEGUARDING_MANAGE;
+use crate::models::{
+    self, LegalEntity, SafeguardingOfficer as Appointed, SafeguardingPolicy, SafeguardingReport,
+};
+use crate::support::time::to_naive;
 
 const REPORT_CONTEXT: &str = "safeguarding_report.body";
 
@@ -27,7 +34,7 @@ fn invalid(why: impl Into<String>) -> AppError {
     AppError::SafeguardingInvalid(why.into())
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct Officer {
     pub id: Uuid,
     pub person_id: Uuid,
@@ -56,36 +63,63 @@ pub struct EntitySafeguarding {
     pub code: Option<ConductCode>,
 }
 
-const OFFICER: &str =
-    "select o.id, o.person_id, p.first_name || ' ' || p.last_name as person_name, o.valid_from,
-        coalesce(o.contact_email, p.email) as contact_email, o.public
-     from safeguarding_officer o join person p on p.tenant_id = o.tenant_id and p.id = o.person_id
-     where o.legal_entity_id = $1 and o.valid_to is null";
+/// Il responsabile in carica dell'entità, con la persona.
+pub(crate) async fn officer_of(entity: Uuid) -> laravel::Result<Option<Appointed>> {
+    Appointed::query()
+        .filter(Appointed::legal_entity_id.eq(entity) & Appointed::valid_to.is_null())
+        .with(Appointed::person)
+        .first()
+        .await
+}
 
-const LATEST_CODE: &str =
-    "select id, legal_entity_id, version, title, body, published_on, renew_months
-     from conduct_code where legal_entity_id = $1 order by version desc limit 1";
+impl From<models::ConductCode> for ConductCode {
+    fn from(c: models::ConductCode) -> Self {
+        ConductCode {
+            id: c.id,
+            legal_entity_id: c.legal_entity_id,
+            version: c.version,
+            title: c.title,
+            body: c.body,
+            published_on: to_naive(c.published_on),
+            renew_months: c.renew_months,
+        }
+    }
+}
 
 pub(crate) async fn latest_code(entity: Uuid) -> laravel::Result<Option<ConductCode>> {
-    crate::sql::query(LATEST_CODE).bind(entity).optional().await
+    use models::ConductCode as Code;
+    Ok(Code::query()
+        .filter(Code::legal_entity_id.eq(entity))
+        .order_by(Code::version.desc())
+        .first()
+        .await?
+        .map(ConductCode::from))
 }
 
 /// Responsabile e codice in vigore di ogni entità. Permesso `safeguarding.manage`.
 #[utoipa::path(get, path = "/safeguarding", tag = "safeguarding", security(("session" = [])),
     responses((status = 200, body = Vec<EntitySafeguarding>)))]
 pub async fn overview(current: CurrentAccount) -> Result<Json<Vec<EntitySafeguarding>>, AppError> {
-    current.require(SAFEGUARDING_MANAGE).await?;
-    let entities: Vec<(Uuid, String)> =
-        crate::sql::query("select id, name from legal_entity order by name")
-            .all()
-            .await?;
+    current.authorize(SafeguardingPolicy::manage, ()).await?;
+    let entities = LegalEntity::query()
+        .order_by(LegalEntity::name)
+        .get()
+        .await?;
     let mut out = Vec::with_capacity(entities.len());
-    for (id, name) in entities {
+    for entity in entities {
+        let officer = officer_of(entity.id).await?.map(|o| Officer {
+            contact_email: o.contact(),
+            person_name: format!("{} {}", o.person.first_name, o.person.last_name),
+            id: o.id,
+            person_id: o.person_id,
+            valid_from: to_naive(o.valid_from),
+            public: o.public,
+        });
         out.push(EntitySafeguarding {
-            legal_entity_id: id,
-            legal_entity_name: name,
-            officer: crate::sql::query(OFFICER).bind(id).optional().await?,
-            code: latest_code(id).await?,
+            legal_entity_id: entity.id,
+            legal_entity_name: entity.name,
+            officer,
+            code: latest_code(entity.id).await?,
         });
     }
     Ok(Json(out))
@@ -116,35 +150,30 @@ pub async fn set_officer(
     if email.as_ref().is_some_and(|e| !e.contains('@')) {
         return Err(invalid("recapito"));
     }
-    current.require(SAFEGUARDING_MANAGE).await?;
-    let same: Option<Uuid> = crate::sql::query(
-        "select id from safeguarding_officer where legal_entity_id = $1 and valid_to is null and person_id = $2",
-    )
-    .bind(entity)
-    .bind(o.person_id).scalar_optional()
-    .await?;
-    if let Some(id) = same {
-        crate::sql::query(
-            "update safeguarding_officer set contact_email = $2, public = $3 where id = $1",
-        )
-        .bind(id)
-        .bind(&email)
-        .bind(o.public)
-        .exec()
+    current.authorize(SafeguardingPolicy::manage, ()).await?;
+    let current_one = Appointed::query()
+        .filter(Appointed::legal_entity_id.eq(entity) & Appointed::valid_to.is_null());
+    let same = current_one
+        .clone()
+        .filter(Appointed::person_id.eq(o.person_id))
+        .first()
+        .await?;
+    if let Some(mut same) = same {
+        update!(same {
+            contact_email: email,
+            public: o.public,
+        })
         .await?;
     } else {
-        crate::sql::query(
-            "update safeguarding_officer set valid_to = current_date where legal_entity_id = $1 and valid_to is null",
-        )
-        .bind(entity).exec()
-        .await?;
-        crate::sql::query(
-            "insert into safeguarding_officer (legal_entity_id, person_id, contact_email, public) values ($1, $2, $3, $4)",
-        )
-        .bind(entity)
-        .bind(o.person_id)
-        .bind(&email)
-        .bind(o.public).exec()
+        current_one
+            .update_values(values! { valid_to: db::raw!("current_date") })
+            .await?;
+        create!(Appointed {
+            legal_entity_id: entity,
+            person_id: o.person_id,
+            contact_email: email,
+            public: o.public,
+        })
         .await?;
     }
     Ok(StatusCode::NO_CONTENT)
@@ -173,8 +202,9 @@ pub async fn publish_code(
     if c.renew_months.is_some_and(|m| m <= 0) {
         return Err(invalid("rinnovo"));
     }
-    current.require(SAFEGUARDING_MANAGE).await?;
-    let code = crate::sql::query(
+    current.authorize(SafeguardingPolicy::manage, ()).await?;
+    // SQL: la versione successiva nella stessa istruzione dell'inserimento
+    let code: ConductCode = crate::sql::query(
         "insert into conduct_code (legal_entity_id, version, title, body, renew_months)
          values ($1, coalesce((select max(version) from conduct_code where legal_entity_id = $1), 0) + 1, $2, $3, $4)
          returning id, legal_entity_id, version, title, body, published_on, renew_months",
@@ -225,10 +255,11 @@ pub async fn pending(
     current: CurrentAccount,
     Query(q): Query<PendingQuery>,
 ) -> Result<Json<Vec<PendingConduct>>, AppError> {
-    current.require(SAFEGUARDING_MANAGE).await?;
+    current.authorize(SafeguardingPolicy::manage, ()).await?;
     let Some(code) = latest_code(q.legal_entity_id).await? else {
         return Ok(Json(vec![]));
     };
+    // SQL: chi deve accettare (`REQUIRED`, `union all` con `array_agg`) e chi non l'ha fatto
     let rows = crate::sql::query_built(&format!(
         "select r.person_id, p.first_name || ' ' || p.last_name as person_name, r.reasons,
                 (select max(a.accepted_at) from conduct_acceptance a join conduct_code c on c.tenant_id = a.tenant_id and c.id = a.conduct_code_id
@@ -257,24 +288,24 @@ pub async fn record_acceptance(
     Path(person): Path<Uuid>,
     Json(a): Json<AcceptanceInput>,
 ) -> Result<StatusCode, AppError> {
-    current.require(SAFEGUARDING_MANAGE).await?;
+    current.authorize(SafeguardingPolicy::manage, ()).await?;
     accept(a.conduct_code_id, person, "paper", current.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn accept(code: Uuid, person: Uuid, channel: &str, account: Uuid) -> Result<(), AppError> {
-    let done = crate::sql::query(
-        "insert into conduct_acceptance (conduct_code_id, person_id, channel, recorded_by_account_id)
-         select $1, $2, $3, $4 where exists (select 1 from conduct_code where id = $1)",
-    )
-    .bind(code)
-    .bind(person)
-    .bind(channel)
-    .bind(account).exec()
-    .await?;
-    if done == 0 {
-        return Err(AppError::NotFound);
-    }
+    // un codice (o una persona) che non c'è: la chiave esterna lo rifiuta
+    create!(models::ConductAcceptance {
+        conduct_code_id: code,
+        person_id: person,
+        channel,
+        recorded_by_account_id: account,
+    })
+    .await
+    .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+        true => AppError::NotFound,
+        false => e.into(),
+    })?;
     Ok(())
 }
 
@@ -290,14 +321,16 @@ pub struct PortalConduct {
     responses((status = 200, body = Vec<PortalConduct>)))]
 pub async fn portal_conduct(current: CurrentAccount) -> Result<Json<Vec<PortalConduct>>, AppError> {
     let family = crate::portal::family(current.person_id).await?;
-    let entities: Vec<Uuid> = crate::sql::query("select id from legal_entity order by name")
-        .scalar_all()
+    let entities = LegalEntity::query()
+        .order_by(LegalEntity::name)
+        .pluck(LegalEntity::id)
         .await?;
     let mut out = vec![];
     for entity in entities {
         let Some(code) = latest_code(entity).await? else {
             continue;
         };
+        // SQL: chi deve accettare (`REQUIRED`) e chi non l'ha fatto (`ACCEPTED`)
         let due: Vec<Uuid> = crate::sql::query_built(&format!(
             "select r.person_id from ({REQUIRED}) r where r.person_id = any($3) and not {ACCEPTED}"
         ))
@@ -335,7 +368,7 @@ pub async fn portal_accept(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct ReportChannel {
     pub legal_entity_id: Uuid,
     pub legal_entity_name: String,
@@ -349,16 +382,23 @@ pub struct ReportChannel {
 #[utoipa::path(get, path = "/portal/safeguarding", tag = "safeguarding", security(("session" = [])),
     responses((status = 200, body = Vec<ReportChannel>)))]
 pub async fn channels(current: CurrentAccount) -> Result<Json<Vec<ReportChannel>>, AppError> {
-    let rows = crate::sql::query(
-        "select e.id as legal_entity_id, e.name as legal_entity_name, p.first_name || ' ' || p.last_name as officer_name,
-                coalesce(o.contact_email, p.email) as contact_email, o.person_id = $1 as is_officer
-         from safeguarding_officer o
-         join legal_entity e on e.tenant_id = o.tenant_id and e.id = o.legal_entity_id
-         join person p on p.tenant_id = o.tenant_id and p.id = o.person_id
-         where o.valid_to is null order by e.name",
-    )
-    .bind(current.person_id).all()
-    .await?;
+    let me = current.person_id;
+    let rows = db::table("safeguarding_officer as o")
+        .join(
+            "legal_entity as e",
+            col("e.id").eq(col("o.legal_entity_id")),
+        )
+        .join("person as p", col("p.id").eq(col("o.person_id")))
+        .select(["e.id as legal_entity_id", "e.name as legal_entity_name"])
+        .add_select([
+            db::raw!("p.first_name || ' ' || p.last_name").alias("officer_name"),
+            db::raw!("coalesce(o.contact_email, p.email)").alias("contact_email"),
+            db::raw!("o.person_id = {me}").alias("is_officer"),
+        ])
+        .filter(col("o.valid_to").is_null())
+        .order_by("e.name")
+        .get()
+        .await?;
     Ok(Json(rows))
 }
 
@@ -382,19 +422,11 @@ pub async fn submit_report(
     if r.body.trim().is_empty() {
         return Err(invalid("testo"));
     }
-    let officer: Option<(Uuid, Option<String>, String, String)> = crate::sql::query(
-        "select o.person_id, coalesce(o.contact_email, p.email), p.first_name, e.name
-         from safeguarding_officer o
-         join person p on p.tenant_id = o.tenant_id and p.id = o.person_id
-         join legal_entity e on e.tenant_id = o.tenant_id and e.id = o.legal_entity_id
-         where o.legal_entity_id = $1 and o.valid_to is null",
-    )
-    .bind(r.legal_entity_id)
-    .optional()
-    .await?;
-    let Some((officer, email, first_name, entity)) = officer else {
+    let Some(officer) = officer_of(r.legal_entity_id).await? else {
         return Err(invalid("l'entità non ha un responsabile"));
     };
+    let entity = LegalEntity::find_or_fail(r.legal_entity_id).await?.name;
+    let (email, first_name) = (officer.contact(), officer.person.first_name.clone());
     let enc = crypto::encrypt(
         &state.master_key,
         current.tenant.id,
@@ -402,16 +434,15 @@ pub async fn submit_report(
         r.body.trim().as_bytes(),
     )
     .await?;
-    crate::sql::query(
-        "insert into safeguarding_report (legal_entity_id, reporter_person_id, body_enc) values ($1, $2, $3)",
-    )
-    .bind(r.legal_entity_id)
-    .bind((!r.anonymous).then_some(current.person_id))
-    .bind(enc).exec()
+    create!(SafeguardingReport {
+        legal_entity_id: r.legal_entity_id,
+        reporter_person_id: (!r.anonymous).then_some(current.person_id),
+        body_enc: enc,
+    })
     .await?;
     if let Some(email) = email {
         enqueue_email(NewEmail {
-            person_id: Some(officer),
+            person_id: Some(officer.person_id),
             recipient: &email,
             template: "safeguarding-report",
             locale: &current.tenant.default_locale,
@@ -443,6 +474,7 @@ pub struct ReportDetail {
 }
 
 /// Le segnalazioni che legge chi accede: quelle delle entità di cui è il responsabile in carica.
+// SQL (con `MINE`): il filtro del responsabile in carica in `join`, i nomi, il contratto in chrono
 const MINE: &str = "select r.id, r.legal_entity_id, e.name as legal_entity_name, r.submitted_at,
         rp.first_name || ' ' || rp.last_name as reporter_name, r.status,
         hp.first_name || ' ' || hp.last_name as handled_by_name
@@ -480,20 +512,23 @@ pub async fn read_report(
         .optional()
         .await?
         .ok_or(AppError::NotFound)?;
-    let enc: Vec<u8> = crate::sql::query("select body_enc from safeguarding_report where id = $1")
-        .bind(id)
-        .scalar_one()
-        .await?;
+    let enc = SafeguardingReport::query()
+        .filter(SafeguardingReport::id.eq(id))
+        .value(SafeguardingReport::body_enc)
+        .await?
+        .ok_or(AppError::NotFound)?;
     let body = String::from_utf8(
         crypto::decrypt(&state.master_key, current.tenant.id, REPORT_CONTEXT, &enc).await?,
     )
     .map_err(|e| AppError::Internal(e.to_string()))?;
-    crate::sql::query(
-        "insert into audit_log (account_id, action, entity, entity_id) values ($1, 'read', 'safeguarding_report', $2)",
-    )
-    .bind(current.id)
-    .bind(id).exec()
-    .await?;
+    db::table("audit_log")
+        .insert(values! {
+            account_id: current.id,
+            action: "read",
+            entity: "safeguarding_report",
+            entity_id: id,
+        })
+        .await?;
     Ok(Json(ReportDetail { report, body }))
 }
 
@@ -515,24 +550,28 @@ pub async fn report_status(
     if !["in_progress", "closed"].contains(&s.status.as_str()) {
         return Err(invalid("stato"));
     }
-    let done = crate::sql::query(
-        "update safeguarding_report r set status = $3, handled_by_person_id = $1
-         where r.id = $2 and exists (select 1 from safeguarding_officer o where o.legal_entity_id = r.legal_entity_id
-                                       and o.valid_to is null and o.person_id = $1)",
-    )
-    .bind(current.person_id)
-    .bind(id)
-    .bind(&s.status).exec()
+    // solo nelle entità di cui chi accede è il responsabile in carica, nella stessa istruzione
+    let mine = Appointed::query()
+        .filter(Appointed::valid_to.is_null() & Appointed::person_id.eq(current.person_id))
+        .select_column(Appointed::legal_entity_id);
+    let done = update!(SafeguardingReport::query().filter(
+        SafeguardingReport::id.eq(id) & SafeguardingReport::legal_entity_id.is_in(mine)
+    ) {
+        status: &s.status,
+        handled_by_person_id: current.person_id,
+    })
     .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
-    crate::sql::query(
-        "insert into audit_log (account_id, action, entity, entity_id, after) values ($1, 'update', 'safeguarding_report', $2, $3)",
-    )
-    .bind(current.id)
-    .bind(id)
-    .bind(json!({"status": s.status})).exec()
-    .await?;
+    db::table("audit_log")
+        .insert(values! {
+            account_id: current.id,
+            action: "update",
+            entity: "safeguarding_report",
+            entity_id: id,
+            after: json!({"status": s.status}),
+        })
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }

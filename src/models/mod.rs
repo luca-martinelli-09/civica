@@ -59,6 +59,7 @@ mod relationship_type;
 mod requirement_rule;
 mod role;
 mod role_assignment;
+mod safeguarding;
 mod season;
 mod section;
 mod space;
@@ -135,6 +136,9 @@ pub use relationship_type::{RelationshipType, RelationshipTypePolicy};
 pub use requirement_rule::RequirementRule;
 pub use role::{Role, RolePolicy};
 pub use role_assignment::RoleAssignment;
+pub use safeguarding::{
+    ConductAcceptance, ConductCode, SafeguardingOfficer, SafeguardingPolicy, SafeguardingReport,
+};
 pub use season::{Season, SeasonPolicy};
 pub use section::{Section, SectionPolicy};
 pub use space::{Space, SpacePeriod, SpacePolicy};
