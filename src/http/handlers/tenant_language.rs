@@ -2,47 +2,24 @@
 //! (email, documenti, back-office di chi non ne ha scelta una); ogni account può scegliere la sua,
 //! che vale per le sue email e per l'interfaccia.
 
-use crate::sql::Fetch as _;
-use axum::Json;
-use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
-
-use laravel::auth::Authorizable as _;
-use laravel::model::update;
+use laravel::http::{Json, NoContent};
+use laravel::prelude::{Authorizable as _, Valid};
+use serde::Serialize;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::models::{Account, LegalEntityPolicy};
+use crate::models::LegalEntityPolicy;
+use crate::sql::Fetch as _;
 
 /// Lingue dell'interfaccia e dei testi del backend.
 pub const SUPPORTED: [&str; 3] = ["it", "en", "de"];
 
-fn check(locale: &str) -> Result<(), AppError> {
+pub(crate) fn check(locale: &str) -> Result<(), AppError> {
     if SUPPORTED.contains(&locale) {
         Ok(())
     } else {
         Err(AppError::LocaleUnsupported)
     }
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct LocaleInput {
-    /// `it`, `en`, `de`; assente = quella dell'ente.
-    pub locale: Option<String>,
-}
-
-/// La lingua dell'account (interfaccia ed email).
-#[utoipa::path(put, path = "/me/locale", tag = "auth", request_body = LocaleInput, security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`locale.unsupported`")))]
-pub async fn set_mine(
-    current: CurrentAccount,
-    Json(l): Json<LocaleInput>,
-) -> Result<StatusCode, AppError> {
-    if let Some(locale) = &l.locale {
-        check(locale)?;
-    }
-    update!(Account::query().filter(Account::id.eq(current.id)) { locale: l.locale }).await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -54,14 +31,16 @@ pub struct TenantLanguage {
 /// La lingua predefinita dell'ente.
 #[utoipa::path(get, path = "/tenant/language", tag = "structure", security(("session" = [])),
     responses((status = 200, body = TenantLanguage)))]
-pub async fn tenant(current: CurrentAccount) -> Json<TenantLanguage> {
+pub async fn show(current: CurrentAccount) -> Json<TenantLanguage> {
     Json(TenantLanguage {
         default_locale: current.tenant.default_locale.clone(),
         supported: SUPPORTED.iter().map(|l| (*l).to_owned()).collect(),
     })
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct TenantLanguageInput {
     pub default_locale: String,
 }
@@ -69,10 +48,10 @@ pub struct TenantLanguageInput {
 /// Cambia la lingua predefinita dell'ente. Permesso `structure.manage`.
 #[utoipa::path(put, path = "/tenant/language", tag = "structure", request_body = TenantLanguageInput,
     security(("session" = [])), responses((status = 204), (status = 400, body = ErrorBody, description = "`locale.unsupported`")))]
-pub async fn set_tenant(
+pub async fn update(
     current: CurrentAccount,
-    Json(l): Json<TenantLanguageInput>,
-) -> Result<StatusCode, AppError> {
+    Valid(l): Valid<TenantLanguageInput>,
+) -> laravel::Result<NoContent> {
     check(&l.default_locale)?;
     current.authorize(LegalEntityPolicy::manage, ()).await?;
     // SQL: platform.tenant non ha un modello, e `locales` è un array `text[]`
@@ -83,5 +62,5 @@ pub async fn set_tenant(
     .bind(current.tenant.id)
     .bind(&l.default_locale).exec()
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }

@@ -58,7 +58,6 @@ pub mod inbound;
 pub mod inventory;
 pub mod invoices;
 pub mod jobs;
-pub mod languages;
 pub mod layouts;
 pub mod ledger;
 pub mod levels;

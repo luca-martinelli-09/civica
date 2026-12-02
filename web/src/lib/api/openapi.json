@@ -11219,7 +11219,7 @@
           "auth"
         ],
         "summary": "La lingua dell'account (interfaccia ed email).",
-        "operationId": "languages.set_mine",
+        "operationId": "my_locale.update",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25628,7 +25628,7 @@
           "structure"
         ],
         "summary": "La lingua predefinita dell'ente.",
-        "operationId": "languages.tenant",
+        "operationId": "tenant_language.show",
         "responses": {
           "200": {
             "description": "",
@@ -25652,7 +25652,7 @@
           "structure"
         ],
         "summary": "Cambia la lingua predefinita dell'ente. Permesso `structure.manage`.",
-        "operationId": "languages.set_tenant",
+        "operationId": "tenant_language.update",
         "requestBody": {
           "content": {
             "application/json": {

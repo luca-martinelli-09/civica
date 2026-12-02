@@ -3445,7 +3445,7 @@ export interface paths {
         };
         get?: never;
         /** La lingua dell'account (interfaccia ed email). */
-        put: operations["languages.set_mine"];
+        put: operations["my_locale.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8028,9 +8028,9 @@ export interface paths {
             cookie?: never;
         };
         /** La lingua predefinita dell'ente. */
-        get: operations["languages.tenant"];
+        get: operations["tenant_language.show"];
         /** Cambia la lingua predefinita dell'ente. Permesso `structure.manage`. */
-        put: operations["languages.set_tenant"];
+        put: operations["tenant_language.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -21838,7 +21838,7 @@ export interface operations {
             };
         };
     };
-    "languages.set_mine": {
+    "my_locale.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -31075,7 +31075,7 @@ export interface operations {
             };
         };
     };
-    "languages.tenant": {
+    "tenant_language.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -31094,7 +31094,7 @@ export interface operations {
             };
         };
     };
-    "languages.set_tenant": {
+    "tenant_language.update": {
         parameters: {
             query?: never;
             header?: never;
