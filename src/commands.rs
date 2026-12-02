@@ -1,5 +1,6 @@
 //! I comandi della console oltre a quelli di Laravel (`migrate`, `route:list`…).
 
+use laravel::Application;
 use laravel::console::{Console, command};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -47,8 +48,8 @@ pub async fn seed_dev(console: &mut Console) -> laravel::Result<()> {
 
 /// Enti d'esempio dei quattro profili, con l'account di sviluppo come segreteria. Mai in produzione.
 #[command("seed-examples")]
-pub async fn seed_examples(console: &mut Console) -> laravel::Result<()> {
-    let app = crate::axum_app();
+pub async fn seed_examples(console: &mut Console, app: &Application) -> laravel::Result<()> {
+    let app = app.clone().into_router();
     let (email, password) = (env("DEV_SEED_EMAIL")?, env("DEV_SEED_PASSWORD")?);
     let domain = env("BASE_DOMAIN")?;
     let owner = owner_pool().await?;

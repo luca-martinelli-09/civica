@@ -154,6 +154,8 @@ async fn tokens(ctx: &Ctx, cookie: &str, client: &str, scope: &str) -> (String, 
 #[laravel::test]
 async fn mcp_con_oauth(app: laravel::Application) {
     let ctx = setup(&app).await;
+    // il router per le chiamate interne, come in `main` (l'applicazione del test resta viva)
+    app.swap(app::routes::InProcess(app.clone().into_router()));
     let anna = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
         .await
         .session_cookie

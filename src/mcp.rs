@@ -16,6 +16,7 @@ use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
 use axum::{Json, Router};
+use laravel::container::Inject;
 use laravel::db::{self, values};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -99,6 +100,7 @@ fn rpc_error(id: &Value, code: i64, message: &str) -> Response {
 
 pub(crate) async fn handle(
     State(state): State<AppState>,
+    app: Inject<crate::routes::InProcess>,
     tenant: Tenant,
     req: Request,
 ) -> Response {
@@ -142,7 +144,7 @@ pub(crate) async fn handle(
     };
     let params = msg.get("params").cloned().unwrap_or(Value::Null);
     let ctx = Ctx {
-        inner: crate::routes::tenant_router(),
+        inner: app.0.clone(),
         parts: &parts,
         grant,
     };
@@ -268,10 +270,11 @@ impl Ctx<'_> {
         query: &str,
         body: Option<&Value>,
     ) -> (u16, Value) {
+        // le rotte di Laravel stanno sotto `/api`, i percorsi del contratto no
         let uri = if query.is_empty() {
-            path.to_owned()
+            format!("/api{path}")
         } else {
-            format!("{path}?{query}")
+            format!("/api{path}?{query}")
         };
         let mut req = Request::builder().method(method).uri(uri);
         // stesso ente e stesso IP (per l'audit) della richiesta MCP

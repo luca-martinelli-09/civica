@@ -1,15 +1,12 @@
-//! Le rotte dell'API. Ogni handler entra con `routes!(…)` in tre posti insieme: nel router di
-//! Laravel (`/api/…`), nel contratto OpenAPI da cui il frontend genera i tipi, e in un router axum
-//! uguale che si chiama dentro il processo (tool MCP ed enti d'esempio).
-//!
-//! Gli handler sono handler di Laravel (`laravel::routing::Handler`): Laravel li monta da sé, e il
-//! router axum interno usa lo stesso `into_method_router` di Laravel.
+//! Le rotte dell'API. Ogni handler entra con `routes!(…)` in due posti insieme: nel router di
+//! Laravel (`/api/…`), col percorso e i metodi del suo `#[utoipa::path]`, e nel contratto OpenAPI
+//! da cui il frontend genera i tipi. Le chiamate dentro il processo (tool MCP, enti d'esempio)
+//! passano dallo stesso router di Laravel (`InProcess`, `Application::into_router`).
 
 use std::sync::OnceLock;
 
 use axum::extract::DefaultBodyLimit;
 use axum::http::Method;
-use axum::routing::MethodRouter;
 use laravel::http::layer;
 use laravel::http::middleware::{LimitBody, LimitUploads};
 use laravel::routing::Router;
@@ -17,14 +14,15 @@ use utoipa::__dev::{SchemaReferences, Tags};
 use utoipa::OpenApi;
 use utoipa::openapi::path::{PathItem, Paths};
 use utoipa::openapi::{RefOr, schema::Schema};
-use utoipa_axum::PathItemExt;
-use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouter};
 
 use crate::*;
 
 /// Una registrazione nel router di Laravel, fatta quando Laravel costruisce le rotte.
 /// La registrazione di un handler: `tenant` dice se la rotta è di un ente (con la sua transazione).
 pub(crate) type Register = Box<dyn FnOnce(&mut Router, bool) + Send>;
+
+/// Le operazioni documentate di un gruppo di handler e gli schemi che usano.
+pub(crate) type Documented = (Vec<(String, RefOr<Schema>)>, Paths);
 
 /// I metodi di un percorso, ognuno con l'indicazione se usa la sessione di Laravel.
 fn methods(path: &str, item: &PathItem) -> Vec<(Method, bool)> {
@@ -53,12 +51,12 @@ fn uses_session(path: &str, op: &utoipa::openapi::path::Operation) -> bool {
 }
 
 /// Un handler di Laravel col suo `#[utoipa::path]` (`P`): entra nel contratto (`paths`,
-/// `schemas`), nel router axum che si chiama dentro il processo e nel router di Laravel.
+/// `schemas`) e nel router di Laravel.
 pub(crate) fn document<P, H, T>(
     handler: H,
     paths: &mut Paths,
     schemas: &mut Vec<(String, RefOr<Schema>)>,
-) -> (MethodRouter, Register)
+) -> Register
 where
     P: utoipa::Path + SchemaReferences + for<'t> Tags<'t>,
     H: laravel::routing::Handler<T>,
@@ -76,16 +74,9 @@ where
 
     let mut own = Paths::new();
     own.add_path_operation(&path, types.clone(), operation.clone());
-    paths.add_path_operation(&path, types.clone(), operation);
+    paths.add_path_operation(&path, types, operation);
 
-    let router = types.iter().fold(MethodRouter::new(), |router, method| {
-        router.merge(
-            handler
-                .clone()
-                .into_method_router(method.to_method_filter()),
-        )
-    });
-    (router, register(own, handler))
+    register(own, handler)
 }
 
 /// La registrazione di un handler nel router di Laravel, col percorso e i metodi del suo
@@ -125,27 +116,25 @@ macro_rules! routes {
     ($( $module:ident :: $handler:ident ),+ $(,)?) => {{
         let mut paths = utoipa::openapi::path::Paths::new();
         let mut schemas = Vec::new();
-        let mut router = axum::routing::MethodRouter::new();
         let mut laravel = Vec::new();
         $(
-            let (one, register) = utoipa_axum::paste! {
+            let register = utoipa_axum::paste! {
                 crate::routes::document::<$module::[<__path_ $handler>], _, _>(
                     $module::$handler,
                     &mut paths,
                     &mut schemas,
                 )
             };
-            router = router.merge(one);
             laravel.push(register);
         )+
-        ((schemas, paths, router), laravel)
+        ((schemas, paths), laravel)
     }};
 }
 pub(crate) use routes;
 
 /// Un gruppo di rotte documentate.
 pub struct Api {
-    doc: OpenApiRouter,
+    doc: utoipa::openapi::OpenApi,
     laravel: Vec<Register>,
 }
 
@@ -158,33 +147,44 @@ impl Default for Api {
 impl Api {
     pub fn new() -> Self {
         Self {
-            doc: OpenApiRouter::new(),
+            doc: utoipa::openapi::OpenApi::default(),
             laravel: Vec::new(),
         }
     }
 
     fn with_openapi(openapi: utoipa::openapi::OpenApi) -> Self {
         Self {
-            doc: OpenApiRouter::with_openapi(openapi),
+            doc: openapi,
             laravel: Vec::new(),
         }
     }
 
-    pub fn routes(mut self, (documented, laravel): (UtoipaMethodRouter, Vec<Register>)) -> Self {
-        self.doc = self.doc.routes(documented);
+    pub fn routes(mut self, ((schemas, paths), laravel): (Documented, Vec<Register>)) -> Self {
+        for (path, item) in paths.paths {
+            match self.doc.paths.paths.get_mut(&path) {
+                Some(it) => it.merge_operations(item),
+                None => {
+                    self.doc.paths.paths.insert(path, item);
+                }
+            }
+        }
+        self.doc
+            .components
+            .get_or_insert(utoipa::openapi::Components::new())
+            .schemas
+            .extend(schemas);
         self.laravel.extend(laravel);
         self
     }
 
     pub fn merge(mut self, other: Api) -> Self {
-        self.doc = self.doc.merge(other.doc);
+        self.doc.merge(other.doc);
         self.laravel.extend(other.laravel);
         self
     }
 
     /// Corpo fino a `bytes` per queste rotte (file caricati), invece dei 2 MB di sempre.
     pub fn body_limit(mut self, bytes: usize) -> Self {
-        self.doc = self.doc.layer(DefaultBodyLimit::max(bytes));
         let inner = std::mem::take(&mut self.laravel);
         self.laravel.push(Box::new(move |route, tenant| {
             route
@@ -791,61 +791,19 @@ fn api_router() -> Api {
 
 /// Il contratto delle sole rotte dell'ente (per i tool MCP).
 pub(crate) fn tenant_openapi() -> utoipa::openapi::OpenApi {
-    api_router().doc.into_openapi()
+    api_router().doc
 }
 
 pub fn openapi() -> utoipa::openapi::OpenApi {
-    let mut spec = api_router().doc.into_openapi();
-    spec.merge(platform_routes().doc.into_openapi());
+    let mut spec = api_router().doc;
+    spec.merge(platform_routes().doc);
     spec
 }
 
-/// Le rotte dell'ente come router axum, con la risoluzione dell'ente: i tool MCP le chiamano dentro
-/// il processo. Lo stato arriva dal container di Laravel a ogni richiesta, quindi basta un router
-/// per tutto il processo.
-pub(crate) fn tenant_router() -> axum::Router {
-    static ROUTER: OnceLock<axum::Router> = OnceLock::new();
-    ROUTER
-        .get_or_init(|| {
-            axum::Router::from(api_router().doc)
-                .route_layer(axum::middleware::from_fn(tenancy::resolve_tenant))
-        })
-        .clone()
-}
-
-/// Tutta l'API sotto `/api` come router axum, chiamata dentro il processo per creare gli enti
-/// d'esempio (`seed-examples`) come farebbe la segreteria dalle pagine.
-pub fn axum_app() -> axum::Router {
-    let tenant = axum::Router::from(api_router().doc)
-        .merge(oauth_axum())
-        .route(
-            "/mcp",
-            axum::routing::post(mcp::handle)
-                .get(mcp::no_stream)
-                .delete(mcp::no_stream),
-        )
-        .route_layer(axum::middleware::from_fn(tenancy::resolve_tenant));
-    let api = tenant
-        .merge(axum::Router::from(platform_routes().doc))
-        .route("/sso/dev/authorize", axum::routing::post(sso::dev_login));
-    axum::Router::new().nest("/api", api)
-}
-
-fn oauth_axum() -> axum::Router {
-    use axum::routing::{get, post};
-    axum::Router::new()
-        .route(
-            "/.well-known/oauth-authorization-server",
-            get(oauth::server_metadata),
-        )
-        .route(
-            "/.well-known/oauth-protected-resource",
-            get(oauth::resource_metadata),
-        )
-        .route("/oauth/register", post(oauth::register))
-        .route("/oauth/token", post(oauth::token))
-        .route("/oauth/revoke", post(oauth::revoke))
-}
+/// Il router di Laravel dell'applicazione, per le richieste fatte dentro il processo (tool MCP):
+/// passano dalle stesse rotte e dagli stessi middleware di una richiesta da fuori.
+#[derive(Clone)]
+pub struct InProcess(pub axum::Router);
 
 /// Il file delle rotte API di Laravel (prefisso `/api`).
 pub fn api(route: &mut Router) {

@@ -147,7 +147,7 @@ pub mod webhooks;
 pub mod widgets;
 
 pub use app::configure;
-pub use routes::{axum_app, openapi};
+pub use routes::openapi;
 
 use std::error::Error;
 use std::sync::Arc;
