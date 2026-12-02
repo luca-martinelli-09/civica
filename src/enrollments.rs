@@ -413,12 +413,7 @@ pub async fn enroll(
                 .filter_map(|c| c.id.map(|id| (id, c.price_cents)))
         })
         .collect();
-    let base: i64 = db::table("offer_price")
-        .filter(col("offer_id").eq(offer) & col("mandatory").eq(true))
-        .filter(col("participant_category").is_null() | col("participant_category").eq(category))
-        .sum("amount_cents")
-        .await?
-        .unwrap_or(0);
+    let base = crate::transfers::list_total(offer, category).await?;
     // con gli addebiti già nati vale il loro totale, sconti e maggiorazioni compresi
     // SQL: somma degli addebiti con le loro rettifiche da una sottoquery correlata
     let charged: Option<i64> = crate::sql::query(
@@ -582,14 +577,7 @@ pub(crate) async fn promote(current: &CurrentAccount, offer: Uuid) -> Result<Vec
         .first_or_fail()
         .await?;
     let (capacity, hours) = (locked.capacity, locked.waitlist_offer_hours);
-    let waiting = models::Enrollment::query()
-        .filter(
-            models::Enrollment::offer_id.eq(offer) & models::Enrollment::status.eq("waitlisted"),
-        )
-        .order_by(models::Enrollment::waitlisted_at)
-        .order_by(models::Enrollment::id)
-        .pluck(models::Enrollment::id)
-        .await?;
+    let waiting = waitlisted(offer).await?;
     let mut promoted = vec![];
     for id in waiting {
         if fits_enrollment(offer, capacity, id).await? {
@@ -617,6 +605,17 @@ pub(crate) async fn fits_enrollment(
 ) -> Result<bool, AppError> {
     let choices = chosen_choices(id).await?;
     fits(offer, capacity, &choices).await
+}
+
+/// Le iscrizioni in lista d'attesa di un'offerta, nell'ordine d'arrivo.
+pub(crate) async fn waitlisted(offer: Uuid) -> laravel::Result<Vec<Uuid>> {
+    models::Enrollment::query()
+        .filter(models::Enrollment::offer_id.eq(offer))
+        .filter(models::Enrollment::status.eq("waitlisted"))
+        .order_by(models::Enrollment::waitlisted_at)
+        .order_by(models::Enrollment::id)
+        .pluck(models::Enrollment::id)
+        .await
 }
 
 /// Le scelte in corso di un'iscrizione.
