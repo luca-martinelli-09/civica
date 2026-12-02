@@ -9,10 +9,13 @@ use std::io::Write;
 
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
+use laravel::db::{self, col, values};
+use laravel::model::update;
 use serde_json::{Value, json};
 
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
+use crate::models::{Person, PersonDocument, PersonDocumentFile, PersonMerge, Sex};
 use crate::permissions::DATA_EXPORT;
 
 /// Tabelle che non sono dati dell'ente ma meccanismi d'accesso.
@@ -48,6 +51,7 @@ const PLATFORM: &[(&str, &str)] = &[
     responses((status = 200, description = "ZIP", content_type = "application/zip")))]
 pub async fn export(current: CurrentAccount) -> Result<Response, AppError> {
     current.require(DATA_EXPORT).await?;
+    // SQL: catalogo del database (`information_schema`, nomi `sql_identifier` portati a testo)
     let tables: Vec<String> = crate::sql::query(
         "select c.table_name::text from information_schema.columns c
          join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
@@ -64,6 +68,7 @@ pub async fn export(current: CurrentAccount) -> Result<Response, AppError> {
     let mut counts = serde_json::Map::new();
     let mut excluded = serde_json::Map::new();
     for table in tables.iter().filter(|t| !SKIP_TABLES.contains(&t.as_str())) {
+        // SQL: catalogo del database, come sopra
         let cut: Vec<String> = crate::sql::query(
             "select column_name::text from information_schema.columns
              where table_schema = 'public' and table_name = $1 and column_name = any($2)
@@ -74,6 +79,7 @@ pub async fn export(current: CurrentAccount) -> Result<Response, AppError> {
         .scalar_all()
         .await?;
         // il nome viene dal catalogo del database, non dalla richiesta
+        // SQL: ogni riga come jsonb (`to_jsonb`) senza le colonne escluse
         let rows: Vec<Value> = crate::sql::query_built(&format!(
             "select to_jsonb(r) - $1::text[] - 'tenant_id' from public.\"{table}\" r"
         ))
@@ -92,6 +98,7 @@ pub async fn export(current: CurrentAccount) -> Result<Response, AppError> {
         }
     }
     for (name, sql) in PLATFORM {
+        // SQL: righe della piattaforma come jsonb (`to_jsonb`)
         let rows: Vec<Value> = crate::sql::query_built(sql)
             .bind(current.tenant.id)
             .scalar_all()
@@ -119,10 +126,7 @@ pub async fn export(current: CurrentAccount) -> Result<Response, AppError> {
     )
     .map_err(|e| AppError::Internal(e.to_string()))?;
     let bytes = zip.finish().map_err(zipped)?.into_inner();
-    crate::sql::query("insert into audit_log (account_id, action, entity, entity_id) values ($1, 'export', 'tenant', $2)")
-        .bind(current.id)
-        .bind(current.tenant.id).exec()
-        .await?;
+    exported(current.id, "tenant", current.tenant.id).await?;
     let name = format!(
         "{}-{}.zip",
         current.tenant.slug,
@@ -143,8 +147,22 @@ pub async fn export(current: CurrentAccount) -> Result<Response, AppError> {
 
 // ───────────────────────── Per persona ─────────────────────────
 
+/// L'esportazione resta nel registro.
+async fn exported(account: uuid::Uuid, entity: &str, id: uuid::Uuid) -> Result<(), AppError> {
+    db::table("audit_log")
+        .insert(values! {
+            account_id: account,
+            action: "export",
+            entity: entity,
+            entity_id: id,
+        })
+        .await?;
+    Ok(())
+}
+
 /// Le colonne che puntano a una persona, dal catalogo: (tabella, colonna).
 async fn person_links() -> Result<Vec<(String, String)>, AppError> {
+    // SQL: catalogo di PostgreSQL (`pg_constraint`, `pg_attribute`)
     Ok(crate::sql::query(
         "select c.relname::text, a.attname::text
          from pg_constraint k join pg_class c on c.oid = k.conrelid
@@ -166,6 +184,7 @@ pub async fn export_person(
 ) -> Result<Response, AppError> {
     current.require(DATA_EXPORT).await?;
     let skip: Vec<String> = SKIP_COLUMNS.iter().map(|c| (*c).to_owned()).collect();
+    // SQL: la scheda come jsonb (`to_jsonb`) senza le colonne escluse
     let person: Value = crate::sql::query(
         "select to_jsonb(p) - $2::text[] - 'tenant_id' - 'custom_special_enc' from person p where p.id = $1",
     )
@@ -179,6 +198,7 @@ pub async fn export_person(
             continue;
         }
         // tabella e colonna vengono dal catalogo del database, non dalla richiesta
+        // SQL: ogni riga come jsonb (`to_jsonb`) senza le colonne escluse
         let rows: Vec<Value> = crate::sql::query_built(&format!(
             "select to_jsonb(r) - $2::text[] - 'tenant_id' from public.\"{table}\" r where r.\"{column}\" = $1"
         ))
@@ -189,10 +209,7 @@ pub async fn export_person(
             related.insert(format!("{table}.{column}"), json!(rows));
         }
     }
-    crate::sql::query("insert into audit_log (account_id, action, entity, entity_id) values ($1, 'export', 'person', $2)")
-        .bind(current.id)
-        .bind(id).exec()
-        .await?;
+    exported(current.id, "person", id).await?;
     let body = serde_json::to_vec_pretty(&json!({
         "exported_at": chrono::Utc::now(),
         "tenant": current.tenant.name,
@@ -254,13 +271,13 @@ pub async fn anonymize_person(
     axum::Json(input): axum::Json<AnonymizeInput>,
 ) -> Result<axum::Json<AnonymizeReport>, AppError> {
     current.require(crate::permissions::PERSON_ERASE).await?;
-    let name: String = crate::sql::query(
-        "select first_name || ' ' || last_name from person where id = $1 for update",
-    )
-    .bind(id)
-    .scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let person = Person::query()
+        .filter(Person::id.eq(id))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let name = format!("{} {}", person.first_name, person.last_name);
     let normalize = |s: &str| {
         s.split_whitespace()
             .collect::<Vec<_>>()
@@ -281,85 +298,108 @@ pub(crate) async fn anonymize(
     by: Option<uuid::Uuid>,
 ) -> Result<AnonymizeReport, AppError> {
     // i file dei suoi documenti escono anche dal disco, a transazione confermata
-    let files: Vec<String> = crate::sql::query(
-        "select f.path from person_document_file f
-         join person_document d on d.tenant_id = f.tenant_id and d.id = f.person_document_id
-         where d.person_id = $1",
-    )
-    .bind(id)
-    .scalar_all()
-    .await?;
+    let documents = PersonDocument::query()
+        .filter(PersonDocument::person_id.eq(id))
+        .select_column(PersonDocument::id);
+    let files = PersonDocumentFile::query()
+        .filter(PersonDocumentFile::person_document_id.is_in(documents))
+        .pluck(PersonDocumentFile::path)
+        .await?;
     for path in files {
         crate::files::forget(path).await?;
     }
     let mut deleted = std::collections::BTreeMap::new();
     for (table, column) in ERASE {
-        let n = crate::sql::query_built(&format!("delete from {table} where {column} = $1"))
-            .bind(id)
-            .exec()
+        let n = db::table(*table)
+            .filter(col(*column).eq(id))
+            .delete()
             .await?;
         if n > 0 {
             *deleted.entry((*table).to_owned()).or_insert(0) += n;
         }
     }
     let short = &id.simple().to_string()[..8];
-    crate::sql::query(
-        "update person set first_name = 'Persona', last_name = 'anonima ' || $2, birth_date = null, sex = null,
-                tax_code = null, tax_code_status = 'valid', birth_place = null, birth_country = null,
-                citizenship = null, email = null, phone = null, street = null, postal_code = null, city = null,
-                province = null, preferred_locale = null, custom = '{}', custom_special_enc = null
-         where id = $1",
-    )
-    .bind(id)
-    .bind(short).exec()
+    update!(Person::query().filter(Person::id.eq(id)) {
+        first_name: "Persona",
+        last_name: format!("anonima {short}"),
+        birth_date: None::<laravel::time::civil::Date>,
+        sex: None::<Sex>,
+        tax_code: None::<String>,
+        tax_code_status: "valid",
+        birth_place: None::<String>,
+        birth_country: None::<String>,
+        citizenship: None::<String>,
+        email: None::<String>,
+        phone: None::<String>,
+        street: None::<String>,
+        postal_code: None::<String>,
+        city: None::<String>,
+        province: None::<String>,
+        preferred_locale: None::<String>,
+        custom: json!({}),
+        custom_special_enc: None::<Vec<u8>>,
+    })
     .await?;
     // l'account resta per i riferimenti, ma non entra più e non ha più l'indirizzo
-    let accounts: Vec<uuid::Uuid> = crate::sql::query(
-        "update account set email = 'anonimo-' || id || '@anonimo.invalid', password_hash = null,
-                totp_secret_enc = null, totp_enabled_at = null, status = 'disabled'
-         where person_id = $1 returning id",
-    )
-    .bind(id)
-    .scalar_all()
-    .await?;
-    // le sessioni di Laravel (`sessions.user_id`) e le credenziali dell'account
-    crate::sql::query("delete from sessions where user_id = any($1)")
-        .bind(&accounts)
-        .exec()
+    let accounts: Vec<uuid::Uuid> = db::table("account")
+        .filter(col("person_id").eq(id))
+        .pluck("id")
         .await?;
-    for table in ["account_passkey", "recovery_code", "auth_token"] {
-        crate::sql::query_built(&format!("delete from {table} where account_id = any($1)"))
-            .bind(&accounts)
-            .exec()
+    // `totp_secret_enc` non è nel modello `Account`: si scrive con il query builder
+    db::table("account")
+        .filter(col("id").is_in(&accounts))
+        .update(values! {
+            email: db::raw!("'anonimo-' || id || '@anonimo.invalid'"),
+            password_hash: None::<String>,
+            totp_secret_enc: None::<Vec<u8>>,
+            totp_enabled_at: None::<laravel::time::Timestamp>,
+            status: "disabled",
+        })
+        .await?;
+    // le sessioni di Laravel (`sessions.user_id`) e le credenziali dell'account
+    for table in ["sessions", "account_passkey", "recovery_code", "auth_token"] {
+        let column = if table == "sessions" {
+            "user_id"
+        } else {
+            "account_id"
+        };
+        db::table(table)
+            .filter(col(column).is_in(&accounts))
+            .delete()
             .await?;
     }
     let mut retained = std::collections::BTreeMap::new();
     for (table, column) in person_links().await? {
-        let n: i64 = crate::sql::query_built(&format!(
-            "select count(*) from public.\"{table}\" where \"{column}\" = $1"
-        ))
-        .bind(id)
-        .scalar_one()
-        .await?;
+        let n = i64::try_from(
+            db::table(format!("public.{table}"))
+                .filter(col(column.as_str()).eq(id))
+                .count()
+                .await?,
+        )
+        .unwrap_or(i64::MAX);
         if n > 0 && table != "account" {
             *retained.entry(table).or_insert(0) += n;
         }
     }
     // anche l'audit e le fusioni smettono di portare i suoi dati; resta il segno dell'anonimizzazione
+    // SQL: funzione del database che toglie i dati della persona dall'audit
     crate::sql::query("select audit_forget_person($1)")
         .bind(id)
         .exec()
         .await?;
-    crate::sql::query(
-        "update person_merge set resolution = '{}' where kept_person_id = $1 or merged_person_id = $1",
-    )
-    .bind(id).exec()
+    update!(PersonMerge::query()
+        .filter(PersonMerge::kept_person_id.eq(id) | PersonMerge::merged_person_id.eq(id)) {
+        resolution: json!({}),
+    })
     .await?;
-    crate::sql::query(
-        "insert into audit_log (account_id, action, entity, entity_id, after) values ($1, 'update', 'person', $2, '{\"anonymized\": true}')",
-    )
-    .bind(by)
-    .bind(id).exec()
-    .await?;
+    db::table("audit_log")
+        .insert(values! {
+            account_id: by,
+            action: "update",
+            entity: "person",
+            entity_id: id,
+            after: json!({"anonymized": true}),
+        })
+        .await?;
     Ok(AnonymizeReport { deleted, retained })
 }
