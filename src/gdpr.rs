@@ -4,14 +4,13 @@
 //! cifrati con la chiave dell'ente (password, IBAN, segnalazioni), che senza la chiave non servono.
 //! Funziona anche in sola lettura.
 
+use crate::sql::Fetch as _;
 use std::io::Write;
 
-use crate::State;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::permissions::DATA_EXPORT;
@@ -47,19 +46,14 @@ const PLATFORM: &[(&str, &str)] = &[
 /// Tutti i dati dell'ente in un ZIP di file JSON Lines. Permesso `data.export`.
 #[utoipa::path(get, path = "/tenant-export", tag = "structure", security(("session" = [])),
     responses((status = 200, description = "ZIP", content_type = "application/zip")))]
-pub async fn export(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DATA_EXPORT).await?;
-    let tables: Vec<String> = sqlx::query_scalar(
+pub async fn export(current: CurrentAccount) -> Result<Response, AppError> {
+    current.require(DATA_EXPORT).await?;
+    let tables: Vec<String> = crate::sql::query(
         "select c.table_name::text from information_schema.columns c
          join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
          where c.table_schema = 'public' and c.column_name = 'tenant_id' and t.table_type = 'BASE TABLE'
          order by 1",
-    )
-    .fetch_all(&mut *tx)
+    ).scalar_all()
     .await?;
     let skip: Vec<String> = SKIP_COLUMNS.iter().map(|c| (*c).to_owned()).collect();
     let internal = |e: std::io::Error| AppError::Internal(e.to_string());
@@ -70,21 +64,21 @@ pub async fn export(
     let mut counts = serde_json::Map::new();
     let mut excluded = serde_json::Map::new();
     for table in tables.iter().filter(|t| !SKIP_TABLES.contains(&t.as_str())) {
-        let cut: Vec<String> = sqlx::query_scalar(
+        let cut: Vec<String> = crate::sql::query(
             "select column_name::text from information_schema.columns
              where table_schema = 'public' and table_name = $1 and column_name = any($2)
                and data_type <> 'boolean'",
         )
         .bind(table)
         .bind(&skip)
-        .fetch_all(&mut *tx)
+        .scalar_all()
         .await?;
         // il nome viene dal catalogo del database, non dalla richiesta
-        let rows: Vec<Value> = sqlx::query_scalar(&format!(
+        let rows: Vec<Value> = crate::sql::query_built(&format!(
             "select to_jsonb(r) - $1::text[] - 'tenant_id' from public.\"{table}\" r"
         ))
         .bind(&cut)
-        .fetch_all(&mut *tx)
+        .scalar_all()
         .await?;
         zip.start_file(format!("{table}.jsonl"), options)
             .map_err(zipped)?;
@@ -98,9 +92,9 @@ pub async fn export(
         }
     }
     for (name, sql) in PLATFORM {
-        let rows: Vec<Value> = sqlx::query_scalar(sql)
+        let rows: Vec<Value> = crate::sql::query_built(sql)
             .bind(current.tenant.id)
-            .fetch_all(&mut *tx)
+            .scalar_all()
             .await?;
         zip.start_file(format!("{name}.jsonl"), options)
             .map_err(zipped)?;
@@ -125,12 +119,10 @@ pub async fn export(
     )
     .map_err(|e| AppError::Internal(e.to_string()))?;
     let bytes = zip.finish().map_err(zipped)?.into_inner();
-    sqlx::query("insert into audit_log (account_id, action, entity, entity_id) values ($1, 'export', 'tenant', $2)")
+    crate::sql::query("insert into audit_log (account_id, action, entity, entity_id) values ($1, 'export', 'tenant', $2)")
         .bind(current.id)
-        .bind(current.tenant.id)
-        .execute(&mut *tx)
+        .bind(current.tenant.id).exec()
         .await?;
-    tx.commit().await?;
     let name = format!(
         "{}-{}.zip",
         current.tenant.slug,
@@ -152,15 +144,14 @@ pub async fn export(
 // ───────────────────────── Per persona ─────────────────────────
 
 /// Le colonne che puntano a una persona, dal catalogo: (tabella, colonna).
-async fn person_links(conn: &mut sqlx::PgConnection) -> Result<Vec<(String, String)>, AppError> {
-    Ok(sqlx::query_as(
+async fn person_links() -> Result<Vec<(String, String)>, AppError> {
+    Ok(crate::sql::query(
         "select c.relname::text, a.attname::text
          from pg_constraint k join pg_class c on c.oid = k.conrelid
          join pg_attribute a on a.attrelid = k.conrelid and a.attnum = any(k.conkey) and a.attname <> 'tenant_id'
          where k.contype = 'f' and k.confrelid = 'public.person'::regclass
          order by 1, 2",
-    )
-    .fetch_all(conn)
+    ).all()
     .await?)
 }
 
@@ -170,44 +161,38 @@ async fn person_links(conn: &mut sqlx::PgConnection) -> Result<Vec<(String, Stri
     security(("session" = [])),
     responses((status = 200, description = "JSON", content_type = "application/json"), (status = 404, body = crate::error::ErrorBody)))]
 pub async fn export_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     axum::extract::Path(id): axum::extract::Path<uuid::Uuid>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DATA_EXPORT).await?;
+    current.require(DATA_EXPORT).await?;
     let skip: Vec<String> = SKIP_COLUMNS.iter().map(|c| (*c).to_owned()).collect();
-    let person: Value = sqlx::query_scalar(
+    let person: Value = crate::sql::query(
         "select to_jsonb(p) - $2::text[] - 'tenant_id' - 'custom_special_enc' from person p where p.id = $1",
     )
     .bind(id)
-    .bind(&skip)
-    .fetch_optional(&mut *tx)
+    .bind(&skip).scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let mut related = serde_json::Map::new();
-    for (table, column) in person_links(&mut tx).await? {
+    for (table, column) in person_links().await? {
         if SKIP_TABLES.contains(&table.as_str()) {
             continue;
         }
         // tabella e colonna vengono dal catalogo del database, non dalla richiesta
-        let rows: Vec<Value> = sqlx::query_scalar(&format!(
+        let rows: Vec<Value> = crate::sql::query_built(&format!(
             "select to_jsonb(r) - $2::text[] - 'tenant_id' from public.\"{table}\" r where r.\"{column}\" = $1"
         ))
         .bind(id)
-        .bind(&skip)
-        .fetch_all(&mut *tx)
+        .bind(&skip).scalar_all()
         .await?;
         if !rows.is_empty() {
             related.insert(format!("{table}.{column}"), json!(rows));
         }
     }
-    sqlx::query("insert into audit_log (account_id, action, entity, entity_id) values ($1, 'export', 'person', $2)")
+    crate::sql::query("insert into audit_log (account_id, action, entity, entity_id) values ($1, 'export', 'person', $2)")
         .bind(current.id)
-        .bind(id)
-        .execute(&mut *tx)
+        .bind(id).exec()
         .await?;
-    tx.commit().await?;
     let body = serde_json::to_vec_pretty(&json!({
         "exported_at": chrono::Utc::now(),
         "tenant": current.tenant.name,
@@ -264,20 +249,16 @@ const ERASE: &[(&str, &str)] = &[
     request_body = AnonymizeInput, security(("session" = [])),
     responses((status = 200, body = AnonymizeReport), (status = 400, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
 pub async fn anonymize_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     axum::extract::Path(id): axum::extract::Path<uuid::Uuid>,
     axum::Json(input): axum::Json<AnonymizeInput>,
 ) -> Result<axum::Json<AnonymizeReport>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current
-        .require(&mut tx, crate::permissions::PERSON_ERASE)
-        .await?;
-    let name: String = sqlx::query_scalar(
+    current.require(crate::permissions::PERSON_ERASE).await?;
+    let name: String = crate::sql::query(
         "select first_name || ' ' || last_name from person where id = $1 for update",
     )
     .bind(id)
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let normalize = |s: &str| {
@@ -289,31 +270,28 @@ pub async fn anonymize_person(
     if normalize(&input.confirm_name) != normalize(&name) {
         return Err(AppError::EraseNotConfirmed);
     }
-    let report = anonymize(&mut tx, id, Some(current.id)).await?;
-    tx.commit().await?;
+    let report = anonymize(id, Some(current.id)).await?;
     Ok(axum::Json(report))
 }
 
 /// Il cuore dell'anonimizzazione, nella transazione di chi chiama: dalla richiesta della persona
 /// (`by` è chi la esegue) o dal cestino dopo i giorni di conservazione (`by` vuoto).
 pub(crate) async fn anonymize(
-    conn: &mut sqlx::PgConnection,
     id: uuid::Uuid,
     by: Option<uuid::Uuid>,
 ) -> Result<AnonymizeReport, AppError> {
     let mut deleted = std::collections::BTreeMap::new();
     for (table, column) in ERASE {
-        let n = sqlx::query(&format!("delete from {table} where {column} = $1"))
+        let n = crate::sql::query_built(&format!("delete from {table} where {column} = $1"))
             .bind(id)
-            .execute(&mut *conn)
-            .await?
-            .rows_affected();
+            .exec()
+            .await?;
         if n > 0 {
             *deleted.entry((*table).to_owned()).or_insert(0) += n;
         }
     }
     let short = &id.simple().to_string()[..8];
-    sqlx::query(
+    crate::sql::query(
         "update person set first_name = 'Persona', last_name = 'anonima ' || $2, birth_date = null, sex = null,
                 tax_code = null, tax_code_status = 'valid', birth_place = null, birth_country = null,
                 citizenship = null, email = null, phone = null, street = null, postal_code = null, city = null,
@@ -321,53 +299,50 @@ pub(crate) async fn anonymize(
          where id = $1",
     )
     .bind(id)
-    .bind(short)
-    .execute(&mut *conn)
+    .bind(short).exec()
     .await?;
     // l'account resta per i riferimenti, ma non entra più e non ha più l'indirizzo
-    let accounts: Vec<uuid::Uuid> = sqlx::query_scalar(
+    let accounts: Vec<uuid::Uuid> = crate::sql::query(
         "update account set email = 'anonimo-' || id || '@anonimo.invalid', password_hash = null,
                 totp_secret_enc = null, totp_enabled_at = null, status = 'disabled'
          where person_id = $1 returning id",
     )
     .bind(id)
-    .fetch_all(&mut *conn)
+    .scalar_all()
     .await?;
     for table in ["session", "account_passkey", "recovery_code", "auth_token"] {
-        sqlx::query(&format!("delete from {table} where account_id = any($1)"))
+        crate::sql::query_built(&format!("delete from {table} where account_id = any($1)"))
             .bind(&accounts)
-            .execute(&mut *conn)
+            .exec()
             .await?;
     }
     let mut retained = std::collections::BTreeMap::new();
-    for (table, column) in person_links(&mut *conn).await? {
-        let n: i64 = sqlx::query_scalar(&format!(
+    for (table, column) in person_links().await? {
+        let n: i64 = crate::sql::query_built(&format!(
             "select count(*) from public.\"{table}\" where \"{column}\" = $1"
         ))
         .bind(id)
-        .fetch_one(&mut *conn)
+        .scalar_one()
         .await?;
         if n > 0 && table != "account" {
             *retained.entry(table).or_insert(0) += n;
         }
     }
     // anche l'audit e le fusioni smettono di portare i suoi dati; resta il segno dell'anonimizzazione
-    sqlx::query("select audit_forget_person($1)")
+    crate::sql::query("select audit_forget_person($1)")
         .bind(id)
-        .execute(&mut *conn)
+        .exec()
         .await?;
-    sqlx::query(
+    crate::sql::query(
         "update person_merge set resolution = '{}' where kept_person_id = $1 or merged_person_id = $1",
     )
-    .bind(id)
-    .execute(&mut *conn)
+    .bind(id).exec()
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "insert into audit_log (account_id, action, entity, entity_id, after) values ($1, 'update', 'person', $2, '{\"anonymized\": true}')",
     )
     .bind(by)
-    .bind(id)
-    .execute(&mut *conn)
+    .bind(id).exec()
     .await?;
     Ok(AnonymizeReport { deleted, retained })
 }

@@ -1,17 +1,15 @@
 //! Rapporti con l'ente oltre al socio (staff, volontario, animatore), con i requisiti del tipo:
 //! età minima e, sotto una certa età, l'autorizzazione di un tutore che può firmare.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::custom_fields::{self, PrivacyClass};
 use crate::error::{AppError, ErrorBody};
@@ -35,20 +33,15 @@ pub struct RelationshipType {
 /// Tipi di rapporto dell'ente. Servono a chi assegna i rapporti: permesso `person.read`.
 #[utoipa::path(get, path = "/relationship-types", tag = "persons", security(("session" = [])),
     responses((status = 200, body = Vec<RelationshipType>)))]
-pub async fn types(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<RelationshipType>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+pub async fn types(current: CurrentAccount) -> Result<Json<Vec<RelationshipType>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "select id, code, {NAME} as name, min_age, guardian_consent_under, active
          from relationship_type order by not active, 3"
     ))
     .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -98,14 +91,12 @@ pub struct RelationshipSaved {
               (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `relationship.age_invalid`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create_type(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(t): Json<RelationshipTypeInput>,
 ) -> Result<(StatusCode, Json<RelationshipSaved>), AppError> {
     let (code, name) = validate_type(&t)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into relationship_type (code, name_i18n, min_age, guardian_consent_under, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6) returning id",
     )
@@ -115,13 +106,12 @@ pub async fn create_type(
     .bind(t.min_age)
     .bind(t.guardian_consent_under)
     .bind(t.active)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
         _ => e.into(),
     })?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(RelationshipSaved { id })))
 }
 
@@ -130,15 +120,13 @@ pub async fn create_type(
     request_body = RelationshipTypeInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update_type(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(t): Json<RelationshipTypeInput>,
 ) -> Result<StatusCode, AppError> {
     let (code, name) = validate_type(&t)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let updated = sqlx::query(
+    current.require(STRUCTURE_MANAGE).await?;
+    let updated = crate::sql::query(
         "update relationship_type set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
                 min_age = $5, guardian_consent_under = $6, active = $7
          where id = $1",
@@ -149,15 +137,13 @@ pub async fn update_type(
     .bind(name)
     .bind(t.min_age)
     .bind(t.guardian_consent_under)
-    .bind(t.active)
-    .execute(&mut *tx)
+    .bind(t.active).exec()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
         _ => e.into(),
     })?
-    .rows_affected();
-    tx.commit().await?;
+    ;
     if updated == 0 {
         Err(AppError::NotFound)
     } else {
@@ -186,13 +172,11 @@ pub struct PersonRelationship {
     security(("session" = [])),
     responses((status = 200, body = Vec<PersonRelationship>)))]
 pub async fn of_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<PersonRelationship>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "select r.id,
                 (select {NAME} from relationship_type t where t.tenant_id = r.tenant_id and t.id = r.relationship_type_id) as type_name,
                 (select {NAME} from section s where s.tenant_id = r.tenant_id and s.id = r.section_id) as section_name,
@@ -203,11 +187,9 @@ pub async fn of_person(
          order by 8 desc, r.valid_from desc"
     ))
     .bind(&current.tenant.default_locale)
-    .bind(person)
-    .fetch_all(&mut *tx)
+    .bind(person).all()
     .await?;
-    let visible = custom_fields::visible_values(&mut tx, &current, ENTITY).await?;
-    tx.commit().await?;
+    let visible = custom_fields::visible_values(&current, ENTITY).await?;
     let rows = rows
         .into_iter()
         .map(|r: PersonRelationship| {
@@ -256,7 +238,6 @@ fn age_on(birth: NaiveDate, day: NaiveDate) -> i32 {
               (status = 400, body = ErrorBody, description = "`relationship.too_young`, `relationship.birth_date_required`, `relationship.guardian_consent_required`, `structure.dates_invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn open(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(r): Json<NewRelationship>,
 ) -> Result<(StatusCode, Json<RelationshipSaved>), AppError> {
@@ -264,20 +245,18 @@ pub async fn open(
     if r.valid_to.is_some_and(|to| to < from) {
         return Err(AppError::DatesInvalid);
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let (min_age, consent_under): (Option<i16>, Option<i16>) = sqlx::query_as(
+    current.require(PERSON_WRITE).await?;
+    let (min_age, consent_under): (Option<i16>, Option<i16>) = crate::sql::query(
         "select min_age, guardian_consent_under from relationship_type where id = $1 and active",
     )
     .bind(r.relationship_type_id)
-    .fetch_optional(&mut *tx)
+    .optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    let birth: Option<NaiveDate> = sqlx::query_scalar(
+    let birth: Option<NaiveDate> = crate::sql::query(
         "select birth_date from person where id = $1 and deleted_at is null and merged_into_person_id is null",
     )
-    .bind(r.person_id)
-    .fetch_optional(&mut *tx)
+    .bind(r.person_id).scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let mut consent = None;
@@ -290,13 +269,13 @@ pub async fn open(
             let guardian = r
                 .guardian_consent_person_id
                 .ok_or(AppError::GuardianConsentRequired)?;
-            let can_sign: bool = sqlx::query_scalar(
+            let can_sign: bool = crate::sql::query(
                 "select exists (select 1 from guardianship where guardian_id = $1 and ward_id = $2
                                 and valid_to is null and can_sign)",
             )
             .bind(guardian)
             .bind(r.person_id)
-            .fetch_one(&mut *tx)
+            .scalar_one()
             .await?;
             if !can_sign {
                 return Err(AppError::GuardianConsentRequired);
@@ -305,8 +284,8 @@ pub async fn open(
         }
     }
     let note = r.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
-    let custom = custom_fields::checked(&mut tx, &current, ENTITY, &r.custom).await?;
-    let id: Uuid = sqlx::query_scalar(
+    let custom = custom_fields::checked(&current, ENTITY, &r.custom).await?;
+    let id: Uuid = crate::sql::query(
         "insert into person_relationship (relationship_type_id, person_id, section_id, custom, valid_from,
                                           valid_to, guardian_consent_person_id, guardian_consent_at, note)
          values ($1, $2, $3, jsonb_strip_nulls($4), $5, $6, $7, case when $7::uuid is null then null else now() end, $8)
@@ -319,22 +298,19 @@ pub async fn open(
     .bind(from)
     .bind(r.valid_to)
     .bind(consent)
-    .bind(note)
-    .fetch_one(&mut *tx)
+    .bind(note).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
         _ => e.into(),
     })?;
     events::emit(
-        &mut tx,
         "relationship.opened",
         "person_relationship",
         id,
         json!({"person_id": r.person_id}),
     )
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(RelationshipSaved { id })))
 }
 
@@ -345,26 +321,22 @@ pub async fn open(
               (status = 400, body = ErrorBody, description = "`custom.value_invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn set_custom(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(values): Json<Map<String, Value>>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let custom = custom_fields::checked(&mut tx, &current, ENTITY, &values).await?;
-    let updated = sqlx::query(
+    current.require(PERSON_WRITE).await?;
+    let custom = custom_fields::checked(&current, ENTITY, &values).await?;
+    let updated = crate::sql::query(
         "update person_relationship set custom = jsonb_strip_nulls(custom || $2) where id = $1",
     )
     .bind(id)
     .bind(Value::Object(custom))
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    .exec()
+    .await?;
     if updated == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -372,33 +344,19 @@ pub async fn set_custom(
 #[utoipa::path(post, path = "/person-relationships/{id}/end", tag = "persons", params(("id" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Chiuso"), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn end(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let ended = sqlx::query(
+pub async fn end(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(PERSON_WRITE).await?;
+    let ended = crate::sql::query(
         "update person_relationship set valid_to = greatest(current_date, valid_from)
          where id = $1 and (valid_to is null or valid_to > current_date)",
     )
     .bind(id)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    .exec()
+    .await?;
     if ended == 0 {
         return Err(AppError::NotFound);
     }
-    events::emit(
-        &mut tx,
-        "relationship.ended",
-        "person_relationship",
-        id,
-        json!({}),
-    )
-    .await?;
-    tx.commit().await?;
+    events::emit("relationship.ended", "person_relationship", id, json!({})).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -417,14 +375,13 @@ pub(crate) struct RelationshipFilter {
 /// l'account legge (senza account, quando lo prepara il worker: solo quelli comuni). È anche il
 /// registro dei volontari: basta scegliere il tipo di rapporto.
 pub(crate) async fn relationships_table(
-    conn: &mut PgConnection,
     current: Option<&CurrentAccount>,
     locale: &str,
     f: &RelationshipFilter,
 ) -> Result<Table, AppError> {
-    let all = custom_fields::defs_of(&mut *conn, locale, ENTITY).await?;
+    let all = custom_fields::defs_of(locale, ENTITY).await?;
     let fields: Vec<custom_fields::FieldDef> = match current {
-        Some(current) => custom_fields::readable(&mut *conn, current, all).await?,
+        Some(current) => custom_fields::readable(current, all).await?,
         None => all
             .into_iter()
             .filter(|d| d.privacy_class == PrivacyClass::Common)
@@ -433,8 +390,8 @@ pub(crate) async fn relationships_table(
     .into_iter()
     .filter(|d| d.active && d.privacy_class != PrivacyClass::Special)
     .collect();
-    let today = crate::tenancy::today(&mut *conn).await?;
-    let rows: Vec<RelationshipRow> = sqlx::query_as(&format!(
+    let today = crate::tenancy::today().await?;
+    let rows: Vec<RelationshipRow> = crate::sql::query_built(&format!(
         "select p.last_name, p.first_name, p.tax_code, p.birth_date,
                 nullif(concat_ws(' ', p.street, p.postal_code, p.city, p.province), '') as residence,
                 x.kind, x.section, x.valid_from, x.valid_to, x.note, x.custom
@@ -458,10 +415,9 @@ pub(crate) async fn relationships_table(
     .bind(f.section_id)
     .bind(f.from.unwrap_or(today))
     .bind(f.to.unwrap_or(today))
-    .bind(f.volunteer_engagements)
-    .fetch_all(&mut *conn)
+    .bind(f.volunteer_engagements).all()
     .await?;
-    let labels = crate::person_io::option_labels(&mut *conn, locale).await?;
+    let labels = crate::person_io::option_labels(locale).await?;
     let headers = [
         "Cognome",
         "Nome",

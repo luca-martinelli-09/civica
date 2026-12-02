@@ -4,6 +4,7 @@
 //! online quella trattenuta. Il resto (turni, posti, prezzo, scadenza) è quello del portale.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
@@ -21,30 +22,21 @@ use crate::tenancy::Tenant;
 #[utoipa::path(get, path = "/public/bookable-spaces", tag = "bookings", params(crate::bookings::OnlySpace),
     responses((status = 200, body = Vec<BookableSpace>)))]
 pub async fn spaces(
-    State(state): State<AppState>,
     tenant: Tenant,
     Query(q): Query<crate::bookings::OnlySpace>,
 ) -> Result<Json<Vec<BookableSpace>>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let rows = crate::bookings::bookable_spaces(
-        &mut tx,
-        &tenant.default_locale,
-        true,
-        q.space.as_deref(),
-        false,
-    )
-    .await?;
-    tx.commit().await?;
+    let rows =
+        crate::bookings::bookable_spaces(&tenant.default_locale, true, q.space.as_deref(), false)
+            .await?;
     Ok(Json(rows))
 }
 
 /// Lo spazio è aperto a tutti, altrimenti per chi non accede non esiste.
-async fn open_to_all(conn: &mut sqlx::PgConnection, space: Uuid) -> Result<(), AppError> {
-    let public: Option<bool> = sqlx::query_scalar(
+async fn open_to_all(space: Uuid) -> Result<(), AppError> {
+    let public: Option<bool> = crate::sql::query(
         "select booking_access = 'public' from space where id = $1 and booking_status in ('published', 'hidden') and active",
     )
-    .bind(space)
-    .fetch_optional(conn)
+    .bind(space).scalar_optional()
     .await?;
     if public == Some(true) {
         Ok(())
@@ -57,15 +49,12 @@ async fn open_to_all(conn: &mut sqlx::PgConnection, space: Uuid) -> Result<(), A
 #[utoipa::path(get, path = "/public/spaces/{id}/slots", tag = "bookings", params(("id" = Uuid, Path), DayQuery),
     responses((status = 200, body = Vec<Slot>), (status = 404, body = ErrorBody)))]
 pub async fn slots(
-    State(state): State<AppState>,
-    tenant: Tenant,
+    _tenant: Tenant,
     Path(space): Path<Uuid>,
     Query(q): Query<DayQuery>,
 ) -> Result<Json<Vec<Slot>>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    open_to_all(&mut tx, space).await?;
-    let list = crate::bookings::slots_of(&mut tx, space, &q, false, true, false).await?;
-    tx.commit().await?;
+    open_to_all(space).await?;
+    let list = crate::bookings::slots_of(space, &q, false, true, false).await?;
     Ok(Json(list))
 }
 
@@ -126,11 +115,10 @@ pub async fn book(
     headers: axum::http::HeaderMap,
     Json(p): Json<PublicBookingInput>,
 ) -> Result<(StatusCode, Json<PublicBooking>), AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    open_to_all(&mut tx, p.space_id).await?;
-    let sp = crate::bookings::space_of(&mut tx, p.space_id, &tenant.default_locale).await?;
+    open_to_all(p.space_id).await?;
+    let sp = crate::bookings::space_of(p.space_id, &tenant.default_locale).await?;
     let who = crate::families::adult(p.first_name, p.last_name, p.email)?;
-    let person = crate::families::person_for(&mut tx, who).await?;
+    let person = crate::families::person_for(who).await?;
     let input = BookingInput {
         space_id: p.space_id,
         person_id: person,
@@ -152,18 +140,16 @@ pub async fn book(
         office: false,
         origin: &origin,
     };
-    let booking = crate::booking_flow::create(&mut tx, &sp, &input, &[], &via).await?;
-    let mut made: PublicBooking = sqlx::query_as(
+    let booking = crate::booking_flow::create(&sp, &input, &[], &via).await?;
+    let mut made: PublicBooking = crate::sql::query(
         "select b.code, $2::text as space_name, b.starts_at, b.ends_at, b.status, b.hold_expires_at,
                 coalesce((b.rate_applied ->> 'total_cents')::bigint, 0) as amount_cents, '' as signature
          from booking b where b.id = $1",
     )
     .bind(booking)
-    .bind(&sp.name)
-    .fetch_one(&mut *tx)
+    .bind(&sp.name).one()
     .await?;
     made.signature = crate::crypto::sign_link(tenant.id, crate::booking_flow::LINK, &made.code);
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(made)))
 }
 
@@ -183,23 +169,20 @@ pub async fn pay(
     headers: axum::http::HeaderMap,
     Json(p): Json<BookingPaymentInput>,
 ) -> Result<(StatusCode, Json<crate::providers::Checkout>), AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
     // la prenotazione si blocca: il worker non la fa scadere mentre il pagamento parte
-    let (installment, payer, hold): (Uuid, Uuid, DateTime<Utc>) = sqlx::query_as(
+    let (installment, payer, hold): (Uuid, Uuid, DateTime<Utc>) = crate::sql::query(
         "select i.id, c.person_id, b.hold_expires_at from booking b
          join charge c on c.tenant_id = b.tenant_id and c.id = b.charge_id
          join installment i on i.tenant_id = c.tenant_id and i.charge_id = c.id and i.cancelled_at is null
          where b.code = $1 and b.status = 'held' and b.hold_expires_at > now()
          order by i.seq limit 1 for update of b",
     )
-    .bind(p.code.trim().to_uppercase())
-    .fetch_optional(&mut *tx)
+    .bind(p.code.trim().to_uppercase()).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
     let checkout = crate::providers::start(
         &state,
-        &mut tx,
         tenant.id,
         None,
         payer,
@@ -210,7 +193,6 @@ pub async fn pay(
         crate::stripe::expiry_by(hold),
     )
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(checkout)))
 }
 
@@ -221,19 +203,14 @@ pub struct Signed {
 }
 
 /// La prenotazione del link firmato, bloccata per la modifica.
-async fn signed(
-    conn: &mut sqlx::PgConnection,
-    tenant: Uuid,
-    code: &str,
-    signature: &str,
-) -> Result<Uuid, AppError> {
+async fn signed(tenant: Uuid, code: &str, signature: &str) -> Result<Uuid, AppError> {
     let code = code.trim().to_uppercase();
     if !crate::crypto::link_ok(tenant, crate::booking_flow::LINK, &code, signature) {
         return Err(AppError::NotFound);
     }
-    sqlx::query_scalar("select id from booking where code = $1 for update")
+    crate::sql::query("select id from booking where code = $1 for update")
         .bind(&code)
-        .fetch_optional(conn)
+        .scalar_optional()
         .await?
         .ok_or(AppError::NotFound)
 }
@@ -290,11 +267,7 @@ fn qr(code: &str) -> Option<String> {
 /// Le ultime informazioni della prenotazione, oltre a quelle della riga principale.
 type Extra = (i32, i32, Option<DateTime<Utc>>);
 
-async fn managed(
-    conn: &mut sqlx::PgConnection,
-    booking: Uuid,
-    locale: &str,
-) -> Result<ManagedBooking, AppError> {
+async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError> {
     type Row = (
         String,
         String,
@@ -309,7 +282,7 @@ async fn managed(
         bool,
     );
     let (code, space_name, space, starts_at, ends_at, status, hold_expires_at, amount_cents, paid, reason, free): Row =
-        sqlx::query_as(&format!(
+        crate::sql::query_built(&format!(
             "select b.code, coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it'), b.space_id, b.starts_at, b.ends_at,
                     b.status, b.hold_expires_at, coalesce((b.rate_applied ->> 'total_cents')::bigint, 0),
                     b.charge_id is not null and not exists (select 1 from charge c where c.id in {charges} and not {paid}),
@@ -328,16 +301,14 @@ async fn managed(
             active = crate::booking_flow::ACTIVE
         ))
         .bind(booking)
-        .bind(locale)
-        .fetch_one(&mut *conn)
+        .bind(locale).one()
         .await?;
-    let (party_size, slots, checked_in_at): Extra = sqlx::query_as(
+    let (party_size, slots, checked_in_at): Extra = crate::sql::query(
         "select party_size, coalesce((rate_applied ->> 'slots')::int, 1), checked_in_at from booking where id = $1",
     )
-    .bind(booking)
-    .fetch_one(&mut *conn)
+    .bind(booking).one()
     .await?;
-    let rules = crate::bookings::rules_of(&mut *conn, space).await?;
+    let rules = crate::bookings::rules_of(space).await?;
     let cancel_until = starts_at - chrono::Duration::hours(rules.cancel_hours);
     let open = ["held", "pending", "confirmed", "waitlist"].contains(&status.as_str());
     let reschedule_until = rules
@@ -346,12 +317,11 @@ async fn managed(
     let valid = ["pending", "confirmed"].contains(&status.as_str());
     let qr_svg = valid.then(|| qr(&code)).flatten();
     let rows: Vec<(String, String, bool)> = if valid {
-        sqlx::query_as(
+        crate::sql::query(
             "select p.holder, p.code, exists (select 1 from checkin c where c.booking_pass_id = p.id and c.conflict is null)
              from booking_pass p where p.booking_id = $1 order by p.seq",
         )
-        .bind(booking)
-        .fetch_all(&mut *conn)
+        .bind(booking).all()
         .await?
     } else {
         vec![]
@@ -397,15 +367,12 @@ async fn managed(
 #[utoipa::path(get, path = "/public/bookings/{code}", tag = "bookings", params(("code" = String, Path), Signed),
     responses((status = 200, body = ManagedBooking), (status = 404, body = ErrorBody)))]
 pub async fn show(
-    State(state): State<AppState>,
     tenant: Tenant,
     Path(code): Path<String>,
     Query(q): Query<Signed>,
 ) -> Result<Json<ManagedBooking>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let booking = signed(&mut tx, tenant.id, &code, &q.f).await?;
-    let out = managed(&mut tx, booking, &tenant.default_locale).await?;
-    tx.commit().await?;
+    let booking = signed(tenant.id, &code, &q.f).await?;
+    let out = managed(booking, &tenant.default_locale).await?;
     Ok(Json(out))
 }
 
@@ -413,14 +380,12 @@ pub async fn show(
 #[utoipa::path(post, path = "/public/bookings/{code}/cancel", tag = "bookings", params(("code" = String, Path), Signed),
     responses((status = 200, body = ManagedBooking), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn cancel(
-    State(state): State<AppState>,
     tenant: Tenant,
     Path(code): Path<String>,
     Query(q): Query<Signed>,
 ) -> Result<Json<ManagedBooking>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let booking = signed(&mut tx, tenant.id, &code, &q.f).await?;
-    let now = managed(&mut tx, booking, &tenant.default_locale).await?;
+    let booking = signed(tenant.id, &code, &q.f).await?;
+    let now = managed(booking, &tenant.default_locale).await?;
     if !now.can_cancel {
         return Err(crate::bookings::invalid(format!(
             "si annulla fino al {}",
@@ -429,15 +394,8 @@ pub async fn cancel(
                 .format("%d/%m/%Y %H:%M")
         )));
     }
-    crate::booking_flow::close(
-        &mut tx,
-        booking,
-        "Annullata da chi ha prenotato",
-        "cancelled",
-    )
-    .await?;
-    let out = managed(&mut tx, booking, &tenant.default_locale).await?;
-    tx.commit().await?;
+    crate::booking_flow::close(booking, "Annullata da chi ha prenotato", "cancelled").await?;
+    let out = managed(booking, &tenant.default_locale).await?;
     Ok(Json(out))
 }
 
@@ -447,16 +405,13 @@ pub async fn cancel(
     responses((status = 200, body = ManagedBooking), (status = 404, body = ErrorBody),
               (status = 409, body = ErrorBody, description = "`space.busy`: qualcuno l'ha preso prima")))]
 pub async fn claim(
-    State(state): State<AppState>,
     tenant: Tenant,
     Path(code): Path<String>,
     Query(q): Query<Signed>,
 ) -> Result<Json<ManagedBooking>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let booking = signed(&mut tx, tenant.id, &code, &q.f).await?;
-    crate::booking_flow::promote(&mut tx, booking, false, None).await?;
-    let out = managed(&mut tx, booking, &tenant.default_locale).await?;
-    tx.commit().await?;
+    let booking = signed(tenant.id, &code, &q.f).await?;
+    crate::booking_flow::promote(booking, false, None).await?;
+    let out = managed(booking, &tenant.default_locale).await?;
     Ok(Json(out))
 }
 
@@ -472,24 +427,21 @@ pub struct SignedDay {
 #[utoipa::path(get, path = "/public/bookings/{code}/slots", tag = "bookings", params(("code" = String, Path), SignedDay),
     responses((status = 200, body = Vec<Slot>), (status = 404, body = ErrorBody)))]
 pub async fn reschedule_slots(
-    State(state): State<AppState>,
     tenant: Tenant,
     Path(code): Path<String>,
     Query(q): Query<SignedDay>,
 ) -> Result<Json<Vec<Slot>>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let booking = signed(&mut tx, tenant.id, &code, &q.f).await?;
+    let booking = signed(tenant.id, &code, &q.f).await?;
     let (space, party): (Uuid, i32) =
-        sqlx::query_as("select space_id, party_size from booking where id = $1")
+        crate::sql::query("select space_id, party_size from booking where id = $1")
             .bind(booking)
-            .fetch_one(&mut *tx)
+            .one()
             .await?;
     let day = DayQuery {
         day: q.day,
         party: Some(party),
     };
-    let list = crate::bookings::slots_of(&mut tx, space, &day, false, false, false).await?;
-    tx.commit().await?;
+    let list = crate::bookings::slots_of(space, &day, false, false, false).await?;
     Ok(Json(list))
 }
 
@@ -505,15 +457,13 @@ pub struct RescheduleInput {
     responses((status = 200, body = ManagedBooking), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "`space.busy`")))]
 pub async fn reschedule(
-    State(state): State<AppState>,
     tenant: Tenant,
     Path(code): Path<String>,
     Query(q): Query<Signed>,
     Json(r): Json<RescheduleInput>,
 ) -> Result<Json<ManagedBooking>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let booking = signed(&mut tx, tenant.id, &code, &q.f).await?;
-    let now = managed(&mut tx, booking, &tenant.default_locale).await?;
+    let booking = signed(tenant.id, &code, &q.f).await?;
+    let now = managed(booking, &tenant.default_locale).await?;
     if !now.can_reschedule {
         return Err(crate::bookings::invalid("la data non si cambia più"));
     }
@@ -523,13 +473,13 @@ pub async fn reschedule(
         serde_json::Value,
         sqlx::types::Json<Vec<Attendee>>,
     );
-    let (space, party, answers, attendees): Current = sqlx::query_as(
+    let (space, party, answers, attendees): Current = crate::sql::query(
         "select space_id, party_size, answers, attendees from booking where id = $1",
     )
     .bind(booking)
-    .fetch_one(&mut *tx)
+    .one()
     .await?;
-    let rules = crate::bookings::rules_of(&mut tx, space).await?;
+    let rules = crate::bookings::rules_of(space).await?;
     let ends = r.starts_at + chrono::Duration::minutes(1);
     if !rules.bookable_at(r.starts_at, ends, false) {
         return Err(crate::bookings::invalid(crate::booking_flow::window(
@@ -544,8 +494,7 @@ pub async fn reschedule(
         answers: &answers,
         attendees: &attendees.0,
     };
-    crate::booking_flow::change(&mut tx, booking, &change).await?;
-    let out = managed(&mut tx, booking, &tenant.default_locale).await?;
-    tx.commit().await?;
+    crate::booking_flow::change(booking, &change).await?;
+    let out = managed(booking, &tenant.default_locale).await?;
     Ok(Json(out))
 }

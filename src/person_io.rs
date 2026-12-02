@@ -2,13 +2,13 @@
 //! anteprima degli errori riga per riga. Ogni esportazione lascia una riga nel registro.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::Query;
 use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::PgConnection;
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -80,14 +80,12 @@ pub struct AddressLabel {
 
 /// Le etichette delle voci delle liste di valori, per lista e codice.
 pub(crate) async fn option_labels(
-    conn: &mut PgConnection,
     locale: &str,
 ) -> Result<HashMap<(Uuid, String), String>, AppError> {
-    Ok(sqlx::query_as::<_, (Uuid, String, String)>(
+    Ok(crate::sql::query(
         "select option_list_id, code, coalesce(label_i18n ->> $1, label_i18n ->> 'it') from option_item",
     )
-    .bind(locale)
-    .fetch_all(conn)
+    .bind(locale).all::<(Uuid, String, String)>()
     .await?
     .into_iter()
     .map(|(l, c, label)| ((l, c), label))
@@ -131,13 +129,11 @@ pub(crate) fn custom_cell(
 #[utoipa::path(get, path = "/persons/labels", tag = "persons", params(LabelsQuery), security(("session" = [])),
     responses((status = 200, body = Vec<AddressLabel>), (status = 403, body = ErrorBody)))]
 pub async fn labels(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(query): Query<LabelsQuery>,
 ) -> Result<Json<Vec<AddressLabel>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows: Vec<AddressLabel> = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows: Vec<AddressLabel> = crate::sql::query_built(&format!(
         "select id, concat_ws(' ', first_name, last_name) as name, street,
                 concat_ws(' ', postal_code, city, '(' || province || ')') as place,
                 nullif(country, 'IT') as country
@@ -145,23 +141,20 @@ pub async fn labels(
         order_by(query.sort.as_deref())
     ))
     .bind(search_words(query.q.as_deref()))
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "insert into audit_log (account_id, action, entity, after) values ($1, 'export', 'person', $2)",
     )
     .bind(current.id)
-    .bind(json!({"labels": rows.len(), "q": query.q}))
-    .execute(&mut *tx)
+    .bind(json!({"labels": rows.len(), "q": query.q})).exec()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
 /// La tabella delle persone con le colonne, la ricerca e l'ordine dati, senza permessi né
 /// transazione: senza account solo le colonne di `COLUMNS`.
 pub(crate) async fn people_table(
-    conn: &mut PgConnection,
     current: Option<&CurrentAccount>,
     locale: &str,
     columns: Option<&str>,
@@ -171,8 +164,8 @@ pub(crate) async fn people_table(
     // campi personalizzati esportabili: quelli che l'account legge, mai i dati particolari
     let custom: Vec<FieldDef> = match current {
         Some(current) => {
-            let all = custom_fields::defs(&mut *conn, locale).await?;
-            custom_fields::readable(&mut *conn, current, all)
+            let all = custom_fields::defs(locale).await?;
+            custom_fields::readable(current, all)
                 .await?
                 .into_iter()
                 .filter(|f| f.privacy_class != PrivacyClass::Special)
@@ -210,15 +203,15 @@ pub(crate) async fn people_table(
         .collect();
     let words = search_words(q);
     // le colonne vengono solo da COLUMNS: nessun testo dell'utente nella query
-    let rows: Vec<serde_json::Value> = sqlx::query_scalar(&format!(
+    let rows: Vec<serde_json::Value> = crate::sql::query_built(&format!(
         "select to_jsonb(p) from (select {} from person where {LIST_FILTER} order by {}) p",
         base.join(", "),
         order_by(sort)
     ))
     .bind(&words)
-    .fetch_all(&mut *conn)
+    .scalar_all()
     .await?;
-    let labels = option_labels(&mut *conn, locale).await?;
+    let labels = option_labels(locale).await?;
     Ok(Table {
         name: format!(
             "{}-{}",
@@ -269,11 +262,9 @@ pub async fn export(
     current: CurrentAccount,
     Query(query): Query<ExportQuery>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let locale = current.tenant.default_locale.clone();
     let table = people_table(
-        &mut tx,
         Some(&current),
         &locale,
         query.columns.as_deref(),
@@ -286,14 +277,12 @@ pub async fn export(
         None | Some("") => COLUMNS.iter().map(|c| (*c).to_owned()).collect(),
         Some(list) => list.split(',').map(|c| c.trim().to_owned()).collect(),
     };
-    sqlx::query(
+    crate::sql::query(
         "insert into audit_log (account_id, action, entity, after) values ($1, 'export', 'person', $2)",
     )
     .bind(current.id)
-    .bind(json!({"columns": names, "rows": table.rows.len(), "q": query.q, "format": query.format}))
-    .execute(&mut *tx)
+    .bind(json!({"columns": names, "rows": table.rows.len(), "q": query.q, "format": query.format})).exec()
     .await?;
-    tx.commit().await?;
     table
         .download(
             query.format,
@@ -429,26 +418,20 @@ pub(crate) fn checked(
 
 /// Crea la persona di una riga importata, con l'eventuale codice fiscale da verificare.
 pub(crate) async fn insert_checked(
-    conn: &mut sqlx::PgConnection,
     p: PersonInput,
     unverified: Option<&str>,
 ) -> Result<Uuid, AppError> {
-    let id = crate::persons::insert(conn, p).await?;
+    let id = crate::persons::insert(p).await?;
     if let Some(raw) = unverified {
-        sqlx::query("update person set tax_code = $2, tax_code_status = 'to_verify' where id = $1")
-            .bind(id)
-            .bind(raw)
-            .execute(&mut *conn)
-            .await?;
+        crate::sql::query(
+            "update person set tax_code = $2, tax_code_status = 'to_verify' where id = $1",
+        )
+        .bind(id)
+        .bind(raw)
+        .exec()
+        .await?;
     }
-    events::emit(
-        conn,
-        "person.created",
-        "person",
-        id,
-        json!({"source": "import"}),
-    )
-    .await?;
+    events::emit("person.created", "person", id, json!({"source": "import"})).await?;
     Ok(id)
 }
 
@@ -502,14 +485,12 @@ pub struct ImportReport {
               (status = 400, body = ErrorBody, description = "`import.unreadable`, `import.no_name_columns`"),
               (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn import(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(query): Query<ImportQuery>,
     body: Bytes,
 ) -> Result<Json<ImportReport>, AppError> {
     // il permesso prima di leggere il file: leggerlo costa
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
+    current.require(PERSON_WRITE).await?;
     let table = read(&body)?;
     let Some((headers, data)) = table.split_first() else {
         return Err(AppError::ImportUnreadable);
@@ -524,11 +505,11 @@ pub async fn import(
     }
 
     let existing: Vec<String> =
-        sqlx::query_scalar("select tax_code from person where tax_code is not null")
-            .fetch_all(&mut *tx)
+        crate::sql::query("select tax_code from person where tax_code is not null")
+            .scalar_all()
             .await?;
     let mut seen: std::collections::HashSet<String> = existing.into_iter().collect();
-    let today = crate::tenancy::today(&mut tx).await?;
+    let today = crate::tenancy::today().await?;
     let (mut rows, mut valid, mut created) = (vec![], 0, 0);
     for (i, row) in data.iter().enumerate() {
         if row.iter().all(|c| *c == Cell::Empty) {
@@ -555,7 +536,7 @@ pub async fn import(
                 } else {
                     valid += 1;
                     if !query.dry_run {
-                        insert_checked(&mut tx, p, unverified.as_deref()).await?;
+                        insert_checked(p, unverified.as_deref()).await?;
                         created += 1;
                     }
                     (code, None)
@@ -573,7 +554,6 @@ pub async fn import(
             error,
         });
     }
-    tx.commit().await?;
     Ok(Json(ImportReport {
         columns: headers
             .iter()

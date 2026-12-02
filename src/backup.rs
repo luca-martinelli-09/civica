@@ -96,10 +96,10 @@ pub async fn dump(
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let mut counts = BTreeMap::new();
     for t in &tables {
-        let rows: Vec<Value> = sqlx::query_scalar(&format!(
+        let rows: Vec<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "select to_jsonb(r) from {} r where r.tenant_id = $1",
             t.quoted()
-        ))
+        )))
         .bind(tenant)
         .fetch_all(&mut *tx)
         .await?;
@@ -167,21 +167,24 @@ pub async fn restore(owner: &PgPool, bytes: &[u8]) -> Result<BTreeMap<String, us
         .filter(|c| manifest["tenant_row"].get(c.as_str()).is_some())
         .map(|c| format!("\"{c}\""))
         .collect();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "insert into platform.tenant ({cols}) select {cols} from jsonb_populate_record(null::platform.tenant, $1)
          on conflict (id) do nothing",
         cols = columns.join(", ")
-    ))
+    )))
     .bind(&manifest["tenant_row"])
     .execute(&mut *tx)
     .await?;
     let tables = catalog(&mut tx).await?;
     let mut counts = BTreeMap::new();
     for t in &tables {
-        sqlx::query(&format!("delete from {} where tenant_id = $1", t.quoted()))
-            .bind(tenant)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "delete from {} where tenant_id = $1",
+            t.quoted()
+        )))
+        .bind(tenant)
+        .execute(&mut *tx)
+        .await?;
         let Some(text) = read(&format!("{}.jsonl", t.name))? else {
             continue;
         };
@@ -204,13 +207,13 @@ pub async fn restore(owner: &PgPool, bytes: &[u8]) -> Result<BTreeMap<String, us
             ""
         };
         for chunk in rows.chunks(500) {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "insert into {table} ({cols}) {overriding}
                  select {values} from jsonb_populate_recordset(null::{table}, $1) x",
                 table = t.quoted(),
                 cols = cols.join(", "),
                 values = values.join(", "),
-            ))
+            )))
             .bind(Value::Array(chunk.to_vec()))
             .execute(&mut *tx)
             .await
@@ -232,11 +235,11 @@ pub async fn fingerprint(
     let tables = catalog(&mut tx).await?;
     let mut out = BTreeMap::new();
     for t in &tables {
-        let (n, md5): (i64, Option<String>) = sqlx::query_as(&format!(
+        let (n, md5): (i64, Option<String>) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "select count(*), md5(string_agg(to_jsonb(r)::text, '|' order by to_jsonb(r)::text))
              from {} r where r.tenant_id = $1",
             t.quoted()
-        ))
+        )))
         .bind(tenant)
         .fetch_one(&mut *tx)
         .await?;

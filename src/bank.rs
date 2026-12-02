@@ -7,13 +7,13 @@
 //! (`bank_assign`).
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Query};
 use axum::http::HeaderMap;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -94,10 +94,10 @@ pub struct ImportQuery {
 }
 
 /// L'entità di un conto bancario.
-pub(crate) async fn bank_entity(conn: &mut PgConnection, account: Uuid) -> Result<Uuid, AppError> {
-    sqlx::query_scalar("select legal_entity_id from cash_account where id = $1 and kind = 'bank'")
+pub(crate) async fn bank_entity(account: Uuid) -> Result<Uuid, AppError> {
+    crate::sql::query("select legal_entity_id from cash_account where id = $1 and kind = 'bank'")
         .bind(account)
-        .fetch_optional(conn)
+        .scalar_optional()
         .await?
         .ok_or(AppError::NotFound)
 }
@@ -112,8 +112,8 @@ pub struct BankImport {
 
 /// Abbina un'entrata a un bonifico già registrato: stesso importo, stessa entità, data entro una
 /// settimana prima o tre giorni dopo, non ancora abbinato.
-async fn auto_match(conn: &mut PgConnection, id: Uuid) -> Result<bool, AppError> {
-    let done = sqlx::query(
+async fn auto_match(id: Uuid) -> Result<bool, AppError> {
+    let done = crate::sql::query(
         "update bank_transaction t set payment_id = p.id, matched_at = now()
          from (select p.id from payment p, bank_transaction b
                where b.id = $1 and p.legal_entity_id = b.legal_entity_id and p.method = 'bank_transfer'
@@ -124,18 +124,17 @@ async fn auto_match(conn: &mut PgConnection, id: Uuid) -> Result<bool, AppError>
                order by abs(p.received_on - b.booked_on), p.created_at limit 1) p
          where t.id = $1 and t.payment_id is null and t.amount_cents > 0",
     )
-    .bind(id)
-    .execute(&mut *conn)
+    .bind(id).exec()
     .await?;
     // l'incasso registrato a mano ora sa su quale conto è arrivato
-    sqlx::query(
+    crate::sql::query(
         "update payment p set cash_account_id = t.cash_account_id from bank_transaction t
          where t.id = $1 and p.id = t.payment_id and p.cash_account_id is null",
     )
     .bind(id)
-    .execute(&mut *conn)
+    .exec()
     .await?;
-    Ok(done.rows_affected() > 0)
+    Ok(done > 0)
 }
 
 /// Importa un estratto conto su un conto bancario. Permesso `payment.record`.
@@ -144,21 +143,19 @@ async fn auto_match(conn: &mut PgConnection, id: Uuid) -> Result<bool, AppError>
     responses((status = 200, body = BankImport), (status = 400, body = ErrorBody, description = "`import.unreadable`"),
               (status = 404, body = ErrorBody)))]
 pub async fn import(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<ImportQuery>,
     body: Bytes,
 ) -> Result<Json<BankImport>, AppError> {
     // il permesso prima di leggere il file: leggerlo costa
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
+    current.require(PAYMENT_RECORD).await?;
     let table = read(&body)?;
     let Some((head, rows)) = table.split_first() else {
         return Err(AppError::ImportUnreadable);
     };
     let headers: Vec<String> = head.iter().map(|h| cell_text(Some(h))).collect();
     let cols = columns(&headers).ok_or(AppError::ImportUnreadable)?;
-    let entity = bank_entity(&mut tx, q.cash_account_id).await?;
+    let entity = bank_entity(q.cash_account_id).await?;
     let mut report = BankImport {
         imported: 0,
         duplicates: 0,
@@ -200,7 +197,7 @@ pub async fn import(
             .and_modify(|n| *n += 1)
             .or_insert(0);
         let repeat = *repeat;
-        let id: Option<Uuid> = sqlx::query_scalar(
+        let id: Option<Uuid> = crate::sql::query(
             "insert into bank_transaction (legal_entity_id, cash_account_id, booked_on, amount_cents, description,
                                            counterparty, fingerprint)
              values ($1, $6, $2, $3, $4, $5, md5($2::text || '|' || $3::text || '|' || $4 || '|' || coalesce($5, '')
@@ -213,20 +210,18 @@ pub async fn import(
         .bind(&description)
         .bind(&counterparty)
         .bind(q.cash_account_id)
-        .bind(repeat)
-        .fetch_optional(&mut *tx)
+        .bind(repeat).scalar_optional()
         .await?;
         match id {
             Some(id) => {
                 report.imported += 1;
-                if auto_match(&mut tx, id).await? {
+                if auto_match(id).await? {
                     report.matched += 1;
                 }
             }
             None => report.duplicates += 1,
         }
     }
-    tx.commit().await?;
     Ok(Json(report))
 }
 
@@ -243,18 +238,13 @@ pub struct BankAccount {
 /// giroconti. Permesso `payment.record`.
 #[utoipa::path(get, path = "/bank/accounts", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<BankAccount>)))]
-pub async fn accounts(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<BankAccount>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
-    let rows = sqlx::query_as(
+pub async fn accounts(current: CurrentAccount) -> Result<Json<Vec<BankAccount>>, AppError> {
+    current.require(PAYMENT_RECORD).await?;
+    let rows = crate::sql::query(
         "select id, legal_entity_id, kind, name from cash_account where active order by kind, name",
     )
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -312,14 +302,12 @@ pub struct ListQuery {
 #[utoipa::path(get, path = "/bank/transactions", tag = "money", params(ListQuery), security(("session" = [])),
     responses((status = 200, body = Vec<BankTransaction>)))]
 pub async fn list(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Vec<BankTransaction>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
-    let entity = bank_entity(&mut tx, q.cash_account_id).await?;
-    let rows: Vec<TransactionRow> = sqlx::query_as(
+    current.require(PAYMENT_RECORD).await?;
+    let entity = bank_entity(q.cash_account_id).await?;
+    let rows: Vec<TransactionRow> = crate::sql::query(
         "select t.id, t.booked_on, t.amount_cents, t.description, t.counterparty, t.payment_id,
                 num_nonnulls(t.payment_id, t.expense_id, t.cash_entry_id, t.cash_transfer_id) > 0,
                 case when t.payment_id is not null then
@@ -340,8 +328,7 @@ pub async fn list(
          left join cash_transfer g on g.tenant_id = t.tenant_id and g.id = t.cash_transfer_id
          where t.cash_account_id = $1 order by t.booked_on desc, t.imported_at desc limit 300",
     )
-    .bind(q.cash_account_id)
-    .fetch_all(&mut *tx)
+    .bind(q.cash_account_id).all()
     .await?;
     let mut out = vec![];
     for (
@@ -357,7 +344,6 @@ pub async fn list(
     {
         let candidates = if !assigned && amount_cents > 0 {
             candidates(
-                &mut tx,
                 entity,
                 &format!("{description} {}", counterparty.clone().unwrap_or_default()),
             )
@@ -379,7 +365,6 @@ pub async fn list(
             combined,
         });
     }
-    tx.commit().await?;
     Ok(Json(out))
 }
 
@@ -403,12 +388,8 @@ fn propose(candidates: Vec<Suggestion>, amount: i64) -> (Vec<Suggestion>, Vec<Su
 
 /// Rate aperte dell'entità, dalla più vecchia, la cui persona (o un suo tutore che paga) ha il
 /// cognome nella causale.
-async fn candidates(
-    conn: &mut PgConnection,
-    entity: Uuid,
-    text: &str,
-) -> Result<Vec<Suggestion>, AppError> {
-    Ok(sqlx::query_as(
+async fn candidates(entity: Uuid, text: &str) -> Result<Vec<Suggestion>, AppError> {
+    Ok(crate::sql::query(
         "select * from (
              select i.id as installment_id, c.person_id, pe.first_name || ' ' || pe.last_name as person_name,
                     c.description, i.due_date,
@@ -428,8 +409,7 @@ async fn candidates(
          ) s where s.left_cents > 0 order by s.due_date, s.person_name limit 30",
     )
     .bind(entity)
-    .bind(text)
-    .fetch_all(conn)
+    .bind(text).all()
     .await?)
 }
 
@@ -458,22 +438,21 @@ pub async fn confirm(
     Json(m): Json<MatchInput>,
 ) -> Result<(axum::http::StatusCode, Json<Matched>), AppError> {
     let invalid = |d: &str| AppError::PaymentInvalid(d.into());
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
+    current.require(PAYMENT_RECORD).await?;
     let (entity, account, booked_on, amount, matched): (Uuid, Uuid, NaiveDate, i64, bool) =
-        sqlx::query_as(
+        crate::sql::query(
             "select legal_entity_id, cash_account_id, booked_on, amount_cents,
                 num_nonnulls(payment_id, expense_id, cash_entry_id, cash_transfer_id) > 0
          from bank_transaction where id = $1 for update",
         )
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .optional()
         .await?
         .ok_or(AppError::NotFound)?;
     if matched || amount <= 0 {
         return Err(invalid("movimento già abbinato o in uscita"));
     }
-    let open: Vec<(Uuid, i64)> = sqlx::query_as(
+    let open: Vec<(Uuid, i64)> = crate::sql::query(
         "select i.id,
                 i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
                                            join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
@@ -483,14 +462,13 @@ pub async fn confirm(
          order by i.due_date for update of i",
     )
     .bind(&m.installment_ids)
-    .bind(entity)
-    .fetch_all(&mut *tx)
+    .bind(entity).all()
     .await?;
     if open.is_empty() || open.len() != m.installment_ids.len() {
         return Err(invalid("rate dell'entità"));
     }
     let parts = crate::payments::allocate(amount, &open).map_err(AppError::PaymentInvalid)?;
-    let payment: Uuid = sqlx::query_scalar(
+    let payment: Uuid = crate::sql::query(
         "insert into payment (legal_entity_id, payer_person_id, method, amount_cents, status, received_on,
                               recorded_by_account_id, note, cash_account_id)
          values ($1, $2, 'bank_transfer', $3, 'succeeded', $4, $5, 'Da estratto conto', $6) returning id",
@@ -500,26 +478,25 @@ pub async fn confirm(
     .bind(amount)
     .bind(booked_on)
     .bind(current.id)
-    .bind(account)
-    .fetch_one(&mut *tx)
+    .bind(account).scalar_one()
     .await?;
     for (installment, part) in &parts {
-        sqlx::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
+        crate::sql::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
             .bind(payment)
             .bind(installment)
-            .bind(part)
-            .execute(&mut *tx)
+            .bind(part).exec()
             .await?;
     }
-    sqlx::query("update bank_transaction set payment_id = $2, matched_at = now() where id = $1")
-        .bind(id)
-        .bind(payment)
-        .execute(&mut *tx)
-        .await?;
+    crate::sql::query(
+        "update bank_transaction set payment_id = $2, matched_at = now() where id = $1",
+    )
+    .bind(id)
+    .bind(payment)
+    .exec()
+    .await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let receipt = crate::receipts::issue(&mut tx, &current.tenant, payment, &origin).await?;
-    crate::membership_fees::confirm_paid(&mut tx, payment).await?;
-    tx.commit().await?;
+    let receipt = crate::receipts::issue(&current.tenant, payment, &origin).await?;
+    crate::membership_fees::confirm_paid(payment).await?;
     Ok((
         axum::http::StatusCode::CREATED,
         Json(Matched {

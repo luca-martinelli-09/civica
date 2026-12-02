@@ -291,11 +291,14 @@ pub enum AppError {
     Internal(String),
     #[error(transparent)]
     Db(#[from] sqlx::Error),
+    /// Un errore di Laravel: query, validazione, policy, modello non trovato.
+    #[error("{0}")]
+    Laravel(laravel::Error),
 }
 
 impl From<laravel::Error> for AppError {
     fn from(e: laravel::Error) -> Self {
-        Self::Internal(e.to_string())
+        Self::Laravel(e)
     }
 }
 
@@ -483,6 +486,7 @@ impl AppError {
             Self::ModuleUnknown => "structure.module_unknown",
             Self::GuardianshipExists => "guardianship.exists",
             Self::Internal(_) | Self::Db(_) => "internal",
+            Self::Laravel(_) => "internal",
         }
     }
 
@@ -624,6 +628,7 @@ impl AppError {
             }
             Self::PdfUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal(_) | Self::Db(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Laravel(e) => e.status(),
         }
     }
 }
@@ -645,6 +650,15 @@ pub struct ErrorCode {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
+        if let Self::Laravel(e) = &self {
+            if let Some(inner) = e.downcast_ref::<AppError>() {
+                return body(inner.status(), inner.code().to_owned(), inner.detail());
+            }
+            if e.status().is_server_error() {
+                tracing::error!(error = %e, "errore interno");
+            }
+            return laravel_body(e);
+        }
         if self.status().is_server_error() {
             tracing::error!(error = %self, "errore interno");
         }
@@ -652,14 +666,21 @@ impl IntoResponse for AppError {
     }
 }
 
+/// Segna la risposta di un errore: la transazione della richiesta si annulla (`tenancy`). Le
+/// risposte con uno stato d'errore scelte dall'handler (es. 409 di un biglietto già usato) no.
+#[derive(Clone, Copy)]
+pub struct Failed;
+
 fn body(status: StatusCode, code: String, detail: Option<String>) -> Response {
-    (
+    let mut response = (
         status,
         Json(ErrorBody {
             error: ErrorCode { code, detail },
         }),
     )
-        .into_response()
+        .into_response();
+    response.extensions_mut().insert(Failed);
+    response
 }
 
 /// Le risposte d'errore di Laravel nel formato dell'API (`{"error": {"code"}}`), che il web
@@ -671,24 +692,29 @@ pub fn laravel_response(
     error: &laravel::Error,
     _request: &laravel::http::Request,
 ) -> laravel::http::Response {
+    let _ = response;
     if let Some(e) = error.downcast_ref::<AppError>() {
         return laravel::http::Response::new(body(e.status(), e.code().to_owned(), e.detail()));
     }
+    laravel::http::Response::new(laravel_body(error))
+}
+
+fn laravel_body(error: &laravel::Error) -> Response {
     if let Some(invalid) = error.downcast_ref::<laravel::validation::InvalidInput>() {
         let code = invalid.errors().values().flatten().next().cloned();
-        return laravel::http::Response::new(body(
+        return body(
             StatusCode::BAD_REQUEST,
             code.unwrap_or_else(|| "request.invalid".into()),
             None,
-        ));
+        );
     }
-    let status = response.status();
+    let status = error.status();
     let message = error.to_string();
     let is_code = !message.is_empty()
         && message
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_');
-    let code = if is_code {
+    let code = if is_code && !status.is_server_error() {
         message
     } else {
         match status {
@@ -700,5 +726,16 @@ pub fn laravel_response(
         }
         .to_owned()
     };
-    laravel::http::Response::new(body(status, code, None))
+    body(status, code, None)
+}
+
+impl AppError {
+    /// L'errore del database, se l'errore viene da una query (vincoli violati e simili).
+    pub fn db_error(&self) -> Option<&dyn sqlx::error::DatabaseError> {
+        match self {
+            Self::Db(e) => e.as_database_error(),
+            Self::Laravel(e) => crate::sql::db_error(e),
+            _ => None,
+        }
+    }
 }

@@ -3,17 +3,15 @@
 //! scelte, diviso in rate dal piano della voce. Per costruzione la somma delle rate è uguale
 //! all'importo di listino più le rettifiche (all'inizio nessuna).
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{OFFER_MANAGE, PAYMENT_RECORD, PERSON_READ};
@@ -126,12 +124,11 @@ struct PriceRow {
     choice_id: Option<Uuid>,
 }
 
-async fn plan_lines(conn: &mut PgConnection, plan: Uuid) -> Result<Vec<PlanLine>, AppError> {
-    let rows: Vec<(i32, Value, Option<i64>)> = sqlx::query_as(
+async fn plan_lines(plan: Uuid) -> Result<Vec<PlanLine>, AppError> {
+    let rows: Vec<(i32, Value, Option<i64>)> = crate::sql::query(
         "select share_bp, due_rule, min_amount_cents from installment_plan_line where plan_id = $1 order by seq",
     )
-    .bind(plan)
-    .fetch_all(conn)
+    .bind(plan).all()
     .await?;
     Ok(rows
         .into_iter()
@@ -146,16 +143,15 @@ async fn plan_lines(conn: &mut PgConnection, plan: Uuid) -> Result<Vec<PlanLine>
 /// Le regole di prezzo che valgono per l'iscrizione nel giorno in cui è nata, con i fatti su cui
 /// si valutano: le stesse all'iscrizione e per le scelte aggiunte dopo (modifications.rs).
 pub(crate) async fn matching_rules(
-    conn: &mut PgConnection,
     locale: &str,
     enrollment: Uuid,
     enrolled_on: NaiveDate,
 ) -> Result<(Vec<crate::price_rules::Rule>, crate::conditions::Facts), AppError> {
-    let rules = crate::price_rules::applicable(conn, locale, enrolled_on).await?;
+    let rules = crate::price_rules::applicable(locale, enrolled_on).await?;
     if rules.is_empty() {
         return Ok((rules, Default::default()));
     }
-    let facts = crate::price_rules::enrollment_facts(conn, enrollment, enrolled_on).await?;
+    let facts = crate::price_rules::enrollment_facts(enrollment, enrolled_on).await?;
     let rules = rules
         .into_iter()
         .filter(|r| crate::conditions::evaluate(&r.condition, &facts))
@@ -182,13 +178,12 @@ pub(crate) fn adjustments(
 
 /// Le rettifiche delle regole sull'addebito, una per regola applicata.
 pub(crate) async fn record_adjustments(
-    conn: &mut PgConnection,
     charge: Uuid,
     applied: &[(String, String, i64)],
     account: Uuid,
 ) -> Result<(), AppError> {
     for (_, name, d) in applied {
-        sqlx::query(
+        crate::sql::query(
             "insert into charge_adjustment (charge_id, kind, amount_cents, reason, created_by_account_id)
              values ($1, $2, $3, $4, $5)",
         )
@@ -196,8 +191,7 @@ pub(crate) async fn record_adjustments(
         .bind(if *d < 0 { "discount" } else { "surcharge" })
         .bind(d)
         .bind(name)
-        .bind(account)
-        .execute(&mut *conn)
+        .bind(account).exec()
         .await?;
     }
     Ok(())
@@ -205,17 +199,15 @@ pub(crate) async fn record_adjustments(
 
 /// Crea gli addebiti di un'iscrizione che ha preso il posto, una volta sola.
 pub(crate) async fn ensure_for_enrollment(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     enrollment: Uuid,
 ) -> Result<(), AppError> {
     // un trasferimento porta con sé gli addebiti dell'iscrizione di prima
-    let exists: bool = sqlx::query_scalar(
+    let exists: bool = crate::sql::query(
         "select exists (select 1 from charge where enrollment_id = $1)
              or exists (select 1 from enrollment where id = $1 and transferred_from_enrollment_id is not null)",
     )
-    .bind(enrollment)
-    .fetch_one(&mut *conn)
+    .bind(enrollment).scalar_one()
     .await?;
     if exists {
         return Ok(());
@@ -230,7 +222,7 @@ pub(crate) async fn ensure_for_enrollment(
         Uuid,
         Option<Uuid>,
         i16,
-    ) = sqlx::query_as(
+    ) = crate::sql::query(
         "select e.person_id, e.offer_id, e.participant_category, (e.created_at at time zone 'Europe/Rome')::date,
                 s.legal_entity_id, s.id, o.season_id, l.fiscal_year_start_month
          from enrollment e
@@ -239,8 +231,7 @@ pub(crate) async fn ensure_for_enrollment(
          join legal_entity l on l.tenant_id = s.tenant_id and l.id = s.legal_entity_id
          where e.id = $1",
     )
-    .bind(enrollment)
-    .fetch_one(&mut *conn)
+    .bind(enrollment).one()
     .await?;
     // esercizio: l'anno in cui comincia quello che contiene la data d'iscrizione
     let fiscal_year = if enrolled_on.month() >= start_month as u32 {
@@ -248,7 +239,7 @@ pub(crate) async fn ensure_for_enrollment(
     } else {
         enrolled_on.year() - 1
     };
-    let mut prices: Vec<PriceRow> = sqlx::query_as(
+    let mut prices: Vec<PriceRow> = crate::sql::query(
         "select id, coalesce(label_i18n ->> $3, label_i18n ->> 'it') as label, amount_cents,
                 revenue_category_id, revenue_nature_code, installment_plan_id, discountable, null::uuid as choice_id
          from offer_price
@@ -257,18 +248,16 @@ pub(crate) async fn ensure_for_enrollment(
     )
     .bind(offer)
     .bind(&category)
-    .bind(locale)
-    .fetch_all(&mut *conn)
+    .bind(locale).all()
     .await?;
     // supplementi delle scelte: corrispettivo, in un'unica rata
-    let supplements: Vec<(String, i64, Uuid)> = sqlx::query_as(
+    let supplements: Vec<(String, i64, Uuid)> = crate::sql::query(
         "select coalesce(c.label_i18n ->> $2, c.label_i18n ->> 'it'), c.price_cents, c.id
          from enrollment_option x join offer_option_choice c on c.tenant_id = x.tenant_id and c.id = x.offer_option_choice_id
          where x.enrollment_id = $1 and x.removed_at is null and c.price_cents > 0",
     )
     .bind(enrollment)
-    .bind(locale)
-    .fetch_all(&mut *conn)
+    .bind(locale).all()
     .await?;
     prices.extend(
         supplements
@@ -286,10 +275,10 @@ pub(crate) async fn ensure_for_enrollment(
             }),
     );
     // regole di prezzo: condizione sulla persona e sull'iscrizione, effetto sulle voci scontabili
-    let (matching, facts) = matching_rules(conn, locale, enrollment, enrolled_on).await?;
+    let (matching, facts) = matching_rules(locale, enrollment, enrolled_on).await?;
     for p in prices.into_iter().filter(|p| p.amount_cents > 0) {
         let lines = match p.installment_plan_id {
-            Some(plan) => plan_lines(conn, plan).await?,
+            Some(plan) => plan_lines(plan).await?,
             None => vec![],
         };
         let applied = if p.discountable {
@@ -303,7 +292,7 @@ pub(crate) async fn ensure_for_enrollment(
             .iter()
             .map(|(code, name, d)| serde_json::json!({"code": code, "name": name, "amount_cents": d}))
             .collect();
-        let charge: Uuid = sqlx::query_scalar(
+        let charge: Uuid = crate::sql::query(
             "insert into charge (legal_entity_id, section_id, person_id, enrollment_id, source, description, season_id,
                                  fiscal_year, list_amount_cents, created_by_account_id, revenue_category_id,
                                  revenue_nature_code, offer_price_id, applied_rules, offer_option_choice_id, section_split)
@@ -323,17 +312,15 @@ pub(crate) async fn ensure_for_enrollment(
         .bind(&p.revenue_nature_code)
         .bind(Some(p.id).filter(|id| !id.is_nil()))
         .bind(Value::Array(applied_json))
-        .bind(p.choice_id)
-        .fetch_one(&mut *conn)
+        .bind(p.choice_id).scalar_one()
         .await?;
-        record_adjustments(conn, charge, &applied, current.id).await?;
+        record_adjustments(charge, &applied, current.id).await?;
         for (seq, (due, amount)) in rates.into_iter().enumerate() {
-            sqlx::query("insert into installment (charge_id, seq, due_date, amount_cents) values ($1, $2, $3, $4)")
+            crate::sql::query("insert into installment (charge_id, seq, due_date, amount_cents) values ($1, $2, $3, $4)")
                 .bind(charge)
                 .bind(seq as i16 + 1)
                 .bind(due)
-                .bind(amount)
-                .execute(&mut *conn)
+                .bind(amount).exec()
                 .await?;
         }
     }
@@ -350,33 +337,23 @@ pub struct InstallmentPlan {
 /// Piani rate dell'ente. Permesso `person.read`.
 #[utoipa::path(get, path = "/installment-plans", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<InstallmentPlan>)))]
-pub async fn plans(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<InstallmentPlan>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
+pub async fn plans(current: CurrentAccount) -> Result<Json<Vec<InstallmentPlan>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows: Vec<(Uuid, String, String)> = crate::sql::query(
         "select id, code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') from installment_plan order by 3",
     )
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
     let mut out = vec![];
     for (id, code, name) in rows {
-        let lines = plan_lines(&mut tx, id).await?;
+        let lines = plan_lines(id).await?;
         out.push(InstallmentPlan { code, name, lines });
     }
-    tx.commit().await?;
     Ok(Json(out))
 }
 
 /// Salva un piano rate (nuovo o con lo stesso codice): le righe si sostituiscono.
-pub(crate) async fn save_plan(
-    conn: &mut PgConnection,
-    locale: &str,
-    p: &InstallmentPlan,
-) -> Result<(), AppError> {
+pub(crate) async fn save_plan(locale: &str, p: &InstallmentPlan) -> Result<(), AppError> {
     let ok = !p.code.is_empty()
         && p.code
             .chars()
@@ -387,23 +364,22 @@ pub(crate) async fn save_plan(
         ));
     }
     // un piano si valida provandolo: deve dividere un importo qualsiasi
-    split(100_000, &p.lines, crate::tenancy::today(conn).await?).map_err(AppError::PriceInvalid)?;
-    let id: Uuid = sqlx::query_scalar(
+    split(100_000, &p.lines, crate::tenancy::today().await?).map_err(AppError::PriceInvalid)?;
+    let id: Uuid = crate::sql::query(
         "insert into installment_plan (code, name_i18n) values ($1, jsonb_build_object($2::text, $3::text))
          on conflict (tenant_id, code) do update set name_i18n = installment_plan.name_i18n || excluded.name_i18n
          returning id",
     )
     .bind(&p.code)
     .bind(locale)
-    .bind(p.name.trim())
-    .fetch_one(&mut *conn)
+    .bind(p.name.trim()).scalar_one()
     .await?;
-    sqlx::query("delete from installment_plan_line where plan_id = $1")
+    crate::sql::query("delete from installment_plan_line where plan_id = $1")
         .bind(id)
-        .execute(&mut *conn)
+        .exec()
         .await?;
     for (seq, l) in p.lines.iter().enumerate() {
-        sqlx::query(
+        crate::sql::query(
             "insert into installment_plan_line (plan_id, seq, share_bp, due_rule, min_amount_cents)
              values ($1, $2, $3, $4, $5)",
         )
@@ -412,7 +388,7 @@ pub(crate) async fn save_plan(
         .bind(l.share_bp)
         .bind(&l.due_rule)
         .bind(l.min_amount_cents)
-        .execute(&mut *conn)
+        .exec()
         .await?;
     }
     Ok(())
@@ -424,14 +400,11 @@ pub(crate) async fn save_plan(
     security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`price.invalid` (con `detail`)")))]
 pub async fn put_plan(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(p): Json<InstallmentPlan>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    save_plan(&mut tx, &current.tenant.default_locale, &p).await?;
-    tx.commit().await?;
+    current.require(OFFER_MANAGE).await?;
+    save_plan(&current.tenant.default_locale, &p).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -487,7 +460,6 @@ pub struct ManualCharge {
     responses((status = 201, body = crate::structure::Saved),
               (status = 400, body = ErrorBody, description = "`payment.invalid`")))]
 pub async fn create_manual(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
     Json(c): Json<ManualCharge>,
@@ -501,23 +473,22 @@ pub async fn create_manual(
             "serve una voce d'entrata o una natura".into(),
         ));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
+    current.require(PAYMENT_RECORD).await?;
     let due = match c.due_on {
         Some(d) => d,
-        None => crate::tenancy::today(&mut tx).await?,
+        None => crate::tenancy::today().await?,
     };
     let category: Option<Uuid> = match &c.revenue_category {
         Some(code) => Some(
-            sqlx::query_scalar("select id from revenue_category where code = $1")
+            crate::sql::query("select id from revenue_category where code = $1")
                 .bind(code)
-                .fetch_optional(&mut *tx)
+                .scalar_optional()
                 .await?
                 .ok_or_else(|| AppError::PaymentInvalid(format!("voce d'entrata {code}")))?,
         ),
         None => None,
     };
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into charge (legal_entity_id, section_id, person_id, source, description, fiscal_year,
                              list_amount_cents, revenue_category_id, revenue_nature_code, created_by_account_id)
          values ($1, $2, $3, 'manual', $4, $5, $6, $7, $8, $9) returning id",
@@ -530,24 +501,22 @@ pub async fn create_manual(
     .bind(c.amount_cents)
     .bind(category)
     .bind(&c.revenue_nature)
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_foreign_key_violation() => {
             AppError::PaymentInvalid("entità, sezione, persona o natura".into())
         }
         _ => e.into(),
     })?;
-    sqlx::query(
+    crate::sql::query(
         "insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, $2, $3)",
     )
     .bind(id)
     .bind(due)
     .bind(c.amount_cents)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -555,24 +524,17 @@ pub async fn create_manual(
 #[utoipa::path(get, path = "/persons/{id}/charges", tag = "money", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Charge>)))]
 pub async fn of_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<Charge>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = list(&mut tx, person, &current.tenant.default_locale).await?;
-    tx.commit().await?;
+    current.require(PERSON_READ).await?;
+    let rows = list(person, &current.tenant.default_locale).await?;
     Ok(Json(rows))
 }
 
 /// Addebiti di una persona con le rate: dal back-office o dal portale.
-pub(crate) async fn list(
-    conn: &mut PgConnection,
-    person: Uuid,
-    locale: &str,
-) -> Result<Vec<Charge>, AppError> {
-    let mut rows: Vec<Charge> = sqlx::query_as(
+pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<Charge>, AppError> {
+    let mut rows: Vec<Charge> = crate::sql::query(
         "select c.id, c.description, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it') as offer_name,
                 coalesce(coalesce(rc.name_i18n, n.name_i18n) ->> $2, coalesce(rc.name_i18n, n.name_i18n) ->> 'it') as revenue_name,
                 c.list_amount_cents,
@@ -586,11 +548,10 @@ pub(crate) async fn list(
          where c.person_id = $1 order by c.created_at desc, c.id",
     )
     .bind(person)
-    .bind(locale)
-    .fetch_all(&mut *conn)
+    .bind(locale).all()
     .await?;
     for c in &mut rows {
-        c.installments = sqlx::query_as(
+        c.installments = crate::sql::query(
             "select i.id, i.seq, i.due_date, i.amount_cents,
                     coalesce((select sum(pa.amount_cents) from payment_allocation pa
                               join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
@@ -598,8 +559,7 @@ pub(crate) async fn list(
                     i.cancelled_at is not null as cancelled
              from installment i where i.charge_id = $1 order by i.seq",
         )
-        .bind(c.id)
-        .fetch_all(&mut *conn)
+        .bind(c.id).all()
         .await?;
     }
     Ok(rows)

@@ -6,13 +6,14 @@
 //! `late_fee.after_days` nasce, una volta, l'addebito della mora.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -21,7 +22,6 @@ use crate::error::{AppError, ErrorBody};
 use crate::levels::{self, Level, Origin};
 use crate::messages::{NewEmail, enqueue_email};
 use crate::permissions::{OFFER_MANAGE, PERSON_READ, STRUCTURE_MANAGE};
-use crate::tenancy::begin;
 
 /// Giorni di una lista `[ { <campo>: n } ]` della politica, in ordine.
 fn days(policy: &Value, list: &str, field: &str) -> Vec<i64> {
@@ -166,30 +166,27 @@ fn policy_of(o: &Open) -> Value {
 }
 
 /// Manda promemoria e solleciti del giorno, ente per ente. Restituisce quanti avvisi sono partiti.
-pub async fn send_notices(pool: &PgPool) -> Result<usize, AppError> {
-    let tenants: Vec<(Uuid, String, String)> = sqlx::query_as(
+pub async fn send_notices(_pool: &PgPool) -> Result<usize, AppError> {
+    let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
         "select id, name, default_locale from platform.tenant where status = 'active'",
     )
-    .fetch_all(pool)
+    .all()
     .await?;
     let mut sent_count = 0;
     for (tenant, tenant_name, locale) in tenants {
-        let one = async {
-            let mut tx = begin(pool, tenant).await?;
-            let today = crate::tenancy::today(&mut tx).await?;
+        let one = crate::tenancy::run(tenant, async || {
+            let today = crate::tenancy::today().await?;
             // solo le rate con un residuo, e gli avvisi già partiti in una lettura sola: le rate
             // pagate di tutti gli anni non passano più da qui una per una
-            let open: Vec<Open> = sqlx::query_as(&format!(
+            let open: Vec<Open> = crate::sql::query_built(&format!(
                 "select * from ({OPEN}) x where x.left_cents > 0 order by x.due_date"
-            ))
-            .fetch_all(&mut *tx)
+            )).all()
             .await?;
             let ids: Vec<Uuid> = open.iter().map(|o| o.id).collect();
-            let logged: Vec<(Uuid, String, i64)> = sqlx::query_as(
+            let logged: Vec<(Uuid, String, i64)> = crate::sql::query(
                 "select installment_id, kind, days::bigint from dunning_log where installment_id = any($1)",
             )
-            .bind(&ids)
-            .fetch_all(&mut *tx)
+            .bind(&ids).all()
             .await?;
             let mut sent_of: std::collections::HashMap<Uuid, Vec<(String, i64)>> = Default::default();
             for (installment, kind, days) in logged {
@@ -209,13 +206,13 @@ pub async fn send_notices(pool: &PgPool) -> Result<usize, AppError> {
                     && !o.is_late_fee
                     && !sent.iter().any(|(k, _)| k == "late_fee")
                 {
-                    charge_late_fee(&mut tx, o, after, amount).await?;
+                    charge_late_fee(o, after, amount).await?;
                 }
                 if let Some(after) = policy.get("escalate_after_days").and_then(Value::as_i64)
                     && late >= after
                     && !sent.iter().any(|(k, _)| k == "escalation")
                 {
-                    log(&mut tx, o.id, "escalation", after).await?;
+                    log(o.id, "escalation", after).await?;
                     escalated.push(o);
                 }
                 let Some((kind, d)) = due_notice(&policy, o.due_date, today, &sent) else {
@@ -226,7 +223,7 @@ pub async fn send_notices(pool: &PgPool) -> Result<usize, AppError> {
                     continue;
                 }
                 // a chi scrivere: i tutori che pagano per un minore, altrimenti la persona
-                let recipients: Vec<(Uuid, String, String)> = sqlx::query_as(
+                let recipients: Vec<(Uuid, String, String)> = crate::sql::query(
                     "select g.id, g.email, g.first_name
                      from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
                      join person p on p.tenant_id = t.tenant_id and p.id = t.ward_id
@@ -238,8 +235,7 @@ pub async fn send_notices(pool: &PgPool) -> Result<usize, AppError> {
                      where p.id = $1 and p.email is not null
                        and (p.birth_date is null or p.birth_date <= current_date - interval '18 years')",
                 )
-                .bind(o.person_id)
-                .fetch_all(&mut *tx)
+                .bind(o.person_id).all()
                 .await?;
                 let template = if kind == "notice" {
                     "installment-overdue"
@@ -248,7 +244,6 @@ pub async fn send_notices(pool: &PgPool) -> Result<usize, AppError> {
                 };
                 for (to, email, name) in recipients {
                     enqueue_email(
-                        &mut tx,
                         NewEmail {
                             person_id: Some(to),
                             recipient: &email,
@@ -261,67 +256,54 @@ pub async fn send_notices(pool: &PgPool) -> Result<usize, AppError> {
                     )
                     .await?;
                 }
-                log(&mut tx, o.id, kind, d).await?;
+                log(o.id, kind, d).await?;
                 sent_count += 1;
             }
-            send_escalations(&mut tx, &escalated, &tenant_name, &locale).await?;
-            tx.commit().await?;
+            send_escalations(&escalated, &tenant_name, &locale).await?;
             Ok::<_, AppError>(())
-        }
+        })
         .await;
         crate::tenancy::logged(tenant, "promemoria e solleciti delle rate", one);
     }
     Ok(sent_count)
 }
 
-async fn log(
-    conn: &mut PgConnection,
-    installment: Uuid,
-    kind: &str,
-    days: i64,
-) -> Result<(), AppError> {
-    sqlx::query("insert into dunning_log (installment_id, kind, days) values ($1, $2, $3)")
+async fn log(installment: Uuid, kind: &str, days: i64) -> Result<(), AppError> {
+    crate::sql::query("insert into dunning_log (installment_id, kind, days) values ($1, $2, $3)")
         .bind(installment)
         .bind(kind)
         .bind(days as i32)
-        .execute(conn)
+        .exec()
         .await?;
     Ok(())
 }
 
 /// L'addebito della mora: stessa entità, sezione, persona e natura della rata in ritardo, una rata
 /// dovuta subito.
-async fn charge_late_fee(
-    conn: &mut PgConnection,
-    o: &Open,
-    after: i64,
-    amount: i64,
-) -> Result<(), AppError> {
+async fn charge_late_fee(o: &Open, after: i64, amount: i64) -> Result<(), AppError> {
     // rettifica e rata in più tengono somma delle rate = listino + rettifiche; la rata in ritardo resta com'è
-    sqlx::query(
+    crate::sql::query(
         "insert into charge_adjustment (charge_id, kind, amount_cents, reason)
          values ($1, 'late_fee', $2, 'Mora per ritardo')",
     )
     .bind(o.charge_id)
     .bind(amount)
-    .execute(&mut *conn)
+    .exec()
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "insert into installment (charge_id, seq, due_date, amount_cents, late_fee_for_installment_id)
          select $1, (coalesce(max(seq), 0) + 1)::smallint, current_date, $2, $3 from installment where charge_id = $1",
     )
     .bind(o.charge_id)
     .bind(amount)
-    .bind(o.id)
-    .execute(&mut *conn)
+    .bind(o.id).exec()
     .await?;
-    log(conn, o.id, "late_fee", after).await
+    log(o.id, "late_fee", after).await
 }
 
 /// Un'email per responsabile con le rate da segnalare delle sue sezioni. Il responsabile di una
 /// sezione è chi ci ha un ruolo con il permesso degli incassi; se non c'è, chi l'ha su tutto l'ente.
 async fn send_escalations(
-    conn: &mut PgConnection,
     escalated: &[&Open],
     tenant_name: &str,
     locale: &str,
@@ -329,7 +311,7 @@ async fn send_escalations(
     let mut lists: std::collections::BTreeMap<(Option<Uuid>, String), Vec<String>> =
         Default::default();
     for o in escalated {
-        let managers: Vec<(Option<Uuid>, String)> = sqlx::query_as(
+        let managers: Vec<(Option<Uuid>, String)> = crate::sql::query(
             "with holders as (
                  select a.person_id, a.email, ra.section_id
                  from role_assignment ra
@@ -343,8 +325,7 @@ async fn send_escalations(
              select distinct person_id, email from holders
              where section_id = $1 or not exists (select 1 from holders where section_id = $1)",
         )
-        .bind(o.section_id)
-        .fetch_all(&mut *conn)
+        .bind(o.section_id).all()
         .await?;
         let line = format!(
             "- {} · {} · {} € · scaduta il {} ({})",
@@ -359,16 +340,13 @@ async fn send_escalations(
         }
     }
     for ((person, email), lines) in lists {
-        enqueue_email(
-            conn,
-            NewEmail {
-                person_id: person,
-                recipient: &email,
-                template: "dunning-escalation",
-                locale,
-                payload: json!({"count": lines.len(), "list": lines.join("\n"), "tenant": tenant_name}),
-            },
-        )
+        enqueue_email(NewEmail {
+            person_id: person,
+            recipient: &email,
+            template: "dunning-escalation",
+            locale,
+            payload: json!({"count": lines.len(), "list": lines.join("\n"), "tenant": tenant_name}),
+        })
         .await?;
     }
     Ok(())
@@ -398,20 +376,16 @@ pub struct DueInstallment {
 #[utoipa::path(get, path = "/installments/due", tag = "money", params(DueQuery), security(("session" = [])),
     responses((status = 200, body = Vec<DueInstallment>)))]
 pub async fn due(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<DueQuery>,
 ) -> Result<Json<Vec<DueInstallment>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let open: Vec<Open> = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let open: Vec<Open> = crate::sql::query_built(&format!(
         "{OPEN} and i.due_date <= current_date + make_interval(days => $1) order by i.due_date, person_name"
     ))
-    .bind(q.within_days.unwrap_or(30) as i32)
-    .fetch_all(&mut *tx)
+    .bind(q.within_days.unwrap_or(30) as i32).all()
     .await?;
-    let today = crate::tenancy::today(&mut tx).await?;
-    tx.commit().await?;
+    let today = crate::tenancy::today().await?;
     Ok(Json(
         open.into_iter()
             .filter(|o| o.left_cents > 0)
@@ -446,25 +420,22 @@ pub struct PolicyInput {
 #[utoipa::path(get, path = "/legal-entities/{id}/dunning-policy", tag = "money", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Object)))]
 pub async fn entity_policy(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let policy: Option<Option<Value>> =
-        sqlx::query_scalar("select dunning_policy from legal_entity where id = $1")
+        crate::sql::query("select dunning_policy from legal_entity where id = $1")
             .bind(id)
-            .fetch_optional(&mut *tx)
+            .scalar_optional()
             .await?;
-    tx.commit().await?;
     Ok(Json(
         policy.ok_or(AppError::NotFound)?.unwrap_or(Value::Null),
     ))
 }
 
 async fn set(
-    state: &AppState,
+    _state: &AppState,
     current: &CurrentAccount,
     table: &'static str,
     permission: &'static str,
@@ -472,19 +443,17 @@ async fn set(
     policy: &Value,
 ) -> Result<StatusCode, AppError> {
     check(policy).map_err(AppError::PriceInvalid)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, permission).await?;
-    let done = sqlx::query(&format!(
+    current.require(permission).await?;
+    let done = crate::sql::query_built(&format!(
         "update {table} set dunning_policy = $2 where id = $1"
     ))
     .bind(id)
     .bind(Some(policy).filter(|p| !p.is_null()))
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

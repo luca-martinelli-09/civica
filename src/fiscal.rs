@@ -5,6 +5,7 @@
 //! entro il tetto della regola.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode};
@@ -12,7 +13,6 @@ use axum::response::Response;
 use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -69,17 +69,14 @@ pub async fn credit_note(
     Path(id): Path<Uuid>,
     Json(c): Json<CreditNoteInput>,
 ) -> Result<(StatusCode, Json<CreditNote>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, REFUND_APPROVE).await?;
+    current.require(REFUND_APPROVE).await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let note = issue_credit_note(&mut tx, &origin, id, c.amount_cents, &c.reason).await?;
-    tx.commit().await?;
+    let note = issue_credit_note(&origin, id, c.amount_cents, &c.reason).await?;
     Ok((StatusCode::CREATED, Json(note)))
 }
 
 /// Nota di credito per `amount` (senza: tutto quanto resta) di una ricevuta, collegata.
 pub(crate) async fn issue_credit_note(
-    tx: &mut PgConnection,
     origin: &str,
     id: Uuid,
     amount: Option<i64>,
@@ -89,20 +86,19 @@ pub(crate) async fn issue_credit_note(
     if reason.is_empty() {
         return Err(AppError::PaymentInvalid("motivo dello storno".into()));
     }
-    let (entity, payment, data, year, number, total): (Uuid, Option<Uuid>, Value, i16, i32, i64) = sqlx::query_as(
+    let (entity, payment, data, year, number, total): (Uuid, Option<Uuid>, Value, i16, i32, i64) = crate::sql::query(
         "select legal_entity_id, payment_id, data, year, number, total_cents from fiscal_document
          where id = $1 and kind in ('receipt', 'donation_receipt') for update",
     )
-    .bind(id)
-    .fetch_optional(&mut *tx)
+    .bind(id).optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    let reversed: i64 = sqlx::query_scalar(
+    let reversed: i64 = crate::sql::query(
         "select coalesce(-sum(total_cents), 0)::bigint from fiscal_document
          where related_document_id = $1 and kind = 'credit_note'",
     )
     .bind(id)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await?;
     let left = total - reversed;
     if left <= 0 {
@@ -112,13 +108,13 @@ pub(crate) async fn issue_credit_note(
     if amount <= 0 || amount > left {
         return Err(AppError::PaymentInvalid("importo dello storno".into()));
     }
-    let today = crate::tenancy::today(tx).await?;
+    let today = crate::tenancy::today().await?;
     let note_year = today.year() as i16;
     let note_number: i32 =
-        sqlx::query_scalar("select next_document_number($1, 'credit_note', '', $2)")
+        crate::sql::query("select next_document_number($1, 'credit_note', '', $2)")
             .bind(entity)
             .bind(note_year)
-            .fetch_one(&mut *tx)
+            .scalar_one()
             .await?;
     let shown = format!("{note_year}/{note_number:04}");
     let code = Uuid::new_v4().simple().to_string()[..12].to_uppercase();
@@ -142,8 +138,8 @@ pub(crate) async fn issue_credit_note(
             .min_dimensions(90, 90)
             .build(),
     });
-    crate::layouts::on_letterhead(&mut *tx, CREDIT_NOTE_HTML, &note, None).await?;
-    let note_id: Uuid = sqlx::query_scalar(
+    crate::layouts::on_letterhead(CREDIT_NOTE_HTML, &note, None).await?;
+    let note_id: Uuid = crate::sql::query(
         "insert into fiscal_document (legal_entity_id, kind, year, number, issued_on, payment_id, related_document_id,
                                       issuer, recipient, beneficiary, lines, total_cents, data, verification_code)
          values ($1, 'credit_note', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id",
@@ -160,8 +156,7 @@ pub(crate) async fn issue_credit_note(
     .bind(&note["credit_note"]["items"])
     .bind(-amount)
     .bind(&note)
-    .bind(&code)
-    .fetch_one(&mut *tx)
+    .bind(&code).scalar_one()
     .await?;
     Ok(CreditNote {
         id: note_id,
@@ -196,13 +191,12 @@ pub struct DeductionSummary {
 /// Detrazioni delle ricevute di un anno per pagante, beneficiario e regola, con `filter` su `d`
 /// (ricevuta) e `p` (incasso) e il suo valore in `$1`.
 pub(crate) async fn summary(
-    conn: &mut PgConnection,
     filter: &'static str,
     value: Option<Uuid>,
     year: i16,
     locale: &str,
 ) -> Result<Vec<DeductionSummary>, AppError> {
-    let rows: Vec<SummaryRow> = sqlx::query_as(&format!(
+    let rows: Vec<SummaryRow> = crate::sql::query_built(&format!(
         "select x.rule, coalesce(r.name_i18n ->> $3, r.name_i18n ->> 'it') as rule_name, r.legal_ref,
                 d.data -> 'person' ->> 'full_name' as payer, d.data -> 'person' ->> 'tax_code' as payer_tax_code,
                 coalesce(d.data -> 'beneficiary' ->> 'full_name', d.data -> 'person' ->> 'full_name') as beneficiary,
@@ -222,8 +216,7 @@ pub(crate) async fn summary(
     ))
     .bind(value)
     .bind(year)
-    .bind(locale)
-    .fetch_all(conn)
+    .bind(locale).all()
     .await?;
     Ok(rows
         .into_iter()
@@ -252,22 +245,18 @@ fn year_or_last(year: Option<i16>) -> i16 {
 #[utoipa::path(get, path = "/persons/{id}/tax-summary", tag = "money", params(("id" = Uuid, Path), SummaryQuery),
     security(("session" = [])), responses((status = 200, body = Vec<DeductionSummary>)))]
 pub async fn tax_summary(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(payer): Path<Uuid>,
     Query(q): Query<SummaryQuery>,
 ) -> Result<Json<Vec<DeductionSummary>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let rows = summary(
-        &mut tx,
         "p.payer_person_id = $1",
         Some(payer),
         year_or_last(q.year),
         &current.tenant.default_locale,
     )
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -277,12 +266,11 @@ pub(crate) const TAX_TEMPLATE: &str = "riepilogo-730";
 /// I dati del riepilogo per il modello `riepilogo-730`: `tax.year`, `tax.rows`, `tax.total`.
 /// Senza spese detraibili nell'anno non c'è niente da emettere.
 pub(crate) async fn tax_document_data(
-    conn: &mut PgConnection,
     payer: Uuid,
     year: i16,
     locale: &str,
 ) -> Result<Value, AppError> {
-    let rows = summary(conn, "p.payer_person_id = $1", Some(payer), year, locale).await?;
+    let rows = summary("p.payer_person_id = $1", Some(payer), year, locale).await?;
     if rows.is_empty() {
         return Err(AppError::RequestInvalid(format!(
             "nessuna spesa detraibile nel {year}"
@@ -318,20 +306,12 @@ pub async fn tax_document(
     Path(payer): Path<Uuid>,
     Json(t): Json<TaxDocumentInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let extra = tax_document_data(&mut tx, payer, t.year, &current.tenant.default_locale).await?;
+    current.require(PERSON_WRITE).await?;
+    let extra = tax_document_data(payer, t.year, &current.tenant.default_locale).await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let id = crate::document_templates::issue_verifiable(
-        &mut tx,
-        &current,
-        TAX_TEMPLATE,
-        payer,
-        extra,
-        &origin,
-    )
-    .await?;
-    tx.commit().await?;
+    let id =
+        crate::document_templates::issue_verifiable(&current, TAX_TEMPLATE, payer, extra, &origin)
+            .await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -350,21 +330,18 @@ pub struct EntitySummaryQuery {
 const BY_ENTITY: &str = "($1::uuid is null or d.legal_entity_id = $1)";
 
 async fn entity_summary(
-    state: &AppState,
+    _state: &AppState,
     current: &CurrentAccount,
     q: &EntitySummaryQuery,
 ) -> Result<Vec<DeductionSummary>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let rows = summary(
-        &mut tx,
         BY_ENTITY,
         q.legal_entity_id,
         year_or_last(q.year),
         &current.tenant.default_locale,
     )
     .await?;
-    tx.commit().await?;
     Ok(rows)
 }
 
@@ -382,13 +359,12 @@ pub async fn entity_tax_summary(
 
 /// La tabella delle detrazioni dell'anno, senza permessi né transazione.
 pub(crate) async fn tax_summary_table(
-    conn: &mut PgConnection,
     locale: &str,
     year: i32,
     legal_entity_id: Option<Uuid>,
 ) -> Result<Table, AppError> {
     let year = i16::try_from(year).map_err(|_| AppError::DatesInvalid)?;
-    let rows = summary(conn, BY_ENTITY, legal_entity_id, year, locale).await?;
+    let rows = summary(BY_ENTITY, legal_entity_id, year, locale).await?;
     let euros = |c: i64| Cell::Text(format!("{},{:02}", c / 100, c % 100));
     let text = |v: Option<String>| v.map_or(Cell::Empty, Cell::Text);
     Ok(Table {
@@ -436,16 +412,13 @@ pub async fn export_tax_summary(
     Query(q): Query<EntitySummaryQuery>,
 ) -> Result<Response, AppError> {
     let year = year_or_last(q.year);
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let table = tax_summary_table(
-        &mut tx,
         &current.tenant.default_locale,
         year.into(),
         q.legal_entity_id,
     )
     .await?;
-    tx.commit().await?;
     table
         .download(
             q.format.unwrap_or(FileFormat::Csv),

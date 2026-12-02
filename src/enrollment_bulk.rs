@@ -2,13 +2,12 @@
 //! sportello: approvare chi è in attesa di approvazione, ritirare più iscritti insieme (con un solo
 //! ripescaggio dalla lista d'attesa alla fine). Le iscrizioni non nello stato giusto si saltano.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::ENROLLMENT_WRITE;
@@ -37,7 +36,6 @@ pub struct BulkOutcome {
     request_body = BulkInput, security(("session" = [])),
     responses((status = 200, body = BulkOutcome), (status = 400, body = ErrorBody, description = "`enrollment.bulk_invalid`")))]
 pub async fn bulk(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
     Json(b): Json<BulkInput>,
@@ -55,26 +53,24 @@ pub async fn bulk(
         }
         _ => return Err(AppError::BulkInvalid),
     };
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ENROLLMENT_WRITE).await?;
-    let done: Vec<Uuid> = sqlx::query_scalar(sql)
+    current.require(ENROLLMENT_WRITE).await?;
+    let done: Vec<Uuid> = crate::sql::query_built(sql)
         .bind(offer)
         .bind(&b.enrollment_ids)
         .bind(b.reason.trim())
-        .fetch_all(&mut *tx)
+        .scalar_all()
         .await?;
     if b.action == "withdraw" {
-        let today = crate::tenancy::today(&mut tx).await?;
+        let today = crate::tenancy::today().await?;
         for id in &done {
-            crate::credit::withdraw_charges(&mut tx, *id, today, b.reason.trim()).await?;
+            crate::credit::withdraw_charges(*id, today, b.reason.trim()).await?;
         }
     }
     let promoted = if b.action == "withdraw" && !done.is_empty() {
-        crate::enrollments::promote(&mut tx, &current, offer).await?
+        crate::enrollments::promote(&current, offer).await?
     } else {
         vec![]
     };
-    tx.commit().await?;
     Ok(Json(BulkOutcome {
         done: done.len(),
         skipped: b

@@ -7,6 +7,7 @@
 //! 404 sconosciuta, 422 non valida qui).
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
@@ -51,17 +52,12 @@ const HOOKS: &str = "select h.id, h.name, h.action, h.checkin_list_id,
 /// I webhook in entrata dell'ente. Permesso `webhook.manage`.
 #[utoipa::path(get, path = "/inbound-hooks", tag = "webhooks", security(("session" = [])),
     responses((status = 200, body = Vec<InboundHook>)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<InboundHook>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, WEBHOOK_MANAGE).await?;
-    let rows = sqlx::query_as(&format!("{HOOKS} order by h.created_at desc"))
+pub async fn list(current: CurrentAccount) -> Result<Json<Vec<InboundHook>>, AppError> {
+    current.require(WEBHOOK_MANAGE).await?;
+    let rows = crate::sql::query_built(&format!("{HOOKS} order by h.created_at desc"))
         .bind(&current.tenant.default_locale)
-        .fetch_all(&mut *tx)
+        .all()
         .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -97,23 +93,20 @@ pub async fn create(
     if h.action != "checkin" || h.checkin_list_id.is_none() {
         return Err(invalid("azione: ingresso da una lista"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, WEBHOOK_MANAGE).await?;
+    current.require(WEBHOOK_MANAGE).await?;
     let token = new_token();
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into inbound_hook (name, token_hash, action, checkin_list_id) values ($1, $2, $3, $4) returning id",
     )
     .bind(h.name.trim())
     .bind(hash(&token))
     .bind(&h.action)
-    .bind(h.checkin_list_id)
-    .fetch_one(&mut *tx)
+    .bind(h.checkin_list_id).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => invalid("lista sconosciuta"),
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_foreign_key_violation() => invalid("lista sconosciuta"),
         _ => e.into(),
     })?;
-    tx.commit().await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
     Ok((
         StatusCode::CREATED,
@@ -135,43 +128,34 @@ pub struct InboundHookActive {
     request_body = InboundHookActive, security(("session" = [])),
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn set_active(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(a): Json<InboundHookActive>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, WEBHOOK_MANAGE).await?;
-    let done = sqlx::query("update inbound_hook set active = $2 where id = $1")
+    current.require(WEBHOOK_MANAGE).await?;
+    let done = crate::sql::query("update inbound_hook set active = $2 where id = $1")
         .bind(id)
         .bind(a.active)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Toglie un webhook in entrata. Permesso `webhook.manage`.
 #[utoipa::path(delete, path = "/inbound-hooks/{id}", tag = "webhooks", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn remove(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, WEBHOOK_MANAGE).await?;
-    let done = sqlx::query("delete from inbound_hook where id = $1")
+pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(WEBHOOK_MANAGE).await?;
+    let done = crate::sql::query("delete from inbound_hook where id = $1")
         .bind(id)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -192,17 +176,15 @@ fn status_of(result: &str) -> StatusCode {
 }
 
 async fn run(
-    state: &AppState,
-    tenant: &Tenant,
+    _state: &AppState,
+    _tenant: &Tenant,
     token: &str,
     code: Option<String>,
 ) -> Result<Response, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let (id, list): (Uuid, Option<Uuid>) = sqlx::query_as(
+    let (id, list): (Uuid, Option<Uuid>) = crate::sql::query(
         "select id, checkin_list_id from inbound_hook where token_hash = $1 and active and action = 'checkin'",
     )
-    .bind(hash(token))
-    .fetch_optional(&mut *tx)
+    .bind(hash(token)).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let code = code
@@ -210,12 +192,13 @@ async fn run(
         .filter(|c| !c.is_empty())
         .ok_or_else(|| AppError::WebhookInvalid("manca il codice letto".into()))?;
     let list = list.ok_or(AppError::NotFound)?;
-    let out = crate::checkin::scan(&mut tx, list, &code, None, None).await?;
-    sqlx::query("update inbound_hook set last_used_at = now(), uses = uses + 1 where id = $1")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
+    let out = crate::checkin::scan(list, &code, None, None).await?;
+    crate::sql::query(
+        "update inbound_hook set last_used_at = now(), uses = uses + 1 where id = $1",
+    )
+    .bind(id)
+    .exec()
+    .await?;
     Ok((status_of(&out.result), Json(out)).into_response())
 }
 

@@ -4,6 +4,7 @@
 //! tengono le colonne scelte, nell'ordine scelto. Le colonne si riconoscono dall'intestazione.
 //! I modelli salvati (`exports`) usano lo stesso catalogo.
 
+use crate::sql::Fetch as _;
 use std::cmp::Ordering;
 
 use crate::State;
@@ -13,7 +14,7 @@ use axum::response::Response;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::{PgConnection, Row};
+use sqlx::Row;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -162,7 +163,6 @@ pub(crate) fn info(code: &str) -> Result<&'static List, AppError> {
 /// L'elenco costruito con i suoi filtri, senza ricerca, ordine e scelta delle colonne. `current`
 /// manca quando lo prepara il worker: allora le persone escono senza campi personalizzati.
 pub(crate) async fn build(
-    conn: &mut PgConnection,
     current: Option<&CurrentAccount>,
     locale: &str,
     code: &str,
@@ -181,23 +181,16 @@ pub(crate) async fn build(
             return Err(invalid(format!("filtro obbligatorio: {r}")));
         }
     }
-    let last_year = crate::tenancy::today(&mut *conn).await?.year() - 1;
+    let last_year = crate::tenancy::today().await?.year() - 1;
     match code {
-        "people" => {
-            crate::person_io::people_table(conn, current, locale, Some("*"), None, None).await
-        }
-        "members" | "enrolled" => scoped(conn, code, p).await,
+        "people" => crate::person_io::people_table(current, locale, Some("*"), None, None).await,
+        "members" | "enrolled" => scoped(code, p).await,
         "members_book" => {
-            crate::admissions::members_book_table(conn, locale, p.legal_entity_id.unwrap()).await
+            crate::admissions::members_book_table(locale, p.legal_entity_id.unwrap()).await
         }
         "cards" => {
-            crate::affiliations::cards_table(
-                conn,
-                locale,
-                p.affiliation_body_id.unwrap(),
-                p.season_id,
-            )
-            .await
+            crate::affiliations::cards_table(locale, p.affiliation_body_id.unwrap(), p.season_id)
+                .await
         }
         "movements" => {
             let q = crate::ledger::MovementQuery {
@@ -210,20 +203,14 @@ pub(crate) async fn build(
                 source: p.source.clone(),
                 ..Default::default()
             };
-            crate::ledger::movements_table(conn, locale, &q).await
+            crate::ledger::movements_table(locale, &q).await
         }
         "deductions" => {
-            crate::fiscal::tax_summary_table(
-                conn,
-                locale,
-                p.year.unwrap_or(last_year),
-                p.legal_entity_id,
-            )
-            .await
+            crate::fiscal::tax_summary_table(locale, p.year.unwrap_or(last_year), p.legal_entity_id)
+                .await
         }
         "section_revenue" => {
             crate::section_revenue::revenue_table(
-                conn,
                 locale,
                 p.legal_entity_id.unwrap(),
                 p.from.unwrap(),
@@ -239,7 +226,7 @@ pub(crate) async fn build(
                 to: p.to,
                 volunteer_engagements: p.volunteer_engagements.unwrap_or(false),
             };
-            crate::relationships::relationships_table(conn, current, locale, &f).await
+            crate::relationships::relationships_table(current, locale, &f).await
         }
         "bookings" => {
             // il periodo va dall'inizio del primo giorno alla fine dell'ultimo, ora italiana
@@ -252,7 +239,6 @@ pub(crate) async fn build(
             };
             let to = p.to.unwrap().succ_opt().ok_or_else(|| invalid("periodo"))?;
             crate::bookings::bookings_table(
-                conn,
                 locale,
                 p.space_id.unwrap(),
                 rome(p.from.unwrap())?,
@@ -298,7 +284,7 @@ const PERSON: &str = "p.last_name, p.first_name, p.tax_code, p.birth_date, p.cit
 
 /// Soci attivi (per ente) e iscritti con il posto (per sezione e stagione): attivi, in prova o
 /// sospesi, quelli che l'assicurazione copre.
-async fn scoped(conn: &mut PgConnection, code: &str, p: &ListParams) -> Result<Table, AppError> {
+async fn scoped(code: &str, p: &ListParams) -> Result<Table, AppError> {
     let (columns, sql) = if code == "members" {
         (
             MEMBER_COLUMNS,
@@ -335,10 +321,10 @@ async fn scoped(conn: &mut PgConnection, code: &str, p: &ListParams) -> Result<T
     } else {
         (p.section_id, p.season_id)
     };
-    let rows = sqlx::query(&sql)
+    let rows = crate::sql::query_built(&sql)
         .bind(first)
         .bind(second)
-        .fetch_all(conn)
+        .select()
         .await?;
     Ok(Table {
         name: if code == "members" {
@@ -474,14 +460,10 @@ pub struct ListInfo {
 /// Gli elenchi che l'account può esportare.
 #[utoipa::path(get, path = "/lists", tag = "exports", security(("session" = [])),
     responses((status = 200, body = Vec<ListInfo>)))]
-pub async fn catalog(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<ListInfo>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
+pub async fn catalog(current: CurrentAccount) -> Result<Json<Vec<ListInfo>>, AppError> {
     let mut out = vec![];
     for l in LISTS {
-        if current.tenant.backoffice && has(&mut tx, current.id, l.permission).await? {
+        if current.tenant.backoffice && has(current.id, l.permission).await? {
             out.push(ListInfo {
                 code: l.code.into(),
                 label: l.label.into(),
@@ -490,7 +472,6 @@ pub async fn catalog(
             });
         }
     }
-    tx.commit().await?;
     Ok(Json(out))
 }
 
@@ -509,17 +490,15 @@ pub struct ListPreview {
 const PREVIEW_ROWS: usize = 20;
 
 async fn prepare(
-    state: &AppState,
+    _state: &AppState,
     current: &CurrentAccount,
     code: &str,
     p: &ListParams,
 ) -> Result<(Table, Vec<String>), AppError> {
     let list = info(code)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, list.permission).await?;
+    current.require(list.permission).await?;
     let locale = current.tenant.default_locale.clone();
-    let table = build(&mut tx, Some(current), &locale, code, p).await?;
-    tx.commit().await?;
+    let table = build(Some(current), &locale, code, p).await?;
     let all = table.headers.clone();
     Ok((shape(table, p), all))
 }
@@ -570,15 +549,12 @@ pub async fn file(
     Query(f): Query<FileQuery>,
 ) -> Result<Response, AppError> {
     let (table, _) = prepare(&state, &current, &code, &p).await?;
-    let mut tx = current.begin(&state.pool).await?;
-    sqlx::query(
+    crate::sql::query(
         "insert into audit_log (account_id, action, entity, after) values ($1, 'export', 'list', $2)",
     )
     .bind(current.id)
-    .bind(json!({"list": code, "rows": table.rows.len(), "filters": p}))
-    .execute(&mut *tx)
+    .bind(json!({"list": code, "rows": table.rows.len(), "filters": p})).exec()
     .await?;
-    tx.commit().await?;
     let label = info(&code)?.label;
     table
         .download(

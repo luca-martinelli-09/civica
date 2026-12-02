@@ -4,7 +4,7 @@
 //! SdI tramite un intermediario non c'è (decisione del 3/11/2026): l'XML si carica a mano.
 //! [S] tracciato, regime fiscale e nature IVA da far rivedere a un commercialista.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::{StatusCode, header};
@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{PAYMENT_RECORD, PERSON_READ};
@@ -227,14 +226,11 @@ pub fn fattura_pa(data: &Value) -> Result<String, String> {
     responses((status = 201, body = Invoice), (status = 400, body = ErrorBody, description = "`invoice.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
 pub async fn issue(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(i): Json<InvoiceInput>,
 ) -> Result<(StatusCode, Json<Invoice>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
-    let invoice = create(&mut tx, i).await?;
-    tx.commit().await?;
+    current.require(PAYMENT_RECORD).await?;
+    let invoice = create(i).await?;
     Ok((StatusCode::CREATED, Json(invoice)))
 }
 
@@ -266,31 +262,26 @@ pub(crate) fn total(lines: &[InvoiceLine]) -> i64 {
 
 /// Emette la fattura nella transazione di chi chiama (che controlla il permesso): numero, copie
 /// dei dati, bollo, XML valido.
-pub(crate) async fn create(
-    tx: &mut sqlx::PgConnection,
-    i: InvoiceInput,
-) -> Result<Invoice, AppError> {
+pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
     let invalid = |d: &str| AppError::InvoiceInvalid(d.into());
     check_lines(&i.lines)?;
     let regime = i.tax_regime.unwrap_or_else(|| "RF01".into());
     if !(regime.len() == 4 && regime.starts_with("RF")) {
         return Err(invalid("regime fiscale"));
     }
-    let issuer: Value = sqlx::query_scalar(
+    let issuer: Value = crate::sql::query(
         "select jsonb_build_object('name', name, 'tax_code', tax_code, 'vat_number', vat_number, 'address', address)
          from legal_entity where id = $1",
     )
-    .bind(i.legal_entity_id)
-    .fetch_optional(&mut *tx)
+    .bind(i.legal_entity_id).scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    let recipient: Value = sqlx::query_scalar(
+    let recipient: Value = crate::sql::query(
         "select jsonb_build_object('name', name, 'tax_code', nullif(tax_code, ''), 'vat_number', nullif(vat_number, ''),
                                    'sdi_code', nullif(upper(sdi_code), ''), 'pec', nullif(pec, ''), 'address', address)
          from organization where id = $1",
     )
-    .bind(i.organization_id)
-    .fetch_optional(&mut *tx)
+    .bind(i.organization_id).scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
     if issuer["vat_number"].is_null() {
@@ -301,26 +292,25 @@ pub(crate) async fn create(
             "il destinatario non ha partita IVA né codice fiscale",
         ));
     }
-    let today = crate::tenancy::today(&mut *tx).await?;
+    let today = crate::tenancy::today().await?;
     let issued_on = i.issued_on.unwrap_or(today);
     let year = issued_on.year() as i16;
     // la numerazione delle fatture segue le date: niente date future né prima dell'ultima fattura
-    let last: Option<NaiveDate> = sqlx::query_scalar(
+    let last: Option<NaiveDate> = crate::sql::query(
         "select max(issued_on) from fiscal_document where legal_entity_id = $1 and kind = 'invoice' and year = $2",
     )
     .bind(i.legal_entity_id)
-    .bind(year)
-    .fetch_one(&mut *tx)
+    .bind(year).scalar_one()
     .await?;
     if issued_on > today || last.is_some_and(|l| issued_on < l) {
         return Err(invalid(
             "data della fattura: non nel futuro né prima dell'ultima fattura emessa",
         ));
     }
-    let number: i32 = sqlx::query_scalar("select next_document_number($1, 'invoice', '', $2)")
+    let number: i32 = crate::sql::query("select next_document_number($1, 'invoice', '', $2)")
         .bind(i.legal_entity_id)
         .bind(year)
-        .fetch_one(&mut *tx)
+        .scalar_one()
         .await?;
     let shown = format!("{year}/{number:04}");
     let total = total(&i.lines);
@@ -331,7 +321,7 @@ pub(crate) async fn create(
         .filter(|l| l.vat_nature.is_some())
         .map(|l| l.quantity * l.unit_cents)
         .sum();
-    let stamp = crate::receipts::stamp_duty(&mut *tx, i.legal_entity_id, untaxed).await?;
+    let stamp = crate::receipts::stamp_duty(i.legal_entity_id, untaxed).await?;
     let data = json!({
         "issuer": issuer,
         "recipient": recipient,
@@ -342,7 +332,7 @@ pub(crate) async fn create(
     });
     // si emette solo ciò che diventa un XML valido
     fattura_pa(&data).map_err(AppError::InvoiceInvalid)?;
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into fiscal_document (legal_entity_id, kind, year, number, issued_on, issuer, recipient, lines,
                                       total_cents, data)
          values ($1, 'invoice', $2, $3, $4, $5, $6, $7, $8, $9) returning id",
@@ -355,8 +345,7 @@ pub(crate) async fn create(
     .bind(&data["recipient"])
     .bind(&data["lines"])
     .bind(total)
-    .bind(&data)
-    .fetch_one(&mut *tx)
+    .bind(&data).scalar_one()
     .await?;
     Ok(Invoice {
         id,
@@ -370,19 +359,17 @@ pub(crate) async fn create(
 #[utoipa::path(get, path = "/organizations/{id}/invoices", tag = "money", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Invoice>)))]
 pub async fn of_organization(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(organization): Path<Uuid>,
 ) -> Result<Json<Vec<Invoice>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let name: Option<String> = sqlx::query_scalar("select name from organization where id = $1")
+    current.require(PERSON_READ).await?;
+    let name: Option<String> = crate::sql::query("select name from organization where id = $1")
         .bind(organization)
-        .fetch_optional(&mut *tx)
+        .scalar_optional()
         .await?;
     let name = name.ok_or(AppError::NotFound)?;
     // il destinatario è copiato nel documento: si riconosce dal nome e dagli identificativi di allora
-    let rows = sqlx::query_as(
+    let rows = crate::sql::query(
         "select d.id, d.year || '/' || lpad(d.number::text, 4, '0') as number, d.issued_on, d.total_cents
          from fiscal_document d, organization o
          where d.kind = 'invoice' and o.id = $1
@@ -391,10 +378,8 @@ pub async fn of_organization(
          order by d.issued_on desc, d.number desc",
     )
     .bind(organization)
-    .bind(name)
-    .fetch_all(&mut *tx)
+    .bind(name).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -402,20 +387,14 @@ pub async fn of_organization(
 #[utoipa::path(get, path = "/invoices/{id}/xml", tag = "money", params(("id" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, description = "XML FatturaPA", content_type = "application/xml"), (status = 404, body = ErrorBody)))]
-pub async fn xml(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+pub async fn xml(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
+    current.require(PERSON_READ).await?;
     let data: Value =
-        sqlx::query_scalar("select data from fiscal_document where id = $1 and kind = 'invoice'")
+        crate::sql::query("select data from fiscal_document where id = $1 and kind = 'invoice'")
             .bind(id)
-            .fetch_optional(&mut *tx)
+            .scalar_optional()
             .await?
             .ok_or(AppError::NotFound)?;
-    tx.commit().await?;
     let xml = fattura_pa(&data).map_err(AppError::Internal)?;
     let name = format!(
         "IT{}_{}.xml",

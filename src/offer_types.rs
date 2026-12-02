@@ -3,7 +3,7 @@
 //! recupero, un allenamento saltato per infortunio non conta né come presenza né come assenza.
 //! Un tipo senza stati propri eredita quelli predefiniti, con il risolutore dei livelli.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::levels::{self, Level, Origin};
@@ -289,22 +288,16 @@ struct Row {
 /// Tipi di offerta dell'ente, con gli stati validi e da dove vengono. Permesso `person.read`.
 #[utoipa::path(get, path = "/offer-types", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<OfferType>)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<OfferType>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows: Vec<Row> = sqlx::query_as(&format!(
+pub async fn list(current: CurrentAccount) -> Result<Json<Vec<OfferType>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows: Vec<Row> = crate::sql::query_built(&format!(
         "select id, code, {NAME} as name, delivery, active, attendance_states, occurrence_states, guardian_signature_rule,
                 deduction_rule_code, suspension_policy ->> 'effect' as suspension_effect, refund_policy,
                 occurrence_policy
              from offer_type order by not active, 3"
     ))
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(
         rows.into_iter()
             .map(
@@ -369,14 +362,12 @@ fn json_states<T: Serialize>(states: &Option<Vec<T>>) -> Option<Value> {
               (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `offer_type.invalid`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(t): Json<OfferTypeInput>,
 ) -> Result<(StatusCode, Json<OfferTypeSaved>), AppError> {
     let code = check(&t)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into offer_type (code, name_i18n, delivery, active, attendance_states, occurrence_states,
                                  guardian_signature_rule, deduction_rule_code, suspension_policy, refund_policy,
                                  occurrence_policy)
@@ -393,14 +384,12 @@ pub async fn create(
     .bind(t.deduction_rule_code.as_deref().filter(|r| !r.is_empty()))
     .bind(suspension_policy(&t))
     .bind(t.refund_policy.as_ref().filter(|p| !p.is_null()))
-    .bind(t.occurrence_policy.as_ref().map(|p| serde_json::to_value(p).expect("json")))
-    .fetch_one(&mut *tx)
+    .bind(t.occurrence_policy.as_ref().map(|p| serde_json::to_value(p).expect("json"))).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
         _ => e.into(),
     })?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(OfferTypeSaved { id })))
 }
 
@@ -409,15 +398,13 @@ pub async fn create(
     request_body = OfferTypeInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(t): Json<OfferTypeInput>,
 ) -> Result<StatusCode, AppError> {
     let code = check(&t)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let done = sqlx::query(
+    current.require(STRUCTURE_MANAGE).await?;
+    let done = crate::sql::query(
         "update offer_type set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
                 delivery = $5, active = $6, attendance_states = $7, occurrence_states = $8,
                 guardian_signature_rule = $9, deduction_rule_code = $10, suspension_policy = $11,
@@ -436,17 +423,15 @@ pub async fn update(
     .bind(t.deduction_rule_code.as_deref().filter(|r| !r.is_empty()))
     .bind(suspension_policy(&t))
     .bind(t.refund_policy.as_ref().filter(|p| !p.is_null()))
-    .bind(t.occurrence_policy.as_ref().map(|p| serde_json::to_value(p).expect("json")))
-    .execute(&mut *tx)
+    .bind(t.occurrence_policy.as_ref().map(|p| serde_json::to_value(p).expect("json"))).exec()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
         _ => e.into(),
     })?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -460,13 +445,8 @@ pub struct InheritedStates {
 /// Permesso `person.read`.
 #[utoipa::path(get, path = "/offer-types/inherited", tag = "structure", security(("session" = [])),
     responses((status = 200, body = InheritedStates)))]
-pub async fn inherited(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<InheritedStates>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    tx.commit().await?;
+pub async fn inherited(current: CurrentAccount) -> Result<Json<InheritedStates>, AppError> {
+    current.require(PERSON_READ).await?;
     Ok(Json(InheritedStates {
         attendance: AttendanceSetting {
             states: default_attendance(),

@@ -3,8 +3,8 @@
 //! prima quelle del suo tipo di tessera e poi quelle generali, nell'ordine `sort`. Uno stato
 //! assegnato a mano non viene sovrascritto dal calcolo.
 
+use crate::sql::Fetch as _;
 use chrono::{Datelike, Months, NaiveDate};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -80,7 +80,6 @@ pub struct StatusChange {
 /// cambi nello storico e li restituisce. È lo stesso calcolo della notte, dei pagamenti e
 /// dell'anteprima di una modifica delle regole (che poi annulla la transazione).
 pub async fn recompute(
-    conn: &mut PgConnection,
     membership: Option<Uuid>,
     as_of: NaiveDate,
     reason: &str,
@@ -117,32 +116,28 @@ pub async fn recompute(
          select id, old, new, $3, null from changed
          returning membership_id, from_code, to_code"
     );
-    Ok(sqlx::query_as(&sql)
+    Ok(crate::sql::query_built(&sql)
         .bind(membership)
         .bind(as_of)
         .bind(reason)
-        .fetch_all(conn)
+        .all()
         .await?)
 }
 
 /// Calcolo di ogni ora in tutti gli enti attivi: a mezzanotte (entro l'ora) gli stati seguono
 /// il calendario anche senza pagamenti o modifiche.
-pub async fn recompute_all(pool: &sqlx::PgPool) -> Result<usize, AppError> {
+pub async fn recompute_all(_pool: &sqlx::PgPool) -> Result<usize, AppError> {
     let tenants: Vec<Uuid> =
-        sqlx::query_scalar("select id from platform.tenant where status = 'active'")
-            .fetch_all(pool)
+        crate::sql::query("select id from platform.tenant where status = 'active'")
+            .scalar_all()
             .await?;
     let mut changed = 0;
     for tenant in tenants {
-        let one = async {
-            let mut tx = crate::tenancy::begin(pool, tenant).await?;
-            let today = crate::tenancy::today(&mut tx).await?;
-            changed += recompute(&mut tx, None, today, "calcolo automatico")
-                .await?
-                .len();
-            tx.commit().await?;
+        let one = crate::tenancy::run(tenant, async || {
+            let today = crate::tenancy::today().await?;
+            changed += recompute(None, today, "calcolo automatico").await?.len();
             Ok::<_, AppError>(())
-        }
+        })
         .await;
         crate::tenancy::logged(tenant, "stato dei soci", one);
     }

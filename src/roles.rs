@@ -2,17 +2,15 @@
 //! una sezione, un gruppo, le persone che segue). Le assegnazioni hanno date e, per i ruoli limitati a
 //! una sezione o a un gruppo, quale: una delega temporanea è un'assegnazione con la data di fine.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
@@ -63,27 +61,22 @@ pub struct Roles {
 /// Ruoli dell'ente, permessi disponibili e ambiti. Permesso `role.manage`.
 #[utoipa::path(get, path = "/roles", tag = "roles", security(("session" = [])),
     responses((status = 200, body = Roles), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Roles>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ROLE_MANAGE).await?;
+pub async fn list(current: CurrentAccount) -> Result<Json<Roles>, AppError> {
+    current.require(ROLE_MANAGE).await?;
     let locale = &current.tenant.default_locale;
-    let roles = sqlx::query_as(&format!("{ROLE} order by not r.is_system, 3"))
+    let roles = crate::sql::query_built(&format!("{ROLE} order by not r.is_system, 3"))
         .bind(locale)
-        .fetch_all(&mut *tx)
+        .all()
         .await?;
-    let scopes = sqlx::query_as(&format!(
+    let scopes = crate::sql::query_built(&format!(
         "select 'section' as kind, id, {NAME} as name from section where active
          union all
          select 'group', id, {NAME} from standing_group where active
          order by 1 desc, 3"
     ))
     .bind(locale)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(Roles {
         permissions: CATALOG.iter().map(|p| (*p).to_owned()).collect(),
         limited_permissions: LIMITED.iter().map(|p| (*p).to_owned()).collect(),
@@ -115,20 +108,18 @@ pub struct RoleDetail {
 #[utoipa::path(get, path = "/roles/{id}", tag = "roles", params(("id" = Uuid, Path)), security(("session" = [])),
     responses((status = 200, body = RoleDetail), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn get(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<RoleDetail>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ROLE_MANAGE).await?;
+    current.require(ROLE_MANAGE).await?;
     let locale = &current.tenant.default_locale;
-    let role = sqlx::query_as(&format!("{ROLE} where r.id = $2"))
+    let role = crate::sql::query_built(&format!("{ROLE} where r.id = $2"))
         .bind(locale)
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .optional()
         .await?
         .ok_or(AppError::NotFound)?;
-    let holders = sqlx::query_as(&format!(
+    let holders = crate::sql::query_built(&format!(
         "select ra.id, p.id as person_id, p.last_name || ' ' || p.first_name as person_name,
                 {SCOPE_NAME} as scope_name, ra.valid_from, ra.valid_to, ra.note
          from role_assignment ra
@@ -139,9 +130,8 @@ pub async fn get(
     ))
     .bind(locale)
     .bind(id)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(RoleDetail { role, holders }))
 }
 
@@ -186,19 +176,14 @@ fn validate_role(r: &RoleInput) -> Result<(String, String), AppError> {
     Ok((key, name.to_owned()))
 }
 
-async fn set_permissions(
-    conn: &mut PgConnection,
-    role: Uuid,
-    permissions: &[String],
-) -> Result<(), AppError> {
-    sqlx::query("delete from role_permission where role_id = $1")
+async fn set_permissions(role: Uuid, permissions: &[String]) -> Result<(), AppError> {
+    crate::sql::query("delete from role_permission where role_id = $1")
         .bind(role)
-        .execute(&mut *conn)
+        .exec()
         .await?;
-    sqlx::query("insert into role_permission (role_id, permission) select $1, unnest($2::text[]) on conflict do nothing")
+    crate::sql::query("insert into role_permission (role_id, permission) select $1, unnest($2::text[]) on conflict do nothing")
         .bind(role)
-        .bind(permissions)
-        .execute(&mut *conn)
+        .bind(permissions).exec()
         .await?;
     Ok(())
 }
@@ -214,36 +199,31 @@ pub struct RoleSaved {
               (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `role.permission_unknown`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(input): Json<RoleInput>,
 ) -> Result<(StatusCode, Json<RoleSaved>), AppError> {
     let (key, name) = validate_role(&input)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ROLE_MANAGE).await?;
-    let id: Uuid = sqlx::query_scalar(
+    current.require(ROLE_MANAGE).await?;
+    let id: Uuid = crate::sql::query(
         "insert into role (key, name_i18n, reach) values ($1, jsonb_build_object($2::text, $3::text), $4) returning id",
     )
     .bind(key)
     .bind(&current.tenant.default_locale)
     .bind(name)
-    .bind(&input.reach)
-    .fetch_one(&mut *tx)
+    .bind(&input.reach).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
         _ => e.into(),
     })?;
-    set_permissions(&mut tx, id, &input.permissions).await?;
+    set_permissions(id, &input.permissions).await?;
     events::emit(
-        &mut tx,
         "role.created",
         "role",
         id,
         json!({"permissions": input.permissions, "reach": input.reach}),
     )
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(RoleSaved { id })))
 }
 
@@ -254,44 +234,39 @@ pub async fn create(
               (status = 400, body = ErrorBody, description = "Come nella creazione; `role.system` per il ruolo di sistema"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(input): Json<RoleInput>,
 ) -> Result<StatusCode, AppError> {
     let (key, name) = validate_role(&input)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ROLE_MANAGE).await?;
-    let system: bool = sqlx::query_scalar("select is_system from role where id = $1")
+    current.require(ROLE_MANAGE).await?;
+    let system: bool = crate::sql::query("select is_system from role where id = $1")
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .scalar_optional()
         .await?
         .ok_or(AppError::NotFound)?;
     if system {
         return Err(AppError::RoleSystem);
     }
-    sqlx::query("update role set key = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text), reach = $5 where id = $1")
+    crate::sql::query("update role set key = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text), reach = $5 where id = $1")
         .bind(id)
         .bind(key)
         .bind(&current.tenant.default_locale)
         .bind(name)
-        .bind(&input.reach)
-        .execute(&mut *tx)
+        .bind(&input.reach).exec()
         .await
-        .map_err(|e| match &e {
-            sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
+        .map_err(|e| match crate::sql::db_error(&e) {
+            Some(db) if db.is_unique_violation() => AppError::CodeTaken,
             _ => e.into(),
         })?;
-    set_permissions(&mut tx, id, &input.permissions).await?;
+    set_permissions(id, &input.permissions).await?;
     events::emit(
-        &mut tx,
         "role.updated",
         "role",
         id,
         json!({"permissions": input.permissions, "reach": input.reach}),
     )
     .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -336,19 +311,17 @@ pub struct Access {
     security(("session" = [])),
     responses((status = 200, body = Access), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn access(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Access>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let account: Option<AccountInfo> =
-        sqlx::query_as("select id, email, status from account where person_id = $1")
+        crate::sql::query("select id, email, status from account where person_id = $1")
             .bind(person)
-            .fetch_optional(&mut *tx)
+            .optional()
             .await?;
     let assignments = match &account {
-        Some(a) => sqlx::query_as(&format!(
+        Some(a) => crate::sql::query_built(&format!(
             "select ra.id, ra.role_id,
                     (select {NAME} from role r where r.tenant_id = ra.tenant_id and r.id = ra.role_id) as role_name,
                     {SCOPE_NAME} as scope_name, ra.valid_from, ra.valid_to, ra.note,
@@ -357,12 +330,10 @@ pub async fn access(
              order by 8 desc, ra.valid_from desc"
         ))
         .bind(&current.tenant.default_locale)
-        .bind(a.id)
-        .fetch_all(&mut *tx)
+        .bind(a.id).all()
         .await?,
         None => vec![],
     };
-    tx.commit().await?;
     Ok(Json(Access {
         account,
         assignments,
@@ -391,7 +362,6 @@ pub struct NewAssignment {
               (status = 400, body = ErrorBody, description = "`structure.dates_invalid`, `role.scope_invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`: account, ruolo o ambito inesistenti")))]
 pub async fn assign(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(a): Json<NewAssignment>,
 ) -> Result<(StatusCode, Json<RoleSaved>), AppError> {
@@ -399,11 +369,10 @@ pub async fn assign(
     if a.valid_to.is_some_and(|to| to < from) {
         return Err(AppError::DatesInvalid);
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ROLE_MANAGE).await?;
-    let reach: String = sqlx::query_scalar("select reach from role where id = $1")
+    current.require(ROLE_MANAGE).await?;
+    let reach: String = crate::sql::query("select reach from role where id = $1")
         .bind(a.role_id)
-        .fetch_optional(&mut *tx)
+        .scalar_optional()
         .await?
         .ok_or(AppError::NotFound)?;
     let scope_ok = match reach.as_str() {
@@ -415,7 +384,7 @@ pub async fn assign(
         return Err(AppError::ScopeInvalid);
     }
     let note = a.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into role_assignment (account_id, role_id, section_id, standing_group_id, valid_from, valid_to, note)
          values ($1, $2, $3, $4, $5, $6, $7) returning id",
     )
@@ -425,22 +394,19 @@ pub async fn assign(
     .bind(a.standing_group_id)
     .bind(from)
     .bind(a.valid_to)
-    .bind(note)
-    .fetch_one(&mut *tx)
+    .bind(note).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
         _ => e.into(),
     })?;
     events::emit(
-        &mut tx,
         "role.assigned",
         "role_assignment",
         id,
         json!({"account_id": a.account_id, "role_id": a.role_id}),
     )
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(RoleSaved { id })))
 }
 
@@ -451,15 +417,10 @@ pub async fn assign(
     responses((status = 204, description = "Tolto"),
               (status = 400, body = ErrorBody, description = "`role.last_admin`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn end(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ROLE_MANAGE).await?;
+pub async fn end(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(ROLE_MANAGE).await?;
     // le assegnazioni del ruolo admin si contano bloccandole: due rimozioni insieme non lasciano l'ente senza
-    let last_admin: bool = sqlx::query_scalar(
+    let last_admin: bool = crate::sql::query(
         "with admins as (
              select ra.id from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
              where r.is_system and r.key = 'admin' and num_nonnulls(ra.legal_entity_id, ra.section_id, ra.offer_id) = 0
@@ -467,35 +428,35 @@ pub async fn end(
              for update of ra)
          select $1 in (select id from admins) and (select count(*) from admins) = 1",
     )
-    .bind(id)
-    .fetch_one(&mut *tx)
+    .bind(id).scalar_one()
     .await?;
     if last_admin {
         return Err(AppError::LastAdmin);
     }
-    let started: Option<bool> = sqlx::query_scalar(
+    let started: Option<bool> = crate::sql::query(
         "select valid_from < current_date from role_assignment
          where id = $1 and (valid_to is null or valid_to >= current_date)",
     )
     .bind(id)
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?;
     match started {
         None => return Err(AppError::NotFound),
         Some(true) => {
-            sqlx::query("update role_assignment set valid_to = current_date - 1 where id = $1")
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
+            crate::sql::query(
+                "update role_assignment set valid_to = current_date - 1 where id = $1",
+            )
+            .bind(id)
+            .exec()
+            .await?;
         }
         Some(false) => {
-            sqlx::query("delete from role_assignment where id = $1")
+            crate::sql::query("delete from role_assignment where id = $1")
                 .bind(id)
-                .execute(&mut *tx)
+                .exec()
                 .await?;
         }
     }
-    events::emit(&mut tx, "role.unassigned", "role_assignment", id, json!({})).await?;
-    tx.commit().await?;
+    events::emit("role.unassigned", "role_assignment", id, json!({})).await?;
     Ok(StatusCode::NO_CONTENT)
 }

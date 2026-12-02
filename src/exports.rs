@@ -4,6 +4,7 @@
 //! giorni, e la pagina delle esportazioni tiene lo storico.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode, header};
@@ -11,7 +12,7 @@ use axum::response::{IntoResponse, Response};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -67,27 +68,21 @@ pub struct ExportRun {
 /// Esportazioni salvate e ultime esportazioni. Permesso `export.manage`.
 #[utoipa::path(get, path = "/exports", tag = "exports", security(("session" = [])),
     responses((status = 200, body = Exports)))]
-pub async fn overview(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Exports>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, EXPORT_MANAGE).await?;
-    let templates = sqlx::query_as(
+pub async fn overview(current: CurrentAccount) -> Result<Json<Exports>, AppError> {
+    current.require(EXPORT_MANAGE).await?;
+    let templates = crate::sql::query(
         "select id, name, dataset, columns, filters, format, schedule_day, recipients, last_sent_on
          from export_template order by lower(name)",
     )
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    let runs = sqlx::query_as(
+    let runs = crate::sql::query(
         "select r.id, r.export_template_id, t.name as template_name, r.trigger, r.status, r.rows, r.file_name,
                 r.error, r.created_at
          from export_run r join export_template t on t.tenant_id = r.tenant_id and t.id = r.export_template_id
          order by r.created_at desc limit 30",
-    )
-    .fetch_all(&mut *tx)
+    ).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(Exports { templates, runs }))
 }
 
@@ -150,9 +145,8 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
     let recipients = check(&t)?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, EXPORT_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(EXPORT_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into export_template (name, dataset, columns, filters, format, schedule_day, recipients, origin, created_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id",
     )
@@ -164,10 +158,8 @@ pub async fn create(
     .bind(t.schedule_day)
     .bind(&recipients)
     .bind(origin)
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -184,9 +176,8 @@ pub async fn update(
 ) -> Result<StatusCode, AppError> {
     let recipients = check(&t)?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, EXPORT_MANAGE).await?;
-    let done = sqlx::query(
+    current.require(EXPORT_MANAGE).await?;
+    let done = crate::sql::query(
         "update export_template set name = $2, dataset = $3, columns = $4, filters = $5, format = $6,
                 schedule_day = $7, recipients = $8, origin = $9
          where id = $1",
@@ -199,33 +190,24 @@ pub async fn update(
     .bind(&t.format)
     .bind(t.schedule_day)
     .bind(&recipients)
-    .bind(origin)
-    .execute(&mut *tx)
+    .bind(origin).exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Il file del modello, generato ora. Permesso `export.manage`.
 #[utoipa::path(get, path = "/export-templates/{id}/file", tag = "exports", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
-pub async fn download(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, EXPORT_MANAGE).await?;
-    let (name, kind, data, _) = build(&mut tx, id).await?;
-    sqlx::query("insert into audit_log (account_id, action, entity, entity_id) values ($1, 'export', 'export_template', $2)")
+pub async fn download(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
+    current.require(EXPORT_MANAGE).await?;
+    let (name, kind, data, _) = build(id).await?;
+    crate::sql::query("insert into audit_log (account_id, action, entity, entity_id) values ($1, 'export', 'export_template', $2)")
         .bind(current.id)
-        .bind(id)
-        .execute(&mut *tx)
+        .bind(id).exec()
         .await?;
-    tx.commit().await?;
     Ok(file(name, kind, data))
 }
 
@@ -247,34 +229,31 @@ fn file(name: String, kind: String, data: Vec<u8>) -> Response {
 }
 
 /// Genera il file del modello: nome, tipo, byte e righe.
-async fn build(
-    conn: &mut PgConnection,
-    id: Uuid,
-) -> Result<(String, String, Vec<u8>, i32), AppError> {
+async fn build(id: Uuid) -> Result<(String, String, Vec<u8>, i32), AppError> {
     let (name, code, columns, filters, format): (String, String, Vec<String>, Value, String) =
-        sqlx::query_as(
+        crate::sql::query(
             "select name, dataset, columns, filters, format from export_template where id = $1",
         )
         .bind(id)
-        .fetch_optional(&mut *conn)
+        .optional()
         .await?
         .ok_or(AppError::NotFound)?;
-    let today = crate::tenancy::today(conn).await?;
+    let today = crate::tenancy::today().await?;
     let slug: String = name
         .to_lowercase()
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '-' })
         .collect();
     let locale: String =
-        sqlx::query_scalar("select default_locale from platform.tenant where id = app_tenant()")
-            .fetch_one(&mut *conn)
+        crate::sql::query("select default_locale from platform.tenant where id = app_tenant()")
+            .scalar_one()
             .await?;
     let params = ListParams {
         columns: Some(columns.join("|")),
         ..serde_json::from_value(filters).map_err(|_| invalid("filtri"))?
     };
     let t = crate::lists::shape(
-        crate::lists::build(conn, None, &locale, &code, &params).await?,
+        crate::lists::build(None, &locale, &code, &params).await?,
         &params,
     );
     let rows = t.rows.len() as i32;
@@ -301,28 +280,25 @@ async fn build(
 #[utoipa::path(post, path = "/export-templates/{id}/runs", tag = "exports", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 404, body = ErrorBody)))]
 pub async fn queue(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, EXPORT_MANAGE).await?;
-    let run: Uuid = sqlx::query_scalar(
+    current.require(EXPORT_MANAGE).await?;
+    let run: Uuid = crate::sql::query(
         "insert into export_run (export_template_id, trigger, created_by_account_id)
          select id, 'manual', $2 from export_template where id = $1 returning id",
     )
     .bind(id)
     .bind(current.id)
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    sqlx::query(
+    crate::sql::query(
         "insert into platform.job (tenant_id, kind, payload) values (app_tenant(), 'export', $1)",
     )
     .bind(json!({ "run_id": run }))
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    tx.commit().await?;
     Ok((
         StatusCode::CREATED,
         Json(crate::structure::Saved { id: run }),
@@ -330,25 +306,21 @@ pub async fn queue(
 }
 
 /// Il job del worker: genera il file di un'esportazione in coda.
-pub async fn run_job(pool: &PgPool, tenant: Uuid, payload: &Value) -> Result<(), String> {
+pub async fn run_job(tenant: Uuid, payload: &Value) -> Result<(), String> {
     let run: Uuid = payload
         .get("run_id")
         .and_then(Value::as_str)
         .and_then(|s| s.parse().ok())
         .ok_or("run_id mancante")?;
-    let mut tx = crate::tenancy::begin(pool, tenant)
-        .await
-        .map_err(|e| e.to_string())?;
-    let template: Uuid = sqlx::query_scalar(
+    crate::tenancy::run(tenant, async || -> laravel::Result<()> {
+    let template: Uuid = crate::sql::query(
         "select export_template_id from export_run where id = $1 and status = 'queued'",
     )
-    .bind(run)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(|e| e.to_string())?
-    .ok_or("esportazione già fatta")?;
-    match build(&mut tx, template).await {
-        Ok((name, kind, data, rows)) => sqlx::query(
+    .bind(run).scalar_optional()
+    .await?
+    .ok_or_else(|| laravel::Error::msg("esportazione già fatta"))?;
+    match build(template).await {
+        Ok((name, kind, data, rows)) => crate::sql::query(
             "update export_run set status = 'done', file_name = $2, content_type = $3, data = $4, rows = $5 where id = $1",
         )
         .bind(run)
@@ -356,44 +328,36 @@ pub async fn run_job(pool: &PgPool, tenant: Uuid, payload: &Value) -> Result<(),
         .bind(kind)
         .bind(data)
         .bind(rows),
-        Err(e) => sqlx::query("update export_run set status = 'failed', error = $2 where id = $1")
+        Err(e) => crate::sql::query("update export_run set status = 'failed', error = $2 where id = $1")
             .bind(run)
             .bind(e.to_string()),
     }
-    .execute(&mut *tx)
+    .exec()
+    .await?;
+    Ok(())
+    })
     .await
-    .map_err(|e| e.to_string())?;
-    tx.commit().await.map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())
 }
 
 /// Il file di un'esportazione pronta. Permesso `export.manage`.
 #[utoipa::path(get, path = "/export-runs/{id}/file", tag = "exports", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
-pub async fn run_file(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, EXPORT_MANAGE).await?;
-    let (name, kind, data) = done_file(&mut tx, "id = $1", id).await?;
-    tx.commit().await?;
+pub async fn run_file(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
+    current.require(EXPORT_MANAGE).await?;
+    let (name, kind, data) = done_file("id = $1", id).await?;
     Ok(file(name, kind, data))
 }
 
-async fn done_file<T>(
-    conn: &mut PgConnection,
-    filter: &'static str,
-    key: T,
-) -> Result<(String, String, Vec<u8>), AppError>
+async fn done_file<T>(filter: &'static str, key: T) -> Result<(String, String, Vec<u8>), AppError>
 where
     T: for<'q> sqlx::Encode<'q, sqlx::Postgres> + sqlx::Type<sqlx::Postgres> + Send,
 {
-    sqlx::query_as(&format!(
+    crate::sql::query_built(&format!(
         "select file_name, content_type, data from export_run where {filter} and status = 'done'"
     ))
     .bind(key)
-    .fetch_optional(conn)
+    .optional()
     .await?
     .ok_or(AppError::NotFound)
 }
@@ -402,47 +366,38 @@ where
 #[utoipa::path(get, path = "/public/exports/{token}", tag = "public", params(("token" = String, Path)),
     responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn public_file(
-    State(state): State<AppState>,
-    tenant: crate::tenancy::Tenant,
+    _tenant: crate::tenancy::Tenant,
     Path(token): Path<String>,
 ) -> Result<Response, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let (name, kind, data) = done_file(
-        &mut tx,
-        "token_hash = $1 and expires_at > now()",
-        token_hash(&token),
-    )
-    .await?;
-    tx.commit().await?;
+    let (name, kind, data) =
+        done_file("token_hash = $1 and expires_at > now()", token_hash(&token)).await?;
     Ok(file(name, kind, data))
 }
 
 /// Gli invii mensili del giorno: per ogni modello programmato, una volta al giorno, il file e
 /// un'email con il link a ogni destinatario. La chiama il worker ogni ora.
-pub async fn send_scheduled(pool: &PgPool) -> Result<usize, AppError> {
-    let tenants: Vec<(Uuid, String, String)> = sqlx::query_as(
+pub async fn send_scheduled(_pool: &PgPool) -> Result<usize, AppError> {
+    let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
         "select id, name, default_locale from platform.tenant where status = 'active'",
     )
-    .fetch_all(pool)
+    .all()
     .await?;
     let today = crate::tenancy::today_offline();
     let mut sent = 0;
     for (tenant, tenant_name, locale) in tenants {
-        let one = async {
-            let mut tx = crate::tenancy::begin(pool, tenant).await?;
-            let due: Vec<(Uuid, String, Vec<String>, String)> = sqlx::query_as(
+        let one = crate::tenancy::run(tenant, async || {
+            let due: Vec<(Uuid, String, Vec<String>, String)> = crate::sql::query(
                 "select id, name, recipients, origin from export_template
                  where schedule_day = $1 and (last_sent_on is null or last_sent_on < $2)
                  for update skip locked",
             )
             .bind(today.day() as i16)
-            .bind(today)
-            .fetch_all(&mut *tx)
+            .bind(today).all()
             .await?;
             for (id, name, recipients, origin) in due {
-                let (file_name, kind, data, rows) = build(&mut tx, id).await?;
+                let (file_name, kind, data, rows) = build(id).await?;
                 let token = new_token();
-                sqlx::query(
+                crate::sql::query(
                     "insert into export_run (export_template_id, trigger, status, rows, file_name, content_type, data,
                                              token_hash, expires_at)
                      values ($1, 'schedule', 'done', $2, $3, $4, $5, $6, now() + interval '7 days')",
@@ -452,12 +407,10 @@ pub async fn send_scheduled(pool: &PgPool) -> Result<usize, AppError> {
                 .bind(file_name)
                 .bind(kind)
                 .bind(data)
-                .bind(token_hash(&token))
-                .execute(&mut *tx)
+                .bind(token_hash(&token)).exec()
                 .await?;
                 for to in &recipients {
                     enqueue_email(
-                        &mut tx,
                         NewEmail {
                             person_id: None,
                             recipient: to,
@@ -469,16 +422,14 @@ pub async fn send_scheduled(pool: &PgPool) -> Result<usize, AppError> {
                     )
                     .await?;
                 }
-                sqlx::query("update export_template set last_sent_on = $2 where id = $1")
+                crate::sql::query("update export_template set last_sent_on = $2 where id = $1")
                     .bind(id)
-                    .bind(today)
-                    .execute(&mut *tx)
+                    .bind(today).exec()
                     .await?;
                 sent += 1;
             }
-            tx.commit().await?;
             Ok::<_, AppError>(())
-        }
+        })
         .await;
         crate::tenancy::logged(tenant, "esportazioni programmate", one);
     }

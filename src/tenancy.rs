@@ -113,7 +113,8 @@ pub async fn resolve_tenant(
         .unwrap_or_default();
     // Prima il sottodominio della piattaforma, poi i domini propri attivi (analisi §13.13).
     let slug = slug_from_host(host, &state.base_domain);
-    let tenant = sqlx::query_as::<_, Tenant>(
+    use crate::sql::Fetch as _;
+    let tenant = crate::sql::query(
         "select t.id, t.slug, t.name, t.default_locale, t.require_staff_2fa, t.family_signup,
                 coalesce(d.allow_backoffice, true) as backoffice, t.status = 'inactive' as read_only
          from platform.tenant t
@@ -124,7 +125,7 @@ pub async fn resolve_tenant(
     )
     .bind(slug)
     .bind(host_name(host))
-    .fetch_optional(&state.pool)
+    .optional::<Tenant>()
     .await?
     .ok_or(AppError::TenantNotFound)?;
     // un ente disattivo è in sola lettura: passano le letture e l'accesso
@@ -143,17 +144,27 @@ pub async fn resolve_tenant(
 
 /// La richiesta gira in una transazione di Laravel con l'ente impostato: modelli, query builder,
 /// regole di validazione e `db::query!` la usano, e la RLS vede solo le righe dell'ente.
-/// Una risposta d'errore annulla le scritture, come il `?` sulle transazioni a mano.
+/// Un errore (`AppError`, errore di Laravel) annulla le scritture, come il `?` sulle transazioni a
+/// mano di prima; una risposta con uno stato d'errore scelta dall'handler no.
 async fn in_request(
     tenant: Uuid,
     ip: Option<IpAddr>,
     work: impl Future<Output = Response>,
 ) -> Result<Response, AppError> {
-    let mut tx = laravel::db::begin().await?;
+    // sempre una transazione nuova, anche per le richieste interne dei tool MCP
+    let mut tx = laravel::db::default_connection()?
+        .outside_transaction()
+        .begin()
+        .await?;
     settings(&mut tx, tenant, ip).await?;
     let work = Box::pin(work);
     let response = tx.scope(async |_| Ok(work.await)).await?;
-    if response.status().is_client_error() || response.status().is_server_error() {
+    if response
+        .extensions()
+        .get::<crate::error::Failed>()
+        .is_some()
+        || response.status().is_server_error()
+    {
         tx.rollback().await?;
     } else {
         tx.commit().await?;
@@ -161,17 +172,51 @@ async fn in_request(
     Ok(response)
 }
 
-/// Esegue `work` nell'ente fuori da una richiesta (job, task pianificati, comandi, test), in una
-/// transazione che si conferma se `work` riesce.
-pub async fn run<T>(
+/// Esegue `work` nell'ente, in una transazione sua che si conferma se `work` riesce: job, task
+/// pianificati, comandi, test, e dentro una richiesta il lavoro su un altro ente (reti). Usa
+/// sempre un'altra connessione, quindi non tocca la transazione della richiesta in corso.
+pub async fn run<T, E: From<laravel::Error>>(
     tenant: Uuid,
-    work: impl AsyncFnOnce() -> laravel::Result<T>,
-) -> laravel::Result<T> {
-    laravel::db::transaction(async |tx| {
-        settings(tx, tenant, None).await?;
-        work().await
-    })
-    .await
+    work: impl AsyncFnOnce() -> Result<T, E>,
+) -> Result<T, E> {
+    run_by(tenant, None, None, work).await
+}
+
+/// Come `run`, con l'account che agisce o l'operatore della piattaforma come autori (audit).
+pub async fn run_by<T, E: From<laravel::Error>>(
+    tenant: Uuid,
+    account: Option<Uuid>,
+    operator: Option<Uuid>,
+    work: impl AsyncFnOnce() -> Result<T, E>,
+) -> Result<T, E> {
+    let mut failed = None;
+    let ip = CLIENT_IP.try_with(|ip| *ip).ok().flatten();
+    let result = laravel::db::default_connection()?
+        .outside_transaction()
+        .transaction(async |tx| {
+            settings(tx, tenant, ip).await?;
+            if let Some(account) = account {
+                act_as(account, operator).await?;
+            } else if let Some(operator) = operator {
+                let operator = operator.to_string();
+                laravel::db::query!("select set_config('app.operator_id', {operator}, true)")
+                    .select()
+                    .await?;
+            }
+            match work().await {
+                Ok(value) => Ok(value),
+                Err(e) => {
+                    failed = Some(e);
+                    Err(laravel::Error::msg("lavoro nell'ente non riuscito"))
+                }
+            }
+        })
+        .await;
+    match (result, failed) {
+        (Ok(value), _) => Ok(value),
+        (Err(_), Some(e)) => Err(e),
+        (Err(e), None) => Err(e.into()),
+    }
 }
 
 /// L'account che agisce nella transazione dell'ente: l'audit lo registra come autore e le policy
@@ -224,26 +269,28 @@ impl<S: Send + Sync> FromRequestParts<S> for Tenant {
 }
 
 /// L'ente per id (console della piattaforma).
-pub async fn by_id(pool: &PgPool, id: Uuid) -> Result<Option<Tenant>, AppError> {
-    Ok(sqlx::query_as(
+pub async fn by_id(id: Uuid) -> Result<Option<Tenant>, AppError> {
+    use crate::sql::Fetch as _;
+    Ok(crate::sql::query(
         "select t.id, t.slug, t.name, t.default_locale, t.require_staff_2fa, t.family_signup, true as backoffice,
                 t.status = 'inactive' as read_only
          from platform.tenant t where t.id = $1",
     )
     .bind(id)
-    .fetch_optional(pool)
+    .optional()
     .await?)
 }
 
 /// L'ente di un account Stripe collegato (webhook della piattaforma, fuori dal sottodominio).
-pub async fn by_stripe_account(pool: &PgPool, account: &str) -> Result<Option<Tenant>, AppError> {
-    Ok(sqlx::query_as(
+pub async fn by_stripe_account(account: &str) -> Result<Option<Tenant>, AppError> {
+    use crate::sql::Fetch as _;
+    Ok(crate::sql::query(
         "select t.id, t.slug, t.name, t.default_locale, t.require_staff_2fa, t.family_signup, true as backoffice, t.status = 'inactive' as read_only
          from platform.stripe_account s join platform.tenant t on t.id = s.tenant_id
          where s.account_id = $1",
     )
     .bind(account)
-    .fetch_optional(pool)
+    .optional()
     .await?)
 }
 
@@ -302,10 +349,11 @@ pub async fn begin_by(
 
 /// Apre un'operazione nella transazione: le sue scritture hanno lo stesso `operation_id`
 /// nell'audit e si possono annullare insieme (`undo_operation`).
-pub async fn start_operation(conn: &mut sqlx::PgConnection) -> Result<Uuid, AppError> {
+pub async fn start_operation() -> Result<Uuid, AppError> {
+    use crate::sql::Fetch as _;
     let id: String =
-        sqlx::query_scalar("select set_config('app.operation_id', uuidv7()::text, true)")
-            .fetch_one(conn)
+        crate::sql::query("select set_config('app.operation_id', uuidv7()::text, true)")
+            .scalar_one()
             .await?;
     Uuid::parse_str(&id).map_err(|e| AppError::Internal(e.to_string()))
 }
@@ -320,9 +368,10 @@ pub fn logged<T: Default>(tenant: Uuid, what: &str, result: Result<T, AppError>)
 }
 
 /// Il giorno di oggi in Italia: le scadenze dei nostri enti non cambiano a mezzanotte UTC.
-pub async fn today(conn: &mut sqlx::PgConnection) -> Result<chrono::NaiveDate, sqlx::Error> {
-    sqlx::query_scalar("select (now() at time zone 'Europe/Rome')::date")
-        .fetch_one(conn)
+pub async fn today() -> laravel::Result<chrono::NaiveDate> {
+    use crate::sql::Fetch as _;
+    crate::sql::query("select (now() at time zone 'Europe/Rome')::date")
+        .scalar_one()
         .await
 }
 

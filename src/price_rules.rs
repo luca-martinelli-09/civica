@@ -4,17 +4,15 @@
 //! scontabili quando nascono gli addebiti. Gli sconti non cumulabili vincono solo se convengono
 //! più della somma di quelli cumulabili; le maggiorazioni si sommano sempre; mai sotto zero.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::conditions::{self, CatalogField, Facts, Kind};
 use crate::error::{AppError, ErrorBody};
@@ -45,20 +43,16 @@ pub fn enrollment_fields() -> Vec<CatalogField> {
     .collect()
 }
 
-async fn full_catalog(
-    conn: &mut PgConnection,
-    locale: &str,
-) -> Result<Vec<CatalogField>, AppError> {
-    let mut fields = conditions::catalog(conn, locale).await?;
+async fn full_catalog(locale: &str) -> Result<Vec<CatalogField>, AppError> {
+    let mut fields = conditions::catalog(locale).await?;
     fields.extend(enrollment_fields());
     // quante scelte ha fatto in ogni opzione (es. le settimane del grest), per codice d'opzione
-    let options: Vec<(String, String)> = sqlx::query_as(
+    let options: Vec<(String, String)> = crate::sql::query(
         "select distinct on (code) code,
                 coalesce(label_i18n ->> $1, label_i18n ->> 'it', (select value from jsonb_each_text(label_i18n) limit 1))
          from offer_option order by code, id desc",
     )
-    .bind(locale)
-    .fetch_all(&mut *conn)
+    .bind(locale).all()
     .await?;
     fields.extend(options.into_iter().map(|(code, label)| CatalogField {
         field: format!("enrollment.choices.{code}"),
@@ -289,20 +283,15 @@ pub(crate) struct Rule {
 }
 
 /// Regole attive e valide in un giorno, nell'ordine di priorità.
-pub(crate) async fn applicable(
-    conn: &mut PgConnection,
-    locale: &str,
-    day: NaiveDate,
-) -> Result<Vec<Rule>, AppError> {
-    Ok(sqlx::query_as(
+pub(crate) async fn applicable(locale: &str, day: NaiveDate) -> Result<Vec<Rule>, AppError> {
+    Ok(crate::sql::query(
         "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, condition, effect, combinable
          from price_rule
          where active and (valid_from is null or valid_from <= $2) and (valid_to is null or valid_to >= $2)
          order by priority, code",
     )
     .bind(locale)
-    .bind(day)
-    .fetch_all(conn)
+    .bind(day).all()
     .await?)
 }
 
@@ -319,12 +308,8 @@ type EnrollmentFactsRow = (
 );
 
 /// Fatti per le regole di prezzo: la persona più l'iscrizione.
-pub(crate) async fn enrollment_facts(
-    conn: &mut PgConnection,
-    enrollment: Uuid,
-    day: NaiveDate,
-) -> Result<Facts, AppError> {
-    let (person, offer, offer_type, unit, category, siblings, others, promo): EnrollmentFactsRow = sqlx::query_as(
+pub(crate) async fn enrollment_facts(enrollment: Uuid, day: NaiveDate) -> Result<Facts, AppError> {
+    let (person, offer, offer_type, unit, category, siblings, others, promo): EnrollmentFactsRow = crate::sql::query(
         "select e.person_id, o.code, t.code, s.code, e.participant_category,
                 (select count(distinct w.ward_id) from guardianship g
                  join guardianship w on w.tenant_id = g.tenant_id and w.guardian_id = g.guardian_id
@@ -348,10 +333,9 @@ pub(crate) async fn enrollment_facts(
          left join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id
          where e.id = $1",
     )
-    .bind(enrollment)
-    .fetch_one(&mut *conn)
+    .bind(enrollment).one()
     .await?;
-    let mut facts = conditions::person_facts(conn, person, day).await?;
+    let mut facts = conditions::person_facts(person, day).await?;
     facts.insert("enrollment.offer".into(), json!(offer));
     facts.insert("enrollment.offer_type".into(), json!(offer_type));
     facts.insert("enrollment.unit".into(), json!(unit));
@@ -360,7 +344,7 @@ pub(crate) async fn enrollment_facts(
     facts.insert("enrollment.siblings".into(), json!(siblings));
     facts.insert("enrollment.person_enrollments".into(), json!(others));
     facts.insert("enrollment.promo_code".into(), json!(promo));
-    let counts: Vec<(String, i64)> = sqlx::query_as(
+    let counts: Vec<(String, i64)> = crate::sql::query(
         "select oo.code, count(x.enrollment_id)
          from enrollment e
          join offer_option oo on oo.tenant_id = e.tenant_id and oo.offer_id = e.offer_id
@@ -370,8 +354,7 @@ pub(crate) async fn enrollment_facts(
          where e.id = $1
          group by oo.code",
     )
-    .bind(enrollment)
-    .fetch_all(&mut *conn)
+    .bind(enrollment).all()
     .await?;
     for (code, n) in counts {
         facts.insert(format!("enrollment.choices.{code}"), json!(n));
@@ -406,21 +389,15 @@ fn yes() -> bool {
 /// Regole di prezzo dell'ente. Permesso `person.read`.
 #[utoipa::path(get, path = "/price-rules", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<PriceRule>)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<PriceRule>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+pub async fn list(current: CurrentAccount) -> Result<Json<Vec<PriceRule>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, condition, effect, combinable,
                 priority, valid_from, valid_to, active
          from price_rule order by priority, code",
     )
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -428,19 +405,14 @@ pub async fn list(
 /// Permesso `person.read`.
 #[utoipa::path(get, path = "/price-rules/catalog", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<CatalogField>)))]
-pub async fn catalog(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<CatalogField>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let fields = full_catalog(&mut tx, &current.tenant.default_locale).await?;
-    tx.commit().await?;
+pub async fn catalog(current: CurrentAccount) -> Result<Json<Vec<CatalogField>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let fields = full_catalog(&current.tenant.default_locale).await?;
     Ok(Json(fields))
 }
 
 /// Codice, nome, condizione ed effetto di una regola, contro il catalogo dei campi.
-async fn validate(conn: &mut PgConnection, locale: &str, r: &PriceRule) -> Result<(), AppError> {
+async fn validate(locale: &str, r: &PriceRule) -> Result<(), AppError> {
     let ok = !r.code.is_empty()
         && r.code
             .chars()
@@ -448,7 +420,7 @@ async fn validate(conn: &mut PgConnection, locale: &str, r: &PriceRule) -> Resul
     if !ok || r.name.trim().is_empty() {
         return Err(AppError::PriceInvalid("codice e nome".into()));
     }
-    let catalog = full_catalog(conn, locale).await?;
+    let catalog = full_catalog(locale).await?;
     // `{"all": []}` vale per tutti: la regola dipende solo dal suo effetto (es. gli scaglioni)
     let always = r
         .condition
@@ -463,13 +435,9 @@ async fn validate(conn: &mut PgConnection, locale: &str, r: &PriceRule) -> Resul
 }
 
 /// Salva una regola (nuova o con lo stesso codice), dopo averne controllato condizione ed effetto.
-pub(crate) async fn save(
-    conn: &mut PgConnection,
-    locale: &str,
-    r: &PriceRule,
-) -> Result<(), AppError> {
-    validate(conn, locale, r).await?;
-    sqlx::query(
+pub(crate) async fn save(locale: &str, r: &PriceRule) -> Result<(), AppError> {
+    validate(locale, r).await?;
+    crate::sql::query(
         "insert into price_rule (code, name_i18n, condition, effect, combinable, priority, valid_from, valid_to, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6, $7, $8, $9, $10)
          on conflict (tenant_id, code) do update
@@ -486,8 +454,7 @@ pub(crate) async fn save(
     .bind(r.priority)
     .bind(r.valid_from)
     .bind(r.valid_to)
-    .bind(r.active)
-    .execute(&mut *conn)
+    .bind(r.active).exec()
     .await
     .map_err(|_| AppError::PriceInvalid("date di validità".into()))?;
     Ok(())
@@ -513,15 +480,13 @@ pub struct RulePreview {
     security(("session" = [])),
     responses((status = 200, body = Vec<RulePreview>), (status = 400, body = ErrorBody, description = "`price.invalid` (con `detail`)")))]
 pub async fn preview(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(r): Json<PriceRule>,
 ) -> Result<Json<Vec<RulePreview>>, AppError> {
     let locale = &current.tenant.default_locale;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    validate(&mut tx, locale, &r).await?;
-    let rows: Vec<(Uuid, String, String, NaiveDate, Vec<i64>)> = sqlx::query_as(
+    current.require(OFFER_MANAGE).await?;
+    validate(locale, &r).await?;
+    let rows: Vec<(Uuid, String, String, NaiveDate, Vec<i64>)> = crate::sql::query(
         "select e.id, p.first_name || ' ' || p.last_name, coalesce(o.name_i18n ->> $1, o.name_i18n ->> 'it'),
                 e.created_at::date,
                 array(select op.amount_cents from offer_price op
@@ -539,12 +504,11 @@ pub async fn preview(
          where e.status not in ('withdrawn', 'rejected', 'transferred', 'waitlisted')
          order by e.created_at desc limit 30",
     )
-    .bind(locale)
-    .fetch_all(&mut *tx)
+    .bind(locale).all()
     .await?;
     let mut out = vec![];
     for (enrollment_id, person_name, offer_name, enrolled_on, lines) in rows {
-        let facts = enrollment_facts(&mut tx, enrollment_id, enrolled_on).await?;
+        let facts = enrollment_facts(enrollment_id, enrolled_on).await?;
         let matches = conditions::evaluate(&r.condition, &facts);
         out.push(RulePreview {
             enrollment_id,
@@ -560,7 +524,6 @@ pub async fn preview(
             },
         });
     }
-    tx.commit().await?;
     Ok(Json(out))
 }
 
@@ -569,17 +532,14 @@ pub async fn preview(
 #[utoipa::path(put, path = "/price-rules", tag = "money", request_body = PriceRule, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`price.invalid` (con `detail`)")))]
 pub async fn put(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(r): Json<PriceRule>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
+    current.require(OFFER_MANAGE).await?;
     if r.effect.get("formula").is_some() {
-        current.require(&mut tx, RATE_FORMULA).await?;
+        current.require(RATE_FORMULA).await?;
     }
-    save(&mut tx, &current.tenant.default_locale, &r).await?;
-    tx.commit().await?;
+    save(&current.tenant.default_locale, &r).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -587,20 +547,17 @@ pub async fn put(
 #[utoipa::path(delete, path = "/price-rules/{code}", tag = "money", params(("code" = String, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn delete(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(code): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    let done = sqlx::query("delete from price_rule where code = $1")
+    current.require(OFFER_MANAGE).await?;
+    let done = crate::sql::query("delete from price_rule where code = $1")
         .bind(&code)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

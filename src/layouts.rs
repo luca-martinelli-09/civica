@@ -3,9 +3,9 @@
 //! template lo estendono indicandone il codice. Il formato vuoto si eredita salendo. Un documento
 //! emesso si ricompone con le versioni dei template in uso quando è stato emesso.
 
+use crate::sql::Fetch as _;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::document_templates::{paper, prepare, render_body, wrap};
@@ -38,13 +38,13 @@ pub(crate) struct Version {
     pub parent_code: Option<String>,
 }
 
-pub(crate) async fn latest(conn: &mut PgConnection, code: &str) -> Result<Version, AppError> {
-    sqlx::query_as(
+pub(crate) async fn latest(code: &str) -> Result<Version, AppError> {
+    crate::sql::query(
         "select id, html, paper, parent_code from document_template where code = $1
          order by version desc limit 1",
     )
     .bind(code)
-    .fetch_optional(conn)
+    .optional()
     .await?
     .ok_or(AppError::NotFound)
 }
@@ -52,7 +52,6 @@ pub(crate) async fn latest(conn: &mut PgConnection, code: &str) -> Result<Versio
 /// HTML e formato dei template sopra una pagina, dal più vicino. Per una data passata vale la
 /// versione di allora (o la prima, per un documento di prima dei template).
 pub(crate) async fn ancestors(
-    conn: &mut PgConnection,
     code: &str,
     parent: Option<&str>,
     as_of: Option<DateTime<Utc>>,
@@ -66,15 +65,14 @@ pub(crate) async fn ancestors(
                 "i template si estendono in cerchio o troppo a fondo («{c}»)"
             )));
         }
-        let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        let row: Option<(String, Option<String>, Option<String>)> = crate::sql::query(
             "select html, paper, parent_code from document_template
              where code = $1 and kind in ('layout', 'email_layout')
              order by case when created_at <= coalesce($2, now()) then version else -version end desc
              limit 1",
         )
         .bind(&c)
-        .bind(as_of)
-        .fetch_optional(&mut *conn)
+        .bind(as_of).optional()
         .await?;
         let (html, paper, parent) = match row {
             Some(r) => r,
@@ -102,29 +100,27 @@ pub(crate) const SAMPLE_CONTENT: &str = "<h1 style=\"font-size: 15pt\">Titolo de
 
 /// La pagina completa: la pagina, poi ogni template sopra con la pagina al posto di `{{ content }}`.
 pub(crate) async fn compose(
-    conn: &mut PgConnection,
     page: Layout<'_>,
     data: &Value,
     as_of: Option<DateTime<Utc>>,
 ) -> Result<(String, Paper), AppError> {
-    compose_with(conn, page, data, as_of, None).await
+    compose_with(page, data, as_of, None).await
 }
 
 /// Come `compose`; `content` va nel `{{ content }}` della pagina stessa (anteprima di un template).
 pub(crate) async fn compose_with(
-    conn: &mut PgConnection,
     page: Layout<'_>,
     data: &Value,
     as_of: Option<DateTime<Utc>>,
     content: Option<String>,
 ) -> Result<(String, Paper), AppError> {
-    let chain = ancestors(conn, page.code, page.parent, as_of).await?;
+    let chain = ancestors(page.code, page.parent, as_of).await?;
     let format = page
         .paper
         .map(str::to_owned)
         .or_else(|| chain.iter().find_map(|(_, p)| p.clone()))
         .unwrap_or_else(|| "a4".to_owned());
-    let prepared = prepare(conn, data).await?;
+    let prepared = prepare(data).await?;
     let mut body = render_body(&prepared, page.html, content)?;
     for (html, _) in &chain {
         body = render_body(&prepared, html, Some(body))?;
@@ -133,24 +129,19 @@ pub(crate) async fn compose_with(
 }
 
 /// L'ultima versione del modello `code`, composta con i dati.
-pub(crate) async fn render_latest(
-    conn: &mut PgConnection,
-    code: &str,
-    data: &Value,
-) -> Result<(String, Paper), AppError> {
-    let v = latest(conn, code).await?;
+pub(crate) async fn render_latest(code: &str, data: &Value) -> Result<(String, Paper), AppError> {
+    let v = latest(code).await?;
     let page = Layout {
         code,
         html: &v.html,
         paper: v.paper.as_deref(),
         parent: v.parent_code.as_deref(),
     };
-    compose(conn, page, data, None).await
+    compose(page, data, None).await
 }
 
 /// Un documento interno (preventivo, verbale, nota di credito) sulla carta intestata dell'ente.
 pub(crate) async fn on_letterhead(
-    conn: &mut PgConnection,
     html: &str,
     data: &Value,
     as_of: Option<DateTime<Utc>>,
@@ -161,32 +152,32 @@ pub(crate) async fn on_letterhead(
         paper: Some("a4"),
         parent: Some(LETTERHEAD),
     };
-    compose(conn, page, data, as_of).await
+    compose(page, data, as_of).await
 }
 
 /// Il template di base per ogni ente, e le versioni con la vecchia carta intestata fissa
 /// (`{{ letterhead }}`) ripubblicate sul template: la stessa pagina, ma la carta intestata si
 /// modifica nel template. I documenti già emessi restano con la loro versione.
-pub(crate) async fn ensure(conn: &mut PgConnection) -> Result<(), AppError> {
-    sqlx::query(
+pub(crate) async fn ensure() -> Result<(), AppError> {
+    crate::sql::query(
         "insert into document_template (code, kind, version, name, paper, html)
          select $1, 'layout', 1, 'Carta intestata', 'a4', $2
          where not exists (select 1 from document_template where code = $1)",
     )
     .bind(LETTERHEAD)
     .bind(LETTERHEAD_HTML)
-    .execute(&mut *conn)
+    .exec()
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "insert into document_template (code, kind, version, name, html)
          select $1, 'email_layout', 1, 'Email', $2
          where not exists (select 1 from document_template where code = $1)",
     )
     .bind(crate::emails::EMAIL_LAYOUT)
     .bind(crate::emails::EMAIL_LAYOUT_HTML)
-    .execute(&mut *conn)
+    .exec()
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "insert into document_template (code, kind, version, locale, name, paper, html, parent_code,
                                         guardian_signature_rule, fields)
          select code, kind, version + 1, locale, name, paper, replace(html, '{{ letterhead }}', ''), $1,
@@ -194,11 +185,10 @@ pub(crate) async fn ensure(conn: &mut PgConnection) -> Result<(), AppError> {
          from (select distinct on (code) * from document_template order by code, version desc) t
          where kind <> 'layout' and parent_code is null and html like '%{{ letterhead }}%'",
     )
-    .bind(LETTERHEAD)
-    .execute(&mut *conn)
+    .bind(LETTERHEAD).exec()
     .await?;
     // i segnaposto in inglese come gli altri dati: `content`, `subject`, `fields` (prima in italiano)
-    sqlx::query(
+    crate::sql::query(
         r"insert into document_template (code, kind, version, locale, name, paper, html, parent_code,
                                          guardian_signature_rule, fields, subject, description)
           select code, kind, version + 1, locale, name, paper,
@@ -207,18 +197,17 @@ pub(crate) async fn ensure(conn: &mut PgConnection) -> Result<(), AppError> {
                  parent_code, guardian_signature_rule, fields, subject, description
           from (select distinct on (code) * from document_template order by code, version desc) t
           where html ~ '[{][{] (contenuto|oggetto) [}][}]' or html ~ '[{][{%][^}]*\mcampi\.'",
-    )
-    .execute(&mut *conn)
+    ).exec()
     .await?;
     let (codes, texts): (Vec<&str>, Vec<&str>) = DESCRIPTIONS.iter().copied().unzip();
-    sqlx::query(
+    crate::sql::query(
         "update document_template t set description = d.text
          from unnest($1::text[], $2::text[]) d(code, text)
          where t.code = d.code and t.description is null",
     )
     .bind(&codes)
     .bind(&texts)
-    .execute(&mut *conn)
+    .exec()
     .await?;
     Ok(())
 }

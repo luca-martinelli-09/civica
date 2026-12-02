@@ -2,7 +2,7 @@
 //! per un'entità dall'ultima chiusura, conta la cassa e la chiude; la differenza resta nello storico.
 //! Un incasso in contanti entra in una chiusura sola.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Query;
 use axum::http::StatusCode;
@@ -10,7 +10,6 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::PAYMENT_RECORD;
@@ -54,29 +53,25 @@ const OPEN_REFUNDS: &str =
 #[utoipa::path(get, path = "/cash/open", tag = "money", params(EntityQuery), security(("session" = [])),
     responses((status = 200, body = OpenCash)))]
 pub async fn open(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<EntityQuery>,
 ) -> Result<Json<OpenCash>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
-    let payments: Vec<CashPayment> = sqlx::query_as(&format!(
+    current.require(PAYMENT_RECORD).await?;
+    let payments: Vec<CashPayment> = crate::sql::query_built(&format!(
         "select p.id, p.received_on, p.amount_cents, pe.first_name || ' ' || pe.last_name as payer_name,
                 d.year || '/' || lpad(d.number::text, 4, '0') as receipt_number
          {OPEN} order by p.created_at"
     ))
     .bind(current.id)
-    .bind(q.legal_entity_id)
-    .fetch_all(&mut *tx)
+    .bind(q.legal_entity_id).all()
     .await?;
-    let refunds_cents: i64 = sqlx::query_scalar(&format!(
+    let refunds_cents: i64 = crate::sql::query_built(&format!(
         "select coalesce(sum(r.amount_cents), 0)::bigint {OPEN_REFUNDS}"
     ))
     .bind(current.id)
     .bind(q.legal_entity_id)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await?;
-    tx.commit().await?;
     Ok(Json(OpenCash {
         expected_cents: payments.iter().map(|p| p.amount_cents).sum::<i64>() - refunds_cents,
         refunds_cents,
@@ -111,25 +106,23 @@ pub struct CashClosing {
 #[utoipa::path(post, path = "/cash/closings", tag = "money", request_body = ClosingInput, security(("session" = [])),
     responses((status = 201, body = CashClosing), (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)")))]
 pub async fn close(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(c): Json<ClosingInput>,
 ) -> Result<(StatusCode, Json<CashClosing>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
-    let ids: Vec<(Uuid, i64)> = sqlx::query_as(&format!(
+    current.require(PAYMENT_RECORD).await?;
+    let ids: Vec<(Uuid, i64)> = crate::sql::query_built(&format!(
         "select p.id, p.amount_cents {OPEN} for update of p"
     ))
     .bind(current.id)
     .bind(c.legal_entity_id)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    let refunds: Vec<(Uuid, i64)> = sqlx::query_as(&format!(
+    let refunds: Vec<(Uuid, i64)> = crate::sql::query_built(&format!(
         "select r.id, r.amount_cents {OPEN_REFUNDS} for update of r"
     ))
     .bind(current.id)
     .bind(c.legal_entity_id)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
     let expected: i64 =
         ids.iter().map(|(_, a)| a).sum::<i64>() - refunds.iter().map(|(_, a)| a).sum::<i64>();
@@ -139,7 +132,7 @@ pub async fn close(
             "con una differenza serve una nota".into(),
         ));
     }
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into cash_closing (legal_entity_id, account_id, expected_cents, counted_cents, payments, note)
          values ($1, $2, $3, $4, $5, $6) returning id",
     )
@@ -148,26 +141,24 @@ pub async fn close(
     .bind(expected)
     .bind(c.counted_cents)
     .bind(ids.len() as i32)
-    .bind(note)
-    .fetch_one(&mut *tx)
+    .bind(note).scalar_one()
     .await?;
     let payment_ids: Vec<Uuid> = ids.iter().map(|(p, _)| *p).collect();
-    sqlx::query("update payment set cash_closing_id = $1 where id = any($2)")
+    crate::sql::query("update payment set cash_closing_id = $1 where id = any($2)")
         .bind(id)
         .bind(&payment_ids)
-        .execute(&mut *tx)
+        .exec()
         .await?;
     let refund_ids: Vec<Uuid> = refunds.iter().map(|(r, _)| *r).collect();
-    sqlx::query("update refund set cash_closing_id = $1 where id = any($2)")
+    crate::sql::query("update refund set cash_closing_id = $1 where id = any($2)")
         .bind(id)
         .bind(&refund_ids)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    let closing = sqlx::query_as(&format!("{CLOSINGS} where c.id = $1"))
+    let closing = crate::sql::query_built(&format!("{CLOSINGS} where c.id = $1"))
         .bind(id)
-        .fetch_one(&mut *tx)
+        .one()
         .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(closing)))
 }
 
@@ -183,18 +174,15 @@ const CLOSINGS: &str =
 #[utoipa::path(get, path = "/cash/closings", tag = "money", params(EntityQuery), security(("session" = [])),
     responses((status = 200, body = Vec<CashClosing>)))]
 pub async fn closings(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<EntityQuery>,
 ) -> Result<Json<Vec<CashClosing>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PAYMENT_RECORD).await?;
+    let rows = crate::sql::query_built(&format!(
         "{CLOSINGS} where c.legal_entity_id = $1 order by c.closed_at desc limit 200"
     ))
     .bind(q.legal_entity_id)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }

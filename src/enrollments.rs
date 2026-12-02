@@ -3,19 +3,17 @@
 //! posto (nell'offerta o in una sua scelta) va in lista d'attesa e ne esce da solo quando un posto
 //! si libera.
 
+use crate::sql::Fetch as _;
 use std::collections::{HashMap, HashSet};
 
-use crate::State;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::conditions::{self, Facts};
 use crate::error::{AppError, ErrorBody};
@@ -212,45 +210,42 @@ fn repeats(o: &OfferOption, parent: &OfferOption, mine: &[&Choice]) -> Result<()
 
 /// C'è posto nell'offerta e in ognuna di queste scelte?
 pub(crate) async fn fits(
-    conn: &mut PgConnection,
     offer: Uuid,
     capacity: Option<i32>,
     choices: &[Uuid],
 ) -> Result<bool, AppError> {
     if let Some(cap) = capacity {
-        let taken: i64 = sqlx::query_scalar(&format!(
+        let taken: i64 = crate::sql::query_built(&format!(
             "select count(*) from enrollment where offer_id = $1 and status in {ALIVE}"
         ))
         .bind(offer)
-        .fetch_one(&mut *conn)
+        .scalar_one()
         .await?;
         if taken >= i64::from(cap) {
             return Ok(false);
         }
     }
-    let full: bool = sqlx::query_scalar(&format!(
+    let full: bool = crate::sql::query_built(&format!(
         "select exists (select 1 from offer_option_choice c where c.id = any($1) and c.capacity is not null
                           and c.capacity <= (select count(*) from enrollment_option x
                                              join enrollment e on e.tenant_id = x.tenant_id and e.id = x.enrollment_id
                                              where x.offer_option_choice_id = c.id and x.removed_at is null
                                                and e.status in {ALIVE}))"
     ))
-    .bind(choices)
-    .fetch_one(&mut *conn)
+    .bind(choices).scalar_one()
     .await?;
     Ok(!full)
 }
 
 /// Iscrive una persona: la logica unica di sportello e portale. Chi chiama tiene la transazione.
 pub async fn enroll(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     offer: Uuid,
     input: &EnrollInput,
 ) -> Result<EnrollOutcome, AppError> {
     let locale = &current.tenant.default_locale;
     // il lucchetto sull'offerta mette in fila le iscrizioni: gli ultimi posti vanno a uno solo
-    let o: (Option<i32>, bool, String, Value) = sqlx::query_as(
+    let o: (Option<i32>, bool, String, Value) = crate::sql::query_built(
         // un'offerta di una stagione chiusa vale come chiusa: lo storico resta, iscrizioni nuove no
         "select capacity, waitlist_enabled,
                 case when exists (select 1 from season s where s.id = offer.season_id and s.status = 'closed')
@@ -258,8 +253,7 @@ pub async fn enroll(
                 enrollment_windows
          from offer where id = $1 and deleted_at is null for update",
     )
-    .bind(offer)
-    .fetch_optional(&mut *conn)
+    .bind(offer).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let o = OfferRow {
@@ -275,8 +269,8 @@ pub async fn enroll(
     if o.status == "closed" || o.status == "archived" || (online && o.status != "published") {
         return Err(AppError::OfferClosed);
     }
-    let today = crate::tenancy::today(conn).await?;
-    let facts: Facts = conditions::person_facts(conn, input.person_id, today).await?;
+    let today = crate::tenancy::today().await?;
+    let facts: Facts = conditions::person_facts(input.person_id, today).await?;
     if online {
         let now = Utc::now();
         let open = o.windows.as_array().is_some_and(|ws| {
@@ -305,7 +299,7 @@ pub async fn enroll(
         .filter(|c| !c.is_empty());
     let mut warnings = vec![];
     let mut to_waitlist = false;
-    let requirements = requirements_of(conn, locale, offer).await?;
+    let requirements = requirements_of(locale, offer).await?;
     // le regole scritte vedono anche le scelte: si valutano dopo averle controllate
     let (scripted, plain): (Vec<_>, Vec<_>) = requirements
         .into_iter()
@@ -324,7 +318,7 @@ pub async fn enroll(
         }
     }
 
-    crate::addons::check_parent(conn, offer, input.person_id, input.parent_enrollment_id).await?;
+    crate::addons::check_parent(offer, input.person_id, input.parent_enrollment_id).await?;
     let promo = input
         .promo_code
         .as_deref()
@@ -338,7 +332,7 @@ pub async fn enroll(
     }) {
         return Err(AppError::ChoicesInvalid("codice promo".into()));
     }
-    let options = options_of(conn, locale, offer).await?;
+    let options = options_of(locale, offer).await?;
     check_choices(&options, &input.choices).map_err(AppError::ChoicesInvalid)?;
     let picked = crate::enrollment_rules::picked(&options, &input.choices);
     for r in scripted {
@@ -352,7 +346,7 @@ pub async fn enroll(
             _ => warnings.push(r.name),
         }
     }
-    if !to_waitlist && !fits(conn, offer, o.capacity, &input.choices).await? {
+    if !to_waitlist && !fits(offer, o.capacity, &input.choices).await? {
         if !o.waitlist_enabled {
             return Err(AppError::OfferFull);
         }
@@ -364,7 +358,7 @@ pub async fn enroll(
     } else {
         "pending_approval"
     };
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into enrollment (offer_id, person_id, status, channel, enrolled_by_account_id, participant_category,
                                  waitlisted_at, activated_at, parent_enrollment_id, transferred_from_enrollment_id,
                                  promo_code)
@@ -380,29 +374,28 @@ pub async fn enroll(
     .bind(category)
     .bind(input.parent_enrollment_id)
     .bind(input.transferred_from)
-    .bind(promo.as_deref())
-    .fetch_one(&mut *conn)
+    .bind(promo.as_deref()).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::AlreadyEnrolled,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::AlreadyEnrolled,
         _ => e.into(),
     })?;
     for choice in &input.choices {
-        sqlx::query(
+        crate::sql::query(
             "insert into enrollment_option (enrollment_id, offer_option_choice_id) values ($1, $2)",
         )
         .bind(id)
         .bind(choice)
-        .execute(&mut *conn)
+        .exec()
         .await?;
     }
     for sig in &input.signatures {
-        signatures::record(conn, "enrollment", id, input.person_id, sig, &input.channel).await?;
+        signatures::record("enrollment", id, input.person_id, sig, &input.channel).await?;
     }
     let status = if to_waitlist {
         status.to_owned()
     } else {
-        settle(conn, current, id).await?
+        settle(current, id).await?
     };
     let prices: HashMap<Uuid, i64> = options
         .iter()
@@ -412,22 +405,20 @@ pub async fn enroll(
                 .filter_map(|c| c.id.map(|id| (id, c.price_cents)))
         })
         .collect();
-    let base: i64 = sqlx::query_scalar(
+    let base: i64 = crate::sql::query(
         "select coalesce(sum(amount_cents), 0)::bigint from offer_price
          where offer_id = $1 and mandatory and (participant_category is null or participant_category = $2)",
     )
     .bind(offer)
-    .bind(category)
-    .fetch_one(&mut *conn)
+    .bind(category).scalar_one()
     .await?;
     // con gli addebiti già nati vale il loro totale, sconti e maggiorazioni compresi
-    let charged: Option<i64> = sqlx::query_scalar(
+    let charged: Option<i64> = crate::sql::query(
         "select sum(c.list_amount_cents + coalesce((select sum(a.amount_cents) from charge_adjustment a
                                                      where a.charge_id = c.id), 0))::bigint
          from charge c where c.enrollment_id = $1",
     )
-    .bind(id)
-    .fetch_one(&mut *conn)
+    .bind(id).scalar_one()
     .await?;
     let listed = base
         + input
@@ -448,14 +439,10 @@ pub async fn enroll(
 /// Stato di un'iscrizione che ha il posto: per un minore, se l'offerta chiede firme e non sono
 /// complete, "manca una firma" (e i tutori che non hanno firmato ricevono un promemoria); poi
 /// l'approvazione, se l'offerta o un requisito la chiedono; altrimenti iscritto.
-pub(crate) async fn settle(
-    conn: &mut PgConnection,
-    current: &CurrentAccount,
-    id: Uuid,
-) -> Result<String, AppError> {
+pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String, AppError> {
     let locale = &current.tenant.default_locale;
     let (person, offer, category, rule, requires_approval, offer_name): (Uuid, Uuid, Option<String>, Option<String>, bool, String) =
-        sqlx::query_as(
+        crate::sql::query(
             "select e.person_id, e.offer_id, e.participant_category,
                     coalesce(o.guardian_signature_rule, t.guardian_signature_rule), o.requires_approval,
                     coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it')
@@ -464,24 +451,23 @@ pub(crate) async fn settle(
              where e.id = $1",
         )
         .bind(id)
-        .bind(locale)
-        .fetch_one(&mut *conn)
+        .bind(locale).one()
         .await?;
-    let today = crate::tenancy::today(conn).await?;
-    let facts = conditions::person_facts(conn, person, today).await?;
+    let today = crate::tenancy::today().await?;
+    let facts = conditions::person_facts(person, today).await?;
     let minor = facts
         .get("person.is_minor")
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let mut missing = vec![];
     if let (true, Some(rule)) = (minor, rule.as_deref()) {
-        let guardians = signatures::signing_guardians(conn, person).await?;
-        let signed: Vec<(Uuid, bool)> = sqlx::query_as(
+        let guardians = signatures::signing_guardians(person).await?;
+        let signed: Vec<(Uuid, bool)> = crate::sql::query(
             "select guardian_id, declaration from guardian_signature
              where subject_table = 'enrollment' and subject_id = $1",
         )
         .bind(id)
-        .fetch_all(&mut *conn)
+        .all()
         .await?;
         let signed_by = |g: &Uuid| signed.iter().any(|(s, _)| s == g);
         let complete = signatures::complete(rule, &guardians, &signed);
@@ -496,7 +482,7 @@ pub(crate) async fn settle(
     let needs_approval = requires_approval
         || {
             let mut approval = false;
-            for r in requirements_of(conn, locale, offer).await? {
+            for r in requirements_of(locale, offer).await? {
                 let applies = r
                     .category
                     .as_deref()
@@ -507,13 +493,12 @@ pub(crate) async fn settle(
                 let holds = match &r.script {
                     None => conditions::evaluate(&r.condition, &facts),
                     Some(_) => {
-                        let chosen: Vec<Uuid> = sqlx::query_scalar(
+                        let chosen: Vec<Uuid> = crate::sql::query(
                         "select offer_option_choice_id from enrollment_option where enrollment_id = $1 and removed_at is null",
                     )
-                    .bind(id)
-                    .fetch_all(&mut *conn)
+                    .bind(id).scalar_all()
                     .await?;
-                        let options = options_of(conn, locale, offer).await?;
+                        let options = options_of(locale, offer).await?;
                         script_holds(
                             &r,
                             &facts,
@@ -534,29 +519,26 @@ pub(crate) async fn settle(
     } else {
         "active"
     };
-    sqlx::query(
+    crate::sql::query(
         "update enrollment set status = $2, activated_at = case when $2 = 'active' then coalesce(activated_at, now()) end
          where id = $1",
     )
     .bind(id)
-    .bind(status)
-    .execute(&mut *conn)
+    .bind(status).exec()
     .await?;
     if status == "pending_signature" {
         let ward: String =
-            sqlx::query_scalar("select first_name || ' ' || last_name from person where id = $1")
+            crate::sql::query("select first_name || ' ' || last_name from person where id = $1")
                 .bind(person)
-                .fetch_one(&mut *conn)
+                .scalar_one()
                 .await?;
-        let recipients: Vec<(Uuid, String, String)> = sqlx::query_as(
+        let recipients: Vec<(Uuid, String, String)> = crate::sql::query(
             "select id, email, first_name from person where id = any($1) and email is not null and deleted_at is null",
         )
-        .bind(&missing)
-        .fetch_all(&mut *conn)
+        .bind(&missing).all()
         .await?;
         for (guardian, email, first_name) in recipients {
             enqueue_email(
-                conn,
                 NewEmail {
                     person_id: Some(guardian),
                     recipient: &email,
@@ -570,48 +552,43 @@ pub(crate) async fn settle(
     }
     // chi passa da qui ha il posto: nascono gli addebiti (una volta sola), col riepilogo a chi paga
     let charged: bool =
-        sqlx::query_scalar("select exists (select 1 from charge where enrollment_id = $1)")
+        crate::sql::query("select exists (select 1 from charge where enrollment_id = $1)")
             .bind(id)
-            .fetch_one(&mut *conn)
+            .scalar_one()
             .await?;
-    crate::charges::ensure_for_enrollment(conn, current, id).await?;
+    crate::charges::ensure_for_enrollment(current, id).await?;
     if !charged {
-        crate::enrollment_summary::send(conn, current, id).await?;
+        crate::enrollment_summary::send(current, id).await?;
     }
-    crate::passes::issue(conn, id).await?;
+    crate::passes::issue(id).await?;
     Ok(status.to_owned())
 }
 
 /// Riempie i posti liberi con la lista d'attesa, nell'ordine d'arrivo: passa chi ci sta con le
 /// sue scelte. Restituisce chi è passato.
-pub(crate) async fn promote(
-    conn: &mut PgConnection,
-    current: &CurrentAccount,
-    offer: Uuid,
-) -> Result<Vec<Uuid>, AppError> {
-    let (capacity, hours): (Option<i32>, Option<i32>) =
-        sqlx::query_as("select capacity, waitlist_offer_hours from offer where id = $1 for update")
-            .bind(offer)
-            .fetch_one(&mut *conn)
-            .await?;
-    let waiting: Vec<Uuid> = sqlx::query_scalar(
-        "select id from enrollment where offer_id = $1 and status = 'waitlisted' order by waitlisted_at, id",
+pub(crate) async fn promote(current: &CurrentAccount, offer: Uuid) -> Result<Vec<Uuid>, AppError> {
+    let (capacity, hours): (Option<i32>, Option<i32>) = crate::sql::query(
+        "select capacity, waitlist_offer_hours from offer where id = $1 for update",
     )
     .bind(offer)
-    .fetch_all(&mut *conn)
+    .one()
+    .await?;
+    let waiting: Vec<Uuid> = crate::sql::query(
+        "select id from enrollment where offer_id = $1 and status = 'waitlisted' order by waitlisted_at, id",
+    )
+    .bind(offer).scalar_all()
     .await?;
     let mut promoted = vec![];
     for id in waiting {
-        if fits_enrollment(conn, offer, capacity, id).await? {
+        if fits_enrollment(offer, capacity, id).await? {
             match hours {
                 // lista d'attesa a tempo: il posto è offerto, e resta suo fino alla scadenza
                 Some(h) => {
                     let tenant = &current.tenant;
-                    waitlist::offer_place(conn, id, h, &tenant.default_locale, &tenant.name)
-                        .await?;
+                    waitlist::offer_place(id, h, &tenant.default_locale, &tenant.name).await?;
                 }
                 None => {
-                    settle(conn, current, id).await?;
+                    settle(current, id).await?;
                 }
             }
             promoted.push(id);
@@ -622,18 +599,16 @@ pub(crate) async fn promote(
 
 /// C'è posto per un'iscrizione già registrata, con le sue scelte?
 pub(crate) async fn fits_enrollment(
-    conn: &mut PgConnection,
     offer: Uuid,
     capacity: Option<i32>,
     id: Uuid,
 ) -> Result<bool, AppError> {
-    let choices: Vec<Uuid> = sqlx::query_scalar(
+    let choices: Vec<Uuid> = crate::sql::query(
         "select offer_option_choice_id from enrollment_option where enrollment_id = $1 and removed_at is null",
     )
-    .bind(id)
-    .fetch_all(&mut *conn)
+    .bind(id).scalar_all()
     .await?;
-    fits(conn, offer, capacity, &choices).await
+    fits(offer, capacity, &choices).await
 }
 
 /// Iscrive una persona allo sportello. Permesso `enrollment.write`.
@@ -643,15 +618,12 @@ pub(crate) async fn fits_enrollment(
               (status = 400, body = ErrorBody, description = "`enrollment.choices_invalid` (con `detail`), `enrollment.requirement_failed` (con `detail`), `enrollment.window_closed`"),
               (status = 409, body = ErrorBody, description = "`enrollment.already_enrolled`, `offer.full`, `offer.closed`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
     Json(input): Json<EnrollInput>,
 ) -> Result<(StatusCode, Json<EnrollOutcome>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ENROLLMENT_WRITE).await?;
-    let outcome = enroll(&mut tx, &current, offer, &input).await?;
-    tx.commit().await?;
+    current.require(ENROLLMENT_WRITE).await?;
+    let outcome = enroll(&current, offer, &input).await?;
     Ok((StatusCode::CREATED, Json(outcome)))
 }
 
@@ -681,13 +653,11 @@ pub struct Enrollment {
 #[utoipa::path(get, path = "/offers/{id}/enrollments", tag = "offers", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Enrollment>)))]
 pub async fn list(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Vec<Enrollment>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select e.id, e.person_id, p.first_name, p.last_name, e.status, e.channel, e.participant_category,
                 e.created_at, e.waitlisted_at, e.place_offered_until,
                 array(select coalesce(ao.name_i18n ->> $2, ao.name_i18n ->> 'it') from enrollment ae
@@ -707,10 +677,8 @@ pub async fn list(
                   e.waitlisted_at, p.last_name, p.first_name",
     )
     .bind(offer)
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -737,32 +705,25 @@ pub struct WithdrawOutcome {
     request_body = Withdrawal, security(("session" = [])),
     responses((status = 200, body = WithdrawOutcome), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn withdraw(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(w): Json<Withdrawal>,
 ) -> Result<Json<WithdrawOutcome>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ENROLLMENT_WRITE).await?;
-    let effective_on = w
-        .effective_on
-        .unwrap_or(crate::tenancy::today(&mut tx).await?);
-    let offer: Uuid = sqlx::query_scalar(
+    current.require(ENROLLMENT_WRITE).await?;
+    let effective_on = w.effective_on.unwrap_or(crate::tenancy::today().await?);
+    let offer: Uuid = crate::sql::query(
         "update enrollment set status = 'withdrawn', withdrawn_at = now(), withdrawal_reason = $2,
                 ended_on = $3
          where id = $1 and status not in ('withdrawn', 'rejected', 'transferred') returning offer_id",
     )
     .bind(id)
     .bind(w.reason.trim())
-    .bind(effective_on)
-    .fetch_optional(&mut *tx)
+    .bind(effective_on).scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    let released =
-        crate::credit::withdraw_charges(&mut tx, id, effective_on, w.reason.trim()).await?;
-    let promoted = promote(&mut tx, &current, offer).await?;
-    let addons = crate::addons::children(&mut tx, id).await?;
-    tx.commit().await?;
+    let released = crate::credit::withdraw_charges(id, effective_on, w.reason.trim()).await?;
+    let promoted = promote(&current, offer).await?;
+    let addons = crate::addons::children(id).await?;
     Ok(Json(WithdrawOutcome {
         promoted,
         addons,
@@ -775,22 +736,18 @@ pub async fn withdraw(
     security(("session" = [])),
     responses((status = 204, description = "Approvata"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn approve(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ENROLLMENT_WRITE).await?;
-    let done = sqlx::query(
+    current.require(ENROLLMENT_WRITE).await?;
+    let done = crate::sql::query(
         "update enrollment set status = 'active', activated_at = now() where id = $1 and status = 'pending_approval'",
     )
-    .bind(id)
-    .execute(&mut *tx)
+    .bind(id).exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -808,27 +765,23 @@ pub struct SignOutcome {
               (status = 400, body = ErrorBody, description = "`enrollment.signature_not_allowed`: non è un tutore che può firmare"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn sign(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(sig): Json<SignatureInput>,
 ) -> Result<Json<SignOutcome>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ENROLLMENT_WRITE).await?;
-    let (ward, status): (Uuid, String) = sqlx::query_as(
+    current.require(ENROLLMENT_WRITE).await?;
+    let (ward, status): (Uuid, String) = crate::sql::query(
         "select person_id, status from enrollment where id = $1 and status not in ('withdrawn', 'rejected', 'transferred')",
     )
-    .bind(id)
-    .fetch_optional(&mut *tx)
+    .bind(id).optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    signatures::record(&mut tx, "enrollment", id, ward, &sig, "desk").await?;
+    signatures::record("enrollment", id, ward, &sig, "desk").await?;
     let status = if status == "pending_signature" {
-        settle(&mut tx, &current, id).await?
+        settle(&current, id).await?
     } else {
         status
     };
-    tx.commit().await?;
     Ok(Json(SignOutcome { status }))
 }
 

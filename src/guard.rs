@@ -4,6 +4,7 @@
 //! che mandano email). Il login ha già il suo limite sui tentativi falliti.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::extract::Request;
 use axum::http::{HeaderValue, Method, header};
 use axum::middleware::Next;
@@ -43,7 +44,7 @@ pub async fn limit(State(state): State<AppState>, req: Request, next: Next) -> R
     if let Some((path, max, window)) = exact.or(hooks)
         && let Some(ip) = crate::tenancy::client_ip(&req, state.trust_proxy)
     {
-        match hit(&state.pool, &format!("{path}|{ip}"), *window).await {
+        match hit(&format!("{path}|{ip}"), *window).await {
             Ok(n) if n > *max => return AppError::RateLimited.into_response(),
             Ok(_) => {}
             // il contatore non deve fermare il servizio
@@ -55,8 +56,8 @@ pub async fn limit(State(state): State<AppState>, req: Request, next: Next) -> R
 
 /// Conta una richiesta per la chiave nella finestra di `window` secondi; restituisce quante ne
 /// ha contate la finestra in corso.
-pub(crate) async fn hit(pool: &sqlx::PgPool, key: &str, window: i32) -> Result<i32, sqlx::Error> {
-    sqlx::query_scalar(
+pub(crate) async fn hit(key: &str, window: i32) -> laravel::Result<i32> {
+    crate::sql::query_outside(
         "insert into platform.rate_limit (key, window_started_at, hits) values ($1, now(), 1)
          on conflict (key) do update set
              hits = case when rate_limit.window_started_at > now() - make_interval(secs => $2)
@@ -66,25 +67,23 @@ pub(crate) async fn hit(pool: &sqlx::PgPool, key: &str, window: i32) -> Result<i
          returning hits",
     )
     .bind(key)
-    .bind(f64::from(window))
-    .fetch_one(pool)
+    .bind(f64::from(window)).scalar_one()
     .await
 }
 
 /// Toglie i contatori più vecchi di un giorno e gli accessi falliti più vecchi di 30 giorni. La
 /// chiama il worker.
-pub async fn sweep(pool: &sqlx::PgPool) -> Result<u64, sqlx::Error> {
-    let counters = sqlx::query(
+pub async fn sweep(_pool: &sqlx::PgPool) -> laravel::Result<u64> {
+    let counters = crate::sql::query(
         "delete from platform.rate_limit where window_started_at < now() - interval '1 day'",
     )
-    .execute(pool)
-    .await?
-    .rows_affected();
-    let failures =
-        sqlx::query("delete from platform.login_failure where at < now() - interval '30 days'")
-            .execute(pool)
-            .await?
-            .rows_affected();
+    .exec()
+    .await?;
+    let failures = crate::sql::query(
+        "delete from platform.login_failure where at < now() - interval '30 days'",
+    )
+    .exec()
+    .await?;
     Ok(counters + failures)
 }
 

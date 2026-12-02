@@ -2,7 +2,7 @@
 //! `admin` li ha tutti. Un ruolo limitato (a una sezione, a un gruppo, alle persone che segue) dà i suoi
 //! permessi sulle sole persone visibili: lo fanno rispettare le policy `reach` (migrazione 0011).
 
-use sqlx::PgConnection;
+use crate::sql::Fetch as _;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -145,18 +145,14 @@ pub const LIMITED: &[&str] = &[
     LOAN_MANAGE,
 ];
 
-pub async fn has(
-    conn: &mut PgConnection,
-    account_id: Uuid,
-    permission: &str,
-) -> Result<bool, sqlx::Error> {
+pub async fn has(account_id: Uuid, permission: &str) -> laravel::Result<bool> {
     // dati sanitari e tutela non vanno a un assistente esterno, qualunque ruolo abbia l'account
     if crate::mcp::current().is_some()
         && [HEALTH_DATA_READ, SAFEGUARDING_MANAGE].contains(&permission)
     {
         return Ok(false);
     }
-    sqlx::query_scalar(
+    crate::sql::query(
         "select exists (
              select 1
              from role_assignment ra
@@ -167,22 +163,17 @@ pub async fn has(
                and ((r.is_system and r.key = 'admin') or rp.permission is not null))",
     )
     .bind(account_id)
-    .bind(permission)
-    .fetch_one(conn)
+    .bind(permission).scalar_one()
     .await
 }
 
 impl CurrentAccount {
     /// Ogni permesso è un potere del back-office: sui domini senza back-office non vale.
-    pub async fn require(
-        &self,
-        conn: &mut PgConnection,
-        permission: &'static str,
-    ) -> Result<(), AppError> {
+    pub async fn require(&self, permission: &'static str) -> Result<(), AppError> {
         if !self.tenant.backoffice {
             return Err(AppError::BackofficeElsewhere);
         }
-        if has(conn, self.id, permission).await? {
+        if has(self.id, permission).await? {
             Ok(())
         } else {
             Err(AppError::Forbidden(permission))

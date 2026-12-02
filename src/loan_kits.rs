@@ -2,14 +2,13 @@
 //! strumento del corso, la giacca della divisa) e mostra a chi manca ancora la consegna: iscrizioni
 //! in corso senza una consegna aperta, alla persona, di un bene o di un articolo di quella categoria.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{OFFER_MANAGE, PERSON_READ};
@@ -24,19 +23,16 @@ pub struct LoanKit {
 #[utoipa::path(get, path = "/offers/{id}/loan-kit", tag = "inventory", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = LoanKit), (status = 404, body = ErrorBody)))]
 pub async fn get(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<LoanKit>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let categories: sqlx::types::Json<Vec<String>> =
-        sqlx::query_scalar("select loan_kit from offer where id = $1")
+        crate::sql::query("select loan_kit from offer where id = $1")
             .bind(offer)
-            .fetch_optional(&mut *tx)
+            .scalar_optional()
             .await?
             .ok_or(AppError::NotFound)?;
-    tx.commit().await?;
     Ok(Json(LoanKit {
         categories: categories.0,
     }))
@@ -47,7 +43,6 @@ pub async fn get(
     request_body = LoanKit, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn set(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
     Json(k): Json<LoanKit>,
@@ -55,26 +50,24 @@ pub async fn set(
     let mut codes = k.categories.clone();
     codes.sort();
     codes.dedup();
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    let known: i64 = sqlx::query_scalar("select count(*) from asset_category where code = any($1)")
+    current.require(OFFER_MANAGE).await?;
+    let known: i64 = crate::sql::query("select count(*) from asset_category where code = any($1)")
         .bind(&codes)
-        .fetch_one(&mut *tx)
+        .scalar_one()
         .await?;
     if known != codes.len() as i64 {
         return Err(AppError::OfferInvalid(
             "categoria di beni sconosciuta".into(),
         ));
     }
-    let done = sqlx::query("update offer set loan_kit = $2 where id = $1")
+    let done = crate::sql::query("update offer set loan_kit = $2 where id = $1")
         .bind(offer)
         .bind(serde_json::json!(codes))
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -91,13 +84,11 @@ pub struct KitPending {
 #[utoipa::path(get, path = "/offers/{id}/loan-kit/pending", tag = "inventory", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<KitPending>)))]
 pub async fn pending(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Vec<KitPending>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select e.id as enrollment_id, p.id as person_id, p.first_name || ' ' || p.last_name as person_name,
                 array_agg(coalesce(c.name_i18n ->> $2, c.name_i18n ->> 'it') order by c.code) as missing
          from enrollment e
@@ -115,9 +106,7 @@ pub async fn pending(
          order by p.last_name, p.first_name",
     )
     .bind(offer)
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }

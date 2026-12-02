@@ -2,17 +2,16 @@
 //! siti autorizzati. L'elenco lo legge il server delle pagine per l'intestazione `frame-ancestors`,
 //! che il browser applica: su un sito non autorizzato il widget non si apre.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::DOMAIN_MANAGE;
-use crate::tenancy::{Tenant, begin};
+use crate::tenancy::Tenant;
 use uuid::Uuid;
 
 /// Origine valida: schema http o https, host e porta facoltativa, niente percorso. In minuscolo.
@@ -36,10 +35,10 @@ pub struct WidgetOrigins {
     pub origins: Vec<String>,
 }
 
-async fn load(conn: &mut sqlx::PgConnection) -> Result<Vec<String>, AppError> {
+async fn load() -> Result<Vec<String>, AppError> {
     Ok(
-        sqlx::query_scalar("select origin from widget_origin order by origin")
-            .fetch_all(conn)
+        crate::sql::query("select origin from widget_origin order by origin")
+            .scalar_all()
             .await?,
     )
 }
@@ -47,14 +46,9 @@ async fn load(conn: &mut sqlx::PgConnection) -> Result<Vec<String>, AppError> {
 /// Siti che possono mostrare i widget. Permesso `domain.manage`.
 #[utoipa::path(get, path = "/widget-origins", tag = "structure", security(("session" = [])),
     responses((status = 200, body = WidgetOrigins)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<WidgetOrigins>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DOMAIN_MANAGE).await?;
-    let origins = load(&mut tx).await?;
-    tx.commit().await?;
+pub async fn list(current: CurrentAccount) -> Result<Json<WidgetOrigins>, AppError> {
+    current.require(DOMAIN_MANAGE).await?;
+    let origins = load().await?;
     Ok(Json(WidgetOrigins { origins }))
 }
 
@@ -63,7 +57,6 @@ pub async fn list(
     security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`domain.invalid`")))]
 pub async fn put(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(w): Json<WidgetOrigins>,
 ) -> Result<StatusCode, AppError> {
@@ -73,29 +66,22 @@ pub async fn put(
         .filter(|o| !o.trim().is_empty())
         .map(|o| normalize(o).ok_or(AppError::DomainInvalid))
         .collect::<Result<_, _>>()?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DOMAIN_MANAGE).await?;
-    sqlx::query("delete from widget_origin")
-        .execute(&mut *tx)
+    current.require(DOMAIN_MANAGE).await?;
+    crate::sql::query("delete from widget_origin")
+        .exec()
         .await?;
-    sqlx::query("insert into widget_origin (origin) select distinct unnest($1::text[])")
+    crate::sql::query("insert into widget_origin (origin) select distinct unnest($1::text[])")
         .bind(&origins)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Siti autorizzati dell'ente del dominio, per l'intestazione delle pagine /widget. Nessun accesso.
 #[utoipa::path(get, path = "/public/widget-origins", tag = "public",
     responses((status = 200, body = WidgetOrigins)))]
-pub async fn public_list(
-    State(state): State<AppState>,
-    tenant: Tenant,
-) -> Result<Json<WidgetOrigins>, AppError> {
-    let mut tx = begin(&state.pool, tenant.id).await?;
-    let origins = load(&mut tx).await?;
-    tx.commit().await?;
+pub async fn public_list(_tenant: Tenant) -> Result<Json<WidgetOrigins>, AppError> {
+    let origins = load().await?;
     Ok(Json(WidgetOrigins { origins }))
 }
 
@@ -180,7 +166,7 @@ fn invalid(why: &str) -> AppError {
 }
 
 /// Codice, tipo, stile e oggetto: lo spazio indicato esiste, o è un tag.
-async fn check(conn: &mut sqlx::PgConnection, w: &WidgetInput) -> Result<(), AppError> {
+async fn check(w: &WidgetInput) -> Result<(), AppError> {
     let slug = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_';
     if w.code.is_empty() || !w.code.chars().all(slug) || w.name.trim().is_empty() {
         return Err(invalid("codice e nome"));
@@ -208,13 +194,13 @@ async fn check(conn: &mut sqlx::PgConnection, w: &WidgetInput) -> Result<(), App
         return Ok(());
     }
     let found: bool = match w.kind.as_str() {
-        "spaces" => sqlx::query_scalar(
+        "spaces" => crate::sql::query(
             "select exists (select 1 from space where code = $1 and booking_status in ('published', 'hidden') and booking_access = 'public')",
         ),
         _ => return Err(invalid("le attività si mostrano tutte")),
     }
     .bind(target)
-    .fetch_one(conn)
+    .scalar_one()
     .await?;
     if found {
         Ok(())
@@ -226,22 +212,17 @@ async fn check(conn: &mut sqlx::PgConnection, w: &WidgetInput) -> Result<(), App
 /// I widget dell'ente. Permesso `domain.manage`.
 #[utoipa::path(get, path = "/widgets", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<Widget>)))]
-pub async fn widgets(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<Widget>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DOMAIN_MANAGE).await?;
-    let rows: Vec<WidgetRow> = sqlx::query_as(&format!("{WIDGETS} order by name"))
-        .fetch_all(&mut *tx)
+pub async fn widgets(current: CurrentAccount) -> Result<Json<Vec<Widget>>, AppError> {
+    current.require(DOMAIN_MANAGE).await?;
+    let rows: Vec<WidgetRow> = crate::sql::query_built(&format!("{WIDGETS} order by name"))
+        .all()
         .await?;
-    tx.commit().await?;
     Ok(Json(rows.into_iter().map(widget).collect()))
 }
 
-fn conflict(e: sqlx::Error) -> AppError {
-    match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => invalid("codice già usato"),
+fn conflict(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => invalid("codice già usato"),
         _ => e.into(),
     }
 }
@@ -250,14 +231,12 @@ fn conflict(e: sqlx::Error) -> AppError {
 #[utoipa::path(post, path = "/widgets", tag = "structure", request_body = WidgetInput, security(("session" = [])),
     responses((status = 201, body = Widget), (status = 400, body = ErrorBody, description = "`widget.invalid` (con `detail`)")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(w): Json<WidgetInput>,
 ) -> Result<(StatusCode, Json<Widget>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DOMAIN_MANAGE).await?;
-    check(&mut tx, &w).await?;
-    let row: WidgetRow = sqlx::query_as(
+    current.require(DOMAIN_MANAGE).await?;
+    check(&w).await?;
+    let row: WidgetRow = crate::sql::query(
         "insert into widget (code, name, kind, target, style) values ($1, $2, $3, $4, $5)
          returning id, code, name, kind, target, style",
     )
@@ -266,10 +245,9 @@ pub async fn create(
     .bind(&w.kind)
     .bind(&w.target)
     .bind(sqlx::types::Json(&w.style))
-    .fetch_one(&mut *tx)
+    .one()
     .await
     .map_err(conflict)?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(widget(row))))
 }
 
@@ -279,15 +257,13 @@ pub async fn create(
     security(("session" = [])),
     responses((status = 200, body = Widget), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(w): Json<WidgetInput>,
 ) -> Result<Json<Widget>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DOMAIN_MANAGE).await?;
-    check(&mut tx, &w).await?;
-    let row: WidgetRow = sqlx::query_as(
+    current.require(DOMAIN_MANAGE).await?;
+    check(&w).await?;
+    let row: WidgetRow = crate::sql::query(
         "update widget set name = $2, kind = $3, target = $4, style = $5 where id = $1
          returning id, code, name, kind, target, style",
     )
@@ -296,31 +272,24 @@ pub async fn update(
     .bind(&w.kind)
     .bind(&w.target)
     .bind(sqlx::types::Json(&w.style))
-    .fetch_optional(&mut *tx)
+    .optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    tx.commit().await?;
     Ok(Json(widget(row)))
 }
 
 /// Toglie un widget: nei siti che lo incollano non si apre più. Permesso `domain.manage`.
 #[utoipa::path(delete, path = "/widgets/{id}", tag = "structure", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn remove(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DOMAIN_MANAGE).await?;
-    let done = sqlx::query("delete from widget where id = $1")
+pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(DOMAIN_MANAGE).await?;
+    let done = crate::sql::query("delete from widget where id = $1")
         .bind(id)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -328,17 +297,14 @@ pub async fn remove(
 #[utoipa::path(get, path = "/public/widgets/{code}", tag = "public", params(("code" = String, Path)),
     responses((status = 200, body = Widget), (status = 404, body = ErrorBody)))]
 pub async fn public_widget(
-    State(state): State<AppState>,
-    tenant: Tenant,
+    _tenant: Tenant,
     Path(code): Path<String>,
 ) -> Result<Json<Widget>, AppError> {
-    let mut tx = begin(&state.pool, tenant.id).await?;
-    let row: WidgetRow = sqlx::query_as(&format!("{WIDGETS} where code = $1"))
+    let row: WidgetRow = crate::sql::query_built(&format!("{WIDGETS} where code = $1"))
         .bind(&code)
-        .fetch_optional(&mut *tx)
+        .optional()
         .await?
         .ok_or(AppError::NotFound)?;
-    tx.commit().await?;
     Ok(Json(widget(row)))
 }
 

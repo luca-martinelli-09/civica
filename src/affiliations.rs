@@ -3,13 +3,13 @@
 //! file da caricare sul portale dell'ente di affiliazione.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use axum::response::Response;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -39,16 +39,11 @@ pub struct Saved {
 /// Enti di affiliazione. Permesso `person.read`.
 #[utoipa::path(get, path = "/affiliation-bodies", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<AffiliationBody>)))]
-pub async fn bodies(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<AffiliationBody>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as("select id, code, name, kind from affiliation_body order by name")
-        .fetch_all(&mut *tx)
+pub async fn bodies(current: CurrentAccount) -> Result<Json<Vec<AffiliationBody>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query("select id, code, name, kind from affiliation_body order by name")
+        .all()
         .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -72,23 +67,19 @@ fn check_body(b: &AffiliationBody) -> Result<String, AppError> {
     security(("session" = [])),
     responses((status = 200, body = Saved), (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`")))]
 pub async fn save_body(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(b): Json<AffiliationBody>,
 ) -> Result<Json<Saved>, AppError> {
     let code = check_body(&b)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into affiliation_body (code, name, kind) values ($1, $2, $3)
          on conflict (tenant_id, code) do update set name = excluded.name, kind = excluded.kind returning id",
     )
     .bind(code)
     .bind(b.name.trim())
-    .bind(&b.kind)
-    .fetch_one(&mut *tx)
+    .bind(&b.kind).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok(Json(Saved { id }))
 }
 
@@ -127,23 +118,19 @@ pub struct CardsQuery {
 #[utoipa::path(get, path = "/cards", tag = "persons", params(CardsQuery), security(("session" = [])),
     responses((status = 200, body = Vec<Card>)))]
 pub async fn cards(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<CardsQuery>,
 ) -> Result<Json<Vec<Card>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{CARD_SELECT} where ($1::uuid is null or c.affiliation_body_id = $1) and ($2::uuid is null or c.season_id = $2)
            and ($3::date is null or $3 between c.valid_from and c.valid_to)
          order by b.name, p.last_name, p.first_name, c.valid_from desc"
     ))
     .bind(q.affiliation_body_id)
     .bind(q.season_id)
-    .bind(q.valid_on)
-    .fetch_all(&mut *tx)
+    .bind(q.valid_on).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -151,19 +138,16 @@ pub async fn cards(
 #[utoipa::path(get, path = "/persons/{id}/cards", tag = "persons", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Card>)))]
 pub async fn of_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<Card>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{CARD_SELECT} where c.person_id = $1 order by c.valid_from desc"
     ))
     .bind(person)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -195,7 +179,6 @@ pub struct CardsCreated {
     responses((status = 201, body = CardsCreated),
               (status = 400, body = ErrorBody, description = "`structure.dates_invalid`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(c): Json<CardsInput>,
 ) -> Result<(StatusCode, Json<CardsCreated>), AppError> {
@@ -207,14 +190,13 @@ pub async fn create(
     if c.valid_to < c.valid_from || (number.is_some() && c.person_ids.len() != 1) {
         return Err(AppError::DatesInvalid);
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
+    current.require(PERSON_WRITE).await?;
     let mut out = CardsCreated {
         created: 0,
         skipped: vec![],
     };
     for person in &c.person_ids {
-        let overlap: bool = sqlx::query_scalar(
+        let overlap: bool = crate::sql::query(
             "select exists (select 1 from card where person_id = $1 and affiliation_body_id = $2
                               and valid_from <= $4 and valid_to >= $3)",
         )
@@ -222,13 +204,13 @@ pub async fn create(
         .bind(c.affiliation_body_id)
         .bind(c.valid_from)
         .bind(c.valid_to)
-        .fetch_one(&mut *tx)
+        .scalar_one()
         .await?;
         if overlap {
             out.skipped.push(*person);
             continue;
         }
-        sqlx::query(
+        crate::sql::query(
             "insert into card (person_id, affiliation_body_id, section_id, season_id, card_number, card_type,
                                valid_from, valid_to, insurance)
              values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
@@ -241,16 +223,14 @@ pub async fn create(
         .bind(c.card_type.as_deref().filter(|t| !t.is_empty()))
         .bind(c.valid_from)
         .bind(c.valid_to)
-        .bind(c.insurance.as_deref().filter(|i| !i.is_empty()))
-        .execute(&mut *tx)
+        .bind(c.insurance.as_deref().filter(|i| !i.is_empty())).exec()
         .await
-        .map_err(|e| match &e {
-            sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+        .map_err(|e| match crate::sql::db_error(&e) {
+            Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
             _ => e.into(),
         })?;
         out.created += 1;
     }
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(out)))
 }
 
@@ -265,14 +245,12 @@ pub struct CardNumber {
     request_body = CardNumber, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn set_number(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(n): Json<CardNumber>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let done = sqlx::query("update card set card_number = $2 where id = $1")
+    current.require(PERSON_WRITE).await?;
+    let done = crate::sql::query("update card set card_number = $2 where id = $1")
         .bind(id)
         .bind(
             n.card_number
@@ -280,12 +258,11 @@ pub async fn set_number(
                 .map(str::trim)
                 .filter(|s| !s.is_empty()),
         )
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -300,14 +277,13 @@ pub struct ExportQuery {
 
 /// La tabella delle tessere per l'ente di affiliazione, senza permessi né transazione.
 pub(crate) async fn cards_table(
-    conn: &mut PgConnection,
     _locale: &str,
     affiliation_body_id: Uuid,
     season_id: Option<Uuid>,
 ) -> Result<Table, AppError> {
-    let body: String = sqlx::query_scalar("select code from affiliation_body where id = $1")
+    let body: String = crate::sql::query("select code from affiliation_body where id = $1")
         .bind(affiliation_body_id)
-        .fetch_optional(&mut *conn)
+        .scalar_optional()
         .await?
         .ok_or(AppError::NotFound)?;
     type Row = (
@@ -328,7 +304,7 @@ pub(crate) async fn cards_table(
         NaiveDate,
         NaiveDate,
     );
-    let rows: Vec<Row> = sqlx::query_as(
+    let rows: Vec<Row> = crate::sql::query(
         "select p.last_name, p.first_name, p.tax_code, p.sex, p.birth_date, p.birth_place, p.citizenship, p.street,
                 p.postal_code, p.city, p.province, p.email, c.card_number, c.card_type, c.valid_from, c.valid_to
          from card c join person p on p.tenant_id = c.tenant_id and p.id = c.person_id
@@ -336,8 +312,7 @@ pub(crate) async fn cards_table(
          order by p.last_name, p.first_name",
     )
     .bind(affiliation_body_id)
-    .bind(season_id)
-    .fetch_all(&mut *conn)
+    .bind(season_id).all()
     .await?;
     let text = |v: Option<String>| v.map_or(Cell::Empty, Cell::Text);
     Ok(Table {
@@ -398,16 +373,13 @@ pub async fn export(
     current: CurrentAccount,
     Query(q): Query<ExportQuery>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let table = cards_table(
-        &mut tx,
         &current.tenant.default_locale,
         q.affiliation_body_id,
         q.season_id,
     )
     .await?;
-    tx.commit().await?;
     table
         .download(
             q.format.unwrap_or(FileFormat::Csv),

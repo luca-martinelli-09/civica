@@ -4,16 +4,14 @@
 //! esclusione del database ferma i sovrapposti, così la palestra intera e una metà non si prendono
 //! insieme mentre le due metà sì.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
@@ -51,21 +49,15 @@ fn yes() -> bool {
 /// Spazi dell'ente, in ordine di nome. Permesso `person.read`.
 #[utoipa::path(get, path = "/spaces", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<Space>)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<Space>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Space>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select id, section_id, parent_space_id, code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name,
                 capacity, active, kind, booking_status, tags
          from space order by 5",
     )
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -81,10 +73,10 @@ fn check(s: &SpaceInput) -> Result<String, AppError> {
     Ok(code)
 }
 
-fn map_db(e: sqlx::Error) -> AppError {
-    match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+fn map_db(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
+        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
         _ => e.into(),
     }
 }
@@ -94,14 +86,12 @@ fn map_db(e: sqlx::Error) -> AppError {
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody, description = "`space.invalid`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(s): Json<SpaceInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
     let code = check(&s)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id: Uuid = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id: Uuid = crate::sql::query(
         "insert into space (section_id, parent_space_id, code, name_i18n, capacity, active)
          values ($1, $2, $3, jsonb_build_object($4::text, $5::text), $6, $7) returning id",
     )
@@ -112,10 +102,9 @@ pub async fn create(
     .bind(s.name.trim())
     .bind(s.capacity)
     .bind(s.active)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await
     .map_err(map_db)?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -125,22 +114,20 @@ pub async fn create(
     security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid`"), (status = 404, body = ErrorBody)))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(s): Json<SpaceInput>,
 ) -> Result<StatusCode, AppError> {
     let code = check(&s)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
+    current.require(STRUCTURE_MANAGE).await?;
     if let Some(parent) = s.parent_space_id
-        && within(&mut tx, id).await?.contains(&parent)
+        && within(id).await?.contains(&parent)
     {
         return Err(AppError::SpaceInvalid(
             "uno spazio non sta dentro sé stesso".into(),
         ));
     }
-    let done = sqlx::query(
+    let done = crate::sql::query(
         "update space set section_id = $2, parent_space_id = $3, code = $4,
                 name_i18n = name_i18n || jsonb_build_object($5::text, $6::text), capacity = $7, active = $8
          where id = $1",
@@ -152,31 +139,27 @@ pub async fn update(
     .bind(&current.tenant.default_locale)
     .bind(s.name.trim())
     .bind(s.capacity)
-    .bind(s.active)
-    .execute(&mut *tx)
+    .bind(s.active).exec()
     .await
     .map_err(map_db)?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Lo spazio e tutti i suoi sottospazi.
-async fn within(conn: &mut PgConnection, space: Uuid) -> Result<Vec<Uuid>, AppError> {
-    Ok(sqlx::query_scalar(
+async fn within(space: Uuid) -> Result<Vec<Uuid>, AppError> {
+    Ok(crate::sql::query(
         "with recursive d(id) as (select $1::uuid union select s.id from space s join d on s.parent_space_id = d.id)
          select id from d",
     )
-    .bind(space)
-    .fetch_all(conn)
+    .bind(space).scalar_all()
     .await?)
 }
 
 /// Occupa uno spazio (e i suoi sottospazi) per un periodo; `space.busy` se è già preso.
 pub(crate) async fn occupy(
-    conn: &mut PgConnection,
     space: Uuid,
     from: DateTime<Utc>,
     to: DateTime<Utc>,
@@ -186,8 +169,8 @@ pub(crate) async fn occupy(
     if to <= from {
         return Err(AppError::SpaceInvalid("la fine viene dopo l'inizio".into()));
     }
-    let spaces = within(&mut *conn, space).await?;
-    sqlx::query(
+    let spaces = within(space).await?;
+    crate::sql::query(
         "insert into space_occupation (space_id, period, source, source_id, origin_space_id)
          select unnest($1::uuid[]), tstzrange($2, $3), $4, $5, $6",
     )
@@ -197,11 +180,11 @@ pub(crate) async fn occupy(
     .bind(source)
     .bind(source_id)
     .bind(space)
-    .execute(conn)
+    .exec()
     .await
-    .map_err(|e| match &e {
+    .map_err(|e| match crate::sql::db_error(&e) {
         // esclusione violata: lo spazio, o un suo sottospazio, è già occupato
-        sqlx::Error::Database(db) if db.code().as_deref() == Some("23P01") => AppError::SpaceBusy,
+        Some(db) if db.code().as_deref() == Some("23P01") => AppError::SpaceBusy,
         _ => e.into(),
     })?;
     Ok(())
@@ -211,14 +194,13 @@ pub(crate) async fn occupy(
 /// prenotazioni dello stesso orario riusano; `space.busy` se lo occupa altro (lezione, chiusura,
 /// lo spazio che lo contiene).
 pub(crate) async fn share(
-    conn: &mut PgConnection,
     space: Uuid,
     from: DateTime<Utc>,
     to: DateTime<Utc>,
 ) -> Result<(), AppError> {
-    let spaces = within(&mut *conn, space).await?;
+    let spaces = within(space).await?;
     // il vincolo di esclusione con `do nothing` salta le righe già presenti, nostre o di altri
-    sqlx::query(
+    crate::sql::query(
         "insert into space_occupation (space_id, period, source, source_id, origin_space_id)
          select unnest($1::uuid[]), tstzrange($2, $3), 'shared', $4, $4
          on conflict do nothing",
@@ -227,17 +209,16 @@ pub(crate) async fn share(
     .bind(from)
     .bind(to)
     .bind(space)
-    .execute(&mut *conn)
+    .exec()
     .await?;
-    let ours: i64 = sqlx::query_scalar(
+    let ours: i64 = crate::sql::query(
         "select count(*) from space_occupation
          where space_id = any($1) and source = 'shared' and source_id = $2 and period = tstzrange($3, $4)",
     )
     .bind(&spaces)
     .bind(space)
     .bind(from)
-    .bind(to)
-    .fetch_one(conn)
+    .bind(to).scalar_one()
     .await?;
     if ours < spaces.len() as i64 {
         return Err(AppError::SpaceBusy);
@@ -247,18 +228,17 @@ pub(crate) async fn share(
 
 /// Libera i turni condivisi del periodo in cui non resta nessuna prenotazione attiva.
 pub(crate) async fn unshare(
-    conn: &mut PgConnection,
     space: Uuid,
     from: DateTime<Utc>,
     to: DateTime<Utc>,
 ) -> Result<(), AppError> {
     // lo stesso lucchetto di chi prenota (booking_flow::place): una prenotazione che nasce insieme
     // trova la riga condivisa già presente e non la rifà; senza lucchetto qui la si toglierebbe
-    sqlx::query("select 1 from space where id = $1 for update")
+    crate::sql::query("select 1 from space where id = $1 for update")
         .bind(space)
-        .execute(&mut *conn)
+        .exec()
         .await?;
-    sqlx::query(
+    crate::sql::query(
         "delete from space_occupation o
          where o.source = 'shared' and o.source_id = $1 and o.period && tstzrange($2, $3)
            and not exists (select 1 from booking b where b.space_id = $1 and b.status in ('held', 'pending', 'confirmed')
@@ -266,22 +246,17 @@ pub(crate) async fn unshare(
     )
     .bind(space)
     .bind(from)
-    .bind(to)
-    .execute(conn)
+    .bind(to).exec()
     .await?;
     Ok(())
 }
 
 /// Libera ciò che un'origine occupava (lezione spostata, prenotazione annullata, chiusura tolta).
-pub(crate) async fn release(
-    conn: &mut PgConnection,
-    source: &str,
-    source_id: Uuid,
-) -> Result<(), AppError> {
-    sqlx::query("delete from space_occupation where source = $1 and source_id = $2")
+pub(crate) async fn release(source: &str, source_id: Uuid) -> Result<(), AppError> {
+    crate::sql::query("delete from space_occupation where source = $1 and source_id = $2")
         .bind(source)
         .bind(source_id)
-        .execute(conn)
+        .exec()
         .await?;
     Ok(())
 }
@@ -300,7 +275,6 @@ pub struct ClosureInput {
     responses((status = 201, body = crate::structure::Saved), (status = 409, body = ErrorBody, description = "`space.busy`"),
               (status = 400, body = ErrorBody, description = "`space.invalid`")))]
 pub async fn close(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(space): Path<Uuid>,
     Json(c): Json<ClosureInput>,
@@ -308,9 +282,8 @@ pub async fn close(
     if c.reason.trim().is_empty() {
         return Err(AppError::SpaceInvalid("motivo della chiusura".into()));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id: Uuid = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id: Uuid = crate::sql::query(
         "insert into space_closure (space_id, period, reason, created_by_account_id)
          values ($1, tstzrange($2, $3), $4, $5) returning id",
     )
@@ -319,39 +292,32 @@ pub async fn close(
     .bind(c.ends_at)
     .bind(c.reason.trim())
     .bind(current.id)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
-        sqlx::Error::Database(db) if db.is_check_violation() => {
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
+        Some(db) if db.is_check_violation() => {
             AppError::SpaceInvalid("la fine viene dopo l'inizio".into())
         }
         _ => e.into(),
     })?;
-    occupy(&mut tx, space, c.starts_at, c.ends_at, "closure", id).await?;
-    tx.commit().await?;
+    occupy(space, c.starts_at, c.ends_at, "closure", id).await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
 /// Toglie una chiusura e libera lo spazio. Permesso `structure.manage`.
 #[utoipa::path(delete, path = "/space-closures/{id}", tag = "structure", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn reopen(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    release(&mut tx, "closure", id).await?;
-    let done = sqlx::query("delete from space_closure where id = $1")
+pub async fn reopen(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(STRUCTURE_MANAGE).await?;
+    release("closure", id).await?;
+    let done = crate::sql::query("delete from space_closure where id = $1")
         .bind(id)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -379,16 +345,14 @@ pub struct Occupation {
 #[utoipa::path(get, path = "/spaces/{id}/occupations", tag = "structure", params(("id" = Uuid, Path), WindowQuery),
     security(("session" = [])), responses((status = 200, body = Vec<Occupation>)))]
 pub async fn occupations(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(space): Path<Uuid>,
     Query(q): Query<WindowQuery>,
 ) -> Result<Json<Vec<Occupation>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let spaces = within(&mut tx, space).await?;
+    current.require(PERSON_READ).await?;
+    let spaces = within(space).await?;
     // una sola riga per occupazione: quella della palestra intera c'è su ognuna delle sue metà
-    let rows = sqlx::query_as(
+    let rows = crate::sql::query(
         "select * from (
            select distinct on (o.source, o.source_id, o.period) o.source, o.source_id, lower(o.period) as starts_at,
                   upper(o.period) as ends_at, o.origin_space_id,
@@ -402,9 +366,7 @@ pub async fn occupations(
     .bind(&spaces)
     .bind(q.from)
     .bind(q.to)
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }

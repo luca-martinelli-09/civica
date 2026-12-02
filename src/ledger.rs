@@ -7,6 +7,7 @@
 //! lo fa il commercialista [S].
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Query};
@@ -14,7 +15,6 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -180,12 +180,8 @@ pub struct MovementQuery {
     pub format: Option<FileFormat>,
 }
 
-async fn movements_of(
-    conn: &mut PgConnection,
-    locale: &str,
-    q: &MovementQuery,
-) -> Result<Vec<Movement>, sqlx::Error> {
-    sqlx::query_as(&format!(
+async fn movements_of(locale: &str, q: &MovementQuery) -> laravel::Result<Vec<Movement>> {
+    crate::sql::query_built(&format!(
         "{MOVEMENTS}
          where m.day >= coalesce($2, '-infinity'::date) and m.day <= coalesce($3, 'infinity'::date)
            and ($4::uuid is null or m.legal_entity_id = $4)
@@ -206,8 +202,7 @@ async fn movements_of(
     .bind(q.cost_center_id)
     .bind(&q.source)
     .bind(q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()))
-    .bind(q.method.as_deref().filter(|m| !m.is_empty()))
-    .fetch_all(conn)
+    .bind(q.method.as_deref().filter(|m| !m.is_empty())).all()
     .await
 }
 
@@ -228,12 +223,8 @@ fn method_label(code: &str) -> String {
 }
 
 /// La tabella della prima nota coi filtri dati, senza permessi né transazione.
-pub(crate) async fn movements_table(
-    conn: &mut PgConnection,
-    locale: &str,
-    q: &MovementQuery,
-) -> Result<Table, AppError> {
-    let rows = movements_of(conn, locale, q).await?;
+pub(crate) async fn movements_table(locale: &str, q: &MovementQuery) -> Result<Table, AppError> {
+    let rows = movements_of(locale, q).await?;
     let money = |cents: i64| {
         if cents == 0 {
             Cell::Empty
@@ -306,15 +297,12 @@ pub async fn movements(
     current: CurrentAccount,
     Query(q): Query<MovementQuery>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
+    current.require(LEDGER_MANAGE).await?;
     let Some(format) = q.format else {
-        let rows = movements_of(&mut tx, &current.tenant.default_locale, &q).await?;
-        tx.commit().await?;
+        let rows = movements_of(&current.tenant.default_locale, &q).await?;
         return Ok(Json(rows).into_response());
     };
-    let table = movements_table(&mut tx, &current.tenant.default_locale, &q).await?;
-    tx.commit().await?;
+    let table = movements_table(&current.tenant.default_locale, &q).await?;
     let period = match (q.from, q.to) {
         (Some(f), Some(t)) => format!("{} – {}", f.format("%d/%m/%Y"), t.format("%d/%m/%Y")),
         _ => String::new(),
@@ -374,15 +362,13 @@ pub struct BalanceQuery {
 #[utoipa::path(get, path = "/cash-accounts", tag = "ledger", params(BalanceQuery), security(("session" = [])),
     responses((status = 200, body = CashAccounts)))]
 pub async fn accounts(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<BalanceQuery>,
 ) -> Result<Json<CashAccounts>, AppError> {
     let on = q.on.unwrap_or_else(crate::tenancy::today_offline);
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
+    current.require(LEDGER_MANAGE).await?;
     let rows: Vec<AccountRow> =
-        sqlx::query_as(
+        crate::sql::query(
             "select a.id, a.legal_entity_id, a.kind, a.name, a.methods, a.active, o.opening_on, o.opening_cents
              from cash_account a
              left join lateral (select opening_on, opening_cents from cash_account_opening x
@@ -390,11 +376,9 @@ pub async fn accounts(
                                 order by opening_on desc limit 1) o on true
              order by a.active desc, a.kind, a.name",
         )
-        .bind(on)
-        .fetch_all(&mut *tx)
+        .bind(on).all()
         .await?;
     let moves = movements_of(
-        &mut tx,
         &current.tenant.default_locale,
         &MovementQuery {
             to: Some(on),
@@ -402,7 +386,6 @@ pub async fn accounts(
         },
     )
     .await?;
-    tx.commit().await?;
     let unassigned = moves.iter().filter(|m| m.cash_account_id.is_none()).count() as i64;
     let accounts = rows
         .into_iter()
@@ -465,24 +448,20 @@ fn check_account(a: &CashAccountInput) -> Result<(), AppError> {
 #[utoipa::path(post, path = "/cash-accounts", tag = "ledger", request_body = CashAccountInput,
     security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn create_account(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(a): Json<CashAccountInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
     check_account(&a)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(LEDGER_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into cash_account (legal_entity_id, kind, name, methods, active) values ($1, $2, $3, $4, $5) returning id",
     )
     .bind(a.legal_entity_id)
     .bind(&a.kind)
     .bind(a.name.trim())
     .bind(&a.methods)
-    .bind(a.active)
-    .fetch_one(&mut *tx)
+    .bind(a.active).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -491,15 +470,13 @@ pub async fn create_account(
     request_body = CashAccountInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update_account(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(a): Json<CashAccountInput>,
 ) -> Result<StatusCode, AppError> {
     check_account(&a)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    let done = sqlx::query(
+    current.require(LEDGER_MANAGE).await?;
+    let done = crate::sql::query(
         "update cash_account set kind = $2, name = $3, methods = $4, active = $5 where id = $1",
     )
     .bind(id)
@@ -507,12 +484,11 @@ pub async fn update_account(
     .bind(a.name.trim())
     .bind(&a.methods)
     .bind(a.active)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -527,14 +503,12 @@ pub struct OpeningInput {
 #[utoipa::path(put, path = "/cash-accounts/{id}/opening", tag = "ledger", params(("id" = Uuid, Path)),
     request_body = OpeningInput, security(("session" = [])), responses((status = 204)))]
 pub async fn set_opening(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(o): Json<OpeningInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    sqlx::query(
+    current.require(LEDGER_MANAGE).await?;
+    crate::sql::query(
         "insert into cash_account_opening (cash_account_id, opening_on, opening_cents, set_by_account_id)
          values ($1, $2, $3, $4)
          on conflict (tenant_id, cash_account_id, opening_on)
@@ -543,10 +517,8 @@ pub async fn set_opening(
     .bind(id)
     .bind(o.opening_on)
     .bind(o.opening_cents)
-    .bind(current.id)
-    .execute(&mut *tx)
+    .bind(current.id).exec()
     .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -563,16 +535,14 @@ pub struct CashTransferInput {
 #[utoipa::path(post, path = "/cash-transfers", tag = "ledger", request_body = CashTransferInput,
     security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn transfer(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(t): Json<CashTransferInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
     if t.amount_cents <= 0 || t.from_cash_account_id == t.to_cash_account_id {
         return Err(invalid("importo e conti"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(LEDGER_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into cash_transfer (from_cash_account_id, to_cash_account_id, amount_cents, transferred_on, note, created_by_account_id)
          values ($1, $2, $3, $4, $5, $6) returning id",
     )
@@ -581,10 +551,8 @@ pub async fn transfer(
     .bind(t.amount_cents)
     .bind(t.transferred_on)
     .bind(t.note.filter(|n| !n.trim().is_empty()))
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -604,16 +572,14 @@ pub struct CashEntryInput {
 #[utoipa::path(post, path = "/cash-entries", tag = "ledger", request_body = CashEntryInput,
     security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn entry(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(e): Json<CashEntryInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
     if e.amount_cents == 0 || e.description.trim().is_empty() {
         return Err(invalid("importo e descrizione"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(LEDGER_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into cash_entry (cash_account_id, entry_date, amount_cents, description, created_by_account_id)
          values ($1, $2, $3, $4, $5) returning id",
     )
@@ -621,38 +587,34 @@ pub async fn entry(
     .bind(e.entry_date)
     .bind(e.amount_cents)
     .bind(e.description.trim())
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    classify(&mut tx, "cash_entry", id, e.cost_center_id, &e.tag_ids).await?;
-    tx.commit().await?;
+    classify("cash_entry", id, e.cost_center_id, &e.tag_ids).await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
 async fn classify(
-    conn: &mut PgConnection,
     source: &str,
     id: Uuid,
     cost_center: Option<Uuid>,
     tags: &[Uuid],
-) -> Result<(), sqlx::Error> {
+) -> laravel::Result<()> {
     if let Some(cc) = cost_center {
-        sqlx::query(
+        crate::sql::query(
             "insert into cost_center_link (source, source_id, cost_center_id) values ($1, $2, $3)",
         )
         .bind(source)
         .bind(id)
         .bind(cc)
-        .execute(&mut *conn)
+        .exec()
         .await?;
     }
-    sqlx::query(
+    crate::sql::query(
         "insert into tag_link (tag_id, source, source_id) select unnest($1::uuid[]), $2, $3 on conflict do nothing",
     )
     .bind(tags)
     .bind(source)
-    .bind(id)
-    .execute(conn)
+    .bind(id).exec()
     .await?;
     Ok(())
 }
@@ -675,16 +637,14 @@ pub struct ExpenseInput {
 #[utoipa::path(post, path = "/expenses", tag = "ledger", request_body = ExpenseInput,
     security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn expense(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(e): Json<ExpenseInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
     if e.amount_cents <= 0 || e.description.trim().is_empty() {
         return Err(invalid("importo e descrizione"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(LEDGER_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into expense (cash_account_id, organization_id, supplier, description, amount_cents, paid_on, created_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7) returning id",
     )
@@ -694,11 +654,9 @@ pub async fn expense(
     .bind(e.description.trim())
     .bind(e.amount_cents)
     .bind(e.paid_on)
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    classify(&mut tx, "expense", id, e.cost_center_id, &e.tag_ids).await?;
-    tx.commit().await?;
+    classify("expense", id, e.cost_center_id, &e.tag_ids).await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -713,7 +671,6 @@ pub struct AttachmentQuery {
     request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody)))]
 pub async fn attach(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Query(q): Query<AttachmentQuery>,
@@ -728,9 +685,8 @@ pub async fn attach(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("application/octet-stream")
         .to_owned();
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    sqlx::query(
+    current.require(LEDGER_MANAGE).await?;
+    crate::sql::query(
         "insert into expense_attachment (expense_id, file_name, content_type, data) values ($1, $2, $3, $4)
          on conflict (tenant_id, expense_id)
          do update set file_name = excluded.file_name, content_type = excluded.content_type, data = excluded.data",
@@ -738,10 +694,8 @@ pub async fn attach(
     .bind(id)
     .bind(q.name.trim())
     .bind(kind)
-    .bind(body.to_vec())
-    .execute(&mut *tx)
+    .bind(body.to_vec()).exec()
     .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -749,20 +703,17 @@ pub async fn attach(
 #[utoipa::path(get, path = "/expenses/{id}/attachment", tag = "ledger", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn attachment(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    let (name, kind, data): (String, String, Vec<u8>) = sqlx::query_as(
+    current.require(LEDGER_MANAGE).await?;
+    let (name, kind, data): (String, String, Vec<u8>) = crate::sql::query(
         "select file_name, content_type, data from expense_attachment where expense_id = $1",
     )
     .bind(id)
-    .fetch_optional(&mut *tx)
+    .optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    tx.commit().await?;
     let name = name.replace(['"', '\\', '\r', '\n'], "_");
     Ok((
         [
@@ -786,19 +737,13 @@ pub struct Expense {
 /// Quali spese hanno il giustificativo. Permesso `ledger.manage`.
 #[utoipa::path(get, path = "/expenses", tag = "ledger", security(("session" = [])),
     responses((status = 200, body = Vec<Expense>)))]
-pub async fn expenses(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<Expense>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    let rows = sqlx::query_as(
+pub async fn expenses(current: CurrentAccount) -> Result<Json<Vec<Expense>>, AppError> {
+    current.require(LEDGER_MANAGE).await?;
+    let rows = crate::sql::query(
         "select e.id, exists (select 1 from expense_attachment x where x.expense_id = e.id) as has_attachment
          from expense e order by e.paid_on desc",
-    )
-    .fetch_all(&mut *tx)
+    ).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -821,18 +766,12 @@ pub struct TagInput {
 /// I tag dell'ente. Permesso `ledger.manage`.
 #[utoipa::path(get, path = "/tags", tag = "ledger", security(("session" = [])),
     responses((status = 200, body = Vec<Tag>)))]
-pub async fn tags(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<Tag>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    let rows = sqlx::query_as(
+pub async fn tags(current: CurrentAccount) -> Result<Json<Vec<Tag>>, AppError> {
+    current.require(LEDGER_MANAGE).await?;
+    let rows = crate::sql::query(
         "select id, name, color, report_line from tag where archived_at is null order by lower(name)",
-    )
-    .fetch_all(&mut *tx)
+    ).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -840,26 +779,22 @@ pub async fn tags(
 #[utoipa::path(post, path = "/tags", tag = "ledger", request_body = TagInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn create_tag(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(t): Json<TagInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
     if t.name.trim().is_empty() {
         return Err(invalid("nome del tag"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(LEDGER_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into tag (name, color, report_line) values ($1, $2, $3)
          on conflict (tenant_id, lower(name)) where archived_at is null do update set name = excluded.name
          returning id",
     )
     .bind(t.name.trim())
     .bind(t.color)
-    .bind(t.report_line.filter(|r| !r.trim().is_empty()))
-    .fetch_one(&mut *tx)
+    .bind(t.report_line.filter(|r| !r.trim().is_empty())).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -881,18 +816,12 @@ pub struct CostCenterInput {
 /// I centri di costo. Permesso `ledger.manage`.
 #[utoipa::path(get, path = "/cost-centers", tag = "ledger", security(("session" = [])),
     responses((status = 200, body = Vec<CostCenter>)))]
-pub async fn cost_centers(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<CostCenter>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    let rows = sqlx::query_as(
+pub async fn cost_centers(current: CurrentAccount) -> Result<Json<Vec<CostCenter>>, AppError> {
+    current.require(LEDGER_MANAGE).await?;
+    let rows = crate::sql::query(
         "select id, kind, name, closed_on from cost_center order by closed_on is not null, lower(name)",
-    )
-    .fetch_all(&mut *tx)
+    ).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -900,7 +829,6 @@ pub async fn cost_centers(
 #[utoipa::path(post, path = "/cost-centers", tag = "ledger", request_body = CostCenterInput,
     security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn create_cost_center(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(c): Json<CostCenterInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
@@ -909,15 +837,12 @@ pub async fn create_cost_center(
     {
         return Err(invalid("tipo e nome del centro di costo"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    let id =
-        sqlx::query_scalar("insert into cost_center (kind, name) values ($1, $2) returning id")
-            .bind(&c.kind)
-            .bind(c.name.trim())
-            .fetch_one(&mut *tx)
-            .await?;
-    tx.commit().await?;
+    current.require(LEDGER_MANAGE).await?;
+    let id = crate::sql::query("insert into cost_center (kind, name) values ($1, $2) returning id")
+        .bind(&c.kind)
+        .bind(c.name.trim())
+        .scalar_one()
+        .await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -957,7 +882,6 @@ const SOURCES: &[&str] = &[
 #[utoipa::path(post, path = "/movements/classify", tag = "ledger", request_body = ClassifyInput,
     security(("session" = [])), responses((status = 204), (status = 400, body = ErrorBody)))]
 pub async fn classify_many(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(c): Json<ClassifyInput>,
 ) -> Result<StatusCode, AppError> {
@@ -969,48 +893,43 @@ pub async fn classify_many(
     }
     let sources: Vec<&str> = c.movements.iter().map(|m| m.source.as_str()).collect();
     let ids: Vec<Uuid> = c.movements.iter().map(|m| m.source_id).collect();
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LEDGER_MANAGE).await?;
-    sqlx::query(
+    current.require(LEDGER_MANAGE).await?;
+    crate::sql::query(
         "insert into tag_link (tag_id, source, source_id)
          select t, m.source, m.source_id from unnest($1::uuid[]) t, unnest($2::text[], $3::uuid[]) m(source, source_id)
          on conflict do nothing",
     )
     .bind(&c.add_tag_ids)
     .bind(&sources)
-    .bind(&ids)
-    .execute(&mut *tx)
+    .bind(&ids).exec()
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "delete from tag_link l using unnest($2::text[], $3::uuid[]) m(source, source_id)
          where l.tag_id = any($1) and l.source = m.source and l.source_id = m.source_id",
     )
     .bind(&c.remove_tag_ids)
     .bind(&sources)
     .bind(&ids)
-    .execute(&mut *tx)
+    .exec()
     .await?;
     if c.clear_cost_center || c.cost_center_id.is_some() {
-        sqlx::query(
+        crate::sql::query(
             "delete from cost_center_link l using unnest($1::text[], $2::uuid[]) m(source, source_id)
              where l.source = m.source and l.source_id = m.source_id",
         )
         .bind(&sources)
-        .bind(&ids)
-        .execute(&mut *tx)
+        .bind(&ids).exec()
         .await?;
     }
     if let Some(cc) = c.cost_center_id {
-        sqlx::query(
+        crate::sql::query(
             "insert into cost_center_link (source, source_id, cost_center_id)
              select m.source, m.source_id, $3 from unnest($1::text[], $2::uuid[]) m(source, source_id)",
         )
         .bind(&sources)
         .bind(&ids)
-        .bind(cc)
-        .execute(&mut *tx)
+        .bind(cc).exec()
         .await?;
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

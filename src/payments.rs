@@ -3,6 +3,7 @@
 //! rata o di ripartire un incasso oltre il suo importo; gli incassi online arrivano con i provider.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode};
@@ -109,15 +110,14 @@ pub async fn record(
             "chi paga: una persona, o un'organizzazione per un voucher",
         ));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
+    current.require(PAYMENT_RECORD).await?;
     // la ricevuta prende questa data e il numero del suo anno: un 2062 scritto per errore aprirebbe
     // una serie nuova
-    if p.received_on > crate::tenancy::today(&mut tx).await? {
+    if p.received_on > crate::tenancy::today().await? {
         return Err(invalid("data dell'incasso nel futuro"));
     }
     // residuo di ogni rata, bloccata per l'incasso; prima le più vecchie
-    let open: Vec<(Uuid, i64, Uuid)> = sqlx::query_as(
+    let open: Vec<(Uuid, i64, Uuid)> = crate::sql::query(
         "select i.id,
                 i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
                                            join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
@@ -128,8 +128,7 @@ pub async fn record(
          order by i.due_date, c.created_at, i.seq
          for update of i",
     )
-    .bind(&p.installment_ids)
-    .fetch_all(&mut *tx)
+    .bind(&p.installment_ids).all()
     .await?;
     if open.len() != p.installment_ids.len() {
         return Err(invalid("rata annullata o sconosciuta"));
@@ -140,7 +139,7 @@ pub async fn record(
     }
     let dues: Vec<(Uuid, i64)> = open.iter().map(|(id, due, _)| (*id, *due)).collect();
     let parts = allocate(p.amount_cents, &dues).map_err(AppError::PaymentInvalid)?;
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into payment (legal_entity_id, payer_person_id, method, amount_cents, status, received_on,
                               recorded_by_account_id, note, payer_organization_id)
          values ($1, $2, $3, $4, 'succeeded', $5, $6, $7, $8) returning id",
@@ -152,37 +151,34 @@ pub async fn record(
     .bind(p.received_on)
     .bind(current.id)
     .bind(p.note.as_deref().map(str::trim).filter(|n| !n.is_empty()))
-    .bind(p.payer_organization_id)
-    .fetch_one(&mut *tx)
+    .bind(p.payer_organization_id).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_foreign_key_violation() => {
             invalid("organizzazione sconosciuta")
         }
         _ => e.into(),
     })?;
     if let (true, Some(payer)) = (p.method == "credit", p.payer_person_id) {
         // il credito non muove denaro: si scala dal conto del pagante, e niente nuova ricevuta
-        current.require(&mut tx, CREDIT_USE).await?;
-        let (account, balance) = crate::credit::account(&mut tx, payer, entity).await?;
+        current.require(CREDIT_USE).await?;
+        let (account, balance) = crate::credit::account(payer, entity).await?;
         if balance < p.amount_cents {
             return Err(invalid("credito insufficiente"));
         }
-        sqlx::query(
+        crate::sql::query(
             "insert into prepaid_entry (prepaid_account_id, amount_cents, origin, payment_id) values ($1, $2, 'use', $3)",
         )
         .bind(account)
         .bind(-p.amount_cents)
-        .bind(id)
-        .execute(&mut *tx)
+        .bind(id).exec()
         .await?;
     }
     for (installment, amount) in &parts {
-        sqlx::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
+        crate::sql::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
             .bind(id)
             .bind(installment)
-            .bind(amount)
-            .execute(&mut *tx)
+            .bind(amount).exec()
             .await?;
     }
     let settled = parts
@@ -192,13 +188,12 @@ pub async fn record(
     // né il credito né il voucher sono denaro della famiglia: niente ricevuta
     let receipt = if p.issue_receipt && p.method != "credit" && p.method != "voucher" {
         let origin = crate::recovery::origin(&headers, state.secure_cookies);
-        Some(crate::receipts::issue(&mut tx, &current.tenant, id, &origin).await?)
+        Some(crate::receipts::issue(&current.tenant, id, &origin).await?)
     } else {
         None
     };
-    crate::booking_flow::confirm_paid(&mut tx, id).await?;
-    crate::membership_fees::confirm_paid(&mut tx, id).await?;
-    tx.commit().await?;
+    crate::booking_flow::confirm_paid(id).await?;
+    crate::membership_fees::confirm_paid(id).await?;
     Ok((
         StatusCode::CREATED,
         Json(PaymentSaved {
@@ -242,23 +237,17 @@ pub struct PersonPayment {
 #[utoipa::path(get, path = "/persons/{id}/payments", tag = "money", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<PersonPayment>)))]
 pub async fn of_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<PersonPayment>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = list(&mut tx, person).await?;
-    tx.commit().await?;
+    current.require(PERSON_READ).await?;
+    let rows = list(person).await?;
     Ok(Json(rows))
 }
 
 /// Incassi che riguardano una persona: dal back-office o dal portale.
-pub(crate) async fn list(
-    conn: &mut sqlx::PgConnection,
-    person: Uuid,
-) -> Result<Vec<PersonPayment>, AppError> {
-    Ok(sqlx::query_as(
+pub(crate) async fn list(person: Uuid) -> Result<Vec<PersonPayment>, AppError> {
+    Ok(crate::sql::query(
         "select p.id, p.method, p.amount_cents, p.received_on, p.status,
                 coalesce(payer.first_name || ' ' || payer.last_name,
                          (select o.name from organization o where o.id = p.payer_organization_id)) as payer_name,
@@ -289,8 +278,7 @@ pub(crate) async fn list(
                        where pa.payment_id = p.id and c.person_id = $1)
          order by p.received_on desc nulls last, p.created_at desc",
     )
-    .bind(person)
-    .fetch_all(conn)
+    .bind(person).all()
     .await?)
 }
 
@@ -327,17 +315,15 @@ pub async fn void(
     if reason.is_empty() {
         return Err(invalid("motivo dell'annullo"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_VOID).await?;
+    current.require(PAYMENT_VOID).await?;
     let (entity, payer, method, amount, provider, closing, recorded_by, refunded): VoidRow =
-        sqlx::query_as(
+        crate::sql::query(
             "select legal_entity_id, payer_person_id, method, amount_cents, provider, cash_closing_id,
                     recorded_by_account_id,
                     (select coalesce(sum(amount_cents), 0) from refund r where r.payment_id = p.id)::bigint
              from payment p where id = $1 and status = 'succeeded' for update",
         )
-        .bind(id)
-        .fetch_optional(&mut *tx)
+        .bind(id).optional()
         .await?
         .ok_or(AppError::NotFound)?;
     if provider.is_some() {
@@ -350,26 +336,25 @@ pub async fn void(
         return Err(invalid("l'incasso ha già dei rimborsi"));
     }
     // le ripartizioni di un incasso annullato non contano più: le rate tornano da pagare
-    sqlx::query(
+    crate::sql::query(
         "update payment set status = 'cancelled', void_reason = $2, voided_at = now(), voided_by_account_id = $3
          where id = $1",
     )
     .bind(id)
     .bind(reason)
-    .bind(current.id)
-    .execute(&mut *tx)
+    .bind(current.id).exec()
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "update bank_transaction set payment_id = null, matched_at = null where payment_id = $1",
     )
     .bind(id)
-    .execute(&mut *tx)
+    .exec()
     .await?;
     if method == "credit"
         && let Some(payer) = payer
     {
-        let (account, _) = crate::credit::account(&mut tx, payer, entity).await?;
-        sqlx::query(
+        let (account, _) = crate::credit::account(payer, entity).await?;
+        crate::sql::query(
             "insert into prepaid_entry (prepaid_account_id, amount_cents, origin, payment_id, note)
              values ($1, $2, 'manual', $3, $4)",
         )
@@ -377,15 +362,14 @@ pub async fn void(
         .bind(amount)
         .bind(id)
         .bind(format!("Annullo: {reason}"))
-        .execute(&mut *tx)
+        .exec()
         .await?;
     }
-    let credit_note = match crate::credit::receipt_left(&mut tx, id).await? {
+    let credit_note = match crate::credit::receipt_left(id).await? {
         Some((receipt, left)) if left > 0 => {
             let origin = crate::recovery::origin(&headers, state.secure_cookies);
             Some(
                 crate::fiscal::issue_credit_note(
-                    &mut tx,
                     &origin,
                     receipt,
                     Some(left),
@@ -396,7 +380,6 @@ pub async fn void(
         }
         _ => None,
     };
-    tx.commit().await?;
     // shortcut: la separazione dei compiti è un avviso; il blocco arriva coi controlli sulle operazioni
     let warning = (recorded_by == Some(current.id)).then(|| {
         "annulla chi ha registrato l'incasso: meglio che lo faccia un'altra persona".into()

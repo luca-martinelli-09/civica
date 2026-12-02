@@ -6,13 +6,13 @@
 //! si creano alla prima occorrenza e l'ente li modifica come gli altri elenchi.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode};
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -65,16 +65,15 @@ const LISTS: [(&str, &str, &[Item]); 3] = [
     ),
 ];
 
-pub(crate) async fn ensure_lists(conn: &mut PgConnection, locale: &str) -> Result<(), AppError> {
+pub(crate) async fn ensure_lists(locale: &str) -> Result<(), AppError> {
     for (code, name, items) in LISTS {
-        let list: Option<Uuid> = sqlx::query_scalar(
+        let list: Option<Uuid> = crate::sql::query(
             "insert into option_list (code, name_i18n) values ($1, jsonb_build_object($2::text, $3::text))
              on conflict (tenant_id, code) do nothing returning id",
         )
         .bind(code)
         .bind(locale)
-        .bind(name)
-        .fetch_optional(&mut *conn)
+        .bind(name).scalar_optional()
         .await?;
         // solo un elenco appena nato riceve le voci: quelle che l'ente ha tolto non tornano
         let Some(list) = list else { continue };
@@ -84,7 +83,7 @@ pub(crate) async fn ensure_lists(conn: &mut PgConnection, locale: &str) -> Resul
             } else {
                 json!({ "behavior": behavior })
             };
-            sqlx::query(
+            crate::sql::query(
                 "insert into option_item (option_list_id, code, label_i18n, sort, attrs)
                  values ($1, $2, jsonb_build_object($3::text, $4::text), $5, $6)",
             )
@@ -94,7 +93,7 @@ pub(crate) async fn ensure_lists(conn: &mut PgConnection, locale: &str) -> Resul
             .bind(label)
             .bind(sort as i32)
             .bind(attrs)
-            .execute(&mut *conn)
+            .exec()
             .await?;
         }
     }
@@ -102,18 +101,13 @@ pub(crate) async fn ensure_lists(conn: &mut PgConnection, locale: &str) -> Resul
 }
 
 /// La voce esiste ed è attiva nell'elenco.
-pub(crate) async fn in_list(
-    conn: &mut PgConnection,
-    list: &str,
-    code: &str,
-) -> Result<bool, AppError> {
-    Ok(sqlx::query_scalar(
+pub(crate) async fn in_list(list: &str, code: &str) -> Result<bool, AppError> {
+    Ok(crate::sql::query(
         "select exists (select 1 from option_item i join option_list l on l.tenant_id = i.tenant_id and l.id = i.option_list_id
                         where l.code = $1 and i.code = $2 and i.active)",
     )
     .bind(list)
-    .bind(code)
-    .fetch_one(conn)
+    .bind(code).scalar_one()
     .await?)
 }
 
@@ -134,28 +128,22 @@ pub struct AssetOptions {
 /// Stati, condizioni e tipi di consegna dell'ente. Permesso `person.read`.
 #[utoipa::path(get, path = "/asset-options", tag = "inventory", security(("session" = [])),
     responses((status = 200, body = AssetOptions)))]
-pub async fn options(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<AssetOptions>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    ensure_lists(&mut tx, &current.tenant.default_locale).await?;
+pub async fn options(current: CurrentAccount) -> Result<Json<AssetOptions>, AppError> {
+    current.require(PERSON_READ).await?;
+    ensure_lists(&current.tenant.default_locale).await?;
     let mut lists = vec![];
     for (code, _, _) in LISTS {
         lists.push(
-            sqlx::query_as::<_, AssetOption>(
+            crate::sql::query(
                 "select i.code, coalesce(i.label_i18n ->> $2, i.label_i18n ->> 'it') as label, i.attrs ->> 'behavior' as behavior
                  from option_item i join option_list l on l.tenant_id = i.tenant_id and l.id = i.option_list_id
                  where l.code = $1 and i.active order by i.sort, i.code",
             )
             .bind(code)
-            .bind(&current.tenant.default_locale)
-            .fetch_all(&mut *tx)
+            .bind(&current.tenant.default_locale).all::<AssetOption>()
             .await?,
         );
     }
-    tx.commit().await?;
     let [statuses, conditions, loan_kinds]: [Vec<AssetOption>; 3] = lists
         .try_into()
         .map_err(|_| AppError::Internal("elenchi".into()))?;
@@ -189,22 +177,16 @@ fn yes() -> bool {
 /// Le categorie di bene. Permesso `person.read`.
 #[utoipa::path(get, path = "/asset-categories", tag = "inventory", security(("session" = [])),
     responses((status = 200, body = Vec<AssetCategory>)))]
-pub async fn categories(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<AssetCategory>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+pub async fn categories(current: CurrentAccount) -> Result<Json<Vec<AssetCategory>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select c.id, c.code, coalesce(c.name_i18n ->> $1, c.name_i18n ->> 'it') as name, c.mode,
                 l.code as variant_list, c.active
          from asset_category c left join option_list l on l.tenant_id = c.tenant_id and l.id = c.variant_option_list_id
          order by c.active desc, name",
     )
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -212,39 +194,36 @@ pub async fn categories(
 #[utoipa::path(put, path = "/asset-categories", tag = "inventory", request_body = AssetCategory,
     security(("session" = [])), responses((status = 204), (status = 400, body = ErrorBody, description = "`asset.invalid`")))]
 pub async fn save_category(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(c): Json<AssetCategory>,
 ) -> Result<StatusCode, AppError> {
     if !["item", "stock"].contains(&c.mode.as_str()) || c.name.trim().is_empty() {
         return Err(invalid("categoria: nome e modo (singolo o a quantità)"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, INVENTORY_MANAGE).await?;
+    current.require(INVENTORY_MANAGE).await?;
     let list: Option<Uuid> = match c.variant_list.as_deref().filter(|l| !l.is_empty()) {
         Some(code) => Some(
-            sqlx::query_scalar("select id from option_list where code = $1")
+            crate::sql::query("select id from option_list where code = $1")
                 .bind(code)
-                .fetch_optional(&mut *tx)
+                .scalar_optional()
                 .await?
                 .ok_or_else(|| invalid(format!("elenco {code} sconosciuto")))?,
         ),
         None => None,
     };
     let locale = &current.tenant.default_locale;
-    let used_as_other: bool = sqlx::query_scalar(
+    let used_as_other: bool = crate::sql::query(
         "select exists (select 1 from asset_category c where c.code = $1 and c.mode <> $2
                         and (exists (select 1 from asset a where a.asset_category_id = c.id)
                              or exists (select 1 from asset_stock s where s.asset_category_id = c.id)))",
     )
     .bind(&c.code)
-    .bind(&c.mode)
-    .fetch_one(&mut *tx)
+    .bind(&c.mode).scalar_one()
     .await?;
     if used_as_other {
         return Err(invalid("una categoria con beni non cambia modo"));
     }
-    sqlx::query(
+    crate::sql::query(
         "insert into asset_category (code, name_i18n, mode, variant_option_list_id, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6)
          on conflict (tenant_id, code) do update
@@ -257,13 +236,12 @@ pub async fn save_category(
     .bind(&c.mode)
     .bind(list)
     .bind(c.active)
-    .execute(&mut *tx)
+    .exec()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_check_violation() => invalid("codice della categoria"),
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_check_violation() => invalid("codice della categoria"),
         _ => e.into(),
     })?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -324,13 +302,11 @@ pub struct AssetQuery {
 #[utoipa::path(get, path = "/assets", tag = "inventory", params(AssetQuery), security(("session" = [])),
     responses((status = 200, body = Vec<AssetRow>)))]
 pub async fn list(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<AssetQuery>,
 ) -> Result<Json<Vec<AssetRow>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{ASSETS} where ($2::text is null or a.code ilike '%' || $2 || '%' or a.name ilike '%' || $2 || '%'
                           or a.serial_number ilike '%' || $2 || '%')
                     and ($3::text is null or a.location = $3) and ($4::text is null or c.code = $4)
@@ -349,11 +325,9 @@ pub async fn list(
     .bind(q.location.as_deref().filter(|s| !s.is_empty()))
     .bind(q.category.as_deref().filter(|s| !s.is_empty()))
     .bind(q.status.as_deref().filter(|s| !s.is_empty()))
-    .bind(q.due)
-    .fetch_all(&mut *tx)
+    .bind(q.due).all()
     .await?;
-    let visible = custom_fields::visible_values(&mut tx, &current, ENTITY).await?;
-    tx.commit().await?;
+    let visible = custom_fields::visible_values(&current, ENTITY).await?;
     Ok(Json(
         rows.into_iter()
             .map(|r| visible_custom(r, &visible))
@@ -364,30 +338,28 @@ pub async fn list(
 /// Le revisioni previste entro 14 giorni (o passate) vanno, una volta per revisione, nell'email a
 /// chi gestisce l'inventario della sezione del bene (o di tutto l'ente). Solo l'ultima revisione di
 /// ogni bene e solo i beni non dismessi (worker).
-pub async fn send_maintenance_reminders(pool: &sqlx::PgPool) -> Result<usize, AppError> {
-    let tenants: Vec<(Uuid, String, String)> = sqlx::query_as(
+pub async fn send_maintenance_reminders(_pool: &sqlx::PgPool) -> Result<usize, AppError> {
+    let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
         "select id, name, default_locale from platform.tenant where status = 'active'",
     )
-    .fetch_all(pool)
+    .all()
     .await?;
     let mut sent = 0;
     for (tenant, tenant_name, locale) in tenants {
-        let one = async {
-            let mut tx = crate::tenancy::begin(pool, tenant).await?;
-            let due: Vec<(Uuid, Uuid, String, NaiveDate)> = sqlx::query_as(
+        let one = crate::tenancy::run(tenant, async || {
+            let due: Vec<(Uuid, Uuid, String, NaiveDate)> = crate::sql::query(
                 "select m.id, a.section_id, a.code || ' · ' || a.name, m.next_due
                  from asset_maintenance m join asset a on a.tenant_id = m.tenant_id and a.id = m.asset_id
                  where m.reminded_on is null and m.next_due <= current_date + 14 and a.disposed_on is null
                    and m.id = (select x.id from asset_maintenance x where x.asset_id = a.id
                                order by x.done_on desc, x.id desc limit 1)
                  order by m.next_due",
-            )
-            .fetch_all(&mut *tx)
+            ).all()
             .await?;
             let mut lists: std::collections::BTreeMap<(Option<Uuid>, String), Vec<String>> =
                 Default::default();
             for (_, section, name, next_due) in &due {
-                let managers: Vec<(Option<Uuid>, String)> = sqlx::query_as(
+                let managers: Vec<(Option<Uuid>, String)> = crate::sql::query(
                     "with holders as (
                          select a.person_id, a.email, ra.section_id
                          from role_assignment ra
@@ -402,8 +374,7 @@ pub async fn send_maintenance_reminders(pool: &sqlx::PgPool) -> Result<usize, Ap
                      select distinct person_id, email from holders
                      where section_id = $1 or not exists (select 1 from holders where section_id = $1)",
                 )
-                .bind(section)
-                .fetch_all(&mut *tx)
+                .bind(section).all()
                 .await?;
                 let line = format!("- {name} · entro il {}", next_due.format("%d/%m/%Y"));
                 for manager in managers {
@@ -412,7 +383,6 @@ pub async fn send_maintenance_reminders(pool: &sqlx::PgPool) -> Result<usize, Ap
             }
             for ((person, email), lines) in lists {
                 crate::messages::enqueue_email(
-                    &mut tx,
                     crate::messages::NewEmail {
                         person_id: person,
                         recipient: &email,
@@ -425,13 +395,11 @@ pub async fn send_maintenance_reminders(pool: &sqlx::PgPool) -> Result<usize, Ap
                 sent += 1;
             }
             let ids: Vec<Uuid> = due.iter().map(|d| d.0).collect();
-            sqlx::query("update asset_maintenance set reminded_on = current_date where id = any($1)")
-                .bind(&ids)
-                .execute(&mut *tx)
+            crate::sql::query("update asset_maintenance set reminded_on = current_date where id = any($1)")
+                .bind(&ids).exec()
                 .await?;
-            tx.commit().await?;
             Ok::<_, AppError>(())
-        }
+        })
         .await;
         crate::tenancy::logged(tenant, "promemoria delle revisioni dei beni", one);
     }
@@ -478,22 +446,22 @@ fn acquisition_ok(v: &Value) -> bool {
 }
 
 /// Categoria (a beni singoli), stato e condizione dagli elenchi: si controllano prima di scrivere.
-async fn check_asset(conn: &mut PgConnection, a: &AssetInput) -> Result<Uuid, AppError> {
+async fn check_asset(a: &AssetInput) -> Result<Uuid, AppError> {
     if a.name.trim().is_empty() || a.value_cents.is_some_and(|v| v < 0) {
         return Err(invalid("nome e valore"));
     }
     if a.acquisition.as_ref().is_some_and(|v| !acquisition_ok(v)) {
         return Err(invalid("provenienza"));
     }
-    if !in_list(conn, "asset_statuses", &a.status).await?
-        || !in_list(conn, "asset_conditions", &a.condition).await?
+    if !in_list("asset_statuses", &a.status).await?
+        || !in_list("asset_conditions", &a.condition).await?
     {
         return Err(invalid("stato o condizione fuori dagli elenchi"));
     }
     let (id, mode): (Uuid, String) =
-        sqlx::query_as("select id, mode from asset_category where code = $1")
+        crate::sql::query("select id, mode from asset_category where code = $1")
             .bind(&a.category)
-            .fetch_optional(conn)
+            .optional()
             .await?
             .ok_or_else(|| invalid(format!("categoria {} sconosciuta", a.category)))?;
     if mode != "item" {
@@ -505,18 +473,16 @@ async fn check_asset(conn: &mut PgConnection, a: &AssetInput) -> Result<Uuid, Ap
 /// I valori dei campi personalizzati, controllati come quelli dei rapporti; in più un campo di un
 /// gruppo legato a un'altra categoria non prende valori.
 async fn checked_custom(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     category: Uuid,
     values: &Map<String, Value>,
 ) -> Result<Value, AppError> {
-    let custom = custom_fields::checked(&mut *conn, current, ENTITY, values).await?;
-    let elsewhere: Vec<String> = sqlx::query_scalar(
+    let custom = custom_fields::checked(current, ENTITY, values).await?;
+    let elsewhere: Vec<String> = crate::sql::query(
         "select d.key from custom_field_def d join custom_field_group g on g.tenant_id = d.tenant_id and g.id = d.group_id
          where g.entity = 'asset' and g.asset_category_id <> $1",
     )
-    .bind(category)
-    .fetch_all(conn)
+    .bind(category).scalar_all()
     .await?;
     if custom
         .iter()
@@ -550,18 +516,18 @@ fn visible_custom(row: AssetRow, visible: &std::collections::HashSet<String>) ->
 }
 
 /// Il prossimo codice libero della categoria: prime tre lettere e un numero.
-async fn next_code(conn: &mut PgConnection, category: &str) -> Result<String, AppError> {
+async fn next_code(category: &str) -> Result<String, AppError> {
     let prefix: String = category
         .chars()
         .filter(char::is_ascii_alphanumeric)
         .take(3)
         .collect::<String>()
         .to_uppercase();
-    let last: Option<i32> = sqlx::query_scalar(
+    let last: Option<i32> = crate::sql::query(
         "select max(substring(code from '^' || $1 || '-([0-9]+)$')::int) from asset",
     )
     .bind(&prefix)
-    .fetch_one(conn)
+    .scalar_one()
     .await?;
     Ok(format!("{prefix}-{:04}", last.unwrap_or(0) + 1))
 }
@@ -574,20 +540,18 @@ fn clean(s: &Option<String>) -> Option<&str> {
 #[utoipa::path(post, path = "/assets", tag = "inventory", request_body = AssetInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody, description = "`asset.invalid` (con `detail`)")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(a): Json<AssetInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, INVENTORY_MANAGE).await?;
-    ensure_lists(&mut tx, &current.tenant.default_locale).await?;
-    let category = check_asset(&mut tx, &a).await?;
-    let custom = checked_custom(&mut tx, &current, category, &a.custom).await?;
+    current.require(INVENTORY_MANAGE).await?;
+    ensure_lists(&current.tenant.default_locale).await?;
+    let category = check_asset(&a).await?;
+    let custom = checked_custom(&current, category, &a.custom).await?;
     let code = match clean(&a.code) {
         Some(c) => c.to_uppercase(),
-        None => next_code(&mut tx, &a.category).await?,
+        None => next_code(&a.category).await?,
     };
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into asset (asset_category_id, section_id, code, name, serial_number, location, status, condition,
                             custom, accessories, acquisition, value_cents, disposed_on, disposal_reason)
          values ($1, $2, $3, $4, $5, $6, $7, $8, jsonb_strip_nulls($9), $10, $11, $12, $13, $14) returning id",
@@ -605,17 +569,15 @@ pub async fn create(
     .bind(&a.acquisition)
     .bind(a.value_cents)
     .bind(a.disposed_on)
-    .bind(clean(&a.disposal_reason))
-    .fetch_one(&mut *tx)
+    .bind(clean(&a.disposal_reason)).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => invalid(format!("codice {code} già usato")),
-        sqlx::Error::Database(db) if db.is_check_violation() => {
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => invalid(format!("codice {code} già usato")),
+        Some(db) if db.is_check_violation() => {
             invalid("codice: maiuscole, cifre e trattini")
         }
         _ => e.into(),
     })?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -623,19 +585,17 @@ pub async fn create(
 #[utoipa::path(put, path = "/assets/{id}", tag = "inventory", params(("id" = Uuid, Path)), request_body = AssetInput,
     security(("session" = [])), responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(a): Json<AssetInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, INVENTORY_MANAGE).await?;
-    let category = check_asset(&mut tx, &a).await?;
-    let custom = checked_custom(&mut tx, &current, category, &a.custom).await?;
+    current.require(INVENTORY_MANAGE).await?;
+    let category = check_asset(&a).await?;
+    let custom = checked_custom(&current, category, &a.custom).await?;
     let code = clean(&a.code)
         .map(str::to_uppercase)
         .ok_or_else(|| invalid("codice"))?;
-    let done = sqlx::query(
+    let done = crate::sql::query(
         "update asset set asset_category_id = $2, section_id = $3, code = $4, name = $5, serial_number = $6,
                 location = $7, status = $8, condition = $9, custom = jsonb_strip_nulls(custom || $10), accessories = $11,
                 acquisition = $12, value_cents = $13, disposed_on = $14, disposal_reason = $15
@@ -655,20 +615,18 @@ pub async fn update(
     .bind(&a.acquisition)
     .bind(a.value_cents)
     .bind(a.disposed_on)
-    .bind(clean(&a.disposal_reason))
-    .execute(&mut *tx)
+    .bind(clean(&a.disposal_reason)).exec()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => invalid(format!("codice {code} già usato")),
-        sqlx::Error::Database(db) if db.is_check_violation() => {
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => invalid(format!("codice {code} già usato")),
+        Some(db) if db.is_check_violation() => {
             invalid("codice: maiuscole, cifre e trattini")
         }
         _ => e.into(),
     })?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -737,27 +695,26 @@ pub async fn detail(
     headers: HeaderMap,
     Path(key): Path<String>,
 ) -> Result<Json<AssetDetail>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let by_id = key.parse::<Uuid>().ok();
     let asset: AssetRow =
-        sqlx::query_as(&format!("{ASSETS} where a.id = $2 or a.code = upper($3)"))
+        crate::sql::query_built(&format!("{ASSETS} where a.id = $2 or a.code = upper($3)"))
             .bind(&current.tenant.default_locale)
             .bind(by_id)
             .bind(&key)
-            .fetch_optional(&mut *tx)
+            .optional()
             .await?
             .ok_or(AppError::NotFound)?;
-    let visible = custom_fields::visible_values(&mut tx, &current, ENTITY).await?;
+    let visible = custom_fields::visible_values(&current, ENTITY).await?;
     let asset = visible_custom(asset, &visible);
-    let maintenance = sqlx::query_as(
+    let maintenance = crate::sql::query(
         "select id, done_on, provider, cost_cents, outcome, next_due from asset_maintenance
          where asset_id = $1 order by done_on desc",
     )
     .bind(asset.id)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    let loans = sqlx::query_as(
+    let loans = crate::sql::query(
         "select l.id, coalesce(p.first_name || ' ' || p.last_name, o.name) as holder_name, l.person_id, l.kind,
                 l.starts_on, l.due_on, l.returned_on, l.condition_out, l.condition_in, l.signed_received_on,
                 l.accessories, l.accessories_missing
@@ -766,10 +723,8 @@ pub async fn detail(
          left join organization o on o.tenant_id = l.tenant_id and o.id = l.organization_id
          where l.asset_id = $1 order by l.starts_on desc, l.created_at desc",
     )
-    .bind(asset.id)
-    .fetch_all(&mut *tx)
+    .bind(asset.id).all()
     .await?;
-    tx.commit().await?;
     let url = asset_url(&headers, state.secure_cookies, &asset.code);
     Ok(Json(AssetDetail {
         qr_svg: qr(&url, 120)?,
@@ -802,15 +757,12 @@ pub async fn labels(
     headers: HeaderMap,
     Query(q): Query<LabelsQuery>,
 ) -> Result<Json<Vec<AssetLabel>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows: Vec<(String, String)> = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let rows: Vec<(String, String)> = crate::sql::query(
         "select code, name from asset where disposed_on is null and ($1::text is null or location = $1) order by code",
     )
-    .bind(q.location.as_deref().filter(|l| !l.is_empty()))
-    .fetch_all(&mut *tx)
+    .bind(q.location.as_deref().filter(|l| !l.is_empty())).all()
     .await?;
-    tx.commit().await?;
     rows.into_iter()
         .map(|(code, name)| {
             Ok(AssetLabel {
@@ -837,7 +789,6 @@ pub struct MaintenanceInput {
     request_body = MaintenanceInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn add_maintenance(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(asset): Path<Uuid>,
     Json(m): Json<MaintenanceInput>,
@@ -845,9 +796,8 @@ pub async fn add_maintenance(
     if m.cost_cents.is_some_and(|c| c < 0) || m.next_due.is_some_and(|d| d < m.done_on) {
         return Err(invalid("costo e prossima revisione"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, INVENTORY_MANAGE).await?;
-    let id: Uuid = sqlx::query_scalar(
+    current.require(INVENTORY_MANAGE).await?;
+    let id: Uuid = crate::sql::query(
         "insert into asset_maintenance (asset_id, done_on, provider, cost_cents, outcome, next_due)
          values ($1, $2, $3, $4, $5, $6) returning id",
     )
@@ -857,9 +807,8 @@ pub async fn add_maintenance(
     .bind(m.cost_cents)
     .bind(clean(&m.outcome))
     .bind(m.next_due)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -879,13 +828,9 @@ pub struct StockRow {
 /// Gli articoli a quantità, col disponibile. Permesso `person.read`.
 #[utoipa::path(get, path = "/asset-stocks", tag = "inventory", security(("session" = [])),
     responses((status = 200, body = Vec<StockRow>)))]
-pub async fn stocks(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<StockRow>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+pub async fn stocks(current: CurrentAccount) -> Result<Json<Vec<StockRow>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select s.id, c.code as category, coalesce(c.name_i18n ->> $1, c.name_i18n ->> 'it') as category_name,
                 s.section_id, s.variant, s.location, s.quantity_total,
                 s.quantity_total - coalesce((select sum(l.quantity) from asset_loan l
@@ -893,10 +838,8 @@ pub async fn stocks(
          from asset_stock s join asset_category c on c.tenant_id = s.tenant_id and c.id = s.asset_category_id
          order by category_name, s.variant, s.location",
     )
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -916,20 +859,18 @@ pub struct StockInput {
 #[utoipa::path(put, path = "/asset-stocks", tag = "inventory", request_body = StockInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody)))]
 pub async fn save_stock(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(s): Json<StockInput>,
 ) -> Result<StatusCode, AppError> {
     if s.quantity_total < 0 {
         return Err(invalid("quantità"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, INVENTORY_MANAGE).await?;
-    let (category, mode, list): (Uuid, String, Option<Uuid>) = sqlx::query_as(
+    current.require(INVENTORY_MANAGE).await?;
+    let (category, mode, list): (Uuid, String, Option<Uuid>) = crate::sql::query(
         "select id, mode, variant_option_list_id from asset_category where code = $1",
     )
     .bind(&s.category)
-    .fetch_optional(&mut *tx)
+    .optional()
     .await?
     .ok_or_else(|| invalid(format!("categoria {} sconosciuta", s.category)))?;
     if mode != "stock" {
@@ -937,32 +878,31 @@ pub async fn save_stock(
     }
     let variant_ok: bool =
         match list {
-            Some(list) => sqlx::query_scalar(
+            Some(list) => crate::sql::query(
                 "select exists (select 1 from option_item where option_list_id = $1 and code = $2)",
             )
             .bind(list)
             .bind(&s.variant)
-            .fetch_one(&mut *tx)
+            .scalar_one()
             .await?,
             None => s.variant.is_empty(),
         };
     if !variant_ok {
         return Err(invalid(format!("variante {} fuori dall'elenco", s.variant)));
     }
-    let lent: i64 = sqlx::query_scalar(
+    let lent: i64 = crate::sql::query(
         "select coalesce(sum(l.quantity), 0) from asset_loan l join asset_stock s on s.tenant_id = l.tenant_id and s.id = l.asset_stock_id
          where s.asset_category_id = $1 and s.section_id = $2 and s.variant = $3 and s.location = $4 and l.returned_on is null",
     )
     .bind(category)
     .bind(s.section_id)
     .bind(&s.variant)
-    .bind(s.location.trim())
-    .fetch_one(&mut *tx)
+    .bind(s.location.trim()).scalar_one()
     .await?;
     if i64::from(s.quantity_total) < lent {
         return Err(invalid(format!("{lent} sono in consegna")));
     }
-    sqlx::query(
+    crate::sql::query(
         "insert into asset_stock (asset_category_id, section_id, variant, location, quantity_total)
          values ($1, $2, $3, $4, $5)
          on conflict (tenant_id, asset_category_id, section_id, variant, location) do update
@@ -973,8 +913,7 @@ pub async fn save_stock(
     .bind(&s.variant)
     .bind(s.location.trim())
     .bind(s.quantity_total)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

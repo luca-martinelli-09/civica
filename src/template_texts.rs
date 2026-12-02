@@ -4,13 +4,11 @@
 //! salvataggio, anche dal codice, deve tenere i campi obbligatori del tipo (la ricevuta senza
 //! numero, data, intestatario o totale non si pubblica) [S].
 
-use crate::State;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use serde::Deserialize;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::document_templates::TemplateVersion;
 use crate::error::{AppError, ErrorBody};
@@ -172,30 +170,24 @@ pub struct TextsInput {
               (status = 400, body = ErrorBody, description = "`template.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
 pub async fn texts(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(code): Path<String>,
     Json(t): Json<TextsInput>,
 ) -> Result<(StatusCode, Json<TemplateVersion>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    require_edit(&mut tx, &current).await?;
-    let saved = crate::document_templates::republish(&mut tx, &current, &code, t.fields, |html| {
+    require_edit(&current).await?;
+    let saved = crate::document_templates::republish(&current, &code, t.fields, |html| {
         apply(html, &t.texts)
     })
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(saved)))
 }
 
 /// `template.code` comprende `template.edit`.
-pub(crate) async fn require_edit(
-    conn: &mut sqlx::PgConnection,
-    current: &CurrentAccount,
-) -> Result<(), AppError> {
-    if has(conn, current.id, TEMPLATE_CODE).await? {
-        current.require(conn, TEMPLATE_CODE).await
+pub(crate) async fn require_edit(current: &CurrentAccount) -> Result<(), AppError> {
+    if has(current.id, TEMPLATE_CODE).await? {
+        current.require(TEMPLATE_CODE).await
     } else {
-        current.require(conn, TEMPLATE_EDIT).await
+        current.require(TEMPLATE_EDIT).await
     }
 }
 

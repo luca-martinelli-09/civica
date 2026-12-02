@@ -5,13 +5,13 @@
 //! usabile come metodo di pagamento.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -31,12 +31,11 @@ struct Future {
 /// Annulla le rate dell'iscrizione che scadono dopo `effective_on`. Restituisce l'importo già
 /// pagato che torna libero sugli incassi (da rimborsare o mettere a credito).
 pub(crate) async fn withdraw_charges(
-    conn: &mut PgConnection,
     enrollment: Uuid,
     effective_on: NaiveDate,
     reason: &str,
 ) -> Result<i64, AppError> {
-    let future: Vec<Future> = sqlx::query_as(
+    let future: Vec<Future> = crate::sql::query(
         "select i.id, i.charge_id, i.amount_cents,
                 coalesce((select sum(pa.amount_cents) from payment_allocation pa
                           join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
@@ -50,24 +49,23 @@ pub(crate) async fn withdraw_charges(
          for update of i",
     )
     .bind(enrollment)
-    .bind(effective_on)
-    .fetch_all(&mut *conn)
+    .bind(effective_on).all()
     .await?;
     let mut released = 0;
     let mut by_charge: Vec<(Uuid, i64)> = vec![];
     // una voce non rimborsabile già pagata resta com'è
     for f in future.iter().filter(|f| f.paid_cents == 0 || f.refundable) {
-        sqlx::query(
+        crate::sql::query(
             "update installment set cancelled_at = now(), cancel_reason = $2 where id = $1",
         )
         .bind(f.id)
         .bind(reason)
-        .execute(&mut *conn)
+        .exec()
         .await?;
         if f.paid_cents > 0 {
-            sqlx::query("delete from payment_allocation where installment_id = $1")
+            crate::sql::query("delete from payment_allocation where installment_id = $1")
                 .bind(f.id)
-                .execute(&mut *conn)
+                .exec()
                 .await?;
             released += f.paid_cents;
         }
@@ -77,14 +75,13 @@ pub(crate) async fn withdraw_charges(
         }
     }
     for (charge, cancelled) in by_charge {
-        sqlx::query(
+        crate::sql::query(
             "insert into charge_adjustment (charge_id, kind, amount_cents, reason, created_by_account_id)
              values ($1, 'withdrawal', $2, $3, nullif(current_setting('app.account_id', true), '')::uuid)",
         )
         .bind(charge)
         .bind(-cancelled)
-        .bind(reason)
-        .execute(&mut *conn)
+        .bind(reason).exec()
         .await?;
     }
     Ok(released)
@@ -184,26 +181,24 @@ pub fn proposal(
     params(("id" = Uuid, Path), PreviewQuery), security(("session" = [])),
     responses((status = 200, body = WithdrawalPreview), (status = 404, body = ErrorBody)))]
 pub async fn withdrawal_preview(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Query(q): Query<PreviewQuery>,
 ) -> Result<Json<WithdrawalPreview>, AppError> {
     let on = q.effective_on.unwrap_or_else(crate::tenancy::today_offline);
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let (starts, ends, policy): (Option<NaiveDate>, Option<NaiveDate>, Option<Value>) =
-        sqlx::query_as(
+        crate::sql::query(
             "select o.starts_on, o.ends_on, coalesce(o.refund_policy, t.refund_policy)
          from enrollment e join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
          left join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id
          where e.id = $1",
         )
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .optional()
         .await?
         .ok_or(AppError::NotFound)?;
-    let (due, paid, released, cancelled): (i64, i64, i64, i64) = sqlx::query_as(
+    let (due, paid, released, cancelled): (i64, i64, i64, i64) = crate::sql::query(
         "select coalesce(sum(amount_cents) filter (where refundable), 0)::bigint,
                 coalesce(sum(paid) filter (where refundable), 0)::bigint,
                 coalesce(sum(paid) filter (where refundable and due_date > $2), 0)::bigint,
@@ -218,10 +213,8 @@ pub async fn withdrawal_preview(
                where c.enrollment_id = $1 and c.cancelled_at is null and i.cancelled_at is null) x",
     )
     .bind(id)
-    .bind(on)
-    .fetch_one(&mut *tx)
+    .bind(on).one()
     .await?;
-    tx.commit().await?;
     let policy = policy.unwrap_or_else(|| json!({"mode": "pro_rata_time", "unit": "day"}));
     Ok(Json(WithdrawalPreview {
         paid_cents: paid,
@@ -235,12 +228,11 @@ pub async fn withdrawal_preview(
 /// Annulla un addebito con una rettifica: le rate da pagare spariscono, quelle pagate liberano il
 /// loro importo sugli incassi. Restituisce (importo tolto, importo liberato).
 pub(crate) async fn cancel_charge(
-    conn: &mut PgConnection,
     charge: Uuid,
     kind: &str,
     reason: &str,
 ) -> Result<(i64, i64), AppError> {
-    let rates: Vec<(Uuid, i64, i64)> = sqlx::query_as(
+    let rates: Vec<(Uuid, i64, i64)> = crate::sql::query(
         "select i.id, i.amount_cents,
                 coalesce((select sum(pa.amount_cents) from payment_allocation pa
                           join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
@@ -248,65 +240,57 @@ pub(crate) async fn cancel_charge(
          from installment i where i.charge_id = $1 and i.cancelled_at is null
          for update of i",
     )
-    .bind(charge)
-    .fetch_all(&mut *conn)
+    .bind(charge).all()
     .await?;
     let (mut removed, mut released) = (0, 0);
     for (id, amount, paid) in rates {
-        sqlx::query(
+        crate::sql::query(
             "update installment set cancelled_at = now(), cancel_reason = $2 where id = $1",
         )
         .bind(id)
         .bind(reason)
-        .execute(&mut *conn)
+        .exec()
         .await?;
-        sqlx::query("delete from payment_allocation where installment_id = $1")
+        crate::sql::query("delete from payment_allocation where installment_id = $1")
             .bind(id)
-            .execute(&mut *conn)
+            .exec()
             .await?;
         removed += amount;
         released += paid;
     }
     if removed > 0 {
-        sqlx::query(
+        crate::sql::query(
             "insert into charge_adjustment (charge_id, kind, amount_cents, reason, created_by_account_id)
              values ($1, $2, $3, $4, nullif(current_setting('app.account_id', true), '')::uuid)",
         )
         .bind(charge)
         .bind(kind)
         .bind(-removed)
-        .bind(reason)
-        .execute(&mut *conn)
+        .bind(reason).exec()
         .await?;
     }
     Ok((removed, released))
 }
 
 /// Conto di credito della persona verso l'entità, creato al primo uso e bloccato per il movimento.
-pub(crate) async fn account(
-    conn: &mut PgConnection,
-    person: Uuid,
-    entity: Uuid,
-) -> Result<(Uuid, i64), AppError> {
-    let id: Uuid = sqlx::query_scalar(
+pub(crate) async fn account(person: Uuid, entity: Uuid) -> Result<(Uuid, i64), AppError> {
+    let id: Uuid = crate::sql::query(
         "insert into prepaid_account (person_id, legal_entity_id) values ($1, $2)
          on conflict (tenant_id, person_id, legal_entity_id) do update set scope = prepaid_account.scope
          returning id",
     )
     .bind(person)
-    .bind(entity)
-    .fetch_one(&mut *conn)
+    .bind(entity).scalar_one()
     .await?;
     // il lucchetto sulla riga mette in fila gli usi: il saldo non scende mai sotto zero
-    sqlx::query("select 1 from prepaid_account where id = $1 for update")
+    crate::sql::query("select 1 from prepaid_account where id = $1 for update")
         .bind(id)
-        .execute(&mut *conn)
+        .exec()
         .await?;
-    let balance: i64 = sqlx::query_scalar(
+    let balance: i64 = crate::sql::query(
         "select coalesce(sum(amount_cents), 0)::bigint from prepaid_entry where prepaid_account_id = $1",
     )
-    .bind(id)
-    .fetch_one(&mut *conn)
+    .bind(id).scalar_one()
     .await?;
     Ok((id, balance))
 }
@@ -322,22 +306,18 @@ pub struct Credit {
 #[utoipa::path(get, path = "/persons/{id}/credit", tag = "money", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Credit>)))]
 pub async fn of_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<Credit>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select a.legal_entity_id, e.name as entity_name,
                 coalesce((select sum(x.amount_cents) from prepaid_entry x where x.prepaid_account_id = a.id), 0)::bigint as balance_cents
          from prepaid_account a join legal_entity e on e.tenant_id = a.tenant_id and e.id = a.legal_entity_id
          where a.person_id = $1 order by e.name",
     )
-    .bind(person)
-    .fetch_all(&mut *tx)
+    .bind(person).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -375,16 +355,14 @@ pub async fn refund(
     {
         return Err(invalid("metodo e motivo del rimborso"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, REFUND_APPROVE).await?;
-    let (entity, payer, method, available): (Uuid, Option<Uuid>, String, i64) = sqlx::query_as(
+    current.require(REFUND_APPROVE).await?;
+    let (entity, payer, method, available): (Uuid, Option<Uuid>, String, i64) = crate::sql::query(
         "select p.legal_entity_id, p.payer_person_id, p.method,
                 (p.amount_cents - coalesce((select sum(amount_cents) from payment_allocation where payment_id = p.id), 0)
                                 - coalesce((select sum(amount_cents) from refund where payment_id = p.id), 0))::bigint
          from payment p where p.id = $1 and p.status = 'succeeded' for update",
     )
-    .bind(payment)
-    .fetch_optional(&mut *tx)
+    .bind(payment).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     if r.amount_cents <= 0 || r.amount_cents > available {
@@ -393,24 +371,23 @@ pub async fn refund(
     if method == "credit" && r.method != "credit" {
         return Err(invalid("un pagamento col credito torna solo a credito"));
     }
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into refund (payment_id, amount_cents, refunded_on, reason, created_by_account_id, method,
                              approved_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $5) returning id",
     )
     .bind(payment)
     .bind(r.amount_cents)
-    .bind(crate::tenancy::today(&mut tx).await?)
+    .bind(crate::tenancy::today().await?)
     .bind(r.reason.trim())
     .bind(current.id)
-    .bind(&r.method)
-    .fetch_one(&mut *tx)
+    .bind(&r.method).scalar_one()
     .await?;
     if r.method == "credit" {
         let payer =
             payer.ok_or_else(|| invalid("incasso senza pagante: il credito va a una persona"))?;
-        let (account, _) = account(&mut tx, payer, entity).await?;
-        sqlx::query(
+        let (account, _) = account(payer, entity).await?;
+        crate::sql::query(
             "insert into prepaid_entry (prepaid_account_id, amount_cents, origin, refund_id, note)
              values ($1, $2, 'refund', $3, $4)",
         )
@@ -418,15 +395,14 @@ pub async fn refund(
         .bind(r.amount_cents)
         .bind(id)
         .bind(r.reason.trim())
-        .execute(&mut *tx)
+        .exec()
         .await?;
     }
-    let credit_note = match receipt_left(&mut tx, payment).await? {
+    let credit_note = match receipt_left(payment).await? {
         Some((receipt, left)) if r.method != "credit" && left > 0 => {
             let origin = crate::recovery::origin(&headers, state.secure_cookies);
             Some(
                 crate::fiscal::issue_credit_note(
-                    &mut tx,
                     &origin,
                     receipt,
                     Some(r.amount_cents.min(left)),
@@ -437,22 +413,17 @@ pub async fn refund(
         }
         _ => None,
     };
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(RefundSaved { id, credit_note })))
 }
 
 /// La ricevuta dell'incasso e quanto ne resta da stornare.
-pub(crate) async fn receipt_left(
-    conn: &mut PgConnection,
-    payment: Uuid,
-) -> Result<Option<(Uuid, i64)>, AppError> {
-    Ok(sqlx::query_as(
+pub(crate) async fn receipt_left(payment: Uuid) -> Result<Option<(Uuid, i64)>, AppError> {
+    Ok(crate::sql::query(
         "select d.id, (d.total_cents + coalesce((select sum(n.total_cents) from fiscal_document n
                                                  where n.related_document_id = d.id and n.kind = 'credit_note'), 0))::bigint
          from fiscal_document d where d.payment_id = $1 and d.kind in ('receipt', 'donation_receipt') and not exists (select 1 from fiscal_document r where r.tenant_id = d.tenant_id and r.related_document_id = d.id and r.kind = 'receipt')",
     )
-    .bind(payment)
-    .fetch_optional(conn)
+    .bind(payment).optional()
     .await?)
 }
 
@@ -460,16 +431,15 @@ pub(crate) async fn receipt_left(
 /// scaduti supera gli usi (e le scadenze) già fatti è il credito da togliere.
 /// shortcut: vale se i carichi scadono nell'ordine in cui arrivano (stessa validità); se l'entità
 /// cambia i mesi di validità servirebbe il conto per carico.
-pub async fn expire(pool: &sqlx::PgPool) -> Result<i64, AppError> {
+pub async fn expire(_pool: &sqlx::PgPool) -> Result<i64, AppError> {
     let tenants: Vec<Uuid> =
-        sqlx::query_scalar("select id from platform.tenant where status = 'active'")
-            .fetch_all(pool)
+        crate::sql::query("select id from platform.tenant where status = 'active'")
+            .scalar_all()
             .await?;
     let mut expired = 0;
     for tenant in tenants {
-        let one = async {
-            let mut tx = crate::tenancy::begin(pool, tenant).await?;
-            let due: Vec<(Uuid, i64)> = sqlx::query_as(
+        let one = crate::tenancy::run(tenant, async || {
+            let due: Vec<(Uuid, i64)> = crate::sql::query(
                 "select prepaid_account_id,
                         (sum(amount_cents) filter (where amount_cents > 0
                                                     and expires_on < (now() at time zone 'Europe/Rome')::date)
@@ -478,39 +448,34 @@ pub async fn expire(pool: &sqlx::PgPool) -> Result<i64, AppError> {
                  having sum(amount_cents) filter (where amount_cents > 0
                                                    and expires_on < (now() at time zone 'Europe/Rome')::date)
                         + coalesce(sum(amount_cents) filter (where amount_cents < 0), 0) > 0",
-            )
-            .fetch_all(&mut *tx)
+            ).all()
             .await?;
             for (account, _) in due {
                 // ricalcolato sotto il lucchetto del conto, come gli usi
-                sqlx::query("select 1 from prepaid_account where id = $1 for update")
-                    .bind(account)
-                    .execute(&mut *tx)
+                crate::sql::query("select 1 from prepaid_account where id = $1 for update")
+                    .bind(account).exec()
                     .await?;
-                let left: i64 = sqlx::query_scalar(
+                let left: i64 = crate::sql::query(
                     "select greatest(coalesce(sum(amount_cents) filter (where amount_cents > 0
                                              and expires_on < (now() at time zone 'Europe/Rome')::date), 0)
                                      + coalesce(sum(amount_cents) filter (where amount_cents < 0), 0), 0)::bigint
                      from prepaid_entry where prepaid_account_id = $1",
                 )
-                .bind(account)
-                .fetch_one(&mut *tx)
+                .bind(account).scalar_one()
                 .await?;
                 if left > 0 {
-                    sqlx::query(
+                    crate::sql::query(
                         "insert into prepaid_entry (prepaid_account_id, amount_cents, origin, note)
                          values ($1, $2, 'expiry', 'Credito scaduto')",
                     )
                     .bind(account)
-                    .bind(-left)
-                    .execute(&mut *tx)
+                    .bind(-left).exec()
                     .await?;
                     expired += left;
                 }
             }
-            tx.commit().await?;
             Ok::<_, AppError>(())
-        }
+        })
         .await;
         crate::tenancy::logged(tenant, "credito scaduto", one);
     }

@@ -4,19 +4,17 @@
 //! per cui si prenota, dalla pagina pubblica restano solo le tariffe per tutti, la segreteria le
 //! usa tutte. Uno spazio col tariffario lo usa al posto delle sue tariffe automatiche.
 
+use crate::sql::Fetch as _;
 use std::collections::HashMap;
 
-use crate::State;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::conditions::{self, Facts};
 use crate::error::{AppError, ErrorBody};
@@ -101,15 +99,10 @@ const LISTS: &str = "select l.id, l.code, l.name, l.revenue_nature_code,
 /// I tariffari dell'ente. Basta l'accesso: servono anche allo sportello.
 #[utoipa::path(get, path = "/price-lists", tag = "bookings", security(("session" = [])),
     responses((status = 200, body = Vec<PriceList>)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<PriceList>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let rows = sqlx::query_as(&format!("{LISTS} order by l.name"))
-        .fetch_all(&mut *tx)
+pub async fn list(_current: CurrentAccount) -> Result<Json<Vec<PriceList>>, AppError> {
+    let rows = crate::sql::query_built(&format!("{LISTS} order by l.name"))
+        .all()
         .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -119,14 +112,14 @@ fn slug(c: &str) -> bool {
             .all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '-' || x == '_')
 }
 
-async fn check(conn: &mut PgConnection, locale: &str, p: &PriceListInput) -> Result<(), AppError> {
+async fn check(locale: &str, p: &PriceListInput) -> Result<(), AppError> {
     if !slug(&p.code) || p.name.trim().is_empty() {
         return Err(invalid("codice e nome del tariffario"));
     }
     if p.items.is_empty() {
         return Err(invalid("almeno una tariffa"));
     }
-    let catalog = conditions::catalog(&mut *conn, locale).await?;
+    let catalog = conditions::catalog(locale).await?;
     for (n, i) in p.items.iter().enumerate() {
         if !slug(&i.code)
             || i.label.trim().is_empty()
@@ -150,15 +143,15 @@ async fn check(conn: &mut PgConnection, locale: &str, p: &PriceListInput) -> Res
     Ok(())
 }
 
-async fn save(conn: &mut PgConnection, id: Uuid, p: &PriceListInput) -> Result<(), AppError> {
+async fn save(id: Uuid, p: &PriceListInput) -> Result<(), AppError> {
     let codes: Vec<&str> = p.items.iter().map(|i| i.code.as_str()).collect();
-    sqlx::query("delete from price_list_item where price_list_id = $1 and code <> all($2)")
+    crate::sql::query("delete from price_list_item where price_list_id = $1 and code <> all($2)")
         .bind(id)
         .bind(&codes)
-        .execute(&mut *conn)
+        .exec()
         .await?;
     for (sort, i) in p.items.iter().enumerate() {
-        sqlx::query(
+        crate::sql::query(
             "insert into price_list_item (price_list_id, code, label, amount_cents, condition, sort, capacity)
              values ($1, $2, $3, $4, $5, $6, $7)
              on conflict (tenant_id, price_list_id, code) do update
@@ -171,17 +164,16 @@ async fn save(conn: &mut PgConnection, id: Uuid, p: &PriceListInput) -> Result<(
         .bind(i.amount_cents)
         .bind(&i.condition)
         .bind(sort as i16)
-        .bind(i.capacity)
-        .execute(&mut *conn)
+        .bind(i.capacity).exec()
         .await?;
     }
     Ok(())
 }
 
-fn db_error(e: sqlx::Error) -> AppError {
-    match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
+fn db_error(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
+        Some(db) if db.is_foreign_key_violation() => {
             invalid("natura dell'entrata sconosciuta, o tariffario usato da uno spazio")
         }
         _ => e.into(),
@@ -194,28 +186,25 @@ fn db_error(e: sqlx::Error) -> AppError {
     responses((status = 201, body = PriceList), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
               (status = 409, body = ErrorBody, description = "`code.taken`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(p): Json<PriceListInput>,
 ) -> Result<(StatusCode, Json<PriceList>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    check(&mut tx, &current.tenant.default_locale, &p).await?;
-    let id: Uuid = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    check(&current.tenant.default_locale, &p).await?;
+    let id: Uuid = crate::sql::query(
         "insert into price_list (code, name, revenue_nature_code) values ($1, $2, $3) returning id",
     )
     .bind(&p.code)
     .bind(p.name.trim())
     .bind(&p.revenue_nature_code)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await
     .map_err(db_error)?;
-    save(&mut tx, id, &p).await?;
-    let made = sqlx::query_as(&format!("{LISTS} where l.id = $1"))
+    save(id, &p).await?;
+    let made = crate::sql::query_built(&format!("{LISTS} where l.id = $1"))
         .bind(id)
-        .fetch_one(&mut *tx)
+        .one()
         .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(made)))
 }
 
@@ -225,31 +214,29 @@ pub async fn create(
     request_body = PriceListInput, security(("session" = [])),
     responses((status = 200, body = PriceList), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(p): Json<PriceListInput>,
 ) -> Result<Json<PriceList>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    check(&mut tx, &current.tenant.default_locale, &p).await?;
-    let done =
-        sqlx::query("update price_list set name = $2, revenue_nature_code = $3 where id = $1")
-            .bind(id)
-            .bind(p.name.trim())
-            .bind(&p.revenue_nature_code)
-            .execute(&mut *tx)
-            .await
-            .map_err(db_error)?;
-    if done.rows_affected() == 0 {
+    current.require(STRUCTURE_MANAGE).await?;
+    check(&current.tenant.default_locale, &p).await?;
+    let done = crate::sql::query(
+        "update price_list set name = $2, revenue_nature_code = $3 where id = $1",
+    )
+    .bind(id)
+    .bind(p.name.trim())
+    .bind(&p.revenue_nature_code)
+    .exec()
+    .await
+    .map_err(db_error)?;
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    save(&mut tx, id, &p).await?;
-    let made = sqlx::query_as(&format!("{LISTS} where l.id = $1"))
+    save(id, &p).await?;
+    let made = crate::sql::query_built(&format!("{LISTS} where l.id = $1"))
         .bind(id)
-        .fetch_one(&mut *tx)
+        .one()
         .await?;
-    tx.commit().await?;
     Ok(Json(made))
 }
 
@@ -258,47 +245,37 @@ pub async fn update(
     security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid`: usato da uno spazio"),
               (status = 404, body = ErrorBody)))]
-pub async fn remove(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let used: bool = sqlx::query_scalar(
+pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(STRUCTURE_MANAGE).await?;
+    let used: bool = crate::sql::query(
         "select exists (select 1 from space_period p join price_list l on l.id = $1
                         where p.price_list_id = l.id
                            or jsonb_path_exists(p.hours, '$.*[*] ? (@.price_list == $c)', jsonb_build_object('c', l.code)))",
     )
-    .bind(id)
-    .fetch_one(&mut *tx)
+    .bind(id).scalar_one()
     .await?;
     if used {
         return Err(invalid("il tariffario è usato da un periodo di uno spazio"));
     }
-    let done = sqlx::query("delete from price_list where id = $1")
+    let done = crate::sql::query("delete from price_list where id = $1")
         .bind(id)
-        .execute(&mut *tx)
+        .exec()
         .await
-        .map_err(|e| match &e {
-            sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
+        .map_err(|e| match crate::sql::db_error(&e) {
+            Some(db) if db.is_foreign_key_violation() => {
                 invalid("il tariffario è usato da uno spazio")
             }
             _ => e.into(),
         })?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Il tariffario dello spazio, se ne ha uno: codice e tariffe.
-pub(crate) async fn of_space(
-    conn: &mut PgConnection,
-    space: Uuid,
-) -> Result<Option<(String, Vec<PriceItem>)>, AppError> {
-    let row: Option<(String, sqlx::types::Json<Vec<PriceItem>>)> = sqlx::query_as(
+pub(crate) async fn of_space(space: Uuid) -> Result<Option<(String, Vec<PriceItem>)>, AppError> {
+    let row: Option<(String, sqlx::types::Json<Vec<PriceItem>>)> = crate::sql::query(
         "select l.code,
                 coalesce((select jsonb_agg(jsonb_build_object('code', i.code, 'label', i.label, 'amount_cents', i.amount_cents,
                                                               'condition', i.condition, 'capacity', i.capacity) order by i.sort, i.code)
@@ -306,43 +283,36 @@ pub(crate) async fn of_space(
          from space s join price_list l on l.tenant_id = s.tenant_id and l.id = s.price_list_id
          where s.id = $1",
     )
-    .bind(space)
-    .fetch_optional(conn)
+    .bind(space).optional()
     .await?;
     Ok(row.map(|(code, items)| (code, items.0)))
 }
 
 /// Le tariffe del tariffario con questo codice (vuoto se non c'è più).
-pub(crate) async fn items_of(
-    conn: &mut PgConnection,
-    code: &str,
-) -> Result<Vec<PriceItem>, AppError> {
-    let items: Option<sqlx::types::Json<Vec<PriceItem>>> = sqlx::query_scalar(
+pub(crate) async fn items_of(code: &str) -> Result<Vec<PriceItem>, AppError> {
+    let items: Option<sqlx::types::Json<Vec<PriceItem>>> = crate::sql::query(
         "select coalesce((select jsonb_agg(jsonb_build_object('code', i.code, 'label', i.label, 'amount_cents', i.amount_cents,
                                                               'condition', i.condition, 'capacity', i.capacity) order by i.sort, i.code)
                           from price_list_item i where i.price_list_id = l.id), '[]')
          from price_list l where l.code = $1",
     )
-    .bind(code)
-    .fetch_optional(conn)
+    .bind(code).scalar_optional()
     .await?;
     Ok(items.map(|i| i.0).unwrap_or_default())
 }
 
 /// Il tariffario del turno che inizia a `local`: della fascia, del periodo o dello spazio.
 pub(crate) async fn at(
-    conn: &mut PgConnection,
     space: Uuid,
     local: chrono::NaiveDateTime,
     slot_minutes: i64,
 ) -> Result<Option<(String, Vec<PriceItem>)>, AppError> {
-    let plan =
-        crate::space_periods::day_plan(&mut *conn, space, local.date(), slot_minutes).await?;
+    let plan = crate::space_periods::day_plan(space, local.date(), slot_minutes).await?;
     let Some(code) = crate::space_periods::band_at(&plan, local).and_then(|b| b.price_list.clone())
     else {
         return Ok(None);
     };
-    let items = items_of(&mut *conn, &code).await?;
+    let items = items_of(&code).await?;
     Ok((!items.is_empty()).then_some((code, items)))
 }
 
@@ -371,13 +341,12 @@ pub(crate) fn choices(
 /// Quante persone hanno ogni tariffa nelle prenotazioni che occupano lo spazio fra `from` e
 /// `to`, tranne `except`.
 pub(crate) async fn taken(
-    conn: &mut PgConnection,
     space: Uuid,
     from: DateTime<Utc>,
     to: DateTime<Utc>,
     except: Option<Uuid>,
 ) -> Result<HashMap<String, i64>, AppError> {
-    let rows: Vec<(String, i64)> = sqlx::query_as(&format!(
+    let rows: Vec<(String, i64)> = crate::sql::query_built(&format!(
         "select l ->> 'code', sum((l ->> 'quantity')::int)::bigint
          from booking b, jsonb_array_elements(coalesce(b.rate_applied -> 'lines', '[]')) l
          where b.space_id = $1 and b.status in {} and tstzrange(b.starts_at, b.ends_at) && tstzrange($2, $3)
@@ -388,8 +357,7 @@ pub(crate) async fn taken(
     .bind(space)
     .bind(from)
     .bind(to)
-    .bind(except)
-    .fetch_all(conn)
+    .bind(except).all()
     .await?;
     Ok(rows.into_iter().collect())
 }

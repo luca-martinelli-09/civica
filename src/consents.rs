@@ -5,14 +5,13 @@
 //! dalla regola delle firme dell'informativa; chi ha raggiunto l'età per decidere da sé e ha solo
 //! il consenso del tutore lo deve confermare.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{PERSON_READ, PERSON_WRITE, STRUCTURE_MANAGE};
@@ -54,22 +53,19 @@ pub struct NoticesQuery {
 #[utoipa::path(get, path = "/notices", tag = "persons", params(NoticesQuery),
     security(("session" = [])), responses((status = 200, body = Vec<Notice>)))]
 pub async fn notices(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<NoticesQuery>,
 ) -> Result<Json<Vec<Notice>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select id, legal_entity_id, kind, version, locale, title, body, self_consent_age,
                 guardian_signature_rule, published_at, retired_at
          from notice where $1::uuid is null or legal_entity_id = $1
          order by kind, created_at desc",
     )
     .bind(q.legal_entity_id)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -110,14 +106,12 @@ fn check_notice(n: &NoticeInput) -> Result<(), AppError> {
     responses((status = 200, body = NoticeSaved), (status = 400, body = ErrorBody, description = "`notice.invalid`"),
               (status = 409, body = ErrorBody, description = "`notice.version_taken`")))]
 pub async fn create_notice(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(n): Json<NoticeInput>,
 ) -> Result<Json<NoticeSaved>, AppError> {
     check_notice(&n)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into notice (legal_entity_id, kind, version, locale, title, body, self_consent_age, guardian_signature_rule)
          values ($1, $2, $3, $4, $5, $6, $7, $8)
          on conflict (tenant_id, legal_entity_id, kind, version, locale) do nothing returning id",
@@ -129,11 +123,9 @@ pub async fn create_notice(
     .bind(n.title.trim())
     .bind(&n.body)
     .bind(n.self_consent_age)
-    .bind(&n.guardian_signature_rule)
-    .fetch_optional(&mut *tx)
+    .bind(&n.guardian_signature_rule).scalar_optional()
     .await?
     .ok_or(AppError::NoticeVersionTaken)?;
-    tx.commit().await?;
     Ok(Json(NoticeSaved { id }))
 }
 
@@ -144,25 +136,23 @@ pub async fn create_notice(
     responses((status = 204), (status = 400, body = ErrorBody, description = "`notice.invalid`"),
               (status = 409, body = ErrorBody, description = "`notice.published`, `notice.version_taken`")))]
 pub async fn update_notice(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(n): Json<NoticeInput>,
 ) -> Result<axum::http::StatusCode, AppError> {
     check_notice(&n)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
+    current.require(STRUCTURE_MANAGE).await?;
     let published: Option<bool> =
-        sqlx::query_scalar("select published_at is not null from notice where id = $1")
+        crate::sql::query("select published_at is not null from notice where id = $1")
             .bind(id)
-            .fetch_optional(&mut *tx)
+            .scalar_optional()
             .await?;
     match published {
         None => return Err(AppError::NotFound),
         Some(true) => return Err(AppError::NoticePublished),
         Some(false) => {}
     }
-    let taken: bool = sqlx::query_scalar(
+    let taken: bool = crate::sql::query(
         "select exists (select 1 from notice where id <> $1 and legal_entity_id = $2 and kind = $3
                          and version = $4 and locale = $5)",
     )
@@ -171,12 +161,12 @@ pub async fn update_notice(
     .bind(&n.kind)
     .bind(n.version.trim())
     .bind(n.locale.trim())
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await?;
     if taken {
         return Err(AppError::NoticeVersionTaken);
     }
-    sqlx::query(
+    crate::sql::query(
         "update notice set legal_entity_id = $2, kind = $3, version = $4, locale = $5, title = $6, body = $7,
                 self_consent_age = $8, guardian_signature_rule = $9
          where id = $1",
@@ -189,10 +179,8 @@ pub async fn update_notice(
     .bind(n.title.trim())
     .bind(&n.body)
     .bind(n.self_consent_age)
-    .bind(&n.guardian_signature_rule)
-    .execute(&mut *tx)
+    .bind(&n.guardian_signature_rule).exec()
     .await?;
-    tx.commit().await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
@@ -203,62 +191,53 @@ pub async fn update_notice(
     security(("session" = [])),
     responses((status = 204), (status = 409, body = ErrorBody, description = "`notice.published`")))]
 pub async fn publish_notice(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<axum::http::StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
+    current.require(STRUCTURE_MANAGE).await?;
     let published: Option<bool> =
-        sqlx::query_scalar("select published_at is not null from notice where id = $1 for update")
+        crate::sql::query("select published_at is not null from notice where id = $1 for update")
             .bind(id)
-            .fetch_optional(&mut *tx)
+            .scalar_optional()
             .await?;
     match published {
         None => return Err(AppError::NotFound),
         Some(true) => return Err(AppError::NoticePublished),
         Some(false) => {}
     }
-    publish(&mut tx, id).await?;
-    tx.commit().await?;
+    publish(id).await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 /// Pubblica l'informativa e ritira la versione in vigore dello stesso tipo nella stessa lingua.
-pub(crate) async fn publish(conn: &mut sqlx::PgConnection, id: Uuid) -> Result<(), AppError> {
-    sqlx::query(
+pub(crate) async fn publish(id: Uuid) -> Result<(), AppError> {
+    crate::sql::query(
         "update notice o set retired_at = now()
          from notice n
          where n.id = $1 and o.id <> n.id and o.legal_entity_id = n.legal_entity_id and o.kind = n.kind
            and o.locale = n.locale and o.published_at is not null and o.retired_at is null",
     )
-    .bind(id)
-    .execute(&mut *conn)
+    .bind(id).exec()
     .await?;
-    sqlx::query("update notice set published_at = now() where id = $1")
+    crate::sql::query("update notice set published_at = now() where id = $1")
         .bind(id)
-        .execute(&mut *conn)
+        .exec()
         .await?;
     Ok(())
 }
 
 /// Un'informativa dal file di configurazione: nuova, o bozza da aggiornare, ed eventualmente da
 /// pubblicare. Una versione già pubblicata non cambia: per un testo diverso serve una versione nuova.
-pub(crate) async fn import(
-    conn: &mut sqlx::PgConnection,
-    n: &NoticeInput,
-    published: bool,
-) -> Result<(), String> {
+pub(crate) async fn import(n: &NoticeInput, published: bool) -> Result<(), String> {
     check_notice(n).map_err(|e| e.to_string())?;
-    let existing: Option<(Uuid, bool, String, String, Option<i16>, String)> = sqlx::query_as(
+    let existing: Option<(Uuid, bool, String, String, Option<i16>, String)> = crate::sql::query(
         "select id, published_at is not null, title, body, self_consent_age, guardian_signature_rule
          from notice where legal_entity_id = $1 and kind = $2 and version = $3 and locale = $4",
     )
     .bind(n.legal_entity_id)
     .bind(&n.kind)
     .bind(n.version.trim())
-    .bind(n.locale.trim())
-    .fetch_optional(&mut *conn)
+    .bind(n.locale.trim()).optional()
     .await
     .map_err(|e| e.to_string())?;
     let id = match existing {
@@ -272,20 +251,19 @@ pub(crate) async fn import(
             };
         }
         Some((id, false, ..)) => {
-            sqlx::query(
+            crate::sql::query(
                 "update notice set title = $2, body = $3, self_consent_age = $4, guardian_signature_rule = $5 where id = $1",
             )
             .bind(id)
             .bind(n.title.trim())
             .bind(&n.body)
             .bind(n.self_consent_age)
-            .bind(&n.guardian_signature_rule)
-            .execute(&mut *conn)
+            .bind(&n.guardian_signature_rule).exec()
             .await
             .map_err(|e| e.to_string())?;
             id
         }
-        None => sqlx::query_scalar(
+        None => crate::sql::query(
             "insert into notice (legal_entity_id, kind, version, locale, title, body, self_consent_age, guardian_signature_rule)
              values ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
         )
@@ -296,13 +274,12 @@ pub(crate) async fn import(
         .bind(n.title.trim())
         .bind(&n.body)
         .bind(n.self_consent_age)
-        .bind(&n.guardian_signature_rule)
-        .fetch_one(&mut *conn)
+        .bind(&n.guardian_signature_rule).scalar_one()
         .await
         .map_err(|e| e.to_string())?,
     };
     if published {
-        publish(conn, id).await.map_err(|e| e.to_string())?;
+        publish(id).await.map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -407,12 +384,12 @@ fn decides(age: Option<i32>, self_consent_age: Option<i16>) -> bool {
     age.is_none_or(|a| a >= i32::from(self_consent_age.unwrap_or(18)))
 }
 
-async fn age_of(tx: &mut sqlx::PgConnection, person: Uuid) -> Result<Option<i32>, AppError> {
-    let row: Option<(Option<i32>,)> = sqlx::query_as(
+async fn age_of(person: Uuid) -> Result<Option<i32>, AppError> {
+    let row: Option<(Option<i32>,)> = crate::sql::query(
         "select extract(year from age(current_date, birth_date))::int from person where id = $1",
     )
     .bind(person)
-    .fetch_optional(tx)
+    .optional()
     .await?;
     row.map(|(a,)| a).ok_or(AppError::NotFound)
 }
@@ -422,24 +399,21 @@ async fn age_of(tx: &mut sqlx::PgConnection, person: Uuid) -> Result<Option<i32>
 #[utoipa::path(get, path = "/persons/{id}/consents", tag = "persons", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<PersonConsent>)))]
 pub async fn of_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<PersonConsent>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let age = age_of(&mut tx, id).await?;
-    let current_notices: Vec<CurrentNotice> = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let age = age_of(id).await?;
+    let current_notices: Vec<CurrentNotice> = crate::sql::query(
         "select distinct on (n.legal_entity_id, n.kind)
                 n.id, n.legal_entity_id, n.kind, n.version, n.title, n.self_consent_age, n.guardian_signature_rule
          from notice n, person p
          where p.id = $1 and n.published_at is not null and n.retired_at is null
          order by n.legal_entity_id, n.kind, (n.locale = coalesce(p.preferred_locale, 'it')) desc, n.locale",
     )
-    .bind(id)
-    .fetch_all(&mut *tx)
+    .bind(id).all()
     .await?;
-    let acts: Vec<ConsentAct> = sqlx::query_as(
+    let acts: Vec<ConsentAct> = crate::sql::query(
         "select c.id, c.notice_id, n.legal_entity_id, n.kind, n.version, c.granted, c.given_by_person_id,
                 g.first_name || ' ' || g.last_name as given_by_name, c.declaration, c.channel, c.recorded_at
          from consent c
@@ -447,10 +421,9 @@ pub async fn of_person(
          left join person g on g.tenant_id = c.tenant_id and g.id = c.given_by_person_id
          where c.person_id = $1 order by c.recorded_at, c.id",
     )
-    .bind(id)
-    .fetch_all(&mut *tx)
+    .bind(id).all()
     .await?;
-    let guardians: Vec<(Uuid, String)> = sqlx::query_as(
+    let guardians: Vec<(Uuid, String)> = crate::sql::query(
         "select g.id, g.first_name || ' ' || g.last_name
          from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
          where t.ward_id = $1 and t.can_sign
@@ -458,10 +431,8 @@ pub async fn of_person(
          order by g.last_name, g.first_name",
     )
     .bind(id)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
-
     let mut acts = acts;
     let out = current_notices
         .into_iter()
@@ -524,38 +495,33 @@ pub struct ConsentInput {
     responses((status = 204), (status = 400, body = ErrorBody,
         description = "`consent.guardian_required`, `consent.declaration_required`, `enrollment.signature_not_allowed`, `notice.not_published`")))]
 pub async fn record(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(c): Json<ConsentInput>,
 ) -> Result<axum::http::StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    record_act(&mut tx, id, &c, "desk", None).await?;
-    tx.commit().await?;
+    current.require(PERSON_WRITE).await?;
+    record_act(id, &c, "desk", None).await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 /// Registra l'atto di consenso o di revoca con le sue regole: allo sportello o dal portale.
 pub(crate) async fn record_act(
-    tx: &mut sqlx::PgConnection,
     id: Uuid,
     c: &ConsentInput,
     channel: &str,
     account: Option<Uuid>,
 ) -> Result<(), AppError> {
-    let notice: Option<(Option<i16>, String, bool)> = sqlx::query_as(
+    let notice: Option<(Option<i16>, String, bool)> = crate::sql::query(
         "select self_consent_age, guardian_signature_rule, published_at is not null from notice where id = $1",
     )
-    .bind(c.notice_id)
-    .fetch_optional(&mut *tx)
+    .bind(c.notice_id).optional()
     .await?;
     let (self_age, rule, published) = notice.ok_or(AppError::NotFound)?;
     if !published {
         return Err(AppError::NoticeNotPublished);
     }
-    let age = age_of(&mut *tx, id).await?;
-    let guardians = crate::signatures::signing_guardians(&mut *tx, id).await?;
+    let age = age_of(id).await?;
+    let guardians = crate::signatures::signing_guardians(id).await?;
     match c.given_by_person_id {
         None if !decides(age, self_age) => return Err(AppError::ConsentGuardianRequired),
         Some(g) if !guardians.contains(&g) => return Err(AppError::SignatureNotAllowed),
@@ -569,7 +535,7 @@ pub(crate) async fn record_act(
         }
         _ => {}
     }
-    sqlx::query(
+    crate::sql::query(
         "insert into consent (person_id, notice_id, granted, given_by_person_id, declaration, channel, given_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7)",
     )
@@ -579,8 +545,7 @@ pub(crate) async fn record_act(
     .bind(c.given_by_person_id)
     .bind(c.declaration)
     .bind(channel)
-    .bind(account)
-    .execute(&mut *tx)
+    .bind(account).exec()
     .await?;
     Ok(())
 }

@@ -3,17 +3,15 @@
 //! laboratorio di ogni settimana del grest), requisiti con la grammatica delle condizioni e
 //! finestre d'iscrizione. Le iscrizioni stanno in `enrollments`.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::conditions;
 use crate::error::{AppError, ErrorBody};
@@ -37,10 +35,10 @@ fn slug_ok(code: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
 }
 
-fn db_error(e: sqlx::Error) -> AppError {
-    match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
-        sqlx::Error::Database(db) if db.is_check_violation() || db.is_foreign_key_violation() => {
+fn db_error(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
+        Some(db) if db.is_check_violation() || db.is_foreign_key_violation() => {
             AppError::OfferInvalid(db.message().to_owned())
         }
         _ => e.into(),
@@ -94,20 +92,14 @@ fn offer_select() -> String {
 /// Offerte dell'ente, non nel cestino. Permesso `person.read`.
 #[utoipa::path(get, path = "/offers", tag = "offers", security(("session" = [])),
     responses((status = 200, body = Vec<Offer>)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<Offer>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Offer>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{} where o.deleted_at is null order by o.status = 'archived', o.starts_on desc nulls last, name",
         offer_select()
     ))
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -147,21 +139,13 @@ pub struct Saved {
 }
 
 /// Una condizione si salva solo se è valida sul catalogo della persona.
-async fn check_condition(
-    conn: &mut PgConnection,
-    current: &CurrentAccount,
-    cond: &Value,
-) -> Result<(), AppError> {
-    let catalog = conditions::catalog(conn, &current.tenant.default_locale).await?;
+async fn check_condition(current: &CurrentAccount, cond: &Value) -> Result<(), AppError> {
+    let catalog = conditions::catalog(&current.tenant.default_locale).await?;
     conditions::validate(cond, &catalog)
         .map_err(|e| AppError::OfferInvalid(format!("condizione: {} {}", e.path, e.code)))
 }
 
-async fn check_offer(
-    conn: &mut PgConnection,
-    current: &CurrentAccount,
-    o: &OfferInput,
-) -> Result<String, AppError> {
+async fn check_offer(current: &CurrentAccount, o: &OfferInput) -> Result<String, AppError> {
     let code = o.code.trim().to_lowercase();
     if !slug_ok(&code) {
         return Err(AppError::CodeInvalid);
@@ -189,7 +173,7 @@ async fn check_offer(
             return Err(AppError::OfferInvalid("finestra: to prima di from".into()));
         }
         if let Some(cond) = w.get("condition").filter(|c| !c.is_null()) {
-            check_condition(conn, current, cond).await?;
+            check_condition(current, cond).await?;
         }
     }
     Ok(code)
@@ -201,14 +185,12 @@ async fn check_offer(
               (status = 400, body = ErrorBody, description = "`offer.invalid` (con `detail`), `structure.code_invalid`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(o): Json<OfferInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    let code = check_offer(&mut tx, &current, &o).await?;
-    let id = sqlx::query_scalar(
+    current.require(OFFER_MANAGE).await?;
+    let code = check_offer(&current, &o).await?;
+    let id = crate::sql::query(
         "insert into offer (code, name_i18n, offer_type_id, section_id, season_id, capacity, waitlist_enabled,
                             requires_approval, enrollment_windows, starts_on, ends_on, status, guardian_signature_rule,
                             waitlist_offer_hours)
@@ -228,11 +210,9 @@ pub async fn create(
     .bind(o.ends_on)
     .bind(&o.status)
     .bind(o.guardian_signature_rule.as_deref().filter(|r| !r.is_empty()))
-    .bind(o.waitlist_offer_hours)
-    .fetch_one(&mut *tx)
+    .bind(o.waitlist_offer_hours).scalar_one()
     .await
     .map_err(db_error)?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
 
@@ -241,15 +221,13 @@ pub async fn create(
     security(("session" = [])),
     responses((status = 204, description = "Salvata"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(o): Json<OfferInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    let code = check_offer(&mut tx, &current, &o).await?;
-    let done = sqlx::query(
+    current.require(OFFER_MANAGE).await?;
+    let code = check_offer(&current, &o).await?;
+    let done = crate::sql::query(
         "update offer set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
                 offer_type_id = $5, section_id = $6, season_id = $7, capacity = $8, waitlist_enabled = $9,
                 requires_approval = $10, enrollment_windows = $11, starts_on = $12, ends_on = $13, status = $14,
@@ -271,14 +249,12 @@ pub async fn update(
     .bind(o.ends_on)
     .bind(&o.status)
     .bind(o.guardian_signature_rule.as_deref().filter(|r| !r.is_empty()))
-    .bind(o.waitlist_offer_hours)
-    .execute(&mut *tx)
+    .bind(o.waitlist_offer_hours).exec()
     .await
     .map_err(db_error)?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -363,24 +339,19 @@ pub struct OfferDetail {
 /// id, codice, etichetta, minimo, massimo, opzione madre, una volta sola.
 type OptionRow = (Uuid, String, String, i16, i16, Option<String>, bool);
 
-pub(crate) async fn options_of(
-    conn: &mut PgConnection,
-    locale: &str,
-    offer: Uuid,
-) -> Result<Vec<OfferOption>, AppError> {
-    let options: Vec<OptionRow> = sqlx::query_as(&format!(
+pub(crate) async fn options_of(locale: &str, offer: Uuid) -> Result<Vec<OfferOption>, AppError> {
+    let options: Vec<OptionRow> = crate::sql::query_built(&format!(
         "select o.id, o.code, {} as label, o.min_choices, o.max_choices, p.code, o.no_repeat
          from offer_option o left join offer_option p on p.tenant_id = o.tenant_id and p.id = o.per_choice_of_option_id
          where o.offer_id = $2 order by o.sort, o.code",
         name("o.label_i18n")
     ))
     .bind(locale)
-    .bind(offer)
-    .fetch_all(&mut *conn)
+    .bind(offer).all()
     .await?;
     let mut out = Vec::with_capacity(options.len());
     for (id, code, label, min_choices, max_choices, per_choice_of, no_repeat) in options {
-        let choices: Vec<Choice> = sqlx::query_as(&format!(
+        let choices: Vec<Choice> = crate::sql::query_built(&format!(
             "select c.id, c.code, {} as label, c.price_cents, c.capacity, p.code as parent, c.min_consecutive, c.in_group_lessons,
                     (select count(*) from enrollment_option x join enrollment e on e.tenant_id = x.tenant_id and e.id = x.enrollment_id
                      where x.offer_option_choice_id = c.id and x.removed_at is null and e.status in {ALIVE}) as taken
@@ -390,8 +361,7 @@ pub(crate) async fn options_of(
             name("c.label_i18n")
         ))
         .bind(locale)
-        .bind(id)
-        .fetch_all(&mut *conn)
+        .bind(id).all()
         .await?;
         out.push(OfferOption {
             id: Some(id),
@@ -410,11 +380,10 @@ pub(crate) async fn options_of(
 /// Requisiti validi per un'offerta: quelli del suo tipo e i suoi, che sostituiscono quelli del tipo
 /// con lo stesso codice (§1.2).
 pub(crate) async fn requirements_of(
-    conn: &mut PgConnection,
     locale: &str,
     offer: Uuid,
 ) -> Result<Vec<Requirement>, AppError> {
-    let mut out: Vec<Requirement> = sqlx::query_as(&format!(
+    let mut out: Vec<Requirement> = crate::sql::query_built(&format!(
         "select distinct on (r.code) r.code, {} as name, r.category, r.condition, r.script, r.severity, r.sort,
                 r.offer_id is null as from_type
          from requirement_rule r join offer o on o.tenant_id = r.tenant_id and o.id = $2
@@ -423,8 +392,7 @@ pub(crate) async fn requirements_of(
         name("r.name_i18n")
     ))
     .bind(locale)
-    .bind(offer)
-    .fetch_all(&mut *conn)
+    .bind(offer).all()
     .await?;
     out.sort_by_key(|r| r.sort);
     Ok(out)
@@ -434,25 +402,22 @@ pub(crate) async fn requirements_of(
 #[utoipa::path(get, path = "/offers/{id}", tag = "offers", params(("id" = Uuid, Path)), security(("session" = [])),
     responses((status = 200, body = OfferDetail), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn detail(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<OfferDetail>, AppError> {
     let locale = &current.tenant.default_locale;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let offer = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let offer = crate::sql::query_built(&format!(
         "{} where o.id = $2 and o.deleted_at is null",
         offer_select()
     ))
     .bind(locale)
     .bind(id)
-    .fetch_optional(&mut *tx)
+    .optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    let options = options_of(&mut tx, locale, id).await?;
-    let requirements = requirements_of(&mut tx, locale, id).await?;
-    tx.commit().await?;
+    let options = options_of(locale, id).await?;
+    let requirements = requirements_of(locale, id).await?;
     Ok(Json(OfferDetail {
         offer,
         options,
@@ -473,27 +438,17 @@ pub struct OptionsInput {
               (status = 400, body = ErrorBody, description = "`offer.invalid` (con `detail`)"),
               (status = 409, body = ErrorBody, description = "`offer.choice_in_use`")))]
 pub async fn set_options(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
     Json(input): Json<OptionsInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    save_options(
-        &mut tx,
-        &current.tenant.default_locale,
-        offer,
-        &input.options,
-    )
-    .await?;
-    tx.commit().await?;
+    current.require(OFFER_MANAGE).await?;
+    save_options(&current.tenant.default_locale, offer, &input.options).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Scrive opzioni e scelte di un'offerta per codice (API e import della configurazione).
 pub(crate) async fn save_options(
-    conn: &mut PgConnection,
     locale: &str,
     offer: Uuid,
     options: &[OfferOption],
@@ -514,7 +469,7 @@ pub(crate) async fn save_options(
     // opzioni prima, poi i rimandi fra opzioni, poi le scelte con i loro genitori
     let mut ids = std::collections::HashMap::new();
     for (sort, o) in options.iter().enumerate() {
-        let id: Uuid = sqlx::query_scalar(
+        let id: Uuid = crate::sql::query(
             "insert into offer_option (offer_id, code, label_i18n, min_choices, max_choices, sort, no_repeat)
              values ($1, $2, jsonb_build_object($3::text, $4::text), $5, $6, $7, $8)
              on conflict (tenant_id, offer_id, code) do update set label_i18n = offer_option.label_i18n || excluded.label_i18n,
@@ -530,8 +485,7 @@ pub(crate) async fn save_options(
         .bind(o.min_choices)
         .bind(o.max_choices)
         .bind(sort as i32)
-        .bind(o.no_repeat)
-        .fetch_one(&mut *conn)
+        .bind(o.no_repeat).scalar_one()
         .await
         .map_err(db_error)?;
         ids.insert(o.code.clone(), id);
@@ -545,13 +499,13 @@ pub(crate) async fn save_options(
             })?),
             None => None,
         };
-        sqlx::query("update offer_option set per_choice_of_option_id = $2 where id = $1")
+        crate::sql::query("update offer_option set per_choice_of_option_id = $2 where id = $1")
             .bind(id)
             .bind(parent_option)
-            .execute(&mut *conn)
+            .exec()
             .await?;
         for (sort, c) in o.choices.iter().enumerate() {
-            let cid: Uuid = sqlx::query_scalar(
+            let cid: Uuid = crate::sql::query(
                 "insert into offer_option_choice (offer_option_id, code, label_i18n, price_cents, capacity, sort, min_consecutive,
                                                   in_group_lessons)
                  values ($1, $2, jsonb_build_object($3::text, $4::text), $5, $6, $7, $8, $9)
@@ -570,8 +524,7 @@ pub(crate) async fn save_options(
             .bind(c.capacity)
             .bind(sort as i32)
             .bind(c.min_consecutive.filter(|n| *n >= 2))
-            .bind(c.in_group_lessons)
-            .fetch_one(&mut *conn)
+            .bind(c.in_group_lessons).scalar_one()
             .await
             .map_err(db_error)?;
             choice_ids.insert((o.code.clone(), c.code.clone()), cid);
@@ -588,46 +541,43 @@ pub(crate) async fn save_options(
                 .ok_or_else(|| {
                     AppError::OfferInvalid(format!("scelta {}: {parent} sconosciuta", c.code))
                 })?;
-            sqlx::query("update offer_option_choice set parent_choice_id = $2 where id = $1")
+            crate::sql::query("update offer_option_choice set parent_choice_id = $2 where id = $1")
                 .bind(choice_ids[&(o.code.clone(), c.code.clone())])
                 .bind(parent_id)
-                .execute(&mut *conn)
+                .exec()
                 .await?;
         }
     }
     // tolte dal modulo: via, se nessuna iscrizione le usa
     let kept: Vec<Uuid> = choice_ids.values().copied().collect();
-    let used: bool = sqlx::query_scalar(
+    let used: bool = crate::sql::query(
         "select exists (select 1 from enrollment_option x join offer_option_choice c on c.tenant_id = x.tenant_id
                           and c.id = x.offer_option_choice_id
                         join offer_option o on o.tenant_id = c.tenant_id and o.id = c.offer_option_id
                         where o.offer_id = $1 and c.id <> all($2))",
     )
     .bind(offer)
-    .bind(&kept)
-    .fetch_one(&mut *conn)
+    .bind(&kept).scalar_one()
     .await?;
     if used {
         return Err(AppError::ChoiceInUse);
     }
-    sqlx::query(
+    crate::sql::query(
         "delete from offer_option_choice c using offer_option o
          where o.tenant_id = c.tenant_id and o.id = c.offer_option_id and o.offer_id = $1 and c.id <> all($2)",
     )
     .bind(offer)
-    .bind(&kept)
-    .execute(&mut *conn)
+    .bind(&kept).exec()
     .await?;
     let kept_options: Vec<Uuid> = ids.values().copied().collect();
-    sqlx::query("update offer_option set per_choice_of_option_id = null where offer_id = $1 and per_choice_of_option_id <> all($2)")
+    crate::sql::query("update offer_option set per_choice_of_option_id = null where offer_id = $1 and per_choice_of_option_id <> all($2)")
         .bind(offer)
-        .bind(&kept_options)
-        .execute(&mut *conn)
+        .bind(&kept_options).exec()
         .await?;
-    sqlx::query("delete from offer_option where offer_id = $1 and id <> all($2)")
+    crate::sql::query("delete from offer_option where offer_id = $1 and id <> all($2)")
         .bind(offer)
         .bind(&kept_options)
-        .execute(&mut *conn)
+        .exec()
         .await?;
     Ok(())
 }
@@ -638,7 +588,6 @@ pub struct RequirementsInput {
 }
 
 pub(crate) async fn save_requirements(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     owner: (&str, Uuid),
     rules: &[Requirement],
@@ -651,23 +600,21 @@ pub(crate) async fn save_requirements(
             return Err(AppError::OfferInvalid(format!("requisito {}", r.code)));
         }
         if let Some(script) = r.script.as_deref().filter(|s| !s.trim().is_empty()) {
-            current
-                .require(conn, crate::permissions::RULE_SCRIPT)
-                .await?;
-            let catalog = crate::conditions::catalog(conn, &current.tenant.default_locale).await?;
+            current.require(crate::permissions::RULE_SCRIPT).await?;
+            let catalog = crate::conditions::catalog(&current.tenant.default_locale).await?;
             crate::enrollment_rules::check(script, &catalog)
                 .map_err(|e| AppError::OfferInvalid(format!("{}: {e}", r.name)))?;
         } else {
-            check_condition(conn, current, &r.condition).await?;
+            check_condition(current, &r.condition).await?;
         }
     }
     let (column, id) = owner;
-    sqlx::query(&format!("delete from requirement_rule where {column} = $1"))
+    crate::sql::query_built(&format!("delete from requirement_rule where {column} = $1"))
         .bind(id)
-        .execute(&mut *conn)
+        .exec()
         .await?;
     for r in rules {
-        sqlx::query(&format!(
+        crate::sql::query_built(&format!(
             "insert into requirement_rule ({column}, code, name_i18n, category, condition, severity, sort, script)
              values ($1, $2, jsonb_build_object($3::text, $4::text), $5, $6, $7, $8, $9)"
         ))
@@ -679,8 +626,7 @@ pub(crate) async fn save_requirements(
         .bind(&r.condition)
         .bind(&r.severity)
         .bind(r.sort)
-        .bind(r.script.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-        .execute(&mut *conn)
+        .bind(r.script.as_deref().map(str::trim).filter(|s| !s.is_empty())).exec()
         .await
         .map_err(db_error)?;
     }
@@ -693,15 +639,12 @@ pub(crate) async fn save_requirements(
     request_body = RequirementsInput, security(("session" = [])),
     responses((status = 204, description = "Salvati"), (status = 400, body = ErrorBody, description = "`offer.invalid`")))]
 pub async fn set_requirements(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(input): Json<RequirementsInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    save_requirements(&mut tx, &current, ("offer_id", id), &input.requirements).await?;
-    tx.commit().await?;
+    current.require(OFFER_MANAGE).await?;
+    save_requirements(&current, ("offer_id", id), &input.requirements).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -710,20 +653,11 @@ pub async fn set_requirements(
     request_body = RequirementsInput, security(("session" = [])),
     responses((status = 204, description = "Salvati"), (status = 400, body = ErrorBody, description = "`offer.invalid`")))]
 pub async fn set_type_requirements(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(input): Json<RequirementsInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    save_requirements(
-        &mut tx,
-        &current,
-        ("offer_type_id", id),
-        &input.requirements,
-    )
-    .await?;
-    tx.commit().await?;
+    current.require(OFFER_MANAGE).await?;
+    save_requirements(&current, ("offer_type_id", id), &input.requirements).await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -6,6 +6,7 @@
 //! [S] diciture e regole da far rivedere a un commercialista.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::http::{HeaderMap, StatusCode};
 use chrono::{Datelike, NaiveDate};
@@ -70,9 +71,8 @@ pub async fn record(
         ));
     }
     let day = d.received_on.unwrap_or_else(crate::tenancy::today_offline);
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
-    let charge: Uuid = sqlx::query_scalar(
+    current.require(PAYMENT_RECORD).await?;
+    let charge: Uuid = crate::sql::query(
         "insert into charge (legal_entity_id, person_id, source, description, fiscal_year, list_amount_cents,
                              revenue_nature_code, created_by_account_id)
          values ($1, $2, 'manual', 'Erogazione liberale', $3, $4, 'donation', $5) returning id",
@@ -81,19 +81,17 @@ pub async fn record(
     .bind(d.donor_person_id)
     .bind(day.year() as i16)
     .bind(d.amount_cents)
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await
     .map_err(|_| AppError::NotFound)?;
-    let installment: Uuid = sqlx::query_scalar(
+    let installment: Uuid = crate::sql::query(
         "insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, $2, $3) returning id",
     )
     .bind(charge)
     .bind(day)
-    .bind(d.amount_cents)
-    .fetch_one(&mut *tx)
+    .bind(d.amount_cents).scalar_one()
     .await?;
-    let payment: Uuid = sqlx::query_scalar(
+    let payment: Uuid = crate::sql::query(
         "insert into payment (legal_entity_id, payer_person_id, method, amount_cents, status, received_on,
                               recorded_by_account_id)
          values ($1, $2, $3, $4, 'succeeded', $5, $6) returning id",
@@ -103,21 +101,19 @@ pub async fn record(
     .bind(&d.method)
     .bind(d.amount_cents)
     .bind(day)
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    sqlx::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
+    crate::sql::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
         .bind(payment)
         .bind(installment)
-        .bind(d.amount_cents)
-        .execute(&mut *tx)
+        .bind(d.amount_cents).exec()
         .await?;
 
     // la regola dell'entità: ETS prima di ASD; in contanti nessuna
     let rule: Option<(String, String)> = if d.method == "cash" {
         None
     } else {
-        sqlx::query_as(
+        crate::sql::query(
             "select r.code, r.wording from platform.tax_rule r
              where r.code in ('donation_ets', 'donation_asd')
                and r.valid_from <= $2 and (r.valid_to is null or r.valid_to >= $2)
@@ -127,21 +123,19 @@ pub async fn record(
              order by r.code = 'donation_ets' desc limit 1",
         )
         .bind(d.legal_entity_id)
-        .bind(day)
-        .fetch_optional(&mut *tx)
+        .bind(day).optional()
         .await?
     };
     let year = day.year() as i16;
     let number: i32 =
-        sqlx::query_scalar("select next_document_number($1, 'donation_receipt', '', $2)")
+        crate::sql::query("select next_document_number($1, 'donation_receipt', '', $2)")
             .bind(d.legal_entity_id)
             .bind(year)
-            .fetch_one(&mut *tx)
+            .scalar_one()
             .await?;
     let shown = format!("{year}/{number:04}");
     let code = Uuid::new_v4().simple().to_string()[..12].to_uppercase();
     let mut data = crate::document_templates::context_for(
-        &mut tx,
         &current.tenant,
         "receipt",
         Some(d.donor_person_id),
@@ -159,12 +153,11 @@ pub async fn record(
     data["deductions"] = json!(rule.as_ref().map_or(vec![], |(code, wording)| vec![json!({
         "rule": code, "wording": wording.replace("{beneficiary}", &donor), "amount": d.amount_cents
     })]));
-    data["stamp_duty"] =
-        crate::receipts::stamp_duty(&mut tx, d.legal_entity_id, d.amount_cents).await?;
+    data["stamp_duty"] = crate::receipts::stamp_duty(d.legal_entity_id, d.amount_cents).await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
     crate::receipts::add_verification(&mut data, &origin, &code)?;
-    crate::layouts::on_letterhead(&mut tx, DONATION_HTML, &data, None).await?;
-    let id: Uuid = sqlx::query_scalar(
+    crate::layouts::on_letterhead(DONATION_HTML, &data, None).await?;
+    let id: Uuid = crate::sql::query(
         "insert into fiscal_document (legal_entity_id, kind, year, number, issued_on, payment_id, issuer, recipient,
                                       lines, total_cents, data, verification_code)
          values ($1, 'donation_receipt', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id",
@@ -179,10 +172,8 @@ pub async fn record(
     .bind(&items)
     .bind(d.amount_cents)
     .bind(&data)
-    .bind(&code)
-    .fetch_one(&mut *tx)
+    .bind(&code).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((
         StatusCode::CREATED,
         Json(Donation {

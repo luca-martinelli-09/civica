@@ -5,6 +5,7 @@
 //! quelle di chi ha lasciato il corso o non è più socio. Permesso `loan.manage`.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
@@ -55,20 +56,16 @@ fn one() -> i32 {
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody, description = "`asset.invalid` (con `detail`)"),
               (status = 409, body = ErrorBody, description = "`asset.on_loan`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(l): Json<LoanInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LOAN_MANAGE).await?;
-    let id = insert(&mut tx, &l, current.id, &current.tenant.default_locale).await?;
-    tx.commit().await?;
+    current.require(LOAN_MANAGE).await?;
+    let id = insert(&l, current.id, &current.tenant.default_locale).await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
 /// Registra la consegna con i controlli di disponibilità; la usano anche gli import.
 pub(crate) async fn insert(
-    tx: &mut sqlx::PgConnection,
     l: &LoanInput,
     account_id: Uuid,
     locale: &str,
@@ -83,29 +80,27 @@ pub(crate) async fn insert(
             "un bene o un articolo, a una persona o a un'organizzazione",
         ));
     }
-    let starts = l.starts_on.unwrap_or(crate::tenancy::today(tx).await?);
+    let starts = l.starts_on.unwrap_or(crate::tenancy::today().await?);
     if l.due_on.is_some_and(|d| d < starts) {
         return Err(invalid("restituzione prima della consegna"));
     }
-    ensure_lists(&mut *tx, locale).await?;
-    if !in_list(&mut *tx, "loan_kinds", &l.kind).await? {
+    ensure_lists(locale).await?;
+    if !in_list("loan_kinds", &l.kind).await? {
         return Err(invalid("tipo di consegna fuori dall'elenco"));
     }
     // la sezione proprietaria dà l'entità che incassa la cauzione
     let (section, condition) = if let Some(asset) = l.asset_id {
-        let (section, condition, status, disposed): (Uuid, String, String, bool) = sqlx::query_as(
+        let (section, condition, status, disposed): (Uuid, String, String, bool) = crate::sql::query(
             "select section_id, condition, status, disposed_on is not null from asset where id = $1 for update",
         )
-        .bind(asset)
-        .fetch_optional(&mut *tx)
+        .bind(asset).optional()
         .await?
         .ok_or(AppError::NotFound)?;
-        let behavior: Option<String> = sqlx::query_scalar(
+        let behavior: Option<String> = crate::sql::query(
             "select i.attrs ->> 'behavior' from option_item i join option_list o on o.tenant_id = i.tenant_id and o.id = i.option_list_id
              where o.code = 'asset_statuses' and i.code = $1",
         )
-        .bind(&status)
-        .fetch_optional(&mut *tx)
+        .bind(&status).scalar_optional()
         .await?
         .flatten();
         if behavior.as_deref() == Some("on_loan") {
@@ -116,13 +111,12 @@ pub(crate) async fn insert(
         }
         (section, Some(condition))
     } else {
-        let (section, available): (Uuid, i64) = sqlx::query_as(
+        let (section, available): (Uuid, i64) = crate::sql::query(
             "select s.section_id, s.quantity_total - coalesce((select sum(x.quantity) from asset_loan x
                         where x.asset_stock_id = s.id and x.returned_on is null), 0)
              from asset_stock s where s.id = $1 for update",
         )
-        .bind(l.asset_stock_id)
-        .fetch_optional(&mut *tx)
+        .bind(l.asset_stock_id).optional()
         .await?
         .ok_or(AppError::NotFound)?;
         if available < i64::from(l.quantity) {
@@ -132,7 +126,7 @@ pub(crate) async fn insert(
     };
     let condition_out = l.condition_out.clone().or(condition);
     if let Some(c) = &condition_out
-        && !in_list(&mut *tx, "asset_conditions", c).await?
+        && !in_list("asset_conditions", c).await?
     {
         return Err(invalid("condizione fuori dall'elenco"));
     }
@@ -141,7 +135,7 @@ pub(crate) async fn insert(
             let person = l
                 .person_id
                 .ok_or_else(|| invalid("la cauzione si chiede a una persona"))?;
-            let charge: Uuid = sqlx::query_scalar(
+            let charge: Uuid = crate::sql::query(
                 "insert into charge (legal_entity_id, section_id, person_id, source, description, fiscal_year,
                                      list_amount_cents, revenue_nature_code, created_by_account_id)
                  select u.legal_entity_id, u.id, $2, 'loan', 'Cauzione', $3, $4, 'security_deposit', $5
@@ -151,20 +145,18 @@ pub(crate) async fn insert(
             .bind(person)
             .bind(starts.year() as i16)
             .bind(amount)
-            .bind(account_id)
-            .fetch_one(&mut *tx)
+            .bind(account_id).scalar_one()
             .await?;
-            sqlx::query("insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, $2, $3)")
+            crate::sql::query("insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, $2, $3)")
                 .bind(charge)
                 .bind(starts)
-                .bind(amount)
-                .execute(&mut *tx)
+                .bind(amount).exec()
                 .await?;
             Some(charge)
         }
         None => None,
     };
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into asset_loan (asset_id, asset_stock_id, quantity, person_id, organization_id, kind, enrollment_id,
                                  starts_on, due_on, condition_out, accessories, deposit_charge_id, note, by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id",
@@ -182,26 +174,21 @@ pub(crate) async fn insert(
     .bind(json!(l.accessories.iter().map(|a| a.trim()).filter(|a| !a.is_empty()).collect::<Vec<_>>()))
     .bind(deposit)
     .bind(l.note.as_deref().map(str::trim).filter(|n| !n.is_empty()))
-    .bind(account_id)
-    .fetch_one(&mut *tx)
+    .bind(account_id).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::AssetOnLoan,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::AssetOnLoan,
         _ => e.into(),
     })?;
     if let Some(asset) = l.asset_id {
-        set_status(&mut *tx, asset, "on_loan").await?;
+        set_status(asset, "on_loan").await?;
     }
     Ok(id)
 }
 
 /// Lo stato del bene passa alla prima voce col comportamento dato, se l'elenco ne ha una.
-pub(crate) async fn set_status(
-    conn: &mut sqlx::PgConnection,
-    asset: Uuid,
-    behavior: &str,
-) -> Result<(), AppError> {
-    sqlx::query(
+pub(crate) async fn set_status(asset: Uuid, behavior: &str) -> Result<(), AppError> {
+    crate::sql::query(
         "update asset set status = i.code
          from option_item i join option_list o on o.tenant_id = i.tenant_id and o.id = i.option_list_id
          where asset.id = $1 and o.code = 'asset_statuses' and i.active and i.attrs ->> 'behavior' = $2
@@ -209,8 +196,7 @@ pub(crate) async fn set_status(
                          and j.attrs ->> 'behavior' = $2)",
     )
     .bind(asset)
-    .bind(behavior)
-    .execute(conn)
+    .bind(behavior).exec()
     .await?;
     Ok(())
 }
@@ -231,26 +217,23 @@ pub struct LoanReturnInput {
     request_body = LoanReturnInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn give_back(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(r): Json<LoanReturnInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LOAN_MANAGE).await?;
+    current.require(LOAN_MANAGE).await?;
     if let Some(c) = &r.condition_in
-        && !in_list(&mut tx, "asset_conditions", c).await?
+        && !in_list("asset_conditions", c).await?
     {
         return Err(invalid("condizione fuori dall'elenco"));
     }
-    let accessories: Vec<String> = sqlx::query_scalar::<_, sqlx::types::Json<Vec<String>>>(
-        "select accessories from asset_loan where id = $1",
-    )
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::NotFound)?
-    .0;
+    let accessories: Vec<String> =
+        crate::sql::query("select accessories from asset_loan where id = $1")
+            .bind(id)
+            .scalar_optional::<sqlx::types::Json<Vec<String>>>()
+            .await?
+            .ok_or(AppError::NotFound)?
+            .0;
     if let Some(odd) = r
         .missing_accessories
         .iter()
@@ -260,7 +243,7 @@ pub async fn give_back(
             "{odd} non è fra gli accessori della consegna"
         )));
     }
-    let asset: Option<Option<Uuid>> = sqlx::query_scalar(
+    let asset: Option<Option<Uuid>> = crate::sql::query(
         "update asset_loan set returned_on = coalesce($2, current_date), condition_in = $3,
                 note = coalesce(note || E'\\n', '') || coalesce($4, ''), accessories_missing = $5
          where id = $1 and returned_on is null and coalesce($2, current_date) >= starts_on
@@ -271,20 +254,19 @@ pub async fn give_back(
     .bind(&r.condition_in)
     .bind(r.note.as_deref().map(str::trim).filter(|n| !n.is_empty()))
     .bind(json!(r.missing_accessories))
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?;
     let asset = asset.ok_or(AppError::NotFound)?;
     if let Some(asset) = asset {
-        set_status(&mut tx, asset, "available").await?;
+        set_status(asset, "available").await?;
         if let Some(c) = &r.condition_in {
-            sqlx::query("update asset set condition = $2 where id = $1")
+            crate::sql::query("update asset set condition = $2 where id = $1")
                 .bind(asset)
                 .bind(c)
-                .execute(&mut *tx)
+                .exec()
                 .await?;
         }
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -300,21 +282,18 @@ pub struct AccessoriesBack {
     request_body = AccessoriesBack, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn accessories_back(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(a): Json<AccessoriesBack>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LOAN_MANAGE).await?;
-    let missing: Vec<String> = sqlx::query_scalar::<_, sqlx::types::Json<Vec<String>>>(
-        "select accessories_missing from asset_loan where id = $1 for update",
-    )
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::NotFound)?
-    .0;
+    current.require(LOAN_MANAGE).await?;
+    let missing: Vec<String> =
+        crate::sql::query("select accessories_missing from asset_loan where id = $1 for update")
+            .bind(id)
+            .scalar_optional::<sqlx::types::Json<Vec<String>>>()
+            .await?
+            .ok_or(AppError::NotFound)?
+            .0;
     if a.accessories.is_empty() || a.accessories.iter().any(|x| !missing.contains(x)) {
         return Err(invalid("accessori non mancanti in questa consegna"));
     }
@@ -322,8 +301,8 @@ pub async fn accessories_back(
         .iter()
         .filter(|x| !a.accessories.contains(x))
         .collect();
-    let today = crate::tenancy::today(&mut tx).await?;
-    sqlx::query(
+    let today = crate::tenancy::today().await?;
+    crate::sql::query(
         "update asset_loan set accessories_missing = $2,
                 note = coalesce(note || E'\\n', '') || $3
          where id = $1",
@@ -335,9 +314,8 @@ pub async fn accessories_back(
         today.format("%d/%m/%Y"),
         a.accessories.join(", ")
     ))
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -362,37 +340,35 @@ pub struct LoanHandover {
     request_body = LoanHandover, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn handover(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(h): Json<LoanHandover>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LOAN_MANAGE).await?;
-    let (asset, stock, quantity, holder, kind, accessories): Handed = sqlx::query_as(
+    current.require(LOAN_MANAGE).await?;
+    let (asset, stock, quantity, holder, kind, accessories): Handed = crate::sql::query(
         "select l.asset_id, l.asset_stock_id, l.quantity, l.person_id, l.kind, l.accessories
          from asset_loan l where l.id = $1 and l.returned_on is null for update",
     )
     .bind(id)
-    .fetch_optional(&mut *tx)
+    .optional()
     .await?
     .ok_or(AppError::NotFound)?;
     if holder == Some(h.person_id) {
         return Err(invalid("è già suo"));
     }
     let name: String =
-        sqlx::query_scalar("select first_name || ' ' || last_name from person where id = $1")
+        crate::sql::query("select first_name || ' ' || last_name from person where id = $1")
             .bind(h.person_id)
-            .fetch_optional(&mut *tx)
+            .scalar_optional()
             .await?
             .ok_or(AppError::NotFound)?;
     if let Some(c) = &h.condition
-        && !in_list(&mut tx, "asset_conditions", c).await?
+        && !in_list("asset_conditions", c).await?
     {
         return Err(invalid("condizione fuori dall'elenco"));
     }
-    let today = crate::tenancy::today(&mut tx).await?;
-    sqlx::query(
+    let today = crate::tenancy::today().await?;
+    crate::sql::query(
         "update asset_loan set returned_on = $2, condition_in = coalesce($3, condition_out),
                 note = coalesce(note || E'\\n', '') || $4
          where id = $1",
@@ -401,13 +377,12 @@ pub async fn handover(
     .bind(today)
     .bind(&h.condition)
     .bind(format!("Passato a {name}"))
-    .execute(&mut *tx)
+    .exec()
     .await?;
     if let Some(asset) = asset {
-        set_status(&mut tx, asset, "available").await?;
+        set_status(asset, "available").await?;
     }
     let new = insert(
-        &mut tx,
         &LoanInput {
             asset_id: asset,
             asset_stock_id: stock,
@@ -427,7 +402,6 @@ pub async fn handover(
         &current.tenant.default_locale,
     )
     .await?;
-    tx.commit().await?;
     Ok((
         StatusCode::CREATED,
         Json(crate::structure::Saved { id: new }),
@@ -458,7 +432,6 @@ pub struct LoanDamage {
     request_body = LoanDamage, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn damage(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(d): Json<LoanDamage>,
@@ -467,27 +440,24 @@ pub async fn damage(
     if what.is_empty() || what.chars().count() > 200 || d.amount_cents <= 0 {
         return Err(invalid("descrizione e importo dei danni"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LOAN_MANAGE).await?;
-    let (person, section, item): (Option<Uuid>, Uuid, String) = sqlx::query_as(
+    current.require(LOAN_MANAGE).await?;
+    let (person, section, item): (Option<Uuid>, Uuid, String) = crate::sql::query(
         "select l.person_id, coalesce(a.section_id, s.section_id), coalesce(a.code || ' ' || a.name, 'articolo')
          from asset_loan l
          left join asset a on a.tenant_id = l.tenant_id and a.id = l.asset_id
          left join asset_stock s on s.tenant_id = l.tenant_id and s.id = l.asset_stock_id
          where l.id = $1",
     )
-    .bind(id)
-    .fetch_optional(&mut *tx)
+    .bind(id).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let person = person.ok_or_else(|| invalid("i danni si addebitano a una persona"))?;
-    let today = crate::tenancy::today(&mut tx).await?;
-    let entity: Uuid = sqlx::query_scalar("select legal_entity_id from section where id = $1")
+    let today = crate::tenancy::today().await?;
+    let entity: Uuid = crate::sql::query("select legal_entity_id from section where id = $1")
         .bind(section)
-        .fetch_one(&mut *tx)
+        .scalar_one()
         .await?;
     let charge = crate::booking_shares::charge(
-        &mut tx,
         "loan",
         entity,
         section,
@@ -499,15 +469,16 @@ pub async fn damage(
         Some(current.id),
     )
     .await?;
-    sqlx::query("update asset_loan set note = coalesce(note || E'\\n', '') || $2 where id = $1")
-        .bind(id)
-        .bind(format!(
-            "Addebitati i danni il {}: {what}",
-            today.format("%d/%m/%Y")
-        ))
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
+    crate::sql::query(
+        "update asset_loan set note = coalesce(note || E'\\n', '') || $2 where id = $1",
+    )
+    .bind(id)
+    .bind(format!(
+        "Addebitati i danni il {}: {what}",
+        today.format("%d/%m/%Y")
+    ))
+    .exec()
+    .await?;
     Ok((
         StatusCode::CREATED,
         Json(crate::structure::Saved { id: charge }),
@@ -517,23 +488,16 @@ pub async fn damage(
 /// Segna che la copia firmata del verbale è tornata in segreteria. Permesso `loan.manage`.
 #[utoipa::path(post, path = "/asset-loans/{id}/signed", tag = "inventory", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn signed(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LOAN_MANAGE).await?;
-    let done = sqlx::query(
+pub async fn signed(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(LOAN_MANAGE).await?;
+    let done = crate::sql::query(
         "update asset_loan set signed_received_on = current_date where id = $1 and signed_received_on is null",
     )
-    .bind(id)
-    .execute(&mut *tx)
+    .bind(id).exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -629,13 +593,11 @@ pub struct LoanQuery {
 #[utoipa::path(get, path = "/asset-loans", tag = "inventory", params(LoanQuery), security(("session" = [])),
     responses((status = 200, body = Vec<Loan>)))]
 pub async fn list(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<LoanQuery>,
 ) -> Result<Json<Vec<Loan>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "select * from ({LOANS}) x
          where (not $2 or x.returned_on is null) and (not $3 or jsonb_array_length(x.alerts) > 0)
            and ($4::uuid is null or x.person_id = $4)
@@ -645,33 +607,26 @@ pub async fn list(
     .bind(q.open)
     .bind(q.alerts)
     .bind(q.person_id)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
 /// I beni in consegna a chi accede e ai figli. Basta l'accesso.
 #[utoipa::path(get, path = "/portal/asset-loans", tag = "portal", security(("session" = [])),
     responses((status = 200, body = Vec<Loan>)))]
-pub async fn portal(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<Loan>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let family: Vec<Uuid> = crate::portal::family(&mut tx, current.person_id)
+pub async fn portal(current: CurrentAccount) -> Result<Json<Vec<Loan>>, AppError> {
+    let family: Vec<Uuid> = crate::portal::family(current.person_id)
         .await?
         .into_iter()
         .map(|p| p.id)
         .collect();
-    let rows = sqlx::query_as(&format!(
+    let rows = crate::sql::query_built(&format!(
         "select * from ({LOANS}) x where x.person_id = any($2) and x.returned_on is null order by x.starts_on"
     ))
     .bind(&current.tenant.default_locale)
-    .bind(&family)
-    .fetch_all(&mut *tx)
+    .bind(&family).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -685,15 +640,14 @@ pub async fn pdf(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let loan: Loan = sqlx::query_as(&format!("{LOANS} where l.id = $2"))
+    current.require(PERSON_READ).await?;
+    let loan: Loan = crate::sql::query_built(&format!("{LOANS} where l.id = $2"))
         .bind(&current.tenant.default_locale)
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .optional()
         .await?
         .ok_or(AppError::NotFound)?;
-    let (entity, serial, condition): (Uuid, Option<String>, Option<String>) = sqlx::query_as(
+    let (entity, serial, condition): (Uuid, Option<String>, Option<String>) = crate::sql::query(
         "select u.legal_entity_id, a.serial_number,
                 (select coalesce(i.label_i18n ->> $2, i.label_i18n ->> 'it') from option_item i
                  join option_list ol on ol.tenant_id = i.tenant_id and ol.id = i.option_list_id
@@ -706,11 +660,10 @@ pub async fn pdf(
     )
     .bind(id)
     .bind(&current.tenant.default_locale)
-    .fetch_one(&mut *tx)
+    .one()
     .await?;
-    crate::document_templates::ensure_defaults(&mut tx).await?;
+    crate::document_templates::ensure_defaults().await?;
     let mut data = crate::document_templates::context_for(
-        &mut tx,
         &current.tenant,
         "loan",
         loan.person_id,
@@ -722,14 +675,13 @@ pub async fn pdf(
         data["person"] = json!({"full_name": loan.holder_name});
     }
     // un minore: firma il tutore che ne ha la tutela
-    let guardian: Option<String> = sqlx::query_scalar(
+    let guardian: Option<String> = crate::sql::query(
         "select g.first_name || ' ' || g.last_name from person w
          join guardianship gs on gs.tenant_id = w.tenant_id and gs.ward_id = w.id and gs.valid_to is null
          join person g on g.tenant_id = gs.tenant_id and g.id = gs.guardian_id
          where w.id = $1 and w.birth_date > current_date - interval '18 years' order by gs.can_sign desc limit 1",
     )
-    .bind(loan.person_id)
-    .fetch_optional(&mut *tx)
+    .bind(loan.person_id).scalar_optional()
     .await?;
     if let Some(g) = guardian {
         data["guardian"] = json!({ "full_name": g });
@@ -739,8 +691,7 @@ pub async fn pdf(
         "code": loan.code, "serial": serial, "quantity": loan.quantity, "accessories": loan.accessories,
         "condition": condition, "due_on": loan.due_on.map(|d| d.to_string()), "deposit": loan.deposit_cents,
     });
-    let (page, paper) = crate::layouts::render_latest(&mut tx, "verbale-consegna", &data).await?;
-    tx.commit().await?;
+    let (page, paper) = crate::layouts::render_latest("verbale-consegna", &data).await?;
     let bytes = crate::pdf::render(state.pdf_service.as_deref(), page, paper, false).await?;
     Ok((
         [

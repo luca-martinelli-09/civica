@@ -2,6 +2,7 @@
 //! alla sezione del suo addebito, o si divide secondo la ripartizione che l'addebito ha preso dal
 //! listino. I centesimi non si perdono: il resto della divisione va alla quota più grande.
 
+use crate::sql::Fetch as _;
 use std::collections::BTreeMap;
 
 use crate::State;
@@ -11,7 +12,6 @@ use axum::response::Response;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -84,33 +84,29 @@ fn by_split(rows: Vec<(i64, Option<String>, Option<Value>)>) -> BTreeMap<Option<
 }
 
 async fn compute(
-    state: &AppState,
+    _state: &AppState,
     current: &CurrentAccount,
     q: &RevenueQuery,
 ) -> Result<Vec<SectionRevenue>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
+    current.require(PAYMENT_RECORD).await?;
     let out = rows(
-        &mut tx,
         &current.tenant.default_locale,
         q.legal_entity_id,
         q.from,
         q.to,
     )
     .await?;
-    tx.commit().await?;
     Ok(out)
 }
 
 /// Incassi del periodo sommati per sezione, senza permessi né transazione.
 async fn rows(
-    conn: &mut PgConnection,
     locale: &str,
     legal_entity_id: Uuid,
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<Vec<SectionRevenue>, AppError> {
-    let rows: Vec<(i64, Option<String>, Option<Value>)> = sqlx::query_as(
+    let rows: Vec<(i64, Option<String>, Option<Value>)> = crate::sql::query(
         "select a.amount_cents, s.code, c.section_split
          from payment_allocation a
          join payment p on p.tenant_id = a.tenant_id and p.id = a.payment_id
@@ -121,16 +117,16 @@ async fn rows(
     )
     .bind(legal_entity_id)
     .bind(from)
-    .bind(to)
-    .fetch_all(&mut *conn)
+    .bind(to).all()
     .await?;
-    let names: BTreeMap<String, String> =
-        sqlx::query_as("select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') from section")
-            .bind(locale)
-            .fetch_all(&mut *conn)
-            .await?
-            .into_iter()
-            .collect();
+    let names: BTreeMap<String, String> = crate::sql::query(
+        "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') from section",
+    )
+    .bind(locale)
+    .all()
+    .await?
+    .into_iter()
+    .collect();
     let totals = by_split(rows);
     Ok(totals
         .into_iter()
@@ -158,13 +154,12 @@ pub async fn by_section(
 
 /// La tabella degli incassi per sezione, senza permessi né transazione.
 pub(crate) async fn revenue_table(
-    conn: &mut PgConnection,
     locale: &str,
     legal_entity_id: Uuid,
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<Table, AppError> {
-    let rows = rows(conn, locale, legal_entity_id, from, to).await?;
+    let rows = rows(locale, legal_entity_id, from, to).await?;
     Ok(Table {
         name: format!("incassi-per-sezione-{from}-{to}"),
         headers: ["Sezione", "Codice", "Incassato"]
@@ -197,17 +192,14 @@ pub async fn export(
     current: CurrentAccount,
     Query(q): Query<RevenueQuery>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
+    current.require(PAYMENT_RECORD).await?;
     let table = revenue_table(
-        &mut tx,
         &current.tenant.default_locale,
         q.legal_entity_id,
         q.from,
         q.to,
     )
     .await?;
-    tx.commit().await?;
     table
         .download(
             q.format.unwrap_or(FileFormat::Csv),
@@ -299,9 +291,8 @@ pub async fn overview(
         },
     )
     .await?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
-    let expected_rows: Vec<(i64, Option<String>, Option<Value>)> = sqlx::query_as(
+    current.require(PAYMENT_RECORD).await?;
+    let expected_rows: Vec<(i64, Option<String>, Option<Value>)> = crate::sql::query(
         "select i.amount_cents, s.code, c.section_split
          from installment i
          join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
@@ -312,12 +303,12 @@ pub async fn overview(
     .bind(q.legal_entity_id)
     .bind(q.from)
     .bind(q.to)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
     // la quadratura si fa sugli stessi incassi: quelli ricevuti nel periodo
     type Check = (i64, i64, i64, i64, i64, i64);
     let (receipts_cents, credit_notes_cents, refunded_cents, to_credit_cents, unreceipted_cents, free_cents): Check =
-        sqlx::query_as(
+        crate::sql::query(
             "with p as (select id from payment where legal_entity_id = $1 and status = 'succeeded'
                                                  and received_on between $2 and $3),
                   r as (select d.id, d.total_cents from fiscal_document d join p on p.id = d.payment_id
@@ -343,10 +334,8 @@ pub async fn overview(
         )
         .bind(q.legal_entity_id)
         .bind(q.from)
-        .bind(q.to)
-        .fetch_one(&mut *tx)
+        .bind(q.to).one()
         .await?;
-    tx.commit().await?;
     let expected = by_split(expected_rows);
     let mut sections: BTreeMap<Option<String>, (String, i64, i64)> = BTreeMap::new();
     for r in collected {

@@ -2,15 +2,13 @@
 //! d'entrata dell'ente e voci di listino delle offerte. Ogni voce di listino punta a una voce
 //! dell'ente o direttamente a una natura; nel file di configurazione e nell'API per codice.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{OFFER_MANAGE, PERSON_READ, STRUCTURE_MANAGE};
@@ -33,20 +31,15 @@ pub struct RevenueNature {
 /// Catalogo delle nature dell'entrata, uguale per tutti gli enti. Permesso `person.read`.
 #[utoipa::path(get, path = "/revenue-natures", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<RevenueNature>)))]
-pub async fn natures(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<RevenueNature>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+pub async fn natures(current: CurrentAccount) -> Result<Json<Vec<RevenueNature>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, treatment
          from platform.revenue_nature order by sort",
     )
     .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -67,20 +60,14 @@ fn yes() -> bool {
 /// Voci d'entrata dell'ente. Permesso `person.read`.
 #[utoipa::path(get, path = "/revenue-categories", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<RevenueCategory>)))]
-pub async fn categories(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<RevenueCategory>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+pub async fn categories(current: CurrentAccount) -> Result<Json<Vec<RevenueCategory>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, revenue_nature_code, active
          from revenue_category order by name",
     )
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -89,16 +76,14 @@ pub async fn categories(
     security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`price.invalid`")))]
 pub async fn save_category(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(c): Json<RevenueCategory>,
 ) -> Result<StatusCode, AppError> {
     if !slug_ok(&c.code) || c.name.trim().is_empty() {
         return Err(AppError::PriceInvalid("codice o nome".into()));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    sqlx::query(
+    current.require(STRUCTURE_MANAGE).await?;
+    crate::sql::query(
         "insert into revenue_category (code, name_i18n, revenue_nature_code, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5)
          on conflict (tenant_id, code) do update
@@ -110,12 +95,11 @@ pub async fn save_category(
     .bind(c.name.trim())
     .bind(&c.revenue_nature_code)
     .bind(c.active)
-    .execute(&mut *tx)
+    .exec()
     .await
     .map_err(|_| {
         AppError::PriceInvalid(format!("natura sconosciuta: {}", c.revenue_nature_code))
     })?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -169,12 +153,8 @@ pub struct SectionShare {
     share_bp: i64,
 }
 
-pub(crate) async fn prices_of(
-    conn: &mut PgConnection,
-    locale: &str,
-    offer: Uuid,
-) -> Result<Vec<OfferPrice>, AppError> {
-    Ok(sqlx::query_as(
+pub(crate) async fn prices_of(locale: &str, offer: Uuid) -> Result<Vec<OfferPrice>, AppError> {
+    Ok(crate::sql::query(
         "select p.code, coalesce(p.label_i18n ->> $2, p.label_i18n ->> 'it') as label, p.amount_cents,
                 c.code as revenue_category, p.revenue_nature_code as revenue_nature, p.mandatory,
                 p.discountable, p.refundable, p.deductible, p.pay_what_you_want_min_cents, p.participant_category,
@@ -185,14 +165,12 @@ pub(crate) async fn prices_of(
          where p.offer_id = $1 order by p.sort, p.code",
     )
     .bind(offer)
-    .bind(locale)
-    .fetch_all(conn)
+    .bind(locale).all()
     .await?)
 }
 
 /// Sostituisce il listino dell'offerta: voci per codice; una voce già addebitata non si toglie.
 pub(crate) async fn save_prices(
-    conn: &mut PgConnection,
     locale: &str,
     offer: Uuid,
     prices: &[OfferPrice],
@@ -210,27 +188,27 @@ pub(crate) async fn save_prices(
     }
     for p in prices {
         if let Some(split) = p.section_split.as_ref().filter(|s| !s.is_null()) {
-            check_split(&mut *conn, split)
+            check_split(split)
                 .await
                 .map_err(|why| AppError::PriceInvalid(format!("{}: {why}", p.code)))?;
         }
     }
     let codes: Vec<&str> = prices.iter().map(|p| p.code.as_str()).collect();
-    sqlx::query("delete from offer_price where offer_id = $1 and code <> all($2)")
+    crate::sql::query("delete from offer_price where offer_id = $1 and code <> all($2)")
         .bind(offer)
         .bind(&codes)
-        .execute(&mut *conn)
+        .exec()
         .await
-        .map_err(|e| match &e {
-            sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::PriceInUse,
+        .map_err(|e| match crate::sql::db_error(&e) {
+            Some(db) if db.is_foreign_key_violation() => AppError::PriceInUse,
             _ => e.into(),
         })?;
     for (sort, p) in prices.iter().enumerate() {
         let category: Option<Uuid> = match &p.revenue_category {
             Some(code) => Some(
-                sqlx::query_scalar("select id from revenue_category where code = $1")
+                crate::sql::query("select id from revenue_category where code = $1")
                     .bind(code)
-                    .fetch_optional(&mut *conn)
+                    .scalar_optional()
                     .await?
                     .ok_or_else(|| {
                         AppError::PriceInvalid(format!("voce d'entrata sconosciuta: {code}"))
@@ -240,9 +218,9 @@ pub(crate) async fn save_prices(
         };
         let plan: Option<Uuid> = match &p.installment_plan {
             Some(code) => Some(
-                sqlx::query_scalar("select id from installment_plan where code = $1")
+                crate::sql::query("select id from installment_plan where code = $1")
                     .bind(code)
-                    .fetch_optional(&mut *conn)
+                    .scalar_optional()
                     .await?
                     .ok_or_else(|| {
                         AppError::PriceInvalid(format!("piano rate sconosciuto: {code}"))
@@ -253,14 +231,13 @@ pub(crate) async fn save_prices(
         // il tipo di tessera dell'entità dell'offerta, e una sua categoria
         let membership_type: Option<Uuid> = match &p.membership_type {
             Some(code) => {
-                let (id, categories): (Uuid, Vec<String>) = sqlx::query_as(
+                let (id, categories): (Uuid, Vec<String>) = crate::sql::query(
                     "select t.id, t.categories from membership_type t
                      join offer o on o.id = $2 join section s on s.tenant_id = o.tenant_id and s.id = o.section_id
                      where t.code = $1 and t.legal_entity_id = s.legal_entity_id",
                 )
                 .bind(code)
-                .bind(offer)
-                .fetch_optional(&mut *conn)
+                .bind(offer).optional()
                 .await?
                 .ok_or_else(|| AppError::PriceInvalid(format!("tipo di tessera sconosciuto: {code}")))?;
                 if p.membership_category
@@ -276,7 +253,7 @@ pub(crate) async fn save_prices(
             }
             None => None,
         };
-        sqlx::query(
+        crate::sql::query(
             "insert into offer_price (offer_id, code, label_i18n, amount_cents, revenue_category_id, revenue_nature_code,
                                       mandatory, discountable, refundable, pay_what_you_want_min_cents,
                                       participant_category, sort, installment_plan_id, section_split,
@@ -309,11 +286,10 @@ pub(crate) async fn save_prices(
         .bind(p.section_split.as_ref().filter(|s| !s.is_null()))
         .bind(membership_type)
         .bind(p.membership_category.as_deref().filter(|c| !c.is_empty()))
-        .bind(p.deductible)
-        .execute(&mut *conn)
+        .bind(p.deductible).exec()
         .await
-        .map_err(|e| match &e {
-            sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
+        .map_err(|e| match crate::sql::db_error(&e) {
+            Some(db) if db.is_foreign_key_violation() => {
                 AppError::PriceInvalid(format!("{}: natura sconosciuta", p.code))
             }
             _ => e.into(),
@@ -323,7 +299,7 @@ pub(crate) async fn save_prices(
 }
 
 /// La ripartizione ha sezioni dell'ente, ognuna una volta, e quote che fanno il totale.
-async fn check_split(conn: &mut PgConnection, split: &serde_json::Value) -> Result<(), String> {
+async fn check_split(split: &serde_json::Value) -> Result<(), String> {
     let shares: Vec<(String, i64)> = split
         .as_array()
         .ok_or("ripartizione: un elenco")?
@@ -341,9 +317,9 @@ async fn check_split(conn: &mut PgConnection, split: &serde_json::Value) -> Resu
     }
     let codes: Vec<&str> = shares.iter().map(|s| s.0.as_str()).collect();
     let known: i64 =
-        sqlx::query_scalar("select count(distinct code) from section where code = any($1)")
+        crate::sql::query("select count(distinct code) from section where code = any($1)")
             .bind(&codes)
-            .fetch_one(conn)
+            .scalar_one()
             .await
             .map_err(|e| e.to_string())?;
     if known as usize != codes.len() {
@@ -356,14 +332,11 @@ async fn check_split(conn: &mut PgConnection, split: &serde_json::Value) -> Resu
 #[utoipa::path(get, path = "/offers/{id}/prices", tag = "money", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<OfferPrice>)))]
 pub async fn list(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Vec<OfferPrice>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = prices_of(&mut tx, &current.tenant.default_locale, offer).await?;
-    tx.commit().await?;
+    current.require(PERSON_READ).await?;
+    let rows = prices_of(&current.tenant.default_locale, offer).await?;
     Ok(Json(rows))
 }
 
@@ -373,14 +346,11 @@ pub async fn list(
     responses((status = 204), (status = 400, body = ErrorBody, description = "`price.invalid` (con `detail`)"),
               (status = 409, body = ErrorBody, description = "`price.in_use`: voce già addebitata")))]
 pub async fn put(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
     Json(prices): Json<Vec<OfferPrice>>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    save_prices(&mut tx, &current.tenant.default_locale, offer, &prices).await?;
-    tx.commit().await?;
+    current.require(OFFER_MANAGE).await?;
+    save_prices(&current.tenant.default_locale, offer, &prices).await?;
     Ok(StatusCode::NO_CONTENT)
 }

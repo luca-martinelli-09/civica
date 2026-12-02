@@ -4,7 +4,6 @@
 use crate::common::{Ctx, login, send, setup};
 use app::checks;
 use app::error::AppError;
-use app::tenancy::begin;
 use axum::http::StatusCode;
 use chrono::Duration;
 use serde_json::{Value, json};
@@ -125,16 +124,12 @@ async fn avviso_poi_blocco_solo_dove_serve(app: laravel::Application) {
         .fetch_one(&ctx.owner)
         .await
         .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    assert_eq!(
-        checks::enforce(&mut tx, "it", leo, "attendance")
-            .await
-            .unwrap()
-            .len(),
-        1,
-        "avviso, non blocco"
-    );
-    drop(tx);
+    let warned = app::tenancy::run(tenant, async || {
+        checks::enforce("it", leo, "attendance").await
+    })
+    .await
+    .unwrap();
+    assert_eq!(warned.len(), 1, "avviso, non blocco");
 
     let mut blocking = body(condition, json!({"eta": 18}));
     blocking["severity"] = json!("block");
@@ -147,17 +142,17 @@ async fn avviso_poi_blocco_solo_dove_serve(app: laravel::Application) {
     )
     .await;
     assert_eq!(saved.status, StatusCode::NO_CONTENT, "{}", saved.body);
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let blocked = checks::enforce(&mut tx, "it", leo, "attendance").await;
+    let blocked = app::tenancy::run(tenant, async || {
+        checks::enforce("it", leo, "attendance").await
+    })
+    .await;
     assert!(matches!(blocked, Err(AppError::CheckBlocked(ref m)) if m.contains("18 anni")));
-    assert!(
-        checks::enforce(&mut tx, "it", leo, "enrollment")
-            .await
-            .unwrap()
-            .is_empty(),
-        "le iscrizioni non si toccano"
-    );
-    drop(tx);
+    let enrollment = app::tenancy::run(tenant, async || {
+        checks::enforce("it", leo, "enrollment").await
+    })
+    .await
+    .unwrap();
+    assert!(enrollment.is_empty(), "le iscrizioni non si toccano");
 
     // con il certificato valido il controllo tace
     let expires = (app::tenancy::today_offline() + Duration::days(200)).to_string();

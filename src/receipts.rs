@@ -3,6 +3,7 @@
 //! documento conserva: il PDF si rifà identico anche se l'anagrafica o il modello cambiano.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -10,7 +11,6 @@ use axum::response::{IntoResponse, Response};
 use chrono::{Datelike, NaiveDate};
 use serde::Serialize;
 use serde_json::{Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -61,12 +61,8 @@ type DeductionRow = (
 /// Diciture delle detrazioni per le righe dell'incasso: voci di listino detraibili, regola del tipo
 /// di offerta valida in quel giorno, beneficiario nell'età prevista, entità con la registrazione
 /// richiesta in corso. Un addebito senza voce di listino (a mano) non conta.
-async fn deductions(
-    conn: &mut PgConnection,
-    payment: Uuid,
-    day: NaiveDate,
-) -> Result<Vec<Value>, AppError> {
-    let rows: Vec<DeductionRow> = sqlx::query_as(
+async fn deductions(payment: Uuid, day: NaiveDate) -> Result<Vec<Value>, AppError> {
+    let rows: Vec<DeductionRow> = crate::sql::query(
         "select r.code, r.wording, r.min_age, r.max_age, p.first_name || ' ' || p.last_name, p.birth_date,
                 sum(pa.amount_cents)::bigint
          from payment_allocation pa
@@ -87,8 +83,7 @@ async fn deductions(
          group by r.code, r.wording, r.min_age, r.max_age, p.id, p.first_name, p.last_name, p.birth_date",
     )
     .bind(payment)
-    .bind(day)
-    .fetch_all(conn)
+    .bind(day).all()
     .await?;
     Ok(rows
         .into_iter()
@@ -126,18 +121,14 @@ const STAMP_DUTY_CENTS: i64 = 200;
 
 /// Bollo della ricevuta secondo la regola dell'entità, se la parte senza IVA supera la soglia:
 /// modo, importo e dicitura. Un'esenzione senza dicitura non scrive niente.
-pub(crate) async fn stamp_duty(
-    conn: &mut PgConnection,
-    entity: Uuid,
-    untaxed: i64,
-) -> Result<Value, AppError> {
+pub(crate) async fn stamp_duty(entity: Uuid, untaxed: i64) -> Result<Value, AppError> {
     if untaxed <= STAMP_DUTY_THRESHOLD {
         return Ok(Value::Null);
     }
     let (mode, text): (String, Option<String>) =
-        sqlx::query_as("select stamp_duty, stamp_duty_text from legal_entity where id = $1")
+        crate::sql::query("select stamp_duty, stamp_duty_text from legal_entity where id = $1")
             .bind(entity)
-            .fetch_one(&mut *conn)
+            .one()
             .await?;
     let wording = match mode.as_str() {
         "physical" => {
@@ -151,12 +142,11 @@ pub(crate) async fn stamp_duty(
 }
 
 pub(crate) async fn issue(
-    conn: &mut PgConnection,
     tenant: &crate::tenancy::Tenant,
     payment: Uuid,
     origin: &str,
 ) -> Result<Receipt, AppError> {
-    issue_replacing(conn, tenant, payment, origin, None).await
+    issue_replacing(tenant, payment, origin, None).await
 }
 
 /// La ricevuta in vigore di un incasso, per le join su `d`: non sostituita da una riemissione.
@@ -165,7 +155,6 @@ pub(crate) const CURRENT: &str = "not exists (select 1 from fiscal_document r
 
 /// Emette la ricevuta, o con `replaces` quella che sostituisce una ricevuta già stornata.
 async fn issue_replacing(
-    conn: &mut PgConnection,
     tenant: &crate::tenancy::Tenant,
     payment: Uuid,
     origin: &str,
@@ -177,26 +166,26 @@ async fn issue_replacing(
         String,
         i64,
         Option<NaiveDate>,
-    ) = sqlx::query_as(
+    ) = crate::sql::query(
         "select legal_entity_id, payer_person_id, method, amount_cents, received_on
              from payment where id = $1 and status = 'succeeded'",
     )
     .bind(payment)
-    .fetch_optional(&mut *conn)
+    .optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let issued_on = received_on.ok_or(AppError::NotFound)?;
-    let already: bool = sqlx::query_scalar(
+    let already: bool = crate::sql::query(
         "select exists (select 1 from fiscal_document where payment_id = $1 and kind = 'receipt')",
     )
     .bind(payment)
-    .fetch_one(&mut *conn)
+    .scalar_one()
     .await?;
     if already && replaces.is_none() {
         return Err(AppError::ReceiptExists);
     }
     // righe: una per addebito coperto, con la natura dell'entrata, il suo trattamento e per chi è
-    let lines: Vec<LineRow> = sqlx::query_as(
+    let lines: Vec<LineRow> = crate::sql::query(
         "select c.description, sum(pa.amount_cents)::bigint,
                 coalesce(rc.revenue_nature_code, c.revenue_nature_code), c.person_id, n.treatment
          from payment_allocation pa
@@ -209,35 +198,33 @@ async fn issue_replacing(
                   n.treatment
          order by c.created_at",
     )
-    .bind(payment)
-    .fetch_all(&mut *conn)
+    .bind(payment).all()
     .await?;
     // beneficiario: la persona degli addebiti, se è una sola e non è chi paga (detrazioni dei figli)
     let mut people: Vec<Uuid> = lines.iter().map(|l| l.3).collect();
     people.dedup();
     let beneficiary: Option<Value> = match people.as_slice() {
-        [one] if Some(*one) != payer => sqlx::query_scalar(
+        [one] if Some(*one) != payer => crate::sql::query(
             "select jsonb_build_object('full_name', first_name || ' ' || last_name, 'tax_code', tax_code,
                     'birth_date', birth_date::text)
              from person where id = $1",
         )
-        .bind(one)
-        .fetch_optional(&mut *conn)
+        .bind(one).scalar_optional()
         .await?,
         _ => None,
     };
 
-    ensure_defaults(conn).await?;
-    let template = crate::layouts::latest(conn, "ricevuta").await?.id;
+    ensure_defaults().await?;
+    let template = crate::layouts::latest("ricevuta").await?.id;
     let year = issued_on.year() as i16;
-    let number: i32 = sqlx::query_scalar("select next_document_number($1, 'receipt', '', $2)")
+    let number: i32 = crate::sql::query("select next_document_number($1, 'receipt', '', $2)")
         .bind(entity)
         .bind(year)
-        .fetch_one(&mut *conn)
+        .scalar_one()
         .await?;
     let shown = format!("{year}/{number:04}");
     let code = Uuid::new_v4().simple().to_string()[..12].to_uppercase();
-    let mut data = context_for(conn, tenant, "receipt", payer, Some(entity), &code).await?;
+    let mut data = context_for(tenant, "receipt", payer, Some(entity), &code).await?;
     let items: Vec<Value> = lines
         .iter()
         .map(|(description, amount, nature, _, _)| {
@@ -248,17 +235,17 @@ async fn issue_replacing(
                              "items": items, "total": total,
                              "replaces": replaces.as_ref().map(|r| r.1.clone())});
     data["beneficiary"] = beneficiary.clone().unwrap_or(Value::Null);
-    data["deductions"] = json!(deductions(conn, payment, issued_on).await?);
+    data["deductions"] = json!(deductions(payment, issued_on).await?);
     let untaxed: i64 = lines
         .iter()
         .filter(|l| l.4.as_deref() != Some("commercial"))
         .map(|l| l.1)
         .sum();
-    data["stamp_duty"] = stamp_duty(conn, entity, untaxed).await?;
+    data["stamp_duty"] = stamp_duty(entity, untaxed).await?;
     add_verification(&mut data, origin, &code)?;
     // si emette solo ciò che si compone
-    crate::layouts::render_latest(conn, "ricevuta", &data).await?;
-    let id: Uuid = sqlx::query_scalar(
+    crate::layouts::render_latest("ricevuta", &data).await?;
+    let id: Uuid = crate::sql::query(
         "insert into fiscal_document (legal_entity_id, kind, year, number, issued_on, payment_id, issuer, recipient,
                                       beneficiary, lines, total_cents, document_template_id, data, verification_code,
                                       related_document_id)
@@ -277,8 +264,7 @@ async fn issue_replacing(
     .bind(template)
     .bind(&data)
     .bind(&code)
-    .bind(replaces.map(|r| r.0))
-    .fetch_one(&mut *conn)
+    .bind(replaces.map(|r| r.0)).scalar_one()
     .await?;
     Ok(Receipt { id, number: shown })
 }
@@ -304,18 +290,16 @@ pub async fn reissue(
     Path(id): Path<Uuid>,
     Json(r): Json<ReissueInput>,
 ) -> Result<(StatusCode, Json<Receipt>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
-    current.require(&mut tx, REFUND_APPROVE).await?;
-    let (payment, shown, free): (Uuid, String, bool) = sqlx::query_as(&format!(
+    current.require(PAYMENT_RECORD).await?;
+    current.require(REFUND_APPROVE).await?;
+    let (payment, shown, free): (Uuid, String, bool) = crate::sql::query_built(&format!(
         "select d.payment_id, d.year || '/' || lpad(d.number::text, 4, '0'),
                 {CURRENT} and not exists (select 1 from fiscal_document n
                                           where n.related_document_id = d.id and n.kind = 'credit_note')
          from fiscal_document d where d.id = $1 and d.kind = 'receipt' and d.payment_id is not null
          for update"
     ))
-    .bind(id)
-    .fetch_optional(&mut *tx)
+    .bind(id).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     if !free {
@@ -324,16 +308,8 @@ pub async fn reissue(
         ));
     }
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    crate::fiscal::issue_credit_note(&mut tx, &origin, id, None, &r.reason).await?;
-    let receipt = issue_replacing(
-        &mut tx,
-        &current.tenant,
-        payment,
-        &origin,
-        Some((id, shown)),
-    )
-    .await?;
-    tx.commit().await?;
+    crate::fiscal::issue_credit_note(&origin, id, None, &r.reason).await?;
+    let receipt = issue_replacing(&current.tenant, payment, &origin, Some((id, shown))).await?;
     Ok((StatusCode::CREATED, Json(receipt)))
 }
 
@@ -348,11 +324,9 @@ pub async fn create(
     headers: HeaderMap,
     Path(payment): Path<Uuid>,
 ) -> Result<(StatusCode, Json<Receipt>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
+    current.require(PAYMENT_RECORD).await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let receipt = issue(&mut tx, &current.tenant, payment, &origin).await?;
-    tx.commit().await?;
+    let receipt = issue(&current.tenant, payment, &origin).await?;
     Ok((StatusCode::CREATED, Json(receipt)))
 }
 
@@ -367,17 +341,12 @@ pub async fn pdf(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    document_pdf(&state, tx, id).await
+    current.require(PERSON_READ).await?;
+    document_pdf(&state, id).await
 }
 
 /// PDF/A di un documento fiscale, ricomposto dai dati conservati: dal back-office o dal portale.
-pub(crate) async fn document_pdf(
-    state: &AppState,
-    mut tx: sqlx::Transaction<'static, sqlx::Postgres>,
-    id: Uuid,
-) -> Result<Response, AppError> {
+pub(crate) async fn document_pdf(state: &AppState, id: Uuid) -> Result<Response, AppError> {
     // la nota di credito non ha un modello dell'ente: usa quello interno
     // la nota di credito e la ricevuta per erogazione liberale stanno sulla carta intestata
     #[allow(clippy::type_complexity)]
@@ -389,7 +358,7 @@ pub(crate) async fn document_pdf(
         i16,
         i32,
         chrono::DateTime<chrono::Utc>,
-    ) = sqlx::query_as(
+    ) = crate::sql::query(
         "select coalesce(t.html, case d.kind when 'donation_receipt' then $3 else $2 end),
                 case when t.id is null then 'a4' else t.paper end,
                 case when t.id is null then $4 else t.parent_code end,
@@ -400,8 +369,7 @@ pub(crate) async fn document_pdf(
     .bind(id)
     .bind(crate::fiscal::CREDIT_NOTE_HTML)
     .bind(crate::donations::DONATION_HTML)
-    .bind(crate::layouts::LETTERHEAD)
-    .fetch_optional(&mut *tx)
+    .bind(crate::layouts::LETTERHEAD).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let source = crate::layouts::Layout {
@@ -410,8 +378,7 @@ pub(crate) async fn document_pdf(
         paper: own_paper.as_deref(),
         parent: parent.as_deref(),
     };
-    let (html, paper) = crate::layouts::compose(&mut tx, source, &data, Some(created_at)).await?;
-    tx.commit().await?;
+    let (html, paper) = crate::layouts::compose(source, &data, Some(created_at)).await?;
     let bytes = pdf::render(state.pdf_service.as_deref(), html, paper, true).await?;
     let mut res = bytes.into_response();
     let headers = res.headers_mut();
@@ -445,12 +412,10 @@ pub struct Verification {
 #[utoipa::path(get, path = "/public/documents/{code}", tag = "public", params(("code" = String, Path)),
     responses((status = 200, body = Verification), (status = 404, body = ErrorBody)))]
 pub async fn verify(
-    State(state): State<AppState>,
-    tenant: crate::tenancy::Tenant,
+    _tenant: crate::tenancy::Tenant,
     Path(code): Path<String>,
 ) -> Result<Json<Verification>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let found: Option<(String, String, NaiveDate, String, Option<i64>)> = sqlx::query_as(
+    let found: Option<(String, String, NaiveDate, String, Option<i64>)> = crate::sql::query(
         "select d.kind, case d.kind when 'credit_note' then 'Nota di credito n. '
                                     when 'donation_receipt' then 'Ricevuta di erogazione liberale n. '
                                     else 'Ricevuta n. ' end
@@ -463,10 +428,8 @@ pub async fn verify(
          from issued_document d join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id
          where d.verification_code = $1",
     )
-    .bind(code.trim().to_uppercase())
-    .fetch_optional(&mut *tx)
+    .bind(code.trim().to_uppercase()).optional()
     .await?;
-    tx.commit().await?;
     let (kind, title, issued_on, issuer, total_cents) = found.ok_or(AppError::NotFound)?;
     Ok(Json(Verification {
         kind,
@@ -488,20 +451,14 @@ pub struct TaxRule {
 /// Detrazioni del catalogo della piattaforma in vigore oggi. Permesso `person.read`.
 #[utoipa::path(get, path = "/tax-rules", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<TaxRule>)))]
-pub async fn tax_rules(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<TaxRule>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+pub async fn tax_rules(current: CurrentAccount) -> Result<Json<Vec<TaxRule>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, legal_ref, requires_registration
          from platform.tax_rule
          where valid_from <= current_date and (valid_to is null or valid_to >= current_date) order by code",
     )
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }

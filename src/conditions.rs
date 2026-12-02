@@ -2,6 +2,7 @@
 //! `{ field, op, value, params }` su un catalogo di campi per contesto. Lo stesso motore servirà
 //! requisiti, regole di prezzo, controlli, filtri e segmenti; qui il contesto `person`.
 
+use crate::sql::Fetch as _;
 use std::collections::HashMap;
 
 use chrono::{Datelike, NaiveDate};
@@ -471,23 +472,17 @@ mod tests {
 
 // ───────────────────────── API: catalogo e prova su una persona ─────────────────────────
 
-use crate::State;
 use axum::Json;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::custom_fields::{FieldType, PrivacyClass, defs};
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::PERSON_READ;
 
 /// Catalogo della persona con i campi personalizzati normali dell'ente.
-pub(crate) async fn catalog(
-    conn: &mut PgConnection,
-    locale: &str,
-) -> Result<Vec<CatalogField>, AppError> {
-    let defs: Vec<_> = defs(conn, locale)
+pub(crate) async fn catalog(locale: &str) -> Result<Vec<CatalogField>, AppError> {
+    let defs: Vec<_> = defs(locale)
         .await?
         .into_iter()
         .filter(|f| f.active && f.privacy_class == PrivacyClass::Common)
@@ -525,29 +520,19 @@ pub struct Catalog {
 /// Campi che le condizioni sulla persona possono usare, con il JSON Schema. Permesso `person.read`.
 #[utoipa::path(get, path = "/conditions/person", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Catalog)))]
-pub async fn person_catalog_api(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Catalog>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let fields = catalog(&mut tx, &current.tenant.default_locale).await?;
-    tx.commit().await?;
+pub async fn person_catalog_api(current: CurrentAccount) -> Result<Json<Catalog>, AppError> {
+    current.require(PERSON_READ).await?;
+    let fields = catalog(&current.tenant.default_locale).await?;
     let schema = json_schema(&fields);
     Ok(Json(Catalog { fields, schema }))
 }
 
 /// Fatti di una persona per le condizioni, a un giorno (di solito oggi o l'inizio dell'offerta).
-pub async fn person_facts(
-    conn: &mut PgConnection,
-    person: Uuid,
-    day: NaiveDate,
-) -> Result<Facts, AppError> {
-    let row: (Option<NaiveDate>, Option<String>, Option<String>, Value) = sqlx::query_as(
+pub async fn person_facts(person: Uuid, day: NaiveDate) -> Result<Facts, AppError> {
+    let row: (Option<NaiveDate>, Option<String>, Option<String>, Value) = crate::sql::query(
         "select birth_date, city, citizenship, custom from person where id = $1 and deleted_at is null",
     )
-    .bind(person)
-    .fetch_optional(&mut *conn)
+    .bind(person).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let (birth, city, citizenship, custom) = row;
@@ -561,38 +546,35 @@ pub async fn person_facts(
     }
     facts.insert("person.city".into(), json!(city));
     facts.insert("person.citizenship".into(), json!(citizenship));
-    let relationships: Vec<String> = sqlx::query_scalar(
+    let relationships: Vec<String> = crate::sql::query(
         "select distinct t.code from person_relationship r
          join relationship_type t on t.tenant_id = r.tenant_id and t.id = r.relationship_type_id
          where r.person_id = $1 and r.valid_from <= $2 and (r.valid_to is null or r.valid_to >= $2)",
     )
     .bind(person)
-    .bind(day)
-    .fetch_all(&mut *conn)
+    .bind(day).scalar_all()
     .await?;
     facts.insert("person.relationships".into(), json!(relationships));
-    let is_member: bool = sqlx::query_scalar(
+    let is_member: bool = crate::sql::query(
         "select exists (select 1 from membership m
                         join membership_status_rule r on r.tenant_id = m.tenant_id and r.legal_entity_id = m.legal_entity_id
                          and r.code = m.status_code
                          and (r.membership_type_id is null or r.membership_type_id = m.membership_type_id)
                         where m.person_id = $1 and m.ended_on is null and r.counts_as_member)",
     )
-    .bind(person)
-    .fetch_one(&mut *conn)
+    .bind(person).scalar_one()
     .await?;
     facts.insert("person.is_member".into(), json!(is_member));
-    let groups: Vec<String> = sqlx::query_scalar(
+    let groups: Vec<String> = crate::sql::query(
         "select g.code from standing_group_membership m
          join standing_group g on g.tenant_id = m.tenant_id and g.id = m.standing_group_id
          where m.person_id = $1 and m.valid_from <= $2 and (m.valid_to is null or m.valid_to >= $2)",
     )
     .bind(person)
-    .bind(day)
-    .fetch_all(&mut *conn)
+    .bind(day).scalar_all()
     .await?;
     facts.insert("person.standing_groups".into(), json!(groups));
-    let enrolled: Vec<(String, String)> = sqlx::query_as(&format!(
+    let enrolled: Vec<(String, String)> = crate::sql::query_built(&format!(
         "select distinct o.code, t.code from enrollment e
          join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
          join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id
@@ -600,7 +582,7 @@ pub async fn person_facts(
         crate::offers::ALIVE
     ))
     .bind(person)
-    .fetch_all(&mut *conn)
+    .all()
     .await?;
     let (offers, types): (Vec<String>, Vec<String>) = enrolled.into_iter().unzip();
     facts.insert("person.enrolled_offers".into(), json!(offers));
@@ -609,7 +591,7 @@ pub async fn person_facts(
     types.dedup();
     facts.insert("person.enrolled_offer_types".into(), json!(types));
     // documento valido = l'ultimo del tipo non è scaduto quel giorno (e, se serve, è verificato)
-    let documents: Vec<(String, bool)> = sqlx::query_as(
+    let documents: Vec<(String, bool)> = crate::sql::query(
         "select t.code, coalesce(bool_or(d.id is not null and (d.expires_on is null or d.expires_on >= $2)
                                          and (not t.needs_verification or d.status = 'verified')), false)
          from document_type t
@@ -617,8 +599,7 @@ pub async fn person_facts(
          group by t.code",
     )
     .bind(person)
-    .bind(day)
-    .fetch_all(&mut *conn)
+    .bind(day).all()
     .await?;
     for (code, valid) in documents {
         facts.insert(format!("person.has_valid_document:{code}"), json!(valid));
@@ -656,23 +637,20 @@ pub struct ConditionResult {
     security(("session" = [])),
     responses((status = 200, body = ConditionResult), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn check_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(req): Json<ConditionCheck>,
 ) -> Result<Json<ConditionResult>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let fields = catalog(&mut tx, &current.tenant.default_locale).await?;
+    current.require(PERSON_READ).await?;
+    let fields = catalog(&current.tenant.default_locale).await?;
     let error = validate(&req.condition, &fields).err();
     let (result, facts) = match (req.person_id, &error) {
         (Some(person), None) => {
-            let today = crate::tenancy::today(&mut tx).await?;
-            let facts = person_facts(&mut tx, person, today).await?;
+            let today = crate::tenancy::today().await?;
+            let facts = person_facts(person, today).await?;
             (Some(evaluate(&req.condition, &facts)), json!(facts))
         }
         _ => (None, json!({})),
     };
-    tx.commit().await?;
     Ok(Json(ConditionResult {
         error,
         result,

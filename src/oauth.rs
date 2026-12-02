@@ -6,6 +6,7 @@
 //! Il consenso si dà dalla pagina `/autorizza` del frontend, dopo il normale accesso.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -17,7 +18,6 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -104,8 +104,8 @@ impl From<AppError> for OAuthError {
     }
 }
 
-impl From<sqlx::Error> for OAuthError {
-    fn from(e: sqlx::Error) -> Self {
+impl From<laravel::Error> for OAuthError {
+    fn from(e: laravel::Error) -> Self {
         AppError::from(e).into()
     }
 }
@@ -144,8 +144,7 @@ pub struct RegisterRequest {
 
 /// RFC 7591: chiunque registra un client pubblico; vale solo per questo ente.
 pub(crate) async fn register(
-    State(state): State<AppState>,
-    tenant: Tenant,
+    _tenant: Tenant,
     Json(req): Json<RegisterRequest>,
 ) -> Result<Response, OAuthError> {
     if req.redirect_uris.is_empty()
@@ -167,16 +166,13 @@ pub(crate) async fn register(
         .take(100)
         .collect();
     let client_id = format!("gmc_{}", new_token());
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let issued: DateTime<Utc> = sqlx::query_scalar(
+    let issued: DateTime<Utc> = crate::sql::query(
         "insert into oauth_client (client_id, client_name, redirect_uris) values ($1, $2, $3) returning created_at",
     )
     .bind(&client_id)
     .bind(&name)
-    .bind(&req.redirect_uris)
-    .fetch_one(&mut *tx)
+    .bind(&req.redirect_uris).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((
         StatusCode::CREATED,
         Json(json!({
@@ -220,17 +216,13 @@ pub struct AuthorizePreview {
 
 /// Il client è registrato, l'indirizzo di ritorno è uno dei suoi e PKCE è S256. Restituisce
 /// l'id interno del client, il nome e lo scope.
-async fn check(
-    conn: &mut PgConnection,
-    p: &AuthorizeParams,
-    iss: &str,
-) -> Result<(Uuid, String, &'static str), AppError> {
+async fn check(p: &AuthorizeParams, iss: &str) -> Result<(Uuid, String, &'static str), AppError> {
     let invalid = |d: &str| AppError::RequestInvalid(d.to_owned());
-    let client: Option<(Uuid, String, Vec<String>)> = sqlx::query_as(
+    let client: Option<(Uuid, String, Vec<String>)> = crate::sql::query(
         "select id, client_name, redirect_uris from oauth_client where client_id = $1",
     )
     .bind(&p.client_id)
-    .fetch_optional(&mut *conn)
+    .optional()
     .await?;
     let (id, name, uris) = client.ok_or_else(|| invalid("client_id"))?;
     if !uris.contains(&p.redirect_uri) {
@@ -276,13 +268,11 @@ async fn check(
               (status = 401, body = ErrorBody)))]
 pub async fn preview(
     State(state): State<AppState>,
-    current: CurrentAccount,
+    _current: CurrentAccount,
     headers: HeaderMap,
     Query(p): Query<AuthorizeParams>,
 ) -> Result<Json<AuthorizePreview>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let (_, client_name, scope) = check(&mut tx, &p, &issuer(&state, &headers)).await?;
-    tx.commit().await?;
+    let (_, client_name, scope) = check(&p, &issuer(&state, &headers)).await?;
     let redirect_host = p
         .redirect_uri
         .split_once("://")
@@ -323,25 +313,23 @@ pub async fn decide(
     Json(d): Json<AuthorizeDecision>,
 ) -> Result<Json<AuthorizeRedirect>, AppError> {
     let iss = issuer(&state, &headers);
-    let mut tx = current.begin(&state.pool).await?;
     // gli operatori della piattaforma non autorizzano client a nome dell'account
     if current.operator_id.is_some() {
         return Err(AppError::Forbidden("oauth.authorize"));
     }
-    let (client, _, asked) = check(&mut tx, &d.params, &iss).await?;
+    let (client, _, asked) = check(&d.params, &iss).await?;
     let scope = if d.read_only { "read" } else { asked };
     let p = &d.params;
     let mut query = if d.approve {
-        let grant: Uuid = sqlx::query_scalar(
+        let grant: Uuid = crate::sql::query(
             "insert into oauth_grant (client_id, account_id, scope) values ($1, $2, $3) returning id",
         )
         .bind(client)
         .bind(current.id)
-        .bind(scope)
-        .fetch_one(&mut *tx)
+        .bind(scope).scalar_one()
         .await?;
         let code = new_token();
-        sqlx::query(
+        crate::sql::query(
             "insert into oauth_token (token_hash, grant_id, kind, code_challenge, redirect_uri, expires_at)
              values ($1, $2, 'code', $3, $4, now() + make_interval(secs => $5))",
         )
@@ -349,14 +337,12 @@ pub async fn decide(
         .bind(grant)
         .bind(&p.code_challenge)
         .bind(&p.redirect_uri)
-        .bind(f64::from(CODE_SECONDS))
-        .execute(&mut *tx)
+        .bind(f64::from(CODE_SECONDS)).exec()
         .await?;
         format!("code={code}")
     } else {
         "error=access_denied".to_owned()
     };
-    tx.commit().await?;
     if let Some(s) = &p.state {
         query.push_str(&format!("&state={}", url_escape(s)));
     }
@@ -396,7 +382,6 @@ struct Stored {
 /// Token per un codice (con il verificatore PKCE) o per un token di aggiornamento, che si usa una
 /// volta sola: riusarlo vuol dire che è stato rubato, e si revoca tutta l'autorizzazione.
 pub(crate) async fn token(
-    State(state): State<AppState>,
     tenant: Tenant,
     Form(req): Form<TokenRequest>,
 ) -> Result<Response, OAuthError> {
@@ -411,9 +396,7 @@ pub(crate) async fn token(
     };
     let secret = secret.ok_or_else(|| OAuthError::bad("invalid_request", kind))?;
     let invalid = || OAuthError::bad("invalid_grant", "");
-
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let row: Option<Stored> = sqlx::query_as(
+    let row: Option<Stored> = crate::sql::query(
         "select t.used_at is not null as used, t.expires_at > now() and g.revoked_at is null as alive,
                 g.id as grant_id, g.scope, c.client_id, t.redirect_uri, t.code_challenge
          from oauth_token t
@@ -423,8 +406,7 @@ pub(crate) async fn token(
          for update of t",
     )
     .bind(token_hash(secret))
-    .bind(kind)
-    .fetch_optional(&mut *tx)
+    .bind(kind).optional()
     .await?;
     let Stored {
         used,
@@ -436,8 +418,8 @@ pub(crate) async fn token(
         code_challenge: challenge,
     } = row.ok_or_else(invalid)?;
     if used {
-        revoke_grant(&mut tx, grant).await?;
-        tx.commit().await?;
+        // un codice usato due volte revoca l'autorizzazione, anche se la risposta è un errore
+        crate::tenancy::run(tenant.id, async || revoke_grant(grant).await).await?;
         return Err(invalid());
     }
     if !alive || owner != client_id {
@@ -453,20 +435,20 @@ pub(crate) async fn token(
             return Err(invalid());
         }
     }
-    sqlx::query("update oauth_token set used_at = now() where token_hash = $1")
+    crate::sql::query("update oauth_token set used_at = now() where token_hash = $1")
         .bind(token_hash(secret))
-        .execute(&mut *tx)
+        .exec()
         .await?;
     // i token scaduti dell'autorizzazione non servono più
-    sqlx::query(
+    crate::sql::query(
         "delete from oauth_token where grant_id = $1 and expires_at < now() - interval '1 day'",
     )
     .bind(grant)
-    .execute(&mut *tx)
+    .exec()
     .await?;
     let access = format!("gmcp_{}", new_token());
     let refresh = format!("gmcr_{}", new_token());
-    sqlx::query(
+    crate::sql::query(
         "insert into oauth_token (token_hash, grant_id, kind, expires_at) values
              ($1, $3, 'access', now() + make_interval(secs => $4)),
              ($2, $3, 'refresh', now() + make_interval(days => $5))",
@@ -476,9 +458,8 @@ pub(crate) async fn token(
     .bind(grant)
     .bind(f64::from(ACCESS_SECONDS))
     .bind(REFRESH_DAYS)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    tx.commit().await?;
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
         Json(json!({
@@ -492,12 +473,14 @@ pub(crate) async fn token(
         .into_response())
 }
 
-async fn revoke_grant(conn: &mut PgConnection, grant: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query("update oauth_grant set revoked_at = now() where id = $1 and revoked_at is null")
-        .bind(grant)
-        .execute(conn)
-        .await
-        .map(|_| ())
+async fn revoke_grant(grant: Uuid) -> laravel::Result<()> {
+    crate::sql::query(
+        "update oauth_grant set revoked_at = now() where id = $1 and revoked_at is null",
+    )
+    .bind(grant)
+    .exec()
+    .await
+    .map(|_| ())
 }
 
 #[derive(Deserialize)]
@@ -508,21 +491,18 @@ pub struct RevokeRequest {
 /// RFC 7009: un token di accesso o di aggiornamento revoca tutta la sua autorizzazione. Risponde
 /// sempre 200, anche per un token sconosciuto.
 pub(crate) async fn revoke(
-    State(state): State<AppState>,
-    tenant: Tenant,
+    _tenant: Tenant,
     Form(req): Form<RevokeRequest>,
 ) -> Result<StatusCode, OAuthError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let grant: Option<Uuid> = sqlx::query_scalar(
+    let grant: Option<Uuid> = crate::sql::query(
         "select grant_id from oauth_token where token_hash = $1 and kind in ('access', 'refresh')",
     )
     .bind(token_hash(&req.token))
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?;
     if let Some(grant) = grant {
-        revoke_grant(&mut tx, grant).await?;
+        revoke_grant(grant).await?;
     }
-    tx.commit().await?;
     Ok(StatusCode::OK)
 }
 
@@ -535,11 +515,8 @@ pub(crate) struct Grant {
 }
 
 /// L'autorizzazione del token di accesso, se il token è valido e l'account attivo.
-pub(crate) async fn bearer(
-    conn: &mut PgConnection,
-    token: &str,
-) -> Result<Option<Grant>, sqlx::Error> {
-    let row: Option<(Uuid, Uuid, bool)> = sqlx::query_as(
+pub(crate) async fn bearer(token: &str) -> laravel::Result<Option<Grant>> {
+    let row: Option<(Uuid, Uuid, bool)> = crate::sql::query(
         "update oauth_grant g set last_used_at = now()
          from oauth_token t, account a
          where t.token_hash = $1 and t.kind = 'access' and t.expires_at > now()
@@ -548,7 +525,7 @@ pub(crate) async fn bearer(
          returning g.id, g.account_id, g.scope = 'write'",
     )
     .bind(token_hash(token))
-    .fetch_optional(conn)
+    .optional()
     .await?;
     Ok(row.map(|(id, account_id, write)| Grant {
         id,
@@ -570,21 +547,16 @@ pub struct ConnectedApp {
 /// I client MCP autorizzati dall'account e non revocati.
 #[utoipa::path(get, path = "/oauth/grants", tag = "auth", security(("session" = [])),
     responses((status = 200, body = Vec<ConnectedApp>), (status = 401, body = ErrorBody)))]
-pub async fn grants(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<ConnectedApp>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let rows = sqlx::query_as(
+pub async fn grants(current: CurrentAccount) -> Result<Json<Vec<ConnectedApp>>, AppError> {
+    let rows = crate::sql::query(
         "select g.id, c.client_name, g.scope, g.created_at, g.last_used_at
          from oauth_grant g join oauth_client c on c.tenant_id = g.tenant_id and c.id = g.client_id
          where g.account_id = $1 and g.revoked_at is null
          order by g.created_at desc",
     )
     .bind(current.id)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -592,20 +564,15 @@ pub async fn grants(
 #[utoipa::path(delete, path = "/oauth/grants/{id}", tag = "auth", params(("id" = Uuid, Path)), security(("session" = [])),
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn revoke_app(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let done = sqlx::query(
+    let done = crate::sql::query(
         "update oauth_grant set revoked_at = now() where id = $1 and account_id = $2 and revoked_at is null",
     )
     .bind(id)
-    .bind(current.id)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    tx.commit().await?;
+    .bind(current.id).exec()
+    .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }

@@ -1,7 +1,7 @@
 //! Organizzazioni esterne e relazioni configurabili: una persona delegata al ritiro di un minore,
 //! un familiare, il referente di un'azienda o di un Comune.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
@@ -55,22 +54,18 @@ const ORG_COLUMNS: &str =
 #[utoipa::path(get, path = "/organizations", tag = "persons", params(OrganizationQuery),
     security(("session" = [])), responses((status = 200, body = Vec<Organization>)))]
 pub async fn organizations(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<OrganizationQuery>,
 ) -> Result<Json<Vec<Organization>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "select {ORG_COLUMNS} from organization
          where not exists (select 1 from unnest($1::text[]) w
                            where not (name ilike w or coalesce(tax_code, '') ilike w or coalesce(vat_number, '') ilike w))
          order by lower(name) limit 200"
     ))
-    .bind(search_words(q.q.as_deref()))
-    .fetch_all(&mut *tx)
+    .bind(search_words(q.q.as_deref())).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -100,14 +95,12 @@ pub struct RelationSaved {
     security(("session" = [])),
     responses((status = 201, body = RelationSaved), (status = 400, body = ErrorBody, description = "`structure.name_required`")))]
 pub async fn create_organization(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(o): Json<Organization>,
 ) -> Result<(StatusCode, Json<RelationSaved>), AppError> {
     let o = clean_org(o)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let id = sqlx::query_scalar(
+    current.require(PERSON_WRITE).await?;
+    let id = crate::sql::query(
         "insert into organization (name, kind, tax_code, vat_number, sdi_code, pec, email, phone, address)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id",
     )
@@ -119,10 +112,8 @@ pub async fn create_organization(
     .bind(o.pec)
     .bind(o.email)
     .bind(o.phone)
-    .bind(o.address)
-    .fetch_one(&mut *tx)
+    .bind(o.address).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(RelationSaved { id })))
 }
 
@@ -131,15 +122,13 @@ pub async fn create_organization(
     request_body = Organization, security(("session" = [])),
     responses((status = 204, description = "Salvata"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update_organization(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(o): Json<Organization>,
 ) -> Result<StatusCode, AppError> {
     let o = clean_org(o)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let updated = sqlx::query(
+    current.require(PERSON_WRITE).await?;
+    let updated = crate::sql::query(
         "update organization set name = $2, kind = $3, tax_code = $4, vat_number = $5, sdi_code = $6,
                 pec = $7, email = $8, phone = $9, address = $10 where id = $1",
     )
@@ -152,11 +141,8 @@ pub async fn update_organization(
     .bind(o.pec)
     .bind(o.email)
     .bind(o.phone)
-    .bind(o.address)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    tx.commit().await?;
+    .bind(o.address).exec()
+    .await?;
     if updated == 0 {
         Err(AppError::NotFound)
     } else {
@@ -180,19 +166,13 @@ pub struct RelationType {
 /// Tipi di relazione dell'ente. Permesso `person.read`.
 #[utoipa::path(get, path = "/relation-types", tag = "persons", security(("session" = [])),
     responses((status = 200, body = Vec<RelationType>)))]
-pub async fn relation_types(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<RelationType>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+pub async fn relation_types(current: CurrentAccount) -> Result<Json<Vec<RelationType>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "select id, code, {NAME} as name, target, requires_document, active from relation_type order by not active, 3"
     ))
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -221,7 +201,6 @@ pub struct RelationTypeInput {
               (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create_relation_type(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(t): Json<RelationTypeInput>,
 ) -> Result<(StatusCode, Json<RelationSaved>), AppError> {
@@ -240,9 +219,8 @@ pub async fn create_relation_type(
     if name.is_empty() {
         return Err(AppError::NameRequired);
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into relation_type (code, name_i18n, target, requires_document, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6) returning id",
     )
@@ -252,13 +230,12 @@ pub async fn create_relation_type(
     .bind(t.target)
     .bind(t.requires_document)
     .bind(t.active)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
         _ => e.into(),
     })?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(RelationSaved { id })))
 }
 
@@ -284,13 +261,11 @@ pub struct PersonRelation {
 #[utoipa::path(get, path = "/persons/{id}/relations", tag = "persons", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<PersonRelation>)))]
 pub async fn of_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<PersonRelation>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "select r.id, (select {NAME} from relation_type t where t.tenant_id = r.tenant_id and t.id = r.relation_type_id) as type_name,
                 case when r.person_id = $2 then 'outgoing' else 'incoming' end as direction,
                 case when r.person_id = $2 then r.related_person_id else r.person_id end as other_person_id,
@@ -303,10 +278,8 @@ pub async fn of_person(
          order by 10 desc, r.valid_from desc"
     ))
     .bind(&current.tenant.default_locale)
-    .bind(person)
-    .fetch_all(&mut *tx)
+    .bind(person).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -329,7 +302,6 @@ pub struct NewRelation {
               (status = 400, body = ErrorBody, description = "`relation.target_mismatch`, `structure.dates_invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(r): Json<NewRelation>,
 ) -> Result<(StatusCode, Json<RelationSaved>), AppError> {
@@ -337,12 +309,11 @@ pub async fn create(
     if r.valid_to.is_some_and(|to| to < from) {
         return Err(AppError::DatesInvalid);
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
+    current.require(PERSON_WRITE).await?;
     let target: String =
-        sqlx::query_scalar("select target from relation_type where id = $1 and active")
+        crate::sql::query("select target from relation_type where id = $1 and active")
             .bind(r.relation_type_id)
-            .fetch_optional(&mut *tx)
+            .scalar_optional()
             .await?
             .ok_or(AppError::NotFound)?;
     let fits = match target.as_str() {
@@ -353,7 +324,7 @@ pub async fn create(
         return Err(AppError::RelationTargetMismatch);
     }
     let note = r.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into person_relation (relation_type_id, person_id, related_person_id, related_organization_id,
                                       valid_from, valid_to, note)
          values ($1, $2, $3, $4, $5, $6, $7) returning id",
@@ -364,22 +335,19 @@ pub async fn create(
     .bind(r.related_organization_id)
     .bind(from)
     .bind(r.valid_to)
-    .bind(note)
-    .fetch_one(&mut *tx)
+    .bind(note).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
         _ => e.into(),
     })?;
     events::emit(
-        &mut tx,
         "relation.created",
         "person_relation",
         id,
         json!({"person_id": r.person_id}),
     )
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(RelationSaved { id })))
 }
 
@@ -387,24 +355,17 @@ pub async fn create(
 #[utoipa::path(post, path = "/person-relations/{id}/end", tag = "persons", params(("id" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Chiusa"), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn end(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let ended = sqlx::query(
+pub async fn end(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(PERSON_WRITE).await?;
+    let ended = crate::sql::query(
         "update person_relation set valid_to = greatest(current_date, valid_from)
          where id = $1 and (valid_to is null or valid_to > current_date)",
     )
     .bind(id)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    .exec()
+    .await?;
     if ended == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

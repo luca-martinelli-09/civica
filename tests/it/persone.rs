@@ -42,7 +42,7 @@ async fn elenco_ricerca_ordine_e_pagine(app: Application) {
         .await?;
         create!(Person::factory() { first_name: "Luca", last_name: "Rossi" }).await?;
         create!(Person::factory() { first_name: "Giulia", last_name: "Ferrari" }).await?;
-        Ok(())
+        Ok::<_, laravel::Error>(())
     })
     .await
     .unwrap();
@@ -207,7 +207,7 @@ async fn scheda_creazione_e_modifica(app: Application) {
             .filter(db::col("subject_id").eq(id))
             .count()
             .await?;
-        Ok((audits, events))
+        Ok::<_, laravel::Error>((audits, events))
     })
     .await
     .unwrap();

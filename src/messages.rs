@@ -1,8 +1,8 @@
 //! Comunicazioni in uscita: ogni messaggio si scrive in `message` (storico della persona) e
 //! si accoda un job; il worker lo compone nella lingua del destinatario e lo invia.
 
+use crate::sql::Fetch as _;
 use serde_json::{Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::i18n;
@@ -20,33 +20,29 @@ pub struct NewEmail<'a> {
 }
 
 /// Accoda un'email. A una persona deceduta non parte nulla (`None`).
-pub async fn enqueue_email(
-    conn: &mut PgConnection,
-    email: NewEmail<'_>,
-) -> Result<Option<Uuid>, sqlx::Error> {
-    let deceased: bool = sqlx::query_scalar(
+pub async fn enqueue_email(email: NewEmail<'_>) -> laravel::Result<Option<Uuid>> {
+    let deceased: bool = crate::sql::query(
         "select exists (select 1 from person where id = $1 and deceased_on is not null)",
     )
     .bind(email.person_id)
-    .fetch_one(&mut *conn)
+    .scalar_one()
     .await?;
     if deceased {
         return Ok(None);
     }
     // un indirizzo che rimbalza non riceve nulla; le email facoltative rispettano la scelta
-    let skip: bool = sqlx::query_scalar(
+    let skip: bool = crate::sql::query(
         "select exists (select 1 from platform.email_suppression where email = lower($1) and suppressed)
              or exists (select 1 from notification_preference where person_id = $2 and category = $3 and not enabled)",
     )
     .bind(email.recipient)
     .bind(email.person_id)
-    .bind(category(email.template))
-    .fetch_one(&mut *conn)
+    .bind(category(email.template)).scalar_one()
     .await?;
     if skip {
         return Ok(None);
     }
-    let message_id: Uuid = sqlx::query_scalar(
+    let message_id: Uuid = crate::sql::query(
         "insert into message (person_id, channel, recipient, template, locale, payload)
          values ($1, 'email', $2, $3, $4, $5) returning id",
     )
@@ -55,11 +51,10 @@ pub async fn enqueue_email(
     .bind(email.template)
     .bind(email.locale)
     .bind(&email.payload)
-    .fetch_one(&mut *conn)
+    .scalar_one()
     .await?;
-    sqlx::query("insert into platform.job (tenant_id, kind, payload) values (app_tenant(), 'send_message', $1)")
-        .bind(json!({ "message_id": message_id }))
-        .execute(&mut *conn)
+    crate::sql::query("insert into platform.job (tenant_id, kind, payload) values (app_tenant(), 'send_message', $1)")
+        .bind(json!({ "message_id": message_id })).exec()
         .await?;
     Ok(Some(message_id))
 }
@@ -74,24 +69,23 @@ pub fn category(template: &str) -> Option<&'static str> {
 
 /// Accoda un'email facoltativa con il link per disiscriversi dalla sua categoria.
 pub async fn enqueue_optional(
-    conn: &mut PgConnection,
     mut email: NewEmail<'_>,
     origin: &str,
-) -> Result<Option<Uuid>, sqlx::Error> {
+) -> laravel::Result<Option<Uuid>> {
     let (Some(person), Some(category)) = (email.person_id, category(email.template)) else {
-        return enqueue_email(conn, email).await;
+        return enqueue_email(email).await;
     };
     let token = crate::auth::new_token();
-    sqlx::query(
+    crate::sql::query(
         "insert into unsubscribe_token (token_hash, person_id, category) values ($1, $2, $3)",
     )
     .bind(crate::auth::token_hash(&token))
     .bind(person)
     .bind(category)
-    .execute(&mut *conn)
+    .exec()
     .await?;
     email.payload["secret_unsubscribe"] = json!(format!("{origin}/disiscrizione/{token}"));
-    enqueue_email(conn, email).await
+    enqueue_email(email).await
 }
 
 /// Oggetto e testo di un messaggio dal suo modello e payload (i valori stringa e numerici sono gli

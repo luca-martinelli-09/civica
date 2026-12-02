@@ -5,6 +5,7 @@
 //! - `special` (art. 9 GDPR): in più il permesso `health_data.read`; valori cifrati con la chiave
 //!   dell'ente e ogni lettura registrata nell'audit.
 
+use crate::sql::Fetch as _;
 use std::collections::{HashMap, HashSet};
 
 use crate::State;
@@ -14,7 +15,6 @@ use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -43,10 +43,10 @@ fn valid_code(code: &str) -> Result<String, AppError> {
     }
 }
 
-fn db_error(e: sqlx::Error) -> AppError {
-    match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+fn db_error(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
+        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
         _ => e.into(),
     }
 }
@@ -77,13 +77,9 @@ pub struct OptionList {
 /// Elenchi di opzioni dell'ente con le voci, in ordine. Permesso `person.read`.
 #[utoipa::path(get, path = "/option-lists", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<OptionList>)))]
-pub async fn option_lists(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<OptionList>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+pub async fn option_lists(current: CurrentAccount) -> Result<Json<Vec<OptionList>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "select l.id, l.code, {NAME} as name,
                 coalesce((select jsonb_agg(jsonb_build_object('code', i.code, 'active', i.active,
                                   'label', coalesce(i.label_i18n ->> $1, i.label_i18n ->> 'it'))
@@ -91,10 +87,8 @@ pub async fn option_lists(
                           from option_item i where i.tenant_id = l.tenant_id and i.option_list_id = l.id), '[]') as items
          from option_list l order by 3"
     ))
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -106,12 +100,7 @@ pub struct OptionListInput {
     pub items: Vec<OptionItem>,
 }
 
-async fn save_items(
-    conn: &mut PgConnection,
-    list: Uuid,
-    locale: &str,
-    items: &[OptionItem],
-) -> Result<(), AppError> {
+async fn save_items(list: Uuid, locale: &str, items: &[OptionItem]) -> Result<(), AppError> {
     let mut seen = HashSet::new();
     for (sort, item) in items.iter().enumerate() {
         let code = valid_code(&item.code)?;
@@ -122,7 +111,7 @@ async fn save_items(
         if !seen.insert(code.clone()) {
             return Err(AppError::CodeTaken);
         }
-        sqlx::query(
+        crate::sql::query(
             "insert into option_item (option_list_id, code, label_i18n, sort, active)
              values ($1, $2, jsonb_build_object($3::text, $4::text), $5, $6)
              on conflict (tenant_id, option_list_id, code) do update
@@ -133,17 +122,16 @@ async fn save_items(
         .bind(locale)
         .bind(label)
         .bind(sort as i32)
-        .bind(item.active)
-        .execute(&mut *conn)
+        .bind(item.active).exec()
         .await?;
     }
     let codes: Vec<String> = seen.into_iter().collect();
-    sqlx::query(
+    crate::sql::query(
         "update option_item set active = false where option_list_id = $1 and not (code = any($2))",
     )
     .bind(list)
     .bind(&codes)
-    .execute(&mut *conn)
+    .exec()
     .await?;
     Ok(())
 }
@@ -160,7 +148,6 @@ pub struct FieldSaved {
               (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create_option_list(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(input): Json<OptionListInput>,
 ) -> Result<(StatusCode, Json<FieldSaved>), AppError> {
@@ -169,20 +156,17 @@ pub async fn create_option_list(
     if name.is_empty() {
         return Err(AppError::NameRequired);
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
+    current.require(STRUCTURE_MANAGE).await?;
     let locale = current.tenant.default_locale.clone();
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into option_list (code, name_i18n) values ($1, jsonb_build_object($2::text, $3::text)) returning id",
     )
     .bind(code)
     .bind(&locale)
-    .bind(name)
-    .fetch_one(&mut *tx)
+    .bind(name).scalar_one()
     .await
     .map_err(db_error)?;
-    save_items(&mut tx, id, &locale, &input.items).await?;
-    tx.commit().await?;
+    save_items(id, &locale, &input.items).await?;
     Ok((StatusCode::CREATED, Json(FieldSaved { id })))
 }
 
@@ -191,7 +175,6 @@ pub async fn create_option_list(
     request_body = OptionListInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update_option_list(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(input): Json<OptionListInput>,
@@ -200,21 +183,17 @@ pub async fn update_option_list(
     if name.is_empty() {
         return Err(AppError::NameRequired);
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
+    current.require(STRUCTURE_MANAGE).await?;
     let locale = current.tenant.default_locale.clone();
-    let updated = sqlx::query("update option_list set name_i18n = name_i18n || jsonb_build_object($2::text, $3::text) where id = $1")
+    let updated = crate::sql::query("update option_list set name_i18n = name_i18n || jsonb_build_object($2::text, $3::text) where id = $1")
         .bind(id)
         .bind(&locale)
-        .bind(name)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+        .bind(name).exec()
+        .await?;
     if updated == 0 {
         return Err(AppError::NotFound);
     }
-    save_items(&mut tx, id, &locale, &input.items).await?;
-    tx.commit().await?;
+    save_items(id, &locale, &input.items).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -271,17 +250,13 @@ pub struct FieldGroup {
 }
 
 /// I campi delle persone.
-pub(crate) async fn defs(conn: &mut PgConnection, locale: &str) -> Result<Vec<FieldDef>, AppError> {
-    defs_of(conn, locale, "person").await
+pub(crate) async fn defs(locale: &str) -> Result<Vec<FieldDef>, AppError> {
+    defs_of(locale, "person").await
 }
 
 /// I campi di un'entità: `person`, `relationship` (i rapporti con l'ente) o `asset` (i beni).
-pub(crate) async fn defs_of(
-    conn: &mut PgConnection,
-    locale: &str,
-    entity: &str,
-) -> Result<Vec<FieldDef>, AppError> {
-    Ok(sqlx::query_as(&format!(
+pub(crate) async fn defs_of(locale: &str, entity: &str) -> Result<Vec<FieldDef>, AppError> {
+    Ok(crate::sql::query_built(&format!(
         "select d.id, d.group_id, d.key, {LABEL} as label,
                 coalesce(d.help_i18n ->> $1, d.help_i18n ->> 'it') as help, d.type, d.option_list_id, d.required,
                 d.privacy_class, d.read_roles, d.active
@@ -290,8 +265,7 @@ pub(crate) async fn defs_of(
          order by d.sort, d.key"
     ))
     .bind(locale)
-    .bind(entity)
-    .fetch_all(conn)
+    .bind(entity).all()
     .await?)
 }
 
@@ -299,14 +273,13 @@ pub(crate) async fn defs_of(
 /// può leggere, attivi e della forma giusta (`null` toglie il valore). Niente dati particolari:
 /// quelli stanno solo sulle persone, cifrati.
 pub(crate) async fn checked(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     entity: &str,
     values: &Map<String, Value>,
 ) -> Result<Map<String, Value>, AppError> {
-    let all = defs_of(&mut *conn, &current.tenant.default_locale, entity).await?;
-    let visible = readable(&mut *conn, current, all).await?;
-    let items = list_items(&mut *conn).await?;
+    let all = defs_of(&current.tenant.default_locale, entity).await?;
+    let visible = readable(current, all).await?;
+    let items = list_items().await?;
     let mut out = Map::new();
     for (key, value) in values {
         let f = visible
@@ -323,12 +296,11 @@ pub(crate) async fn checked(
 
 /// I valori che l'account può vedere, fra quelli di un'entità diversa dalla persona.
 pub(crate) async fn visible_values(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     entity: &str,
 ) -> Result<HashSet<String>, AppError> {
-    let all = defs_of(&mut *conn, &current.tenant.default_locale, entity).await?;
-    Ok(readable(conn, current, all)
+    let all = defs_of(&current.tenant.default_locale, entity).await?;
+    Ok(readable(current, all)
         .await?
         .into_iter()
         .filter(|f| f.privacy_class != PrivacyClass::Special)
@@ -336,17 +308,17 @@ pub(crate) async fn visible_values(
         .collect())
 }
 
-async fn list_items(conn: &mut PgConnection) -> Result<HashMap<Uuid, Vec<String>>, AppError> {
-    Ok(sqlx::query_as::<_, (Uuid, String)>(
-        "select option_list_id, code from option_item where active",
+async fn list_items() -> Result<HashMap<Uuid, Vec<String>>, AppError> {
+    Ok(
+        crate::sql::query("select option_list_id, code from option_item where active")
+            .all::<(Uuid, String)>()
+            .await?
+            .into_iter()
+            .fold(HashMap::new(), |mut acc, (l, c)| {
+                acc.entry(l).or_default().push(c);
+                acc
+            }),
     )
-    .fetch_all(conn)
-    .await?
-    .into_iter()
-    .fold(HashMap::new(), |mut acc, (l, c)| {
-        acc.entry(l).or_default().push(c);
-        acc
-    }))
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]
@@ -360,24 +332,20 @@ pub struct EntityQuery {
 #[utoipa::path(get, path = "/custom-fields", tag = "structure", params(EntityQuery), security(("session" = [])),
     responses((status = 200, body = Vec<FieldGroup>)))]
 pub async fn fields(
-    State(state): State<AppState>,
     current: CurrentAccount,
     axum::extract::Query(q): axum::extract::Query<EntityQuery>,
 ) -> Result<Json<Vec<FieldGroup>>, AppError> {
     let entity = q.entity.unwrap_or_else(|| "person".into());
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let locale = &current.tenant.default_locale;
-    let groups: Vec<(Uuid, String, String, Option<String>)> = sqlx::query_as(&format!(
+    let groups: Vec<(Uuid, String, String, Option<String>)> = crate::sql::query_built(&format!(
         "select id, code, {NAME}, (select c.code from asset_category c where c.id = asset_category_id)
          from custom_field_group where entity = $2 and active order by sort, 3"
     ))
     .bind(locale)
-    .bind(&entity)
-    .fetch_all(&mut *tx)
+    .bind(&entity).all()
     .await?;
-    let all = defs_of(&mut tx, locale, &entity).await?;
-    tx.commit().await?;
+    let all = defs_of(locale, &entity).await?;
     Ok(Json(
         groups
             .into_iter()
@@ -412,7 +380,6 @@ fn person() -> String {
     security(("session" = [])),
     responses((status = 201, body = FieldSaved), (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create_group(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(input): Json<FieldGroupInput>,
 ) -> Result<(StatusCode, Json<FieldSaved>), AppError> {
@@ -427,19 +394,18 @@ pub async fn create_group(
     {
         return Err(AppError::CustomValueInvalid);
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
+    current.require(STRUCTURE_MANAGE).await?;
     let category: Option<Uuid> = match category {
         Some(c) => Some(
-            sqlx::query_scalar("select id from asset_category where code = $1")
+            crate::sql::query("select id from asset_category where code = $1")
                 .bind(c)
-                .fetch_optional(&mut *tx)
+                .scalar_optional()
                 .await?
                 .ok_or(AppError::NotFound)?,
         ),
         None => None,
     };
-    let id = sqlx::query_scalar(
+    let id = crate::sql::query(
         "insert into custom_field_group (code, name_i18n, entity, asset_category_id)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5) returning id",
     )
@@ -448,10 +414,9 @@ pub async fn create_group(
     .bind(name)
     .bind(&input.entity)
     .bind(category)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await
     .map_err(db_error)?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(FieldSaved { id })))
 }
 
@@ -495,15 +460,11 @@ fn check_field(f: &FieldInput) -> Result<(String, String), AppError> {
 }
 
 /// I dati particolari (cifrati) stanno solo sulle persone.
-async fn special_only_on_people(
-    conn: &mut PgConnection,
-    group: Uuid,
-    class: PrivacyClass,
-) -> Result<(), AppError> {
+async fn special_only_on_people(group: Uuid, class: PrivacyClass) -> Result<(), AppError> {
     let entity: Option<String> =
-        sqlx::query_scalar("select entity from custom_field_group where id = $1")
+        crate::sql::query("select entity from custom_field_group where id = $1")
             .bind(group)
-            .fetch_optional(conn)
+            .scalar_optional()
             .await?;
     if class == PrivacyClass::Special && entity.as_deref() != Some("person") {
         return Err(AppError::CustomValueInvalid);
@@ -518,17 +479,15 @@ async fn special_only_on_people(
               (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `custom.list_mismatch`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`: chiave già usata")))]
 pub async fn create_field(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(f): Json<FieldInput>,
 ) -> Result<(StatusCode, Json<FieldSaved>), AppError> {
     let (key, label) = check_field(&f)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    special_only_on_people(&mut tx, f.group_id, f.privacy_class).await?;
+    current.require(STRUCTURE_MANAGE).await?;
+    special_only_on_people(f.group_id, f.privacy_class).await?;
     let locale = &current.tenant.default_locale;
     let help = f.help.as_deref().map(str::trim).filter(|h| !h.is_empty());
-    let id = sqlx::query_scalar(
+    let id = crate::sql::query(
         "insert into custom_field_def (group_id, key, label_i18n, help_i18n, type, option_list_id, required,
                                        privacy_class, read_roles, active,
                                        sort)
@@ -548,11 +507,9 @@ pub async fn create_field(
     .bind(f.required)
     .bind(f.privacy_class)
     .bind(&f.read_roles)
-    .bind(f.active)
-    .fetch_one(&mut *tx)
+    .bind(f.active).scalar_one()
     .await
     .map_err(db_error)?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(FieldSaved { id })))
 }
 
@@ -562,23 +519,21 @@ pub async fn create_field(
     request_body = FieldInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update_field(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(f): Json<FieldInput>,
 ) -> Result<StatusCode, AppError> {
     let (_, label) = check_field(&f)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let group: Uuid = sqlx::query_scalar("select group_id from custom_field_def where id = $1")
+    current.require(STRUCTURE_MANAGE).await?;
+    let group: Uuid = crate::sql::query("select group_id from custom_field_def where id = $1")
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .scalar_optional()
         .await?
         .ok_or(AppError::NotFound)?;
-    special_only_on_people(&mut tx, group, f.privacy_class).await?;
+    special_only_on_people(group, f.privacy_class).await?;
     let locale = &current.tenant.default_locale;
     let help = f.help.as_deref().map(str::trim).filter(|h| !h.is_empty());
-    let updated = sqlx::query(
+    let updated = crate::sql::query(
         "update custom_field_def set label_i18n = label_i18n || jsonb_build_object($2::text, $3::text),
                 help_i18n = case when $4::text is null then help_i18n - $2
                                  else coalesce(help_i18n, '{}') || jsonb_build_object($2::text, $4::text) end,
@@ -593,12 +548,10 @@ pub async fn update_field(
     .bind(f.privacy_class)
     .bind(&f.read_roles)
     .bind(f.active)
-    .bind(f.option_list_id)
-    .execute(&mut *tx)
+    .bind(f.option_list_id).exec()
     .await
     .map_err(db_error)?
-    .rows_affected();
-    tx.commit().await?;
+    ;
     if updated == 0 {
         Err(AppError::NotFound)
     } else {
@@ -611,18 +564,16 @@ pub async fn update_field(
 /// Campi che l'account può leggere e scrivere: comuni per tutti, riservati e particolari solo
 /// con uno dei ruoli indicati, i particolari anche con `health_data.read`.
 pub(crate) async fn readable(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     all: Vec<FieldDef>,
 ) -> Result<Vec<FieldDef>, AppError> {
-    let roles: Vec<String> = sqlx::query_scalar(
+    let roles: Vec<String> = crate::sql::query(
         "select distinct r.key from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
          where ra.account_id = $1 and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)",
     )
-    .bind(current.id)
-    .fetch_all(&mut *conn)
+    .bind(current.id).scalar_all()
     .await?;
-    let health = has(&mut *conn, current.id, HEALTH_DATA_READ).await?;
+    let health = has(current.id, HEALTH_DATA_READ).await?;
     Ok(all
         .into_iter()
         .filter(|f| match f.privacy_class {
@@ -643,28 +594,22 @@ pub struct CustomValues {
 }
 
 async fn special_values(
-    conn: &mut PgConnection,
     state: &AppState,
     current: &CurrentAccount,
     person: Uuid,
 ) -> Result<Map<String, Value>, AppError> {
     let enc: Option<Vec<u8>> =
-        sqlx::query_scalar("select custom_special_enc from person where id = $1")
+        crate::sql::query("select custom_special_enc from person where id = $1")
             .bind(person)
-            .fetch_optional(&mut *conn)
+            .scalar_optional()
             .await?
             .ok_or(AppError::NotFound)?;
     match enc {
         None => Ok(Map::new()),
         Some(enc) => {
-            let plain = crypto::decrypt(
-                conn,
-                &state.master_key,
-                current.tenant.id,
-                SPECIAL_CONTEXT,
-                &enc,
-            )
-            .await?;
+            let plain =
+                crypto::decrypt(&state.master_key, current.tenant.id, SPECIAL_CONTEXT, &enc)
+                    .await?;
             serde_json::from_slice(&plain).map_err(|e| AppError::Internal(e.to_string()))
         }
     }
@@ -680,20 +625,18 @@ pub async fn person_values(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<CustomValues>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let all = defs(&mut tx, &current.tenant.default_locale).await?;
+    current.require(PERSON_READ).await?;
+    let all = defs(&current.tenant.default_locale).await?;
     let all_keys: Vec<String> = all.iter().map(|f| f.key.clone()).collect();
-    let visible = readable(&mut tx, &current, all).await?;
-    let common: Map<String, Value> =
-        sqlx::query_scalar::<_, Value>("select custom from person where id = $1")
-            .bind(person)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(AppError::NotFound)?
-            .as_object()
-            .cloned()
-            .unwrap_or_default();
+    let visible = readable(&current, all).await?;
+    let common: Map<String, Value> = crate::sql::query("select custom from person where id = $1")
+        .bind(person)
+        .scalar_optional::<Value>()
+        .await?
+        .ok_or(AppError::NotFound)?
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
     let special_keys: Vec<&str> = visible
         .iter()
         .filter(|f| f.privacy_class == PrivacyClass::Special)
@@ -702,7 +645,7 @@ pub async fn person_values(
     let special = if special_keys.is_empty() {
         Map::new()
     } else {
-        special_values(&mut tx, &state, &current, person).await?
+        special_values(&state, &current, person).await?
     };
     let mut values = Map::new();
     for f in &visible {
@@ -720,14 +663,12 @@ pub async fn person_values(
         .filter(|k| values.contains_key(**k))
         .collect();
     if !read_special.is_empty() {
-        sqlx::query("insert into audit_log (account_id, action, entity, entity_id, after) values ($1, 'read', 'person', $2, $3)")
+        crate::sql::query("insert into audit_log (account_id, action, entity, entity_id, after) values ($1, 'read', 'person', $2, $3)")
             .bind(current.id)
             .bind(person)
-            .bind(json!({ "special_fields": read_special }))
-            .execute(&mut *tx)
+            .bind(json!({ "special_fields": read_special })).exec()
             .await?;
     }
-    tx.commit().await?;
     let visible_keys: HashSet<&str> = visible.iter().map(|f| f.key.as_str()).collect();
     Ok(Json(CustomValues {
         values,
@@ -779,11 +720,10 @@ pub async fn update_person_values(
     Path(person): Path<Uuid>,
     Json(update): Json<CustomUpdate>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let all = defs(&mut tx, &current.tenant.default_locale).await?;
-    let visible = readable(&mut tx, &current, all).await?;
-    let items = list_items(&mut tx).await?;
+    current.require(PERSON_WRITE).await?;
+    let all = defs(&current.tenant.default_locale).await?;
+    let visible = readable(&current, all).await?;
+    let items = list_items().await?;
     let mut common = Map::new();
     let mut special = Map::new();
     for (key, value) in update.values {
@@ -803,20 +743,18 @@ pub async fn update_person_values(
     }
     if !common.is_empty() {
         // le chiavi con null si tolgono, le altre si sostituiscono
-        let updated = sqlx::query(
+        let updated = crate::sql::query(
             "update person set custom = jsonb_strip_nulls(custom || $2) where id = $1 and deleted_at is null",
         )
         .bind(person)
-        .bind(Value::Object(common))
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+        .bind(Value::Object(common)).exec()
+        .await?;
         if updated == 0 {
             return Err(AppError::NotFound);
         }
     }
     if !special.is_empty() {
-        let mut current_values = special_values(&mut tx, &state, &current, person).await?;
+        let mut current_values = special_values(&state, &current, person).await?;
         for (k, v) in special {
             if v.is_null() {
                 current_values.remove(&k);
@@ -827,19 +765,17 @@ pub async fn update_person_values(
         let plain =
             serde_json::to_vec(&current_values).map_err(|e| AppError::Internal(e.to_string()))?;
         let enc = crypto::encrypt(
-            &mut tx,
             &state.master_key,
             current.tenant.id,
             SPECIAL_CONTEXT,
             &plain,
         )
         .await?;
-        sqlx::query("update person set custom_special_enc = $2 where id = $1")
+        crate::sql::query("update person set custom_special_enc = $2 where id = $1")
             .bind(person)
             .bind(enc)
-            .execute(&mut *tx)
+            .exec()
             .await?;
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

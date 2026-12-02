@@ -4,20 +4,18 @@
 //! tentativi della coda e il registro di ogni consegna. Gli indirizzi privati o locali non si
 //! chiamano (SSRF), salvo `WEBHOOK_ALLOW_PRIVATE=1` in sviluppo.
 
+use crate::sql::Fetch as _;
 use std::net::IpAddr;
 use std::time::Instant;
 
-use crate::State;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::{CurrentAccount, new_token};
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::WEBHOOK_MANAGE;
@@ -118,7 +116,6 @@ pub fn sign(secret: &str, at: i64, body: &[u8]) -> String {
 
 /// Il job del worker: invia una consegna se è ancora quella in programma.
 pub async fn run_job(
-    pool: &PgPool,
     tenant: Uuid,
     payload: &Value,
     attempt: i32,
@@ -128,9 +125,6 @@ pub async fn run_job(
         .as_str()
         .and_then(|s| s.parse().ok())
         .ok_or("delivery_id mancante")?;
-    let mut tx = crate::tenancy::begin(pool, tenant)
-        .await
-        .map_err(|e| e.to_string())?;
     type Row = (
         String,
         DateTime<Utc>,
@@ -141,35 +135,39 @@ pub async fn run_job(
         i32,
         String,
     );
-    let row: Option<Row> = sqlx::query_as(
-        "select d.status, d.scheduled_at, d.payload, d.event_type, s.url, s.secret, s.max_delay_minutes, d.event_key
-         from webhook_delivery d join webhook_subscription s on s.tenant_id = d.tenant_id and s.id = d.subscription_id
-         where d.id = $1 and s.active",
-    )
-    .bind(delivery)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(|e| e.to_string())?;
-    let Some((status, scheduled, data, event_type, url, secret, max_delay, key)) = row else {
-        return Ok(()); // webhook disattivato o tolto
-    };
     // riprogrammata: questo job è di un orario vecchio
     let planned: Option<DateTime<Utc>> = payload["scheduled_at"]
         .as_str()
         .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
         .map(|d| d.with_timezone(&Utc));
-    if status != "pending" || planned.is_some_and(|p| p != scheduled) {
+    let due = crate::tenancy::run(tenant, async || -> laravel::Result<Option<Row>> {
+        let row: Option<Row> = crate::sql::query(
+            "select d.status, d.scheduled_at, d.payload, d.event_type, s.url, s.secret, s.max_delay_minutes, d.event_key
+             from webhook_delivery d join webhook_subscription s on s.tenant_id = d.tenant_id and s.id = d.subscription_id
+             where d.id = $1 and s.active",
+        )
+        .bind(delivery)
+        .optional()
+        .await?;
+        // webhook disattivato o tolto
+        let Some(row) = row else { return Ok(None) };
+        if row.0 != "pending" || planned.is_some_and(|p| p != row.1) {
+            return Ok(None);
+        }
+        if Utc::now() - row.1 > chrono::Duration::minutes(row.6.into()) {
+            crate::sql::query("update webhook_delivery set status = 'skipped', error = 'troppo in ritardo' where id = $1")
+                .bind(delivery)
+                .exec()
+                .await?;
+            return Ok(None);
+        }
+        Ok(Some(row))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some((_, scheduled, data, event_type, url, secret, _, key)) = due else {
         return Ok(());
-    }
-    if Utc::now() - scheduled > chrono::Duration::minutes(max_delay.into()) {
-        sqlx::query("update webhook_delivery set status = 'skipped', error = 'troppo in ritardo' where id = $1")
-            .bind(delivery)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| e.to_string())?;
-        return tx.commit().await.map_err(|e| e.to_string());
-    }
-    tx.commit().await.map_err(|e| e.to_string())?;
+    };
 
     let body = serde_json::to_vec(&json!({
         "id": delivery, "type": event_type, "key": key, "scheduled_at": scheduled, "data": data,
@@ -216,23 +214,22 @@ pub async fn run_job(
         }
         Err((code, e)) => ("pending", code.map(i32::from), Some(e.clone())),
     };
-    let mut tx = crate::tenancy::begin(pool, tenant)
+    crate::tenancy::run(tenant, async || {
+        crate::sql::query(
+            "update webhook_delivery set status = $2, attempts = attempts + 1, response_code = $3, duration_ms = $4,
+                    error = $5, delivered_at = case when $2 = 'sent' then now() end
+             where id = $1",
+        )
+        .bind(delivery)
+        .bind(status)
+        .bind(code)
+        .bind(duration)
+        .bind(&error)
+        .exec()
         .await
-        .map_err(|e| e.to_string())?;
-    sqlx::query(
-        "update webhook_delivery set status = $2, attempts = attempts + 1, response_code = $3, duration_ms = $4,
-                error = $5, delivered_at = case when $2 = 'sent' then now() end
-         where id = $1",
-    )
-    .bind(delivery)
-    .bind(status)
-    .bind(code)
-    .bind(duration)
-    .bind(&error)
-    .execute(&mut *tx)
+    })
     .await
     .map_err(|e| e.to_string())?;
-    tx.commit().await.map_err(|e| e.to_string())?;
     outcome.map(|_| ()).map_err(|(_, e)| e)
 }
 
@@ -276,27 +273,20 @@ pub struct Webhooks {
 /// I webhook, le ultime consegne e il catalogo degli eventi. Permesso `webhook.manage`.
 #[utoipa::path(get, path = "/webhooks", tag = "webhooks", security(("session" = [])),
     responses((status = 200, body = Webhooks)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Webhooks>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, WEBHOOK_MANAGE).await?;
-    let subscriptions = sqlx::query_as(
+pub async fn list(current: CurrentAccount) -> Result<Json<Webhooks>, AppError> {
+    current.require(WEBHOOK_MANAGE).await?;
+    let subscriptions = crate::sql::query(
         "select id, name, event_type, anchor, offset_minutes, filters, url, max_delay_minutes, active
          from webhook_subscription order by lower(name)",
-    )
-    .fetch_all(&mut *tx)
+    ).all()
     .await?;
-    let deliveries = sqlx::query_as(
+    let deliveries = crate::sql::query(
         "select d.id, d.subscription_id, s.name as subscription_name, d.event_type, d.scheduled_at, d.status,
                 d.attempts, d.response_code, d.duration_ms, d.error, d.delivered_at
          from webhook_delivery d join webhook_subscription s on s.tenant_id = d.tenant_id and s.id = d.subscription_id
          order by d.scheduled_at desc limit 50",
-    )
-    .fetch_all(&mut *tx)
+    ).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(Webhooks {
         subscriptions,
         deliveries,
@@ -364,16 +354,14 @@ pub struct CreatedWebhook {
 #[utoipa::path(post, path = "/webhooks", tag = "webhooks", request_body = WebhookInput, security(("session" = [])),
     responses((status = 201, body = CreatedWebhook), (status = 400, body = ErrorBody)))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(w): Json<WebhookInput>,
 ) -> Result<(StatusCode, Json<CreatedWebhook>), AppError> {
     check(&w)?;
     check_target(&w.url).await.map_err(invalid)?;
     let secret = format!("whsec_{}", new_token());
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, WEBHOOK_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(WEBHOOK_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into webhook_subscription (name, event_type, anchor, offset_minutes, filters, url, secret,
                                            max_delay_minutes, active, created_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id",
@@ -387,10 +375,8 @@ pub async fn create(
     .bind(&secret)
     .bind(w.max_delay_minutes)
     .bind(w.active)
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(CreatedWebhook { id, secret })))
 }
 
@@ -399,16 +385,14 @@ pub async fn create(
     request_body = WebhookInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(w): Json<WebhookInput>,
 ) -> Result<StatusCode, AppError> {
     check(&w)?;
     check_target(&w.url).await.map_err(invalid)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, WEBHOOK_MANAGE).await?;
-    let done = sqlx::query(
+    current.require(WEBHOOK_MANAGE).await?;
+    let done = crate::sql::query(
         "update webhook_subscription set name = $2, event_type = $3, anchor = $4, offset_minutes = $5, filters = $6,
                 url = $7, max_delay_minutes = $8, active = $9
          where id = $1",
@@ -421,13 +405,11 @@ pub async fn update(
     .bind(&w.filters)
     .bind(&w.url)
     .bind(w.max_delay_minutes)
-    .bind(w.active)
-    .execute(&mut *tx)
+    .bind(w.active).exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -435,27 +417,23 @@ pub async fn update(
 #[utoipa::path(post, path = "/webhooks/{id}/test", tag = "webhooks", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 404, body = ErrorBody)))]
 pub async fn test(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, WEBHOOK_MANAGE).await?;
-    let delivery: Uuid = sqlx::query_scalar(
+    current.require(WEBHOOK_MANAGE).await?;
+    let delivery: Uuid = crate::sql::query(
         "insert into webhook_delivery (subscription_id, event_key, event_type, scheduled_at, payload)
          select id, 'test-' || uuidv7(), 'webhook.test', now(), jsonb_build_object('test', true)
          from webhook_subscription where id = $1
          returning id",
     )
-    .bind(id)
-    .fetch_optional(&mut *tx)
+    .bind(id).scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    sqlx::query("select webhook_enqueue(d) from webhook_delivery d where d.id = $1")
+    crate::sql::query("select webhook_enqueue(d) from webhook_delivery d where d.id = $1")
         .bind(delivery)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    tx.commit().await?;
     Ok((
         StatusCode::CREATED,
         Json(crate::structure::Saved { id: delivery }),

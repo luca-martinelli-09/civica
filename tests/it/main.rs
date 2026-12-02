@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! Test d'integrazione in un solo eseguibile: con un file per test ognuno diventava un
 //! eseguibile con tutta l'applicazione dentro, e la cartella `target` cresceva di gigabyte.
 

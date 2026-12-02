@@ -4,13 +4,13 @@
 //! confine è la famiglia, e ciò che sta fuori risponde come se non esistesse.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Datelike, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -31,11 +31,8 @@ pub struct PortalPerson {
 }
 
 /// Chi accede e i minori di cui è tutore con "può vedere", a oggi.
-pub(crate) async fn family(
-    conn: &mut PgConnection,
-    me: Uuid,
-) -> Result<Vec<PortalPerson>, AppError> {
-    Ok(sqlx::query_as(
+pub(crate) async fn family(me: Uuid) -> Result<Vec<PortalPerson>, AppError> {
+    Ok(crate::sql::query(
         "select p.id, p.first_name, p.last_name, 'self' as relation, true as can_pay, true as can_enroll
          from person p where p.id = $1
          union all
@@ -44,17 +41,12 @@ pub(crate) async fn family(
          where g.guardian_id = $1 and g.can_view and w.deleted_at is null
            and g.valid_from <= current_date and (g.valid_to is null or g.valid_to >= current_date)",
     )
-    .bind(me)
-    .fetch_all(conn)
+    .bind(me).all()
     .await?)
 }
 
-pub(crate) async fn visible(
-    conn: &mut PgConnection,
-    me: Uuid,
-    person: Uuid,
-) -> Result<PortalPerson, AppError> {
-    family(conn, me)
+pub(crate) async fn visible(me: Uuid, person: Uuid) -> Result<PortalPerson, AppError> {
+    family(me)
         .await?
         .into_iter()
         .find(|p| p.id == person)
@@ -64,13 +56,8 @@ pub(crate) async fn visible(
 /// La famiglia di chi accede. Basta l'accesso.
 #[utoipa::path(get, path = "/portal/family", tag = "portal", security(("session" = [])),
     responses((status = 200, body = Vec<PortalPerson>)))]
-pub async fn family_of_me(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<PortalPerson>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let people = family(&mut tx, current.person_id).await?;
-    tx.commit().await?;
+pub async fn family_of_me(current: CurrentAccount) -> Result<Json<Vec<PortalPerson>>, AppError> {
+    let people = family(current.person_id).await?;
     Ok(Json(people))
 }
 
@@ -95,14 +82,12 @@ pub struct PortalDetail {
 #[utoipa::path(get, path = "/portal/people/{id}", tag = "portal", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = PortalDetail), (status = 404, body = ErrorBody)))]
 pub async fn person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<PortalDetail>, AppError> {
     let locale = &current.tenant.default_locale;
-    let mut tx = current.begin(&state.pool).await?;
-    let person = visible(&mut tx, current.person_id, id).await?;
-    let enrollments = sqlx::query_as(
+    let person = visible(current.person_id, id).await?;
+    let enrollments = crate::sql::query(
         "select e.id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it') as offer_name, e.status, e.created_at,
                 coalesce((select array_agg(coalesce(c.label_i18n ->> $2, c.label_i18n ->> 'it') order by c.sort)
                           from enrollment_option x
@@ -112,12 +97,10 @@ pub async fn person(
          where e.person_id = $1 order by e.created_at desc",
     )
     .bind(id)
-    .bind(locale)
-    .fetch_all(&mut *tx)
+    .bind(locale).all()
     .await?;
-    let charges = crate::charges::list(&mut tx, id, locale).await?;
-    let payments = crate::payments::list(&mut tx, id).await?;
-    tx.commit().await?;
+    let charges = crate::charges::list(id, locale).await?;
+    let payments = crate::payments::list(id).await?;
     Ok(Json(PortalDetail {
         person,
         enrollments,
@@ -137,17 +120,13 @@ pub struct YearQuery {
     params(("id" = Uuid, Path), crate::register::PeriodQuery), security(("session" = [])),
     responses((status = 200, body = Vec<crate::register::FamilyLesson>), (status = 404, body = ErrorBody)))]
 pub async fn register(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Query(q): Query<crate::register::PeriodQuery>,
 ) -> Result<Json<Vec<crate::register::FamilyLesson>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    visible(&mut tx, current.person_id, id).await?;
+    visible(current.person_id, id).await?;
     let lessons =
-        crate::register::lessons_of(&mut tx, &current.tenant.default_locale, id, q.from, q.to)
-            .await?;
-    tx.commit().await?;
+        crate::register::lessons_of(&current.tenant.default_locale, id, q.from, q.to).await?;
     Ok(Json(lessons))
 }
 
@@ -159,15 +138,12 @@ pub async fn register(
               (status = 400, body = ErrorBody, description = "`occurrence.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
 pub async fn absence(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(a): Json<crate::recoveries::AbsenceInput>,
 ) -> Result<Json<crate::recoveries::AbsenceNoticed>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    visible(&mut tx, current.person_id, id).await?;
-    let noticed = crate::recoveries::notify(&mut tx, current.id, id, &a).await?;
-    tx.commit().await?;
+    visible(current.person_id, id).await?;
+    let noticed = crate::recoveries::notify(current.id, id, &a).await?;
     Ok(Json(noticed))
 }
 
@@ -176,14 +152,11 @@ pub async fn absence(
     security(("session" = [])),
     responses((status = 200, body = Vec<crate::recoveries::OpenRecovery>), (status = 404, body = ErrorBody)))]
 pub async fn recoveries(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<crate::recoveries::OpenRecovery>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    visible(&mut tx, current.person_id, id).await?;
-    let open = crate::recoveries::open_of(&mut tx, &current.tenant.default_locale, id).await?;
-    tx.commit().await?;
+    visible(current.person_id, id).await?;
+    let open = crate::recoveries::open_of(&current.tenant.default_locale, id).await?;
     Ok(Json(open))
 }
 
@@ -191,23 +164,19 @@ pub async fn recoveries(
 #[utoipa::path(get, path = "/portal/tax-summary", tag = "portal", params(YearQuery), security(("session" = [])),
     responses((status = 200, body = Vec<crate::fiscal::DeductionSummary>)))]
 pub async fn tax_summary(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<YearQuery>,
 ) -> Result<Json<Vec<crate::fiscal::DeductionSummary>>, AppError> {
     let year = q
         .year
         .unwrap_or_else(|| crate::tenancy::today_offline().year() as i16 - 1);
-    let mut tx = current.begin(&state.pool).await?;
     let rows = crate::fiscal::summary(
-        &mut tx,
         "p.payer_person_id = $1",
         Some(current.person_id),
         year,
         &current.tenant.default_locale,
     )
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -221,13 +190,12 @@ pub async fn document(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let people: Vec<Uuid> = family(&mut tx, current.person_id)
+    let people: Vec<Uuid> = family(current.person_id)
         .await?
         .into_iter()
         .map(|p| p.id)
         .collect();
-    let ours: bool = sqlx::query_scalar(
+    let ours: bool = crate::sql::query(
         "select exists (
              select 1 from fiscal_document d join payment p on p.tenant_id = d.tenant_id and p.id = d.payment_id
              where d.id = $1 and (p.payer_person_id = any($2)
@@ -237,13 +205,12 @@ pub async fn document(
                               where pa.payment_id = p.id and c.person_id = any($2))))",
     )
     .bind(id)
-    .bind(&people)
-    .fetch_one(&mut *tx)
+    .bind(&people).scalar_one()
     .await?;
     if !ours {
         return Err(AppError::NotFound);
     }
-    crate::receipts::document_pdf(&state, tx, id).await
+    crate::receipts::document_pdf(&state, id).await
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -262,20 +229,18 @@ pub async fn pay(
     headers: HeaderMap,
     Json(p): Json<PortalPay>,
 ) -> Result<(StatusCode, Json<crate::providers::Checkout>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let payable: Vec<Uuid> = family(&mut tx, current.person_id)
+    let payable: Vec<Uuid> = family(current.person_id)
         .await?
         .into_iter()
         .filter(|p| p.can_pay)
         .map(|p| p.id)
         .collect();
-    let mine: i64 = sqlx::query_scalar(
+    let mine: i64 = crate::sql::query(
         "select count(*) from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
          where i.id = any($1) and c.person_id = any($2)",
     )
     .bind(&p.installment_ids)
-    .bind(&payable)
-    .fetch_one(&mut *tx)
+    .bind(&payable).scalar_one()
     .await?;
     if mine as usize != p.installment_ids.len() {
         return Err(AppError::NotFound);
@@ -283,7 +248,6 @@ pub async fn pay(
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
     let checkout = crate::providers::start(
         &state,
-        &mut tx,
         current.tenant.id,
         Some(current.id),
         current.person_id,
@@ -293,7 +257,6 @@ pub async fn pay(
         crate::stripe::longest_expiry(),
     )
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(checkout)))
 }
 
@@ -338,24 +301,22 @@ pub async fn cards(
     headers: HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<PortalCard>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    visible(&mut tx, current.person_id, id).await?;
+    visible(current.person_id, id).await?;
     // il codice nasce alla prima richiesta della tessera
-    sqlx::query(
+    crate::sql::query(
         "update membership set card_code = upper(substr(md5(gen_random_uuid()::text), 1, 16))
          where person_id = $1 and ended_on is null and card_code is null",
     )
     .bind(id)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    let mut rows: Vec<PortalCard> = sqlx::query_as(&format!(
+    let mut rows: Vec<PortalCard> = crate::sql::query_built(&format!(
         "{CARD_SELECT} where m.person_id = $2 and m.ended_on is null order by e.name"
     ))
     .bind(&current.tenant.default_locale)
     .bind(id)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
     for card in &mut rows {
         card.verify_url = format!("{origin}/tessera/{}", card.code);
@@ -383,25 +344,23 @@ pub struct CardCheck {
 #[utoipa::path(get, path = "/public/cards/{code}", tag = "public", params(("code" = String, Path)),
     responses((status = 200, body = CardCheck), (status = 404, body = ErrorBody)))]
 pub async fn check_card(
-    State(state): State<AppState>,
     tenant: crate::tenancy::Tenant,
     Path(code): Path<String>,
 ) -> Result<Json<CardCheck>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let card: Option<PortalCard> = sqlx::query_as(&format!("{CARD_SELECT} where m.card_code = $2"))
-        .bind(&tenant.default_locale)
-        .bind(code.to_uppercase())
-        .fetch_optional(&mut *tx)
-        .await?;
+    let card: Option<PortalCard> =
+        crate::sql::query_built(&format!("{CARD_SELECT} where m.card_code = $2"))
+            .bind(&tenant.default_locale)
+            .bind(code.to_uppercase())
+            .optional()
+            .await?;
     let card = card.ok_or(AppError::NotFound)?;
-    let holder: String = sqlx::query_scalar(
+    let holder: String = crate::sql::query(
         "select p.first_name || ' ' || left(p.last_name, 1) || '.' from membership m
          join person p on p.tenant_id = m.tenant_id and p.id = m.person_id where m.card_code = $1",
     )
     .bind(code.to_uppercase())
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await?;
-    tx.commit().await?;
     Ok(Json(CardCheck {
         entity_name: card.entity_name,
         holder,
@@ -438,24 +397,16 @@ type OfferRow = (
 /// finestre). Basta l'accesso.
 #[utoipa::path(get, path = "/portal/offers", tag = "portal", security(("session" = [])),
     responses((status = 200, body = Vec<PortalOffer>)))]
-pub async fn offers(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<PortalOffer>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let out = open_offers(&mut tx, &current.tenant.default_locale).await?;
-    tx.commit().await?;
+pub async fn offers(current: CurrentAccount) -> Result<Json<Vec<PortalOffer>>, AppError> {
+    let out = open_offers(&current.tenant.default_locale).await?;
     Ok(Json(out))
 }
 
 /// Offerte aperte alle iscrizioni online, con le opzioni: per il portale, le pagine pubbliche e i
 /// feed. Le finestre con una condizione sulla persona si controllano all'iscrizione.
-pub(crate) async fn open_offers(
-    conn: &mut PgConnection,
-    locale: &str,
-) -> Result<Vec<PortalOffer>, AppError> {
+pub(crate) async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
     let rows: Vec<OfferRow> =
-        sqlx::query_as(
+        crate::sql::query(
             "select o.id, coalesce(o.name_i18n ->> $1, o.name_i18n ->> 'it'),
                     coalesce(o.description_i18n ->> $1, o.description_i18n ->> 'it'), o.starts_on, o.ends_on,
                     coalesce((select sum(amount_cents) from offer_price p
@@ -470,12 +421,11 @@ pub(crate) async fn open_offers(
                                where (w ->> 'from')::timestamptz <= now() and now() <= (w ->> 'to')::timestamptz))
              order by 2",
         )
-        .bind(locale)
-        .fetch_all(&mut *conn)
+        .bind(locale).all()
         .await?;
     let mut out = vec![];
     for (id, name, description, starts_on, ends_on, base_cents) in rows {
-        let options = crate::offers::options_of(&mut *conn, locale, id).await?;
+        let options = crate::offers::options_of(locale, id).await?;
         out.push(PortalOffer {
             id,
             name,
@@ -494,12 +444,9 @@ pub(crate) async fn open_offers(
 #[utoipa::path(get, path = "/public/offers", tag = "public",
     responses((status = 200, body = Vec<PortalOffer>)))]
 pub async fn public_offers(
-    State(state): State<AppState>,
     tenant: crate::tenancy::Tenant,
 ) -> Result<Json<Vec<PortalOffer>>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let out = open_offers(&mut tx, &tenant.default_locale).await?;
-    tx.commit().await?;
+    let out = open_offers(&tenant.default_locale).await?;
     Ok(Json(out))
 }
 
@@ -515,13 +462,8 @@ fn ical_text(s: &str) -> String {
 /// da aggiungere al calendario o al sito. Nessun accesso.
 #[utoipa::path(get, path = "/public/offers.ics", tag = "public",
     responses((status = 200, description = "Calendario", content_type = "text/calendar")))]
-pub async fn public_calendar(
-    State(state): State<AppState>,
-    tenant: crate::tenancy::Tenant,
-) -> Result<Response, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let offers = open_offers(&mut tx, &tenant.default_locale).await?;
-    tx.commit().await?;
+pub async fn public_calendar(tenant: crate::tenancy::Tenant) -> Result<Response, AppError> {
+    let offers = open_offers(&tenant.default_locale).await?;
     let mut ics = format!(
         "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//gestionale//attivita//IT\r\nX-WR-CALNAME:{}\r\n",
         ical_text(&tenant.name)
@@ -582,11 +524,10 @@ pub struct PortalConsent {
 
 /// Informative pubblicate dell'entità di un'offerta, nella lingua dell'ente.
 async fn offer_notices(
-    conn: &mut PgConnection,
     offer: Uuid,
     locale: &str,
 ) -> Result<Vec<crate::consents::Notice>, AppError> {
-    Ok(sqlx::query_as(
+    Ok(crate::sql::query(
         "select n.id, n.legal_entity_id, n.kind, n.version, n.locale, n.title, n.body, n.self_consent_age,
                 n.guardian_signature_rule, n.published_at, n.retired_at
          from notice n
@@ -596,8 +537,7 @@ async fn offer_notices(
          order by n.kind",
     )
     .bind(offer)
-    .bind(locale)
-    .fetch_all(conn)
+    .bind(locale).all()
     .await?)
 }
 
@@ -606,13 +546,10 @@ async fn offer_notices(
 #[utoipa::path(get, path = "/portal/offers/{id}/notices", tag = "portal", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<crate::consents::Notice>)))]
 pub async fn notices(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Vec<crate::consents::Notice>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let rows = offer_notices(&mut tx, offer, &current.tenant.default_locale).await?;
-    tx.commit().await?;
+    let rows = offer_notices(offer, &current.tenant.default_locale).await?;
     Ok(Json(rows))
 }
 
@@ -626,17 +563,15 @@ const REQUIRED_NOTICES: [&str; 2] = ["privacy", "regulation"];
               (status = 400, body = ErrorBody, description = "`enrollment.choices_invalid`, `enrollment.requirement_failed`, `enrollment.window_closed`"),
               (status = 409, body = ErrorBody, description = "`enrollment.already_enrolled`, `offer.full`, `offer.closed`")))]
 pub async fn enroll(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(e): Json<PortalEnroll>,
 ) -> Result<(StatusCode, Json<crate::enrollments::EnrollOutcome>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let person = visible(&mut tx, current.person_id, e.person_id).await?;
+    let person = visible(current.person_id, e.person_id).await?;
     if !person.can_enroll {
         return Err(AppError::NotFound);
     }
     let ward = person.relation == "ward";
-    let notices = offer_notices(&mut tx, e.offer_id, &current.tenant.default_locale).await?;
+    let notices = offer_notices(e.offer_id, &current.tenant.default_locale).await?;
     for n in notices
         .iter()
         .filter(|n| REQUIRED_NOTICES.contains(&n.kind.as_str()))
@@ -657,7 +592,6 @@ pub async fn enroll(
         vec![]
     };
     let outcome = crate::enrollments::enroll(
-        &mut tx,
         &current,
         e.offer_id,
         &crate::enrollments::EnrollInput {
@@ -678,7 +612,6 @@ pub async fn enroll(
             return Err(AppError::NotFound);
         }
         crate::consents::record_act(
-            &mut tx,
             e.person_id,
             &crate::consents::ConsentInput {
                 notice_id: c.notice_id,
@@ -691,7 +624,6 @@ pub async fn enroll(
         )
         .await?;
     }
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(outcome)))
 }
 
@@ -707,22 +639,19 @@ pub async fn card_pdf(
     headers: HeaderMap,
     Path((id, code)): Path<(Uuid, String)>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    visible(&mut tx, current.person_id, id).await?;
-    let (number, category, until, entity): (i32, String, Option<chrono::NaiveDate>, Uuid) = sqlx::query_as(
+    visible(current.person_id, id).await?;
+    let (number, category, until, entity): (i32, String, Option<chrono::NaiveDate>, Uuid) = crate::sql::query(
         "select m.member_number, m.category,
                 (select max(ends_on) from membership_period x where x.tenant_id = m.tenant_id and x.membership_id = m.id),
                 m.legal_entity_id
          from membership m where m.person_id = $1 and m.card_code = $2 and m.ended_on is null",
     )
     .bind(id)
-    .bind(&code)
-    .fetch_optional(&mut *tx)
+    .bind(&code).optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    crate::document_templates::ensure_defaults(&mut tx).await?;
+    crate::document_templates::ensure_defaults().await?;
     let mut data = crate::document_templates::context_for(
-        &mut tx,
         &current.tenant,
         "membership_card",
         Some(id),
@@ -748,8 +677,7 @@ pub async fn card_pdf(
             .min_dimensions(90, 90)
             .build()
     );
-    let (page, paper) = crate::layouts::render_latest(&mut tx, "tessera", &data).await?;
-    tx.commit().await?;
+    let (page, paper) = crate::layouts::render_latest("tessera", &data).await?;
     let bytes = crate::pdf::render(state.pdf_service.as_deref(), page, paper, false).await?;
     Ok((
         [
@@ -786,22 +714,19 @@ pub struct PortalDocuments {
 #[utoipa::path(get, path = "/portal/people/{id}/documents", tag = "portal", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = PortalDocuments), (status = 404, body = ErrorBody)))]
 pub async fn documents(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<PortalDocuments>, AppError> {
     let locale = &current.tenant.default_locale;
-    let mut tx = current.begin(&state.pool).await?;
-    visible(&mut tx, current.person_id, id).await?;
-    let documents = crate::documents::list(&mut tx, id, locale).await?;
-    let types = sqlx::query_as(
+    visible(current.person_id, id).await?;
+    let documents = crate::documents::list(id, locale).await?;
+    let types = crate::sql::query(
         "select id, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, has_expiry
          from document_type where active order by 2",
     )
     .bind(locale)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(PortalDocuments { documents, types }))
 }
 
@@ -812,15 +737,12 @@ pub async fn documents(
     responses((status = 201, body = crate::documents::DocumentSaved), (status = 404, body = ErrorBody),
               (status = 400, body = ErrorBody, description = "`document.expiry_required`, `structure.dates_invalid`")))]
 pub async fn add_document(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(d): Json<crate::documents::DocumentInput>,
 ) -> Result<(StatusCode, Json<crate::documents::DocumentSaved>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    visible(&mut tx, current.person_id, id).await?;
-    let saved = crate::documents::insert(&mut tx, id, &d, current.id).await?;
-    tx.commit().await?;
+    visible(current.person_id, id).await?;
+    let saved = crate::documents::insert(id, &d, current.id).await?;
     Ok((
         StatusCode::CREATED,
         Json(crate::documents::DocumentSaved { id: saved }),

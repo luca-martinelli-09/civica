@@ -3,14 +3,13 @@
 //! spariscono, quelle già pagate liberano l'importo sull'incasso, da rimborsare o mettere a credito.
 //! Le scelte aggiunte fanno nascere il loro supplemento, in una rata dovuta subito.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::ENROLLMENT_WRITE;
@@ -39,29 +38,26 @@ pub struct Modified {
               (status = 400, body = ErrorBody, description = "`enrollment.choices_invalid` (con `detail`)"),
               (status = 409, body = ErrorBody, description = "`offer.full`: una scelta aggiunta non ha posto")))]
 pub async fn change(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(c): Json<ChoicesInput>,
 ) -> Result<Json<Modified>, AppError> {
     let locale = &current.tenant.default_locale;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ENROLLMENT_WRITE).await?;
-    let offer: Uuid = sqlx::query_scalar(
+    current.require(ENROLLMENT_WRITE).await?;
+    let offer: Uuid = crate::sql::query(
         "select offer_id from enrollment
          where id = $1 and status not in ('withdrawn', 'rejected', 'transferred') for update",
     )
     .bind(id)
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    let options = crate::offers::options_of(&mut tx, locale, offer).await?;
+    let options = crate::offers::options_of(locale, offer).await?;
     crate::enrollments::check_choices(&options, &c.choices).map_err(AppError::ChoicesInvalid)?;
-    let now: Vec<Uuid> = sqlx::query_scalar(
+    let now: Vec<Uuid> = crate::sql::query(
         "select offer_option_choice_id from enrollment_option where enrollment_id = $1 and removed_at is null",
     )
-    .bind(id)
-    .fetch_all(&mut *tx)
+    .bind(id).scalar_all()
     .await?;
     let removed: Vec<Uuid> = now
         .iter()
@@ -75,66 +71,63 @@ pub async fn change(
         .copied()
         .collect();
     // solo i posti delle scelte nuove: l'iscrizione occupa già il suo
-    if !crate::enrollments::fits(&mut tx, Uuid::nil(), None, &added).await? {
+    if !crate::enrollments::fits(Uuid::nil(), None, &added).await? {
         return Err(AppError::OfferFull);
     }
-    sqlx::query(
+    crate::sql::query(
         "update enrollment_option set removed_at = now()
          where enrollment_id = $1 and offer_option_choice_id = any($2) and removed_at is null",
     )
     .bind(id)
     .bind(&removed)
-    .execute(&mut *tx)
+    .exec()
     .await?;
     let mut out = Modified {
         added_cents: 0,
         removed_cents: 0,
         released_cents: 0,
     };
-    let charges: Vec<Uuid> = sqlx::query_scalar(
+    let charges: Vec<Uuid> = crate::sql::query(
         "select id from charge where enrollment_id = $1 and offer_option_choice_id = any($2) and cancelled_at is null",
     )
     .bind(id)
-    .bind(&removed)
-    .fetch_all(&mut *tx)
+    .bind(&removed).scalar_all()
     .await?;
     for charge in charges {
         let (gone, freed) =
-            crate::credit::cancel_charge(&mut tx, charge, "modification", "Scelta tolta").await?;
+            crate::credit::cancel_charge(charge, "modification", "Scelta tolta").await?;
         out.removed_cents += gone;
         out.released_cents += freed;
     }
     for choice in &added {
-        sqlx::query(
+        crate::sql::query(
             "insert into enrollment_option (enrollment_id, offer_option_choice_id) values ($1, $2)
              on conflict (tenant_id, enrollment_id, offer_option_choice_id) do update set removed_at = null",
         )
         .bind(id)
-        .bind(choice)
-        .execute(&mut *tx)
+        .bind(choice).exec()
         .await?;
         // il supplemento con entità, sezione, stagione ed esercizio dell'iscrizione, e gli stessi
         // sconti che avrebbe avuto scelto all'iscrizione (charges::ensure_for_enrollment)
-        let row: Option<(i64, NaiveDate)> = sqlx::query_as(
+        let row: Option<(i64, NaiveDate)> = crate::sql::query(
             "select c.price_cents, (e.created_at at time zone 'Europe/Rome')::date
              from enrollment e join offer_option_choice c on c.tenant_id = e.tenant_id and c.id = $2
              where e.id = $1 and c.price_cents > 0",
         )
         .bind(id)
         .bind(choice)
-        .fetch_optional(&mut *tx)
+        .optional()
         .await?;
         let Some((price, enrolled_on)) = row else {
             continue;
         };
-        let (rules, facts) =
-            crate::charges::matching_rules(&mut tx, locale, id, enrolled_on).await?;
+        let (rules, facts) = crate::charges::matching_rules(locale, id, enrolled_on).await?;
         let applied = crate::charges::adjustments(&rules, &facts, price);
         let applied_json: Vec<serde_json::Value> = applied
             .iter()
             .map(|(code, name, d)| serde_json::json!({"code": code, "name": name, "amount_cents": d}))
             .collect();
-        let charge: Uuid = sqlx::query_scalar(
+        let charge: Uuid = crate::sql::query(
             "insert into charge (legal_entity_id, section_id, person_id, enrollment_id, source, description, season_id,
                                  fiscal_year, list_amount_cents, created_by_account_id, revenue_nature_code,
                                  offer_option_choice_id, applied_rules)
@@ -156,20 +149,17 @@ pub async fn change(
         .bind(locale)
         .bind(current.id)
         .bind(enrolled_on)
-        .bind(serde_json::Value::Array(applied_json))
-        .fetch_one(&mut *tx)
+        .bind(serde_json::Value::Array(applied_json)).scalar_one()
         .await?;
-        crate::charges::record_adjustments(&mut tx, charge, &applied, current.id).await?;
+        crate::charges::record_adjustments(charge, &applied, current.id).await?;
         let total = price + applied.iter().map(|a| a.2).sum::<i64>();
-        sqlx::query(
+        crate::sql::query(
             "insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, current_date, $2)",
         )
         .bind(charge)
-        .bind(total)
-        .execute(&mut *tx)
+        .bind(total).exec()
         .await?;
         out.added_cents += total;
     }
-    tx.commit().await?;
     Ok(Json(out))
 }

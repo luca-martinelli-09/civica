@@ -4,6 +4,7 @@
 //! attive, incassi dell'anno. Le persone non escono mai dall'ente. Permesso `network.manage`.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
@@ -37,43 +38,44 @@ pub struct NetworkAggregates {
 
 /// Gli aggregati concessi da un ente, letti con la RLS di quell'ente.
 async fn aggregates(
-    pool: &PgPool,
+    _pool: &PgPool,
     tenant: Uuid,
     shares: &[String],
 ) -> Result<NetworkAggregates, AppError> {
     let has = |s: &str| shares.iter().any(|x| x == s);
-    let mut tx = crate::tenancy::begin(pool, tenant).await?;
-    let year = crate::tenancy::today(&mut tx).await?.year();
-    let mut out = NetworkAggregates::default();
-    if has("members") {
-        out.members = Some(
-            sqlx::query_scalar("select count(*) from membership where ended_on is null")
-                .fetch_one(&mut *tx)
+    crate::tenancy::run(tenant, async || {
+        let year = crate::tenancy::today().await?.year();
+        let mut out = NetworkAggregates::default();
+        if has("members") {
+            out.members = Some(
+                crate::sql::query("select count(*) from membership where ended_on is null")
+                    .scalar_one()
+                    .await?,
+            );
+        }
+        if has("enrollments") {
+            out.enrollments = Some(
+                crate::sql::query(
+                    "select count(*) from enrollment where status in ('active', 'trial')",
+                )
+                .scalar_one()
                 .await?,
-        );
-    }
-    if has("enrollments") {
-        out.enrollments = Some(
-            sqlx::query_scalar(
-                "select count(*) from enrollment where status in ('active', 'trial')",
-            )
-            .fetch_one(&mut *tx)
-            .await?,
-        );
-    }
-    if has("revenue") {
-        out.revenue_cents = Some(
-            sqlx::query_scalar(
-                "select coalesce(sum(amount_cents), 0)::bigint from payment
+            );
+        }
+        if has("revenue") {
+            out.revenue_cents = Some(
+                crate::sql::query(
+                    "select coalesce(sum(amount_cents), 0)::bigint from payment
                  where status = 'succeeded' and extract(year from received_on) = $1",
-            )
-            .bind(year)
-            .fetch_one(&mut *tx)
-            .await?,
-        );
-    }
-    tx.rollback().await?;
-    Ok(out)
+                )
+                .bind(year)
+                .scalar_one()
+                .await?,
+            );
+        }
+        Ok(out)
+    })
+    .await
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -113,25 +115,23 @@ pub async fn network(
     State(state): State<AppState>,
     current: CurrentAccount,
 ) -> Result<Json<Option<Network>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, NETWORK_MANAGE).await?;
+    current.require(NETWORK_MANAGE).await?;
     let Some((id, name)): Option<(Uuid, String)> =
-        sqlx::query_as("select id, name from platform.network where owner_tenant_id = $1")
+        crate::sql::query("select id, name from platform.network where owner_tenant_id = $1")
             .bind(current.tenant.id)
-            .fetch_optional(&mut *tx)
+            .optional()
             .await?
     else {
         return Ok(Json(None));
     };
-    let rows: Vec<MemberRow> = sqlx::query_as(
+    let rows: Vec<MemberRow> = crate::sql::query(
         "select t.id, t.name, t.slug, m.status, m.shares, m.joined_at
          from platform.network_member m join platform.tenant t on t.id = m.tenant_id
          where m.network_id = $1 order by m.status, t.name",
     )
     .bind(id)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     let mut totals = NetworkAggregates::default();
     let mut members = Vec::with_capacity(rows.len());
     for (tenant_id, name, slug, status, shares, joined_at) in rows {
@@ -175,26 +175,22 @@ pub struct NetworkInput {
 #[utoipa::path(post, path = "/network", tag = "network", request_body = NetworkInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`network.invalid`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(n): Json<NetworkInput>,
 ) -> Result<StatusCode, AppError> {
     if n.name.trim().is_empty() {
         return Err(invalid("nome della rete"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, NETWORK_MANAGE).await?;
-    let done = sqlx::query(
+    current.require(NETWORK_MANAGE).await?;
+    let done = crate::sql::query(
         "insert into platform.network (owner_tenant_id, name) values ($1, $2) on conflict (owner_tenant_id) do nothing",
     )
     .bind(current.tenant.id)
-    .bind(n.name.trim())
-    .execute(&mut *tx)
+    .bind(n.name.trim()).exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(invalid("l'ente ha già una rete"));
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -208,38 +204,35 @@ pub struct NetworkInvite {
 #[utoipa::path(post, path = "/network/invitations", tag = "network", request_body = NetworkInvite,
     security(("session" = [])), responses((status = 204), (status = 400, body = ErrorBody, description = "`network.invalid`")))]
 pub async fn invite(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(i): Json<NetworkInvite>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, NETWORK_MANAGE).await?;
+    current.require(NETWORK_MANAGE).await?;
     let network: Uuid =
-        sqlx::query_scalar("select id from platform.network where owner_tenant_id = $1")
+        crate::sql::query("select id from platform.network where owner_tenant_id = $1")
             .bind(current.tenant.id)
-            .fetch_optional(&mut *tx)
+            .scalar_optional()
             .await?
             .ok_or_else(|| invalid("prima si apre la rete"))?;
-    let tenant: Uuid = sqlx::query_scalar(
+    let tenant: Uuid = crate::sql::query(
         "select id from platform.tenant where slug = lower(trim($1)) and status = 'active'",
     )
     .bind(&i.slug)
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?
     .ok_or_else(|| invalid("ente sconosciuto"))?;
     if tenant == current.tenant.id {
         return Err(invalid("la capofila non si invita"));
     }
-    sqlx::query(
+    crate::sql::query(
         "insert into platform.network_member (network_id, tenant_id) values ($1, $2)
          on conflict (network_id, tenant_id) do update set status = 'invited', changed_at = now()
          where platform.network_member.status = 'left'",
     )
     .bind(network)
     .bind(tenant)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -257,21 +250,17 @@ pub struct NetworkMembership {
 #[utoipa::path(get, path = "/network-memberships", tag = "network", security(("session" = [])),
     responses((status = 200, body = Vec<NetworkMembership>)))]
 pub async fn memberships(
-    State(state): State<AppState>,
     current: CurrentAccount,
 ) -> Result<Json<Vec<NetworkMembership>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, NETWORK_MANAGE).await?;
-    let rows = sqlx::query_as(
+    current.require(NETWORK_MANAGE).await?;
+    let rows = crate::sql::query(
         "select n.id as network_id, n.name as network_name, t.name as owner_name, m.status, m.shares
          from platform.network_member m join platform.network n on n.id = m.network_id
          join platform.tenant t on t.id = n.owner_tenant_id
          where m.tenant_id = $1 order by n.name",
     )
-    .bind(current.tenant.id)
-    .fetch_all(&mut *tx)
+    .bind(current.tenant.id).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -287,7 +276,6 @@ pub struct NetworkConsent {
     request_body = NetworkConsent, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn consent(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(c): Json<NetworkConsent>,
@@ -298,46 +286,37 @@ pub async fn consent(
     let mut shares = c.shares;
     shares.sort();
     shares.dedup();
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, NETWORK_MANAGE).await?;
-    let done = sqlx::query(
+    current.require(NETWORK_MANAGE).await?;
+    let done = crate::sql::query(
         "update platform.network_member set status = 'active', shares = $3, joined_at = coalesce(joined_at, now()),
                 changed_at = now()
          where network_id = $1 and tenant_id = $2 and status in ('invited', 'active')",
     )
     .bind(id)
     .bind(current.tenant.id)
-    .bind(&shares)
-    .execute(&mut *tx)
+    .bind(&shares).exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Esce dalla rete (o rifiuta l'invito): la capofila non vede più nulla.
 #[utoipa::path(delete, path = "/network-memberships/{id}", tag = "network", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn leave(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, NETWORK_MANAGE).await?;
-    let done = sqlx::query(
+pub async fn leave(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(NETWORK_MANAGE).await?;
+    let done = crate::sql::query(
         "update platform.network_member set status = 'left', shares = '{}', changed_at = now()
          where network_id = $1 and tenant_id = $2 and status <> 'left'",
     )
     .bind(id)
     .bind(current.tenant.id)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

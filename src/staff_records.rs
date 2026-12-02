@@ -3,16 +3,14 @@
 //! dei volontari (il registro è l'esportazione dei rapporti); soglie del lavoro sportivo (5.000 e 15.000 € l'anno, compresi i compensi
 //! dichiarati presso altri enti) come avvisi, mai blocchi [S].
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{PAYOUT_MANAGE, PERSON_READ, STAFF_MANAGE, has};
@@ -22,12 +20,8 @@ fn invalid(why: impl Into<String>) -> AppError {
 }
 
 /// Lo staff o la persona stessa.
-async fn may_edit(
-    conn: &mut PgConnection,
-    current: &CurrentAccount,
-    person: Uuid,
-) -> Result<(), AppError> {
-    if person == current.person_id || has(conn, current.id, STAFF_MANAGE).await? {
+async fn may_edit(current: &CurrentAccount, person: Uuid) -> Result<(), AppError> {
+    if person == current.person_id || has(current.id, STAFF_MANAGE).await? {
         Ok(())
     } else {
         Err(AppError::Forbidden(STAFF_MANAGE))
@@ -66,26 +60,22 @@ pub struct ClaimQuery {
 #[utoipa::path(get, path = "/expense-claims", tag = "staff", params(ClaimQuery), security(("session" = [])),
     responses((status = 200, body = Vec<ExpenseClaim>)))]
 pub async fn claims(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<ClaimQuery>,
 ) -> Result<Json<Vec<ExpenseClaim>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
     // senza permesso si vedono solo i propri
-    let person = if has(&mut tx, current.id, PERSON_READ).await? {
+    let person = if has(current.id, PERSON_READ).await? {
         q.person_id
     } else {
         Some(current.person_id)
     };
-    let rows = sqlx::query_as(&format!(
+    let rows = crate::sql::query_built(&format!(
         "{CLAIMS} where ($1::text is null or c.status = $1) and ($2::uuid is null or c.person_id = $2)
          order by c.status = 'submitted' desc, c.incurred_on desc"
     ))
     .bind(&q.status)
-    .bind(person)
-    .fetch_all(&mut *tx)
+    .bind(person).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -103,7 +93,6 @@ pub struct ClaimInput {
     request_body = ClaimInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn submit(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
     Json(c): Json<ClaimInput>,
@@ -115,9 +104,8 @@ pub async fn submit(
     {
         return Err(invalid("tipo, descrizione, importo e data della spesa"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    may_edit(&mut tx, &current, person).await?;
-    let id: Uuid = sqlx::query_scalar(
+    may_edit(&current, person).await?;
+    let id: Uuid = crate::sql::query(
         "insert into expense_claim (legal_entity_id, person_id, kind, description, amount_cents, incurred_on, created_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7) returning id",
     )
@@ -127,10 +115,8 @@ pub async fn submit(
     .bind(c.description.trim())
     .bind(c.amount_cents)
     .bind(c.incurred_on)
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -147,7 +133,6 @@ pub struct ClaimDecision {
     request_body = ClaimDecision, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn decide(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(d): Json<ClaimDecision>,
@@ -156,22 +141,19 @@ pub async fn decide(
     if !d.approve && reason.is_none() {
         return Err(invalid("il motivo per respingere"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYOUT_MANAGE).await?;
-    let done = sqlx::query(
+    current.require(PAYOUT_MANAGE).await?;
+    let done = crate::sql::query(
         "update expense_claim set status = $2, rejection_reason = $3, decided_by_account_id = $4, decided_at = now()
          where id = $1 and status = 'submitted'",
     )
     .bind(id)
     .bind(if d.approve { "approved" } else { "rejected" })
     .bind(reason)
-    .bind(current.id)
-    .execute(&mut *tx)
+    .bind(current.id).exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -192,20 +174,15 @@ pub struct InsurancePolicy {
 /// Le polizze dell'ente. Permesso `person.read`.
 #[utoipa::path(get, path = "/insurance-policies", tag = "staff", security(("session" = [])),
     responses((status = 200, body = Vec<InsurancePolicy>)))]
-pub async fn policies(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<InsurancePolicy>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+pub async fn policies(current: CurrentAccount) -> Result<Json<Vec<InsurancePolicy>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select id, legal_entity_id, insurer, number, covers, valid_from, valid_to, note,
                 valid_to < current_date + 30 as expiring
          from insurance_policy order by valid_to desc",
     )
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -225,13 +202,11 @@ pub struct InsurancePolicyInput {
 #[utoipa::path(post, path = "/insurance-policies", tag = "staff", request_body = InsurancePolicyInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn add_policy(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(p): Json<InsurancePolicyInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STAFF_MANAGE).await?;
-    let id: Uuid = sqlx::query_scalar(
+    current.require(STAFF_MANAGE).await?;
+    let id: Uuid = crate::sql::query(
         "insert into insurance_policy (legal_entity_id, insurer, number, covers, valid_from, valid_to, note)
          values ($1, $2, $3, $4, $5, $6, $7) returning id",
     )
@@ -241,16 +216,14 @@ pub async fn add_policy(
     .bind(&p.covers)
     .bind(p.valid_from)
     .bind(p.valid_to)
-    .bind(p.note.as_deref().map(str::trim).filter(|n| !n.is_empty()))
-    .fetch_one(&mut *tx)
+    .bind(p.note.as_deref().map(str::trim).filter(|n| !n.is_empty())).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_check_violation() => {
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_check_violation() => {
             invalid("compagnia, numero, coperture e periodo")
         }
         _ => e.into(),
     })?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -268,12 +241,10 @@ pub struct VolunteerCoverage {
 #[utoipa::path(get, path = "/volunteer-coverage", tag = "staff", security(("session" = [])),
     responses((status = 200, body = VolunteerCoverage)))]
 pub async fn volunteer_coverage(
-    State(state): State<AppState>,
     current: CurrentAccount,
 ) -> Result<Json<VolunteerCoverage>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let (volunteers, insured): (i64, bool) = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let (volunteers, insured): (i64, bool) = crate::sql::query(
         "select (select count(distinct person_id) from (
                     select r.person_id from person_relationship r
                     join relationship_type t on t.tenant_id = r.tenant_id and t.id = r.relationship_type_id
@@ -285,10 +256,8 @@ pub async fn volunteer_coverage(
                       and (g.valid_to is null or g.valid_to >= current_date)) v),
                 exists (select 1 from insurance_policy where 'volunteers' = any(covers)
                         and valid_from <= current_date and valid_to >= current_date)",
-    )
-    .fetch_one(&mut *tx)
+    ).one()
     .await?;
-    tx.commit().await?;
     Ok(Json(VolunteerCoverage {
         volunteers,
         insured,
@@ -325,13 +294,11 @@ pub struct YearQuery {
 #[utoipa::path(get, path = "/staff-thresholds", tag = "staff", params(YearQuery), security(("session" = [])),
     responses((status = 200, body = Vec<ThresholdRow>)))]
 pub async fn thresholds(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<YearQuery>,
 ) -> Result<Json<Vec<ThresholdRow>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows: Vec<(Uuid, String, i64, Option<i64>)> = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let rows: Vec<(Uuid, String, i64, Option<i64>)> = crate::sql::query(
         "select g.person_id, p.first_name || ' ' || p.last_name,
                 coalesce(sum(c.amount_cents) filter (where extract(year from c.period_end) = $1), 0)::bigint,
                 (select d.other_entities_cents from compensation_declaration d where d.person_id = g.person_id and d.year = $1)
@@ -342,10 +309,8 @@ pub async fn thresholds(
          group by g.person_id, p.first_name, p.last_name
          order by p.last_name, p.first_name",
     )
-    .bind(q.year)
-    .fetch_all(&mut *tx)
+    .bind(q.year).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(
         rows.into_iter()
             .map(|(person_id, person_name, ours, others)| {
@@ -378,7 +343,6 @@ pub struct DeclarationInput {
 #[utoipa::path(put, path = "/persons/{id}/compensation-declaration", tag = "staff", params(("id" = Uuid, Path)),
     request_body = DeclarationInput, security(("session" = [])), responses((status = 204), (status = 400, body = ErrorBody)))]
 pub async fn declare(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
     Json(d): Json<DeclarationInput>,
@@ -386,18 +350,15 @@ pub async fn declare(
     if d.other_entities_cents < 0 || !(2000..=2100).contains(&d.year) {
         return Err(invalid("anno e importo"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    may_edit(&mut tx, &current, person).await?;
-    sqlx::query(
+    may_edit(&current, person).await?;
+    crate::sql::query(
         "insert into compensation_declaration (person_id, year, other_entities_cents) values ($1, $2, $3)
          on conflict (tenant_id, person_id, year) do update
          set other_entities_cents = excluded.other_entities_cents, declared_on = current_date",
     )
     .bind(person)
     .bind(d.year)
-    .bind(d.other_entities_cents)
-    .execute(&mut *tx)
+    .bind(d.other_entities_cents).exec()
     .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

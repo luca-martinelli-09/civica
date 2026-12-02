@@ -2,16 +2,14 @@
 //! quando è vera, segnala un problema. Il livello va da `info` a `block`, predefinito `warn`;
 //! `enforce_on` dice in quali operazioni il controllo interviene (presenze, convocazioni…).
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::conditions::{self, ConditionError};
 use crate::error::{AppError, ErrorBody};
@@ -113,7 +111,6 @@ fn message(source: &str, params: &Value, fallback: &str) -> String {
 
 /// Controlla l'input; la condizione si valida con i parametri già sostituiti.
 async fn check_input(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     c: &CheckInput,
 ) -> Result<(String, Result<(), ConditionError>), AppError> {
@@ -139,7 +136,7 @@ async fn check_input(
     }
     templates::render(&c.message, &json!({ "params": c.params }))
         .map_err(AppError::TemplateInvalid)?;
-    let catalog = conditions::catalog(conn, &current.tenant.default_locale).await?;
+    let catalog = conditions::catalog(&current.tenant.default_locale).await?;
     let valid = conditions::bind_params(&c.condition, &c.params)
         .and_then(|bound| conditions::validate(&bound, &catalog));
     Ok((code, valid))
@@ -148,20 +145,14 @@ async fn check_input(
 /// Controlli dell'ente. Permesso `person.read`.
 #[utoipa::path(get, path = "/consistency-checks", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<Check>)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<Check>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Check>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "select id, code, {NAME} as name, condition, params, severity, enforce_on, {MESSAGE} as message, active
          from consistency_check order by not active, 3"
     ))
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -173,18 +164,16 @@ pub async fn list(
               (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `check.invalid`, `template.invalid`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(c): Json<CheckInput>,
 ) -> Result<axum::response::Response, AppError> {
     use axum::response::IntoResponse;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let (code, valid) = check_input(&mut tx, &current, &c).await?;
+    current.require(STRUCTURE_MANAGE).await?;
+    let (code, valid) = check_input(&current, &c).await?;
     if let Err(error) = valid {
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(CheckError { error })).into_response());
     }
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into consistency_check (code, name_i18n, condition, params, severity, enforce_on, message_i18n, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6, $7,
                  case when $8 = '' then '{}'::jsonb else jsonb_build_object($2::text, $8::text) end, $9)
@@ -198,14 +187,12 @@ pub async fn create(
     .bind(&c.severity)
     .bind(&c.enforce_on)
     .bind(c.message.trim())
-    .bind(c.active)
-    .fetch_one(&mut *tx)
+    .bind(c.active).scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
         _ => e.into(),
     })?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(CheckSaved { id })).into_response())
 }
 
@@ -216,19 +203,17 @@ pub async fn create(
               (status = 422, body = CheckError, description = "Condizione non valida"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(c): Json<CheckInput>,
 ) -> Result<axum::response::Response, AppError> {
     use axum::response::IntoResponse;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let (code, valid) = check_input(&mut tx, &current, &c).await?;
+    current.require(STRUCTURE_MANAGE).await?;
+    let (code, valid) = check_input(&current, &c).await?;
     if let Err(error) = valid {
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(CheckError { error })).into_response());
     }
-    let done = sqlx::query(
+    let done = crate::sql::query(
         "update consistency_check set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
                 condition = $5, params = $6, severity = $7, enforce_on = $8,
                 message_i18n = case when $9 = '' then message_i18n - $3 else message_i18n || jsonb_build_object($3::text, $9::text) end,
@@ -244,17 +229,15 @@ pub async fn update(
     .bind(&c.severity)
     .bind(&c.enforce_on)
     .bind(c.message.trim())
-    .bind(c.active)
-    .execute(&mut *tx)
+    .bind(c.active).exec()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
         _ => e.into(),
     })?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -267,20 +250,17 @@ struct Active {
     message: String,
 }
 
-async fn active(
-    conn: &mut PgConnection,
-    locale: &str,
-    operation: Option<&str>,
-) -> Result<Vec<Active>, AppError> {
-    let rows: Vec<(Uuid, String, Value, Value, String, String)> = sqlx::query_as(&format!(
-        "select id, {NAME}, condition, params, severity, {MESSAGE} from consistency_check
+async fn active(locale: &str, operation: Option<&str>) -> Result<Vec<Active>, AppError> {
+    let rows: Vec<(Uuid, String, Value, Value, String, String)> =
+        crate::sql::query_built(&format!(
+            "select id, {NAME}, condition, params, severity, {MESSAGE} from consistency_check
          where active and entity = 'person' and ($2::text is null or $2 = any(enforce_on))
          order by array_position(array['block', 'approval', 'warn', 'info'], severity), 2"
-    ))
-    .bind(locale)
-    .bind(operation)
-    .fetch_all(conn)
-    .await?;
+        ))
+        .bind(locale)
+        .bind(operation)
+        .all()
+        .await?;
     Ok(rows
         .into_iter()
         .map(|(id, name, condition, params, severity, message)| Active {
@@ -296,17 +276,16 @@ async fn active(
 
 /// Controlli che scattano su una persona: tutti, o solo quelli di un'operazione.
 pub async fn person_findings(
-    conn: &mut PgConnection,
     locale: &str,
     person: Uuid,
     operation: Option<&str>,
 ) -> Result<Vec<Finding>, AppError> {
-    let checks = active(conn, locale, operation).await?;
+    let checks = active(locale, operation).await?;
     if checks.is_empty() {
         return Ok(vec![]);
     }
-    let today = crate::tenancy::today(conn).await?;
-    let facts = conditions::person_facts(conn, person, today).await?;
+    let today = crate::tenancy::today().await?;
+    let facts = conditions::person_facts(person, today).await?;
     Ok(checks
         .into_iter()
         .filter(|c| {
@@ -325,12 +304,11 @@ pub async fn person_findings(
 /// Da chiamare in ogni operazione elencata in `enforce_on` (presenze, convocazioni…): un controllo
 /// a `block` ferma l'operazione, gli altri tornano come avvisi da mostrare.
 pub async fn enforce(
-    conn: &mut PgConnection,
     locale: &str,
     person: Uuid,
     operation: &str,
 ) -> Result<Vec<Finding>, AppError> {
-    let findings = person_findings(conn, locale, person, Some(operation)).await?;
+    let findings = person_findings(locale, person, Some(operation)).await?;
     if let Some(block) = findings.iter().find(|f| f.severity == "block") {
         return Err(AppError::CheckBlocked(block.message.clone()));
     }
@@ -341,14 +319,11 @@ pub async fn enforce(
 #[utoipa::path(get, path = "/persons/{id}/checks", tag = "persons", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Finding>)))]
 pub async fn of_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<Finding>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let findings = person_findings(&mut tx, &current.tenant.default_locale, person, None).await?;
-    tx.commit().await?;
+    current.require(PERSON_READ).await?;
+    let findings = person_findings(&current.tenant.default_locale, person, None).await?;
     Ok(Json(findings))
 }
 
@@ -357,36 +332,33 @@ pub async fn of_person(
     security(("session" = [])),
     responses((status = 200, body = Vec<FlaggedPerson>), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn people(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<FlaggedPerson>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let (condition, params): (Value, Value) =
-        sqlx::query_as("select condition, params from consistency_check where id = $1")
+        crate::sql::query("select condition, params from consistency_check where id = $1")
             .bind(id)
-            .fetch_optional(&mut *tx)
+            .optional()
             .await?
             .ok_or(AppError::NotFound)?;
     let bound = conditions::bind_params(&condition, &params).map_err(|_| AppError::CheckInvalid)?;
-    let persons: Vec<FlaggedPerson> = sqlx::query_as(
+    let persons: Vec<FlaggedPerson> = crate::sql::query(
         "select id, first_name, last_name from person
          where deleted_at is null and merged_into_person_id is null and deceased_on is null
          order by last_name, first_name",
     )
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    let today = crate::tenancy::today(&mut tx).await?;
+    let today = crate::tenancy::today().await?;
     let mut flagged = Vec::new();
     // shortcut: i fatti si leggono una persona alla volta; con migliaia di persone servirà
     // leggerli in blocco (o tradurre la condizione in SQL)
     for p in persons {
-        let facts = conditions::person_facts(&mut tx, p.id, today).await?;
+        let facts = conditions::person_facts(p.id, today).await?;
         if conditions::evaluate(&bound, &facts) {
             flagged.push(p);
         }
     }
-    tx.commit().await?;
     Ok(Json(flagged))
 }

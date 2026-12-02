@@ -4,6 +4,7 @@
 //! con il QR della verifica pubblica, o lo respinge con un motivo. Chi ha chiesto riceve un'email.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode};
@@ -70,21 +71,17 @@ pub struct PortalRequests {
 /// Le richieste della famiglia e le iscrizioni vive per cui farne. Basta l'accesso.
 #[utoipa::path(get, path = "/portal/document-requests", tag = "portal", security(("session" = [])),
     responses((status = 200, body = PortalRequests)))]
-pub async fn portal_list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<PortalRequests>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let people = crate::portal::family(&mut tx, current.person_id).await?;
+pub async fn portal_list(current: CurrentAccount) -> Result<Json<PortalRequests>, AppError> {
+    let people = crate::portal::family(current.person_id).await?;
     let family: Vec<Uuid> = people.iter().map(|p| p.id).collect();
-    let requests = sqlx::query_as(&format!(
+    let requests = crate::sql::query_built(&format!(
         "{ROWS} where r.person_id = any($2) order by r.created_at desc"
     ))
     .bind(&current.tenant.default_locale)
     .bind(&family)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    let enrollments = sqlx::query_as(
+    let enrollments = crate::sql::query(
         "select e.id as enrollment_id, e.person_id, p.first_name || ' ' || p.last_name as person_name,
                 coalesce(f.name_i18n ->> $1, f.name_i18n ->> 'it') as offer_name
          from enrollment e
@@ -94,10 +91,8 @@ pub async fn portal_list(
          order by person_name, offer_name",
     )
     .bind(&current.tenant.default_locale)
-    .bind(&family)
-    .fetch_all(&mut *tx)
+    .bind(&family).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(PortalRequests {
         requests,
         enrollments,
@@ -135,24 +130,21 @@ fn attendance() -> String {
     security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn request(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(r): Json<DocumentRequestInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
     let (person, enrollment, year) = match r.kind.as_str() {
         "attendance_certificate" => {
             let enrollment = r
                 .enrollment_id
                 .ok_or_else(|| invalid("serve l'iscrizione"))?;
-            let (person, live): (Uuid, bool) = sqlx::query_as(
+            let (person, live): (Uuid, bool) = crate::sql::query(
                 "select person_id, status in ('active', 'trial', 'suspended') from enrollment where id = $1",
             )
-            .bind(enrollment)
-            .fetch_optional(&mut *tx)
+            .bind(enrollment).optional()
             .await?
             .ok_or(AppError::NotFound)?;
-            crate::portal::visible(&mut tx, current.person_id, person).await?;
+            crate::portal::visible(current.person_id, person).await?;
             if !live {
                 return Err(invalid("l'iscrizione non è in corso"));
             }
@@ -160,11 +152,10 @@ pub async fn request(
         }
         "tax_summary" => {
             let person = r.person_id.unwrap_or(current.person_id);
-            crate::portal::visible(&mut tx, current.person_id, person).await?;
+            crate::portal::visible(current.person_id, person).await?;
             let year = r.year.ok_or_else(|| invalid("serve l'anno"))?;
             // si chiede solo un riepilogo che c'è: le spese pagate da quella persona in quell'anno
-            crate::fiscal::tax_document_data(&mut tx, person, year, &current.tenant.default_locale)
-                .await?;
+            crate::fiscal::tax_document_data(person, year, &current.tenant.default_locale).await?;
             (person, None, Some(year))
         }
         _ => return Err(invalid("tipo di documento")),
@@ -175,7 +166,7 @@ pub async fn request(
         .filter(|_| enrollment.is_some())
         .map(|p| p.trim().to_owned())
         .filter(|p| !p.is_empty());
-    let id = sqlx::query_scalar(
+    let id = crate::sql::query(
         "insert into document_request (person_id, enrollment_id, kind, year, purpose, requested_by_account_id)
          values ($1, $2, $3, $4, $5, $6) returning id",
     )
@@ -184,17 +175,15 @@ pub async fn request(
     .bind(&r.kind)
     .bind(year)
     .bind(purpose)
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await
     // l'indice `document_request_pending`: una sola richiesta uguale in attesa
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => {
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => {
             invalid("c'è già una richiesta uguale in attesa")
         }
         _ => e.into(),
     })?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -208,21 +197,18 @@ pub struct DocumentRequestQuery {
 #[utoipa::path(get, path = "/document-requests", tag = "documents", params(DocumentRequestQuery),
     security(("session" = [])), responses((status = 200, body = Vec<DocumentRequest>)))]
 pub async fn list(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<DocumentRequestQuery>,
 ) -> Result<Json<Vec<DocumentRequest>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{ROWS} where ($2::text is null or r.status = $2)
          order by r.status = 'requested' desc, r.created_at desc limit 200"
     ))
     .bind(&current.tenant.default_locale)
     .bind(&q.status)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -253,8 +239,7 @@ pub async fn decide(
         return Err(invalid("serve il motivo"));
     }
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
+    current.require(PERSON_WRITE).await?;
     type Open = (
         Uuid,
         Option<String>,
@@ -265,7 +250,7 @@ pub async fn decide(
         String,
         Option<i16>,
     );
-    let (person, purpose, offer, section, since, requester, kind, year): Open = sqlx::query_as(
+    let (person, purpose, offer, section, since, requester, kind, year): Open = crate::sql::query(
         "select r.person_id, r.purpose, coalesce(f.name_i18n ->> 'it', f.code), coalesce(s.name_i18n ->> 'it', s.code),
                 (e.created_at at time zone 'Europe/Rome')::date, r.requested_by_account_id, r.kind, r.year
          from document_request r
@@ -274,21 +259,15 @@ pub async fn decide(
          left join section s on s.tenant_id = f.tenant_id and s.id = f.section_id
          where r.id = $1 and r.status = 'requested' for update of r",
     )
-    .bind(id)
-    .fetch_optional(&mut *tx)
+    .bind(id).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let document = if d.approve {
         let (template, extra) = match (kind.as_str(), year) {
             ("tax_summary", Some(year)) => (
                 crate::fiscal::TAX_TEMPLATE,
-                crate::fiscal::tax_document_data(
-                    &mut tx,
-                    person,
-                    year,
-                    &current.tenant.default_locale,
-                )
-                .await?,
+                crate::fiscal::tax_document_data(person, year, &current.tenant.default_locale)
+                    .await?,
             ),
             _ => (
                 TEMPLATE,
@@ -299,15 +278,13 @@ pub async fn decide(
             ),
         };
         Some(
-            crate::document_templates::issue_verifiable(
-                &mut tx, &current, template, person, extra, &origin,
-            )
-            .await?,
+            crate::document_templates::issue_verifiable(&current, template, person, extra, &origin)
+                .await?,
         )
     } else {
         None
     };
-    sqlx::query(
+    crate::sql::query(
         "update document_request set status = $2, rejection_reason = $3, issued_document_id = $4,
                 decided_by_account_id = $5, decided_at = now()
          where id = $1",
@@ -317,33 +294,28 @@ pub async fn decide(
     .bind(&reason)
     .bind(document)
     .bind(current.id)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    let to: Option<(Uuid, String, String)> = sqlx::query_as(
+    let to: Option<(Uuid, String, String)> = crate::sql::query(
         "select p.id, a.email, p.first_name from account a join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
          where a.id = $1",
     )
-    .bind(requester)
-    .fetch_optional(&mut *tx)
+    .bind(requester).optional()
     .await?;
     if let Some((to, email, name)) = to {
-        enqueue_email(
-            &mut tx,
-            NewEmail {
-                person_id: Some(to),
-                recipient: &email,
-                template: if d.approve {
-                    "document-request-ready"
-                } else {
-                    "document-request-rejected"
-                },
-                locale: &current.tenant.default_locale,
-                payload: json!({"name": name, "reason": reason.unwrap_or_default(),
-                                "tenant": current.tenant.name}),
+        enqueue_email(NewEmail {
+            person_id: Some(to),
+            recipient: &email,
+            template: if d.approve {
+                "document-request-ready"
+            } else {
+                "document-request-rejected"
             },
-        )
+            locale: &current.tenant.default_locale,
+            payload: json!({"name": name, "reason": reason.unwrap_or_default(),
+                                "tenant": current.tenant.name}),
+        })
         .await?;
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

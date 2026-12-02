@@ -6,6 +6,7 @@
 //! Il token vale solo qui: l'estrattore di `CurrentAccount` riconosce le richieste interne dal
 //! task-local `CALL`, che una richiesta da fuori non può impostare.
 
+use crate::sql::Fetch as _;
 use std::net::SocketAddr;
 use std::sync::LazyLock;
 
@@ -116,7 +117,7 @@ pub(crate) async fn handle(
         Ok(None) => return challenge(&iss, StatusCode::UNAUTHORIZED, Some("invalid_token")),
         Err(e) => return e.into_response(),
     };
-    match crate::guard::hit(&state.pool, &format!("mcp|{}", grant.id), 60).await {
+    match crate::guard::hit(&format!("mcp|{}", grant.id), 60).await {
         Ok(n) if n > RATE_PER_MINUTE => return crate::error::AppError::RateLimited.into_response(),
         Ok(_) => {}
         Err(e) => tracing::error!(error = %e, "limite di frequenza MCP"),
@@ -208,36 +209,36 @@ Per cose comuni ci sono tool dedicati; per il resto list_operations trova l'oper
 describe_operation ne dà i parametri e call_operation la esegue con i permessi dell'account.";
 
 async fn authorize(
-    state: &AppState,
-    tenant: &Tenant,
+    _state: &AppState,
+    _tenant: &Tenant,
     token: &str,
 ) -> Result<Option<Grant>, crate::error::AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let grant = crate::oauth::bearer(&mut tx, token).await?;
-    tx.commit().await?;
+    let grant = crate::oauth::bearer(token).await?;
     Ok(grant)
 }
 
 /// Una riga `mcp` nel registro per ogni chiamata a un tool.
 async fn record(
-    state: &AppState,
+    _state: &AppState,
     tenant: &Tenant,
     grant: &Grant,
     tool: &str,
     mut detail: Value,
 ) -> Result<(), crate::error::AppError> {
     detail["tool"] = json!(tool);
-    let mut tx = crate::tenancy::begin_as(&state.pool, tenant.id, Some(grant.account_id)).await?;
-    sqlx::query(
-        "insert into audit_log (account_id, ip, action, entity, entity_id, after)
-         values ($1, nullif(current_setting('app.ip', true), '')::inet, 'mcp', 'oauth_grant', $2, $3)",
-    )
-    .bind(grant.account_id)
-    .bind(grant.id)
-    .bind(detail)
-    .execute(&mut *tx)
+    // resta anche se la risposta è un errore: fuori dalla transazione della richiesta
+    crate::tenancy::run(tenant.id, async || {
+        crate::sql::query(
+            "insert into audit_log (account_id, ip, action, entity, entity_id, after)
+             values ($1, nullif(current_setting('app.ip', true), '')::inet, 'mcp', 'oauth_grant', $2, $3)",
+        )
+        .bind(grant.account_id)
+        .bind(grant.id)
+        .bind(detail)
+        .exec()
+        .await
+    })
     .await?;
-    tx.commit().await?;
     Ok(())
 }
 
@@ -296,7 +297,7 @@ impl Ctx<'_> {
             write: self.grant.write,
         };
         let res = CALL
-            .scope(call, self.inner.clone().oneshot(req))
+            .scope(call, Box::pin(self.inner.clone().oneshot(req)))
             .await
             .unwrap_or_else(|never| match never {});
         let status = res.status().as_u16();

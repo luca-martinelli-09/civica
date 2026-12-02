@@ -4,17 +4,15 @@
 //! tutela dei minori se l'ente ha scelto di mostrarlo. Soglie e obblighi di pubblicazione da far
 //! rivedere a un commercialista [S]: qui si pubblica tutto ciò che è segnato da pubblicare.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::PRACTICE_MANAGE;
@@ -55,17 +53,16 @@ const DEFAULTS: &[(&str, &str, &str, &[&str], bool)] = &[
     ),
 ];
 
-async fn ensure_types(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+async fn ensure_types() -> laravel::Result<()> {
     for (code, it, en, states, grant) in DEFAULTS {
-        sqlx::query(
+        crate::sql::query(
             "insert into practice_type (code, name_i18n, states, public_grant) values ($1, $2, $3, $4)
              on conflict (tenant_id, code) do nothing",
         )
         .bind(code)
         .bind(json!({"it": it, "en": en}))
         .bind(states)
-        .bind(grant)
-        .execute(&mut *conn)
+        .bind(grant).exec()
         .await?;
     }
     Ok(())
@@ -83,21 +80,15 @@ pub struct PracticeType {
 /// I tipi di pratica. Permesso `practice.manage`.
 #[utoipa::path(get, path = "/practice-types", tag = "practices", security(("session" = [])),
     responses((status = 200, body = Vec<PracticeType>)))]
-pub async fn types(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<PracticeType>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PRACTICE_MANAGE).await?;
-    ensure_types(&mut tx).await?;
-    let rows = sqlx::query_as(
+pub async fn types(current: CurrentAccount) -> Result<Json<Vec<PracticeType>>, AppError> {
+    current.require(PRACTICE_MANAGE).await?;
+    ensure_types().await?;
+    let rows = crate::sql::query(
         "select id, code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, states, public_grant
          from practice_type order by public_grant, code",
     )
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -130,13 +121,11 @@ pub struct PracticeQuery {
 #[utoipa::path(get, path = "/practices", tag = "practices", params(PracticeQuery), security(("session" = [])),
     responses((status = 200, body = Vec<Practice>)))]
 pub async fn list(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<PracticeQuery>,
 ) -> Result<Json<Vec<Practice>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PRACTICE_MANAGE).await?;
-    let rows = sqlx::query_as(
+    current.require(PRACTICE_MANAGE).await?;
+    let rows = crate::sql::query(
         "select p.id, p.practice_type_id, coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
                 t.public_grant, p.legal_entity_id, p.organization_id, o.name as organization_name, p.title,
                 p.state, p.amount_cents, p.due_on, p.received_on, p.received_cents, p.published, p.note
@@ -149,10 +138,8 @@ pub async fn list(
          order by p.received_on is not null, p.due_on nulls last, p.created_at desc",
     )
     .bind(&current.tenant.default_locale)
-    .bind(q.year)
-    .fetch_all(&mut *tx)
+    .bind(q.year).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -178,7 +165,7 @@ fn yes() -> bool {
 }
 
 /// Controlla la pratica e ne restituisce lo stato (il primo del tipo se manca).
-async fn checked(conn: &mut PgConnection, p: &PracticeInput) -> Result<String, AppError> {
+async fn checked(p: &PracticeInput) -> Result<String, AppError> {
     if p.title.trim().is_empty() {
         return Err(invalid("oggetto"));
     }
@@ -188,9 +175,9 @@ async fn checked(conn: &mut PgConnection, p: &PracticeInput) -> Result<String, A
     if p.amount_cents.is_some_and(|a| a < 0) || p.received_cents.is_some_and(|a| a < 0) {
         return Err(invalid("importo"));
     }
-    let states: Vec<String> = sqlx::query_scalar("select states from practice_type where id = $1")
+    let states: Vec<String> = crate::sql::query("select states from practice_type where id = $1")
         .bind(p.practice_type_id)
-        .fetch_optional(conn)
+        .scalar_optional()
         .await?
         .ok_or_else(|| invalid("tipo"))?;
     match &p.state {
@@ -204,14 +191,12 @@ async fn checked(conn: &mut PgConnection, p: &PracticeInput) -> Result<String, A
 #[utoipa::path(post, path = "/practices", tag = "practices", request_body = PracticeInput,
     security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(p): Json<PracticeInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PRACTICE_MANAGE).await?;
-    let st = checked(&mut tx, &p).await?;
-    let id = sqlx::query_scalar(
+    current.require(PRACTICE_MANAGE).await?;
+    let st = checked(&p).await?;
+    let id = crate::sql::query(
         "insert into practice (practice_type_id, legal_entity_id, organization_id, title, state, amount_cents, due_on,
                                received_on, received_cents, published, note, created_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id",
@@ -227,10 +212,8 @@ pub async fn create(
     .bind(p.received_cents)
     .bind(p.published)
     .bind(p.note.filter(|n| !n.trim().is_empty()))
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -239,15 +222,13 @@ pub async fn create(
     request_body = PracticeInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(p): Json<PracticeInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PRACTICE_MANAGE).await?;
-    let st = checked(&mut tx, &p).await?;
-    let done = sqlx::query(
+    current.require(PRACTICE_MANAGE).await?;
+    let st = checked(&p).await?;
+    let done = crate::sql::query(
         "update practice set practice_type_id = $2, legal_entity_id = $3, organization_id = $4, title = $5, state = $6,
                 amount_cents = $7, due_on = $8, received_on = $9, received_cents = $10, published = $11, note = $12
          where id = $1 and deleted_at is null",
@@ -263,13 +244,11 @@ pub async fn update(
     .bind(p.received_on)
     .bind(p.received_cents)
     .bind(p.published)
-    .bind(p.note.filter(|n| !n.trim().is_empty()))
-    .execute(&mut *tx)
+    .bind(p.note.filter(|n| !n.trim().is_empty())).exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -333,7 +312,6 @@ pub struct TransparencyQuery {
 #[utoipa::path(get, path = "/public/transparency", tag = "public", params(TransparencyQuery),
     responses((status = 200, body = Transparency)))]
 pub async fn transparency(
-    State(state): State<AppState>,
     tenant: crate::tenancy::Tenant,
     Query(q): Query<TransparencyQuery>,
 ) -> Result<Json<Transparency>, AppError> {
@@ -341,14 +319,13 @@ pub async fn transparency(
     let year = q
         .year
         .unwrap_or_else(|| crate::tenancy::today_offline().year() - 1);
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
     let entities: Vec<(Uuid, String, Option<String>)> =
-        sqlx::query_as("select id, name, tax_code from legal_entity order by name")
-            .fetch_all(&mut *tx)
+        crate::sql::query("select id, name, tax_code from legal_entity order by name")
+            .all()
             .await?;
     let mut out = Vec::with_capacity(entities.len());
     for (id, name, tax_code) in entities {
-        let grants = sqlx::query_as(
+        let grants = crate::sql::query(
             "select coalesce(o.name, '') as grantor, p.title, p.received_on, p.received_cents
              from practice p
              join practice_type t on t.tenant_id = p.tenant_id and t.id = p.practice_type_id
@@ -358,18 +335,16 @@ pub async fn transparency(
              order by p.received_on",
         )
         .bind(id)
-        .bind(year)
-        .fetch_all(&mut *tx)
+        .bind(year).all()
         .await?;
-        let safeguarding_officer = sqlx::query_as(
+        let safeguarding_officer = crate::sql::query(
             "select p.first_name || ' ' || p.last_name as name, coalesce(o.contact_email, p.email) as contact_email
              from safeguarding_officer o join person p on p.tenant_id = o.tenant_id and p.id = o.person_id
              where o.legal_entity_id = $1 and o.valid_to is null and o.public",
         )
-        .bind(id)
-        .fetch_optional(&mut *tx)
+        .bind(id).optional()
         .await?;
-        let bodies = sqlx::query_as(
+        let bodies = crate::sql::query(
             "select coalesce(b.name_i18n ->> $3, b.name_i18n ->> 'it') as name,
                     coalesce((select jsonb_agg(jsonb_build_object(
                                  'name', p.first_name || ' ' || p.last_name,
@@ -385,8 +360,7 @@ pub async fn transparency(
         )
         .bind(id)
         .bind(year)
-        .bind(&tenant.default_locale)
-        .fetch_all(&mut *tx)
+        .bind(&tenant.default_locale).all()
         .await?;
         out.push(TransparencyEntity {
             name,
@@ -396,7 +370,6 @@ pub async fn transparency(
             bodies,
         });
     }
-    tx.commit().await?;
     Ok(Json(Transparency {
         year,
         entities: out,

@@ -1,5 +1,6 @@
 //! Accesso per ente: login con email e password, sessioni server-side in cookie HttpOnly.
 
+use crate::sql::Fetch as _;
 use std::sync::LazyLock;
 
 use crate::State;
@@ -15,12 +16,12 @@ use rand::RngCore;
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::error::{AppError, ErrorBody};
-use crate::tenancy::{Tenant, begin};
+use crate::tenancy::Tenant;
 
 pub const SESSION_COOKIE: &str = "sid";
 const SESSION_DAYS: i64 = 30;
@@ -72,6 +73,15 @@ pub struct CurrentAccount {
 }
 
 impl CurrentAccount {
+    /// Lavoro fuori dalla transazione della richiesta (resta anche se la richiesta fallisce),
+    /// con l'account come autore.
+    pub async fn detached<T, E: From<laravel::Error>>(
+        &self,
+        work: impl AsyncFnOnce() -> Result<T, E>,
+    ) -> Result<T, E> {
+        crate::tenancy::run_by(self.tenant.id, Some(self.id), self.operator_id, work).await
+    }
+
     /// Transazione nell'ente dell'account, con l'account come autore delle scritture.
     pub async fn begin(&self, pool: &PgPool) -> Result<Transaction<'static, Postgres>, AppError> {
         crate::tenancy::begin_by(pool, self.tenant.id, Some(self.id), self.operator_id).await
@@ -93,7 +103,6 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
         if mcp.is_some_and(|call| !call.write && !parts.method.is_safe()) {
             return Err(AppError::Forbidden("mcp.write"));
         }
-        let mut tx = begin(&state.pool, tenant.id).await?;
         let sql = match mcp {
             Some(_) => format!(
                 "{COLUMNS}, null::uuid from account a where a.id = $1 and a.status = 'active'"
@@ -105,7 +114,7 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
                  where s.token_hash = $1 and s.expires_at > now() and a.status = 'active'"
             ),
         };
-        let query = sqlx::query_as::<_, (Uuid, Uuid, bool, bool, Option<Uuid>)>(&sql);
+        let query = crate::sql::query_built(&sql);
         let row = match mcp {
             Some(call) => query.bind(call.account_id),
             None => {
@@ -114,10 +123,8 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
                 query.bind(token_hash(token.value()))
             }
         }
-        .fetch_optional(&mut *tx)
+        .optional::<(Uuid, Uuid, bool, bool, Option<Uuid>)>()
         .await?;
-        tx.commit().await?;
-
         let (id, person_id, two_factor_enabled, has_roles, operator_id) =
             row.ok_or(AppError::Unauthenticated)?;
         crate::tenancy::act_as(id, operator_id).await?;
@@ -164,22 +171,20 @@ pub async fn login(
     Json(req): Json<LoginRequest>,
 ) -> Result<LoginOutcome, AppError> {
     let email = req.email.trim().to_lowercase();
-    let mut tx = begin(&state.pool, tenant.id).await?;
-    let failures: i64 = sqlx::query_scalar(
+    let failures: i64 = crate::sql::query(
         "select count(*) from login_attempt where email = $1 and at > now() - make_interval(mins => $2)",
     )
     .bind(&email)
-    .bind(LOCKOUT_MINUTES)
-    .fetch_one(&mut *tx)
+    .bind(LOCKOUT_MINUTES).scalar_one()
     .await?;
     if failures >= MAX_FAILURES {
         return Err(AppError::TooManyAttempts);
     }
 
     let account: Option<(Uuid, Option<String>, String)> =
-        sqlx::query_as("select id, password_hash, status from account where lower(email) = $1")
+        crate::sql::query("select id, password_hash, status from account where lower(email) = $1")
             .bind(&email)
-            .fetch_optional(&mut *tx)
+            .optional()
             .await?;
 
     let hash = account
@@ -194,32 +199,32 @@ pub async fn login(
     let account_id = match account {
         Some((id, Some(_), status)) if password_ok && status == "active" => id,
         _ => {
-            // il tentativo fallito resta anche se la risposta è un errore
-            sqlx::query("insert into login_attempt (email) values ($1)")
-                .bind(&email)
-                .execute(&mut *tx)
-                .await?;
-            tx.commit().await?;
+            // il tentativo fallito resta anche se la risposta è un errore: fuori dalla richiesta
+            crate::tenancy::run(tenant.id, async || {
+                crate::sql::query("insert into login_attempt (email) values ($1)")
+                    .bind(&email)
+                    .exec()
+                    .await
+            })
+            .await?;
             return Err(AppError::InvalidCredentials);
         }
     };
     let two_factor: bool =
-        sqlx::query_scalar("select totp_enabled_at is not null from account where id = $1")
+        crate::sql::query("select totp_enabled_at is not null from account where id = $1")
             .bind(account_id)
-            .fetch_one(&mut *tx)
+            .scalar_one()
             .await?;
     if two_factor {
         // password giusta: i tentativi falliti restano finché non arriva anche il codice
-        let challenge = crate::twofa::start_challenge(&mut tx, account_id).await?;
-        tx.commit().await?;
+        let challenge = crate::twofa::start_challenge(account_id).await?;
         return Ok(LoginOutcome::SecondStep(Json(SecondStep { challenge })));
     }
-    sqlx::query("delete from login_attempt where email = $1")
+    crate::sql::query("delete from login_attempt where email = $1")
         .bind(&email)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    let token = start_session(&mut tx, account_id).await?;
-    tx.commit().await?;
+    let token = start_session(account_id).await?;
     Ok(LoginOutcome::Session(
         jar.add(session_cookie(&state, token)),
     ))
@@ -247,27 +252,23 @@ impl IntoResponse for LoginOutcome {
 }
 
 /// Nuova sessione per l'account, con la riga di audit dell'accesso. Restituisce il token in chiaro.
-pub(crate) async fn start_session(
-    conn: &mut PgConnection,
-    account_id: Uuid,
-) -> Result<String, AppError> {
+pub(crate) async fn start_session(account_id: Uuid) -> Result<String, AppError> {
     let token = new_token();
-    sqlx::query(
+    crate::sql::query(
         "insert into session (account_id, token_hash, expires_at)
          values ($1, $2, now() + make_interval(days => $3))",
     )
     .bind(account_id)
     .bind(token_hash(&token))
     .bind(SESSION_DAYS as i32)
-    .execute(&mut *conn)
+    .exec()
     .await?;
-    sqlx::query("update account set last_login_at = now() where id = $1")
+    crate::sql::query("update account set last_login_at = now() where id = $1")
         .bind(account_id)
-        .execute(&mut *conn)
+        .exec()
         .await?;
-    sqlx::query("insert into audit_log (account_id, action, entity, entity_id) values ($1, 'login', 'account', $1)")
-        .bind(account_id)
-        .execute(&mut *conn)
+    crate::sql::query("insert into audit_log (account_id, action, entity, entity_id) values ($1, 'login', 'account', $1)")
+        .bind(account_id).exec()
         .await?;
     Ok(token)
 }
@@ -288,17 +289,14 @@ pub(crate) fn session_cookie(state: &AppState, token: String) -> Cookie<'static>
     responses((status = 204, description = "Sessione chiusa"),
               (status = 401, body = ErrorBody, description = "`auth.unauthenticated`")))]
 pub async fn logout(
-    State(state): State<AppState>,
-    account: CurrentAccount,
+    _account: CurrentAccount,
     jar: CookieJar,
 ) -> Result<(CookieJar, StatusCode), AppError> {
     if let Some(cookie) = jar.get(SESSION_COOKIE) {
-        let mut tx = account.begin(&state.pool).await?;
-        sqlx::query("delete from session where token_hash = $1")
+        crate::sql::query("delete from session where token_hash = $1")
             .bind(token_hash(cookie.value()))
-            .execute(&mut *tx)
+            .exec()
             .await?;
-        tx.commit().await?;
     }
     Ok((
         jar.remove(Cookie::build(SESSION_COOKIE).path("/")),
@@ -340,12 +338,8 @@ pub struct MyRole {
 #[utoipa::path(get, path = "/me", tag = "auth", security(("session" = [])),
     responses((status = 200, body = Me),
               (status = 401, body = ErrorBody, description = "`auth.unauthenticated`")))]
-pub async fn me(
-    State(state): State<AppState>,
-    account: CurrentAccount,
-) -> Result<Json<Me>, AppError> {
-    let mut tx = account.begin(&state.pool).await?;
-    let me = sqlx::query_as::<_, Me>(
+pub async fn me(account: CurrentAccount) -> Result<Json<Me>, AppError> {
+    let me = crate::sql::query(
         "select a.id as account_id, a.email, a.locale, p.first_name, p.last_name, $2 as tenant_slug,
                 (select o.name from platform.operator o where o.id = $4) as support_operator,
                 $5 as read_only, $6 as tenant_locale,
@@ -366,10 +360,8 @@ pub async fn me(
     .bind(account.two_factor_setup_required)
     .bind(account.operator_id)
     .bind(account.tenant.read_only)
-    .bind(&account.tenant.default_locale)
-    .fetch_one(&mut *tx)
+    .bind(&account.tenant.default_locale).one::<Me>()
     .await?;
-    tx.commit().await?;
     Ok(Json(me))
 }
 

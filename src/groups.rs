@@ -2,7 +2,7 @@
 //! ha una posizione presa da un elenco di opzioni (sezioni strumentali, voci, ruoli) e un periodo;
 //! un passaggio di gruppo o di posizione chiude il periodo e ne apre uno nuovo, e lo storico resta.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
@@ -10,7 +10,6 @@ use chrono::{Days, NaiveDate};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{PERSON_READ, PERSON_WRITE, STRUCTURE_MANAGE};
@@ -64,10 +63,10 @@ fn check(g: &GroupInput) -> Result<String, AppError> {
     Ok(code)
 }
 
-fn db_error(e: sqlx::Error) -> AppError {
-    match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+fn db_error(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
+        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
         _ => e.into(),
     }
 }
@@ -75,22 +74,17 @@ fn db_error(e: sqlx::Error) -> AppError {
 /// Gruppi stabili, con quanti ne fanno parte oggi. Permesso `person.read`.
 #[utoipa::path(get, path = "/standing-groups", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<StandingGroup>)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<StandingGroup>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+pub async fn list(current: CurrentAccount) -> Result<Json<Vec<StandingGroup>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "select g.id, g.code, {NAME} as name, g.section_id, g.position_list_id, g.active,
                 (select count(*) from standing_group_membership m where m.tenant_id = g.tenant_id
                    and m.standing_group_id = g.id and m.valid_to is null) as members
          from standing_group g order by not g.active, name"
     ))
     .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -99,14 +93,12 @@ pub async fn list(
     security(("session" = [])),
     responses((status = 201, body = Saved), (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(g): Json<GroupInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let code = check(&g)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into standing_group (code, name_i18n, section_id, position_list_id, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6) returning id",
     )
@@ -116,10 +108,9 @@ pub async fn create(
     .bind(g.section_id)
     .bind(g.position_list_id)
     .bind(g.active)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await
     .map_err(db_error)?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
 
@@ -128,15 +119,13 @@ pub async fn create(
     request_body = GroupInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(g): Json<GroupInput>,
 ) -> Result<StatusCode, AppError> {
     let code = check(&g)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let done = sqlx::query(
+    current.require(STRUCTURE_MANAGE).await?;
+    let done = crate::sql::query(
         "update standing_group set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
                 section_id = $5, position_list_id = $6, active = $7 where id = $1",
     )
@@ -146,14 +135,12 @@ pub async fn update(
     .bind(g.name.trim())
     .bind(g.section_id)
     .bind(g.position_list_id)
-    .bind(g.active)
-    .execute(&mut *tx)
+    .bind(g.active).exec()
     .await
     .map_err(db_error)?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -194,23 +181,19 @@ pub struct MembersQuery {
 #[utoipa::path(get, path = "/standing-groups/{id}/members", tag = "structure", params(("id" = Uuid, Path), MembersQuery),
     security(("session" = [])), responses((status = 200, body = Vec<GroupMember>)))]
 pub async fn members(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Query(q): Query<MembersQuery>,
 ) -> Result<Json<Vec<GroupMember>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{MEMBER_SELECT} where m.standing_group_id = $2 and ($3 or m.valid_to is null)
          order by m.valid_to is not null, m.position nulls last, p.last_name, p.first_name, m.valid_from desc"
     ))
     .bind(&current.tenant.default_locale)
     .bind(id)
-    .bind(q.history)
-    .fetch_all(&mut *tx)
+    .bind(q.history).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -218,20 +201,17 @@ pub async fn members(
 #[utoipa::path(get, path = "/persons/{id}/standing-groups", tag = "persons", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<GroupMember>)))]
 pub async fn of_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<GroupMember>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{MEMBER_SELECT} where m.person_id = $2 order by m.valid_to is not null, m.valid_from desc"
     ))
     .bind(&current.tenant.default_locale)
     .bind(person)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -244,20 +224,15 @@ pub struct JoinInput {
 }
 
 /// La posizione, se c'è, deve stare nell'elenco del gruppo.
-async fn check_position(
-    conn: &mut sqlx::PgConnection,
-    group: Uuid,
-    position: Option<&str>,
-) -> Result<(), AppError> {
-    let ok: bool = sqlx::query_scalar(
+async fn check_position(group: Uuid, position: Option<&str>) -> Result<(), AppError> {
+    let ok: bool = crate::sql::query(
         "select case when $2::text is null then true
                      else exists (select 1 from standing_group g join option_item i on i.tenant_id = g.tenant_id
                                     and i.option_list_id = g.position_list_id
                                   where g.id = $1 and i.code = $2 and i.active) end",
     )
     .bind(group)
-    .bind(position)
-    .fetch_one(conn)
+    .bind(position).scalar_one()
     .await?;
     if ok {
         Ok(())
@@ -273,31 +248,25 @@ async fn check_position(
               (status = 400, body = ErrorBody, description = "`group.position_invalid`"),
               (status = 409, body = ErrorBody, description = "`group.already_member`")))]
 pub async fn join(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(group): Path<Uuid>,
     Json(j): Json<JoinInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let position = j.position.as_deref().filter(|p| !p.is_empty());
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    check_position(&mut tx, group, position).await?;
-    let from = j
-        .valid_from
-        .unwrap_or(crate::tenancy::today(&mut tx).await?);
-    let id = insert(&mut tx, group, j.person_id, position, from).await?;
-    tx.commit().await?;
+    current.require(PERSON_WRITE).await?;
+    check_position(group, position).await?;
+    let from = j.valid_from.unwrap_or(crate::tenancy::today().await?);
+    let id = insert(group, j.person_id, position, from).await?;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
 
 async fn insert(
-    conn: &mut sqlx::PgConnection,
     group: Uuid,
     person: Uuid,
     position: Option<&str>,
     from: NaiveDate,
 ) -> Result<Uuid, AppError> {
-    sqlx::query_scalar(
+    crate::sql::query(
         "insert into standing_group_membership (standing_group_id, person_id, position, valid_from)
          values ($1, $2, $3, $4) returning id",
     )
@@ -305,10 +274,10 @@ async fn insert(
     .bind(person)
     .bind(position)
     .bind(from)
-    .fetch_one(conn)
+    .scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::AlreadyInGroup,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::AlreadyInGroup,
         _ => db_error(e),
     })
 }
@@ -330,35 +299,31 @@ pub struct ChangeInput {
               (status = 400, body = ErrorBody, description = "`group.position_invalid`, `structure.dates_invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`: periodo inesistente o già chiuso")))]
 pub async fn change(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(c): Json<ChangeInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let position = c.position.as_deref().filter(|p| !p.is_empty());
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let (person, from): (Uuid, NaiveDate) = sqlx::query_as(
+    current.require(PERSON_WRITE).await?;
+    let (person, from): (Uuid, NaiveDate) = crate::sql::query(
         "select person_id, valid_from from standing_group_membership where id = $1 and valid_to is null for update",
     )
-    .bind(id)
-    .fetch_optional(&mut *tx)
+    .bind(id).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     if c.on <= from {
         return Err(AppError::DatesInvalid);
     }
-    check_position(&mut tx, c.standing_group_id, position).await?;
-    sqlx::query("update standing_group_membership set valid_to = $2 where id = $1")
+    check_position(c.standing_group_id, position).await?;
+    crate::sql::query("update standing_group_membership set valid_to = $2 where id = $1")
         .bind(id)
         .bind(
             c.on.checked_sub_days(Days::new(1))
                 .ok_or(AppError::DatesInvalid)?,
         )
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    let new = insert(&mut tx, c.standing_group_id, person, position, c.on).await?;
-    tx.commit().await?;
+    let new = insert(c.standing_group_id, person, position, c.on).await?;
     Ok((StatusCode::CREATED, Json(Saved { id: new })))
 }
 
@@ -375,23 +340,19 @@ pub struct LeaveInput {
               (status = 400, body = ErrorBody, description = "`structure.dates_invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn leave(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(l): Json<LeaveInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let done = sqlx::query(
+    current.require(PERSON_WRITE).await?;
+    let done = crate::sql::query(
         "update standing_group_membership set valid_to = $2 where id = $1 and valid_to is null and valid_from <= $2",
     )
     .bind(id)
-    .bind(l.valid_to)
-    .execute(&mut *tx)
+    .bind(l.valid_to).exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

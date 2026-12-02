@@ -4,10 +4,10 @@
 //! dell'ente se lo spazio le segue. Le date valgono con l'anno o ogni anno (conta solo giorno e
 //! mese, anche a cavallo d'anno: dal 1/11 al 31/3). Fra più periodi vince il primo in elenco.
 
+use crate::sql::Fetch as _;
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -102,18 +102,16 @@ type PeriodRow = (String, NaiveDate, NaiveDate, bool, Value, Option<String>);
 /// Le fasce del giorno: niente se lo spazio non si prenota, è chiuso per un periodo o per una
 /// festività; altrimenti quelle del primo periodo di apertura che lo copre, o l'orario normale.
 pub(crate) async fn day_plan(
-    conn: &mut PgConnection,
     space: Uuid,
     day: NaiveDate,
     slot_minutes: i64,
 ) -> Result<Vec<Band>, AppError> {
-    let Some((bookable, normal, shared, holidays, space_list)): Option<SpaceRow> = sqlx::query_as(
+    let Some((bookable, normal, shared, holidays, space_list)): Option<SpaceRow> = crate::sql::query(
         "select s.booking_status in ('published', 'hidden'), s.opening_hours, s.shared_capacity, s.closed_on_holidays,
                 (select l.code from price_list l where l.id = s.price_list_id)
          from space s where s.id = $1",
     )
-    .bind(space)
-    .fetch_optional(&mut *conn)
+    .bind(space).optional()
     .await?
     else {
         return Ok(vec![]);
@@ -122,23 +120,23 @@ pub(crate) async fn day_plan(
         return Ok(vec![]);
     }
     if holidays {
-        let closed: bool = sqlx::query_scalar(
+        let closed: bool = crate::sql::query(
             "select exists (select 1 from holiday where $1 between starts_on and ends_on)",
         )
         .bind(day)
-        .fetch_one(&mut *conn)
+        .scalar_one()
         .await?;
         if closed {
             return Ok(vec![]);
         }
     }
-    let periods: Vec<PeriodRow> = sqlx::query_as(
+    let periods: Vec<PeriodRow> = crate::sql::query(
         "select p.kind, p.starts_on, p.ends_on, p.yearly, p.hours,
                 (select l.code from price_list l where l.id = p.price_list_id)
          from space_period p where p.space_id = $1 order by p.sort, p.code",
     )
     .bind(space)
-    .fetch_all(&mut *conn)
+    .all()
     .await?;
     let covering: Vec<PeriodRow> = periods
         .into_iter()
@@ -185,17 +183,14 @@ pub(crate) fn band_at(plan: &[Band], local: NaiveDateTime) -> Option<&Band> {
 }
 
 /// I periodi dello spazio, nell'ordine in cui contano.
-pub(crate) async fn of_space(
-    conn: &mut PgConnection,
-    space: Uuid,
-) -> Result<Vec<SpacePeriod>, AppError> {
-    Ok(sqlx::query_as(
+pub(crate) async fn of_space(space: Uuid) -> Result<Vec<SpacePeriod>, AppError> {
+    Ok(crate::sql::query(
         "select p.code, p.name, p.kind, p.starts_on, p.ends_on, p.yearly, p.hours,
                 (select l.code from price_list l where l.id = p.price_list_id) as price_list
          from space_period p where p.space_id = $1 order by p.sort, p.code",
     )
     .bind(space)
-    .fetch_all(conn)
+    .all()
     .await?)
 }
 
@@ -269,17 +264,13 @@ pub(crate) fn check(periods: &[SpacePeriod], lists: &[String]) -> Result<(), Str
 }
 
 /// Sostituisce i periodi dello spazio con questi, in quest'ordine.
-pub(crate) async fn save(
-    conn: &mut PgConnection,
-    space: Uuid,
-    periods: &[SpacePeriod],
-) -> Result<(), AppError> {
-    sqlx::query("delete from space_period where space_id = $1")
+pub(crate) async fn save(space: Uuid, periods: &[SpacePeriod]) -> Result<(), AppError> {
+    crate::sql::query("delete from space_period where space_id = $1")
         .bind(space)
-        .execute(&mut *conn)
+        .exec()
         .await?;
     for (sort, p) in periods.iter().enumerate() {
-        sqlx::query(
+        crate::sql::query(
             "insert into space_period (space_id, code, name, kind, starts_on, ends_on, yearly, hours, price_list_id, sort)
              values ($1, $2, $3, $4, $5, $6, $7, $8, (select id from price_list where code = $9), $10)",
         )
@@ -296,8 +287,7 @@ pub(crate) async fn save(
             serde_json::json!({})
         })
         .bind(&p.price_list)
-        .bind(sort as i16)
-        .execute(&mut *conn)
+        .bind(sort as i16).exec()
         .await?;
     }
     Ok(())

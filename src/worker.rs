@@ -1,6 +1,7 @@
 //! Worker dei job (`platform.job`): li prende con `FOR UPDATE SKIP LOCKED`, così più istanze
 //! non eseguono lo stesso job; ogni job gira nella transazione del suo ente.
 
+use crate::sql::Fetch as _;
 use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -9,7 +10,6 @@ use crate::AppState;
 use crate::error::AppError;
 use crate::mail::{Email, Mailer};
 use crate::messages::{SECRET_PREFIX, render};
-use crate::tenancy::begin;
 use laravel::container::Inject;
 
 const LOCK: &str = "5 minutes";
@@ -145,7 +145,7 @@ pub async fn run_next_for(
     mailer: &Mailer,
     tenant: Option<Uuid>,
 ) -> Result<bool, AppError> {
-    let job: Option<Job> = sqlx::query_as(&format!(
+    let job: Option<Job> = crate::sql::query_built(&format!(
         "update platform.job set locked_until = now() + interval '{LOCK}', attempts = attempts + 1
          where id = (select id from platform.job
                      where done_at is null and run_at <= now()
@@ -155,7 +155,7 @@ pub async fn run_next_for(
          returning id, tenant_id, kind, payload, attempts, max_attempts"
     ))
     .bind(tenant)
-    .fetch_optional(pool)
+    .optional()
     .await?;
     let Some(job) = job else { return Ok(false) };
 
@@ -163,35 +163,33 @@ pub async fn run_next_for(
         "send_message" => send_message(pool, mailer, &job).await,
         "webhook" => match job.tenant_id {
             Some(tenant) => {
-                crate::webhooks::run_job(pool, tenant, &job.payload, job.attempts, job.max_attempts)
-                    .await
+                crate::webhooks::run_job(tenant, &job.payload, job.attempts, job.max_attempts).await
             }
             None => Err("webhook senza ente".into()),
         },
         "export" => match job.tenant_id {
-            Some(tenant) => crate::exports::run_job(pool, tenant, &job.payload).await,
+            Some(tenant) => crate::exports::run_job(tenant, &job.payload).await,
             None => Err("esportazione senza ente".into()),
         },
         other => Err(format!("tipo di job sconosciuto: {other}")),
     };
     match result {
         Ok(()) => {
-            sqlx::query("update platform.job set done_at = now(), locked_until = null, last_error = null where id = $1")
-                .bind(job.id)
-                .execute(pool)
+            crate::sql::query("update platform.job set done_at = now(), locked_until = null, last_error = null where id = $1")
+                .bind(job.id).exec()
                 .await?;
         }
         Err(error) => {
             tracing::warn!(job = job.id, kind = job.kind, error, "job non riuscito");
             // nuovo tentativo con attesa crescente: 1, 4, 9… minuti
-            sqlx::query(
+            crate::sql::query(
                 "update platform.job set locked_until = null, last_error = $2,
                         run_at = now() + make_interval(mins => $3) where id = $1",
             )
             .bind(job.id)
             .bind(&error)
             .bind(job.attempts * job.attempts)
-            .execute(pool)
+            .exec()
             .await?;
             if job.attempts >= job.max_attempts && job.kind == "send_message" {
                 mark_message(pool, &job, "failed", None, Some(&error)).await?;
@@ -211,35 +209,39 @@ fn message_id(job: &Job) -> Result<Uuid, String> {
 async fn send_message(pool: &PgPool, mailer: &Mailer, job: &Job) -> Result<(), String> {
     let tenant = job.tenant_id.ok_or("messaggio senza ente")?;
     let id = message_id(job)?;
-    let mut tx = begin(pool, tenant).await.map_err(|e| e.to_string())?;
-    let (channel, recipient, template, locale, payload, status): (
+    let composed = crate::tenancy::run(tenant, async || -> laravel::Result<_> {
+        let (channel, recipient, template, locale, payload, status): (
         String,
         String,
         String,
         String,
         Value,
         String,
-    ) = sqlx::query_as(
+    ) = crate::sql::query(
         "select channel, recipient, template, locale, payload, status from message where id = $1",
     )
-    .bind(id)
-    .fetch_one(&mut *tx)
+    .bind(id).one()
+    .await?;
+        if status != "queued" {
+            return Ok(None); // già inviato da un tentativo precedente
+        }
+        // in HTML col template e il modello dell'ente; se qualcosa non si compone parte il testo di sistema
+        let (subject, body, html) =
+            match crate::emails::compose(&template, &locale, &payload, None).await {
+                Ok(c) => (c.subject, c.text, Some(c.html)),
+                Err(e) => {
+                    tracing::warn!(error = %e, template, "email senza HTML");
+                    let (subject, body) = render(&template, &locale, &payload);
+                    (subject, body, None)
+                }
+            };
+        Ok(Some((channel, recipient, subject, body, html, payload)))
+    })
     .await
     .map_err(|e| e.to_string())?;
-    if status != "queued" {
-        return Ok(()); // già inviato da un tentativo precedente
-    }
-    // in HTML col template e il modello dell'ente; se qualcosa non si compone parte il testo di sistema
-    let (subject, body, html) =
-        match crate::emails::compose(&mut tx, &template, &locale, &payload, None).await {
-            Ok(c) => (c.subject, c.text, Some(c.html)),
-            Err(e) => {
-                tracing::warn!(error = %e, template, "email senza HTML");
-                let (subject, body) = render(&template, &locale, &payload);
-                (subject, body, None)
-            }
-        };
-    tx.commit().await.map_err(|e| e.to_string())?;
+    let Some((channel, recipient, subject, body, html, payload)) = composed else {
+        return Ok(());
+    };
     // la pagina della disiscrizione nel corpo, l'API in un clic nell'intestazione
     let unsubscribe = payload["secret_unsubscribe"]
         .as_str()
@@ -264,7 +266,7 @@ async fn send_message(pool: &PgPool, mailer: &Mailer, job: &Job) -> Result<(), S
 
 /// Stato finale del messaggio; i segreti del payload (link con token) non restano nel database.
 async fn mark_message(
-    pool: &PgPool,
+    _pool: &PgPool,
     job: &Job,
     status: &str,
     provider_ref: Option<&str>,
@@ -273,8 +275,8 @@ async fn mark_message(
     let (Some(tenant), Ok(id)) = (job.tenant_id, message_id(job)) else {
         return Ok(());
     };
-    let mut tx = begin(pool, tenant).await?;
-    sqlx::query(
+    crate::tenancy::run(tenant, async || {
+    crate::sql::query(
         "update message set status = $2, provider_ref = $3, error = $4,
                 sent_at = case when $2 = 'sent' then now() end,
                 payload = (select coalesce(jsonb_object_agg(key, value), '{}') from jsonb_each(payload)
@@ -285,8 +287,9 @@ async fn mark_message(
     .bind(status)
     .bind(provider_ref)
     .bind(error)
-    .bind(SECRET_PREFIX)
-    .execute(&mut *tx)
+    .bind(SECRET_PREFIX).exec()
     .await?;
-    Ok(tx.commit().await?)
+    Ok(())
+    })
+    .await
 }

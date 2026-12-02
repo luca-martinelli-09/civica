@@ -3,10 +3,10 @@
 //! MiniJinja, partendo dal testo di sistema convertito. Il testo, di sistema o dell'ente, va nel
 //! template email (`email_layout`) al posto di `{{ content }}`; accanto all'HTML parte il testo semplice.
 
+use crate::sql::Fetch as _;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use crate::State;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
@@ -15,9 +15,7 @@ use fluent_syntax::ast::{
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
-use sqlx::PgConnection;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::i18n::{BASE_LOCALE, SOURCES};
@@ -202,15 +200,14 @@ fn args(payload: &Value) -> Map<String, Value> {
 }
 
 /// Nome, indirizzo e colori dell'ente per la cornice.
-pub(crate) async fn org(conn: &mut PgConnection, fallback: &str) -> Result<Value, AppError> {
-    let org: Option<Value> = sqlx::query_scalar(
+pub(crate) async fn org(fallback: &str) -> Result<Value, AppError> {
+    let org: Option<Value> = crate::sql::query(
         "select jsonb_build_object('name', e.name, 'address', e.address, 'tax_code', e.tax_code,
                 'primary_color', coalesce(b.primary_color, '#1f1d1a'),
                 'secondary_color', coalesce(b.secondary_color, '#6b655c'))
          from legal_entity e left join branding b on b.tenant_id = e.tenant_id and b.legal_entity_id = e.id
          order by e.created_at limit 1",
-    )
-    .fetch_optional(conn)
+    ).scalar_optional()
     .await?;
     Ok(org.unwrap_or_else(
         || json!({"name": fallback, "primary_color": "#1f1d1a", "secondary_color": "#6b655c"}),
@@ -259,7 +256,6 @@ pub(crate) struct Composed {
 
 /// Oggetto, testo semplice e HTML di una notifica, col modello dell'ente se c'è.
 pub(crate) async fn compose(
-    conn: &mut PgConnection,
     code: &str,
     locale: &str,
     payload: &Value,
@@ -273,12 +269,11 @@ pub(crate) async fn compose(
         .to_owned();
     let custom: Option<(String, String, Option<String>)> = match source {
         Some((s, h, p)) => Some((s.to_owned(), h.to_owned(), p.map(str::to_owned))),
-        None => sqlx::query_as(
+        None => crate::sql::query(
             "select subject, html, parent_code from document_template where code = $1 and kind = 'email'
              order by version desc limit 1",
         )
-        .bind(code)
-        .fetch_optional(&mut *conn)
+        .bind(code).optional()
         .await?,
     };
     let is_custom = custom.is_some();
@@ -291,7 +286,7 @@ pub(crate) async fn compose(
         }
     };
     let mut data = Value::Object(args);
-    data["org"] = org(conn, &tenant).await?;
+    data["org"] = org(&tenant).await?;
     let subject = templates::render_text(&subject_src, &data)
         .map_err(|e| AppError::TemplateInvalid(format!("oggetto: {e}")))?;
     data["subject"] = json!(subject);
@@ -301,7 +296,7 @@ pub(crate) async fn compose(
         paper: None,
         parent: parent.as_deref(),
     };
-    let (html, _) = compose_with(conn, page, &data, None, None).await?;
+    let (html, _) = compose_with(page, &data, None, None).await?;
     let text = if is_custom {
         let body = templates::render(&body_src, &data).map_err(AppError::TemplateInvalid)?;
         plain(&body)
@@ -321,7 +316,6 @@ const SAMPLE_TEXT: &str = "<p>Ciao Giulia,</p>\n<p>qui va il testo della notific
 /// La pagina HTML di un modello o template email con dati d'esempio (anteprima e controllo prima
 /// di salvare).
 pub(crate) async fn preview(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     kind: &str,
     code: &str,
@@ -331,29 +325,23 @@ pub(crate) async fn preview(
 ) -> Result<String, AppError> {
     let tenant = &current.tenant.name;
     if kind == "email_layout" {
-        let data = json!({"org": org(conn, tenant).await?, "subject": "Oggetto d'esempio"});
+        let data = json!({"org": org(tenant).await?, "subject": "Oggetto d'esempio"});
         let page = Layout {
             code,
             html,
             paper: None,
             parent,
         };
-        return compose_with(conn, page, &data, None, Some(SAMPLE_TEXT.to_owned()))
+        return compose_with(page, &data, None, Some(SAMPLE_TEXT.to_owned()))
             .await
             .map(|(h, _)| h);
     }
     let mut payload = Value::Object(sample(code));
     payload["tenant"] = json!(tenant);
     let source = (subject.unwrap_or_default(), html, parent);
-    compose(
-        conn,
-        code,
-        &current.tenant.default_locale,
-        &payload,
-        Some(source),
-    )
-    .await
-    .map(|c| c.html)
+    compose(code, &current.tenant.default_locale, &payload, Some(source))
+        .await
+        .map(|c| c.html)
 }
 
 /// Un dato che il testo di una notifica può usare.
@@ -401,20 +389,15 @@ fn notice(locale: &str, code: &str, version: Option<i32>) -> EmailNotice {
 /// Le notifiche per email, con il modello dell'ente se l'ha fatto. Permesso `person.read`.
 #[utoipa::path(get, path = "/email-notices", tag = "documents", security(("session" = [])),
     responses((status = 200, body = Vec<EmailNotice>)))]
-pub async fn notices(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<EmailNotice>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let versions: HashMap<String, i32> = sqlx::query_as(
+pub async fn notices(current: CurrentAccount) -> Result<Json<Vec<EmailNotice>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let versions: HashMap<String, i32> = crate::sql::query(
         "select code, max(version) from document_template where kind = 'email' group by code",
     )
-    .fetch_all(&mut *tx)
+    .all()
     .await?
     .into_iter()
     .collect();
-    tx.commit().await?;
     let locale = &current.tenant.default_locale;
     let mut list: Vec<EmailNotice> = catalog()
         .into_iter()
@@ -430,17 +413,15 @@ pub async fn notices(
     security(("session" = [])),
     responses((status = 204, description = "Fatto (o c'era già)"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn customize(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(code): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, TEMPLATE_CODE).await?;
-    crate::document_templates::ensure_defaults(&mut tx).await?;
+    current.require(TEMPLATE_CODE).await?;
+    crate::document_templates::ensure_defaults().await?;
     let (subject, html) =
         default_sources(&current.tenant.default_locale, &code).ok_or(AppError::NotFound)?;
     let info = notice(&current.tenant.default_locale, &code, None);
-    sqlx::query(
+    crate::sql::query(
         "insert into document_template (code, kind, version, name, subject, html, parent_code, created_by_account_id,
                                         description)
          select $1, 'email', 1, $2, $3, $4, $5, $6, $7
@@ -452,10 +433,8 @@ pub async fn customize(
     .bind(&html)
     .bind(EMAIL_LAYOUT)
     .bind(current.id)
-    .bind(&info.description)
-    .execute(&mut *tx)
+    .bind(&info.description).exec()
     .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

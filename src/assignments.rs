@@ -3,16 +3,14 @@
 //! le sue lezioni future non registrate e ne genera di nuove, così lo storico resta. Chi insegna a
 //! chi lo sceglie la segreteria.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::Acquire;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{ASSIGNMENT_WRITE, PERSON_READ};
@@ -38,13 +36,11 @@ pub struct StaffAssignment {
 #[utoipa::path(get, path = "/enrollments/{id}/assignments", tag = "register", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<StaffAssignment>)))]
 pub async fn list(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(enrollment): Path<Uuid>,
 ) -> Result<Json<Vec<StaffAssignment>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select a.id, a.staff_person_id, concat_ws(' ', p.first_name, p.last_name) as staff_name, a.space_id,
                 coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it') as space_name, a.dtstart,
                 (extract(epoch from a.duration) / 60)::int as duration_minutes, a.rrule, a.valid_from, a.valid_to
@@ -54,10 +50,8 @@ pub async fn list(
          where a.enrollment_id = $1 order by a.valid_from desc, a.created_at desc",
     )
     .bind(enrollment)
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -84,7 +78,6 @@ pub struct AssignmentInput {
               (status = 400, body = ErrorBody, description = "`assignment.staff_mismatch`, `occurrence.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
 pub async fn assign(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(enrollment): Path<Uuid>,
     Json(a): Json<AssignmentInput>,
@@ -94,15 +87,13 @@ pub async fn assign(
         (None, None) => None,
         _ => return Err(AppError::OccurrenceInvalid("orario e durata".into())),
     };
-    let mut tx = current.begin(&state.pool).await?;
-    if !crate::permissions::has(&mut tx, current.id, ASSIGNMENT_WRITE).await? {
+    if !crate::permissions::has(current.id, ASSIGNMENT_WRITE).await? {
         // l'insegnante mette l'orario ai suoi allievi, non li passa ad altri
-        let mine: bool = sqlx::query_scalar(
+        let mine: bool = crate::sql::query(
             "select exists (select 1 from assignment where enrollment_id = $1 and valid_to is null and staff_person_id = $2)",
         )
         .bind(enrollment)
-        .bind(current.person_id)
-        .fetch_one(&mut *tx)
+        .bind(current.person_id).scalar_one()
         .await?;
         if !mine || a.staff_person_id != current.person_id {
             return Err(AppError::Forbidden(ASSIGNMENT_WRITE));
@@ -110,16 +101,15 @@ pub async fn assign(
     }
     let from_day = match timing {
         Some((start, _)) => start.date(),
-        None => crate::tenancy::today(&mut tx).await?,
+        None => crate::tenancy::today().await?,
     };
-    let (offer, from, to): (Uuid, DateTime<Utc>, DateTime<Utc>) = sqlx::query_as(
+    let (offer, from, to): (Uuid, DateTime<Utc>, DateTime<Utc>) = crate::sql::query(
         "select e.offer_id, ($2::date)::timestamp at time zone 'Europe/Rome',
                 (coalesce(o.ends_on, $2::date + 90) + 1)::timestamp at time zone 'Europe/Rome'
          from enrollment e join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id where e.id = $1",
     )
     .bind(enrollment)
-    .bind(from_day)
-    .fetch_optional(&mut *tx)
+    .bind(from_day).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let starts = match timing {
@@ -129,37 +119,35 @@ pub async fn assign(
 
     // le assegnazioni toccate perdono le lezioni future non registrate; quella in corso si chiude
     // il giorno prima, quelle che partivano dopo spariscono
-    let touched: Vec<Uuid> = sqlx::query_scalar(
+    let touched: Vec<Uuid> = crate::sql::query(
         "select id from assignment where enrollment_id = $1 and (valid_to is null or valid_to >= $2) for update",
     )
     .bind(enrollment)
-    .bind(from_day)
-    .fetch_all(&mut *tx)
+    .bind(from_day).scalar_all()
     .await?;
-    let dropped: Vec<Uuid> = sqlx::query_scalar(
+    let dropped: Vec<Uuid> = crate::sql::query(
         "delete from occurrence where assignment_id = any($1) and starts_at >= $2 and state is null returning id",
     )
     .bind(&touched)
-    .bind(from)
-    .fetch_all(&mut *tx)
+    .bind(from).scalar_all()
     .await?;
     for o in dropped {
-        crate::spaces::release(&mut tx, "occurrence", o).await?;
+        crate::spaces::release("occurrence", o).await?;
     }
-    sqlx::query(
+    crate::sql::query(
         "update assignment set valid_to = $2::date - 1 where id = any($1) and valid_from < $2",
     )
     .bind(&touched)
     .bind(from_day)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    sqlx::query("delete from assignment where id = any($1) and valid_from >= $2")
+    crate::sql::query("delete from assignment where id = any($1) and valid_from >= $2")
         .bind(&touched)
         .bind(from_day)
-        .execute(&mut *tx)
+        .exec()
         .await?;
 
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into assignment (enrollment_id, staff_person_id, space_id, dtstart, duration, rrule, valid_from,
                                  created_by_account_id)
          values ($1, $2, $3, $4, make_interval(mins => $5), $6, $7, $8) returning id",
@@ -171,8 +159,7 @@ pub async fn assign(
     .bind(a.duration_minutes)
     .bind(a.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty() && timing.is_some()))
     .bind(from_day)
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
     let mut out = Generated {
         created: 0,
@@ -180,24 +167,23 @@ pub async fn assign(
     };
     for start in starts {
         let end = start + Duration::minutes(timing.map_or(0, |(_, m)| m).into());
-        let mut sp = tx.begin().await?;
-        match crate::register::place(
-            &mut sp,
-            offer,
-            Source::Assignment(id),
-            start,
-            end,
-            a.space_id,
-            Some(a.staff_person_id),
-        )
-        .await
-        {
+        let placed = crate::sql::savepoint(async || {
+            crate::register::place(
+                offer,
+                Source::Assignment(id),
+                start,
+                end,
+                a.space_id,
+                Some(a.staff_person_id),
+            )
+            .await
+        })
+        .await;
+        match placed {
             Ok(made) => {
-                sp.commit().await?;
                 out.created += usize::from(made);
             }
             Err(e @ (AppError::SpaceBusy | AppError::StaffBusy)) => {
-                sp.rollback().await?;
                 out.skipped.push(Skipped {
                     starts_at: start,
                     reason: e.code().into(),
@@ -206,7 +192,6 @@ pub async fn assign(
             Err(e) => return Err(e),
         }
     }
-    crate::holidays::apply(&mut tx, Some(offer)).await?;
-    tx.commit().await?;
+    crate::holidays::apply(Some(offer)).await?;
     Ok((StatusCode::CREATED, Json(out)))
 }

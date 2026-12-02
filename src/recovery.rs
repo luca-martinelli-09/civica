@@ -2,12 +2,12 @@
 //! token monouso (`auth_token`, solo hash nel database) spedito per email al dominio dell'ente.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::http::{HeaderMap, StatusCode};
 use axum_extra::extract::CookieJar;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -18,7 +18,7 @@ use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::messages::{NewEmail, enqueue_email};
 use crate::permissions::ACCOUNT_INVITE;
-use crate::tenancy::{Tenant, begin};
+use crate::tenancy::Tenant;
 
 const MIN_PASSWORD_CHARS: usize = 10;
 const MAX_PASSWORD_CHARS: usize = 200;
@@ -82,29 +82,26 @@ async fn hash_password_blocking(password: String) -> Result<String, AppError> {
 /// Crea il token (gli altri ancora validi dello stesso tipo smettono di valere) e accoda l'email.
 /// `false` se l'account ha già ricevuto troppe email di questo tipo negli ultimi 15 minuti.
 async fn issue(
-    conn: &mut PgConnection,
     tenant: &Tenant,
     account_id: Uuid,
     purpose: Purpose,
     origin: &str,
 ) -> Result<bool, AppError> {
-    let recent: i64 = sqlx::query_scalar(
+    let recent: i64 = crate::sql::query(
         "select count(*) from auth_token where account_id = $1 and purpose = $2 and created_at > now() - interval '15 minutes'",
     )
     .bind(account_id)
-    .bind(purpose.code())
-    .fetch_one(&mut *conn)
+    .bind(purpose.code()).scalar_one()
     .await?;
     if recent >= MAX_REQUESTS {
         return Ok(false);
     }
-    sqlx::query("update auth_token set used_at = now() where account_id = $1 and purpose = $2 and used_at is null")
+    crate::sql::query("update auth_token set used_at = now() where account_id = $1 and purpose = $2 and used_at is null")
         .bind(account_id)
-        .bind(purpose.code())
-        .execute(&mut *conn)
+        .bind(purpose.code()).exec()
         .await?;
     let token = new_token();
-    sqlx::query(
+    crate::sql::query(
         "insert into auth_token (account_id, purpose, token_hash, expires_at)
          values ($1, $2, $3, now() + make_interval(mins => $4))",
     )
@@ -112,34 +109,30 @@ async fn issue(
     .bind(purpose.code())
     .bind(token_hash(&token))
     .bind(purpose.ttl_minutes())
-    .execute(&mut *conn)
+    .exec()
     .await?;
 
-    let (person_id, email, name, locale, tenant_name): (Uuid, String, String, String, String) = sqlx::query_as(
+    let (person_id, email, name, locale, tenant_name): (Uuid, String, String, String, String) = crate::sql::query(
         "select p.id, a.email, p.first_name, coalesce(a.locale, p.preferred_locale, t.default_locale), t.name
          from account a
          join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
          join platform.tenant t on t.id = a.tenant_id
          where a.id = $1",
     )
-    .bind(account_id)
-    .fetch_one(&mut *conn)
+    .bind(account_id).one()
     .await?;
     let (page, template) = purpose.page_and_template();
-    enqueue_email(
-        conn,
-        NewEmail {
-            person_id: Some(person_id),
-            recipient: &email,
-            template,
-            locale: &locale,
-            payload: json!({
-                "name": name,
-                "tenant": tenant_name,
-                "secret_link": format!("{origin}{page}?token={token}"),
-            }),
-        },
-    )
+    enqueue_email(NewEmail {
+        person_id: Some(person_id),
+        recipient: &email,
+        template,
+        locale: &locale,
+        payload: json!({
+            "name": name,
+            "tenant": tenant_name,
+            "secret_link": format!("{origin}{page}?token={token}"),
+        }),
+    })
     .await?;
     tracing::debug!(
         tenant = tenant.slug,
@@ -150,15 +143,15 @@ async fn issue(
 }
 
 /// Usa il token: valido una sola volta, entro la scadenza. Restituisce l'account.
-async fn consume(conn: &mut PgConnection, token: &str, purpose: Purpose) -> Result<Uuid, AppError> {
-    sqlx::query_scalar(
+async fn consume(token: &str, purpose: Purpose) -> Result<Uuid, AppError> {
+    crate::sql::query(
         "update auth_token set used_at = now()
          where token_hash = $1 and purpose = $2 and used_at is null and expires_at > now()
          returning account_id",
     )
     .bind(token_hash(token))
     .bind(purpose.code())
-    .fetch_optional(conn)
+    .scalar_optional()
     .await?
     .ok_or(AppError::TokenInvalid)
 }
@@ -177,16 +170,14 @@ async fn request_email(
     email: &str,
     purpose: Purpose,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = begin(&state.pool, tenant.id).await?;
-    let account: Option<Uuid> = sqlx::query_scalar(
+    let account: Option<Uuid> = crate::sql::query(
         "select id from account where lower(email) = lower($1) and status = 'active'",
     )
     .bind(email.trim())
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?;
     if let Some(account_id) = account {
         issue(
-            &mut tx,
             tenant,
             account_id,
             purpose,
@@ -194,7 +185,6 @@ async fn request_email(
         )
         .await?;
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -229,52 +219,48 @@ pub struct NewPasswordRequest {
     responses((status = 204, description = "Password cambiata: accedere di nuovo"),
               (status = 400, body = ErrorBody, description = "`auth.token_invalid`, `auth.password_too_short`")))]
 pub async fn password_reset_confirm(
-    State(state): State<AppState>,
-    tenant: Tenant,
+    _tenant: Tenant,
     Json(req): Json<NewPasswordRequest>,
 ) -> Result<StatusCode, AppError> {
     check_password(&req.password)?;
     let hash = hash_password_blocking(req.password).await?;
-    let mut tx = begin(&state.pool, tenant.id).await?;
-    let account_id = consume(&mut tx, &req.token, Purpose::PasswordReset).await?;
-    sqlx::query("select set_config('app.account_id', $1, true)")
+    let account_id = consume(&req.token, Purpose::PasswordReset).await?;
+    crate::sql::query("select set_config('app.account_id', $1, true)")
         .bind(account_id.to_string())
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    let updated = sqlx::query(
+    let updated = crate::sql::query(
         "update account set password_hash = $2, email_verified_at = coalesce(email_verified_at, now())
          where id = $1 and status = 'active'",
     )
     .bind(account_id)
-    .bind(hash)
-    .execute(&mut *tx)
+    .bind(hash).exec()
     .await?;
-    if updated.rows_affected() == 0 {
+    if updated == 0 {
         return Err(AppError::TokenInvalid);
     }
     // chi cambia la password per un'intrusione la chiude tutta: sessioni, passkey e app collegate
     // (MCP) che qualcuno può aver aggiunto con una sessione rubata; si riaggiungono dopo l'accesso
-    sqlx::query("delete from session where account_id = $1")
+    crate::sql::query("delete from session where account_id = $1")
         .bind(account_id)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    sqlx::query("delete from account_passkey where account_id = $1")
+    crate::sql::query("delete from account_passkey where account_id = $1")
         .bind(account_id)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    sqlx::query(
+    crate::sql::query(
         "update oauth_grant set revoked_at = now() where account_id = $1 and revoked_at is null",
     )
     .bind(account_id)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "delete from login_attempt where email = (select lower(email) from account where id = $1)",
     )
     .bind(account_id)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -302,18 +288,17 @@ pub struct TokenRequest {
               (status = 400, body = ErrorBody, description = "`auth.token_invalid`")))]
 pub async fn magic_link_confirm(
     State(state): State<AppState>,
-    tenant: Tenant,
+    _tenant: Tenant,
     jar: CookieJar,
     Json(req): Json<TokenRequest>,
 ) -> Result<crate::auth::LoginOutcome, AppError> {
-    let mut tx = begin(&state.pool, tenant.id).await?;
-    let account_id = consume(&mut tx, &req.token, Purpose::MagicLink).await?;
-    let active: bool = sqlx::query_scalar(
+    let account_id = consume(&req.token, Purpose::MagicLink).await?;
+    let active: bool = crate::sql::query(
         "update account set email_verified_at = coalesce(email_verified_at, now())
          where id = $1 and status = 'active' returning true",
     )
     .bind(account_id)
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?
     .unwrap_or(false);
     if !active {
@@ -321,19 +306,17 @@ pub async fn magic_link_confirm(
     }
     // il link prova solo la casella di posta: con la verifica in due passaggi serve anche il codice
     let two_factor: bool =
-        sqlx::query_scalar("select totp_enabled_at is not null from account where id = $1")
+        crate::sql::query("select totp_enabled_at is not null from account where id = $1")
             .bind(account_id)
-            .fetch_one(&mut *tx)
+            .scalar_one()
             .await?;
     if two_factor {
-        let challenge = crate::twofa::start_challenge(&mut tx, account_id).await?;
-        tx.commit().await?;
+        let challenge = crate::twofa::start_challenge(account_id).await?;
         return Ok(crate::auth::LoginOutcome::SecondStep(Json(
             crate::auth::SecondStep { challenge },
         )));
     }
-    let session = start_session(&mut tx, account_id).await?;
-    tx.commit().await?;
+    let session = start_session(account_id).await?;
     Ok(crate::auth::LoginOutcome::Session(
         jar.add(session_cookie(&state, session)),
     ))
@@ -365,37 +348,34 @@ pub async fn invite(
     headers: HeaderMap,
     Json(req): Json<InvitationRequest>,
 ) -> Result<(StatusCode, Json<Invitation>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, ACCOUNT_INVITE).await?;
-    let email: Option<String> = sqlx::query_scalar("select email from person where id = $1")
+    current.require(ACCOUNT_INVITE).await?;
+    let email: Option<String> = crate::sql::query("select email from person where id = $1")
         .bind(req.person_id)
-        .fetch_optional(&mut *tx)
+        .scalar_optional()
         .await?
         .ok_or(AppError::NotFound)?;
     let email = email
         .filter(|e| !e.trim().is_empty())
         .ok_or(AppError::PersonWithoutEmail)?;
     let existing: Option<(Uuid, String)> =
-        sqlx::query_as("select id, status from account where person_id = $1")
+        crate::sql::query("select id, status from account where person_id = $1")
             .bind(req.person_id)
-            .fetch_optional(&mut *tx)
+            .optional()
             .await?;
     let account_id = match existing {
         Some((_, status)) if status != "invited" => return Err(AppError::AccountAlreadyActive),
         Some((id, _)) => id,
-        None => sqlx::query_scalar("insert into account (person_id, email, status) values ($1, $2, 'invited') returning id")
+        None => crate::sql::query("insert into account (person_id, email, status) values ($1, $2, 'invited') returning id")
             .bind(req.person_id)
-            .bind(email.trim())
-            .fetch_one(&mut *tx)
+            .bind(email.trim()).scalar_one()
             .await?,
     };
     // l'invito parte sempre: è un'azione esplicita della segreteria
-    sqlx::query("delete from auth_token where account_id = $1 and purpose = 'invite'")
+    crate::sql::query("delete from auth_token where account_id = $1 and purpose = 'invite'")
         .bind(account_id)
-        .execute(&mut *tx)
+        .exec()
         .await?;
     issue(
-        &mut tx,
         &current.tenant,
         account_id,
         Purpose::Invite,
@@ -403,56 +383,51 @@ pub async fn invite(
     )
     .await?;
     events::emit(
-        &mut tx,
         "account.invited",
         "account",
         account_id,
         json!({ "person_id": req.person_id }),
     )
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(Invitation { account_id })))
 }
 
 /// Invita la persona (l'account nasce se manca) con un link per scegliere la password; un account
 /// già attivo resta com'è. Per il recupero dell'accesso dalla console.
 pub(crate) async fn invite_person(
-    conn: &mut PgConnection,
     tenant: &Tenant,
     person_id: Uuid,
     email: &str,
     origin: &str,
 ) -> Result<Uuid, AppError> {
     let existing: Option<(Uuid, String)> =
-        sqlx::query_as("select id, status from account where person_id = $1")
+        crate::sql::query("select id, status from account where person_id = $1")
             .bind(person_id)
-            .fetch_optional(&mut *conn)
+            .optional()
             .await?;
     let account_id = match existing {
         Some((id, status)) if status != "invited" => return Ok(id),
         Some((id, _)) => id,
-        None => sqlx::query_scalar("insert into account (person_id, email, status) values ($1, $2, 'invited') returning id")
+        None => crate::sql::query("insert into account (person_id, email, status) values ($1, $2, 'invited') returning id")
             .bind(person_id)
-            .bind(email)
-            .fetch_one(&mut *conn)
+            .bind(email).scalar_one()
             .await?,
     };
-    sqlx::query("delete from auth_token where account_id = $1 and purpose = 'invite'")
+    crate::sql::query("delete from auth_token where account_id = $1 and purpose = 'invite'")
         .bind(account_id)
-        .execute(&mut *conn)
+        .exec()
         .await?;
-    issue(conn, tenant, account_id, Purpose::Invite, origin).await?;
+    issue(tenant, account_id, Purpose::Invite, origin).await?;
     Ok(account_id)
 }
 
 /// Link di accesso a chi ha già un account attivo e prova a registrarsi di nuovo.
 pub(crate) async fn remind(
-    conn: &mut PgConnection,
     tenant: &Tenant,
     account_id: Uuid,
     origin: &str,
 ) -> Result<(), AppError> {
-    issue(conn, tenant, account_id, Purpose::MagicLink, origin).await?;
+    issue(tenant, account_id, Purpose::MagicLink, origin).await?;
     Ok(())
 }
 
@@ -462,39 +437,30 @@ pub(crate) async fn remind(
               (status = 400, body = ErrorBody, description = "`auth.token_invalid`, `auth.password_too_short`")))]
 pub async fn invitation_accept(
     State(state): State<AppState>,
-    tenant: Tenant,
+    _tenant: Tenant,
     jar: CookieJar,
     Json(req): Json<NewPasswordRequest>,
 ) -> Result<(CookieJar, StatusCode), AppError> {
     check_password(&req.password)?;
     let hash = hash_password_blocking(req.password).await?;
-    let mut tx = begin(&state.pool, tenant.id).await?;
-    let account_id = consume(&mut tx, &req.token, Purpose::Invite).await?;
-    sqlx::query("select set_config('app.account_id', $1, true)")
+    let account_id = consume(&req.token, Purpose::Invite).await?;
+    crate::sql::query("select set_config('app.account_id', $1, true)")
         .bind(account_id.to_string())
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    let activated = sqlx::query(
+    let activated = crate::sql::query(
         "update account set password_hash = $2, status = 'active', email_verified_at = now()
          where id = $1 and status = 'invited'",
     )
     .bind(account_id)
     .bind(hash)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    if activated.rows_affected() == 0 {
+    if activated == 0 {
         return Err(AppError::TokenInvalid);
     }
-    events::emit(
-        &mut tx,
-        "account.activated",
-        "account",
-        account_id,
-        json!({}),
-    )
-    .await?;
-    let session = start_session(&mut tx, account_id).await?;
-    tx.commit().await?;
+    events::emit("account.activated", "account", account_id, json!({})).await?;
+    let session = start_session(account_id).await?;
     Ok((
         jar.add(session_cookie(&state, session)),
         StatusCode::NO_CONTENT,

@@ -4,13 +4,13 @@
 //! tolleranza (la decadenza resta una delibera) e il libro soci da stampare.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use axum::response::Response;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -65,20 +65,17 @@ const APPLICATION_SELECT: &str = "select a.id, a.legal_entity_id, a.person_id, p
 #[utoipa::path(get, path = "/membership-applications", tag = "members", params(ApplicationsQuery),
     security(("session" = [])), responses((status = 200, body = Vec<Application>)))]
 pub async fn list(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<ApplicationsQuery>,
 ) -> Result<Json<Vec<Application>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{APPLICATION_SELECT} where a.status = coalesce($2, 'pending') order by a.submitted_at"
     ))
     .bind(&current.tenant.default_locale)
     .bind(q.status)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -90,32 +87,29 @@ pub async fn list(
               (status = 400, body = ErrorBody, description = "`membership.invalid`"),
               (status = 409, body = ErrorBody, description = "`membership.already_member`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(a): Json<ApplicationInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     if a.category.trim().is_empty() {
         return Err(AppError::MembershipInvalid);
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
+    current.require(PERSON_WRITE).await?;
     let entity: Uuid =
-        sqlx::query_scalar("select legal_entity_id from membership_type where id = $1 and active")
+        crate::sql::query("select legal_entity_id from membership_type where id = $1 and active")
             .bind(a.membership_type_id)
-            .fetch_optional(&mut *tx)
+            .scalar_optional()
             .await?
             .ok_or(AppError::MembershipInvalid)?;
-    let member: bool = sqlx::query_scalar(
+    let member: bool = crate::sql::query(
         "select exists (select 1 from membership where legal_entity_id = $1 and person_id = $2 and ended_on is null)",
     )
     .bind(entity)
-    .bind(a.person_id)
-    .fetch_one(&mut *tx)
+    .bind(a.person_id).scalar_one()
     .await?;
     if member {
         return Err(AppError::AlreadyMember);
     }
-    let id = sqlx::query_scalar(
+    let id = crate::sql::query(
         "insert into membership_application (legal_entity_id, person_id, membership_type_id, category,
                                              submitted_by_account_id)
          values ($1, $2, $3, $4, $5) returning id",
@@ -124,10 +118,8 @@ pub async fn create(
     .bind(a.person_id)
     .bind(a.membership_type_id)
     .bind(a.category.trim())
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
 
@@ -141,17 +133,13 @@ pub struct Decision {
     pub rejection_reason: Option<String>,
 }
 
-pub(crate) async fn pending(
-    conn: &mut sqlx::PgConnection,
-    id: Uuid,
-) -> Result<(Uuid, Uuid, Uuid, String, String), AppError> {
-    sqlx::query_as(
+pub(crate) async fn pending(id: Uuid) -> Result<(Uuid, Uuid, Uuid, String, String), AppError> {
+    crate::sql::query(
         "select a.legal_entity_id, a.person_id, a.membership_type_id, coalesce(a.category, ''), t.admission_mode
          from membership_application a join membership_type t on t.tenant_id = a.tenant_id and t.id = a.membership_type_id
          where a.id = $1 and a.status = 'pending' for update of a",
     )
-    .bind(id)
-    .fetch_optional(conn)
+    .bind(id).optional()
     .await?
     .ok_or(AppError::NotFound)
 }
@@ -164,7 +152,6 @@ pub(crate) async fn pending(
               (status = 400, body = ErrorBody, description = "`membership.resolution_required`, `membership.invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`: domanda inesistente o già decisa")))]
 pub async fn decide(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(d): Json<Decision>,
@@ -174,52 +161,44 @@ pub async fn decide(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, MEMBERSHIP_ADMIT).await?;
-    let (entity, person, type_id, category, mode) = pending(&mut tx, id).await?;
+    current.require(MEMBERSHIP_ADMIT).await?;
+    let (entity, person, type_id, category, mode) = pending(id).await?;
     if !d.approve {
         let reason = d
             .rejection_reason
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty());
-        sqlx::query(
+        crate::sql::query(
             "update membership_application set status = 'rejected', decided_on = $2, decision_ref = $3,
                     rejection_reason = $4 where id = $1",
         )
         .bind(id)
         .bind(d.decided_on)
         .bind(reference)
-        .bind(reason.ok_or(AppError::MembershipInvalid)?)
-        .execute(&mut *tx)
+        .bind(reason.ok_or(AppError::MembershipInvalid)?).exec()
         .await?;
-        tx.commit().await?;
         return Ok(Json(Saved { id }));
     }
     if mode == "board_resolution" && reference.is_none() {
         return Err(AppError::ResolutionRequired);
     }
-    sqlx::query("update membership_application set status = 'approved', decided_on = $2, decision_ref = $3 where id = $1")
+    crate::sql::query("update membership_application set status = 'approved', decided_on = $2, decision_ref = $3 where id = $1")
         .bind(id)
         .bind(d.decided_on)
-        .bind(reference)
-        .execute(&mut *tx)
+        .bind(reference).exec()
         .await?;
-    let member = insert_membership(
-        &mut tx,
-        &NewMembership {
-            legal_entity_id: entity,
-            person_id: person,
-            membership_type_id: type_id,
-            category: &category,
-            admitted_on: d.decided_on,
-            admission_ref: reference,
-            ratified_on: Some(d.decided_on),
-            application_id: Some(id),
-        },
-    )
+    let member = insert_membership(&NewMembership {
+        legal_entity_id: entity,
+        person_id: person,
+        membership_type_id: type_id,
+        category: &category,
+        admitted_on: d.decided_on,
+        admission_ref: reference,
+        ratified_on: Some(d.decided_on),
+        application_id: Some(id),
+    })
     .await?;
-    tx.commit().await?;
     Ok(Json(Saved { id: member }))
 }
 
@@ -236,44 +215,38 @@ pub struct Payment {
     responses((status = 200, body = Saved, description = "Socio creato"),
               (status = 400, body = ErrorBody, description = "`membership.invalid`: il tipo non ammette al pagamento")))]
 pub async fn pay(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(p): Json<Payment>,
 ) -> Result<Json<Saved>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, MEMBERSHIP_ADMIT).await?;
-    let (entity, person, type_id, category, mode) = pending(&mut tx, id).await?;
+    current.require(MEMBERSHIP_ADMIT).await?;
+    let (entity, person, type_id, category, mode) = pending(id).await?;
     if mode != "on_payment_with_ratification" {
         return Err(AppError::MembershipInvalid);
     }
-    sqlx::query(
+    crate::sql::query(
         "update membership_application set status = 'approved', decided_on = $2 where id = $1",
     )
     .bind(id)
     .bind(p.paid_on)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    let member = insert_membership(
-        &mut tx,
-        &NewMembership {
-            legal_entity_id: entity,
-            person_id: person,
-            membership_type_id: type_id,
-            category: &category,
-            admitted_on: p.paid_on,
-            admission_ref: None,
-            ratified_on: None,
-            application_id: Some(id),
-        },
-    )
+    let member = insert_membership(&NewMembership {
+        legal_entity_id: entity,
+        person_id: person,
+        membership_type_id: type_id,
+        category: &category,
+        admitted_on: p.paid_on,
+        admission_ref: None,
+        ratified_on: None,
+        application_id: Some(id),
+    })
     .await?;
-    let (kind, months, days, fixed_start, rollover): (String, i32, i32, Option<String>, Option<String>) = sqlx::query_as(
+    let (kind, months, days, fixed_start, rollover): (String, i32, i32, Option<String>, Option<String>) = crate::sql::query(
         "select period_kind, (extract(year from duration) * 12 + extract(month from duration))::int,
                 extract(day from duration)::int, fixed_start, rollover_day from membership_type where id = $1",
     )
-    .bind(type_id)
-    .fetch_one(&mut *tx)
+    .bind(type_id).one()
     .await?;
     let (starts_on, ends_on) = membership::period_for(
         kind == "rolling",
@@ -283,19 +256,17 @@ pub async fn pay(
         p.paid_on,
     )
     .ok_or(AppError::MembershipInvalid)?;
-    sqlx::query(
+    crate::sql::query(
         "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, source)
          values ($1, $2, $3, $4, 'payment')",
     )
     .bind(member)
     .bind(type_id)
     .bind(starts_on)
-    .bind(ends_on)
-    .execute(&mut *tx)
+    .bind(ends_on).exec()
     .await?;
-    let today = crate::tenancy::today(&mut tx).await?;
-    membership::recompute(&mut tx, Some(member), today, "pagamento della quota").await?;
-    tx.commit().await?;
+    let today = crate::tenancy::today().await?;
+    membership::recompute(Some(member), today, "pagamento della quota").await?;
     Ok(Json(Saved { id: member }))
 }
 
@@ -305,22 +276,19 @@ pub struct EntityFilter {
 }
 
 async fn members_where(
-    state: &AppState,
+    _state: &AppState,
     current: &CurrentAccount,
     entity: Option<Uuid>,
     filter: &'static str,
 ) -> Result<Vec<Member>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{MEMBER_SELECT} where ($2::uuid is null or m.legal_entity_id = $2) and m.ended_on is null and {filter}
          order by m.legal_entity_id, m.member_number"
     ))
     .bind(&current.tenant.default_locale)
-    .bind(entity)
-    .fetch_all(&mut *tx)
+    .bind(entity).all()
     .await?;
-    tx.commit().await?;
     Ok(rows)
 }
 
@@ -371,7 +339,6 @@ pub struct Ratification {
     responses((status = 204, description = "Ratificati"),
               (status = 400, body = ErrorBody, description = "`membership.resolution_required`")))]
 pub async fn ratify(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(r): Json<Ratification>,
 ) -> Result<StatusCode, AppError> {
@@ -379,18 +346,16 @@ pub async fn ratify(
     if reference.is_empty() {
         return Err(AppError::ResolutionRequired);
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, MEMBERSHIP_ADMIT).await?;
-    sqlx::query(
+    current.require(MEMBERSHIP_ADMIT).await?;
+    crate::sql::query(
         "update membership set ratified_on = $2, admission_ref = $3
          where id = any($1) and ratified_on is null and ended_on is null",
     )
     .bind(&r.membership_ids)
     .bind(r.ratified_on)
     .bind(reference)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -404,13 +369,12 @@ pub struct BookQuery {
 
 /// La tabella del libro soci dell'entità, senza permessi né transazione.
 pub(crate) async fn members_book_table(
-    conn: &mut PgConnection,
     _locale: &str,
     legal_entity_id: Uuid,
 ) -> Result<Table, AppError> {
-    let _entity: String = sqlx::query_scalar("select name from legal_entity where id = $1")
+    let _entity: String = crate::sql::query("select name from legal_entity where id = $1")
         .bind(legal_entity_id)
-        .fetch_optional(&mut *conn)
+        .scalar_optional()
         .await?
         .ok_or(AppError::NotFound)?;
     type Row = (
@@ -426,14 +390,13 @@ pub(crate) async fn members_book_table(
         Option<NaiveDate>,
         Option<String>,
     );
-    let rows: Vec<Row> = sqlx::query_as(
+    let rows: Vec<Row> = crate::sql::query(
         "select m.member_number, p.last_name, p.first_name, p.tax_code, p.birth_date, m.admitted_on,
                 m.admitted_year, m.admission_ref, m.category, m.ended_on, m.end_reason
          from membership m join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
          where m.legal_entity_id = $1 order by m.member_number",
     )
-    .bind(legal_entity_id)
-    .fetch_all(&mut *conn)
+    .bind(legal_entity_id).all()
     .await?;
     let text = |v: Option<String>| v.map_or(Cell::Empty, Cell::Text);
     Ok(Table {
@@ -485,15 +448,12 @@ pub async fn book(
     current: CurrentAccount,
     Query(q): Query<BookQuery>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let table =
-        members_book_table(&mut tx, &current.tenant.default_locale, q.legal_entity_id).await?;
-    let entity: String = sqlx::query_scalar("select name from legal_entity where id = $1")
+    current.require(PERSON_READ).await?;
+    let table = members_book_table(&current.tenant.default_locale, q.legal_entity_id).await?;
+    let entity: String = crate::sql::query("select name from legal_entity where id = $1")
         .bind(q.legal_entity_id)
-        .fetch_one(&mut *tx)
+        .scalar_one()
         .await?;
-    tx.commit().await?;
     table
         .download(
             q.format.unwrap_or(FileFormat::Pdf),
@@ -520,13 +480,11 @@ pub struct ComingOfAge {
 #[utoipa::path(get, path = "/memberships/coming-of-age", tag = "members", params(EntityFilter),
     security(("session" = [])), responses((status = 200, body = Vec<ComingOfAge>)))]
 pub async fn coming_of_age(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<EntityFilter>,
 ) -> Result<Json<Vec<ComingOfAge>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select m.id as membership_id, m.member_number, p.first_name, p.last_name, p.birth_date, m.category,
                 t.adult_category as proposed_category
          from membership m
@@ -537,10 +495,8 @@ pub async fn coming_of_age(
            and p.birth_date <= current_date - interval '18 years'
          order by p.birth_date",
     )
-    .bind(q.legal_entity_id)
-    .fetch_all(&mut *tx)
+    .bind(q.legal_entity_id).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -554,7 +510,6 @@ pub struct CategoryChange {
     request_body = CategoryChange, security(("session" = [])),
     responses((status = 204, description = "Cambiata"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn change_category(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(c): Json<CategoryChange>,
@@ -563,20 +518,18 @@ pub async fn change_category(
     if category.is_empty() {
         return Err(AppError::MembershipInvalid);
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, MEMBERSHIP_ADMIT).await?;
+    current.require(MEMBERSHIP_ADMIT).await?;
     let done =
-        sqlx::query("update membership set category = $2 where id = $1 and ended_on is null")
+        crate::sql::query("update membership set category = $2 where id = $1 and ended_on is null")
             .bind(id)
             .bind(category)
-            .execute(&mut *tx)
+            .exec()
             .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    let today = crate::tenancy::today(&mut tx).await?;
-    membership::recompute(&mut tx, Some(id), today, "cambio di categoria").await?;
-    tx.commit().await?;
+    let today = crate::tenancy::today().await?;
+    membership::recompute(Some(id), today, "cambio di categoria").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -602,18 +555,16 @@ pub struct RenewalOutcome {
 #[utoipa::path(post, path = "/memberships/renewal", tag = "members", request_body = Renewal,
     security(("session" = [])), responses((status = 200, body = RenewalOutcome)))]
 pub async fn renew(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(r): Json<Renewal>,
 ) -> Result<Json<RenewalOutcome>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, MEMBERSHIP_ADMIT).await?;
+    current.require(MEMBERSHIP_ADMIT).await?;
     let mut out = RenewalOutcome {
         renewed: 0,
         skipped: vec![],
     };
     for id in &r.membership_ids {
-        let row: Option<RenewalRow> = sqlx::query_as(
+        let row: Option<RenewalRow> = crate::sql::query(
             "select t.id, t.period_kind, (extract(year from t.duration) * 12 + extract(month from t.duration))::int,
                     extract(day from t.duration)::int, t.fixed_start, t.rollover_day,
                     exists (select 1 from membership_period p where p.membership_id = m.id
@@ -622,8 +573,7 @@ pub async fn renew(
              where m.id = $1 and m.ended_on is null",
         )
         .bind(id)
-        .bind(r.paid_on)
-        .fetch_optional(&mut *tx)
+        .bind(r.paid_on).optional()
         .await?;
         let Some((type_id, kind, months, days, fixed_start, rollover, covered)) = row else {
             out.skipped.push(*id);
@@ -641,20 +591,18 @@ pub async fn renew(
             r.paid_on,
         )
         .ok_or(AppError::MembershipInvalid)?;
-        sqlx::query(
+        crate::sql::query(
             "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, source)
              values ($1, $2, $3, $4, 'manual')",
         )
         .bind(id)
         .bind(type_id)
         .bind(starts_on)
-        .bind(ends_on)
-        .execute(&mut *tx)
+        .bind(ends_on).exec()
         .await?;
-        let today = crate::tenancy::today(&mut tx).await?;
-        membership::recompute(&mut tx, Some(*id), today, "rinnovo").await?;
+        let today = crate::tenancy::today().await?;
+        membership::recompute(Some(*id), today, "rinnovo").await?;
         out.renewed += 1;
     }
-    tx.commit().await?;
     Ok(Json(out))
 }

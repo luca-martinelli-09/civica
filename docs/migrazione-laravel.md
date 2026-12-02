@@ -110,10 +110,25 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 - **Date**: modelli e input di Laravel usano `laravel::time` (jiff); il contratto resta in chrono
   (o con `#[schema(value_type = …)]`), convertito con `support::time`. I commenti `///` sui tipi del
   contratto finiscono nell'OpenAPI: le note per chi sviluppa vanno in `//`.
-- **Transizione**: un handler è o tutto vecchio (pool sqlx, `tenancy::begin`) o tutto Laravel; le
-  funzioni condivise con aree non ancora convertite (es. `persons::insert`) restano in sqlx finché
-  servono, e spariscono con l'ultima area che le usa. Durante la transizione una richiesta tiene
-  due connessioni (quella di Laravel e quella del pool vecchio): `DB_MAX_CONNECTIONS=20`.
+- **Tutte le query sulla connessione di Laravel** (3/12/2026): le ~1300 query sqlx sono passate,
+  con un convertitore meccanico, al modulo `sql` (`sql::query(...).bind(...).all()/one()/exec()…`),
+  che usa la connessione predefinita di Laravel e quindi la transazione dell'ente. sqlx è alla 0.9,
+  la stessa di Laravel. Niente più `tx` passati di funzione in funzione né `begin/commit` a mano:
+  - la transazione della richiesta si annulla se la risposta viene da un errore (`AppError` o
+    errore di Laravel, segnati con `error::Failed`), non per uno stato d'errore scelto
+    dall'handler (es. 409 di un biglietto già usato), come il `?` di prima;
+  - savepoint (`sql::savepoint`) per le righe che possono fallire da sole (occorrenze in conflitto,
+    righe di un import) e per le prove a vuoto e le anteprime, che si annullano tenendo il risultato;
+  - `tenancy::run` / `run_by` aprono una transazione propria su un'altra connessione: lavoro
+    periodico ente per ente, job, rete fra enti, console, SSO, e le scritture che devono restare
+    anche se la richiesta fallisce (tentativi d'accesso, token OAuth revocati, codici 2FA consumati,
+    registro delle chiamate MCP, traccia di un import non valido);
+  - `sql::query_outside` per i contatori dei limiti di frequenza.
+  Restano su sqlx diretto solo i comandi della piattaforma con la connessione `owner` (seed, esempi,
+  backup) e alcuni test che preparano i dati.
+- **Stack dei test**: una richiesta in memoria sta tutta sullo stack del thread del test; con le
+  query di Laravel il test MCP superava i 2 MB: `RUST_MIN_STACK=8388608` in `.env.testing` e nella CI.
+  In produzione ogni connessione è un task sull'heap.
 - **Test**: `refresh_database` (ogni test in una transazione mai confermata) si potrà usare solo
   quando nessun codice scriverà più dal pool sqlx o dalla connessione `owner` fuori da quella
   transazione; fino ad allora i test si isolano con enti nuovi a ogni test, come prima.
@@ -132,6 +147,7 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | Area | Stato |
 |---|---|
 | Fondamenta (connessioni, gancio RLS, errori, policy) | fatta |
+| Tutte le query sulla connessione e nella transazione di Laravel | fatta; browser: giro di tutte le rotte GET sui quattro enti `esempio-*` (118 a 200, nessun 5xx), accesso SSO, cestino |
 | Persone (elenco, scheda, creazione, modifica, ricerca) | fatta: modello `Person` con policy e factory, `PersonInput` con `Valid<T>`, query builder (anche la ricerca per similarità con `db::raw!`), test in stile Laravel (client di test, factory, `tenancy::run`); browser su `esempio-sport` |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima

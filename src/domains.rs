@@ -3,6 +3,7 @@
 //! l'accesso (token di passaggio monouso, decisione D1).
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::{StatusCode, header};
@@ -15,7 +16,7 @@ use crate::AppState;
 use crate::auth::{CurrentAccount, new_token, session_cookie, start_session, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::DOMAIN_MANAGE;
-use crate::tenancy::{Tenant, begin, host_name, slug_from_host};
+use crate::tenancy::{Tenant, host_name, slug_from_host};
 
 /// Nome del record TXT di verifica: `_verifica.<host>`.
 pub const TXT_PREFIX: &str = "_verifica.";
@@ -51,15 +52,12 @@ pub async fn list(
     State(state): State<AppState>,
     current: CurrentAccount,
 ) -> Result<Json<DomainList>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DOMAIN_MANAGE).await?;
-    let items = sqlx::query_as::<_, Domain>(&format!(
+    current.require(DOMAIN_MANAGE).await?;
+    let items = crate::sql::query_built(&format!(
         "select {COLUMNS} from platform.tenant_domain where tenant_id = $1 order by is_primary desc, host"
     ))
-    .bind(current.tenant.id)
-    .fetch_all(&mut *tx)
+    .bind(current.tenant.id).all::<Domain>()
     .await?;
-    tx.commit().await?;
     Ok(Json(DomainList {
         items,
         cname_target: state.cname_target.as_deref().map(str::to_owned),
@@ -103,9 +101,8 @@ pub async fn add(
     Json(req): Json<NewDomain>,
 ) -> Result<(StatusCode, Json<Domain>), AppError> {
     let host = valid_host(&req.host, &state.base_domain).ok_or(AppError::DomainInvalid)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DOMAIN_MANAGE).await?;
-    let domain = sqlx::query_as::<_, Domain>(&format!(
+    current.require(DOMAIN_MANAGE).await?;
+    let domain = crate::sql::query_built(&format!(
         "insert into platform.tenant_domain (host, tenant_id, verification_token) values ($1, $2, $3)
          on conflict (host) do update
             set tenant_id = excluded.tenant_id, verification_token = excluded.verification_token,
@@ -115,25 +112,19 @@ pub async fn add(
     ))
     .bind(&host)
     .bind(current.tenant.id)
-    .bind(format!("gestionale-verifica={}", &new_token()[..32]))
-    .fetch_optional(&mut *tx)
+    .bind(format!("gestionale-verifica={}", &new_token()[..32])).optional::<Domain>()
     .await?
     .ok_or(AppError::DomainTaken)?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(domain)))
 }
 
-async fn own_domain(
-    tx: &mut sqlx::PgConnection,
-    tenant_id: Uuid,
-    host: &str,
-) -> Result<Domain, AppError> {
-    sqlx::query_as::<_, Domain>(&format!(
+async fn own_domain(tenant_id: Uuid, host: &str) -> Result<Domain, AppError> {
+    crate::sql::query_built(&format!(
         "select {COLUMNS} from platform.tenant_domain where host = $1 and tenant_id = $2"
     ))
     .bind(host.to_ascii_lowercase())
     .bind(tenant_id)
-    .fetch_optional(tx)
+    .optional::<Domain>()
     .await?
     .ok_or(AppError::NotFound)
 }
@@ -150,9 +141,8 @@ pub async fn verify(
     current: CurrentAccount,
     Path(host): Path<String>,
 ) -> Result<Json<Domain>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DOMAIN_MANAGE).await?;
-    let domain = own_domain(&mut tx, current.tenant.id, &host).await?;
+    current.require(DOMAIN_MANAGE).await?;
+    let domain = own_domain(current.tenant.id, &host).await?;
     let records = state
         .dns
         .txt(format!("{TXT_PREFIX}{}", domain.host))
@@ -161,7 +151,7 @@ pub async fn verify(
     let found = records
         .iter()
         .any(|r| r.trim() == domain.verification_token);
-    let domain = sqlx::query_as::<_, Domain>(&format!(
+    let domain = crate::sql::query_built(&format!(
         "update platform.tenant_domain set last_checked_at = now(),
                 status = case when $3 then 'active' else 'failed' end,
                 verified_at = case when $3 then now() else verified_at end,
@@ -171,10 +161,8 @@ pub async fn verify(
     ))
     .bind(&domain.host)
     .bind(current.tenant.id)
-    .bind(found)
-    .fetch_one(&mut *tx)
+    .bind(found).one::<Domain>()
     .await?;
-    tx.commit().await?;
     if found {
         Ok(Json(domain))
     } else {
@@ -193,24 +181,21 @@ pub struct DomainUpdate {
     request_body = DomainUpdate, security(("session" = [])),
     responses((status = 200, body = Domain), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(host): Path<String>,
     Json(req): Json<DomainUpdate>,
 ) -> Result<Json<Domain>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DOMAIN_MANAGE).await?;
-    let domain = sqlx::query_as::<_, Domain>(&format!(
+    current.require(DOMAIN_MANAGE).await?;
+    let domain = crate::sql::query_built(&format!(
         "update platform.tenant_domain set allow_backoffice = $3 where host = $1 and tenant_id = $2
          returning {COLUMNS}"
     ))
     .bind(host.to_ascii_lowercase())
     .bind(current.tenant.id)
     .bind(req.allow_backoffice)
-    .fetch_optional(&mut *tx)
+    .optional::<Domain>()
     .await?
     .ok_or(AppError::NotFound)?;
-    tx.commit().await?;
     Ok(Json(domain))
 }
 
@@ -243,20 +228,17 @@ pub async fn site(State(state): State<AppState>, tenant: Tenant) -> Json<Site> {
     security(("session" = [])),
     responses((status = 204, description = "Tolto"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn remove(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(host): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, DOMAIN_MANAGE).await?;
+    current.require(DOMAIN_MANAGE).await?;
     let removed =
-        sqlx::query("delete from platform.tenant_domain where host = $1 and tenant_id = $2")
+        crate::sql::query("delete from platform.tenant_domain where host = $1 and tenant_id = $2")
             .bind(host.to_ascii_lowercase())
             .bind(current.tenant.id)
-            .execute(&mut *tx)
+            .exec()
             .await?;
-    tx.commit().await?;
-    if removed.rows_affected() == 0 {
+    if removed == 0 {
         Err(AppError::NotFound)
     } else {
         Ok(StatusCode::NO_CONTENT)
@@ -278,13 +260,13 @@ pub async fn tls_ask(
     Query(q): Query<TlsAsk>,
 ) -> Result<StatusCode, AppError> {
     let host = host_name(&q.domain);
-    let known: bool = sqlx::query_scalar(
+    let known: bool = crate::sql::query(
         "select exists (select 1 from platform.tenant_domain where host = $1 and status = 'active')
              or exists (select 1 from platform.tenant where slug = $2)",
     )
     .bind(&host)
     .bind(slug_from_host(&host, &state.base_domain))
-    .fetch_one(&state.pool)
+    .scalar_one()
     .await?;
     Ok(if known {
         StatusCode::OK
@@ -331,29 +313,26 @@ pub async fn handoff(
     Json(req): Json<HandoffRequest>,
 ) -> Result<Json<Handoff>, AppError> {
     let host = host_name(&req.host);
-    let mut tx = current.begin(&state.pool).await?;
     let same_tenant = slug_from_host(&host, &state.base_domain).as_deref() == Some(current.tenant.slug.as_str())
-        || sqlx::query_scalar::<_, bool>(
+        || crate::sql::query(
             "select exists (select 1 from platform.tenant_domain where host = $1 and tenant_id = $2 and status = 'active')",
         )
         .bind(&host)
-        .bind(current.tenant.id)
-        .fetch_one(&mut *tx)
+        .bind(current.tenant.id).scalar_one::<bool>()
         .await?;
     if !same_tenant {
         return Err(AppError::NotFound);
     }
     let token = new_token();
-    sqlx::query(
+    crate::sql::query(
         "insert into auth_token (account_id, purpose, token_hash, expires_at)
          values ($1, 'handoff', $2, now() + make_interval(secs => $3))",
     )
     .bind(current.id)
     .bind(token_hash(&token))
     .bind(f64::from(HANDOFF_SECONDS))
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    tx.commit().await?;
     let scheme = if state.secure_cookies {
         "https"
     } else {
@@ -397,22 +376,20 @@ pub struct HandoffRedeem {
               (status = 400, body = ErrorBody, description = "`auth.token_invalid`")))]
 pub async fn handoff_redeem(
     State(state): State<AppState>,
-    tenant: Tenant,
+    _tenant: Tenant,
     jar: CookieJar,
     Query(q): Query<HandoffRedeem>,
 ) -> Result<Response, AppError> {
-    let mut tx = begin(&state.pool, tenant.id).await?;
-    let account_id: Uuid = sqlx::query_scalar(
+    let account_id: Uuid = crate::sql::query(
         "update auth_token set used_at = now()
          where token_hash = $1 and purpose = 'handoff' and used_at is null and expires_at > now()
          returning account_id",
     )
     .bind(token_hash(&q.token))
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?
     .ok_or(AppError::TokenInvalid)?;
-    let session = start_session(&mut tx, account_id).await?;
-    tx.commit().await?;
+    let session = start_session(account_id).await?;
     let mut response = (
         jar.add(session_cookie(&state, session)),
         Redirect::to(&safe_next(q.next.as_deref())),

@@ -1,6 +1,7 @@
 //! Persone dell'ente: elenco con ricerca, ordinamento e pagine; scheda, creazione e modifica con
 //! il controllo del codice fiscale.
 
+use crate::sql::Fetch as _;
 use std::collections::HashMap;
 
 use axum::Json;
@@ -13,7 +14,6 @@ use laravel::model::{create, update};
 use laravel::prelude::{Authorizable, Params, Valid};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::Row;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -348,11 +348,9 @@ pub(crate) fn validate(mut input: PersonInput, today: NaiveDate) -> Result<Perso
     Ok(input)
 }
 
-fn taken(e: sqlx::Error) -> AppError {
-    match &e {
-        sqlx::Error::Database(db) if db.constraint() == Some("person_tax_code") => {
-            AppError::TaxCodeTaken
-        }
+fn taken(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.constraint() == Some("person_tax_code") => AppError::TaxCodeTaken,
         _ => e.into(),
     }
 }
@@ -433,10 +431,7 @@ const INPUT_COLUMNS: &str = "first_name, last_name, birth_date, sex, tax_code, b
 
 const VALUES: &str = "$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16";
 
-fn bind_input<'q>(
-    query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
-    p: PersonInput,
-) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
+fn bind_input(query: crate::sql::Query, p: PersonInput) -> crate::sql::Query {
     query
         .bind(p.first_name)
         .bind(p.last_name)
@@ -457,36 +452,28 @@ fn bind_input<'q>(
 }
 
 /// Inserisce una persona già validata (`validate`).
-pub(crate) async fn insert(
-    conn: &mut sqlx::PgConnection,
-    input: PersonInput,
-) -> Result<Uuid, AppError> {
-    Ok(bind_input(
-        sqlx::query(&format!(
+pub(crate) async fn insert(input: PersonInput) -> Result<Uuid, AppError> {
+    bind_input(
+        crate::sql::query_built(&format!(
             "insert into person ({INPUT_COLUMNS}) values ({VALUES}) returning id"
         )),
         input,
     )
-    .fetch_one(conn)
+    .scalar_one()
     .await
-    .map_err(taken)?
-    .get("id"))
+    .map_err(taken)
 }
 
 /// Sostituisce i dati di una persona con quelli già validati (fusione).
-pub(crate) async fn overwrite(
-    conn: &mut sqlx::PgConnection,
-    id: Uuid,
-    input: PersonInput,
-) -> Result<(), AppError> {
+pub(crate) async fn overwrite(id: Uuid, input: PersonInput) -> Result<(), AppError> {
     bind_input(
-        sqlx::query(&format!(
+        crate::sql::query_built(&format!(
             "update person set ({INPUT_COLUMNS}) = row({VALUES}), tax_code_status = 'valid' where id = $17"
         )),
         input,
     )
     .bind(id)
-    .execute(conn)
+    .exec()
     .await
     .map_err(taken)?;
     Ok(())
@@ -525,7 +512,7 @@ pub async fn create(
     })
     .await
     .map_err(tax_code_taken)?;
-    events::record("person.created", "person", person.id, json!({})).await?;
+    events::emit("person.created", "person", person.id, json!({})).await?;
     Ok((StatusCode::CREATED, Json(card(person).await?)))
 }
 
@@ -565,7 +552,7 @@ pub async fn update(
     })
     .await
     .map_err(tax_code_taken)?;
-    events::record("person.updated", "person", person.id, json!({})).await?;
+    events::emit("person.updated", "person", person.id, json!({})).await?;
     Ok(Json(card(person).await?))
 }
 

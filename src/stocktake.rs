@@ -5,6 +5,7 @@
 //! Permesso `inventory.manage`.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
@@ -40,16 +41,11 @@ const SESSIONS: &str = "select s.id, s.location, s.started_at, s.closed_at, s.no
 /// I giri di inventario, dal più recente. Permesso `person.read`.
 #[utoipa::path(get, path = "/inventory-sessions", tag = "inventory", security(("session" = [])),
     responses((status = 200, body = Vec<Session>)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<Session>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!("{SESSIONS} order by s.started_at desc"))
-        .fetch_all(&mut *tx)
+pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Session>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!("{SESSIONS} order by s.started_at desc"))
+        .all()
         .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -64,24 +60,20 @@ pub struct SessionInput {
     security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn start(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(s): Json<SessionInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
     if s.location.trim().is_empty() {
         return Err(invalid("ubicazione"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, INVENTORY_MANAGE).await?;
-    let id: Uuid = sqlx::query_scalar(
+    current.require(INVENTORY_MANAGE).await?;
+    let id: Uuid = crate::sql::query(
         "insert into inventory_session (location, note, by_account_id) values ($1, $2, $3) returning id",
     )
     .bind(s.location.trim())
     .bind(s.note.as_deref().map(str::trim).filter(|n| !n.is_empty()))
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -128,13 +120,13 @@ const LINES: &str = "with s as (select * from inventory_session where id = $1),
      from inventory_check c, s where c.session_id = s.id and c.asset_id is null
      order by 1 nulls last, 2";
 
-async fn detail_of(conn: &mut sqlx::PgConnection, id: Uuid) -> Result<StocktakeDetail, AppError> {
-    let session: Session = sqlx::query_as(&format!("{SESSIONS} where s.id = $1"))
+async fn detail_of(id: Uuid) -> Result<StocktakeDetail, AppError> {
+    let session: Session = crate::sql::query_built(&format!("{SESSIONS} where s.id = $1"))
         .bind(id)
-        .fetch_optional(&mut *conn)
+        .optional()
         .await?
         .ok_or(AppError::NotFound)?;
-    let lines = sqlx::query_as(LINES).bind(id).fetch_all(conn).await?;
+    let lines = crate::sql::query(LINES).bind(id).all().await?;
     Ok(StocktakeDetail { session, lines })
 }
 
@@ -142,14 +134,11 @@ async fn detail_of(conn: &mut sqlx::PgConnection, id: Uuid) -> Result<StocktakeD
 #[utoipa::path(get, path = "/inventory-sessions/{id}", tag = "inventory", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = StocktakeDetail), (status = 404, body = ErrorBody)))]
 pub async fn detail(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<StocktakeDetail>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let d = detail_of(&mut tx, id).await?;
-    tx.commit().await?;
+    current.require(PERSON_READ).await?;
+    let d = detail_of(id).await?;
     Ok(Json(d))
 }
 
@@ -178,7 +167,6 @@ fn code_of(read: &str) -> String {
     request_body = StocktakeScan, security(("session" = [])),
     responses((status = 200, body = StocktakeLine), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn scan(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(s): Json<StocktakeScan>,
@@ -187,24 +175,23 @@ pub async fn scan(
     if code.is_empty() {
         return Err(invalid("codice"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, INVENTORY_MANAGE).await?;
-    let location: String = sqlx::query_scalar(
+    current.require(INVENTORY_MANAGE).await?;
+    let location: String = crate::sql::query(
         "select location from inventory_session where id = $1 and closed_at is null",
     )
     .bind(id)
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?
     .ok_or_else(|| invalid("il giro è chiuso"))?;
     if let Some(c) = &s.condition
-        && !crate::inventory::in_list(&mut tx, "asset_conditions", c).await?
+        && !crate::inventory::in_list("asset_conditions", c).await?
     {
         return Err(invalid("condizione fuori dall'elenco"));
     }
     let asset: Option<(Uuid, String, Option<String>, String)> =
-        sqlx::query_as("select id, name, location, condition from asset where code = $1")
+        crate::sql::query("select id, name, location, condition from asset where code = $1")
             .bind(&code)
-            .fetch_optional(&mut *tx)
+            .optional()
             .await?;
     let (asset_id, name, registered, condition, result) = match asset {
         Some((asset, name, at, condition)) => {
@@ -218,7 +205,7 @@ pub async fn scan(
         }
         None => (None, None, None, None, "unregistered"),
     };
-    sqlx::query(
+    crate::sql::query(
         "insert into inventory_check (session_id, asset_id, code, result, condition) values ($1, $2, $3, $4, $5)
          on conflict (tenant_id, session_id, code) do update
          set result = excluded.result, condition = excluded.condition, at = now()",
@@ -227,10 +214,8 @@ pub async fn scan(
     .bind(asset_id)
     .bind(&code)
     .bind(result)
-    .bind(s.condition.as_ref().or(condition.as_ref()))
-    .execute(&mut *tx)
+    .bind(s.condition.as_ref().or(condition.as_ref())).exec()
     .await?;
-    tx.commit().await?;
     Ok(Json(StocktakeLine {
         asset_id,
         code,
@@ -257,21 +242,18 @@ pub struct CloseInput {
     request_body = CloseInput, security(("session" = [])),
     responses((status = 200, body = StocktakeDetail), (status = 404, body = ErrorBody)))]
 pub async fn close(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(c): Json<CloseInput>,
 ) -> Result<Json<StocktakeDetail>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, INVENTORY_MANAGE).await?;
-    let location: String = sqlx::query_scalar(
+    current.require(INVENTORY_MANAGE).await?;
+    let location: String = crate::sql::query(
         "update inventory_session set closed_at = now() where id = $1 and closed_at is null returning location",
     )
-    .bind(id)
-    .fetch_optional(&mut *tx)
+    .bind(id).scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    sqlx::query(
+    crate::sql::query(
         "insert into inventory_check (session_id, asset_id, code, result)
          select $1, a.id, a.code, 'missing' from asset a
          where a.location = $2 and a.disposed_on is null
@@ -279,21 +261,18 @@ pub async fn close(
            and not exists (select 1 from asset_loan l where l.asset_id = a.id and l.returned_on is null)",
     )
     .bind(id)
-    .bind(&location)
-    .execute(&mut *tx)
+    .bind(&location).exec()
     .await?;
     if c.apply_changes {
-        sqlx::query(
+        crate::sql::query(
             "update asset a set location = $2, condition = coalesce(c.condition, a.condition)
              from inventory_check c where c.session_id = $1 and c.asset_id = a.id and c.result = 'changed'",
         )
         .bind(id)
-        .bind(&location)
-        .execute(&mut *tx)
+        .bind(&location).exec()
         .await?;
     }
-    let d = detail_of(&mut tx, id).await?;
-    tx.commit().await?;
+    let d = detail_of(id).await?;
     Ok(Json(d))
 }
 
@@ -314,27 +293,24 @@ pub async fn report(
     Path(id): Path<Uuid>,
     Query(q): Query<ReportQuery>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let d = detail_of(&mut tx, id).await?;
-    let conditions: std::collections::HashMap<String, String> = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let d = detail_of(id).await?;
+    let conditions: std::collections::HashMap<String, String> = crate::sql::query(
         "select i.code, coalesce(i.label_i18n ->> $1, i.label_i18n ->> 'it') from option_item i
          join option_list l on l.tenant_id = i.tenant_id and l.id = i.option_list_id where l.code = 'asset_conditions'",
     )
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?
     .into_iter()
     .collect();
-    let operator: Option<String> = sqlx::query_scalar(
+    let operator: Option<String> = crate::sql::query(
         "select p.first_name || ' ' || p.last_name from inventory_session s
          join account a on a.tenant_id = s.tenant_id and a.id = s.by_account_id
          join person p on p.tenant_id = a.tenant_id and p.id = a.person_id where s.id = $1",
     )
     .bind(id)
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?;
-    tx.commit().await?;
     let signers = [
         format!("Ha fatto il giro: {}", operator.unwrap_or_default()),
         "Il responsabile dell'inventario".to_owned(),

@@ -4,6 +4,7 @@
 //! mai come sovrascrittura. Un ente nuovo prende anche le voci del menu spente del profilo.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use serde::{Deserialize, Serialize};
@@ -75,17 +76,12 @@ pub struct ProfileInfo {
 /// Profili disponibili, con la versione già applicata all'ente. Permesso `person.read`.
 #[utoipa::path(get, path = "/profiles", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<ProfileInfo>)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<ProfileInfo>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+pub async fn list(current: CurrentAccount) -> Result<Json<Vec<ProfileInfo>>, AppError> {
+    current.require(PERSON_READ).await?;
     let applied: Vec<(String, i32)> =
-        sqlx::query_as("select profile_code, profile_version from tenant_profile")
-            .fetch_all(&mut *tx)
+        crate::sql::query("select profile_code, profile_version from tenant_profile")
+            .all()
             .await?;
-    tx.commit().await?;
     Ok(Json(
         PROFILES
             .iter()
@@ -167,13 +163,11 @@ pub(crate) async fn install(
         Some((p.code, p.version)),
     )
     .await?;
-    let mut tx = current.begin(&state.pool).await?;
-    sqlx::query("update platform.tenant set hidden_modules = $2 where id = $1")
+    crate::sql::query("update platform.tenant set hidden_modules = $2 where id = $1")
         .bind(current.tenant.id)
         .bind(p.hidden_modules)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    tx.commit().await?;
     Ok(report)
 }
 

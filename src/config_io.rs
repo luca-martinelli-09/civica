@@ -4,11 +4,11 @@
 //! nessuna. Le rimozioni restano proposte; i permessi delicati dei ruoli vogliono una conferma
 //! ciascuno. Lo stesso formato serve ai profili.
 
+use crate::sql::Fetch as _;
 use std::collections::BTreeMap;
 
 use serde::Serialize;
 use serde_json::{Map, Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -615,15 +615,12 @@ fn strip(mut v: Value) -> Value {
     v
 }
 
-async fn rows(conn: &mut PgConnection, sql: &str) -> Result<Vec<Value>, AppError> {
-    let rows: Vec<Value> = sqlx::query_scalar(sql).fetch_all(conn).await?;
+async fn rows(sql: &str) -> Result<Vec<Value>, AppError> {
+    let rows: Vec<Value> = crate::sql::query_built(sql).scalar_all().await?;
     Ok(rows.into_iter().map(strip).collect())
 }
 
-async fn export_section(
-    conn: &mut PgConnection,
-    section: &Section,
-) -> Result<Vec<Value>, AppError> {
+async fn export_section(section: &Section) -> Result<Vec<Value>, AppError> {
     match &section.kind {
         Kind::Plain(p) => {
             let sql = format!(
@@ -633,11 +630,10 @@ async fn export_section(
                 p.order.map(|o| format!("{o}, ")).unwrap_or_default(),
                 p.key
             );
-            rows(conn, &sql).await
+            rows(&sql).await
         }
         Kind::LegalEntities => {
             rows(
-                conn,
                 "select jsonb_build_object('code', e.code, 'name', e.name, 'legal_form', e.legal_form,
                         'ets_branch', e.ets_branch, 'tax_code', e.tax_code, 'vat_number', e.vat_number,
                         'address', e.address, 'fiscal_year_start_month', e.fiscal_year_start_month,
@@ -669,7 +665,6 @@ async fn export_section(
         }
         Kind::Branding => {
             rows(
-                conn,
                 "select jsonb_build_object('legal_entity', e.code, 'primary_color', b.primary_color,
                         'secondary_color', b.secondary_color)
                  from branding b join legal_entity e on e.tenant_id = b.tenant_id and e.id = b.legal_entity_id
@@ -679,7 +674,6 @@ async fn export_section(
         }
         Kind::InstallmentPlans => {
             rows(
-                conn,
                 "select jsonb_build_object('code', p.code, 'name', p.name_i18n,
                         'lines', (select coalesce(jsonb_agg(jsonb_build_object('share_bp', l.share_bp, 'due_rule', l.due_rule,
                                   'min_amount_cents', l.min_amount_cents) order by l.seq), '[]')
@@ -690,7 +684,6 @@ async fn export_section(
         }
         Kind::Notices => {
             rows(
-                conn,
                 "select jsonb_build_object('legal_entity', e.code, 'kind', n.kind, 'version', n.version,
                         'locale', n.locale, 'title', n.title, 'body', n.body, 'self_consent_age', n.self_consent_age,
                         'guardian_signature_rule', n.guardian_signature_rule, 'published', n.published_at is not null)
@@ -701,7 +694,6 @@ async fn export_section(
         }
         Kind::Terms => {
             rows(
-                conn,
                 "select jsonb_build_object('unit', s.code, 'term', t.term, 'labels', t.labels)
                  from term_label t left join section s on s.tenant_id = t.tenant_id and s.id = t.section_id
                  order by s.code nulls first, t.term",
@@ -710,7 +702,6 @@ async fn export_section(
         }
         Kind::Roles => {
             rows(
-                conn,
                 "select jsonb_build_object('key', r.key, 'name', r.name_i18n, 'reach', r.reach, 'permissions',
                         (select coalesce(jsonb_agg(p.permission order by p.permission), '[]')
                          from role_permission p where p.role_id = r.id))
@@ -720,7 +711,6 @@ async fn export_section(
         }
         Kind::Offers => {
             rows(
-                conn,
                 "select jsonb_build_object('code', o.code, 'name', o.name_i18n, 'description', o.description_i18n,
                         'offer_type', t.code, 'unit', s.code, 'season', se.code, 'capacity', o.capacity,
                         'waitlist_enabled', o.waitlist_enabled, 'waitlist_offer_hours', o.waitlist_offer_hours,
@@ -759,9 +749,8 @@ async fn export_section(
             .await
         }
         Kind::DocumentTemplates => {
-            document_templates::ensure_defaults(conn).await?;
+            document_templates::ensure_defaults().await?;
             rows(
-                conn,
                 "select jsonb_strip_nulls(jsonb_build_object('code', code, 'kind', kind, 'name', name, 'paper', paper,
                                           'parent', parent_code, 'subject', subject, 'description', description, 'html', html,
                                           'guardian_signature_rule', guardian_signature_rule,
@@ -775,14 +764,14 @@ async fn export_section(
 }
 
 /// Tutta la configurazione (o le sezioni chieste), pronta per il file YAML.
-pub async fn export(conn: &mut PgConnection, only: &[String]) -> Result<Value, AppError> {
+pub async fn export(only: &[String]) -> Result<Value, AppError> {
     let mut doc = Map::new();
     doc.insert("format_version".into(), json!(FORMAT_VERSION));
     for section in SECTIONS {
         if only.is_empty() || only.iter().any(|s| s == section.name) {
             doc.insert(
                 section.name.into(),
-                Value::Array(export_section(conn, section).await?),
+                Value::Array(export_section(section).await?),
             );
         }
     }
@@ -924,19 +913,14 @@ fn diff(section: &Section, before: &[Value], file: &[Value]) -> SectionDiff {
     d
 }
 
-async fn lookup(
-    conn: &mut PgConnection,
-    r: &Ref,
-    code: &Value,
-    section: &str,
-) -> Result<Value, AppError> {
+async fn lookup(r: &Ref, code: &Value, section: &str) -> Result<Value, AppError> {
     let Some(code) = code.as_str() else {
         return Ok(Value::Null);
     };
     let id: Option<Uuid> =
-        sqlx::query_scalar(&format!("select id from {} where {} = $1", r.table, r.key))
+        crate::sql::query_built(&format!("select id from {} where {} = $1", r.table, r.key))
             .bind(code)
-            .fetch_optional(conn)
+            .scalar_optional()
             .await?;
     id.map(|id| json!(id))
         .ok_or_else(|| invalid(section, code, format!("{} sconosciuto", r.field)))
@@ -946,7 +930,6 @@ async fn lookup(
 /// restano come sono o prendono il predefinito).
 #[allow(clippy::too_many_arguments)]
 async fn upsert(
-    conn: &mut PgConnection,
     locale: &str,
     section: &str,
     table: &str,
@@ -973,7 +956,7 @@ async fn upsert(
     }
     for r in refs {
         if let Some(v) = row.get(r.field) {
-            rec.insert(r.column.into(), lookup(conn, r, v, section).await?);
+            rec.insert(r.column.into(), lookup(r, v, section).await?);
             cols.push(r.column.into());
         }
     }
@@ -991,13 +974,13 @@ async fn upsert(
         "insert into {table} ({list}) select {list} from jsonb_populate_record(null::{table}, $1)
          on conflict {conflict} do update set {updates} returning id"
     );
-    sqlx::query_scalar(&sql)
+    crate::sql::query_built(&sql)
         .bind(Value::Object(rec))
-        .fetch_one(conn)
+        .scalar_one()
         .await
-        .map_err(|e| match e {
-            sqlx::Error::Database(db) => invalid(section, code, db.message()),
-            other => other.into(),
+        .map_err(|e| match crate::sql::db_error(&e) {
+            Some(db) => invalid(section, code, db.message()),
+            None => e.into(),
         })
 }
 
@@ -1008,7 +991,6 @@ fn list<'a>(row: &'a Value, field: &str) -> &'a [Value] {
 }
 
 async fn import_rows(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     section: &Section,
     file: &[Value],
@@ -1023,7 +1005,6 @@ async fn import_rows(
         match &section.kind {
             Kind::Plain(p) => {
                 let id = upsert(
-                    conn,
                     &current.tenant.default_locale,
                     name,
                     p.table,
@@ -1038,7 +1019,6 @@ async fn import_rows(
                 for c in p.children {
                     for child in list(row, c.field) {
                         upsert(
-                            conn,
                             &current.tenant.default_locale,
                             name,
                             c.table,
@@ -1070,7 +1050,6 @@ async fn import_rows(
                     "payment_instructions",
                 ];
                 let id = upsert(
-                    conn,
                     &current.tenant.default_locale,
                     name,
                     "legal_entity",
@@ -1084,18 +1063,19 @@ async fn import_rows(
                 .await?;
                 if let Some(regs) = row.get("registrations") {
                     // i registri sono un attributo dell'entità: il file li sostituisce
-                    sqlx::query("delete from legal_entity_registration where legal_entity_id = $1")
-                        .bind(id)
-                        .execute(&mut *conn)
-                        .await?;
-                    sqlx::query(
+                    crate::sql::query(
+                        "delete from legal_entity_registration where legal_entity_id = $1",
+                    )
+                    .bind(id)
+                    .exec()
+                    .await?;
+                    crate::sql::query(
                         "insert into legal_entity_registration (legal_entity_id, registry, number, since, until)
                          select $1, r.registry, r.number, r.since, r.until
                          from jsonb_to_recordset($2) as r(registry text, number text, since date, until date)",
                     )
                     .bind(id)
-                    .bind(regs)
-                    .execute(&mut *conn)
+                    .bind(regs).exec()
                     .await
                     .map_err(|e| invalid(name, &key_of(section, row), e))?;
                 }
@@ -1103,7 +1083,6 @@ async fn import_rows(
                 let entity = json!(id);
                 for t in list(row, "membership_types") {
                     upsert(
-                        conn,
                         locale,
                         name,
                         "membership_type",
@@ -1133,12 +1112,11 @@ async fn import_rows(
                     // il tipo di tessera si cerca fra quelli di questa entità
                     let type_id = match r.get("membership_type").and_then(Value::as_str) {
                         Some(code) => {
-                            let found: Option<Uuid> = sqlx::query_scalar(
+                            let found: Option<Uuid> = crate::sql::query(
                                 "select id from membership_type where legal_entity_id = $1 and code = $2",
                             )
                             .bind(id)
-                            .bind(code)
-                            .fetch_optional(&mut *conn)
+                            .bind(code).scalar_optional()
                             .await?;
                             json!(found.ok_or_else(|| invalid(
                                 name,
@@ -1149,7 +1127,6 @@ async fn import_rows(
                         None => Value::Null,
                     };
                     upsert(
-                        conn,
                         locale,
                         name,
                         "membership_status_rule",
@@ -1188,14 +1165,13 @@ async fn import_rows(
                 r["name"] = json!(text_of(&r["name"], locale));
                 let plan: charges::InstallmentPlan =
                     serde_json::from_value(r).map_err(|e| invalid(name, &key, e))?;
-                charges::save_plan(conn, locale, &plan)
+                charges::save_plan(locale, &plan)
                     .await
                     .map_err(|e| invalid(name, &key, e))?;
             }
             Kind::Notices => {
                 let key = key_of(section, row);
                 let entity = lookup(
-                    conn,
                     &Ref {
                         column: "",
                         field: "legal_entity",
@@ -1216,14 +1192,13 @@ async fn import_rows(
                 let published = r.get("published").and_then(Value::as_bool).unwrap_or(false);
                 let notice: consents::NoticeInput =
                     serde_json::from_value(r).map_err(|e| invalid(name, &key, e))?;
-                consents::import(conn, &notice, published)
+                consents::import(&notice, published)
                     .await
                     .map_err(|e| invalid(name, &key, e))?;
             }
             Kind::Branding => {
                 let key = key_of(section, row);
                 let entity = lookup(
-                    conn,
                     &Ref {
                         column: "",
                         field: "legal_entity",
@@ -1246,7 +1221,7 @@ async fn import_rows(
                         "il colore principale si legge poco sul bianco",
                     ));
                 }
-                sqlx::query(
+                crate::sql::query(
                     "insert into branding (legal_entity_id, primary_color, secondary_color)
                      values ($1, coalesce($2, '#1f1d1a'), coalesce($3, '#6b655c'))
                      on conflict (tenant_id, legal_entity_id) do update
@@ -1255,8 +1230,7 @@ async fn import_rows(
                 )
                 .bind(entity.as_str().and_then(|s| s.parse::<Uuid>().ok()))
                 .bind(primary)
-                .bind(secondary)
-                .execute(&mut *conn)
+                .bind(secondary).exec()
                 .await
                 .map_err(|e| invalid(name, &key, e))?;
             }
@@ -1270,7 +1244,6 @@ async fn import_rows(
                 let unit = match row.get("unit") {
                     Some(code) if !code.is_null() => Some(
                         lookup(
-                            conn,
                             &Ref {
                                 column: "",
                                 field: "unit",
@@ -1287,30 +1260,28 @@ async fn import_rows(
                     .flatten(),
                     _ => None,
                 };
-                sqlx::query(
+                crate::sql::query(
                     "insert into term_label (section_id, term, labels) values ($1, $2, $3)
                      on conflict (tenant_id, section_id, term) do update set labels = excluded.labels",
                 )
                 .bind(unit)
                 .bind(term)
-                .bind(&row["labels"])
-                .execute(&mut *conn)
+                .bind(&row["labels"]).exec()
                 .await
                 .map_err(|e| invalid(name, &key, e))?;
             }
             Kind::Roles => {
                 let key = key_of(section, row);
-                let system: bool = sqlx::query_scalar(
+                let system: bool = crate::sql::query(
                     "select exists (select 1 from role where key = $1 and is_system)",
                 )
                 .bind(&key)
-                .fetch_one(&mut *conn)
+                .scalar_one()
                 .await?;
                 if system {
                     return Err(invalid(name, &key, "i ruoli di sistema non si importano"));
                 }
                 let id = upsert(
-                    conn,
                     &current.tenant.default_locale,
                     name,
                     "role",
@@ -1337,22 +1308,20 @@ async fn import_rows(
                             format!("{perm} non si dà a un ruolo limitato"),
                         ));
                     }
-                    let held: bool = sqlx::query_scalar(
+                    let held: bool = crate::sql::query(
                         "select exists (select 1 from role_permission where role_id = $1 and permission = $2)",
                     )
                     .bind(id)
-                    .bind(perm)
-                    .fetch_one(&mut *conn)
+                    .bind(perm).scalar_one()
                     .await?;
                     let label = format!("{key}:{perm}");
                     if !held && SENSITIVE.contains(&perm) && !confirm.contains(&label) {
                         pending.push(label);
                         continue;
                     }
-                    sqlx::query("insert into role_permission (role_id, permission) values ($1, $2) on conflict do nothing")
+                    crate::sql::query("insert into role_permission (role_id, permission) values ($1, $2) on conflict do nothing")
                         .bind(id)
-                        .bind(perm)
-                        .execute(&mut *conn)
+                        .bind(perm).exec()
                         .await?;
                 }
             }
@@ -1360,7 +1329,6 @@ async fn import_rows(
                 let key = key_of(section, row);
                 let locale = &current.tenant.default_locale;
                 let id = upsert(
-                    conn,
                     locale,
                     name,
                     "offer",
@@ -1415,7 +1383,7 @@ async fn import_rows(
                     .map(|o| offer_option(o, locale))
                     .collect::<Result<_, _>>()
                     .map_err(|e| invalid(name, &key, e))?;
-                save_options(conn, locale, id, &options)
+                save_options(locale, id, &options)
                     .await
                     .map_err(|e| invalid(name, &key, e))?;
                 let requirements: Vec<Requirement> = list(row, "requirements")
@@ -1427,7 +1395,7 @@ async fn import_rows(
                     })
                     .collect::<Result<_, _>>()
                     .map_err(|e| invalid(name, &key, e))?;
-                save_requirements(conn, current, ("offer_id", id), &requirements)
+                save_requirements(current, ("offer_id", id), &requirements)
                     .await
                     .map_err(|e| invalid(name, &key, e))?;
                 let prices: Vec<prices::OfferPrice> = list(row, "prices")
@@ -1439,7 +1407,7 @@ async fn import_rows(
                     })
                     .collect::<Result<_, _>>()
                     .map_err(|e| invalid(name, &key, e))?;
-                prices::save_prices(conn, locale, id, &prices)
+                prices::save_prices(locale, id, &prices)
                     .await
                     .map_err(|e| invalid(name, &key, e))?;
             }
@@ -1484,7 +1452,7 @@ async fn import_rows(
                     fields: &fields,
                 };
                 document_templates::check(&kind, &draft).map_err(|e| invalid(name, &key, e))?;
-                document_templates::validate(conn, current, &key, &kind, &draft)
+                document_templates::validate(current, &key, &kind, &draft)
                     .await
                     .map_err(|e| invalid(name, &key, e))?;
                 let fields = serde_json::to_value(&fields).map_err(|e| invalid(name, &key, e))?;
@@ -1499,12 +1467,11 @@ async fn import_rows(
                     Option<String>,
                     Value,
                 );
-                let last: Option<Last> = sqlx::query_as(
+                let last: Option<Last> = crate::sql::query(
                     "select kind, version, name, paper, parent_code, subject, html, guardian_signature_rule, fields
                      from document_template where code = $1 order by version desc limit 1",
                 )
-                .bind(&key)
-                .fetch_optional(&mut *conn)
+                .bind(&key).optional()
                 .await?;
                 let version = match &last {
                     Some((k, ..)) if *k != kind => {
@@ -1518,18 +1485,17 @@ async fn import_rows(
                     }
                     // stessa versione: la descrizione si aggiorna lì, senza pubblicarne un'altra
                     Some((_, v, ..)) => {
-                        sqlx::query("update document_template set description = $3 where code = $1 and version = $2")
+                        crate::sql::query("update document_template set description = $3 where code = $1 and version = $2")
                             .bind(&key)
                             .bind(v)
-                            .bind(&description)
-                            .execute(&mut *conn)
+                            .bind(&description).exec()
                             .await?;
                         continue;
                     }
                     None => 1,
                 };
                 // un modello importato è una nuova versione: i documenti emessi non cambiano
-                sqlx::query(
+                crate::sql::query(
                     "insert into document_template (code, kind, version, name, paper, parent_code, html, created_by_account_id, guardian_signature_rule, fields, subject, description)
                      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
                 )
@@ -1544,8 +1510,7 @@ async fn import_rows(
                 .bind(&rule)
                 .bind(&fields)
                 .bind(&subject)
-                .bind(&description)
-                .execute(&mut *conn)
+                .bind(&description).exec()
                 .await
                 .map_err(|e| invalid(name, &key, e))?;
             }
@@ -1582,19 +1547,16 @@ fn offer_option(v: &Value, locale: &str) -> Result<OfferOption, serde_json::Erro
 
 /// Le condizioni (controlli, requisiti, tariffari, tariffe, spazi) si validano dopo, quando i campi
 /// personalizzati sono già al loro posto.
-async fn validate_checks(
-    conn: &mut PgConnection,
-    current: &CurrentAccount,
-) -> Result<(), AppError> {
-    let catalog = conditions::catalog(conn, &current.tenant.default_locale).await?;
+async fn validate_checks(current: &CurrentAccount) -> Result<(), AppError> {
+    let catalog = conditions::catalog(&current.tenant.default_locale).await?;
     let checks: Vec<(String, Value, Value)> =
-        sqlx::query_as("select code, condition, params from consistency_check")
-            .fetch_all(&mut *conn)
+        crate::sql::query("select code, condition, params from consistency_check")
+            .all()
             .await?;
-    let requirements: Vec<(String, Value, Option<String>)> = sqlx::query_as(
+    let requirements: Vec<(String, Value, Option<String>)> = crate::sql::query(
         "select code, condition, script from requirement_rule where offer_type_id is not null",
     )
-    .fetch_all(&mut *conn)
+    .all()
     .await?;
     for (code, condition, script) in requirements {
         match script {
@@ -1606,32 +1568,32 @@ async fn validate_checks(
     }
     // le condizioni di tariffari, tariffe e spazi, come le valida chi le scrive dalle pagine: una
     // condizione malformata non deve arrivare a chi prenota
-    let lists: Vec<(String, Value)> = sqlx::query_as(
+    let lists: Vec<(String, Value)> = crate::sql::query(
         "select l.code || '.' || i.code, i.condition from price_list_item i
          join price_list l on l.tenant_id = i.tenant_id and l.id = i.price_list_id
          where i.condition is not null",
     )
-    .fetch_all(&mut *conn)
+    .all()
     .await?;
     for (code, condition) in lists {
         conditions::validate(&condition, &catalog)
             .map_err(|e| invalid("price_lists", &code, format!("{} {}", e.path, e.code)))?;
     }
-    let spaces: Vec<(String, Value)> = sqlx::query_as(
+    let spaces: Vec<(String, Value)> = crate::sql::query(
         "select code, booking_condition from space where booking_condition is not null",
     )
-    .fetch_all(&mut *conn)
+    .all()
     .await?;
     for (code, condition) in spaces {
         conditions::validate(&condition, &catalog)
             .map_err(|e| invalid("spaces", &code, format!("{} {}", e.path, e.code)))?;
     }
-    let rates: Vec<(String, Value)> = sqlx::query_as(
+    let rates: Vec<(String, Value)> = crate::sql::query(
         "select s.code || '.' || r.code, r.condition from space_rate r
          join space s on s.tenant_id = r.tenant_id and s.id = r.space_id
          where r.condition is not null and r.retired_at is null",
     )
-    .fetch_all(&mut *conn)
+    .all()
     .await?;
     let rate_catalog = crate::space_rates::catalog();
     for (code, condition) in rates {
@@ -1654,7 +1616,6 @@ async fn validate_checks(
 
 /// Applica il file nella transazione data: chi chiama decide se confermarla o annullarla (prova a vuoto).
 pub async fn import(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     doc: &Value,
     confirm: &[String],
@@ -1695,14 +1656,13 @@ pub async fn import(
         let rows = rows
             .as_array()
             .ok_or_else(|| AppError::ConfigInvalid(format!("{}: serve un elenco", section.name)))?;
-        let before = export_section(conn, section).await?;
+        let before = export_section(section).await?;
         let normalized: Vec<Value> = rows
             .iter()
             .map(|r| normalize(section, r, &current.tenant.default_locale))
             .collect();
         report.sections.push(diff(section, &before, &normalized));
         import_rows(
-            conn,
             current,
             section,
             rows,
@@ -1711,7 +1671,7 @@ pub async fn import(
         )
         .await?;
     }
-    validate_checks(conn, current).await?;
+    validate_checks(current).await?;
     Ok(report)
 }
 

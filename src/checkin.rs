@@ -4,17 +4,15 @@
 //! volontario con un codice d'accesso a scadenza, salvato solo come hash, che apre quella lista e
 //! nient'altro; la lista si scarica per lavorare senza rete e i passaggi si caricano dopo.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{PAYMENT_RECORD, PERSON_READ, STRUCTURE_MANAGE, TICKET_SELL, has};
@@ -51,11 +49,11 @@ pub(crate) fn code_of(input: &str) -> String {
         .to_uppercase()
 }
 
-async fn may_scan(conn: &mut PgConnection, current: &CurrentAccount) -> Result<(), AppError> {
-    if has(&mut *conn, current.id, PAYMENT_RECORD).await? {
+async fn may_scan(current: &CurrentAccount) -> Result<(), AppError> {
+    if has(current.id, PAYMENT_RECORD).await? {
         return Ok(());
     }
-    current.require(conn, TICKET_SELL).await
+    current.require(TICKET_SELL).await
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -90,21 +88,18 @@ fn lists_sql() -> String {
 #[utoipa::path(get, path = "/spaces/{id}/checkin-lists", tag = "bookings", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<CheckinList>)))]
 pub async fn lists(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(space): Path<Uuid>,
 ) -> Result<Json<Vec<CheckinList>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{} where l.space_id = $2 order by l.code",
         lists_sql()
     ))
     .bind(&current.tenant.default_locale)
     .bind(space)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -112,20 +107,15 @@ pub async fn lists(
 /// `person.read`.
 #[utoipa::path(get, path = "/checkin-lists", tag = "bookings",
     security(("session" = [])), responses((status = 200, body = Vec<CheckinList>)))]
-pub async fn all_lists(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<CheckinList>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+pub async fn all_lists(current: CurrentAccount) -> Result<Json<Vec<CheckinList>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{} where s.booking_status in ('published', 'hidden') order by 3, l.code",
         lists_sql()
     ))
     .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -147,33 +137,30 @@ fn yes() -> bool {
     request_body = Vec<CheckinListInput>, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)")))]
 pub async fn save_lists(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(space): Path<Uuid>,
     Json(input): Json<Vec<CheckinListInput>>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
+    current.require(STRUCTURE_MANAGE).await?;
     let codes: Vec<&str> = input.iter().map(|l| l.code.as_str()).collect();
-    let used: Option<String> = sqlx::query_scalar(
+    let used: Option<String> = crate::sql::query(
         "select l.name from checkin_list l
          where l.space_id = $1 and l.code <> all($2) and exists (select 1 from checkin c where c.checkin_list_id = l.id)
          limit 1",
     )
     .bind(space)
-    .bind(&codes)
-    .fetch_optional(&mut *tx)
+    .bind(&codes).scalar_optional()
     .await?;
     if let Some(name) = used {
         return Err(invalid(format!("la lista {name} ha già dei passaggi")));
     }
-    sqlx::query("delete from checkin_list where space_id = $1 and code <> all($2)")
+    crate::sql::query("delete from checkin_list where space_id = $1 and code <> all($2)")
         .bind(space)
         .bind(&codes)
-        .execute(&mut *tx)
+        .exec()
         .await?;
     for l in &input {
-        sqlx::query(
+        crate::sql::query(
             "insert into checkin_list (space_id, code, name, allow_offline) values ($1, $2, $3, $4)
              on conflict (tenant_id, space_id, code) do update
              set name = excluded.name, allow_offline = excluded.allow_offline",
@@ -182,17 +169,16 @@ pub async fn save_lists(
         .bind(&l.code)
         .bind(l.name.trim())
         .bind(l.allow_offline)
-        .execute(&mut *tx)
+        .exec()
         .await
-        .map_err(|e| match &e {
-            sqlx::Error::Database(db) if db.is_check_violation() => {
+        .map_err(|e| match crate::sql::db_error(&e) {
+            Some(db) if db.is_check_violation() => {
                 invalid(format!("lista {}: codice e nome", l.code))
             }
-            sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+            Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
             _ => e.into(),
         })?;
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -209,20 +195,17 @@ pub struct CheckinAccess {
 #[utoipa::path(get, path = "/checkin-lists/{id}/accesses", tag = "bookings", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<CheckinAccess>)))]
 pub async fn accesses(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(list): Path<Uuid>,
 ) -> Result<Json<Vec<CheckinAccess>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let rows = sqlx::query_as(
+    current.require(STRUCTURE_MANAGE).await?;
+    let rows = crate::sql::query(
         "select id, label, valid_from, valid_until, revoked_at from checkin_access
          where checkin_list_id = $1 order by valid_from desc",
     )
     .bind(list)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -249,7 +232,6 @@ fn access_hash(code: &str) -> Vec<u8> {
     request_body = AccessInput, security(("session" = [])),
     responses((status = 201, body = NewAccess), (status = 400, body = ErrorBody)))]
 pub async fn add_access(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(list): Path<Uuid>,
     Json(a): Json<AccessInput>,
@@ -257,8 +239,7 @@ pub async fn add_access(
     if a.label.trim().is_empty() || a.valid_until <= Utc::now() {
         return Err(invalid("nome e scadenza futura"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
+    current.require(STRUCTURE_MANAGE).await?;
     // 10 caratteri da 32 simboli: 50 bit, e il codice muore alla scadenza
     let code: String = {
         use rand::Rng;
@@ -268,7 +249,7 @@ pub async fn add_access(
             .map(|_| ALPHABET[rng.gen_range(0..ALPHABET.len())] as char)
             .collect()
     };
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into checkin_access (checkin_list_id, label, code_hash, valid_until, created_by_account_id)
          values ($1, $2, $3, $4, $5) returning id",
     )
@@ -276,33 +257,25 @@ pub async fn add_access(
     .bind(a.label.trim())
     .bind(access_hash(&code))
     .bind(a.valid_until)
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(NewAccess { id, code })))
 }
 
 /// Revoca un codice d'accesso. Permesso `structure.manage`.
 #[utoipa::path(post, path = "/checkin-accesses/{id}/revoke", tag = "bookings", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn revoke(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let done = sqlx::query(
+pub async fn revoke(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(STRUCTURE_MANAGE).await?;
+    let done = crate::sql::query(
         "update checkin_access set revoked_at = now() where id = $1 and revoked_at is null",
     )
     .bind(id)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -340,9 +313,9 @@ struct Found {
     here: bool,
 }
 
-async fn find(conn: &mut PgConnection, list: Uuid, code: &str) -> Result<Option<Found>, AppError> {
+async fn find(list: Uuid, code: &str) -> Result<Option<Found>, AppError> {
     type Row = (Uuid, Option<Uuid>, String, bool, String, i32, String, bool);
-    let row: Option<Row> = sqlx::query_as(&format!(
+    let row: Option<Row> = crate::sql::query_built(&format!(
         "with hit as (
              -- codice della prenotazione o di una persona: due ricerche sugli indici dei codici
              (select b.id as booking, null::uuid as pass from booking b where b.code = $2
@@ -359,8 +332,7 @@ async fn find(conn: &mut PgConnection, list: Uuid, code: &str) -> Result<Option<
          join checkin_list l on l.id = $1"
     ))
     .bind(list)
-    .bind(code_of(code))
-    .fetch_optional(conn)
+    .bind(code_of(code)).optional()
     .await?;
     Ok(row.map(
         |(booking, pass, status, today, holder, people, detail, here)| Found {
@@ -380,7 +352,6 @@ async fn find(conn: &mut PgConnection, list: Uuid, code: &str) -> Result<Option<
 /// codice della prenotazione passano tutti quelli non ancora passati (o la prenotazione intera,
 /// senza codici per persona). Restituisce quanti passaggi nuovi ha registrato.
 async fn admit(
-    conn: &mut PgConnection,
     list: Uuid,
     f: &Found,
     at: Option<DateTime<Utc>>,
@@ -391,15 +362,15 @@ async fn admit(
     let passes: Vec<Uuid> = match f.pass {
         Some(pass) => vec![pass],
         None => {
-            sqlx::query_scalar("select id from booking_pass where booking_id = $1 order by seq")
+            crate::sql::query("select id from booking_pass where booking_id = $1 order by seq")
                 .bind(f.booking)
-                .fetch_all(&mut *conn)
+                .scalar_all()
                 .await?
         }
     };
     let mut recorded = 0;
     if passes.is_empty() {
-        let first: Option<Uuid> = sqlx::query_scalar(
+        let first: Option<Uuid> = crate::sql::query(
             "insert into checkin (checkin_list_id, booking_id, at, by_account_id, checkin_access_id, device_id, synced_at)
              values ($1, $2, coalesce($3, now()), $4, $5, $6, case when $6 is null then null else now() end)
              on conflict (tenant_id, checkin_list_id, booking_id) where conflict is null and booking_pass_id is null
@@ -410,13 +381,12 @@ async fn admit(
         .bind(at)
         .bind(account)
         .bind(access)
-        .bind(device)
-        .fetch_optional(&mut *conn)
+        .bind(device).scalar_optional()
         .await?;
         recorded += i64::from(first.is_some());
     }
     for pass in passes {
-        let first: Option<Uuid> = sqlx::query_scalar(
+        let first: Option<Uuid> = crate::sql::query(
             "insert into checkin (checkin_list_id, booking_id, booking_pass_id, at, by_account_id, checkin_access_id,
                                   device_id, synced_at)
              values ($1, $2, $3, coalesce($4, now()), $5, $6, $7, case when $7 is null then null else now() end)
@@ -429,29 +399,24 @@ async fn admit(
         .bind(at)
         .bind(account)
         .bind(access)
-        .bind(device)
-        .fetch_optional(&mut *conn)
+        .bind(device).scalar_optional()
         .await?;
         recorded += i64::from(first.is_some());
     }
     if recorded > 0 {
-        sqlx::query(
+        crate::sql::query(
             "update booking set checked_in_at = coalesce(checked_in_at, now()) where id = $1",
         )
         .bind(f.booking)
-        .execute(&mut *conn)
+        .exec()
         .await?;
     }
     Ok(recorded)
 }
 
 /// Quante persone della prenotazione sono passate dalla lista.
-async fn entered_count(
-    conn: &mut PgConnection,
-    list: Uuid,
-    booking: Uuid,
-) -> Result<i64, AppError> {
-    Ok(sqlx::query_scalar(
+async fn entered_count(list: Uuid, booking: Uuid) -> Result<i64, AppError> {
+    Ok(crate::sql::query(
         "select case when exists (select 1 from booking_pass p where p.booking_id = $2)
                      then (select count(*) from checkin c where c.checkin_list_id = $1 and c.booking_id = $2
                            and c.booking_pass_id is not null and c.conflict is null)
@@ -460,21 +425,19 @@ async fn entered_count(
                                                        and c.booking_id = $2 and c.conflict is null)) end",
     )
     .bind(list)
-    .bind(booking)
-    .fetch_one(conn)
+    .bind(booking).scalar_one()
     .await?)
 }
 
 /// Il passaggio di una prenotazione da una lista: dello spazio della lista, valida oggi, una
 /// volta sola per persona. Il primo passaggio segna la prenotazione come entrata.
 pub(crate) async fn scan(
-    conn: &mut PgConnection,
     list: Uuid,
     code: &str,
     account: Option<Uuid>,
     access: Option<Uuid>,
 ) -> Result<ScanResult, AppError> {
-    let Some(f) = find(&mut *conn, list, code).await? else {
+    let Some(f) = find(list, code).await? else {
         return Ok(ScanResult {
             result: "unknown".into(),
             holder: None,
@@ -498,22 +461,21 @@ pub(crate) async fn scan(
         "cancelled".into()
     } else if !f.today {
         "not_today".into()
-    } else if admit(&mut *conn, list, &f, None, account, access, None).await? > 0 {
+    } else if admit(list, &f, None, account, access, None).await? > 0 {
         "ok".into()
     } else {
-        out.previous_at = sqlx::query_scalar(
+        out.previous_at = crate::sql::query(
             "select min(at) from checkin where checkin_list_id = $1 and booking_id = $2 and conflict is null
                and ($3::uuid is null or booking_pass_id = $3)",
         )
         .bind(list)
         .bind(f.booking)
-        .bind(f.pass)
-        .fetch_one(&mut *conn)
+        .bind(f.pass).scalar_one()
         .await?;
         "already".into()
     };
     if f.here {
-        out.entered = Some(entered_count(&mut *conn, list, f.booking).await?);
+        out.entered = Some(entered_count(list, f.booking).await?);
     }
     Ok(out)
 }
@@ -522,15 +484,12 @@ pub(crate) async fn scan(
 #[utoipa::path(post, path = "/checkin-lists/{id}/scan", tag = "bookings", params(("id" = Uuid, Path)),
     request_body = ScanInput, security(("session" = [])), responses((status = 200, body = ScanResult)))]
 pub async fn scan_staff(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(list): Path<Uuid>,
     Json(s): Json<ScanInput>,
 ) -> Result<Json<ScanResult>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    may_scan(&mut tx, &current).await?;
-    let out = scan(&mut tx, list, &s.code, Some(current.id), None).await?;
-    tx.commit().await?;
+    may_scan(&current).await?;
+    let out = scan(list, &s.code, Some(current.id), None).await?;
     Ok(Json(out))
 }
 
@@ -558,24 +517,20 @@ pub struct VolunteerDesk {
 #[utoipa::path(post, path = "/public/checkin", tag = "bookings", request_body = VolunteerScan,
     responses((status = 200, body = VolunteerDesk), (status = 401, body = ErrorBody, description = "codice scaduto, revocato o sbagliato")))]
 pub async fn volunteer(
-    State(state): State<AppState>,
     tenant: Tenant,
     Json(v): Json<VolunteerScan>,
 ) -> Result<Json<VolunteerDesk>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let a = open(&mut tx, &v.access_code, &tenant.default_locale, 0).await?;
+    let a = open(&v.access_code, &tenant.default_locale, 0).await?;
     let scan = match v.code.as_deref().filter(|c| !c.trim().is_empty()) {
-        Some(code) => Some(scan(&mut tx, a.list, code, None, Some(a.id)).await?),
+        Some(code) => Some(scan(a.list, code, None, Some(a.id)).await?),
         None => None,
     };
-    let passed: i64 = sqlx::query_scalar(&format!(
+    let passed: i64 = crate::sql::query_built(&format!(
         "select count(*) from checkin c join booking b on b.tenant_id = c.tenant_id and b.id = c.booking_id
          where c.checkin_list_id = $1 and c.conflict is null and {VALID}"
     ))
-    .bind(a.list)
-    .fetch_one(&mut *tx)
+    .bind(a.list).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok(Json(VolunteerDesk {
         space_name: a.space_name,
         list_name: a.list_name,
@@ -598,13 +553,8 @@ struct Access {
 
 /// L'accesso del volontario, se non è revocato ed è nel suo periodo (più `grace_hours` dopo la
 /// scadenza, per caricare i passaggi fatti senza rete).
-async fn open(
-    conn: &mut PgConnection,
-    code: &str,
-    locale: &str,
-    grace_hours: i32,
-) -> Result<Access, AppError> {
-    sqlx::query_as(
+async fn open(code: &str, locale: &str, grace_hours: i32) -> Result<Access, AppError> {
+    crate::sql::query(
         "select a.id, l.id as list, a.valid_until, l.name as list_name, l.allow_offline,
                 coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it') as space_name
          from checkin_access a
@@ -616,7 +566,7 @@ async fn open(
     .bind(access_hash(code))
     .bind(locale)
     .bind(grace_hours)
-    .fetch_optional(conn)
+    .optional()
     .await?
     .ok_or(AppError::InvalidCredentials)
 }
@@ -641,16 +591,14 @@ pub struct OfflineBooking {
 #[utoipa::path(post, path = "/public/checkin/bookings", tag = "bookings", request_body = VolunteerAccess,
     responses((status = 200, body = Vec<OfflineBooking>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody)))]
 pub async fn offline_bookings(
-    State(state): State<AppState>,
     tenant: Tenant,
     Json(v): Json<VolunteerAccess>,
 ) -> Result<Json<Vec<OfflineBooking>>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let a = open(&mut tx, &v.access_code, &tenant.default_locale, 0).await?;
+    let a = open(&v.access_code, &tenant.default_locale, 0).await?;
     if !a.allow_offline {
         return Err(invalid("questo ingresso non lavora senza rete"));
     }
-    let rows = sqlx::query_as(&format!(
+    let rows = crate::sql::query_built(&format!(
         "select b.code, {HOLDER} as holder, b.party_size as people, {DETAIL} as detail,
                 exists (select 1 from checkin c where c.checkin_list_id = l.id and c.booking_id = b.id
                         and c.conflict is null) as passed
@@ -665,10 +613,8 @@ pub async fn offline_bookings(
          where l.id = $1 and {VALID}
          order by 1"
     ))
-    .bind(a.list)
-    .fetch_all(&mut *tx)
+    .bind(a.list).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -700,21 +646,16 @@ pub struct SyncResult {
 /// dispositivo non cambia nulla. Vale fino a 24 ore dopo la scadenza dell'accesso.
 #[utoipa::path(post, path = "/public/checkin/sync", tag = "bookings", request_body = SyncInput,
     responses((status = 200, body = SyncResult), (status = 401, body = ErrorBody)))]
-pub async fn sync(
-    State(state): State<AppState>,
-    tenant: Tenant,
-    Json(s): Json<SyncInput>,
-) -> Result<Json<SyncResult>, AppError> {
+pub async fn sync(tenant: Tenant, Json(s): Json<SyncInput>) -> Result<Json<SyncResult>, AppError> {
     let device = s.device_id.trim();
     if device.is_empty() || device.len() > 64 || s.scans.len() > 5000 {
         return Err(invalid("dispositivo e fino a 5000 passaggi"));
     }
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let a = open(&mut tx, &s.access_code, &tenant.default_locale, 24).await?;
+    let a = open(&s.access_code, &tenant.default_locale, 24).await?;
     // una coda alla volta per lista: due invii della stessa coda non diventano un doppio
-    sqlx::query("select 1 from checkin_list where id = $1 for update")
+    crate::sql::query("select 1 from checkin_list where id = $1 for update")
         .bind(a.list)
-        .execute(&mut *tx)
+        .exec()
         .await?;
     let mut out = SyncResult {
         recorded: 0,
@@ -722,14 +663,14 @@ pub async fn sync(
         rejected: 0,
     };
     for scan in &s.scans {
-        let found = find(&mut tx, a.list, &scan.code).await?;
+        let found = find(a.list, &scan.code).await?;
         let Some(f) = found
             .filter(|f| f.here && f.today && ["pending", "confirmed"].contains(&f.status.as_str()))
         else {
             out.rejected += 1;
             continue;
         };
-        let seen: bool = sqlx::query_scalar(
+        let seen: bool = crate::sql::query(
             "select exists (select 1 from checkin where checkin_list_id = $1 and booking_id = $2
                             and ($5::uuid is null or booking_pass_id = $5) and device_id = $3 and at = $4)",
         )
@@ -737,26 +678,16 @@ pub async fn sync(
         .bind(f.booking)
         .bind(device)
         .bind(scan.at)
-        .bind(f.pass)
-        .fetch_one(&mut *tx)
+        .bind(f.pass).scalar_one()
         .await?;
         if seen {
             continue;
         }
-        let recorded = admit(
-            &mut tx,
-            a.list,
-            &f,
-            Some(scan.at),
-            None,
-            Some(a.id),
-            Some(device),
-        )
-        .await?;
+        let recorded = admit(a.list, &f, Some(scan.at), None, Some(a.id), Some(device)).await?;
         if recorded > 0 {
             out.recorded += 1;
         } else {
-            sqlx::query(
+            crate::sql::query(
                 "insert into checkin (checkin_list_id, booking_id, booking_pass_id, at, checkin_access_id, device_id,
                                       synced_at, conflict)
                  values ($1, $2, $3, $4, $5, $6, now(), 'duplicate')",
@@ -766,12 +697,10 @@ pub async fn sync(
             .bind(f.pass)
             .bind(scan.at)
             .bind(a.id)
-            .bind(device)
-            .execute(&mut *tx)
+            .bind(device).exec()
             .await?;
             out.duplicates += 1;
         }
     }
-    tx.commit().await?;
     Ok(Json(out))
 }

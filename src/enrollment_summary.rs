@@ -2,9 +2,9 @@
 //! riceve l'email `enrollment-summary` con le rate, il totale e come pagare (il testo dell'entità).
 //! Come le altre notifiche si personalizza dai modelli.
 
+use crate::sql::Fetch as _;
 use chrono::NaiveDate;
 use serde_json::json;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -40,25 +40,20 @@ fn lines(rates: &[(String, NaiveDate, i64)]) -> String {
 }
 
 /// Accoda il riepilogo per i tutori che pagano (se è minore) o per la persona.
-pub(crate) async fn send(
-    conn: &mut PgConnection,
-    current: &CurrentAccount,
-    enrollment: Uuid,
-) -> Result<(), AppError> {
+pub(crate) async fn send(current: &CurrentAccount, enrollment: Uuid) -> Result<(), AppError> {
     let locale = &current.tenant.default_locale;
-    let rates: Vec<(String, NaiveDate, i64)> = sqlx::query_as(
+    let rates: Vec<(String, NaiveDate, i64)> = crate::sql::query(
         "select c.description, i.due_date, i.amount_cents from installment i
          join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
          where c.enrollment_id = $1 and c.cancelled_at is null and i.cancelled_at is null and i.amount_cents > 0
          order by i.due_date, c.created_at, i.seq",
     )
-    .bind(enrollment)
-    .fetch_all(&mut *conn)
+    .bind(enrollment).all()
     .await?;
     if rates.is_empty() {
         return Ok(());
     }
-    let (person, who, offer, how): (Uuid, String, String, Option<String>) = sqlx::query_as(
+    let (person, who, offer, how): (Uuid, String, String, Option<String>) = crate::sql::query(
         "select p.id, p.first_name || ' ' || p.last_name, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it'),
                 (select l.payment_instructions from charge c join legal_entity l on l.tenant_id = c.tenant_id
                  and l.id = c.legal_entity_id where c.enrollment_id = e.id order by c.created_at limit 1)
@@ -67,11 +62,10 @@ pub(crate) async fn send(
          where e.id = $1",
     )
     .bind(enrollment)
-    .bind(locale)
-    .fetch_one(&mut *conn)
+    .bind(locale).one()
     .await?;
     // come nei solleciti: i tutori che pagano per un minore, altrimenti la persona
-    let recipients: Vec<(Uuid, String, String)> = sqlx::query_as(
+    let recipients: Vec<(Uuid, String, String)> = crate::sql::query(
         "select g.id, g.email, g.first_name
          from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
          join person p on p.tenant_id = t.tenant_id and p.id = t.ward_id
@@ -84,22 +78,19 @@ pub(crate) async fn send(
            and (p.birth_date is null or p.birth_date <= current_date - interval '18 years')",
     )
     .bind(person)
-    .fetch_all(&mut *conn)
+    .all()
     .await?;
     let total: i64 = rates.iter().map(|r| r.2).sum();
     for (id, email, name) in recipients {
-        enqueue_email(
-            conn,
-            NewEmail {
-                person_id: Some(id),
-                recipient: &email,
-                template: "enrollment-summary",
-                locale,
-                payload: json!({"name": name, "person": who, "offer": offer, "list": lines(&rates),
+        enqueue_email(NewEmail {
+            person_id: Some(id),
+            recipient: &email,
+            template: "enrollment-summary",
+            locale,
+            payload: json!({"name": name, "person": who, "offer": offer, "list": lines(&rates),
                                 "total": euros(total), "how": how.clone().unwrap_or_default(),
                                 "tenant": current.tenant.name}),
-            },
-        )
+        })
         .await?;
     }
     Ok(())

@@ -3,12 +3,12 @@
 //! (`data`, `next_cursor`) e paginazione a cursore; la documentazione è quella di `/api/docs`.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode, header};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::AppState;
@@ -25,26 +25,24 @@ pub const RATE_PER_MINUTE: i32 = 120;
 
 /// Apre la transazione dell'ente per una chiave valida con il permesso richiesto.
 async fn authorize(
-    state: &AppState,
-    tenant: &Tenant,
+    _state: &AppState,
+    _tenant: &Tenant,
     headers: &HeaderMap,
     scope: &str,
-) -> Result<Transaction<'static, Postgres>, AppError> {
+) -> Result<(), AppError> {
     let token = headers
         .get(header::AUTHORIZATION)
         .and_then(|h| h.to_str().ok())
         .and_then(|h| h.strip_prefix("Bearer "))
         .ok_or(AppError::Unauthenticated)?;
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
     // la finestra si conta solo per le richieste accettate: oltre il limite la transazione si annulla
-    let row: Option<(Vec<String>, i32)> = sqlx::query_as(
+    let row: Option<(Vec<String>, i32)> = crate::sql::query(
         "update api_key set last_used_at = now(),
                 window_count = case when window_started_at > now() - interval '1 minute' then window_count + 1 else 1 end,
                 window_started_at = case when window_started_at > now() - interval '1 minute' then window_started_at else now() end
          where token_hash = $1 and revoked_at is null returning scopes, window_count",
     )
-    .bind(token_hash(token.trim()))
-    .fetch_optional(&mut *tx)
+    .bind(token_hash(token.trim())).optional()
     .await?;
     let scopes = match row {
         Some((_, count)) if count > RATE_PER_MINUTE => return Err(AppError::RateLimited),
@@ -59,7 +57,7 @@ async fn authorize(
                 "enrollments.read"
             }))
         }
-        Some(_) => Ok(tx),
+        Some(_) => Ok(()),
     }
 }
 
@@ -107,9 +105,9 @@ pub async fn enrollments(
     headers: HeaderMap,
     Query(q): Query<EnrollmentQuery>,
 ) -> Result<Json<EnrollmentPage>, AppError> {
-    let mut tx = authorize(&state, &tenant, &headers, "enrollments.read").await?;
+    authorize(&state, &tenant, &headers, "enrollments.read").await?;
     let limit = q.limit.unwrap_or(PAGE).clamp(1, PAGE);
-    let mut data: Vec<ApiEnrollment> = sqlx::query_as(
+    let mut data: Vec<ApiEnrollment> = crate::sql::query(
         "select e.id, e.status, e.created_at, p.id as person_id, p.first_name, p.last_name, p.birth_date,
                 f.id as offer_id, f.code as offer_code, coalesce(f.name_i18n ->> $6, f.name_i18n ->> 'it') as offer_name
          from enrollment e
@@ -125,10 +123,8 @@ pub async fn enrollments(
     .bind(q.created_since)
     .bind(q.cursor)
     .bind(limit + 1)
-    .bind(&tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     // una riga in più dice se c'è un'altra pagina
     let next_cursor = (data.len() as i64 > limit).then(|| {
         data.truncate(limit as usize);
@@ -163,15 +159,13 @@ pub async fn offers(
     tenant: Tenant,
     headers: HeaderMap,
 ) -> Result<Json<OfferList>, AppError> {
-    let mut tx = authorize(&state, &tenant, &headers, "offers.read").await?;
-    let data = sqlx::query_as(
+    authorize(&state, &tenant, &headers, "offers.read").await?;
+    let data = crate::sql::query(
         "select id, code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, status, starts_on, ends_on
          from offer order by starts_on nulls last, code",
     )
-    .bind(&tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(OfferList { data }))
 }
 
@@ -190,19 +184,14 @@ pub struct ApiKey {
 /// Le chiavi dell'API. Permesso `api_key.manage`.
 #[utoipa::path(get, path = "/api-keys", tag = "public-api", security(("session" = [])),
     responses((status = 200, body = Vec<ApiKey>)))]
-pub async fn keys(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<ApiKey>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, API_KEY_MANAGE).await?;
-    let rows = sqlx::query_as(
+pub async fn keys(current: CurrentAccount) -> Result<Json<Vec<ApiKey>>, AppError> {
+    current.require(API_KEY_MANAGE).await?;
+    let rows = crate::sql::query(
         "select id, name, prefix, scopes, created_at, last_used_at, revoked_at from api_key
          order by revoked_at is not null, created_at desc",
     )
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -224,7 +213,6 @@ pub struct CreatedApiKey {
 #[utoipa::path(post, path = "/api-keys", tag = "public-api", request_body = ApiKeyInput, security(("session" = [])),
     responses((status = 201, body = CreatedApiKey), (status = 400, body = ErrorBody)))]
 pub async fn create_key(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(k): Json<ApiKeyInput>,
 ) -> Result<(StatusCode, Json<CreatedApiKey>), AppError> {
@@ -235,9 +223,8 @@ pub async fn create_key(
         return Err(AppError::ApiKeyInvalid("nome e permessi".into()));
     }
     let token = format!("gak_{}", new_token());
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, API_KEY_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(API_KEY_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into api_key (name, prefix, token_hash, scopes, created_by_account_id) values ($1, $2, $3, $4, $5)
          returning id",
     )
@@ -245,31 +232,24 @@ pub async fn create_key(
     .bind(&token[..12])
     .bind(token_hash(&token))
     .bind(&k.scopes)
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(CreatedApiKey { id, token })))
 }
 
 /// Revoca una chiave: da subito non apre più nulla. Permesso `api_key.manage`.
 #[utoipa::path(post, path = "/api-keys/{id}/revoke", tag = "public-api", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn revoke(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, API_KEY_MANAGE).await?;
-    let done =
-        sqlx::query("update api_key set revoked_at = now() where id = $1 and revoked_at is null")
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-    if done.rows_affected() == 0 {
+pub async fn revoke(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(API_KEY_MANAGE).await?;
+    let done = crate::sql::query(
+        "update api_key set revoked_at = now() where id = $1 and revoked_at is null",
+    )
+    .bind(id)
+    .exec()
+    .await?;
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

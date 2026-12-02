@@ -6,6 +6,7 @@
 //! dell'evento e l'esito passa per lo stesso percorso idempotente del provider finto.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::Path;
@@ -14,7 +15,6 @@ use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -155,18 +155,14 @@ async fn fee_of(stripe: &StripeConfig, account: &str, payment_intent: &str) -> i
 }
 
 /// L'account Stripe dell'entità, se può già incassare.
-pub(crate) async fn ready_account(
-    conn: &mut PgConnection,
-    tenant: Uuid,
-    entity: Uuid,
-) -> Result<String, AppError> {
-    sqlx::query_scalar(
+pub(crate) async fn ready_account(tenant: Uuid, entity: Uuid) -> Result<String, AppError> {
+    crate::sql::query(
         "select account_id from platform.stripe_account
          where tenant_id = $1 and legal_entity_id = $2 and charges_enabled",
     )
     .bind(tenant)
     .bind(entity)
-    .fetch_optional(conn)
+    .scalar_optional()
     .await?
     .ok_or_else(|| AppError::PaymentInvalid("l'entità non ha un account Stripe attivo".into()))
 }
@@ -291,34 +287,31 @@ pub async fn onboarding(
         .stripe
         .as_deref()
         .ok_or_else(|| AppError::PaymentInvalid("Stripe non configurato".into()))?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let known: Option<Option<String>> = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let known: Option<Option<String>> = crate::sql::query(
         "select (select account_id from platform.stripe_account s where s.tenant_id = e.tenant_id
                                                                and s.legal_entity_id = e.id)
          from legal_entity e where e.id = $1",
     )
     .bind(entity)
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?;
     let account = match known.ok_or(AppError::NotFound)? {
         Some(account) => account,
         None => {
             let created = post(stripe, "/accounts", None, &[("type", "standard".into())]).await?;
             let account = created["id"].as_str().unwrap_or_default().to_owned();
-            sqlx::query(
+            crate::sql::query(
                 "insert into platform.stripe_account (account_id, tenant_id, legal_entity_id) values ($1, $2, $3)",
             )
             .bind(&account)
             .bind(current.tenant.id)
-            .bind(entity)
-            .execute(&mut *tx)
+            .bind(entity).exec()
             .await?;
             account
         }
     };
     // l'account resta registrato anche se il link non riesce: si riprova con lo stesso
-    tx.commit().await?;
     let back = format!(
         "{}/impostazioni/organizzazione",
         crate::recovery::origin(&headers, state.secure_cookies)
@@ -372,12 +365,11 @@ pub async fn webhook(
     let account = event["account"].as_str().unwrap_or_default();
     let object = &event["data"]["object"];
     if event["type"] == "account.updated" {
-        sqlx::query(
+        crate::sql::query(
             "update platform.stripe_account set charges_enabled = $2, updated_at = now() where account_id = $1",
         )
         .bind(account)
-        .bind(object["charges_enabled"].as_bool().unwrap_or(false))
-        .execute(&state.pool)
+        .bind(object["charges_enabled"].as_bool().unwrap_or(false)).exec()
         .await?;
         return Ok(Json(WebhookOutcome {
             result: "applied".into(),
@@ -390,7 +382,7 @@ pub async fn webhook(
         (Some("checkout.session.expired"), _) => "payment.cancelled",
         _ => return ignored(),
     };
-    let Some(tenant) = crate::tenancy::by_stripe_account(&state.pool, account).await? else {
+    let Some(tenant) = crate::tenancy::by_stripe_account(account).await? else {
         return ignored();
     };
     let origin = crate::providers::site_origin(&tenant, &state.base_domain, state.secure_cookies);

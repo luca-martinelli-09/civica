@@ -3,10 +3,10 @@
 //! prenota è socio, quante persone, quante ore…). Vince la prima che vale. Salvare crea una nuova
 //! versione e ritira la precedente: la prenotazione tiene la versione con cui è nata.
 
+use crate::sql::Fetch as _;
 use chrono::{Datelike, NaiveDateTime, NaiveTime, Timelike};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::conditions::{self, CatalogField, Facts, Kind};
@@ -82,31 +82,25 @@ pub fn facts(local: NaiveDateTime, minutes: i64, people: i32, member: bool) -> F
 }
 
 /// La persona è socia, oggi, dell'entità dello spazio.
-pub(crate) async fn is_member(
-    conn: &mut PgConnection,
-    space: Uuid,
-    person: Uuid,
-) -> Result<bool, AppError> {
-    Ok(sqlx::query_scalar(
+pub(crate) async fn is_member(space: Uuid, person: Uuid) -> Result<bool, AppError> {
+    Ok(crate::sql::query(
         "select exists (select 1 from membership m
                         join section u on u.tenant_id = m.tenant_id and u.legal_entity_id = m.legal_entity_id
                         join space s on s.tenant_id = u.tenant_id and s.section_id = u.id
                         where s.id = $1 and m.person_id = $2 and m.ended_on is null)",
     )
     .bind(space)
-    .bind(person)
-    .fetch_one(conn)
+    .bind(person).scalar_one()
     .await?)
 }
 
-pub(crate) async fn rates_of(conn: &mut PgConnection, space: Uuid) -> Result<Vec<Rate>, AppError> {
-    Ok(sqlx::query_as(
+pub(crate) async fn rates_of(space: Uuid) -> Result<Vec<Rate>, AppError> {
+    Ok(crate::sql::query(
         "select code, label, pricing_mode, amount_cents, days, from_time, to_time, condition, formula,
                 max_amount_cents, version
          from space_rate where space_id = $1 and retired_at is null order by sort, code",
     )
-    .bind(space)
-    .fetch_all(conn)
+    .bind(space).all()
     .await?)
 }
 
@@ -143,24 +137,20 @@ pub fn check(rates: &[Rate], may_formula: bool) -> Result<(), String> {
 }
 
 /// Ritira le tariffe in vigore e salva le nuove come versione successiva.
-pub(crate) async fn save(
-    conn: &mut PgConnection,
-    space: Uuid,
-    rates: &[Rate],
-) -> Result<(), AppError> {
+pub(crate) async fn save(space: Uuid, rates: &[Rate]) -> Result<(), AppError> {
     let previous: i32 =
-        sqlx::query_scalar("select coalesce(max(version), 0) from space_rate where space_id = $1")
+        crate::sql::query("select coalesce(max(version), 0) from space_rate where space_id = $1")
             .bind(space)
-            .fetch_one(&mut *conn)
+            .scalar_one()
             .await?;
-    sqlx::query(
+    crate::sql::query(
         "update space_rate set retired_at = now() where space_id = $1 and retired_at is null",
     )
     .bind(space)
-    .execute(&mut *conn)
+    .exec()
     .await?;
     for (sort, r) in rates.iter().enumerate() {
-        sqlx::query(
+        crate::sql::query(
             "insert into space_rate (space_id, code, label, pricing_mode, amount_cents, days, from_time, to_time, sort,
                                      condition, formula, max_amount_cents, version)
              values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
@@ -177,11 +167,10 @@ pub(crate) async fn save(
         .bind(r.condition.as_ref().filter(|c| !c.is_null()))
         .bind(r.formula.as_deref().filter(|f| !f.trim().is_empty() && r.pricing_mode == "formula"))
         .bind(r.max_amount_cents)
-        .bind(previous + 1)
-        .execute(&mut *conn)
+        .bind(previous + 1).exec()
         .await
-        .map_err(|e| match &e {
-            sqlx::Error::Database(db) if db.is_unique_violation() || db.is_check_violation() => {
+        .map_err(|e| match crate::sql::db_error(&e) {
+            Some(db) if db.is_unique_violation() || db.is_check_violation() => {
                 AppError::SpaceInvalid(format!("tariffa {}", r.code))
             }
             _ => e.into(),

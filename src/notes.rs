@@ -1,7 +1,7 @@
 //! Cronologia della persona: note datate degli operatori e fatti registrati (eventi di dominio),
 //! dalla più recente; le note fissate restano in cima.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
@@ -9,7 +9,6 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{PERSON_READ, PERSON_WRITE};
@@ -50,19 +49,17 @@ pub struct TimelineItem {
     security(("session" = [])),
     responses((status = 200, body = Vec<TimelineItem>), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn timeline(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<TimelineItem>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let author = |account: &str| {
         format!(
             "(select p.first_name || ' ' || p.last_name from account a
               join person p on p.tenant_id = a.tenant_id and p.id = a.person_id where a.id = {account})"
         )
     };
-    let items = sqlx::query_as(&format!(
+    let items = crate::sql::query_built(&format!(
         "select * from (
              select n.id, n.created_at as at, {} as author, null::text as event_type, n.body,
                     n.visibility,
@@ -90,10 +87,8 @@ pub async fn timeline(
     ))
     .bind(person)
     .bind(current.id)
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(items))
 }
 
@@ -109,22 +104,17 @@ pub struct NoteInput {
 
 /// Il ruolo di una nota `role` deve essere uno di quelli dell'autore: nessuno scrive per un
 /// gruppo di cui non fa parte.
-async fn check_role(
-    conn: &mut sqlx::PgConnection,
-    account: Uuid,
-    input: &NoteInput,
-) -> Result<Option<Uuid>, AppError> {
+async fn check_role(account: Uuid, input: &NoteInput) -> Result<Option<Uuid>, AppError> {
     let Visibility::Role = input.visibility else {
         return Ok(None);
     };
     let role = input.role_id.ok_or(AppError::NoteRoleNotHeld)?;
-    let held: bool = sqlx::query_scalar(
+    let held: bool = crate::sql::query(
         "select exists (select 1 from role_assignment where account_id = $1 and role_id = $2
                         and current_date >= valid_from and (valid_to is null or current_date <= valid_to))",
     )
     .bind(account)
-    .bind(role)
-    .fetch_one(conn)
+    .bind(role).scalar_one()
     .await?;
     if held {
         Ok(Some(role))
@@ -154,16 +144,14 @@ pub struct NoteSaved {
               (status = 400, body = ErrorBody, description = "`note.empty`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
     Json(input): Json<NoteInput>,
 ) -> Result<(StatusCode, Json<NoteSaved>), AppError> {
     let text = body(&input)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let role = check_role(&mut tx, current.id, &input).await?;
-    let id = sqlx::query_scalar(
+    current.require(PERSON_WRITE).await?;
+    let role = check_role(current.id, &input).await?;
+    let id = crate::sql::query(
         "insert into person_note (person_id, author_account_id, body, visibility, role_id, pinned)
          values ($1, $2, $3, $4, $5, $6) returning id",
     )
@@ -173,13 +161,12 @@ pub async fn create(
     .bind(input.visibility)
     .bind(role)
     .bind(input.pinned)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
         _ => e.into(),
     })?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(NoteSaved { id })))
 }
 
@@ -189,16 +176,14 @@ pub async fn create(
     responses((status = 204, description = "Salvata"),
               (status = 404, body = ErrorBody, description = "`not_found`: inesistente o di un altro autore")))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(input): Json<NoteInput>,
 ) -> Result<StatusCode, AppError> {
     let text = body(&input)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let role = check_role(&mut tx, current.id, &input).await?;
-    let updated = sqlx::query(
+    current.require(PERSON_WRITE).await?;
+    let role = check_role(current.id, &input).await?;
+    let updated = crate::sql::query(
         "update person_note set body = $3, visibility = $4, role_id = $5, pinned = $6, updated_at = now()
          where id = $1 and author_account_id = $2",
     )
@@ -207,11 +192,8 @@ pub async fn update(
     .bind(text)
     .bind(input.visibility)
     .bind(role)
-    .bind(input.pinned)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    tx.commit().await?;
+    .bind(input.pinned).exec()
+    .await?;
     if updated == 0 {
         Err(AppError::NotFound)
     } else {
@@ -224,20 +206,14 @@ pub async fn update(
     security(("session" = [])),
     responses((status = 204, description = "Tolta"),
               (status = 404, body = ErrorBody, description = "`not_found`: inesistente o di un altro autore")))]
-pub async fn remove(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let removed = sqlx::query("delete from person_note where id = $1 and author_account_id = $2")
-        .bind(id)
-        .bind(current.id)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-    tx.commit().await?;
+pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(PERSON_WRITE).await?;
+    let removed =
+        crate::sql::query("delete from person_note where id = $1 and author_account_id = $2")
+            .bind(id)
+            .bind(current.id)
+            .exec()
+            .await?;
     if removed == 0 {
         Err(AppError::NotFound)
     } else {

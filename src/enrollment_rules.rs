@@ -9,16 +9,15 @@
 //!
 //! Esempio: `count("laboratorio", "Danza") == 0 or consecutive("laboratorio", "Danza") >= 2`.
 
+use crate::sql::Fetch as _;
 use std::sync::Arc;
 
-use crate::State;
 use axum::Json;
 use axum::extract::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::conditions::{CatalogField, Facts, Kind};
 use crate::error::{AppError, ErrorBody};
@@ -203,18 +202,16 @@ pub struct RulePreviewRow {
     request_body = RulePreviewInput, security(("session" = [])),
     responses((status = 200, body = Vec<RulePreviewRow>), (status = 400, body = ErrorBody, description = "`offer.invalid` (con `detail`)")))]
 pub async fn preview(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
     Json(input): Json<RulePreviewInput>,
 ) -> Result<Json<Vec<RulePreviewRow>>, AppError> {
     let locale = &current.tenant.default_locale;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    let catalog = crate::conditions::catalog(&mut tx, locale).await?;
+    current.require(OFFER_MANAGE).await?;
+    let catalog = crate::conditions::catalog(locale).await?;
     check(&input.script, &catalog).map_err(AppError::OfferInvalid)?;
-    let options = crate::offers::options_of(&mut tx, locale, offer).await?;
-    let enrollments: Vec<(Uuid, Uuid, String)> = sqlx::query_as(&format!(
+    let options = crate::offers::options_of(locale, offer).await?;
+    let enrollments: Vec<(Uuid, Uuid, String)> = crate::sql::query_built(&format!(
         "select e.id, e.person_id, concat_ws(' ', p.first_name, p.last_name)
          from enrollment e join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
          where e.offer_id = $1 and e.status in {}
@@ -222,19 +219,18 @@ pub async fn preview(
         crate::offers::ALIVE
     ))
     .bind(offer)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    let today = crate::tenancy::today(&mut tx).await?;
+    let today = crate::tenancy::today().await?;
     let mut rows = vec![];
     for (enrollment, person, person_name) in enrollments {
-        let chosen: Vec<Uuid> = sqlx::query_scalar(
+        let chosen: Vec<Uuid> = crate::sql::query(
             "select offer_option_choice_id from enrollment_option where enrollment_id = $1 and removed_at is null",
         )
-        .bind(enrollment)
-        .fetch_all(&mut *tx)
+        .bind(enrollment).scalar_all()
         .await?;
         let picked = picked(&options, &chosen);
-        let facts = crate::conditions::person_facts(&mut tx, person, today).await?;
+        let facts = crate::conditions::person_facts(person, today).await?;
         let outcome = passes(&input.script, &facts, &picked);
         rows.push(RulePreviewRow {
             person_name,
@@ -250,7 +246,6 @@ pub async fn preview(
             error: outcome.err(),
         });
     }
-    tx.commit().await?;
     Ok(Json(rows))
 }
 

@@ -46,7 +46,7 @@ sha2 = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # I dati dell'API passano da sqlx 0.8 col proprio pool `app_user`, soggetto alla RLS (tenancy.rs);
 # Laravel usa la sua connessione (`app_owner`) solo per le migrazioni.
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "macros", "json"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "macros", "json"] }
 thiserror = "2"
 time = "0.3"
 tokio = { version = "1", features = ["full"] }

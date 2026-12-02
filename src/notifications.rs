@@ -4,7 +4,7 @@
 //! piattaforma. La segreteria riceve un solo riepilogo serale delle nuove iscrizioni. Il centro
 //! notifiche rimostra nell'app le comunicazioni ricevute da chi accede, senza quelle d'accesso.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode};
@@ -14,7 +14,6 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::{CurrentAccount, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::messages::NewEmail;
@@ -32,50 +31,39 @@ pub struct Preference {
 /// Le preferenze di chi accede: le categorie facoltative che lo riguardano. Basta l'accesso.
 #[utoipa::path(get, path = "/portal/notification-preferences", tag = "portal", security(("session" = [])),
     responses((status = 200, body = Vec<Preference>)))]
-pub async fn preferences(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<Preference>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
+pub async fn preferences(current: CurrentAccount) -> Result<Json<Vec<Preference>>, AppError> {
     let mut categories = vec![];
-    if has(&mut tx, current.id, ENROLLMENT_WRITE).await? {
+    if has(current.id, ENROLLMENT_WRITE).await? {
         categories.push("digest");
     }
     let mut out = vec![];
     for category in categories {
-        let enabled: Option<bool> = sqlx::query_scalar(
+        let enabled: Option<bool> = crate::sql::query(
             "select enabled from notification_preference where person_id = $1 and category = $2",
         )
         .bind(current.person_id)
         .bind(category)
-        .fetch_optional(&mut *tx)
+        .scalar_optional()
         .await?;
         out.push(Preference {
             category: category.into(),
             enabled: enabled.unwrap_or(true),
         });
     }
-    tx.commit().await?;
     Ok(Json(out))
 }
 
-async fn set(
-    conn: &mut sqlx::PgConnection,
-    person: Uuid,
-    category: &str,
-    enabled: bool,
-) -> Result<(), AppError> {
+async fn set(person: Uuid, category: &str, enabled: bool) -> Result<(), AppError> {
     if !CATEGORIES.contains(&category) {
         return Err(AppError::NotFound);
     }
-    sqlx::query(
+    crate::sql::query(
         "insert into notification_preference (person_id, category, enabled) values ($1, $2, $3)
          on conflict (tenant_id, person_id, category) do update set enabled = excluded.enabled, updated_at = now()",
     )
     .bind(person)
     .bind(category)
-    .bind(enabled)
-    .execute(conn)
+    .bind(enabled).exec()
     .await?;
     Ok(())
 }
@@ -90,13 +78,10 @@ pub struct PreferenceInput {
 #[utoipa::path(put, path = "/portal/notification-preferences", tag = "portal", request_body = PreferenceInput,
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn set_preference(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(p): Json<PreferenceInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    set(&mut tx, current.person_id, &p.category, p.enabled).await?;
-    tx.commit().await?;
+    set(current.person_id, &p.category, p.enabled).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -109,18 +94,15 @@ pub struct Unsubscribe {
 #[utoipa::path(get, path = "/public/unsubscribe/{token}", tag = "public", params(("token" = String, Path)),
     responses((status = 200, body = Unsubscribe), (status = 404, body = ErrorBody)))]
 pub async fn unsubscribe_info(
-    State(state): State<AppState>,
-    tenant: crate::tenancy::Tenant,
+    _tenant: crate::tenancy::Tenant,
     Path(token): Path<String>,
 ) -> Result<Json<Unsubscribe>, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
     let category: String =
-        sqlx::query_scalar("select category from unsubscribe_token where token_hash = $1")
+        crate::sql::query("select category from unsubscribe_token where token_hash = $1")
             .bind(token_hash(&token))
-            .fetch_optional(&mut *tx)
+            .scalar_optional()
             .await?
             .ok_or(AppError::NotFound)?;
-    tx.commit().await?;
     Ok(Json(Unsubscribe { category }))
 }
 
@@ -129,19 +111,17 @@ pub async fn unsubscribe_info(
 #[utoipa::path(post, path = "/public/unsubscribe/{token}", tag = "public", params(("token" = String, Path)),
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn unsubscribe(
-    State(state): State<AppState>,
-    tenant: crate::tenancy::Tenant,
+    _tenant: crate::tenancy::Tenant,
     Path(token): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
-    let (person, category): (Uuid, String) =
-        sqlx::query_as("select person_id, category from unsubscribe_token where token_hash = $1")
-            .bind(token_hash(&token))
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(AppError::NotFound)?;
-    set(&mut tx, person, &category, false).await?;
-    tx.commit().await?;
+    let (person, category): (Uuid, String) = crate::sql::query(
+        "select person_id, category from unsubscribe_token where token_hash = $1",
+    )
+    .bind(token_hash(&token))
+    .optional()
+    .await?
+    .ok_or(AppError::NotFound)?;
+    set(person, &category, false).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -164,7 +144,6 @@ pub struct BounceOutcome {
 #[utoipa::path(post, path = "/webhooks/email", tag = "public", request_body = BounceEvent,
     responses((status = 200, body = BounceOutcome), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn bounce(
-    State(state): State<AppState>,
     headers: HeaderMap,
     Json(e): Json<BounceEvent>,
 ) -> Result<Json<BounceOutcome>, AppError> {
@@ -180,7 +159,7 @@ pub async fn bounce(
     {
         return Err(AppError::NotificationInvalid("evento".into()));
     }
-    let suppressed: bool = sqlx::query_scalar(
+    let suppressed: bool = crate::sql::query(
         "insert into platform.email_suppression (email, kind, reason, soft_count, suppressed)
          values (lower(trim($1)), $2, $3, case when $2 = 'temporary' then 1 else 0 end, $2 <> 'temporary')
          on conflict (email) do update set
@@ -192,8 +171,7 @@ pub async fn bounce(
     )
     .bind(&e.email)
     .bind(&e.kind)
-    .bind(&e.reason)
-    .fetch_one(&state.pool)
+    .bind(&e.reason).scalar_one()
     .await?;
     Ok(Json(BounceOutcome { suppressed }))
 }
@@ -202,25 +180,24 @@ pub async fn bounce(
 /// al giorno, solo se ce ne sono. Il worker passa l'ora corrente e tutti gli enti; i test l'ora che
 /// serve e il loro ente.
 pub async fn send_digests(
-    pool: &PgPool,
+    _pool: &PgPool,
     now: DateTime<Utc>,
     only: Option<Uuid>,
     // l'indirizzo dell'ente per il link di disiscrizione (sottodominio della piattaforma)
     base_domain: &str,
     secure: bool,
 ) -> Result<usize, AppError> {
-    let tenants: Vec<(Uuid, String, String, String)> = sqlx::query_as(
+    let tenants: Vec<(Uuid, String, String, String)> = crate::sql::query(
         "select id, name, default_locale, slug from platform.tenant
          where status = 'active' and ($1::uuid is null or id = $1)",
     )
     .bind(only)
-    .fetch_all(pool)
+    .all()
     .await?;
-    let (hour, today): (f64, chrono::NaiveDate) = sqlx::query_as(
+    let (hour, today): (f64, chrono::NaiveDate) = crate::sql::query(
         "select extract(hour from $1 at time zone 'Europe/Rome')::float8, ($1 at time zone 'Europe/Rome')::date",
     )
-    .bind(now)
-    .fetch_one(pool)
+    .bind(now).one()
     .await?;
     if hour < 19.0 {
         return Ok(0);
@@ -231,18 +208,16 @@ pub async fn send_digests(
             "{}://{slug}.{base_domain}",
             if secure { "https" } else { "http" }
         );
-        let one = async {
-            let mut tx = crate::tenancy::begin(pool, tenant).await?;
-            let last: Option<(DateTime<Utc>, chrono::NaiveDate)> = sqlx::query_as(
+        let one = crate::tenancy::run(tenant, async || {
+            let last: Option<(DateTime<Utc>, chrono::NaiveDate)> = crate::sql::query(
                 "select sent_until, sent_on from notification_digest where kind = 'enrollments' for update",
-            )
-            .fetch_optional(&mut *tx)
+            ).optional()
             .await?;
             if last.is_some_and(|(_, on)| on >= today) {
                 return Ok(());
             }
             let since = last.map_or(now - chrono::Duration::days(1), |(until, _)| until);
-            let lines: Vec<String> = sqlx::query_scalar(
+            let lines: Vec<String> = crate::sql::query(
                 "select '- ' || p.first_name || ' ' || p.last_name || ' · ' || coalesce(f.name_i18n ->> $3, f.name_i18n ->> 'it')
                  from enrollment e
                  join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
@@ -252,20 +227,18 @@ pub async fn send_digests(
             )
             .bind(since)
             .bind(now)
-            .bind(&locale)
-            .fetch_all(&mut *tx)
+            .bind(&locale).scalar_all()
             .await?;
-            sqlx::query(
+            crate::sql::query(
                 "insert into notification_digest (kind, sent_until, sent_on) values ('enrollments', $1, $2)
                  on conflict (tenant_id, kind) do update set sent_until = excluded.sent_until, sent_on = excluded.sent_on",
             )
             .bind(now)
-            .bind(today)
-            .execute(&mut *tx)
+            .bind(today).exec()
             .await?;
             if !lines.is_empty() {
                 // chi gestisce le iscrizioni di tutto l'ente (o è amministratore)
-                let staff: Vec<(Uuid, String, String)> = sqlx::query_as(
+                let staff: Vec<(Uuid, String, String)> = crate::sql::query(
                     "select distinct p.id, p.email, p.first_name
                      from account a
                      join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
@@ -278,13 +251,11 @@ pub async fn send_digests(
                        and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)
                        and ((r.is_system and r.key = 'admin') or rp.permission is not null)",
                 )
-                .bind(ENROLLMENT_WRITE)
-                .fetch_all(&mut *tx)
+                .bind(ENROLLMENT_WRITE).all()
                 .await?;
                 // email facoltativa: col link per disiscriversi (List-Unsubscribe)
                 for (person, email, name) in staff {
                     crate::messages::enqueue_optional(
-                        &mut tx,
                         NewEmail {
                             person_id: Some(person),
                             recipient: &email,
@@ -299,9 +270,8 @@ pub async fn send_digests(
                     sent += 1;
                 }
             }
-            tx.commit().await?;
             Ok::<_, AppError>(())
-        }
+        })
         .await;
         crate::tenancy::logged(tenant, "riepilogo serale delle iscrizioni", one);
     }
@@ -350,11 +320,7 @@ pub struct NotificationCenter {
 /// d'accesso (con un link segreto, che vale solo nell'email) e quelle non partite. Basta l'accesso.
 #[utoipa::path(get, path = "/notifications", tag = "portal", security(("session" = [])),
     responses((status = 200, body = NotificationCenter)))]
-pub async fn center(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<NotificationCenter>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
+pub async fn center(current: CurrentAccount) -> Result<Json<NotificationCenter>, AppError> {
     let filter = format!(
         "m.person_id = $1 and m.channel = 'email' and m.status in ('queued', 'sent')
          and m.template not like 'auth-%' and m.template <> all('{{{}}}')
@@ -364,24 +330,21 @@ pub async fn center(
         crate::messages::SECRET_PREFIX
     );
     let rows: Vec<(Uuid, String, String, serde_json::Value, DateTime<Utc>, bool)> =
-        sqlx::query_as(&format!(
+        crate::sql::query_built(&format!(
             "select m.id, m.template, m.locale, m.payload, m.queued_at,
                     m.queued_at > coalesce((select notifications_seen_at from account where id = $2), '-infinity')
              from message m where {filter} order by m.queued_at desc limit 30"
         ))
         .bind(current.person_id)
-        .bind(current.id)
-        .fetch_all(&mut *tx)
+        .bind(current.id).all()
         .await?;
-    let unread: i64 = sqlx::query_scalar(&format!(
+    let unread: i64 = crate::sql::query_built(&format!(
         "select count(*) from message m where {filter}
            and m.queued_at > coalesce((select notifications_seen_at from account where id = $2), '-infinity')"
     ))
     .bind(current.person_id)
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await?;
-    tx.commit().await?;
     let items = rows
         .into_iter()
         .map(|(id, template, locale, mut payload, queued_at, unread)| {
@@ -405,15 +368,10 @@ pub async fn center(
 /// Segna come viste tutte le comunicazioni ricevute fin qui. Basta l'accesso.
 #[utoipa::path(post, path = "/notifications/seen", tag = "portal", security(("session" = [])),
     responses((status = 204)))]
-pub async fn seen(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    sqlx::query("update account set notifications_seen_at = now() where id = $1")
+pub async fn seen(current: CurrentAccount) -> Result<StatusCode, AppError> {
+    crate::sql::query("update account set notifications_seen_at = now() where id = $1")
         .bind(current.id)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

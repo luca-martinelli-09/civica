@@ -7,6 +7,7 @@
 //! ma non sostituisce un documento già verificato.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::body::Bytes;
 use axum::extract::{Path, Query};
 use axum::http::{StatusCode, header};
@@ -14,7 +15,6 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -94,21 +94,20 @@ pub struct FileQuery {
 }
 
 /// Persona e classe di riservatezza del documento.
-async fn document(conn: &mut PgConnection, id: Uuid) -> Result<(Uuid, String, String), AppError> {
-    sqlx::query_as(
+async fn document(id: Uuid) -> Result<(Uuid, String, String), AppError> {
+    crate::sql::query(
         "select d.person_id, t.privacy_class, d.status from person_document d
          join document_type t on t.tenant_id = d.tenant_id and t.id = d.document_type_id
          where d.id = $1",
     )
     .bind(id)
-    .fetch_optional(conn)
+    .optional()
     .await?
     .ok_or(AppError::NotFound)
 }
 
 /// Salva (o sostituisce) il file del documento.
 async fn store(
-    conn: &mut PgConnection,
     state: &AppState,
     current: &CurrentAccount,
     id: Uuid,
@@ -129,11 +128,11 @@ async fn store(
         .map(|b| format!("{b:02x}"))
         .collect();
     let data = if special {
-        crypto::encrypt(conn, &state.master_key, current.tenant.id, CONTEXT, body).await?
+        crypto::encrypt(&state.master_key, current.tenant.id, CONTEXT, body).await?
     } else {
         body.to_vec()
     };
-    sqlx::query(
+    crate::sql::query(
         "insert into person_document_file (person_document_id, file_name, content_type, size_bytes, sha256, encrypted, data, uploaded_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8)
          on conflict (tenant_id, person_document_id) do update set file_name = excluded.file_name,
@@ -148,11 +147,9 @@ async fn store(
     .bind(&sha)
     .bind(special)
     .bind(data)
-    .bind(current.id)
-    .execute(&mut *conn)
+    .bind(current.id).exec()
     .await?;
     events::emit(
-        conn,
         "person_document.file_uploaded",
         "person_document",
         id,
@@ -164,29 +161,26 @@ async fn store(
 
 /// Il file da mostrare: decifrato se serve, con la lettura dei particolari nell'audit.
 async fn load(
-    conn: &mut PgConnection,
     state: &AppState,
     current: &CurrentAccount,
     id: Uuid,
     person: Uuid,
 ) -> Result<Response, AppError> {
-    let (name, kind, encrypted, data): (String, String, bool, Vec<u8>) = sqlx::query_as(
+    let (name, kind, encrypted, data): (String, String, bool, Vec<u8>) = crate::sql::query(
         "select file_name, content_type, encrypted, data from person_document_file where person_document_id = $1",
     )
-    .bind(id)
-    .fetch_optional(&mut *conn)
+    .bind(id).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let data = if encrypted {
-        sqlx::query(
+        crate::sql::query(
             "insert into audit_log (account_id, action, entity, entity_id, after) values ($1, 'read', 'person', $2, $3)",
         )
         .bind(current.id)
         .bind(person)
-        .bind(json!({"person_document_file": id}))
-        .execute(&mut *conn)
+        .bind(json!({"person_document_file": id})).exec()
         .await?;
-        crypto::decrypt(conn, &state.master_key, current.tenant.id, CONTEXT, &data).await?
+        crypto::decrypt(&state.master_key, current.tenant.id, CONTEXT, &data).await?
     } else {
         data
     };
@@ -227,20 +221,9 @@ pub async fn upload(
     Query(q): Query<FileQuery>,
     body: Bytes,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let (_, class, _) = document(&mut tx, id).await?;
-    store(
-        &mut tx,
-        &state,
-        &current,
-        id,
-        class == "special",
-        &q.name,
-        &body,
-    )
-    .await?;
-    tx.commit().await?;
+    current.require(PERSON_WRITE).await?;
+    let (_, class, _) = document(id).await?;
+    store(&state, &current, id, class == "special", &q.name, &body).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -253,26 +236,23 @@ pub async fn download(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let (person, class, _) = document(&mut tx, id).await?;
+    current.require(PERSON_READ).await?;
+    let (person, class, _) = document(id).await?;
     if class == "special" {
-        current.require(&mut tx, HEALTH_DATA_READ).await?;
+        current.require(HEALTH_DATA_READ).await?;
     }
-    let res = load(&mut tx, &state, &current, id, person).await?;
-    tx.commit().await?;
+    let res = load(&state, &current, id, person).await?;
     Ok(res)
 }
 
 /// Il documento è di una persona della famiglia di chi accede.
 async fn family_document(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     person: Uuid,
     id: Uuid,
 ) -> Result<String, AppError> {
-    crate::portal::visible(conn, current.person_id, person).await?;
-    let (owner, _, status) = document(conn, id).await?;
+    crate::portal::visible(current.person_id, person).await?;
+    let (owner, _, status) = document(id).await?;
     if owner != person {
         return Err(AppError::NotFound);
     }
@@ -292,25 +272,14 @@ pub async fn portal_upload(
     Query(q): Query<FileQuery>,
     body: Bytes,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let status = family_document(&mut tx, &current, person, id).await?;
+    let status = family_document(&current, person, id).await?;
     if status == "verified" {
         return Err(invalid(
             "documento già verificato: per cambiarlo registrane uno nuovo",
         ));
     }
-    let (_, class, _) = document(&mut tx, id).await?;
-    store(
-        &mut tx,
-        &state,
-        &current,
-        id,
-        class == "special",
-        &q.name,
-        &body,
-    )
-    .await?;
-    tx.commit().await?;
+    let (_, class, _) = document(id).await?;
+    store(&state, &current, id, class == "special", &q.name, &body).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -323,10 +292,8 @@ pub async fn portal_download(
     current: CurrentAccount,
     Path((person, id)): Path<(Uuid, Uuid)>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    family_document(&mut tx, &current, person, id).await?;
-    let res = load(&mut tx, &state, &current, id, person).await?;
-    tx.commit().await?;
+    family_document(&current, person, id).await?;
+    let res = load(&state, &current, id, person).await?;
     Ok(res)
 }
 

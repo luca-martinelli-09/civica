@@ -2,17 +2,15 @@
 //! (carnet) o un periodo senza limite (abbonamento) sugli spazi indicati. Il titolo nasce quando
 //! l'iscrizione prende il posto; prenotare col titolo consuma un ingresso, annullare lo rende.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{OFFER_MANAGE, PAYMENT_RECORD, PERSON_READ, has};
@@ -35,18 +33,15 @@ pub struct PassRule {
 #[utoipa::path(get, path = "/offers/{id}/pass-rule", tag = "bookings", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Option<PassRule>), (status = 404, body = ErrorBody)))]
 pub async fn rule(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Option<PassRule>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rule: Option<Value> = sqlx::query_scalar("select pass_rule from offer where id = $1")
+    current.require(PERSON_READ).await?;
+    let rule: Option<Value> = crate::sql::query("select pass_rule from offer where id = $1")
         .bind(offer)
-        .fetch_optional(&mut *tx)
+        .scalar_optional()
         .await?
         .ok_or(AppError::NotFound)?;
-    tx.commit().await?;
     Ok(Json(rule.and_then(|r| serde_json::from_value(r).ok())))
 }
 
@@ -56,7 +51,6 @@ pub async fn rule(
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
 pub async fn set_rule(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
     Json(rule): Json<Option<PassRule>>,
@@ -69,28 +63,25 @@ pub async fn set_rule(
             "ingressi e giorni di validità".into(),
         ));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    let done = sqlx::query("update offer set pass_rule = $2 where id = $1")
+    current.require(OFFER_MANAGE).await?;
+    let done = crate::sql::query("update offer set pass_rule = $2 where id = $1")
         .bind(offer)
         .bind(rule.map(|r| serde_json::to_value(r).expect("json")))
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Il titolo dell'iscrizione che ha preso il posto, se l'offerta ne vende uno (una volta sola).
-pub(crate) async fn issue(conn: &mut PgConnection, enrollment: Uuid) -> Result<(), AppError> {
-    let found: Option<(Uuid, Option<Value>)> = sqlx::query_as(
+pub(crate) async fn issue(enrollment: Uuid) -> Result<(), AppError> {
+    let found: Option<(Uuid, Option<Value>)> = crate::sql::query(
         "select e.person_id, o.pass_rule from enrollment e join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
          where e.id = $1",
     )
-    .bind(enrollment)
-    .fetch_optional(&mut *conn)
+    .bind(enrollment).optional()
     .await?;
     let Some((person, Some(rule))) = found else {
         return Ok(());
@@ -98,7 +89,7 @@ pub(crate) async fn issue(conn: &mut PgConnection, enrollment: Uuid) -> Result<(
     let Ok(rule) = serde_json::from_value::<PassRule>(rule) else {
         return Ok(());
     };
-    sqlx::query(
+    crate::sql::query(
         "insert into pass (enrollment_id, person_id, units_total, valid_from, valid_to, space_ids)
          values ($1, $2, $3, current_date, current_date + $4, $5) on conflict do nothing",
     )
@@ -107,7 +98,7 @@ pub(crate) async fn issue(conn: &mut PgConnection, enrollment: Uuid) -> Result<(
     .bind(rule.units)
     .bind(rule.valid_days)
     .bind(&rule.space_ids)
-    .execute(conn)
+    .exec()
     .await?;
     Ok(())
 }
@@ -137,29 +128,24 @@ const PASSES: &str = "select t.id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 
 #[utoipa::path(get, path = "/persons/{id}/passes", tag = "bookings", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Pass>), (status = 404, body = ErrorBody)))]
 pub async fn of_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<Pass>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    if person != current.person_id && !has(&mut tx, current.id, PAYMENT_RECORD).await? {
-        crate::portal::visible(&mut tx, current.person_id, person).await?;
+    if person != current.person_id && !has(current.id, PAYMENT_RECORD).await? {
+        crate::portal::visible(current.person_id, person).await?;
     }
-    let rows = sqlx::query_as(&format!(
+    let rows = crate::sql::query_built(&format!(
         "{PASSES} where t.person_id = $1 and e.status in ('active', 'trial') order by t.valid_to desc"
     ))
     .bind(person)
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
 /// Consuma un ingresso del titolo per la prenotazione: della persona, valido quel giorno, sullo
 /// spazio, con ingressi rimasti.
 pub(crate) async fn spend(
-    conn: &mut PgConnection,
     pass: Uuid,
     person: Uuid,
     space: Uuid,
@@ -168,13 +154,13 @@ pub(crate) async fn spend(
     units: i32,
 ) -> Result<(), AppError> {
     let invalid = |why: &str| AppError::SpaceInvalid(why.into());
-    let row: Option<Title> = sqlx::query_as(
+    let row: Option<Title> = crate::sql::query(
         "select t.person_id, t.units_total, t.valid_from, t.valid_to, t.space_ids, e.status
          from pass t join enrollment e on e.tenant_id = t.tenant_id and e.id = t.enrollment_id
          where t.id = $1 for update of t",
     )
     .bind(pass)
-    .fetch_optional(&mut *conn)
+    .optional()
     .await?;
     let (owner, units_total, from, to, spaces, status) =
         row.ok_or_else(|| invalid("titolo sconosciuto"))?;
@@ -188,22 +174,22 @@ pub(crate) async fn spend(
         return Err(invalid("il titolo non vale per questo spazio"));
     }
     if let Some(total) = units_total {
-        let used: i64 = sqlx::query_scalar(
+        let used: i64 = crate::sql::query(
             "select coalesce(sum(units), 0)::bigint from pass_use where pass_id = $1",
         )
         .bind(pass)
-        .fetch_one(&mut *conn)
+        .scalar_one()
         .await?;
         if used + i64::from(units) > i64::from(total) {
             return Err(invalid("ingressi del carnet finiti"));
         }
     }
     // un ingresso per turno
-    sqlx::query("insert into pass_use (pass_id, booking_id, units) values ($1, $2, $3)")
+    crate::sql::query("insert into pass_use (pass_id, booking_id, units) values ($1, $2, $3)")
         .bind(pass)
         .bind(booking)
         .bind(units as i16)
-        .execute(conn)
+        .exec()
         .await?;
     Ok(())
 }

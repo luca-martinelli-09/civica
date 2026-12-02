@@ -8,12 +8,12 @@
 //!   ricevuta) o un giroconto con un altro conto.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -87,15 +87,14 @@ pub async fn assign(
     Path(id): Path<Uuid>,
     Json(a): Json<AssignInput>,
 ) -> Result<(StatusCode, Json<Assigned>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
     let (entity, account, booked_on, amount, assigned): (Uuid, Uuid, NaiveDate, i64, bool) =
-        sqlx::query_as(
+        crate::sql::query(
             "select legal_entity_id, cash_account_id, booked_on, amount_cents,
                     num_nonnulls(payment_id, expense_id, cash_entry_id, cash_transfer_id) > 0
              from bank_transaction where id = $1 for update",
         )
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .optional()
         .await?
         .ok_or(AppError::NotFound)?;
     if assigned {
@@ -114,7 +113,7 @@ pub async fn assign(
     };
     match a.kind.as_str() {
         "charge" | "membership" => {
-            current.require(&mut tx, PAYMENT_RECORD).await?;
+            current.require(PAYMENT_RECORD).await?;
             if amount <= 0 {
                 return Err(AppError::PaymentInvalid(
                     "una quota si paga con un'entrata".into(),
@@ -126,11 +125,11 @@ pub async fn assign(
                     .ok_or_else(|| AppError::PaymentInvalid("persona".into()))?;
                 let description = text(&a.description, "descrizione della quota")?;
                 let (category, nature): (Option<Uuid>, String) = match &a.revenue_category {
-                    Some(code) => sqlx::query_as::<_, (Uuid, String)>(
+                    Some(code) => crate::sql::query(
                         "select id, revenue_nature_code from revenue_category where code = $1",
                     )
                     .bind(code)
-                    .fetch_optional(&mut *tx)
+                    .optional::<(Uuid, String)>()
                     .await?
                     .map(|(id, nature)| (Some(id), nature))
                     .ok_or(AppError::NotFound)?,
@@ -144,13 +143,13 @@ pub async fn assign(
                     category,
                     nature: &nature,
                 };
-                pay(&mut tx, &current, &row, &charge).await?
+                pay(&current, &row, &charge).await?
             } else {
-                current.require(&mut tx, MEMBERSHIP_ADMIT).await?;
+                current.require(MEMBERSHIP_ADMIT).await?;
                 let membership = a
                     .membership_id
                     .ok_or_else(|| AppError::PaymentInvalid("socio".into()))?;
-                let person = renew(&mut tx, &row, membership).await?;
+                let person = renew(&row, membership).await?;
                 let charge = NewCharge {
                     person,
                     payer: a.payer_person_id.unwrap_or(person),
@@ -159,18 +158,17 @@ pub async fn assign(
                     category: None,
                     nature: "membership_fee",
                 };
-                pay(&mut tx, &current, &row, &charge).await?
+                pay(&current, &row, &charge).await?
             };
             let origin = crate::recovery::origin(&headers, state.secure_cookies);
-            out.receipt =
-                Some(crate::receipts::issue(&mut tx, &current.tenant, payment, &origin).await?);
+            out.receipt = Some(crate::receipts::issue(&current.tenant, payment, &origin).await?);
             out.payment_id = Some(payment);
         }
         "entry" | "expense" => {
-            current.require(&mut tx, LEDGER_MANAGE).await?;
+            current.require(LEDGER_MANAGE).await?;
             let description = text(&a.description, "descrizione del movimento")?;
             let (column, source, created): (&str, &str, Uuid) = if a.kind == "entry" {
-                let created = sqlx::query_scalar(
+                let created = crate::sql::query(
                     "insert into cash_entry (cash_account_id, entry_date, amount_cents, description, created_by_account_id)
                      values ($1, $2, $3, $4, $5) returning id",
                 )
@@ -178,15 +176,14 @@ pub async fn assign(
                 .bind(booked_on)
                 .bind(amount)
                 .bind(&description)
-                .bind(current.id)
-                .fetch_one(&mut *tx)
+                .bind(current.id).scalar_one()
                 .await?;
                 ("cash_entry_id", "cash_entry", created)
             } else {
                 if amount >= 0 {
                     return Err(AppError::PaymentInvalid("una spesa è un'uscita".into()));
                 }
-                let created = sqlx::query_scalar(
+                let created = crate::sql::query(
                     "insert into expense (cash_account_id, organization_id, supplier, description, amount_cents,
                                           paid_on, created_by_account_id)
                      values ($1, $2, nullif(trim($3), ''), $4, $5, $6, $7) returning id",
@@ -197,33 +194,34 @@ pub async fn assign(
                 .bind(&description)
                 .bind(-amount)
                 .bind(booked_on)
-                .bind(current.id)
-                .fetch_one(&mut *tx)
+                .bind(current.id).scalar_one()
                 .await?;
                 ("expense_id", "expense", created)
             };
             if let Some(tag) = a.tag_id {
-                sqlx::query("insert into tag_link (tag_id, source, source_id) values ($1, $2, $3)")
-                    .bind(tag)
-                    .bind(source)
-                    .bind(created)
-                    .execute(&mut *tx)
-                    .await?;
+                crate::sql::query(
+                    "insert into tag_link (tag_id, source, source_id) values ($1, $2, $3)",
+                )
+                .bind(tag)
+                .bind(source)
+                .bind(created)
+                .exec()
+                .await?;
             }
-            link(&mut tx, id, column, created).await?;
+            link(id, column, created).await?;
         }
         "transfer" => {
-            current.require(&mut tx, LEDGER_MANAGE).await?;
+            current.require(LEDGER_MANAGE).await?;
             let other = a
                 .other_account_id
                 .filter(|o| *o != account)
                 .ok_or_else(|| AppError::PaymentInvalid("l'altro conto".into()))?;
-            let same: bool = sqlx::query_scalar(
+            let same: bool = crate::sql::query(
                 "select exists (select 1 from cash_account where id = $1 and legal_entity_id = $2)",
             )
             .bind(other)
             .bind(entity)
-            .fetch_one(&mut *tx)
+            .scalar_one()
             .await?;
             if !same {
                 return Err(AppError::PaymentInvalid(
@@ -236,7 +234,7 @@ pub async fn assign(
             } else {
                 (other, account)
             };
-            let created: Uuid = sqlx::query_scalar(
+            let created: Uuid = crate::sql::query(
                 "insert into cash_transfer (from_cash_account_id, to_cash_account_id, amount_cents, transferred_on,
                                             note, created_by_account_id)
                  values ($1, $2, $3, $4, 'Da estratto conto', $5) returning id",
@@ -245,30 +243,23 @@ pub async fn assign(
             .bind(to)
             .bind(amount.abs())
             .bind(booked_on)
-            .bind(current.id)
-            .fetch_one(&mut *tx)
+            .bind(current.id).scalar_one()
             .await?;
-            link(&mut tx, id, "cash_transfer_id", created).await?;
+            link(id, "cash_transfer_id", created).await?;
         }
         _ => return Err(AppError::PaymentInvalid("tipo di assegnazione".into())),
     }
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(out)))
 }
 
-async fn link(
-    conn: &mut PgConnection,
-    id: Uuid,
-    column: &str,
-    target: Uuid,
-) -> Result<(), AppError> {
+async fn link(id: Uuid, column: &str, target: Uuid) -> Result<(), AppError> {
     // `column` viene da questo file, mai dall'esterno
-    sqlx::query(&format!(
+    crate::sql::query_built(&format!(
         "update bank_transaction set {column} = $2, matched_at = now() where id = $1"
     ))
     .bind(id)
     .bind(target)
-    .execute(conn)
+    .exec()
     .await?;
     Ok(())
 }
@@ -283,13 +274,8 @@ struct NewCharge<'a> {
 }
 
 /// La quota nuova, con una rata sola, pagata per intero dal bonifico sul suo conto.
-async fn pay(
-    conn: &mut PgConnection,
-    current: &CurrentAccount,
-    row: &Row,
-    c: &NewCharge<'_>,
-) -> Result<Uuid, AppError> {
-    let charge: Uuid = sqlx::query_scalar(
+async fn pay(current: &CurrentAccount, row: &Row, c: &NewCharge<'_>) -> Result<Uuid, AppError> {
+    let charge: Uuid = crate::sql::query(
         "insert into charge (legal_entity_id, person_id, section_id, source, description, fiscal_year,
                              list_amount_cents, revenue_category_id, revenue_nature_code, created_by_account_id)
          values ($1, $2, $3, 'manual', $4, $5, $6, $7, $8, $9) returning id",
@@ -302,19 +288,17 @@ async fn pay(
     .bind(row.amount)
     .bind(c.category)
     .bind(c.nature)
-    .bind(current.id)
-    .fetch_one(&mut *conn)
+    .bind(current.id).scalar_one()
     .await
     .map_err(|_| AppError::NotFound)?;
-    let installment: Uuid = sqlx::query_scalar(
+    let installment: Uuid = crate::sql::query(
         "insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, $2, $3) returning id",
     )
     .bind(charge)
     .bind(row.booked_on)
-    .bind(row.amount)
-    .fetch_one(&mut *conn)
+    .bind(row.amount).scalar_one()
     .await?;
-    let payment: Uuid = sqlx::query_scalar(
+    let payment: Uuid = crate::sql::query(
         "insert into payment (legal_entity_id, payer_person_id, method, amount_cents, status, received_on,
                               recorded_by_account_id, note, cash_account_id)
          values ($1, $2, 'bank_transfer', $3, 'succeeded', $4, $5, 'Da estratto conto', $6) returning id",
@@ -324,22 +308,20 @@ async fn pay(
     .bind(row.amount)
     .bind(row.booked_on)
     .bind(current.id)
-    .bind(row.account)
-    .fetch_one(&mut *conn)
+    .bind(row.account).scalar_one()
     .await
     .map_err(|_| AppError::NotFound)?;
-    sqlx::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
+    crate::sql::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
         .bind(payment)
         .bind(installment)
-        .bind(row.amount)
-        .execute(&mut *conn)
+        .bind(row.amount).exec()
         .await?;
-    link(conn, row.id, "payment_id", payment).await?;
+    link(row.id, "payment_id", payment).await?;
     Ok(payment)
 }
 
 /// Il periodo della tessera dal giorno del bonifico, se non è già coperto. Restituisce il socio.
-async fn renew(conn: &mut PgConnection, row: &Row, membership: Uuid) -> Result<Uuid, AppError> {
+async fn renew(row: &Row, membership: Uuid) -> Result<Uuid, AppError> {
     type Found = (
         Uuid,
         Uuid,
@@ -350,7 +332,7 @@ async fn renew(conn: &mut PgConnection, row: &Row, membership: Uuid) -> Result<U
         Option<String>,
         bool,
     );
-    let found: Option<Found> = sqlx::query_as(
+    let found: Option<Found> = crate::sql::query(
         "select m.person_id, t.id, t.period_kind,
                 (extract(year from t.duration) * 12 + extract(month from t.duration))::int,
                 extract(day from t.duration)::int, t.fixed_start, t.rollover_day,
@@ -361,8 +343,7 @@ async fn renew(conn: &mut PgConnection, row: &Row, membership: Uuid) -> Result<U
     )
     .bind(membership)
     .bind(row.booked_on)
-    .bind(row.entity)
-    .fetch_optional(&mut *conn)
+    .bind(row.entity).optional()
     .await?;
     let (person, type_id, kind, months, days, fixed_start, rollover, covered) =
         found.ok_or(AppError::NotFound)?;
@@ -375,24 +356,17 @@ async fn renew(conn: &mut PgConnection, row: &Row, membership: Uuid) -> Result<U
             row.booked_on,
         )
         .ok_or(AppError::MembershipInvalid)?;
-        sqlx::query(
+        crate::sql::query(
             "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, source)
              values ($1, $2, $3, $4, 'payment')",
         )
         .bind(membership)
         .bind(type_id)
         .bind(starts_on)
-        .bind(ends_on)
-        .execute(&mut *conn)
+        .bind(ends_on).exec()
         .await?;
-        let today = crate::tenancy::today(&mut *conn).await?;
-        membership::recompute(
-            &mut *conn,
-            Some(membership),
-            today,
-            "quota da estratto conto",
-        )
-        .await?;
+        let today = crate::tenancy::today().await?;
+        membership::recompute(Some(membership), today, "quota da estratto conto").await?;
     }
     Ok(person)
 }

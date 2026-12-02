@@ -2,6 +2,7 @@
 //! del formato. Ogni passaggio resta in `config_snapshot`.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Query;
 use axum::http::{HeaderValue, header};
@@ -9,7 +10,6 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -35,7 +35,6 @@ fn sha(text: &str) -> String {
 
 #[allow(clippy::too_many_arguments)]
 async fn record(
-    conn: &mut PgConnection,
     direction: &str,
     sections: Vec<String>,
     text: &str,
@@ -44,7 +43,7 @@ async fn record(
     diff: Option<Value>,
     operation: Option<Uuid>,
 ) -> Result<(), AppError> {
-    sqlx::query(
+    crate::sql::query(
         "insert into config_snapshot (direction, format_version, sections, sha256, mode, status, diff, operation_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
@@ -55,8 +54,7 @@ async fn record(
     .bind(mode)
     .bind(status)
     .bind(diff)
-    .bind(operation)
-    .execute(conn)
+    .bind(operation).exec()
     .await?;
     Ok(())
 }
@@ -67,7 +65,6 @@ async fn record(
     responses((status = 200, description = "File YAML", content_type = "application/yaml"),
               (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn export(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<ExportQuery>,
 ) -> Result<Response, AppError> {
@@ -80,9 +77,8 @@ pub async fn export(
                 .collect()
         })
         .unwrap_or_default();
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, CONFIG_EXPORT).await?;
-    let mut doc = config_io::export(&mut tx, &only).await?;
+    current.require(CONFIG_EXPORT).await?;
+    let mut doc = config_io::export(&only).await?;
     doc["exported_at"] = json!(chrono::Utc::now().to_rfc3339());
     let text =
         serde_norway::to_string(&yaml(&doc)).map_err(|e| AppError::Internal(e.to_string()))?;
@@ -97,11 +93,7 @@ pub async fn export(
         .unwrap_or_default();
     // in ordine alfabetico, come con la mappa ordinata di serde_json prima di Laravel
     sections.sort();
-    record(
-        &mut tx, "export", sections, &text, None, "valid", None, None,
-    )
-    .await?;
-    tx.commit().await?;
+    record("export", sections, &text, None, "valid", None, None).await?;
     let mut res = text.into_response();
     res.headers_mut().insert(
         header::CONTENT_TYPE,
@@ -185,15 +177,32 @@ pub(crate) async fn run_import(
         .map_err(|e| AppError::ConfigInvalid(format!("YAML non leggibile: {e}")))?;
     if let (true, StepUp::Code(code)) = (apply, step_up) {
         // il codice si consuma in una transazione sua: anche se l'import fallisce non vale più
-        let mut tx = current.begin(&state.pool).await?;
-        current.require(&mut tx, CONFIG_IMPORT).await?;
-        twofa::step_up(&mut tx, state, current, code).await?;
-        tx.commit().await?;
+        current.require(CONFIG_IMPORT).await?;
+        current
+            .detached(async || {
+                twofa::step_up(state, current, code)
+                    .await
+                    .map_err(laravel::Error::from)
+            })
+            .await?;
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, CONFIG_IMPORT).await?;
-    let operation = start_operation(&mut tx).await?;
-    let outcome = config_io::import(&mut tx, current, &doc, confirm).await;
+    current.require(CONFIG_IMPORT).await?;
+    let operation = start_operation().await?;
+    // la prova a vuoto si annulla col suo savepoint e tiene il resoconto
+    let mut dry_run = None;
+    let outcome = crate::sql::savepoint(async || {
+        let report = config_io::import(current, &doc, confirm).await?;
+        if apply {
+            return Ok(report);
+        }
+        dry_run = Some(report);
+        Err(AppError::Internal("prova a vuoto".into()))
+    })
+    .await;
+    let outcome = match (outcome, dry_run) {
+        (Err(_), Some(report)) => Ok(report),
+        (outcome, _) => outcome,
+    };
     let mut sections: Vec<String> = doc
         .as_object()
         .map(|m| {
@@ -209,7 +218,6 @@ pub(crate) async fn run_import(
     match outcome {
         Ok(report) if apply => {
             record(
-                &mut tx,
                 "import",
                 sections,
                 yaml,
@@ -220,39 +228,32 @@ pub(crate) async fn run_import(
             )
             .await?;
             if let Some((profile, version)) = profile {
-                sqlx::query(
+                crate::sql::query(
                     "insert into tenant_profile (profile_code, profile_version) values ($1, $2)
                      on conflict (tenant_id, profile_code)
                      do update set profile_version = excluded.profile_version, applied_at = now()",
                 )
                 .bind(profile)
                 .bind(version)
-                .execute(&mut *tx)
+                .exec()
                 .await?;
             }
-            tx.commit().await?;
             Ok(report)
         }
         outcome => {
-            // prova a vuoto, o errore: niente di quanto scritto resta; resta solo la traccia
-            drop(tx);
-            let mut tx = current.begin(&state.pool).await?;
+            // prova a vuoto, o errore: niente di quanto scritto resta; resta solo la traccia,
+            // anche quando la richiesta finisce con l'errore
             let (status, diff) = match &outcome {
                 Ok(r) => ("valid", Some(json!(r.sections))),
                 Err(e) => ("invalid", Some(json!({"error": e.to_string()}))),
             };
-            record(
-                &mut tx,
-                "import",
-                sections,
-                yaml,
-                Some(mode),
-                status,
-                diff,
-                None,
-            )
-            .await?;
-            tx.commit().await?;
+            current
+                .detached(async || {
+                    record("import", sections, yaml, Some(mode), status, diff, None)
+                        .await
+                        .map_err(laravel::Error::from)
+                })
+                .await?;
             outcome
         }
     }

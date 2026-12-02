@@ -6,6 +6,7 @@
 //! intestata dell'entità.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::{HeaderValue, StatusCode, header};
@@ -13,7 +14,6 @@ use axum::response::{IntoResponse, Response};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -77,10 +77,10 @@ fn check(e: &EstimateInput) -> Result<(), AppError> {
     Ok(())
 }
 
-async fn one(conn: &mut PgConnection, id: Uuid) -> Result<Estimate, AppError> {
-    sqlx::query_as(&format!("{ESTIMATES} where x.id = $1"))
+async fn one(id: Uuid) -> Result<Estimate, AppError> {
+    crate::sql::query_built(&format!("{ESTIMATES} where x.id = $1"))
         .bind(id)
-        .fetch_optional(conn)
+        .optional()
         .await?
         .ok_or(AppError::NotFound)
 }
@@ -90,28 +90,26 @@ async fn one(conn: &mut PgConnection, id: Uuid) -> Result<Estimate, AppError> {
     responses((status = 201, body = Estimate), (status = 400, body = ErrorBody, description = "`invoice.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(e): Json<EstimateInput>,
 ) -> Result<(StatusCode, Json<Estimate>), AppError> {
     check(&e)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
+    current.require(PAYMENT_RECORD).await?;
     let issued_on = match e.issued_on {
         Some(d) => d,
-        None => crate::tenancy::today(&mut tx).await?,
+        None => crate::tenancy::today().await?,
     };
     let year = issued_on.year() as i16;
-    let number: i32 = sqlx::query_scalar("select next_document_number($1, 'estimate', '', $2)")
+    let number: i32 = crate::sql::query("select next_document_number($1, 'estimate', '', $2)")
         .bind(e.legal_entity_id)
         .bind(year)
-        .fetch_one(&mut *tx)
+        .scalar_one()
         .await
-        .map_err(|err| match &err {
-            sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+        .map_err(|err| match crate::sql::db_error(&err) {
+            Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
             _ => err.into(),
         })?;
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into estimate (legal_entity_id, organization_id, year, number, issued_on, valid_until, lines, notes,
                                total_cents, created_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id",
@@ -125,15 +123,13 @@ pub async fn create(
     .bind(json!(e.lines))
     .bind(e.notes.as_deref().map(str::trim).filter(|n| !n.is_empty()))
     .bind(total(&e.lines))
-    .bind(current.id)
-    .fetch_one(&mut *tx)
+    .bind(current.id).scalar_one()
     .await
-    .map_err(|err| match &err {
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+    .map_err(|err| match crate::sql::db_error(&err) {
+        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
         _ => err.into(),
     })?;
-    let saved = one(&mut tx, id).await?;
-    tx.commit().await?;
+    let saved = one(id).await?;
     Ok((StatusCode::CREATED, Json(saved)))
 }
 
@@ -143,15 +139,13 @@ pub async fn create(
     responses((status = 200, body = Estimate), (status = 400, body = ErrorBody, description = "`invoice.invalid`: non è aperto"),
               (status = 404, body = ErrorBody)))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(e): Json<EstimateInput>,
 ) -> Result<Json<Estimate>, AppError> {
     check(&e)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
-    let done = sqlx::query(
+    current.require(PAYMENT_RECORD).await?;
+    let done = crate::sql::query(
         "update estimate set organization_id = $2, valid_until = $3, lines = $4, notes = $5, total_cents = $6
          where id = $1 and status = 'open'",
     )
@@ -160,15 +154,13 @@ pub async fn update(
     .bind(e.valid_until)
     .bind(json!(e.lines))
     .bind(e.notes.as_deref().map(str::trim).filter(|n| !n.is_empty()))
-    .bind(total(&e.lines))
-    .execute(&mut *tx)
+    .bind(total(&e.lines)).exec()
     .await?;
-    if done.rows_affected() == 0 {
-        one(&mut tx, id).await?;
+    if done == 0 {
+        one(id).await?;
         return Err(invalid("si modifica solo un preventivo aperto"));
     }
-    let saved = one(&mut tx, id).await?;
-    tx.commit().await?;
+    let saved = one(id).await?;
     Ok(Json(saved))
 }
 
@@ -183,7 +175,6 @@ pub struct EstimateStatus {
     request_body = EstimateStatus, security(("session" = [])),
     responses((status = 200, body = Estimate), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn set_status(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(s): Json<EstimateStatus>,
@@ -191,20 +182,18 @@ pub async fn set_status(
     if !["open", "accepted", "rejected"].contains(&s.status.as_str()) {
         return Err(invalid("stato: aperto, accettato o rifiutato"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
+    current.require(PAYMENT_RECORD).await?;
     let done =
-        sqlx::query("update estimate set status = $2 where id = $1 and status <> 'invoiced'")
+        crate::sql::query("update estimate set status = $2 where id = $1 and status <> 'invoiced'")
             .bind(id)
             .bind(&s.status)
-            .execute(&mut *tx)
+            .exec()
             .await?;
-    if done.rows_affected() == 0 {
-        one(&mut tx, id).await?;
+    if done == 0 {
+        one(id).await?;
         return Err(invalid("il preventivo è già diventato una fattura"));
     }
-    let saved = one(&mut tx, id).await?;
-    tx.commit().await?;
+    let saved = one(id).await?;
     Ok(Json(saved))
 }
 
@@ -216,19 +205,16 @@ pub async fn set_status(
               (status = 400, body = ErrorBody, description = "`invoice.invalid` (con `detail`): rifiutato, già fatturato, o fattura non valida"),
               (status = 404, body = ErrorBody)))]
 pub async fn to_invoice(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<Invoice>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
+    current.require(PAYMENT_RECORD).await?;
     // il lucchetto sul preventivo: due clic non fanno due fatture
     let (entity, organization, status, lines): (Uuid, Uuid, String, sqlx::types::Json<Vec<InvoiceLine>>) =
-        sqlx::query_as(
+        crate::sql::query(
             "select legal_entity_id, organization_id, status, lines from estimate where id = $1 for update",
         )
-        .bind(id)
-        .fetch_optional(&mut *tx)
+        .bind(id).optional()
         .await?
         .ok_or(AppError::NotFound)?;
     match status.as_str() {
@@ -236,31 +222,26 @@ pub async fn to_invoice(
         "rejected" => return Err(invalid("il preventivo è stato rifiutato")),
         _ => {}
     }
-    let invoice = crate::invoices::create(
-        &mut tx,
-        InvoiceInput {
-            legal_entity_id: entity,
-            organization_id: organization,
-            issued_on: None,
-            lines: lines.0,
-            tax_regime: None,
-        },
-    )
+    let invoice = crate::invoices::create(InvoiceInput {
+        legal_entity_id: entity,
+        organization_id: organization,
+        issued_on: None,
+        lines: lines.0,
+        tax_regime: None,
+    })
     .await?;
-    sqlx::query("update estimate set status = 'invoiced', invoice_id = $2 where id = $1")
+    crate::sql::query("update estimate set status = 'invoiced', invoice_id = $2 where id = $1")
         .bind(id)
         .bind(invoice.id)
-        .execute(&mut *tx)
+        .exec()
         .await?;
     crate::events::emit(
-        &mut tx,
         "estimate.invoiced",
         "estimate",
         id,
         json!({"invoice_id": invoice.id}),
     )
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(invoice)))
 }
 
@@ -268,19 +249,16 @@ pub async fn to_invoice(
 #[utoipa::path(get, path = "/organizations/{id}/estimates", tag = "money", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Estimate>)))]
 pub async fn of_organization(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(organization): Path<Uuid>,
 ) -> Result<Json<Vec<Estimate>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{ESTIMATES} where x.organization_id = $1 order by x.issued_on desc, x.number desc"
     ))
     .bind(organization)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -296,11 +274,9 @@ pub async fn pdf(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let e = one(&mut tx, id).await?;
+    current.require(PERSON_READ).await?;
+    let e = one(id).await?;
     let mut data = crate::document_templates::context_for(
-        &mut tx,
         &current.tenant,
         "estimate",
         None,
@@ -308,12 +284,11 @@ pub async fn pdf(
         "",
     )
     .await?;
-    let recipient: serde_json::Value = sqlx::query_scalar(
+    let recipient: serde_json::Value = crate::sql::query(
         "select jsonb_build_object('name', name, 'tax_code', tax_code, 'vat_number', vat_number, 'address', address)
          from organization where id = $1",
     )
-    .bind(e.organization_id)
-    .fetch_one(&mut *tx)
+    .bind(e.organization_id).scalar_one()
     .await?;
     let lines: Vec<serde_json::Value> = e
         .lines
@@ -328,8 +303,7 @@ pub async fn pdf(
         "valid_until": e.valid_until.map(|d| d.to_string()), "notes": e.notes, "lines": lines,
         "taxable": taxable, "vat": e.total_cents - taxable, "total": e.total_cents});
     data["recipient"] = recipient;
-    let (html, paper) = crate::layouts::on_letterhead(&mut tx, ESTIMATE_HTML, &data, None).await?;
-    tx.commit().await?;
+    let (html, paper) = crate::layouts::on_letterhead(ESTIMATE_HTML, &data, None).await?;
     let bytes = crate::pdf::render(state.pdf_service.as_deref(), html, paper, false).await?;
     let mut res = bytes.into_response();
     res.headers_mut().insert(

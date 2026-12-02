@@ -3,9 +3,9 @@
 //! tessera e il cognome, la segreteria li sceglie. Con la quota divisa ognuno ha il suo addebito
 //! (il resto dei centesimi a chi prenota) e la prenotazione è pagata quando lo sono tutte.
 
+use crate::sql::Fetch as _;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -41,7 +41,6 @@ pub const PAID: &str = "(c.list_amount_cents = 0 or (select coalesce(sum(pa.amou
 
 /// Riconosce i partecipanti: una persona per volta, mai chi prenota né due volte la stessa.
 pub(crate) async fn resolve(
-    conn: &mut PgConnection,
     entity: Uuid,
     booker: Uuid,
     office: bool,
@@ -54,15 +53,14 @@ pub(crate) async fn resolve(
         let person = match (p.person_id, p.member_number, p.last_name.as_deref()) {
             (Some(id), _, _) if office || family.contains(&id) => id,
             (Some(_), _, _) => return Err(invalid("i partecipanti si indicano col numero di tessera")),
-            (None, Some(number), Some(last)) => sqlx::query_scalar(
+            (None, Some(number), Some(last)) => crate::sql::query(
                 "select m.person_id from membership m join person x on x.tenant_id = m.tenant_id and x.id = m.person_id
                  where m.legal_entity_id = $1 and m.member_number = $2 and m.ended_on is null
                    and lower(x.last_name) = lower(trim($3))",
             )
             .bind(entity)
             .bind(number)
-            .bind(last)
-            .fetch_optional(&mut *conn)
+            .bind(last).scalar_optional()
             .await?
             .ok_or_else(|| invalid("socio non trovato: numero di tessera e cognome"))?,
             _ => return Err(invalid("partecipante: persona o numero di tessera e cognome")),
@@ -86,7 +84,6 @@ pub fn shares(amount: i64, people: usize) -> Vec<i64> {
 /// Un addebito di prenotazione con la sua rata unica, dovuta subito.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn charge(
-    conn: &mut PgConnection,
     source: &str,
     entity: Uuid,
     section: Uuid,
@@ -97,7 +94,7 @@ pub(crate) async fn charge(
     nature: &str,
     account: Option<Uuid>,
 ) -> Result<Uuid, AppError> {
-    let charge: Uuid = sqlx::query_scalar(
+    let charge: Uuid = crate::sql::query(
         "insert into charge (legal_entity_id, section_id, person_id, source, description, fiscal_year,
                              list_amount_cents, revenue_nature_code, created_by_account_id)
          values ($1, $2, $3, $9, $4, extract(year from $5::date)::smallint, $6, $7, $8) returning id",
@@ -110,13 +107,11 @@ pub(crate) async fn charge(
     .bind(amount)
     .bind(nature)
     .bind(account)
-    .bind(source)
-    .fetch_one(&mut *conn)
+    .bind(source).scalar_one()
     .await?;
-    sqlx::query("insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, current_date, $2)")
+    crate::sql::query("insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, current_date, $2)")
         .bind(charge)
-        .bind(amount)
-        .execute(conn)
+        .bind(amount).exec()
         .await?;
     Ok(charge)
 }

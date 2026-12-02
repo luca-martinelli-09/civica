@@ -8,19 +8,20 @@
 //! Connect (`stripe.rs`) usa lo stesso percorso quando l'entità ha collegato il suo account.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::PAYMENT_RECORD;
-use crate::tenancy::{Tenant, begin};
+use crate::tenancy::Tenant;
 
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct CheckoutInput {
@@ -50,12 +51,10 @@ pub async fn checkout(
     headers: HeaderMap,
     Json(c): Json<CheckoutInput>,
 ) -> Result<(StatusCode, Json<Checkout>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PAYMENT_RECORD).await?;
+    current.require(PAYMENT_RECORD).await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
     let out = start(
         &state,
-        &mut tx,
         current.tenant.id,
         Some(current.id),
         c.payer_person_id,
@@ -65,7 +64,6 @@ pub async fn checkout(
         crate::stripe::longest_expiry(),
     )
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(out)))
 }
 
@@ -74,7 +72,6 @@ pub async fn checkout(
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn start(
     state: &AppState,
-    tx: &mut sqlx::PgConnection,
     tenant: Uuid,
     // chi avvia il pagamento; nessuno per chi compra senza account
     by_account: Option<Uuid>,
@@ -96,7 +93,7 @@ pub(crate) async fn start(
     if installment_ids.is_empty() {
         return Err(invalid("rate"));
     }
-    let open: Vec<(Uuid, i64, Uuid)> = sqlx::query_as(
+    let open: Vec<(Uuid, i64, Uuid)> = crate::sql::query(
         "select i.id,
                 i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
                                            join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
@@ -106,8 +103,7 @@ pub(crate) async fn start(
          where i.id = any($1) and i.cancelled_at is null and c.cancelled_at is null
          order by i.due_date for update of i",
     )
-    .bind(installment_ids)
-    .fetch_all(&mut *tx)
+    .bind(installment_ids).all()
     .await?;
     if open.len() != installment_ids.len() || open.iter().any(|o| o.2 != open[0].2) {
         return Err(invalid("rate annullate, sconosciute o di entità diverse"));
@@ -119,7 +115,7 @@ pub(crate) async fn start(
     let id = Uuid::new_v4();
     let account = match state.stripe {
         Some(_) if provider_choice != "fake" => {
-            let ready = crate::stripe::ready_account(&mut *tx, tenant, open[0].2).await;
+            let ready = crate::stripe::ready_account(tenant, open[0].2).await;
             match ready {
                 Err(_) if provider_choice == "auto" => None,
                 other => Some(other?),
@@ -143,7 +139,7 @@ pub(crate) async fn start(
             (reference, url)
         }
     };
-    sqlx::query(
+    crate::sql::query(
         "insert into payment (id, legal_entity_id, payer_person_id, method, amount_cents, status, provider, provider_ref,
                               recorded_by_account_id)
          values ($7, $1, $2, 'card', $3, 'pending', $4, $5, $6)",
@@ -154,15 +150,13 @@ pub(crate) async fn start(
     .bind(provider)
     .bind(&reference)
     .bind(by_account)
-    .bind(id)
-    .execute(&mut *tx)
+    .bind(id).exec()
     .await?;
     for (installment, due, _) in open.iter().filter(|o| o.1 > 0) {
-        sqlx::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
+        crate::sql::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
             .bind(id)
             .bind(installment)
-            .bind(due)
-            .execute(&mut *tx)
+            .bind(due).exec()
             .await?;
     }
     Ok(Checkout {
@@ -233,7 +227,6 @@ pub(crate) struct Event<'a> {
 
 /// Applica l'esito a un incasso online in attesa (o annullato per scadenza, se `late`).
 async fn apply_outcome(
-    tx: &mut PgConnection,
     tenant: &Tenant,
     e: &Event<'_>,
     origin: &str,
@@ -246,7 +239,7 @@ async fn apply_outcome(
             if late {
                 // le rate che nel frattempo un altro incasso ha coperto restano sue: questa parte
                 // dell'importo resta libera, da rimborsare o tenere a credito
-                sqlx::query(
+                crate::sql::query(
                     "delete from payment_allocation pa
                      using installment i
                      where pa.payment_id = $1 and i.tenant_id = pa.tenant_id and i.id = pa.installment_id
@@ -257,44 +250,39 @@ async fn apply_outcome(
                                 where o.installment_id = i.id and o.payment_id <> $1
                                   and p.status not in ('failed', 'cancelled')))",
                 )
-                .bind(id)
-                .execute(&mut *tx)
+                .bind(id).exec()
                 .await?;
             }
-            sqlx::query(
+            crate::sql::query(
                 "update payment set status = 'succeeded', received_on = ($2 at time zone 'Europe/Rome')::date,
                         fee_cents = $3 where id = $1",
             )
             .bind(id)
             .bind(e.created_at)
-            .bind(e.fee_cents.clamp(0, amount))
-            .execute(&mut *tx)
+            .bind(e.fee_cents.clamp(0, amount)).exec()
             .await?;
             // la ricevuta usa il modello dell'ente: se non si emette, l'incasso resta registrato
             // e la ricevuta si emette dopo dalla scheda dell'incasso
-            let mut receipt: sqlx::Transaction<'_, sqlx::Postgres> =
-                sqlx::Connection::begin(&mut *tx).await?;
-            match crate::receipts::issue(&mut receipt, tenant, id, origin).await {
-                Ok(_) => receipt.commit().await?,
-                Err(err) => {
-                    receipt.rollback().await?;
-                    tracing::error!(payment = %id, error = %err, "ricevuta dell'incasso online non emessa");
-                }
+            let receipt =
+                crate::sql::savepoint(async || crate::receipts::issue(tenant, id, origin).await)
+                    .await;
+            if let Err(err) = receipt {
+                tracing::error!(payment = %id, error = %err, "ricevuta dell'incasso online non emessa");
             }
-            crate::booking_flow::confirm_paid(&mut *tx, id).await?;
-            crate::membership_fees::confirm_paid(&mut *tx, id).await?;
+            crate::booking_flow::confirm_paid(id).await?;
+            crate::membership_fees::confirm_paid(id).await?;
             Ok("applied")
         }
         // le ripartizioni di un incasso fallito o scaduto non contano più: le rate tornano da pagare
         "payment.failed" | "payment.cancelled" => {
-            sqlx::query("update payment set status = $2 where id = $1")
+            crate::sql::query("update payment set status = $2 where id = $1")
                 .bind(id)
                 .bind(if e.kind == "payment.failed" {
                     "failed"
                 } else {
                     "cancelled"
                 })
-                .execute(&mut *tx)
+                .exec()
                 .await?;
             Ok("applied")
         }
@@ -305,30 +293,28 @@ async fn apply_outcome(
 /// Applica un evento una volta sola: `applied`, `duplicate` (già visto) o `ignored` (incasso
 /// già concluso o sconosciuto).
 pub(crate) async fn apply_event(
-    pool: &sqlx::PgPool,
+    _pool: &sqlx::PgPool,
     tenant: &Tenant,
     e: &Event<'_>,
     origin: &str,
 ) -> Result<&'static str, AppError> {
-    let mut tx = begin(pool, tenant.id).await?;
-    let fresh: Option<String> = sqlx::query_scalar(
+    crate::tenancy::run(tenant.id, async || {
+    let fresh: Option<String> = crate::sql::query(
         "insert into platform.webhook_event (provider, event_id) values ($1, $2)
          on conflict do nothing returning event_id",
     )
     .bind(e.provider)
-    .bind(e.event_id)
-    .fetch_optional(&mut *tx)
+    .bind(e.event_id).scalar_optional()
     .await?;
     if fresh.is_none() {
         return Ok("duplicate");
     }
-    let payment: Option<(Uuid, String, i64, bool)> = sqlx::query_as(
+    let payment: Option<(Uuid, String, i64, bool)> = crate::sql::query(
         "select id, status, amount_cents, voided_at is not null from payment
          where provider = $1 and provider_ref = $2 for update",
     )
     .bind(e.provider)
-    .bind(e.provider_ref)
-    .fetch_optional(&mut *tx)
+    .bind(e.provider_ref).optional()
     .await?;
     let result = match payment {
         Some((id, status, amount, voided)) => {
@@ -339,18 +325,17 @@ pub(crate) async fn apply_event(
                 // un incasso concluso non cambia più: l'evento è vecchio o ripetuto con un altro id
                 "ignored"
             } else {
-                apply_outcome(&mut tx, tenant, e, origin, id, amount, late).await?
+                apply_outcome(tenant, e, origin, id, amount, late).await?
             }
         }
         None => "ignored",
     };
-    sqlx::query("update platform.webhook_event set processed_at = now() where provider = $1 and event_id = $2")
+    crate::sql::query("update platform.webhook_event set processed_at = now() where provider = $1 and event_id = $2")
         .bind(e.provider)
-        .bind(e.event_id)
-        .execute(&mut *tx)
+        .bind(e.event_id).exec()
         .await?;
-    tx.commit().await?;
     Ok(result)
+}).await
 }
 
 /// Lo stato di un pagamento come lo vede il provider.
@@ -401,18 +386,18 @@ pub async fn poll_pending(
     }
     let names: Vec<&str> = providers.iter().map(|p| p.name()).collect();
     let tenants: Vec<Uuid> =
-        sqlx::query_scalar("select id from platform.tenant where status = 'active'")
-            .fetch_all(pool)
+        crate::sql::query("select id from platform.tenant where status = 'active'")
+            .scalar_all()
             .await?;
     let mut applied = 0;
     for id in tenants {
-        let Some(tenant) = crate::tenancy::by_id(pool, id).await? else {
+        let Some(tenant) = crate::tenancy::by_id(id).await? else {
             continue;
         };
-        let mut tx = begin(pool, id).await?;
+        crate::tenancy::run(id, async || {
         // shortcut: l'account presso il provider si legge dagli account Stripe; un altro provider
         // con account per entità avrà la sua tabella
-        let pending: Vec<(String, String, Option<String>)> = sqlx::query_as(&format!(
+        let pending: Vec<(String, String, Option<String>)> = crate::sql::query_built(&format!(
             "select p.provider, p.provider_ref,
                     (select a.account_id from platform.stripe_account a
                      where a.tenant_id = p.tenant_id and a.legal_entity_id = p.legal_entity_id)
@@ -422,10 +407,8 @@ pub async fn poll_pending(
                and p.created_at > now() - interval '{SESSION_EXPIRES}'
              order by p.created_at limit 100"
         ))
-        .bind(&names)
-        .fetch_all(&mut *tx)
+        .bind(&names).all()
         .await?;
-        tx.commit().await?;
         for (name, reference, account) in pending {
             let Some(provider) = providers.iter().find(|p| p.name() == name) else {
                 continue;
@@ -458,6 +441,9 @@ pub async fn poll_pending(
                 }
             }
         }
+        Ok::<_, AppError>(())
+        })
+        .await?;
     }
     Ok(applied)
 }
@@ -468,25 +454,21 @@ const SESSION_EXPIRES: &str = "25 hours";
 
 /// Annulla gli incassi online mai conclusi: le loro ripartizioni non contano più e le rate tornano
 /// pagabili; un esito che arriva dopo trova l'incasso concluso e si ignora.
-pub async fn expire_sessions(pool: &PgPool) -> Result<u64, AppError> {
+pub async fn expire_sessions(_pool: &PgPool) -> Result<u64, AppError> {
     let tenants: Vec<Uuid> =
-        sqlx::query_scalar("select id from platform.tenant where status = 'active'")
-            .fetch_all(pool)
+        crate::sql::query("select id from platform.tenant where status = 'active'")
+            .scalar_all()
             .await?;
     let mut expired = 0;
     for tenant in tenants {
-        let one = async {
-            let mut tx = begin(pool, tenant).await?;
-            expired += sqlx::query(&format!(
+        let one = crate::tenancy::run(tenant, async || {
+            expired += crate::sql::query_built(&format!(
                 "update payment set status = 'cancelled'
                  where status = 'pending' and provider is not null and created_at < now() - interval '{SESSION_EXPIRES}'"
-            ))
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-            tx.commit().await?;
+            )).exec()
+            .await?;
             Ok::<_, AppError>(())
-        }
+        })
         .await;
         crate::tenancy::logged(tenant, "sessioni di pagamento scadute", one);
     }
@@ -507,22 +489,20 @@ pub struct FakeCheckout {
     responses((status = 200, body = FakeCheckout), (status = 404, body = ErrorBody)))]
 pub async fn fake_checkout(
     State(state): State<AppState>,
-    tenant: Tenant,
+    _tenant: Tenant,
     Path(reference): Path<String>,
 ) -> Result<Json<FakeCheckout>, AppError> {
     if !state.fake_payments {
         return Err(AppError::NotFound);
     }
-    let mut tx = begin(&state.pool, tenant.id).await?;
-    let found: Option<(i64, String, String)> = sqlx::query_as(
+    let found: Option<(i64, String, String)> = crate::sql::query(
         "select p.amount_cents, e.name, p.status from payment p
          join legal_entity e on e.tenant_id = p.tenant_id and e.id = p.legal_entity_id
          where p.provider = 'fake' and p.provider_ref = $1",
     )
     .bind(&reference)
-    .fetch_optional(&mut *tx)
+    .optional()
     .await?;
-    tx.commit().await?;
     let (amount_cents, issuer, status) = found.ok_or(AppError::NotFound)?;
     Ok(Json(FakeCheckout {
         amount_cents,

@@ -1,17 +1,15 @@
 //! Struttura dell'ente (piano F1): entità giuridiche con forma e iscrizioni a registri, tipi di
 //! unità, unità organizzative e stagioni. Tutto si configura dal back-office, senza sviluppo.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
@@ -69,10 +67,10 @@ fn numeric_tax_code_ok(code: &str) -> bool {
 }
 
 /// Errori del database che dipendono dai dati dell'utente.
-fn db_error(e: sqlx::Error) -> AppError {
-    match &e {
-        sqlx::Error::Database(db) if db.is_unique_violation() => AppError::CodeTaken,
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+fn db_error(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
+        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
         _ => e.into(),
     }
 }
@@ -162,20 +160,15 @@ pub struct Structure {
 /// Tutta la struttura dell'ente, per la pagina Organizzazione. Permesso `structure.manage`.
 #[utoipa::path(get, path = "/structure", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Structure), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
-pub async fn get(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Structure>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
+pub async fn get(current: CurrentAccount) -> Result<Json<Structure>, AppError> {
+    current.require(STRUCTURE_MANAGE).await?;
     let locale = &current.tenant.default_locale;
-    let legal_forms = sqlx::query_as(&format!(
+    let legal_forms = crate::sql::query_built(&format!(
         "select code, {NAME} as name, has_members, can_be_ets from platform.legal_form order by code = 'other', 2"
     ))
-    .bind(locale)
-    .fetch_all(&mut *tx)
+    .bind(locale).all()
     .await?;
-    let legal_entities = sqlx::query_as(
+    let legal_entities = crate::sql::query(
         "select e.id, e.code, e.name, e.legal_form, e.ets_branch, e.tax_code, e.vat_number, e.address,
                 e.fiscal_year_start_month, e.stamp_duty, e.stamp_duty_text, e.credit_validity_months,
                 e.sepa_iban, e.payment_instructions,
@@ -187,28 +180,26 @@ pub async fn get(
                           from legal_entity_registration r
                           where r.tenant_id = e.tenant_id and r.legal_entity_id = e.id), '[]') as registrations
          from legal_entity e order by e.name",
-    )
-    .fetch_all(&mut *tx)
+    ).all()
     .await?;
-    let unit_types = sqlx::query_as(&format!(
+    let unit_types = crate::sql::query_built(&format!(
         "select id, code, {NAME} as name from unit_type order by 3"
     ))
     .bind(locale)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    let units = sqlx::query_as(&format!(
+    let units = crate::sql::query_built(&format!(
         "select id, code, {NAME} as name, legal_entity_id, unit_type_id, active from section
          order by not active, 3"
     ))
     .bind(locale)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    let seasons = sqlx::query_as(
+    let seasons = crate::sql::query(
         "select id, code, starts_on, ends_on, status from season order by starts_on desc",
     )
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(Structure {
         legal_forms,
         legal_entities,
@@ -305,17 +296,13 @@ fn validate_entity(mut e: LegalEntityInput) -> Result<LegalEntityInput, AppError
     Ok(e)
 }
 
-async fn save_registrations(
-    conn: &mut PgConnection,
-    entity: Uuid,
-    registrations: &[Registration],
-) -> Result<(), AppError> {
-    sqlx::query("delete from legal_entity_registration where legal_entity_id = $1")
+async fn save_registrations(entity: Uuid, registrations: &[Registration]) -> Result<(), AppError> {
+    crate::sql::query("delete from legal_entity_registration where legal_entity_id = $1")
         .bind(entity)
-        .execute(&mut *conn)
+        .exec()
         .await?;
     for r in registrations {
-        sqlx::query(
+        crate::sql::query(
             "insert into legal_entity_registration (legal_entity_id, registry, number, since, until)
              values ($1, $2, $3, $4, $5)",
         )
@@ -323,8 +310,7 @@ async fn save_registrations(
         .bind(&r.registry)
         .bind(&r.number)
         .bind(r.since)
-        .bind(r.until)
-        .execute(&mut *conn)
+        .bind(r.until).exec()
         .await?;
     }
     Ok(())
@@ -343,14 +329,12 @@ pub struct Saved {
               (status = 404, body = ErrorBody, description = "`not_found`: forma giuridica sconosciuta"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`: codice o codice fiscale già usati")))]
 pub async fn create_entity(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(input): Json<LegalEntityInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let e = validate_entity(input)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id: Uuid = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id: Uuid = crate::sql::query(
         "insert into legal_entity (code, name, legal_form, ets_branch, tax_code, vat_number, address,
                                    fiscal_year_start_month, stamp_duty, stamp_duty_text, credit_validity_months,
                                    sepa_iban, payment_instructions)
@@ -368,20 +352,11 @@ pub async fn create_entity(
     .bind(&e.stamp_duty_text)
     .bind(e.credit_validity_months)
     .bind(&e.sepa_iban)
-    .bind(&e.payment_instructions)
-    .fetch_one(&mut *tx)
+    .bind(&e.payment_instructions).scalar_one()
     .await
     .map_err(db_error)?;
-    save_registrations(&mut tx, id, &e.registrations).await?;
-    events::emit(
-        &mut tx,
-        "legal_entity.created",
-        "legal_entity",
-        id,
-        json!({}),
-    )
-    .await?;
-    tx.commit().await?;
+    save_registrations(id, &e.registrations).await?;
+    events::emit("legal_entity.created", "legal_entity", id, json!({})).await?;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
 
@@ -393,15 +368,13 @@ pub async fn create_entity(
               (status = 404, body = ErrorBody, description = "`not_found`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn update_entity(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(input): Json<LegalEntityInput>,
 ) -> Result<StatusCode, AppError> {
     let e = validate_entity(input)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let updated = sqlx::query(
+    current.require(STRUCTURE_MANAGE).await?;
+    let updated = crate::sql::query(
         "update legal_entity set code = $2, name = $3, legal_form = $4, ets_branch = $5, tax_code = $6,
                 vat_number = $7, address = $8, fiscal_year_start_month = $9, stamp_duty = $10,
                 stamp_duty_text = $11, credit_validity_months = $12,
@@ -421,24 +394,15 @@ pub async fn update_entity(
     .bind(&e.stamp_duty_text)
     .bind(e.credit_validity_months)
     .bind(&e.sepa_iban)
-    .bind(&e.payment_instructions)
-    .execute(&mut *tx)
+    .bind(&e.payment_instructions).exec()
     .await
     .map_err(db_error)?
-    .rows_affected();
+    ;
     if updated == 0 {
         return Err(AppError::NotFound);
     }
-    save_registrations(&mut tx, id, &e.registrations).await?;
-    events::emit(
-        &mut tx,
-        "legal_entity.updated",
-        "legal_entity",
-        id,
-        json!({}),
-    )
-    .await?;
-    tx.commit().await?;
+    save_registrations(id, &e.registrations).await?;
+    events::emit("legal_entity.updated", "legal_entity", id, json!({})).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -458,23 +422,19 @@ pub struct UnitTypeInput {
               (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create_unit_type(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(input): Json<UnitTypeInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let (code, name) = (valid_code(&input.code)?, required(&input.name)?);
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into unit_type (code, name_i18n) values ($1, jsonb_build_object($2::text, $3::text)) returning id",
     )
     .bind(code)
     .bind(&current.tenant.default_locale)
-    .bind(name)
-    .fetch_one(&mut *tx)
+    .bind(name).scalar_one()
     .await
     .map_err(db_error)?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
 
@@ -492,41 +452,26 @@ pub struct UnitInput {
 /// Unità attive dell'ente, per scegliere dove sta un'offerta o un gruppo. Permesso `person.read`.
 #[utoipa::path(get, path = "/units", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<Unit>)))]
-pub async fn units(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<Unit>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current
-        .require(&mut tx, crate::permissions::PERSON_READ)
-        .await?;
-    let rows = sqlx::query_as(&format!(
+pub async fn units(current: CurrentAccount) -> Result<Json<Vec<Unit>>, AppError> {
+    current.require(crate::permissions::PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "select id, code, {NAME} as name, legal_entity_id, unit_type_id, active from section where active order by 3"
     ))
-    .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .bind(&current.tenant.default_locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
 /// Stagioni dell'ente, dalla più recente, per scegliere dove sta un'offerta. Permesso `person.read`.
 #[utoipa::path(get, path = "/seasons", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<Season>)))]
-pub async fn seasons(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<Season>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current
-        .require(&mut tx, crate::permissions::PERSON_READ)
-        .await?;
-    let rows = sqlx::query_as(
+pub async fn seasons(current: CurrentAccount) -> Result<Json<Vec<Season>>, AppError> {
+    current.require(crate::permissions::PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select id, code, starts_on, ends_on, status from season order by starts_on desc",
     )
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -537,14 +482,12 @@ pub async fn seasons(
               (status = 404, body = ErrorBody, description = "`not_found`: entità o tipo inesistenti"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create_unit(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(input): Json<UnitInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let (code, name) = (valid_code(&input.code)?, required(&input.name)?);
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into section (code, name_i18n, legal_entity_id, unit_type_id, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6) returning id",
     )
@@ -554,11 +497,10 @@ pub async fn create_unit(
     .bind(input.legal_entity_id)
     .bind(input.unit_type_id)
     .bind(input.active)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await
     .map_err(db_error)?;
-    events::emit(&mut tx, "unit.created", "section", id, json!({})).await?;
-    tx.commit().await?;
+    events::emit("unit.created", "section", id, json!({})).await?;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
 
@@ -569,15 +511,13 @@ pub async fn create_unit(
               (status = 404, body = ErrorBody, description = "`not_found`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn update_unit(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(input): Json<UnitInput>,
 ) -> Result<StatusCode, AppError> {
     let (code, name) = (valid_code(&input.code)?, required(&input.name)?);
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let updated = sqlx::query(
+    current.require(STRUCTURE_MANAGE).await?;
+    let updated = crate::sql::query(
         "update section set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
                 legal_entity_id = $5, unit_type_id = $6, active = $7
          where id = $1",
@@ -588,16 +528,14 @@ pub async fn update_unit(
     .bind(name)
     .bind(input.legal_entity_id)
     .bind(input.unit_type_id)
-    .bind(input.active)
-    .execute(&mut *tx)
+    .bind(input.active).exec()
     .await
     .map_err(db_error)?
-    .rows_affected();
+    ;
     if updated == 0 {
         return Err(AppError::NotFound);
     }
-    events::emit(&mut tx, "unit.updated", "section", id, json!({})).await?;
-    tx.commit().await?;
+    events::emit("unit.updated", "section", id, json!({})).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -639,24 +577,20 @@ fn validate_season(s: &SeasonInput) -> Result<String, AppError> {
               (status = 400, body = ErrorBody, description = "`structure.name_required`, `structure.dates_invalid`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create_season(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(input): Json<SeasonInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let code = validate_season(&input)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into season (code, starts_on, ends_on, status) values ($1, $2, $3, $4) returning id",
     )
     .bind(code)
     .bind(input.starts_on)
     .bind(input.ends_on)
-    .bind(input.status)
-    .fetch_one(&mut *tx)
+    .bind(input.status).scalar_one()
     .await
     .map_err(db_error)?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
 
@@ -667,15 +601,13 @@ pub async fn create_season(
               (status = 404, body = ErrorBody, description = "`not_found`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn update_season(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(input): Json<SeasonInput>,
 ) -> Result<StatusCode, AppError> {
     let code = validate_season(&input)?;
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let updated = sqlx::query(
+    current.require(STRUCTURE_MANAGE).await?;
+    let updated = crate::sql::query(
         "update season set code = $2, starts_on = $3, ends_on = $4, status = $5 where id = $1",
     )
     .bind(id)
@@ -683,14 +615,12 @@ pub async fn update_season(
     .bind(input.starts_on)
     .bind(input.ends_on)
     .bind(input.status)
-    .execute(&mut *tx)
+    .exec()
     .await
-    .map_err(db_error)?
-    .rows_affected();
+    .map_err(db_error)?;
     if updated == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

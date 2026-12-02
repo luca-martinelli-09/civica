@@ -4,6 +4,7 @@
 //! l'attesa e senza opposizioni il nuovo amministratore riceve l'invito con il ruolo di sistema.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode};
@@ -89,20 +90,17 @@ pub async fn open(
             "legale rappresentante e codice fiscale (16 caratteri)",
         ));
     }
-    let tenant = crate::tenancy::by_id(&state.pool, id)
-        .await?
-        .ok_or(AppError::NotFound)?;
+    let tenant = crate::tenancy::by_id(id).await?.ok_or(AppError::NotFound)?;
     let token = new_token();
-    let mut tx = crate::tenancy::begin(&state.pool, id).await?;
+    crate::tenancy::run(id, async || {
     // i vecchi amministratori: chi ha avuto il ruolo di sistema, anche scaduto
-    let admins: Vec<(Uuid, String, String)> = sqlx::query_as(
+    let admins: Vec<(Uuid, String, String)> = crate::sql::query(
         "select distinct p.id, a.email, p.first_name from account a
          join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
          join role_assignment ra on ra.tenant_id = a.tenant_id and ra.account_id = a.id
          join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id and r.is_system and r.key = 'admin'
          where a.status <> 'disabled'",
-    )
-    .fetch_all(&mut *tx)
+    ).all()
     .await?;
     let link = format!(
         "{}/opposizione/{token}",
@@ -110,7 +108,6 @@ pub async fn open(
     );
     for (person, address, name) in &admins {
         enqueue_email(
-            &mut tx,
             NewEmail {
                 person_id: Some(*person),
                 recipient: address,
@@ -122,7 +119,7 @@ pub async fn open(
         )
         .await?;
     }
-    let row: AccessRecovery = sqlx::query_as(
+    let row: AccessRecovery = crate::sql::query(
         "insert into platform.access_recovery (tenant_id, operator_id, representative_name, representative_tax_code,
              document_checked, minutes, new_admin_first_name, new_admin_last_name, new_admin_email, wait_until,
              notified, objection_hash)
@@ -141,36 +138,30 @@ pub async fn open(
     .bind(&email)
     .bind(wait)
     .bind(admins.len() as i32)
-    .bind(token_hash(&token))
-    .fetch_one(&mut *tx)
+    .bind(token_hash(&token)).one()
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "insert into audit_log (operator_id, action, entity, entity_id, after)
          values ($1, 'create', 'access_recovery', $2, jsonb_build_object('new_admin', $3::text))",
     )
     .bind(operator.id)
     .bind(row.id)
-    .bind(&email)
-    .execute(&mut *tx)
+    .bind(&email).exec()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(row)))
+}).await
 }
 
 /// Le pratiche di recupero, dalle più recenti.
 #[utoipa::path(get, path = "/platform/recoveries", tag = "platform",
     responses((status = 200, body = Vec<AccessRecovery>)))]
-pub async fn list(
-    State(state): State<AppState>,
-    _operator: Operator,
-) -> Result<Json<Vec<AccessRecovery>>, AppError> {
-    let rows = sqlx::query_as(
+pub async fn list(_operator: Operator) -> Result<Json<Vec<AccessRecovery>>, AppError> {
+    let rows = crate::sql::query(
         "select r.id, r.tenant_id, t.name as tenant_name, r.representative_name, r.new_admin_email, r.opened_at,
                 r.wait_until, r.notified, r.objected_at, r.completed_at
          from platform.access_recovery r join platform.tenant t on t.id = r.tenant_id
          order by r.opened_at desc limit 100",
-    )
-    .fetch_all(&state.pool)
+    ).all()
     .await?;
     Ok(Json(rows))
 }
@@ -193,13 +184,12 @@ pub async fn complete(
         Option<DateTime<Utc>>,
         Option<DateTime<Utc>>,
     );
-    let case: Case = sqlx::query_as(
+    let case: Case = crate::sql::query(
         "select tenant_id, new_admin_first_name, new_admin_last_name, new_admin_email, wait_until, objected_at,
                 completed_at
          from platform.access_recovery where id = $1",
     )
-    .bind(id)
-    .fetch_optional(&state.pool)
+    .bind(id).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let (tenant_id, first, last, email, wait_until, objected, completed) = case;
@@ -212,56 +202,50 @@ pub async fn complete(
     if wait_until > Utc::now() {
         return Err(AppError::RecoveryWaiting);
     }
-    let tenant: Tenant = crate::tenancy::by_id(&state.pool, tenant_id)
+    let tenant: Tenant = crate::tenancy::by_id(tenant_id)
         .await?
         .ok_or(AppError::NotFound)?;
-    let mut tx = crate::tenancy::begin_by(&state.pool, tenant_id, None, Some(operator.id)).await?;
-    let person: Uuid = match sqlx::query_scalar::<_, Uuid>(
+    crate::tenancy::run_by(tenant_id, None, Some(operator.id), async || {
+    let person: Uuid = match crate::sql::query(
         "select person_id from account where lower(email) = $1",
     )
-    .bind(&email)
-    .fetch_optional(&mut *tx)
+    .bind(&email).scalar_optional::<Uuid>()
     .await?
     {
         Some(p) => p,
-        None => sqlx::query_scalar(
+        None => crate::sql::query(
             "insert into person (first_name, last_name, email) values ($1, $2, $3) returning id",
         )
         .bind(&first)
         .bind(&last)
-        .bind(&email)
-        .fetch_one(&mut *tx)
+        .bind(&email).scalar_one()
         .await?,
     };
     let account = crate::recovery::invite_person(
-        &mut tx,
         &tenant,
         person,
         &email,
         &origin(&state, &headers, &tenant.slug),
     )
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "insert into role (key, name_i18n, is_system) values ('admin', '{\"it\": \"Amministratore\", \"en\": \"Administrator\"}', true)
          on conflict (tenant_id, key) do nothing",
-    )
-    .execute(&mut *tx)
+    ).exec()
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "insert into role_assignment (account_id, role_id) select $1, id from role where key = 'admin'
          and not exists (select 1 from role_assignment ra join role r on r.id = ra.role_id
                          where ra.account_id = $1 and r.key = 'admin' and ra.valid_to is null)",
     )
-    .bind(account)
-    .execute(&mut *tx)
+    .bind(account).exec()
     .await?;
-    sqlx::query("update platform.access_recovery set completed_at = now(), completed_by_operator_id = $2 where id = $1")
+    crate::sql::query("update platform.access_recovery set completed_at = now(), completed_by_operator_id = $2 where id = $1")
         .bind(id)
-        .bind(operator.id)
-        .execute(&mut *tx)
+        .bind(operator.id).exec()
         .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}).await
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -277,17 +261,15 @@ pub struct RecoveryNotice {
 #[utoipa::path(get, path = "/public/access-recovery/{token}", tag = "public", params(("token" = String, Path)),
     responses((status = 200, body = RecoveryNotice), (status = 404, body = ErrorBody)))]
 pub async fn notice(
-    State(state): State<AppState>,
     tenant: Tenant,
     Path(token): Path<String>,
 ) -> Result<Json<RecoveryNotice>, AppError> {
-    let row: (String, String, DateTime<Utc>, bool, bool) = sqlx::query_as(
+    let row: (String, String, DateTime<Utc>, bool, bool) = crate::sql::query(
         "select representative_name, new_admin_email, wait_until, objected_at is not null, completed_at is not null
          from platform.access_recovery where tenant_id = $1 and objection_hash = $2",
     )
     .bind(tenant.id)
-    .bind(token_hash(&token))
-    .fetch_optional(&state.pool)
+    .bind(token_hash(&token)).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     Ok(Json(RecoveryNotice {
@@ -302,20 +284,15 @@ pub async fn notice(
 /// L'opposizione di un vecchio amministratore: ferma la pratica. Pubblica, dal link dell'avviso.
 #[utoipa::path(post, path = "/public/access-recovery/{token}/object", tag = "public", params(("token" = String, Path)),
     responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn object(
-    State(state): State<AppState>,
-    tenant: Tenant,
-    Path(token): Path<String>,
-) -> Result<StatusCode, AppError> {
-    let done = sqlx::query(
+pub async fn object(tenant: Tenant, Path(token): Path<String>) -> Result<StatusCode, AppError> {
+    let done = crate::sql::query(
         "update platform.access_recovery set objected_at = now()
          where tenant_id = $1 and objection_hash = $2 and objected_at is null and completed_at is null",
     )
     .bind(tenant.id)
-    .bind(token_hash(&token))
-    .execute(&state.pool)
+    .bind(token_hash(&token)).exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)

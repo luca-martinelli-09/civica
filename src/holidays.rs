@@ -2,16 +2,14 @@
 //! assegnazioni che ci cadono diventano «Festività» (lo stato `holiday` del tipo di offerta) finché
 //! nessuno le registra in altro modo; togliendo la festività tornano da registrare.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
@@ -20,8 +18,8 @@ const HOLIDAY: &str = "holiday";
 
 /// Segna «Festività» le lezioni da registrare che cadono in una festività (tutte, o di un'offerta).
 /// Solo dove il tipo di offerta ha lo stato `holiday`; le lezioni fuori calendario no: sono volute.
-pub(crate) async fn apply(conn: &mut PgConnection, offer: Option<Uuid>) -> Result<u64, AppError> {
-    let done = sqlx::query(
+pub(crate) async fn apply(offer: Option<Uuid>) -> Result<u64, AppError> {
+    let done = crate::sql::query(
         "update occurrence o set state = $1, holiday_id = h.id
          from holiday h, offer f left join offer_type t on t.tenant_id = f.tenant_id and t.id = f.offer_type_id
          where f.tenant_id = o.tenant_id and f.id = o.offer_id and ($2::uuid is null or o.offer_id = $2)
@@ -30,10 +28,9 @@ pub(crate) async fn apply(conn: &mut PgConnection, offer: Option<Uuid>) -> Resul
            and (t.occurrence_states is null or t.occurrence_states @> jsonb_build_array(jsonb_build_object('code', $1::text)))",
     )
     .bind(HOLIDAY)
-    .bind(offer)
-    .execute(conn)
+    .bind(offer).exec()
     .await?;
-    Ok(done.rows_affected())
+    Ok(done)
 }
 
 /// Pasqua (calendario gregoriano, algoritmo di Meeus/Jones/Butcher).
@@ -92,23 +89,19 @@ pub struct YearQuery {
 #[utoipa::path(get, path = "/holidays", tag = "register", params(YearQuery), security(("session" = [])),
     responses((status = 200, body = Vec<Holiday>)))]
 pub async fn list(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<YearQuery>,
 ) -> Result<Json<Vec<Holiday>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select h.id, h.starts_on, h.ends_on, h.name,
                 (select count(*) from occurrence o where o.holiday_id = h.id and o.state = $2) as lessons
          from holiday h where extract(year from h.starts_on) <= $1 and extract(year from h.ends_on) >= $1
          order by h.starts_on, h.name",
     )
     .bind(q.year)
-    .bind(HOLIDAY)
-    .fetch_all(&mut *tx)
+    .bind(HOLIDAY).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -125,7 +118,6 @@ pub struct HolidayInput {
 #[utoipa::path(post, path = "/holidays", tag = "register", request_body = HolidayInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody, description = "`occurrence.invalid`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(h): Json<HolidayInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
@@ -136,18 +128,16 @@ pub async fn create(
             "periodo e nome della festività".into(),
         ));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    let id = sqlx::query_scalar(
+    current.require(STRUCTURE_MANAGE).await?;
+    let id = crate::sql::query(
         "insert into holiday (starts_on, ends_on, name) values ($1, $2, $3) returning id",
     )
     .bind(h.starts_on)
     .bind(ends_on)
     .bind(name)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await?;
-    apply(&mut tx, None).await?;
-    tx.commit().await?;
+    apply(None).await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -161,29 +151,26 @@ pub struct NationalInput {
 #[utoipa::path(post, path = "/holidays/national", tag = "register", request_body = NationalInput,
     security(("session" = [])), responses((status = 200, body = i64)))]
 pub async fn add_national(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(n): Json<NationalInput>,
 ) -> Result<Json<i64>, AppError> {
     if !(2000..=2100).contains(&n.year) {
         return Err(AppError::OccurrenceInvalid("anno".into()));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
+    current.require(STRUCTURE_MANAGE).await?;
     let mut added = 0;
     for (day, name) in national(n.year) {
-        let done = sqlx::query(
+        let done = crate::sql::query(
             "insert into holiday (starts_on, ends_on, name) select $1, $1, $2
              where not exists (select 1 from holiday where $1 between starts_on and ends_on)",
         )
         .bind(day)
         .bind(name)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-        added += done.rows_affected() as i64;
+        added += done as i64;
     }
-    apply(&mut tx, None).await?;
-    tx.commit().await?;
+    apply(None).await?;
     Ok(Json(added))
 }
 
@@ -191,28 +178,21 @@ pub async fn add_national(
 /// Permesso `structure.manage`.
 #[utoipa::path(delete, path = "/holidays/{id}", tag = "register", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn remove(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, STRUCTURE_MANAGE).await?;
-    sqlx::query("update occurrence set state = null, holiday_id = null where holiday_id = $1 and state = $2 and recorded_at is null")
+pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+    current.require(STRUCTURE_MANAGE).await?;
+    crate::sql::query("update occurrence set state = null, holiday_id = null where holiday_id = $1 and state = $2 and recorded_at is null")
         .bind(id)
-        .bind(HOLIDAY)
-        .execute(&mut *tx)
+        .bind(HOLIDAY).exec()
         .await?;
-    let done = sqlx::query("delete from holiday where id = $1")
+    let done = crate::sql::query("delete from holiday where id = $1")
         .bind(id)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
     // un'altra festività negli stessi giorni le riprende
-    apply(&mut tx, None).await?;
-    tx.commit().await?;
+    apply(None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

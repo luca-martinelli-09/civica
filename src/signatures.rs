@@ -3,16 +3,14 @@
 //! dichiarazione che l'altro è d'accordo, o servono entrambi. Firmano i tutori con tutela in corso
 //! e `can_sign`; ogni firma si registra per tutore, solo in aggiunta.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::enrollments::SignatureInput;
 use crate::error::{AppError, ErrorBody};
@@ -21,16 +19,13 @@ use crate::permissions::PERSON_WRITE;
 pub const RULES: [&str; 3] = ["one", "one_with_declaration", "both"];
 
 /// Tutori che oggi possono firmare per il minore.
-pub(crate) async fn signing_guardians(
-    conn: &mut PgConnection,
-    ward: Uuid,
-) -> Result<Vec<Uuid>, AppError> {
-    Ok(sqlx::query_scalar(
+pub(crate) async fn signing_guardians(ward: Uuid) -> Result<Vec<Uuid>, AppError> {
+    Ok(crate::sql::query(
         "select guardian_id from guardianship where ward_id = $1 and can_sign
            and valid_from <= current_date and (valid_to is null or valid_to >= current_date)",
     )
     .bind(ward)
-    .fetch_all(conn)
+    .scalar_all()
     .await?)
 }
 
@@ -48,20 +43,16 @@ pub(crate) fn complete(rule: &str, guardians: &[Uuid], signed: &[(Uuid, bool)]) 
 /// Registra la firma di un tutore su un'iscrizione o un documento; una seconda firma dello stesso
 /// tutore non cambia nulla.
 pub(crate) async fn record(
-    conn: &mut PgConnection,
     subject_table: &str,
     subject: Uuid,
     ward: Uuid,
     sig: &SignatureInput,
     channel: &str,
 ) -> Result<(), AppError> {
-    if !signing_guardians(conn, ward)
-        .await?
-        .contains(&sig.guardian_id)
-    {
+    if !signing_guardians(ward).await?.contains(&sig.guardian_id) {
         return Err(AppError::SignatureNotAllowed);
     }
-    sqlx::query(
+    crate::sql::query(
         "insert into guardian_signature (person_id, guardian_id, subject_table, subject_id, declaration, channel)
          values ($1, $2, $3, $4, $5, $6)
          on conflict (tenant_id, subject_table, subject_id, guardian_id) do nothing",
@@ -71,8 +62,7 @@ pub(crate) async fn record(
     .bind(subject_table)
     .bind(subject)
     .bind(sig.declaration)
-    .bind(channel)
-    .execute(conn)
+    .bind(channel).exec()
     .await?;
     Ok(())
 }
@@ -103,7 +93,6 @@ pub struct GuardianRef {
 }
 
 pub(crate) async fn of_document(
-    conn: &mut PgConnection,
     document: Uuid,
     ward: Uuid,
     rule: Option<String>,
@@ -114,15 +103,14 @@ pub(crate) async fn of_document(
             ..Default::default()
         });
     };
-    let signed: Vec<Signature> = sqlx::query_as(
+    let signed: Vec<Signature> = crate::sql::query(
         "select s.guardian_id, g.first_name || ' ' || g.last_name as name, s.declaration, s.signed_at
          from guardian_signature s join person g on g.tenant_id = s.tenant_id and g.id = s.guardian_id
          where s.subject_table = 'issued_document' and s.subject_id = $1 order by s.signed_at",
     )
-    .bind(document)
-    .fetch_all(&mut *conn)
+    .bind(document).all()
     .await?;
-    let guardians: Vec<GuardianRef> = sqlx::query_as(
+    let guardians: Vec<GuardianRef> = crate::sql::query(
         "select g.id, g.first_name || ' ' || g.last_name as name
          from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
          where t.ward_id = $1 and t.can_sign
@@ -130,7 +118,7 @@ pub(crate) async fn of_document(
          order by g.last_name, g.first_name",
     )
     .bind(ward)
-    .fetch_all(&mut *conn)
+    .all()
     .await?;
     let ids: Vec<Uuid> = guardians.iter().map(|g| g.id).collect();
     let pairs: Vec<(Uuid, bool)> = signed
@@ -155,22 +143,19 @@ pub(crate) async fn of_document(
     responses((status = 204), (status = 400, body = ErrorBody, description = "`enrollment.signature_not_allowed`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn sign_document(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(sig): Json<SignatureInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let ward: Option<Uuid> = sqlx::query_scalar(
+    current.require(PERSON_WRITE).await?;
+    let ward: Option<Uuid> = crate::sql::query(
         "select person_id from issued_document where id = $1 and person_id is not null",
     )
     .bind(id)
-    .fetch_optional(&mut *tx)
+    .scalar_optional()
     .await?;
     let ward = ward.ok_or(AppError::NotFound)?;
-    record(&mut tx, "issued_document", id, ward, &sig, "desk").await?;
-    tx.commit().await?;
+    record("issued_document", id, ward, &sig, "desk").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

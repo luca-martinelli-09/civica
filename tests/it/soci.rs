@@ -2,8 +2,9 @@
 //! di 5 mesi. Anteprima delle modifiche alle regole, stati manuali non sovrascritti, cessazione.
 
 use crate::common::{Ctx, login, send, setup};
+use app::error::AppError;
 use app::membership::recompute;
-use app::tenancy::begin;
+use app::sql::Fetch as _;
 use axum::http::StatusCode;
 use chrono::{Duration, NaiveDate};
 use serde_json::{Value, json};
@@ -165,15 +166,19 @@ async fn regole_della_banda(app: laravel::Application) {
         ("2028-03-01", "grace"),
         ("2028-06-01", "expired"),
     ] {
-        let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-        recompute(&mut tx, Some(ada_id), day.parse().unwrap(), "prova")
-            .await
-            .unwrap();
-        let code: String = sqlx::query_scalar("select status_code from membership where id = $1")
-            .bind(ada_id)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
+        // calcolato e letto in una transazione che poi si annulla
+        let mut code = None;
+        let _ = app::tenancy::run(tenant, async || {
+            recompute(Some(ada_id), day.parse().unwrap(), "prova").await?;
+            code = app::sql::query("select status_code from membership where id = $1")
+                .bind(ada_id)
+                .scalar_one::<String>()
+                .await
+                .ok();
+            Err::<(), AppError>(AppError::Internal("annullata".into()))
+        })
+        .await;
+        let code = code.unwrap();
         assert_eq!(code, expected, "{day}");
     }
 
@@ -210,11 +215,11 @@ async fn regole_della_banda(app: laravel::Application) {
         .status,
         StatusCode::NO_CONTENT
     );
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    recompute(&mut tx, None, today, "calcolo automatico")
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    app::tenancy::run(tenant, async || {
+        recompute(None, today, "calcolo automatico").await
+    })
+    .await
+    .unwrap();
     let leo_now = ok(call(&ctx, &c, "GET", &format!("/api/memberships/{leo_m}"), None).await);
     assert_eq!(
         (

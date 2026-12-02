@@ -3,6 +3,7 @@
 //! sta solo nell'ambiente dell'applicazione. Il testo cifrato è legato a ente e uso (dati associati):
 //! copiato in un altro ente o in un'altra colonna non si decifra.
 
+use crate::sql::Fetch as _;
 use std::sync::Arc;
 
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
@@ -10,7 +11,6 @@ use aes_gcm::{Aes256Gcm, Key, Nonce};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use sha2::Digest;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -118,18 +118,17 @@ fn data_aad(tenant_id: Uuid, context: &str) -> Vec<u8> {
 }
 
 async fn tenant_cipher(
-    conn: &mut PgConnection,
     master: &MasterKey,
     tenant_id: Uuid,
     version: Option<i32>,
 ) -> Result<(i32, Aes256Gcm), AppError> {
-    let row: Option<(i32, Vec<u8>)> = sqlx::query_as(
+    let row: Option<(i32, Vec<u8>)> = crate::sql::query(
         "select version, wrapped_key from platform.tenant_key
          where tenant_id = $1 and (version = $2 or ($2 is null and active))",
     )
     .bind(tenant_id)
     .bind(version)
-    .fetch_optional(&mut *conn)
+    .optional()
     .await?;
     let (version, wrapped) = match (row, version) {
         (Some(row), _) => row,
@@ -139,15 +138,14 @@ async fn tenant_cipher(
         (None, None) => {
             // prima cifratura dell'ente: si crea la chiave (se due richieste corrono, vince la prima)
             let key = Aes256Gcm::generate_key(&mut OsRng);
-            sqlx::query(
+            crate::sql::query(
                 "insert into platform.tenant_key (tenant_id, version, wrapped_key) values ($1, 1, $2)
                  on conflict do nothing",
             )
             .bind(tenant_id)
-            .bind(seal(&master.0, &wrap_aad(tenant_id, 1), &key))
-            .execute(&mut *conn)
+            .bind(seal(&master.0, &wrap_aad(tenant_id, 1), &key)).exec()
             .await?;
-            return Box::pin(tenant_cipher(conn, master, tenant_id, Some(1))).await;
+            return Box::pin(tenant_cipher(master, tenant_id, Some(1))).await;
         }
     };
     let key = open(&master.0, &wrap_aad(tenant_id, version), &wrapped)?;
@@ -156,20 +154,18 @@ async fn tenant_cipher(
 
 /// Cifra con la chiave attiva dell'ente; `context` dice a che cosa serve (es. `account.totp`).
 pub async fn encrypt(
-    conn: &mut PgConnection,
     master: &MasterKey,
     tenant_id: Uuid,
     context: &str,
     plaintext: &[u8],
 ) -> Result<Vec<u8>, AppError> {
-    let (version, cipher) = tenant_cipher(conn, master, tenant_id, None).await?;
+    let (version, cipher) = tenant_cipher(master, tenant_id, None).await?;
     let mut out = version.to_be_bytes().to_vec();
     out.extend(seal(&cipher, &data_aad(tenant_id, context), plaintext));
     Ok(out)
 }
 
 pub async fn decrypt(
-    conn: &mut PgConnection,
     master: &MasterKey,
     tenant_id: Uuid,
     context: &str,
@@ -178,8 +174,7 @@ pub async fn decrypt(
     let (version, rest) = data
         .split_first_chunk::<4>()
         .ok_or_else(|| AppError::Internal("testo cifrato senza versione".into()))?;
-    let (_, cipher) =
-        tenant_cipher(conn, master, tenant_id, Some(i32::from_be_bytes(*version))).await?;
+    let (_, cipher) = tenant_cipher(master, tenant_id, Some(i32::from_be_bytes(*version))).await?;
     open(&cipher, &data_aad(tenant_id, context), rest)
 }
 

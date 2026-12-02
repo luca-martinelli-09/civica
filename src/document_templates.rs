@@ -3,6 +3,7 @@
 //! un documento emesso conserva la versione e i dati con cui è nato, e il suo PDF si rifà identico.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderValue, StatusCode, header};
@@ -10,7 +11,6 @@ use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -383,7 +383,7 @@ pub(crate) struct Prepared {
     blocks: Vec<(String, String)>,
 }
 
-pub(crate) async fn prepare(conn: &mut PgConnection, data: &Value) -> Result<Prepared, AppError> {
+pub(crate) async fn prepare(data: &Value) -> Result<Prepared, AppError> {
     let mut data = data.clone();
     // i documenti emessi prima tengono i valori in `campi`, e le loro versioni li leggono da lì
     if data.get("fields").is_none() && data.get("campi").is_some() {
@@ -392,7 +392,7 @@ pub(crate) async fn prepare(conn: &mut PgConnection, data: &Value) -> Result<Pre
         data["campi"] = data["fields"].clone();
     }
     if let Some(sha) = data["org"]["logo_sha256"].as_str().map(str::to_owned) {
-        data["org"]["logo"] = branding::logo_url(conn, &sha)
+        data["org"]["logo"] = branding::logo_url(&sha)
             .await?
             .map_or(Value::Null, Value::from);
     }
@@ -401,7 +401,7 @@ pub(crate) async fn prepare(conn: &mut PgConnection, data: &Value) -> Result<Pre
     // le firme dall'impronta salvata nel documento: un documento emesso tiene quella che aveva
     for role in ["president", "secretary"] {
         let img = match data["org"][format!("{role}_signature_sha256")].as_str() {
-            Some(sha) => branding::logo_url(conn, sha).await?.map(|url| {
+            Some(sha) => branding::logo_url(sha).await?.map(|url| {
                 format!(r#"<img src="{url}" alt="" style="height: 48pt; width: auto;">"#)
             }),
             None => None,
@@ -442,13 +442,13 @@ pub(crate) fn wrap(body: &str) -> String {
     )
 }
 
-pub(crate) async fn ensure_defaults(conn: &mut PgConnection) -> Result<(), AppError> {
-    crate::layouts::ensure(conn).await?;
+pub(crate) async fn ensure_defaults() -> Result<(), AppError> {
+    crate::layouts::ensure().await?;
     for (code, kind, name, paper, html) in DEFAULTS {
         // tessere e biglietti sono pagine piccole tutte loro; gli altri stanno sulla carta intestata
         let parent =
             (!["membership_card", "ticket"].contains(&kind)).then_some(crate::layouts::LETTERHEAD);
-        sqlx::query(
+        crate::sql::query(
             "insert into document_template (code, kind, version, name, paper, html, parent_code)
              select $1, $2, 1, $3, $4, $5, $6
              where not exists (select 1 from document_template where code = $1)",
@@ -459,7 +459,7 @@ pub(crate) async fn ensure_defaults(conn: &mut PgConnection) -> Result<(), AppEr
         .bind(paper)
         .bind(html)
         .bind(parent)
-        .execute(&mut *conn)
+        .exec()
         .await?;
     }
     Ok(())
@@ -497,26 +497,24 @@ fn sample(kind: &str) -> Value {
 
 /// Dati di un documento: ente, persona (vera o d'esempio), data, codice di verifica.
 async fn context(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     kind: &str,
     person: Option<Uuid>,
     verification_code: &str,
 ) -> Result<Value, AppError> {
     // shortcut: senza un'entità indicata emette la prima entità giuridica (lettere, anteprime)
-    context_for(conn, &current.tenant, kind, person, None, verification_code).await
+    context_for(&current.tenant, kind, person, None, verification_code).await
 }
 
 /// Come `context`, con l'entità che emette (le ricevute: quella dell'incasso).
 pub(crate) async fn context_for(
-    conn: &mut PgConnection,
     tenant: &crate::tenancy::Tenant,
     kind: &str,
     person: Option<Uuid>,
     entity: Option<Uuid>,
     verification_code: &str,
 ) -> Result<Value, AppError> {
-    let org: Option<Value> = sqlx::query_scalar(
+    let org: Option<Value> = crate::sql::query(
         "select jsonb_build_object('name', e.name, 'tax_code', e.tax_code, 'vat_number', e.vat_number,
                 'address', e.address, 'logo_sha256', b.logo_sha256,
                 'president_signature_sha256', b.president_signature_sha256,
@@ -536,11 +534,10 @@ pub(crate) async fn context_for(
          where $1::uuid is null or e.id = $1
          order by e.created_at limit 1",
     )
-    .bind(entity)
-    .fetch_optional(&mut *conn)
+    .bind(entity).scalar_optional()
     .await?;
     let person = match person {
-        Some(id) => sqlx::query_scalar::<_, Value>(
+        Some(id) => crate::sql::query(
             "select jsonb_build_object('first_name', first_name, 'last_name', last_name,
                     'full_name', first_name || ' ' || last_name, 'tax_code', tax_code,
                     'birth_date', birth_date::text, 'street', street, 'postal_code', postal_code,
@@ -548,14 +545,14 @@ pub(crate) async fn context_for(
              from person where id = $1 and deleted_at is null",
         )
         .bind(id)
-        .fetch_optional(&mut *conn)
+        .scalar_optional::<Value>()
         .await?
         .ok_or(AppError::NotFound)?,
         None => json!({"first_name": "Giulia", "last_name": "Rossi", "full_name": "Giulia Rossi",
                        "tax_code": "RSSGLI12P45L781X", "birth_date": "2012-09-05", "street": "Via Roma 1",
                        "postal_code": "37060", "city": "Sona", "province": "VR", "email": null}),
     };
-    let today = crate::tenancy::today(conn).await?;
+    let today = crate::tenancy::today().await?;
     let mut data = json!({
         "org": org.unwrap_or_else(|| json!({"name": tenant.name, "primary_color": "#1f1d1a",
                                             "secondary_color": "#6b655c", "registrations": []})),
@@ -646,13 +643,12 @@ pub(crate) fn check(kind: &str, d: &Draft) -> Result<(), AppError> {
 
 /// Pubblica la versione successiva trasformando l'HTML dell'ultima (editor visivo).
 pub(crate) async fn republish(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     code: &str,
     fields: Option<Vec<TemplateField>>,
     change: impl FnOnce(&str) -> Result<String, AppError>,
 ) -> Result<TemplateVersion, AppError> {
-    ensure_defaults(conn).await?;
+    ensure_defaults().await?;
     #[allow(clippy::type_complexity)]
     let (kind, last, name, paper, parent, subject, description, html, rule, old): (
         String,
@@ -665,12 +661,11 @@ pub(crate) async fn republish(
         String,
         Option<String>,
         Value,
-    ) = sqlx::query_as(
+    ) = crate::sql::query(
         "select kind, version, name, paper, parent_code, subject, description, html, guardian_signature_rule, fields from document_template
              where code = $1 order by version desc limit 1 for update",
     )
-    .bind(code)
-    .fetch_optional(&mut *conn)
+    .bind(code).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let html = change(&html)?;
@@ -687,13 +682,12 @@ pub(crate) async fn republish(
     };
     check(&kind, &draft)?;
     check_fields(&fields)?;
-    validate(conn, current, code, &kind, &draft).await?;
-    insert(conn, current, code, &kind, last + 1, &draft).await
+    validate(current, code, &kind, &draft).await?;
+    insert(current, code, &kind, last + 1, &draft).await
 }
 
 /// Un modello si salva solo se si compone con i dati d'esempio, campi compresi.
 pub(crate) async fn validate(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     code: &str,
     kind: &str,
@@ -705,12 +699,12 @@ pub(crate) async fn validate(
         } else {
             "layout"
         };
-        let ok: bool = sqlx::query_scalar(
+        let ok: bool = crate::sql::query(
             "select exists (select 1 from document_template where code = $1 and kind = $2)",
         )
         .bind(parent)
         .bind(family)
-        .fetch_one(&mut *conn)
+        .scalar_one()
         .await?;
         let builtin = parent == crate::layouts::LETTERHEAD && family == "layout"
             || parent == crate::emails::EMAIL_LAYOUT && family == "email_layout";
@@ -726,12 +720,12 @@ pub(crate) async fn validate(
         }
     }
     if kind.starts_with("email") {
-        return crate::emails::preview(conn, current, kind, code, d.subject, d.html, d.parent)
+        return crate::emails::preview(current, kind, code, d.subject, d.html, d.parent)
             .await
             .map(|_| ());
     }
     // i campi di legge possono stare anche nei template sopra (la carta intestata con il codice fiscale)
-    let chain = crate::layouts::ancestors(conn, code, d.parent, None).await?;
+    let chain = crate::layouts::ancestors(code, d.parent, None).await?;
     let whole = chain
         .iter()
         .fold(d.html.to_owned(), |all, (html, _)| all + html);
@@ -740,7 +734,7 @@ pub(crate) async fn validate(
             "manca il campo obbligatorio {{{{ {field} }}}}"
         )));
     }
-    let mut data = context(conn, current, kind, None, "ESEMPIO").await?;
+    let mut data = context(current, kind, None, "ESEMPIO").await?;
     data["fields"] = sample_values(d.fields, data["today"].as_str().unwrap_or_default());
     let page = Layout {
         code,
@@ -748,7 +742,7 @@ pub(crate) async fn validate(
         paper: d.paper,
         parent: d.parent,
     };
-    compose(conn, page, &data, None).await.map(|_| ())
+    compose(page, &data, None).await.map(|_| ())
 }
 
 fn file(
@@ -776,21 +770,15 @@ const VERSION_COLUMNS: &str =
 /// Modelli dell'ente, ciascuno alla versione in uso. Permesso `person.read`.
 #[utoipa::path(get, path = "/document-templates", tag = "documents", security(("session" = [])),
     responses((status = 200, body = Vec<TemplateSummary>)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<TemplateSummary>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    ensure_defaults(&mut tx).await?;
-    let rows = sqlx::query_as(
+pub async fn list(current: CurrentAccount) -> Result<Json<Vec<TemplateSummary>>, AppError> {
+    current.require(PERSON_READ).await?;
+    ensure_defaults().await?;
+    let rows = crate::sql::query(
         "select distinct on (code) id, code, kind, name, paper, parent_code, subject, description, version, created_at, kind = any($1) as issuable, fields
          from document_template order by code, version desc",
     )
-    .bind(ISSUABLE)
-    .fetch_all(&mut *tx)
+    .bind(ISSUABLE).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -801,7 +789,6 @@ pub async fn list(
               (status = 400, body = ErrorBody, description = "`template.invalid` (con `detail`), `structure.code_invalid`, `structure.name_required`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(t): Json<NewTemplate>,
 ) -> Result<(StatusCode, Json<TemplateVersion>), AppError> {
@@ -824,33 +811,30 @@ pub async fn create(
         fields: &t.fields,
     };
     check(&t.kind, &draft)?;
-    let mut tx = current.begin(&state.pool).await?;
     check_fields(&t.fields)?;
-    current.require(&mut tx, TEMPLATE_CODE).await?;
-    ensure_defaults(&mut tx).await?;
-    validate(&mut tx, &current, &code, &t.kind, &draft).await?;
+    current.require(TEMPLATE_CODE).await?;
+    ensure_defaults().await?;
+    validate(&current, &code, &t.kind, &draft).await?;
     let taken: bool =
-        sqlx::query_scalar("select exists (select 1 from document_template where code = $1)")
+        crate::sql::query("select exists (select 1 from document_template where code = $1)")
             .bind(&code)
-            .fetch_one(&mut *tx)
+            .scalar_one()
             .await?;
     if taken {
         return Err(AppError::CodeTaken);
     }
-    let saved = insert(&mut tx, &current, &code, &t.kind, 1, &draft).await?;
-    tx.commit().await?;
+    let saved = insert(&current, &code, &t.kind, 1, &draft).await?;
     Ok((StatusCode::CREATED, Json(saved)))
 }
 
 async fn insert(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     code: &str,
     kind: &str,
     version: i32,
     d: &Draft<'_>,
 ) -> Result<TemplateVersion, AppError> {
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into document_template (code, kind, version, name, paper, parent_code, html, created_by_account_id,
                                         guardian_signature_rule, fields, subject, description)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id",
@@ -866,14 +850,13 @@ async fn insert(
     .bind(d.rule)
     .bind(serde_json::to_value(d.fields).map_err(|e| AppError::Internal(e.to_string()))?)
     .bind(d.subject.map(str::trim))
-    .bind(d.description.map(str::trim))
-    .fetch_one(&mut *conn)
+    .bind(d.description.map(str::trim)).scalar_one()
     .await?;
-    Ok(sqlx::query_as(&format!(
+    Ok(crate::sql::query_built(&format!(
         "select {VERSION_COLUMNS} from document_template t where t.id = $1"
     ))
     .bind(id)
-    .fetch_one(&mut *conn)
+    .one()
     .await?)
 }
 
@@ -883,33 +866,29 @@ async fn insert(
     params(("code" = String, Path), VersionQuery), security(("session" = [])),
     responses((status = 200, body = TemplateDetail), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn detail(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(code): Path<String>,
     Query(q): Query<VersionQuery>,
 ) -> Result<Json<TemplateDetail>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    ensure_defaults(&mut tx).await?;
-    let template: TemplateVersion = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    ensure_defaults().await?;
+    let template: TemplateVersion = crate::sql::query_built(&format!(
         "select {VERSION_COLUMNS} from document_template t
          where t.code = $1 and ($2::int is null or t.version = $2) order by t.version desc limit 1"
     ))
     .bind(&code)
     .bind(q.version)
-    .fetch_optional(&mut *tx)
+    .optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    let versions = sqlx::query_as(
+    let versions = crate::sql::query(
         "select t.version, t.created_at,
                 (select count(*) from issued_document d where d.document_template_id = t.id) as issued
          from document_template t where t.code = $1 order by t.version desc",
     )
-    .bind(&code)
-    .fetch_all(&mut *tx)
+    .bind(&code).all()
     .await?;
-    let can_code = crate::permissions::has(&mut tx, current.id, TEMPLATE_CODE).await?;
-    tx.commit().await?;
+    let can_code = crate::permissions::has(current.id, TEMPLATE_CODE).await?;
     Ok(Json(TemplateDetail {
         template,
         versions,
@@ -925,20 +904,17 @@ pub async fn detail(
               (status = 400, body = ErrorBody, description = "`template.invalid` (con `detail`), `structure.name_required`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn new_version(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(code): Path<String>,
     Json(v): Json<NewVersion>,
 ) -> Result<(StatusCode, Json<TemplateVersion>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, TEMPLATE_CODE).await?;
-    ensure_defaults(&mut tx).await?;
+    current.require(TEMPLATE_CODE).await?;
+    ensure_defaults().await?;
     // il lucchetto sulla riga più recente mette in fila due salvataggi contemporanei
-    let (kind, last): (String, i32) = sqlx::query_as(
+    let (kind, last): (String, i32) = crate::sql::query(
         "select kind, version from document_template where code = $1 order by version desc limit 1 for update",
     )
-    .bind(&code)
-    .fetch_optional(&mut *tx)
+    .bind(&code).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     let draft = Draft {
@@ -953,9 +929,8 @@ pub async fn new_version(
     };
     check(&kind, &draft)?;
     check_fields(&v.fields)?;
-    validate(&mut tx, &current, &code, &kind, &draft).await?;
-    let saved = insert(&mut tx, &current, &code, &kind, last + 1, &draft).await?;
-    tx.commit().await?;
+    validate(&current, &code, &kind, &draft).await?;
+    let saved = insert(&current, &code, &kind, last + 1, &draft).await?;
     Ok((StatusCode::CREATED, Json(saved)))
 }
 
@@ -982,11 +957,9 @@ pub async fn preview(
         fields: &p.fields,
     };
     if p.kind.starts_with("email") {
-        let mut tx = current.begin(&state.pool).await?;
-        crate::template_texts::require_edit(&mut tx, &current).await?;
+        crate::template_texts::require_edit(&current).await?;
         let code = p.code.as_deref().unwrap_or_default();
         let html = crate::emails::preview(
-            &mut tx,
             &current,
             &p.kind,
             code,
@@ -995,7 +968,6 @@ pub async fn preview(
             draft.parent,
         )
         .await?;
-        tx.commit().await?;
         return file(html.into_bytes(), "text/html; charset=utf-8", None);
     }
     // i campi di un template si controllano al salvataggio: l'anteprima mostra comunque la pagina
@@ -1007,13 +979,12 @@ pub async fn preview(
         },
         &draft,
     )?;
-    let mut tx = current.begin(&state.pool).await?;
-    crate::template_texts::require_edit(&mut tx, &current).await?;
+    crate::template_texts::require_edit(&current).await?;
     if p.person_id.is_some() {
-        current.require(&mut tx, PERSON_READ).await?;
+        current.require(PERSON_READ).await?;
     }
     check_fields(&p.fields)?;
-    let mut data = context(&mut tx, &current, &p.kind, p.person_id, "ANTEPRIMA").await?;
+    let mut data = context(&current, &p.kind, p.person_id, "ANTEPRIMA").await?;
     data["fields"] = sample_values(&p.fields, data["today"].as_str().unwrap_or_default());
     let code = p.code.as_deref().unwrap_or_default();
     let page_src = Layout {
@@ -1024,9 +995,7 @@ pub async fn preview(
     };
     // un template si vede con un testo d'esempio al posto del contenuto
     let sample = (p.kind == "layout").then(|| crate::layouts::SAMPLE_CONTENT.to_owned());
-    let (html, format) =
-        crate::layouts::compose_with(&mut tx, page_src, &data, None, sample).await?;
-    tx.commit().await?;
+    let (html, format) = crate::layouts::compose_with(page_src, &data, None, sample).await?;
     if p.format == "pdf" {
         let bytes = pdf::render(state.pdf_service.as_deref(), html, format, false).await?;
         file(bytes, "application/pdf", None)
@@ -1043,26 +1012,22 @@ const ISSUED_COLUMNS: &str = "d.id, t.name as template_name, t.version as templa
 #[utoipa::path(get, path = "/persons/{id}/issued-documents", tag = "documents", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<IssuedDocument>)))]
 pub async fn of_person(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<IssuedDocument>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "select {ISSUED_COLUMNS} from issued_document d
          join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id
          where d.person_id = $1 order by d.issued_at desc"
     ))
     .bind(person)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
     let mut rows: Vec<IssuedDocument> = rows;
     for d in &mut rows {
-        d.signatures =
-            signatures::of_document(&mut tx, d.id, person, d.signature_rule.take()).await?;
+        d.signatures = signatures::of_document(d.id, person, d.signature_rule.take()).await?;
     }
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -1074,19 +1039,17 @@ pub async fn of_person(
               (status = 400, body = ErrorBody, description = "`template.not_issuable`, `template.invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn issue(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
     Json(r): Json<IssueRequest>,
 ) -> Result<(StatusCode, Json<IssuedDocument>), AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    ensure_defaults(&mut tx).await?;
-    let (kind, fields): (String, Value) = sqlx::query_as(
+    current.require(PERSON_WRITE).await?;
+    ensure_defaults().await?;
+    let (kind, fields): (String, Value) = crate::sql::query(
         "select kind, fields from document_template where code = $1 order by version desc limit 1",
     )
     .bind(&r.code)
-    .fetch_optional(&mut *tx)
+    .optional()
     .await?
     .ok_or(AppError::NotFound)?;
     if !ISSUABLE.contains(&kind.as_str()) {
@@ -1094,7 +1057,6 @@ pub async fn issue(
     }
     let campi = field_values(&parse_fields(fields), &r.values)?;
     let id = store(
-        &mut tx,
         &current,
         &r.code,
         person,
@@ -1102,14 +1064,12 @@ pub async fn issue(
         None,
     )
     .await?;
-    let doc = sqlx::query_as(&format!(
+    let doc = crate::sql::query_built(&format!(
         "select {ISSUED_COLUMNS} from issued_document d
          join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id where d.id = $1"
     ))
-    .bind(id)
-    .fetch_one(&mut *tx)
+    .bind(id).one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(doc)))
 }
 
@@ -1122,32 +1082,29 @@ pub async fn issue(
               (status = 400, body = ErrorBody, description = "`template.not_issuable`, `template.invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn issue_preview(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
     Json(r): Json<IssueRequest>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    ensure_defaults(&mut tx).await?;
-    let (kind, html, fields, own_paper, parent): (String, String, Value, Option<String>, Option<String>) = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    ensure_defaults().await?;
+    let (kind, html, fields, own_paper, parent): (String, String, Value, Option<String>, Option<String>) = crate::sql::query(
         "select kind, html, fields, paper, parent_code from document_template where code = $1 order by version desc limit 1",
     )
-    .bind(&r.code)
-    .fetch_optional(&mut *tx)
+    .bind(&r.code).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     if !ISSUABLE.contains(&kind.as_str()) {
         return Err(AppError::TemplateNotIssuable);
     }
     // la persona deve esserci (e il ruolo vederla): il contesto da solo non lo controlla
-    sqlx::query_scalar::<_, Uuid>("select id from person where id = $1")
+    crate::sql::query("select id from person where id = $1")
         .bind(person)
-        .fetch_optional(&mut *tx)
+        .scalar_optional::<Uuid>()
         .await?
         .ok_or(AppError::NotFound)?;
     let fields = parse_fields(fields);
-    let mut data = context(&mut tx, &current, &kind, Some(person), "ANTEPRIMA").await?;
+    let mut data = context(&current, &kind, Some(person), "ANTEPRIMA").await?;
     let mut campi = sample_values(&fields, data["today"].as_str().unwrap_or_default());
     for f in &fields {
         if let Some(v) = r
@@ -1166,8 +1123,7 @@ pub async fn issue_preview(
         paper: own_paper.as_deref(),
         parent: parent.as_deref(),
     };
-    let (page, _) = compose(&mut tx, source, &data, None).await?;
-    tx.commit().await?;
+    let (page, _) = compose(source, &data, None).await?;
     file(page.into_bytes(), "text/html; charset=utf-8", None)
 }
 
@@ -1183,20 +1139,19 @@ pub async fn pdf(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
     // la segreteria, o la persona (e la sua famiglia) a cui il documento è intestato
-    if !crate::permissions::has(&mut tx, current.id, PERSON_READ).await? {
-        let family: Vec<Uuid> = crate::portal::family(&mut tx, current.person_id)
+    if !crate::permissions::has(current.id, PERSON_READ).await? {
+        let family: Vec<Uuid> = crate::portal::family(current.person_id)
             .await?
             .into_iter()
             .map(|p| p.id)
             .collect();
-        let ours: bool = sqlx::query_scalar(
+        let ours: bool = crate::sql::query(
             "select exists (select 1 from issued_document where id = $1 and person_id = any($2))",
         )
         .bind(id)
         .bind(&family)
-        .fetch_one(&mut *tx)
+        .scalar_one()
         .await?;
         if !ours {
             return Err(AppError::NotFound);
@@ -1210,12 +1165,11 @@ pub async fn pdf(
         Value,
         String,
         DateTime<Utc>,
-    ) = sqlx::query_as(
+    ) = crate::sql::query(
         "select t.html, t.paper, t.parent_code, d.data, t.code, d.issued_at from issued_document d
          join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id where d.id = $1",
     )
-    .bind(id)
-    .fetch_optional(&mut *tx)
+    .bind(id).optional()
     .await?
     .ok_or(AppError::NotFound)?;
     // i template com'erano quando il documento è stato emesso
@@ -1225,8 +1179,7 @@ pub async fn pdf(
         paper: own_paper.as_deref(),
         parent: parent.as_deref(),
     };
-    let (page, format) = compose(&mut tx, source, &data, Some(issued_at)).await?;
-    tx.commit().await?;
+    let (page, format) = compose(source, &data, Some(issued_at)).await?;
     let bytes = pdf::render(state.pdf_service.as_deref(), page, format, false).await?;
     let verification = data["document"]["verification_code"]
         .as_str()
@@ -1243,23 +1196,22 @@ pub async fn pdf(
 /// Compone e salva un documento emesso per una persona dall'ultima versione del modello `code`;
 /// `extra` aggiunge i dati di chi lo emette (es. l'incarico nella lettera d'incarico).
 async fn store(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     code: &str,
     person: Uuid,
     extra: Option<Value>,
     origin: Option<&str>,
 ) -> Result<Uuid, AppError> {
-    let (template_id, kind): (Uuid, String) = sqlx::query_as(
+    let (template_id, kind): (Uuid, String) = crate::sql::query(
         "select id, kind from document_template where code = $1 order by version desc limit 1",
     )
     .bind(code)
-    .fetch_optional(&mut *conn)
+    .optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    let version = crate::layouts::latest(conn, code).await?;
+    let version = crate::layouts::latest(code).await?;
     let verification = Uuid::new_v4().simple().to_string()[..12].to_uppercase();
-    let mut data = context(conn, current, &kind, Some(person), &verification).await?;
+    let mut data = context(current, &kind, Some(person), &verification).await?;
     if let (Some(Value::Object(add)), Some(target)) = (extra, data.as_object_mut()) {
         target.extend(add);
     }
@@ -1272,8 +1224,8 @@ async fn store(
         paper: version.paper.as_deref(),
         parent: version.parent_code.as_deref(),
     };
-    compose(conn, source, &data, None).await?;
-    Ok(sqlx::query_scalar(
+    compose(source, &data, None).await?;
+    Ok(crate::sql::query(
         "insert into issued_document (document_template_id, person_id, data, verification_code, issued_by_account_id)
          values ($1, $2, $3, $4, $5) returning id",
     )
@@ -1281,32 +1233,29 @@ async fn store(
     .bind(person)
     .bind(&data)
     .bind(&verification)
-    .bind(current.id)
-    .fetch_one(conn)
+    .bind(current.id).scalar_one()
     .await?)
 }
 
 /// Come `issue_with`, con l'indirizzo e il QR della verifica pubblica (attestati).
 pub(crate) async fn issue_verifiable(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     code: &str,
     person: Uuid,
     extra: Value,
     origin: &str,
 ) -> Result<Uuid, AppError> {
-    ensure_defaults(conn).await?;
-    store(conn, current, code, person, Some(extra), Some(origin)).await
+    ensure_defaults().await?;
+    store(current, code, person, Some(extra), Some(origin)).await
 }
 
 /// Emette dal modello `code` (l'ultima versione) un documento per la persona con dati in più.
 pub(crate) async fn issue_with(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     code: &str,
     person: Uuid,
     extra: Value,
 ) -> Result<Uuid, AppError> {
-    ensure_defaults(conn).await?;
-    store(conn, current, code, person, Some(extra), None).await
+    ensure_defaults().await?;
+    store(current, code, person, Some(extra), None).await
 }

@@ -4,6 +4,7 @@
 //! il resto della configurazione li fa dall'ente.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
@@ -101,60 +102,54 @@ pub async fn signup(
         return Err(invalid("profilo sconosciuto"));
     }
 
-    let mut tx = state.pool.begin().await?;
-    let tenant: Option<Uuid> = sqlx::query_scalar(
+    // l'ente nasce tutto o niente: transazione di Laravel, con l'ente impostato appena creato
+    let _tenant = crate::sql::savepoint(async || -> Result<Uuid, AppError> {
+    let tenant: Option<Uuid> = crate::sql::query(
         "insert into platform.tenant (slug, name, status, dpa_accepted_at, dpa_version)
          values ($1, $2, 'active', now(), $3) on conflict (slug) do nothing returning id",
     )
     .bind(&slug)
     .bind(s.name.trim())
-    .bind(DPA_VERSION)
-    .fetch_optional(&mut *tx)
+    .bind(DPA_VERSION).scalar_optional()
     .await?;
     let tenant = tenant.ok_or(AppError::SlugTaken)?;
-    sqlx::query(
+    crate::sql::query(
         "select set_config('app.tenant_id', $1, true), set_config('timezone', 'Europe/Rome', true)",
     )
-    .bind(tenant.to_string())
-    .execute(&mut *tx)
+    .bind(tenant.to_string()).exec()
     .await?;
-    let person: Uuid = sqlx::query_scalar(
+    let person: Uuid = crate::sql::query(
         "insert into person (first_name, last_name, email) values ($1, $2, $3) returning id",
     )
     .bind(s.first_name.trim())
     .bind(s.last_name.trim())
-    .bind(&email)
-    .fetch_one(&mut *tx)
+    .bind(&email).scalar_one()
     .await?;
-    let account: Uuid = sqlx::query_scalar(
+    let account: Uuid = crate::sql::query(
         "insert into account (person_id, email, password_hash, status) values ($1, $2, $3, 'active') returning id",
     )
     .bind(person)
     .bind(&email)
-    .bind(hash_password(&s.password))
-    .fetch_one(&mut *tx)
+    .bind(hash_password(&s.password)).scalar_one()
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "with r as (insert into role (key, name_i18n, is_system)
                     values ('admin', '{\"it\": \"Amministratore\", \"en\": \"Administrator\"}', true) returning id)
          insert into role_assignment (account_id, role_id) select $1, id from r",
     )
-    .bind(account)
-    .execute(&mut *tx)
+    .bind(account).exec()
     .await?;
-    sqlx::query("insert into legal_entity (code, name, legal_form, tax_code) values ('principale', $1, $2, $3)")
+    crate::sql::query("insert into legal_entity (code, name, legal_form, tax_code) values ('principale', $1, $2, $3)")
         .bind(s.name.trim())
         .bind(&s.legal_form)
-        .bind(tax_code)
-        .execute(&mut *tx)
+        .bind(tax_code).exec()
         .await?;
-    tx.commit().await?;
     tracing::info!(tenant = %tenant, slug, "ente attivato dal sito");
     if let Some(profile) = profile {
         let current = crate::auth::CurrentAccount {
             id: account,
             person_id: person,
-            tenant: crate::tenancy::by_id(&state.pool, tenant)
+            tenant: crate::tenancy::by_id(tenant)
                 .await?
                 .ok_or(AppError::NotFound)?,
             two_factor_setup_required: false,
@@ -162,6 +157,9 @@ pub async fn signup(
         };
         crate::profiles::install(&state, &current, profile).await?;
     }
+    Ok(tenant)
+    })
+    .await?;
 
     let scheme = if state.secure_cookies {
         "https"

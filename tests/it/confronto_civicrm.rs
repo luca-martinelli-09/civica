@@ -215,23 +215,12 @@ async fn confronto_civicrm(app: laravel::Application) {
     }
 
     let today = app::tenancy::today_offline();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    recompute(&mut tx, None, today, "confronto con CiviCRM")
-        .await
-        .unwrap();
+    let ids: Vec<Uuid> = compared.iter().map(|c| c.0).collect();
+    let now = statuses_at(tenant, today, &ids).await;
     let mut summary: BTreeMap<(String, String), usize> = BTreeMap::new();
     let mut differences = vec![];
     for (membership, civi, ended, civi_id) in &compared {
-        let (code, counts): (Option<String>, Option<bool>) = sqlx::query_as(
-            "select m.status_code, r.counts_as_member
-             from membership m left join membership_status_rule r
-               on r.tenant_id = m.tenant_id and r.legal_entity_id = m.legal_entity_id and r.code = m.status_code
-             where m.id = $1",
-        )
-        .bind(membership)
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
+        let (code, counts) = now[membership].clone();
         let ours = if *ended {
             "cessato".to_owned()
         } else {
@@ -247,7 +236,6 @@ async fn confronto_civicrm(app: laravel::Application) {
         }
         *summary.entry((civi.clone(), ours)).or_default() += 1;
     }
-    tx.rollback().await.unwrap();
 
     eprintln!(
         "Confronto con CiviCRM al {today}: {} tessere, {applications} domande non confrontate",
@@ -288,18 +276,11 @@ async fn confronto_civicrm(app: laravel::Application) {
         let mut checks = 0;
         let mut by_status: BTreeMap<String, usize> = BTreeMap::new();
         for (day, members) in &days {
-            let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-            recompute(&mut tx, None, *day, "confronto con CiviCRM")
-                .await
-                .unwrap();
+            let ids: Vec<Uuid> = members.iter().map(|&i| alive[i].0).collect();
+            let at = statuses_at(tenant, *day, &ids).await;
             for &i in members {
                 let (membership, civi_id, join, start, end) = alive[i];
-                let code: Option<String> =
-                    sqlx::query_scalar("select status_code from membership where id = $1")
-                        .bind(membership)
-                        .fetch_one(&mut *tx)
-                        .await
-                        .unwrap();
+                let code = at[&membership].0.clone();
                 let civi = civi_status(&statuses, join, start, end, *day);
                 let want = civi.as_deref().and_then(expected);
                 if want != code.as_deref() {
@@ -312,7 +293,6 @@ async fn confronto_civicrm(app: laravel::Application) {
                     .or_default() += 1;
                 checks += 1;
             }
-            tx.rollback().await.unwrap();
         }
         eprintln!(
             "Regole di CiviCRM nei giorni di confine: {checks} confronti in {} giorni",
@@ -335,4 +315,31 @@ fn mesi_come_php() {
     assert_eq!(php_add_months(d("2026-01-31"), 1), d("2026-03-03"));
     assert_eq!(php_add_months(d("2026-12-31"), 5), d("2027-05-31"));
     assert_eq!(php_add_months(d("2026-11-30"), 3), d("2027-03-02"));
+}
+
+/// Gli stati calcolati al giorno dato (codice, conta come socio), in una transazione che poi si
+/// annulla: il ricalcolo della notte, senza lasciare traccia.
+async fn statuses_at(
+    tenant: Uuid,
+    day: NaiveDate,
+    ids: &[Uuid],
+) -> std::collections::HashMap<Uuid, (Option<String>, Option<bool>)> {
+    use app::sql::Fetch as _;
+    let mut out = None;
+    let _ = app::tenancy::run(tenant, async || {
+        recompute(None, day, "confronto con CiviCRM").await?;
+        let rows: Vec<(Uuid, Option<String>, Option<bool>)> = app::sql::query(
+            "select m.id, m.status_code, r.counts_as_member
+             from membership m left join membership_status_rule r
+               on r.tenant_id = m.tenant_id and r.legal_entity_id = m.legal_entity_id and r.code = m.status_code
+             where m.id = any($1)",
+        )
+        .bind(ids)
+        .all()
+        .await?;
+        out = Some(rows.into_iter().map(|(id, code, counts)| (id, (code, counts))).collect());
+        Err::<(), app::error::AppError>(app::error::AppError::Internal("annullata".into()))
+    })
+    .await;
+    out.expect("stati calcolati")
 }

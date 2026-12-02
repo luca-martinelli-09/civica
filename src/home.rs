@@ -2,14 +2,12 @@
 //! che sceglie. Predefinito: le lezioni di oggi per chi insegna, poi i da fare della segreteria
 //! (uno per permesso, solo quelli con qualcosa da fare), gli incassi di oggi e il portale.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::permissions::{
@@ -49,23 +47,23 @@ pub struct Home {
 }
 
 /// Chi deve ancora accettare il codice di condotta, in tutte le entità.
-async fn conduct_pending(conn: &mut PgConnection) -> Result<i64, sqlx::Error> {
-    let entities: Vec<Uuid> = sqlx::query_scalar("select id from legal_entity")
-        .fetch_all(&mut *conn)
+async fn conduct_pending() -> laravel::Result<i64> {
+    let entities: Vec<Uuid> = crate::sql::query("select id from legal_entity")
+        .scalar_all()
         .await?;
     let mut total = 0;
     for entity in entities {
-        let Some(code) = crate::safeguarding::latest_code(&mut *conn, entity).await? else {
+        let Some(code) = crate::safeguarding::latest_code(entity).await? else {
             continue;
         };
-        let n: i64 = sqlx::query_scalar(&format!(
+        let n: i64 = crate::sql::query_built(&format!(
             "select count(*) from ({}) r where not {}",
             crate::safeguarding::REQUIRED,
             crate::safeguarding::ACCEPTED
         ))
         .bind(entity)
         .bind(code.id)
-        .fetch_one(&mut *conn)
+        .scalar_one()
         .await?;
         total += n;
     }
@@ -73,16 +71,15 @@ async fn conduct_pending(conn: &mut PgConnection) -> Result<i64, sqlx::Error> {
 }
 
 /// I da fare: le proprie lezioni da registrare, poi ogni voce solo con il suo permesso.
-async fn todos(conn: &mut PgConnection, current: &CurrentAccount) -> Result<Vec<Todo>, AppError> {
+async fn todos(current: &CurrentAccount) -> Result<Vec<Todo>, AppError> {
     let me = current.person_id;
     let mut out = vec![Todo {
         code: "to_record".into(),
-        count: sqlx::query_scalar(
+        count: crate::sql::query(
             "select count(*) from occurrence where staff_person_id = $1 and active and state is null
                and ends_at < now() and ends_at > now() - interval '30 days'",
         )
-        .bind(me)
-        .fetch_one(&mut *conn)
+        .bind(me).scalar_one()
         .await?,
     }];
     let checks: &[(&str, &str, &str)] = &[
@@ -118,29 +115,29 @@ async fn todos(conn: &mut PgConnection, current: &CurrentAccount) -> Result<Vec<
         ),
     ];
     for (permission, code, sql) in checks {
-        if has(conn, current.id, permission).await? {
+        if has(current.id, permission).await? {
             out.push(Todo {
                 code: (*code).into(),
-                count: sqlx::query_scalar(sql).fetch_one(&mut *conn).await?,
+                count: crate::sql::query_built(sql).scalar_one().await?,
             });
         }
     }
-    if has(conn, current.id, PERSON_READ).await? {
-        let overdue: i64 = sqlx::query_scalar(&format!(
+    if has(current.id, PERSON_READ).await? {
+        let overdue: i64 = crate::sql::query_built(&format!(
             "select count(*) from ({} and i.due_date < current_date) x where x.left_cents > 0",
             crate::dunning::OPEN
         ))
-        .fetch_one(&mut *conn)
+        .scalar_one()
         .await?;
         out.push(Todo {
             code: "overdue".into(),
             count: overdue,
         });
     }
-    if has(conn, current.id, SAFEGUARDING_MANAGE).await? {
+    if has(current.id, SAFEGUARDING_MANAGE).await? {
         out.push(Todo {
             code: "conduct".into(),
-            count: conduct_pending(conn).await?,
+            count: conduct_pending().await?,
         });
     }
     Ok(out.into_iter().filter(|t| t.count > 0).collect())
@@ -149,24 +146,19 @@ async fn todos(conn: &mut PgConnection, current: &CurrentAccount) -> Result<Vec<
 /// La home di chi accede.
 #[utoipa::path(get, path = "/home", tag = "home", security(("session" = [])),
     responses((status = 200, body = Home)))]
-pub async fn home(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Home>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
+pub async fn home(current: CurrentAccount) -> Result<Json<Home>, AppError> {
     let me = current.person_id;
-    let teaches: bool = sqlx::query_scalar(
+    let teaches: bool = crate::sql::query(
         "select exists (select 1 from occurrence where staff_person_id = $1
                           and starts_at between now() - interval '60 days' and now() + interval '60 days')
              or exists (select 1 from engagement where person_id = $1 and valid_from <= current_date
                           and (valid_to is null or valid_to >= current_date))",
     )
-    .bind(me)
-    .fetch_one(&mut *tx)
+    .bind(me).scalar_one()
     .await?;
-    let records_payments = has(&mut tx, current.id, PAYMENT_RECORD).await?;
-    let todos = todos(&mut tx, &current).await?;
-    let backoffice = has(&mut tx, current.id, PERSON_READ).await? || !todos.is_empty();
+    let records_payments = has(current.id, PAYMENT_RECORD).await?;
+    let todos = todos(&current).await?;
+    let backoffice = has(current.id, PERSON_READ).await? || !todos.is_empty();
     let available: Vec<String> = CATALOG
         .iter()
         .filter(|w| match **w {
@@ -178,31 +170,30 @@ pub async fn home(
         .map(|w| (*w).to_owned())
         .collect();
     let chosen: Option<Vec<String>> =
-        sqlx::query_scalar("select home_widgets from account where id = $1")
+        crate::sql::query("select home_widgets from account where id = $1")
             .bind(current.id)
-            .fetch_one(&mut *tx)
+            .scalar_one()
             .await?;
     let widgets = chosen
         .map(|c| c.into_iter().filter(|w| available.contains(w)).collect())
         .unwrap_or_else(|| available.clone());
     let lessons = if widgets.iter().any(|w| w == "lessons") {
-        crate::register::today_for(&mut tx, &current.tenant.default_locale, me).await?
+        crate::register::today_for(&current.tenant.default_locale, me).await?
     } else {
         vec![]
     };
     let payments_today = if records_payments {
-        let (count, total_cents): (i64, i64) = sqlx::query_as(
+        let (count, total_cents): (i64, i64) = crate::sql::query(
             "select count(*), coalesce(sum(amount_cents), 0)::bigint from payment
              where status = 'succeeded' and received_on = current_date and method <> 'credit'",
         )
-        .fetch_one(&mut *tx)
+        .one()
         .await?;
         Some(PaymentsToday { count, total_cents })
     } else {
         None
     };
-    let family = crate::portal::family(&mut tx, me).await?.len() as i64;
-    tx.commit().await?;
+    let family = crate::portal::family(me).await?.len() as i64;
     Ok(Json(Home {
         widgets,
         available,
@@ -223,7 +214,6 @@ pub struct HomeLayout {
 #[utoipa::path(put, path = "/home/layout", tag = "home", request_body = HomeLayout,
     security(("session" = [])), responses((status = 204)))]
 pub async fn set_layout(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(l): Json<HomeLayout>,
 ) -> Result<StatusCode, AppError> {
@@ -232,12 +222,10 @@ pub async fn set_layout(
             .filter(|w| CATALOG.contains(&w.as_str()))
             .collect()
     });
-    let mut tx = current.begin(&state.pool).await?;
-    sqlx::query("update account set home_widgets = $2 where id = $1")
+    crate::sql::query("update account set home_widgets = $2 where id = $1")
         .bind(current.id)
         .bind(widgets)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

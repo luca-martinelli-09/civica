@@ -1,7 +1,7 @@
 //! Tutele (analisi §13.3.1): chi è tutore di chi, con i permessi del tutore sul minore. Si
 //! chiudono con una data e un motivo, mai cancellate: restano nello storico e nell'audit.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
@@ -93,12 +92,10 @@ const LINK_COLUMNS: &str = "g.id, p.id as person_id, p.first_name, p.last_name, 
     security(("session" = [])),
     responses((status = 200, body = Family), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn family(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Family>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
+    current.require(PERSON_READ).await?;
     let links = |other: &str, this: &str| {
         format!(
             "select {LINK_COLUMNS} from guardianship g
@@ -107,15 +104,14 @@ pub async fn family(
              order by g.valid_to is not null, g.valid_to desc, p.birth_date nulls last, p.first_name"
         )
     };
-    let guardians = sqlx::query_as(&links("guardian_id", "ward_id"))
+    let guardians = crate::sql::query_built(&links("guardian_id", "ward_id"))
         .bind(id)
-        .fetch_all(&mut *tx)
+        .all()
         .await?;
-    let wards = sqlx::query_as(&links("ward_id", "guardian_id"))
+    let wards = crate::sql::query_built(&links("ward_id", "guardian_id"))
         .bind(id)
-        .fetch_all(&mut *tx)
+        .all()
         .await?;
-    tx.commit().await?;
     Ok(Json(Family { guardians, wards }))
 }
 
@@ -141,17 +137,15 @@ pub struct Created {
               (status = 404, body = ErrorBody, description = "`not_found`: una delle due persone non esiste"),
               (status = 409, body = ErrorBody, description = "`guardianship.exists`: tutela già in corso")))]
 pub async fn create(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(req): Json<NewGuardianship>,
 ) -> Result<(StatusCode, Json<Created>), AppError> {
     if req.guardian_id == req.ward_id {
         return Err(AppError::GuardianshipSelf);
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
+    current.require(PERSON_WRITE).await?;
     let r = &req.rights;
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into guardianship (guardian_id, ward_id, kind, can_view, can_enroll, can_pay,
                                    receives_communications, can_sign, restriction_note)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id",
@@ -165,24 +159,20 @@ pub async fn create(
     .bind(r.receives_communications)
     .bind(r.can_sign)
     .bind(note(r))
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.constraint() == Some("guardianship_active") => {
-            AppError::GuardianshipExists
-        }
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.constraint() == Some("guardianship_active") => AppError::GuardianshipExists,
+        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
         _ => e.into(),
     })?;
     events::emit(
-        &mut tx,
         "guardianship.created",
         "guardianship",
         id,
         json!({"guardian_id": req.guardian_id, "ward_id": req.ward_id}),
     )
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(Created { id })))
 }
 
@@ -192,14 +182,12 @@ pub async fn create(
     responses((status = 204, description = "Aggiornata"),
               (status = 404, body = ErrorBody, description = "`not_found`: inesistente o già chiusa")))]
 pub async fn update(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(r): Json<GuardianRights>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let updated = sqlx::query(
+    current.require(PERSON_WRITE).await?;
+    let updated = crate::sql::query(
         "update guardianship set kind = $2, can_view = $3, can_enroll = $4, can_pay = $5,
                 receives_communications = $6, can_sign = $7, restriction_note = $8
          where id = $1 and valid_to is null",
@@ -212,21 +200,12 @@ pub async fn update(
     .bind(r.receives_communications)
     .bind(r.can_sign)
     .bind(note(&r))
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    .exec()
+    .await?;
     if updated == 0 {
         return Err(AppError::NotFound);
     }
-    events::emit(
-        &mut tx,
-        "guardianship.updated",
-        "guardianship",
-        id,
-        json!({}),
-    )
-    .await?;
-    tx.commit().await?;
+    events::emit("guardianship.updated", "guardianship", id, json!({})).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -241,33 +220,28 @@ pub struct EndGuardianship {
     responses((status = 204, description = "Chiusa"),
               (status = 404, body = ErrorBody, description = "`not_found`: inesistente o già chiusa")))]
 pub async fn end(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(req): Json<EndGuardianship>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_WRITE).await?;
-    let ended = sqlx::query(
+    current.require(PERSON_WRITE).await?;
+    let ended = crate::sql::query(
         "update guardianship set valid_to = greatest(current_date, valid_from), end_reason = $2
          where id = $1 and valid_to is null",
     )
     .bind(id)
     .bind(req.end_reason)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    .exec()
+    .await?;
     if ended == 0 {
         return Err(AppError::NotFound);
     }
     events::emit(
-        &mut tx,
         "guardianship.ended",
         "guardianship",
         id,
         json!({"end_reason": req.end_reason}),
     )
     .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

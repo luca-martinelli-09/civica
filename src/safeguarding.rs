@@ -5,13 +5,13 @@
 //! nell'audit, e quella anonima non conserva né la persona né l'account di chi scrive.
 
 use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -66,42 +66,28 @@ const LATEST_CODE: &str =
     "select id, legal_entity_id, version, title, body, published_on, renew_months
      from conduct_code where legal_entity_id = $1 order by version desc limit 1";
 
-pub(crate) async fn latest_code(
-    conn: &mut PgConnection,
-    entity: Uuid,
-) -> Result<Option<ConductCode>, sqlx::Error> {
-    sqlx::query_as(LATEST_CODE)
-        .bind(entity)
-        .fetch_optional(conn)
-        .await
+pub(crate) async fn latest_code(entity: Uuid) -> laravel::Result<Option<ConductCode>> {
+    crate::sql::query(LATEST_CODE).bind(entity).optional().await
 }
 
 /// Responsabile e codice in vigore di ogni entità. Permesso `safeguarding.manage`.
 #[utoipa::path(get, path = "/safeguarding", tag = "safeguarding", security(("session" = [])),
     responses((status = 200, body = Vec<EntitySafeguarding>)))]
-pub async fn overview(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<EntitySafeguarding>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, SAFEGUARDING_MANAGE).await?;
+pub async fn overview(current: CurrentAccount) -> Result<Json<Vec<EntitySafeguarding>>, AppError> {
+    current.require(SAFEGUARDING_MANAGE).await?;
     let entities: Vec<(Uuid, String)> =
-        sqlx::query_as("select id, name from legal_entity order by name")
-            .fetch_all(&mut *tx)
+        crate::sql::query("select id, name from legal_entity order by name")
+            .all()
             .await?;
     let mut out = Vec::with_capacity(entities.len());
     for (id, name) in entities {
         out.push(EntitySafeguarding {
             legal_entity_id: id,
             legal_entity_name: name,
-            officer: sqlx::query_as(OFFICER)
-                .bind(id)
-                .fetch_optional(&mut *tx)
-                .await?,
-            code: latest_code(&mut tx, id).await?,
+            officer: crate::sql::query(OFFICER).bind(id).optional().await?,
+            code: latest_code(id).await?,
         });
     }
-    tx.commit().await?;
     Ok(Json(out))
 }
 
@@ -119,7 +105,6 @@ pub struct OfficerInput {
     params(("id" = Uuid, Path)), request_body = OfficerInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody)))]
 pub async fn set_officer(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(entity): Path<Uuid>,
     Json(o): Json<OfficerInput>,
@@ -131,42 +116,37 @@ pub async fn set_officer(
     if email.as_ref().is_some_and(|e| !e.contains('@')) {
         return Err(invalid("recapito"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, SAFEGUARDING_MANAGE).await?;
-    let same: Option<Uuid> = sqlx::query_scalar(
+    current.require(SAFEGUARDING_MANAGE).await?;
+    let same: Option<Uuid> = crate::sql::query(
         "select id from safeguarding_officer where legal_entity_id = $1 and valid_to is null and person_id = $2",
     )
     .bind(entity)
-    .bind(o.person_id)
-    .fetch_optional(&mut *tx)
+    .bind(o.person_id).scalar_optional()
     .await?;
     if let Some(id) = same {
-        sqlx::query(
+        crate::sql::query(
             "update safeguarding_officer set contact_email = $2, public = $3 where id = $1",
         )
         .bind(id)
         .bind(&email)
         .bind(o.public)
-        .execute(&mut *tx)
+        .exec()
         .await?;
     } else {
-        sqlx::query(
+        crate::sql::query(
             "update safeguarding_officer set valid_to = current_date where legal_entity_id = $1 and valid_to is null",
         )
-        .bind(entity)
-        .execute(&mut *tx)
+        .bind(entity).exec()
         .await?;
-        sqlx::query(
+        crate::sql::query(
             "insert into safeguarding_officer (legal_entity_id, person_id, contact_email, public) values ($1, $2, $3, $4)",
         )
         .bind(entity)
         .bind(o.person_id)
         .bind(&email)
-        .bind(o.public)
-        .execute(&mut *tx)
+        .bind(o.public).exec()
         .await?;
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -183,7 +163,6 @@ pub struct ConductCodeInput {
     params(("id" = Uuid, Path)), request_body = ConductCodeInput, security(("session" = [])),
     responses((status = 201, body = ConductCode), (status = 400, body = ErrorBody)))]
 pub async fn publish_code(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(entity): Path<Uuid>,
     Json(c): Json<ConductCodeInput>,
@@ -194,9 +173,8 @@ pub async fn publish_code(
     if c.renew_months.is_some_and(|m| m <= 0) {
         return Err(invalid("rinnovo"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, SAFEGUARDING_MANAGE).await?;
-    let code = sqlx::query_as(
+    current.require(SAFEGUARDING_MANAGE).await?;
+    let code = crate::sql::query(
         "insert into conduct_code (legal_entity_id, version, title, body, renew_months)
          values ($1, coalesce((select max(version) from conduct_code where legal_entity_id = $1), 0) + 1, $2, $3, $4)
          returning id, legal_entity_id, version, title, body, published_on, renew_months",
@@ -204,10 +182,8 @@ pub async fn publish_code(
     .bind(entity)
     .bind(c.title.trim())
     .bind(c.body.trim())
-    .bind(c.renew_months)
-    .fetch_one(&mut *tx)
+    .bind(c.renew_months).one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(code)))
 }
 
@@ -246,16 +222,14 @@ pub struct PendingQuery {
 #[utoipa::path(get, path = "/conduct-pending", tag = "safeguarding", params(PendingQuery),
     security(("session" = [])), responses((status = 200, body = Vec<PendingConduct>)))]
 pub async fn pending(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Query(q): Query<PendingQuery>,
 ) -> Result<Json<Vec<PendingConduct>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, SAFEGUARDING_MANAGE).await?;
-    let Some(code) = latest_code(&mut tx, q.legal_entity_id).await? else {
+    current.require(SAFEGUARDING_MANAGE).await?;
+    let Some(code) = latest_code(q.legal_entity_id).await? else {
         return Ok(Json(vec![]));
     };
-    let rows = sqlx::query_as(&format!(
+    let rows = crate::sql::query_built(&format!(
         "select r.person_id, p.first_name || ' ' || p.last_name as person_name, r.reasons,
                 (select max(a.accepted_at) from conduct_acceptance a join conduct_code c on c.tenant_id = a.tenant_id and c.id = a.conduct_code_id
                  where a.person_id = r.person_id and c.legal_entity_id = $1) as last_accepted_at
@@ -264,10 +238,8 @@ pub async fn pending(
          order by p.last_name, p.first_name"
     ))
     .bind(q.legal_entity_id)
-    .bind(code.id)
-    .fetch_all(&mut *tx)
+    .bind(code.id).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -281,36 +253,26 @@ pub struct AcceptanceInput {
     params(("id" = Uuid, Path)), request_body = AcceptanceInput, security(("session" = [])),
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn record_acceptance(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
     Json(a): Json<AcceptanceInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, SAFEGUARDING_MANAGE).await?;
-    accept(&mut tx, a.conduct_code_id, person, "paper", current.id).await?;
-    tx.commit().await?;
+    current.require(SAFEGUARDING_MANAGE).await?;
+    accept(a.conduct_code_id, person, "paper", current.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn accept(
-    conn: &mut PgConnection,
-    code: Uuid,
-    person: Uuid,
-    channel: &str,
-    account: Uuid,
-) -> Result<(), AppError> {
-    let done = sqlx::query(
+async fn accept(code: Uuid, person: Uuid, channel: &str, account: Uuid) -> Result<(), AppError> {
+    let done = crate::sql::query(
         "insert into conduct_acceptance (conduct_code_id, person_id, channel, recorded_by_account_id)
          select $1, $2, $3, $4 where exists (select 1 from conduct_code where id = $1)",
     )
     .bind(code)
     .bind(person)
     .bind(channel)
-    .bind(account)
-    .execute(conn)
+    .bind(account).exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
     Ok(())
@@ -326,27 +288,23 @@ pub struct PortalConduct {
 /// I codici da accettare per chi accede e i minori di cui è tutore. Basta l'accesso.
 #[utoipa::path(get, path = "/portal/conduct", tag = "safeguarding", security(("session" = [])),
     responses((status = 200, body = Vec<PortalConduct>)))]
-pub async fn portal_conduct(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<PortalConduct>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let family = crate::portal::family(&mut tx, current.person_id).await?;
-    let entities: Vec<Uuid> = sqlx::query_scalar("select id from legal_entity order by name")
-        .fetch_all(&mut *tx)
+pub async fn portal_conduct(current: CurrentAccount) -> Result<Json<Vec<PortalConduct>>, AppError> {
+    let family = crate::portal::family(current.person_id).await?;
+    let entities: Vec<Uuid> = crate::sql::query("select id from legal_entity order by name")
+        .scalar_all()
         .await?;
     let mut out = vec![];
     for entity in entities {
-        let Some(code) = latest_code(&mut tx, entity).await? else {
+        let Some(code) = latest_code(entity).await? else {
             continue;
         };
-        let due: Vec<Uuid> = sqlx::query_scalar(&format!(
+        let due: Vec<Uuid> = crate::sql::query_built(&format!(
             "select r.person_id from ({REQUIRED}) r where r.person_id = any($3) and not {ACCEPTED}"
         ))
         .bind(entity)
         .bind(code.id)
         .bind(family.iter().map(|p| p.id).collect::<Vec<_>>())
-        .fetch_all(&mut *tx)
+        .scalar_all()
         .await?;
         for p in family.iter().filter(|p| due.contains(&p.id)) {
             out.push(PortalConduct {
@@ -356,7 +314,6 @@ pub async fn portal_conduct(
             });
         }
     }
-    tx.commit().await?;
     Ok(Json(out))
 }
 
@@ -370,21 +327,11 @@ pub struct PortalAcceptInput {
 #[utoipa::path(post, path = "/portal/conduct/accept", tag = "safeguarding", request_body = PortalAcceptInput,
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn portal_accept(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(a): Json<PortalAcceptInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    crate::portal::visible(&mut tx, current.person_id, a.person_id).await?;
-    accept(
-        &mut tx,
-        a.conduct_code_id,
-        a.person_id,
-        "portal",
-        current.id,
-    )
-    .await?;
-    tx.commit().await?;
+    crate::portal::visible(current.person_id, a.person_id).await?;
+    accept(a.conduct_code_id, a.person_id, "portal", current.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -401,12 +348,8 @@ pub struct ReportChannel {
 /// A chi si può segnalare: le entità con un responsabile in carica. Basta l'accesso.
 #[utoipa::path(get, path = "/portal/safeguarding", tag = "safeguarding", security(("session" = [])),
     responses((status = 200, body = Vec<ReportChannel>)))]
-pub async fn channels(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<ReportChannel>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let rows = sqlx::query_as(
+pub async fn channels(current: CurrentAccount) -> Result<Json<Vec<ReportChannel>>, AppError> {
+    let rows = crate::sql::query(
         "select e.id as legal_entity_id, e.name as legal_entity_name, p.first_name || ' ' || p.last_name as officer_name,
                 coalesce(o.contact_email, p.email) as contact_email, o.person_id = $1 as is_officer
          from safeguarding_officer o
@@ -414,10 +357,8 @@ pub async fn channels(
          join person p on p.tenant_id = o.tenant_id and p.id = o.person_id
          where o.valid_to is null order by e.name",
     )
-    .bind(current.person_id)
-    .fetch_all(&mut *tx)
+    .bind(current.person_id).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -441,8 +382,7 @@ pub async fn submit_report(
     if r.body.trim().is_empty() {
         return Err(invalid("testo"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    let officer: Option<(Uuid, Option<String>, String, String)> = sqlx::query_as(
+    let officer: Option<(Uuid, Option<String>, String, String)> = crate::sql::query(
         "select o.person_id, coalesce(o.contact_email, p.email), p.first_name, e.name
          from safeguarding_officer o
          join person p on p.tenant_id = o.tenant_id and p.id = o.person_id
@@ -450,41 +390,35 @@ pub async fn submit_report(
          where o.legal_entity_id = $1 and o.valid_to is null",
     )
     .bind(r.legal_entity_id)
-    .fetch_optional(&mut *tx)
+    .optional()
     .await?;
     let Some((officer, email, first_name, entity)) = officer else {
         return Err(invalid("l'entità non ha un responsabile"));
     };
     let enc = crypto::encrypt(
-        &mut tx,
         &state.master_key,
         current.tenant.id,
         REPORT_CONTEXT,
         r.body.trim().as_bytes(),
     )
     .await?;
-    sqlx::query(
+    crate::sql::query(
         "insert into safeguarding_report (legal_entity_id, reporter_person_id, body_enc) values ($1, $2, $3)",
     )
     .bind(r.legal_entity_id)
     .bind((!r.anonymous).then_some(current.person_id))
-    .bind(enc)
-    .execute(&mut *tx)
+    .bind(enc).exec()
     .await?;
     if let Some(email) = email {
-        enqueue_email(
-            &mut tx,
-            NewEmail {
-                person_id: Some(officer),
-                recipient: &email,
-                template: "safeguarding-report",
-                locale: &current.tenant.default_locale,
-                payload: json!({"name": first_name, "entity": entity, "tenant": current.tenant.name}),
-            },
-        )
+        enqueue_email(NewEmail {
+            person_id: Some(officer),
+            recipient: &email,
+            template: "safeguarding-report",
+            locale: &current.tenant.default_locale,
+            payload: json!({"name": first_name, "entity": entity, "tenant": current.tenant.name}),
+        })
         .await?;
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -522,18 +456,13 @@ const MINE: &str = "select r.id, r.legal_entity_id, e.name as legal_entity_name,
 /// Elenco senza testo. Solo il responsabile in carica; agli altri un elenco vuoto.
 #[utoipa::path(get, path = "/safeguarding-reports", tag = "safeguarding", security(("session" = [])),
     responses((status = 200, body = Vec<Report>)))]
-pub async fn reports(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<Report>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let rows = sqlx::query_as(&format!(
+pub async fn reports(current: CurrentAccount) -> Result<Json<Vec<Report>>, AppError> {
+    let rows = crate::sql::query_built(&format!(
         "{MINE} order by r.status = 'closed', r.submitted_at desc"
     ))
     .bind(current.person_id)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -545,36 +474,26 @@ pub async fn read_report(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ReportDetail>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let report: Report = sqlx::query_as(&format!("{MINE} where r.id = $2"))
+    let report: Report = crate::sql::query_built(&format!("{MINE} where r.id = $2"))
         .bind(current.person_id)
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .optional()
         .await?
         .ok_or(AppError::NotFound)?;
-    let enc: Vec<u8> = sqlx::query_scalar("select body_enc from safeguarding_report where id = $1")
+    let enc: Vec<u8> = crate::sql::query("select body_enc from safeguarding_report where id = $1")
         .bind(id)
-        .fetch_one(&mut *tx)
+        .scalar_one()
         .await?;
     let body = String::from_utf8(
-        crypto::decrypt(
-            &mut tx,
-            &state.master_key,
-            current.tenant.id,
-            REPORT_CONTEXT,
-            &enc,
-        )
-        .await?,
+        crypto::decrypt(&state.master_key, current.tenant.id, REPORT_CONTEXT, &enc).await?,
     )
     .map_err(|e| AppError::Internal(e.to_string()))?;
-    sqlx::query(
+    crate::sql::query(
         "insert into audit_log (account_id, action, entity, entity_id) values ($1, 'read', 'safeguarding_report', $2)",
     )
     .bind(current.id)
-    .bind(id)
-    .execute(&mut *tx)
+    .bind(id).exec()
     .await?;
-    tx.commit().await?;
     Ok(Json(ReportDetail { report, body }))
 }
 
@@ -589,7 +508,6 @@ pub struct ReportStatus {
     request_body = ReportStatus, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn report_status(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(s): Json<ReportStatus>,
@@ -597,28 +515,24 @@ pub async fn report_status(
     if !["in_progress", "closed"].contains(&s.status.as_str()) {
         return Err(invalid("stato"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    let done = sqlx::query(
+    let done = crate::sql::query(
         "update safeguarding_report r set status = $3, handled_by_person_id = $1
          where r.id = $2 and exists (select 1 from safeguarding_officer o where o.legal_entity_id = r.legal_entity_id
                                        and o.valid_to is null and o.person_id = $1)",
     )
     .bind(current.person_id)
     .bind(id)
-    .bind(&s.status)
-    .execute(&mut *tx)
+    .bind(&s.status).exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    sqlx::query(
+    crate::sql::query(
         "insert into audit_log (account_id, action, entity, entity_id, after) values ($1, 'update', 'safeguarding_report', $2, $3)",
     )
     .bind(current.id)
     .bind(id)
-    .bind(json!({"status": s.status}))
-    .execute(&mut *tx)
+    .bind(json!({"status": s.status})).exec()
     .await?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

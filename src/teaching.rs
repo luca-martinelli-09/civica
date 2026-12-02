@@ -2,36 +2,33 @@
 //! gli allievi assegnati senza orario. L'insegnante vede i suoi allievi e i suoi corsi e ne mette
 //! l'orario da sé (`assignments::assign`, `register::add_schedule`).
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{OFFER_MANAGE, PERSON_READ, has};
 
 /// `offer.manage`, o l'insegnante del corso che lavora per sé (orari, lezioni dal calendario).
 pub(crate) async fn require_course(
-    conn: &mut PgConnection,
     current: &CurrentAccount,
     offer: Uuid,
     staff: Option<Uuid>,
 ) -> Result<(), AppError> {
-    if has(&mut *conn, current.id, OFFER_MANAGE).await? {
+    if has(current.id, OFFER_MANAGE).await? {
         return Ok(());
     }
-    let teaches: bool = sqlx::query_scalar(
+    let teaches: bool = crate::sql::query(
         "select exists (select 1 from offer_teacher where offer_id = $1 and person_id = $2)",
     )
     .bind(offer)
     .bind(current.person_id)
-    .fetch_one(conn)
+    .scalar_one()
     .await?;
     if teaches && staff == Some(current.person_id) {
         Ok(())
@@ -50,21 +47,18 @@ pub struct Teacher {
 #[utoipa::path(get, path = "/offers/{id}/teachers", tag = "register", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Teacher>)))]
 pub async fn teachers(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Vec<Teacher>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query(
         "select p.id as person_id, concat_ws(' ', p.first_name, p.last_name) as name
          from offer_teacher t join person p on p.tenant_id = t.tenant_id and p.id = t.person_id
          where t.offer_id = $1 order by p.last_name, p.first_name",
     )
     .bind(offer)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -79,30 +73,26 @@ pub struct TeachersInput {
     request_body = TeachersInput, security(("session" = [])),
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn set_teachers(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
     Json(t): Json<TeachersInput>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, OFFER_MANAGE).await?;
-    sqlx::query("delete from offer_teacher where offer_id = $1 and person_id <> all($2)")
+    current.require(OFFER_MANAGE).await?;
+    crate::sql::query("delete from offer_teacher where offer_id = $1 and person_id <> all($2)")
         .bind(offer)
         .bind(&t.person_ids)
-        .execute(&mut *tx)
+        .exec()
         .await?;
-    sqlx::query(
+    crate::sql::query(
         "insert into offer_teacher (offer_id, person_id) select $1, unnest($2::uuid[]) on conflict do nothing",
     )
     .bind(offer)
-    .bind(&t.person_ids)
-    .execute(&mut *tx)
+    .bind(&t.person_ids).exec()
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.is_foreign_key_violation() => AppError::NotFound,
+    .map_err(|e| match crate::sql::db_error(&e) {
+        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
         _ => e.into(),
     })?;
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -139,13 +129,9 @@ pub struct Teaching {
 /// Basta l'accesso: ognuno vede solo i propri.
 #[utoipa::path(get, path = "/teaching", tag = "register", security(("session" = [])),
     responses((status = 200, body = Teaching)))]
-pub async fn mine(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Teaching>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
+pub async fn mine(current: CurrentAccount) -> Result<Json<Teaching>, AppError> {
     let locale = &current.tenant.default_locale;
-    let pupils = sqlx::query_as(
+    let pupils = crate::sql::query(
         "select e.id as enrollment_id, o.id as offer_id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it', o.code) as offer_name,
                 concat_ws(' ', p.first_name, p.last_name) as person_name, a.dtstart,
                 (extract(epoch from a.duration) / 60)::int as duration_minutes, a.rrule
@@ -157,10 +143,9 @@ pub async fn mine(
          order by a.dtstart is not null, p.last_name, p.first_name",
     )
     .bind(current.person_id)
-    .bind(locale)
-    .fetch_all(&mut *tx)
+    .bind(locale).all()
     .await?;
-    let courses = sqlx::query_as(
+    let courses = crate::sql::query(
         "select o.id as offer_id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it', o.code) as offer_name,
                 (select count(*) from enrollment e where e.offer_id = o.id and e.status in ('active', 'trial', 'suspended')) as enrolled,
                 (select count(*) from offer_schedule c where c.offer_id = o.id) as schedules
@@ -168,10 +153,8 @@ pub async fn mine(
          where t.person_id = $1 and o.deleted_at is null order by offer_name",
     )
     .bind(current.person_id)
-    .bind(locale)
-    .fetch_all(&mut *tx)
+    .bind(locale).all()
     .await?;
-    tx.commit().await?;
     Ok(Json(Teaching {
         person_id: current.person_id,
         pupils,

@@ -3,7 +3,7 @@
 //! e la segna come evasa (dopo aver fatto la consegna) o rifiutata, con una nota che la famiglia
 //! legge nel portale.
 
-use crate::State;
+use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
@@ -11,7 +11,6 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{LOAN_MANAGE, PERSON_READ};
@@ -53,18 +52,15 @@ pub struct RequestableCategory {
 #[utoipa::path(get, path = "/portal/asset-categories", tag = "portal", security(("session" = [])),
     responses((status = 200, body = Vec<RequestableCategory>)))]
 pub async fn categories(
-    State(state): State<AppState>,
     current: CurrentAccount,
 ) -> Result<Json<Vec<RequestableCategory>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let rows = sqlx::query_as(
+    let rows = crate::sql::query(
         "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name from asset_category
          where active order by 2",
     )
     .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -82,7 +78,6 @@ pub struct LoanRequestInput {
     security(("session" = [])),
     responses((status = 201, body = Saved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn ask(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Json(r): Json<LoanRequestInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
@@ -90,25 +85,23 @@ pub async fn ask(
     if note.is_some_and(|n| n.chars().count() > 1000) {
         return Err(invalid("nota troppo lunga"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    crate::portal::visible(&mut tx, current.person_id, r.person_id).await?;
+    crate::portal::visible(current.person_id, r.person_id).await?;
     let category: Uuid =
-        sqlx::query_scalar("select id from asset_category where code = $1 and active")
+        crate::sql::query("select id from asset_category where code = $1 and active")
             .bind(&r.category)
-            .fetch_optional(&mut *tx)
+            .scalar_optional()
             .await?
             .ok_or(AppError::NotFound)?;
-    let open: bool = sqlx::query_scalar(
+    let open: bool = crate::sql::query(
         "select exists (select 1 from loan_request where person_id = $1 and asset_category_id = $2 and status = 'open')",
     )
     .bind(r.person_id)
-    .bind(category)
-    .fetch_one(&mut *tx)
+    .bind(category).scalar_one()
     .await?;
     if open {
         return Err(invalid("c'è già una richiesta aperta"));
     }
-    let id: Uuid = sqlx::query_scalar(
+    let id: Uuid = crate::sql::query(
         "insert into loan_request (person_id, asset_category_id, note, requested_by_account_id)
          values ($1, $2, $3, $4) returning id",
     )
@@ -116,52 +109,41 @@ pub async fn ask(
     .bind(category)
     .bind(note)
     .bind(current.id)
-    .fetch_one(&mut *tx)
+    .scalar_one()
     .await?;
-    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
 
 /// Le richieste della famiglia, con l'esito. Basta l'accesso.
 #[utoipa::path(get, path = "/portal/loan-requests", tag = "portal", security(("session" = [])),
     responses((status = 200, body = Vec<LoanRequest>)))]
-pub async fn mine(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<LoanRequest>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    let family: Vec<Uuid> = crate::portal::family(&mut tx, current.person_id)
+pub async fn mine(current: CurrentAccount) -> Result<Json<Vec<LoanRequest>>, AppError> {
+    let family: Vec<Uuid> = crate::portal::family(current.person_id)
         .await?
         .into_iter()
         .map(|p| p.id)
         .collect();
-    let rows = sqlx::query_as(&format!(
+    let rows = crate::sql::query_built(&format!(
         "{REQUESTS} where r.person_id = any($2) order by r.created_at desc"
     ))
     .bind(&current.tenant.default_locale)
     .bind(&family)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
 /// Le richieste aperte, dalle più vecchie. Permesso `person.read`.
 #[utoipa::path(get, path = "/loan-requests", tag = "inventory", security(("session" = [])),
     responses((status = 200, body = Vec<LoanRequest>)))]
-pub async fn open(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-) -> Result<Json<Vec<LoanRequest>>, AppError> {
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, PERSON_READ).await?;
-    let rows = sqlx::query_as(&format!(
+pub async fn open(current: CurrentAccount) -> Result<Json<Vec<LoanRequest>>, AppError> {
+    current.require(PERSON_READ).await?;
+    let rows = crate::sql::query_built(&format!(
         "{REQUESTS} where r.status = 'open' order by r.created_at"
     ))
     .bind(&current.tenant.default_locale)
-    .fetch_all(&mut *tx)
+    .all()
     .await?;
-    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -177,7 +159,6 @@ pub struct LoanRequestDecision {
     request_body = LoanRequestDecision, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn decide(
-    State(state): State<AppState>,
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(d): Json<LoanRequestDecision>,
@@ -189,20 +170,18 @@ pub async fn decide(
     if note.is_some_and(|n| n.chars().count() > 1000) {
         return Err(invalid("nota troppo lunga"));
     }
-    let mut tx = current.begin(&state.pool).await?;
-    current.require(&mut tx, LOAN_MANAGE).await?;
-    let done = sqlx::query(
+    current.require(LOAN_MANAGE).await?;
+    let done = crate::sql::query(
         "update loan_request set status = $2, decision_note = $3, decided_at = now()
          where id = $1 and status = 'open'",
     )
     .bind(id)
     .bind(&d.status)
     .bind(note)
-    .execute(&mut *tx)
+    .exec()
     .await?;
-    if done.rows_affected() == 0 {
+    if done == 0 {
         return Err(AppError::NotFound);
     }
-    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
