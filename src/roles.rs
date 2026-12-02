@@ -482,8 +482,8 @@ pub async fn assign(
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn end(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.authorize(RolePolicy::manage, ()).await?;
-    // SQL: CTE con `for update` sulle assegnazioni dell'admin
     // le assegnazioni del ruolo admin si contano bloccandole: due rimozioni insieme non lasciano l'ente senza
+    // SQL: CTE con `for update` sulle assegnazioni dell'admin
     let last_admin: bool = crate::sql::query(
         "with admins as (
              select ra.id from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
