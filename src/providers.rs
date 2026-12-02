@@ -16,10 +16,14 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update};
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::PAYMENT_RECORD;
+use crate::models::{self, PaymentPolicy};
 use crate::tenancy::Tenant;
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -50,7 +54,7 @@ pub async fn checkout(
     headers: HeaderMap,
     Json(c): Json<CheckoutInput>,
 ) -> Result<(StatusCode, Json<Checkout>), AppError> {
-    current.require(PAYMENT_RECORD).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
     let out = start(
         &state,
@@ -92,6 +96,7 @@ pub(crate) async fn start(
     if installment_ids.is_empty() {
         return Err(invalid("rate"));
     }
+    // SQL: lucchetto sulle rate (`for update of i`) col residuo dagli incassi validi
     let open: Vec<(Uuid, i64, Uuid)> = crate::sql::query(
         "select i.id,
                 i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
@@ -138,26 +143,24 @@ pub(crate) async fn start(
             (reference, url)
         }
     };
-    crate::sql::query(
-        "insert into payment (id, legal_entity_id, payer_person_id, method, amount_cents, status, provider, provider_ref,
-                              recorded_by_account_id)
-         values ($7, $1, $2, 'card', $3, 'pending', $4, $5, $6)",
-    )
-    .bind(open[0].2)
-    .bind(payer)
-    .bind(amount)
-    .bind(provider)
-    .bind(&reference)
-    .bind(by_account)
-    .bind(id).exec()
+    create!(models::Payment {
+        id,
+        legal_entity_id: open[0].2,
+        payer_person_id: payer,
+        method: "card",
+        amount_cents: amount,
+        status: "pending",
+        provider,
+        provider_ref: &reference,
+        recorded_by_account_id: by_account,
+    })
     .await?;
-    for (installment, due, _) in open.iter().filter(|o| o.1 > 0) {
-        crate::sql::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
-            .bind(id)
-            .bind(installment)
-            .bind(due).exec()
-            .await?;
-    }
+    let parts: Vec<(Uuid, i64)> = open
+        .iter()
+        .filter(|o| o.1 > 0)
+        .map(|(installment, due, _)| (*installment, *due))
+        .collect();
+    crate::payments::allocate_to(id, &parts).await?;
     Ok(Checkout {
         payment_id: id,
         checkout_url,
@@ -238,6 +241,7 @@ async fn apply_outcome(
             if late {
                 // le rate che nel frattempo un altro incasso ha coperto restano sue: questa parte
                 // dell'importo resta libera, da rimborsare o tenere a credito
+                // SQL: `delete … using` con il residuo di ogni rata, in una sola istruzione
                 crate::sql::query(
                     "delete from payment_allocation pa
                      using installment i
@@ -252,6 +256,7 @@ async fn apply_outcome(
                 .bind(id).exec()
                 .await?;
             }
+            // SQL: il giorno dell'incasso dall'istante dell'evento nel fuso dell'ente
             crate::sql::query(
                 "update payment set status = 'succeeded', received_on = ($2 at time zone 'Europe/Rome')::date,
                         fee_cents = $3 where id = $1",
@@ -274,15 +279,12 @@ async fn apply_outcome(
         }
         // le ripartizioni di un incasso fallito o scaduto non contano più: le rate tornano da pagare
         "payment.failed" | "payment.cancelled" => {
-            crate::sql::query("update payment set status = $2 where id = $1")
-                .bind(id)
-                .bind(if e.kind == "payment.failed" {
-                    "failed"
-                } else {
-                    "cancelled"
-                })
-                .exec()
-                .await?;
+            let status = if e.kind == "payment.failed" {
+                "failed"
+            } else {
+                "cancelled"
+            };
+            update!(models::Payment::query().filter(models::Payment::id.eq(id)) { status }).await?;
             Ok("applied")
         }
         _ => Ok("ignored"),
@@ -297,43 +299,41 @@ pub(crate) async fn apply_event(
     origin: &str,
 ) -> Result<&'static str, AppError> {
     crate::tenancy::run(tenant.id, async || {
-    let fresh: Option<String> = crate::sql::query(
-        "insert into platform.webhook_event (provider, event_id) values ($1, $2)
-         on conflict do nothing returning event_id",
-    )
-    .bind(e.provider)
-    .bind(e.event_id).scalar_optional()
-    .await?;
-    if fresh.is_none() {
-        return Ok("duplicate");
-    }
-    let payment: Option<(Uuid, String, i64, bool)> = crate::sql::query(
-        "select id, status, amount_cents, voided_at is not null from payment
-         where provider = $1 and provider_ref = $2 for update",
-    )
-    .bind(e.provider)
-    .bind(e.provider_ref).optional()
-    .await?;
-    let result = match payment {
-        Some((id, status, amount, voided)) => {
-            // Un successo dopo l'annullo per scadenza (SEPA e Klarna arrivano dopo giorni, o il
-            // webhook è rimasto fermo): i soldi sono arrivati, quindi l'incasso vale.
-            let late = status == "cancelled" && !voided && e.kind == "payment.succeeded";
-            if status != "pending" && !late {
-                // un incasso concluso non cambia più: l'evento è vecchio o ripetuto con un altro id
-                "ignored"
-            } else {
-                apply_outcome(tenant, e, origin, id, amount, late).await?
-            }
+        // `on conflict do nothing`: lo stesso evento due volte ne inserisce uno
+        let fresh = db::table("platform.webhook_event")
+            .insert_or_ignore(values! { provider: e.provider, event_id: e.event_id })
+            .await?;
+        if fresh == 0 {
+            return Ok("duplicate");
         }
-        None => "ignored",
-    };
-    crate::sql::query("update platform.webhook_event set processed_at = now() where provider = $1 and event_id = $2")
-        .bind(e.provider)
-        .bind(e.event_id).exec()
-        .await?;
-    Ok(result)
-}).await
+        let payment = models::Payment::query()
+            .filter(models::Payment::provider.eq(e.provider))
+            .filter(models::Payment::provider_ref.eq(e.provider_ref))
+            .lock_for_update()
+            .first()
+            .await?
+            .map(|p| (p.id, p.status, p.amount_cents, p.voided_at.is_some()));
+        let result = match payment {
+            Some((id, status, amount, voided)) => {
+                // Un successo dopo l'annullo per scadenza (SEPA e Klarna arrivano dopo giorni, o il
+                // webhook è rimasto fermo): i soldi sono arrivati, quindi l'incasso vale.
+                let late = status == "cancelled" && !voided && e.kind == "payment.succeeded";
+                if status != "pending" && !late {
+                    // un incasso concluso non cambia più: l'evento è vecchio o ripetuto con un altro id
+                    "ignored"
+                } else {
+                    apply_outcome(tenant, e, origin, id, amount, late).await?
+                }
+            }
+            None => "ignored",
+        };
+        db::table("platform.webhook_event")
+            .filter(col("provider").eq(e.provider) & col("event_id").eq(e.event_id))
+            .update(values! { processed_at: laravel::now().timestamp() })
+            .await?;
+        Ok(result)
+    })
+    .await
 }
 
 /// Lo stato di un pagamento come lo vede il provider.
@@ -382,10 +382,7 @@ pub async fn poll_pending(
         return Ok(0);
     }
     let names: Vec<&str> = providers.iter().map(|p| p.name()).collect();
-    let tenants: Vec<Uuid> =
-        crate::sql::query("select id from platform.tenant where status = 'active'")
-            .scalar_all()
-            .await?;
+    let tenants = active_tenants().await?;
     let mut applied = 0;
     for id in tenants {
         let Some(tenant) = crate::tenancy::by_id(id).await? else {
@@ -394,6 +391,7 @@ pub async fn poll_pending(
         crate::tenancy::run(id, async || {
         // shortcut: l'account presso il provider si legge dagli account Stripe; un altro provider
         // con account per entità avrà la sua tabella
+        // SQL: provider da un array (`any`), finestre di tempo come `interval` e l'account Stripe dell'entità
         let pending: Vec<(String, String, Option<String>)> = crate::sql::query_built(&format!(
             "select p.provider, p.provider_ref,
                     (select a.account_id from platform.stripe_account a
@@ -445,6 +443,14 @@ pub async fn poll_pending(
     Ok(applied)
 }
 
+/// Gli enti attivi, per il lavoro periodico ente per ente.
+async fn active_tenants() -> laravel::Result<Vec<Uuid>> {
+    db::table("platform.tenant")
+        .filter(col("status").eq("active"))
+        .pluck("id")
+        .await
+}
+
 /// Un incasso online in attesa da più di tanto si annulla. Le sessioni dei provider durano 24 ore
 /// (le Checkout Session di Stripe): l'ora in più lascia arrivare gli esiti in ritardo.
 const SESSION_EXPIRES: &str = "25 hours";
@@ -452,17 +458,18 @@ const SESSION_EXPIRES: &str = "25 hours";
 /// Annulla gli incassi online mai conclusi: le loro ripartizioni non contano più e le rate tornano
 /// pagabili; un esito che arriva dopo trova l'incasso concluso e si ignora.
 pub async fn expire_sessions() -> Result<u64, AppError> {
-    let tenants: Vec<Uuid> =
-        crate::sql::query("select id from platform.tenant where status = 'active'")
-            .scalar_all()
-            .await?;
+    let tenants = active_tenants().await?;
     let mut expired = 0;
     for tenant in tenants {
         let one = crate::tenancy::run(tenant, async || {
-            expired += crate::sql::query_built(&format!(
-                "update payment set status = 'cancelled'
-                 where status = 'pending' and provider is not null and created_at < now() - interval '{SESSION_EXPIRES}'"
-            )).exec()
+            let expires = SESSION_EXPIRES;
+            let stale = models::Payment::query()
+                .filter(models::Payment::status.eq("pending"))
+                .filter(models::Payment::provider.is_not_null())
+                .filter(db::raw!("created_at < now() - {expires}::interval"));
+            expired += update!(stale {
+                status: "cancelled"
+            })
             .await?;
             Ok::<_, AppError>(())
         })
@@ -492,14 +499,15 @@ pub async fn fake_checkout(
     if !state.fake_payments {
         return Err(AppError::NotFound);
     }
-    let found: Option<(i64, String, String)> = crate::sql::query(
-        "select p.amount_cents, e.name, p.status from payment p
-         join legal_entity e on e.tenant_id = p.tenant_id and e.id = p.legal_entity_id
-         where p.provider = 'fake' and p.provider_ref = $1",
-    )
-    .bind(&reference)
-    .optional()
-    .await?;
+    let found: Option<(i64, String, String)> = db::table("payment as p")
+        .join(
+            "legal_entity as e",
+            col("e.tenant_id").eq(col("p.tenant_id")) & col("e.id").eq(col("p.legal_entity_id")),
+        )
+        .select(["p.amount_cents", "e.name", "p.status"])
+        .filter(col("p.provider").eq("fake") & col("p.provider_ref").eq(reference.as_str()))
+        .first()
+        .await?;
     let (amount_cents, issuer, status) = found.ok_or(AppError::NotFound)?;
     Ok(Json(FakeCheckout {
         amount_cents,
