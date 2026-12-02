@@ -111,7 +111,7 @@ pub(crate) async fn in_list(list: &str, code: &str) -> Result<bool, AppError> {
 }
 
 /// Le voci dell'elenco `list` (`i`, con l'elenco `l`).
-fn items_of(list: &str) -> db::Builder {
+pub(crate) fn items_of(list: &str) -> db::Builder {
     db::table("option_item as i")
         .join("option_list as l", col("l.id").eq(col("i.option_list_id")))
         .filter(col("l.code").eq(list))

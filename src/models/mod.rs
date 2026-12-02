@@ -4,6 +4,7 @@
 mod account;
 mod affiliation_body;
 mod asset;
+mod asset_loan;
 mod auth_token;
 mod bank_transaction;
 mod body;
@@ -76,6 +77,7 @@ mod widget;
 pub use account::Account;
 pub use affiliation_body::{AffiliationBody, AffiliationBodyPolicy};
 pub use asset::{Asset, AssetCategory, AssetFile, AssetMaintenance, AssetStock, InventoryPolicy};
+pub use asset_loan::AssetLoan;
 pub use auth_token::AuthToken;
 pub use bank_transaction::BankTransaction;
 pub use body::{Body, GovernancePolicy, Office, Task};

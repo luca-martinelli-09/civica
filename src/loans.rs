@@ -15,11 +15,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update};
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::inventory::{ensure_lists, in_list};
-use crate::permissions::{LOAN_MANAGE, PERSON_READ};
+use crate::inventory::{ensure_lists, in_list, items_of};
+use crate::models::{self, AssetLoan, Enrollment, InventoryPolicy};
+use crate::support::time::from_naive;
 
 fn invalid(why: impl Into<String>) -> AppError {
     AppError::AssetInvalid(why.into())
@@ -59,7 +64,7 @@ pub async fn create(
     current: CurrentAccount,
     Json(l): Json<LoanInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    current.require(LOAN_MANAGE).await?;
+    current.authorize(InventoryPolicy::lend, ()).await?;
     let id = insert(&l, current.id, &current.tenant.default_locale).await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
@@ -90,39 +95,45 @@ pub(crate) async fn insert(
     }
     // la sezione proprietaria dà l'entità che incassa la cauzione
     let (section, condition) = if let Some(asset) = l.asset_id {
-        let (section, condition, status, disposed): (Uuid, String, String, bool) = crate::sql::query(
-            "select section_id, condition, status, disposed_on is not null from asset where id = $1 for update",
-        )
-        .bind(asset).optional()
-        .await?
-        .ok_or(AppError::NotFound)?;
-        let behavior: Option<String> = crate::sql::query(
-            "select i.attrs ->> 'behavior' from option_item i join option_list o on o.tenant_id = i.tenant_id and o.id = i.option_list_id
-             where o.code = 'asset_statuses' and i.code = $1",
-        )
-        .bind(&status).scalar_optional()
-        .await?
-        .flatten();
+        let asset = models::Asset::query()
+            .filter(models::Asset::id.eq(asset))
+            .lock_for_update()
+            .first()
+            .await?
+            .ok_or(AppError::NotFound)?;
+        let behavior: Option<String> = items_of("asset_statuses")
+            .filter(col("i.code").eq(&asset.status))
+            .select([db::raw!("i.attrs ->> 'behavior'").alias("behavior")])
+            .first::<Option<String>>()
+            .await?
+            .flatten();
         if behavior.as_deref() == Some("on_loan") {
             return Err(AppError::AssetOnLoan);
         }
-        if disposed || matches!(behavior.as_deref(), Some("repair" | "lost" | "retired")) {
+        if asset.disposed_on.is_some()
+            || matches!(behavior.as_deref(), Some("repair" | "lost" | "retired"))
+        {
             return Err(invalid("il bene non è disponibile"));
         }
-        (section, Some(condition))
+        (asset.section_id, Some(asset.condition))
     } else {
-        let (section, available): (Uuid, i64) = crate::sql::query(
-            "select s.section_id, s.quantity_total - coalesce((select sum(x.quantity) from asset_loan x
-                        where x.asset_stock_id = s.id and x.returned_on is null), 0)
-             from asset_stock s where s.id = $1 for update",
-        )
-        .bind(l.asset_stock_id).optional()
-        .await?
-        .ok_or(AppError::NotFound)?;
+        // i pezzi fuori si contano sotto il lucchetto dell'articolo
+        let stock = models::AssetStock::query()
+            .filter(models::AssetStock::id.eq(l.asset_stock_id.ok_or(AppError::NotFound)?))
+            .lock_for_update()
+            .first()
+            .await?
+            .ok_or(AppError::NotFound)?;
+        let lent: i64 = AssetLoan::query()
+            .filter(AssetLoan::asset_stock_id.eq(stock.id) & AssetLoan::returned_on.is_null())
+            .sum(AssetLoan::quantity)
+            .await?
+            .unwrap_or(0);
+        let available = i64::from(stock.quantity_total) - lent;
         if available < i64::from(l.quantity) {
             return Err(invalid(format!("ne restano {available}")));
         }
-        (section, None)
+        (stock.section_id, None)
     };
     let condition_out = l.condition_out.clone().or(condition);
     if let Some(c) = &condition_out
@@ -135,51 +146,67 @@ pub(crate) async fn insert(
             let person = l
                 .person_id
                 .ok_or_else(|| invalid("la cauzione si chiede a una persona"))?;
-            let charge: Uuid = crate::sql::query(
-                "insert into charge (legal_entity_id, section_id, person_id, source, description, fiscal_year,
-                                     list_amount_cents, revenue_nature_code, created_by_account_id)
-                 select u.legal_entity_id, u.id, $2, 'loan', 'Cauzione', $3, $4, 'security_deposit', $5
-                 from section u where u.id = $1 returning id",
-            )
-            .bind(section)
-            .bind(person)
-            .bind(starts.year() as i16)
-            .bind(amount)
-            .bind(account_id).scalar_one()
+            let entity = models::Section::find_or_fail(section)
+                .await?
+                .legal_entity_id;
+            let charge = create!(models::Charge {
+                legal_entity_id: entity,
+                section_id: section,
+                person_id: person,
+                source: "loan",
+                description: "Cauzione",
+                fiscal_year: starts.year() as i16,
+                list_amount_cents: amount,
+                revenue_nature_code: "security_deposit",
+                created_by_account_id: account_id,
+            })
+            .await?
+            .id;
+            create!(models::Installment {
+                charge_id: charge,
+                seq: 1_i16,
+                due_date: from_naive(starts),
+                amount_cents: amount,
+            })
             .await?;
-            crate::sql::query("insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, $2, $3)")
-                .bind(charge)
-                .bind(starts)
-                .bind(amount).exec()
-                .await?;
             Some(charge)
         }
         None => None,
     };
-    let id: Uuid = crate::sql::query(
-        "insert into asset_loan (asset_id, asset_stock_id, quantity, person_id, organization_id, kind, enrollment_id,
-                                 starts_on, due_on, condition_out, accessories, deposit_charge_id, note, by_account_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id",
-    )
-    .bind(l.asset_id)
-    .bind(l.asset_stock_id)
-    .bind(l.quantity)
-    .bind(l.person_id)
-    .bind(l.organization_id)
-    .bind(&l.kind)
-    .bind(l.enrollment_id)
-    .bind(starts)
-    .bind(l.due_on)
-    .bind(&condition_out)
-    .bind(json!(l.accessories.iter().map(|a| a.trim()).filter(|a| !a.is_empty()).collect::<Vec<_>>()))
-    .bind(deposit)
-    .bind(l.note.as_deref().map(str::trim).filter(|n| !n.is_empty()))
-    .bind(account_id).scalar_one()
+    // un bene già fuori lo ferma l'indice unico delle consegne aperte
+    let id = create!(AssetLoan {
+        asset_id: l.asset_id,
+        asset_stock_id: l.asset_stock_id,
+        quantity: l.quantity,
+        person_id: l.person_id,
+        organization_id: l.organization_id,
+        kind: &l.kind,
+        enrollment_id: l.enrollment_id,
+        starts_on: from_naive(starts),
+        due_on: l.due_on.map(from_naive),
+        condition_out,
+        accessories: json!(
+            l.accessories
+                .iter()
+                .map(|a| a.trim())
+                .filter(|a| !a.is_empty())
+                .collect::<Vec<_>>()
+        ),
+        deposit_charge_id: deposit,
+        note: l
+            .note
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned),
+        by_account_id: account_id,
+    })
     .await
     .map_err(|e| match crate::sql::db_error(&e) {
         Some(db) if db.is_unique_violation() => AppError::AssetOnLoan,
         _ => e.into(),
-    })?;
+    })?
+    .id;
     if let Some(asset) = l.asset_id {
         set_status(asset, "on_loan").await?;
     }
@@ -188,16 +215,15 @@ pub(crate) async fn insert(
 
 /// Lo stato del bene passa alla prima voce col comportamento dato, se l'elenco ne ha una.
 pub(crate) async fn set_status(asset: Uuid, behavior: &str) -> Result<(), AppError> {
-    crate::sql::query(
-        "update asset set status = i.code
-         from option_item i join option_list o on o.tenant_id = i.tenant_id and o.id = i.option_list_id
-         where asset.id = $1 and o.code = 'asset_statuses' and i.active and i.attrs ->> 'behavior' = $2
-           and i.sort = (select min(j.sort) from option_item j where j.option_list_id = o.id and j.active
-                         and j.attrs ->> 'behavior' = $2)",
-    )
-    .bind(asset)
-    .bind(behavior).exec()
-    .await?;
+    let status: Option<String> = items_of("asset_statuses")
+        .filter(col("i.active").eq(true) & db::raw!("i.attrs ->> 'behavior' = {behavior}"))
+        .select(["i.code"])
+        .order_by("i.sort")
+        .first()
+        .await?;
+    if let Some(status) = status {
+        update!(models::Asset::query().filter(models::Asset::id.eq(asset)) { status }).await?;
+    }
     Ok(())
 }
 
@@ -221,19 +247,14 @@ pub async fn give_back(
     Path(id): Path<Uuid>,
     Json(r): Json<LoanReturnInput>,
 ) -> Result<StatusCode, AppError> {
-    current.require(LOAN_MANAGE).await?;
+    current.authorize(InventoryPolicy::lend, ()).await?;
     if let Some(c) = &r.condition_in
         && !in_list("asset_conditions", c).await?
     {
         return Err(invalid("condizione fuori dall'elenco"));
     }
-    let accessories: Vec<String> =
-        crate::sql::query("select accessories from asset_loan where id = $1")
-            .bind(id)
-            .scalar_optional::<sqlx::types::Json<Vec<String>>>()
-            .await?
-            .ok_or(AppError::NotFound)?
-            .0;
+    let loan = AssetLoan::find(id).await?.ok_or(AppError::NotFound)?;
+    let accessories = loan.accessory_list();
     if let Some(odd) = r
         .missing_accessories
         .iter()
@@ -243,27 +264,26 @@ pub async fn give_back(
             "{odd} non è fra gli accessori della consegna"
         )));
     }
-    let asset: Option<Option<Uuid>> = crate::sql::query(
-        "update asset_loan set returned_on = coalesce($2, current_date), condition_in = $3,
-                note = coalesce(note || E'\\n', '') || coalesce($4, ''), accessories_missing = $5
-         where id = $1 and returned_on is null and coalesce($2, current_date) >= starts_on
-         returning asset_id",
-    )
-    .bind(id)
-    .bind(r.returned_on)
-    .bind(&r.condition_in)
-    .bind(r.note.as_deref().map(str::trim).filter(|n| !n.is_empty()))
-    .bind(json!(r.missing_accessories))
-    .scalar_optional()
-    .await?;
-    let asset = asset.ok_or(AppError::NotFound)?;
-    if let Some(asset) = asset {
+    // restituita una volta sola: la condizione sta nella stessa istruzione che scrive
+    let returned = r.returned_on.map(from_naive);
+    let note = r.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
+    let done = AssetLoan::query()
+        .filter(AssetLoan::id.eq(id) & AssetLoan::returned_on.is_null())
+        .filter(db::raw!("coalesce({returned}, current_date) >= starts_on"))
+        .update_values(values! {
+            returned_on: db::raw!("coalesce({returned}, current_date)"),
+            condition_in: &r.condition_in,
+            note: db::raw!("coalesce(note || E'\\n', '') || coalesce({note}, '')"),
+            accessories_missing: json!(r.missing_accessories),
+        })
+        .await?;
+    if done == 0 {
+        return Err(AppError::NotFound);
+    }
+    if let Some(asset) = loan.asset_id {
         set_status(asset, "available").await?;
         if let Some(c) = &r.condition_in {
-            crate::sql::query("update asset set condition = $2 where id = $1")
-                .bind(asset)
-                .bind(c)
-                .exec()
+            update!(models::Asset::query().filter(models::Asset::id.eq(asset)) { condition: c })
                 .await?;
         }
     }
@@ -286,14 +306,14 @@ pub async fn accessories_back(
     Path(id): Path<Uuid>,
     Json(a): Json<AccessoriesBack>,
 ) -> Result<StatusCode, AppError> {
-    current.require(LOAN_MANAGE).await?;
-    let missing: Vec<String> =
-        crate::sql::query("select accessories_missing from asset_loan where id = $1 for update")
-            .bind(id)
-            .scalar_optional::<sqlx::types::Json<Vec<String>>>()
-            .await?
-            .ok_or(AppError::NotFound)?
-            .0;
+    current.authorize(InventoryPolicy::lend, ()).await?;
+    let mut loan = AssetLoan::query()
+        .filter(AssetLoan::id.eq(id))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let missing = loan.missing_list();
     if a.accessories.is_empty() || a.accessories.iter().any(|x| !missing.contains(x)) {
         return Err(invalid("accessori non mancanti in questa consegna"));
     }
@@ -302,19 +322,15 @@ pub async fn accessories_back(
         .filter(|x| !a.accessories.contains(x))
         .collect();
     let today = crate::tenancy::today().await?;
-    crate::sql::query(
-        "update asset_loan set accessories_missing = $2,
-                note = coalesce(note || E'\\n', '') || $3
-         where id = $1",
-    )
-    .bind(id)
-    .bind(json!(left))
-    .bind(format!(
+    let note = loan.note_with(&format!(
         "Rientrati il {}: {}",
         today.format("%d/%m/%Y"),
         a.accessories.join(", ")
-    ))
-    .exec()
+    ));
+    update!(loan {
+        accessories_missing: json!(left),
+        note,
+    })
     .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -344,40 +360,39 @@ pub async fn handover(
     Path(id): Path<Uuid>,
     Json(h): Json<LoanHandover>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    current.require(LOAN_MANAGE).await?;
-    let (asset, stock, quantity, holder, kind, accessories): Handed = crate::sql::query(
-        "select l.asset_id, l.asset_stock_id, l.quantity, l.person_id, l.kind, l.accessories
-         from asset_loan l where l.id = $1 and l.returned_on is null for update",
-    )
-    .bind(id)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    if holder == Some(h.person_id) {
+    current.authorize(InventoryPolicy::lend, ()).await?;
+    let mut loan = AssetLoan::query()
+        .filter(AssetLoan::id.eq(id) & AssetLoan::returned_on.is_null())
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if loan.person_id == Some(h.person_id) {
         return Err(invalid("è già suo"));
     }
-    let name: String =
-        crate::sql::query("select first_name || ' ' || last_name from person where id = $1")
-            .bind(h.person_id)
-            .scalar_optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+    let to = models::Person::find(h.person_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
     if let Some(c) = &h.condition
         && !in_list("asset_conditions", c).await?
     {
         return Err(invalid("condizione fuori dall'elenco"));
     }
     let today = crate::tenancy::today().await?;
-    crate::sql::query(
-        "update asset_loan set returned_on = $2, condition_in = coalesce($3, condition_out),
-                note = coalesce(note || E'\\n', '') || $4
-         where id = $1",
-    )
-    .bind(id)
-    .bind(today)
-    .bind(&h.condition)
-    .bind(format!("Passato a {name}"))
-    .exec()
+    let note = loan.note_with(&format!("Passato a {} {}", to.first_name, to.last_name));
+    let accessories = loan.accessory_list();
+    let (asset, stock, quantity, kind) = (
+        loan.asset_id,
+        loan.asset_stock_id,
+        loan.quantity,
+        loan.kind.clone(),
+    );
+    let condition_in = h.condition.clone().or(loan.condition_out.clone());
+    update!(loan {
+        returned_on: from_naive(today),
+        condition_in,
+        note,
+    })
     .await?;
     if let Some(asset) = asset {
         set_status(asset, "available").await?;
@@ -394,7 +409,7 @@ pub async fn handover(
             starts_on: Some(today),
             due_on: h.due_on,
             condition_out: h.condition,
-            accessories: accessories.0,
+            accessories,
             deposit_cents: h.deposit_cents,
             note: Some("Passaggio diretto dalla consegna precedente".into()),
         },
@@ -407,16 +422,6 @@ pub async fn handover(
         Json(crate::structure::Saved { id: new }),
     ))
 }
-
-/// Bene singolo o articolo, quantità, chi lo ha, tipo e accessori della consegna da passare.
-type Handed = (
-    Option<Uuid>,
-    Option<Uuid>,
-    i32,
-    Option<Uuid>,
-    String,
-    sqlx::types::Json<Vec<String>>,
-);
 
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct LoanDamage {
@@ -440,23 +445,24 @@ pub async fn damage(
     if what.is_empty() || what.chars().count() > 200 || d.amount_cents <= 0 {
         return Err(invalid("descrizione e importo dei danni"));
     }
-    current.require(LOAN_MANAGE).await?;
-    let (person, section, item): (Option<Uuid>, Uuid, String) = crate::sql::query(
-        "select l.person_id, coalesce(a.section_id, s.section_id), coalesce(a.code || ' ' || a.name, 'articolo')
-         from asset_loan l
-         left join asset a on a.tenant_id = l.tenant_id and a.id = l.asset_id
-         left join asset_stock s on s.tenant_id = l.tenant_id and s.id = l.asset_stock_id
-         where l.id = $1",
-    )
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    current.authorize(InventoryPolicy::lend, ()).await?;
+    let (person, section, item): (Option<Uuid>, Uuid, String) = db::table("asset_loan as l")
+        .left_join("asset as a", col("a.id").eq(col("l.asset_id")))
+        .left_join("asset_stock as s", col("s.id").eq(col("l.asset_stock_id")))
+        .select(["l.person_id"])
+        .add_select([
+            db::raw!("coalesce(a.section_id, s.section_id)").alias("section_id"),
+            db::raw!("coalesce(a.code || ' ' || a.name, 'articolo')").alias("item"),
+        ])
+        .filter(col("l.id").eq(id))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
     let person = person.ok_or_else(|| invalid("i danni si addebitano a una persona"))?;
     let today = crate::tenancy::today().await?;
-    let entity: Uuid = crate::sql::query("select legal_entity_id from section where id = $1")
-        .bind(section)
-        .scalar_one()
-        .await?;
+    let entity = models::Section::find_or_fail(section)
+        .await?
+        .legal_entity_id;
     let charge = crate::booking_shares::charge(
         "loan",
         entity,
@@ -469,16 +475,11 @@ pub async fn damage(
         Some(current.id),
     )
     .await?;
-    crate::sql::query(
-        "update asset_loan set note = coalesce(note || E'\\n', '') || $2 where id = $1",
-    )
-    .bind(id)
-    .bind(format!(
-        "Addebitati i danni il {}: {what}",
-        today.format("%d/%m/%Y")
-    ))
-    .exec()
-    .await?;
+    let line = format!("Addebitati i danni il {}: {what}", today.format("%d/%m/%Y"));
+    AssetLoan::query()
+        .filter(AssetLoan::id.eq(id))
+        .update_values(values! { note: db::raw!("coalesce(note || E'\\n', '') || {line}") })
+        .await?;
     Ok((
         StatusCode::CREATED,
         Json(crate::structure::Saved { id: charge }),
@@ -489,12 +490,11 @@ pub async fn damage(
 #[utoipa::path(post, path = "/asset-loans/{id}/signed", tag = "inventory", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn signed(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(LOAN_MANAGE).await?;
-    let done = crate::sql::query(
-        "update asset_loan set signed_received_on = current_date where id = $1 and signed_received_on is null",
-    )
-    .bind(id).exec()
-    .await?;
+    current.authorize(InventoryPolicy::lend, ()).await?;
+    let done = AssetLoan::query()
+        .filter(AssetLoan::id.eq(id) & AssetLoan::signed_received_on.is_null())
+        .update_values(values! { signed_received_on: db::raw!("current_date") })
+        .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
@@ -538,6 +538,7 @@ pub struct Loan {
 
 /// Le consegne con i motivi d'avviso: scaduta; ritirato dal corso (l'iscrizione della consegna o,
 /// senza, tutte le sue iscrizioni chiuse dopo la consegna); non più socio dopo la consegna.
+/// `$1` è la lingua, `$2` gli stati di chi frequenta (`Enrollment::ATTENDING`).
 const LOANS: &str = "select l.id, l.asset_id, l.asset_stock_id,
         coalesce(a.name, coalesce(c.name_i18n ->> $1, c.name_i18n ->> 'it') || coalesce(' ' || nullif(s.variant, ''), '')) as item,
         a.code, l.quantity, l.person_id, l.organization_id,
@@ -561,7 +562,7 @@ const LOANS: &str = "select l.id, l.asset_id, l.asset_stock_id,
                                   and (e.status = 'withdrawn' or e.ended_on is not null)
                                   and coalesce(e.ended_on, e.withdrawn_at::date) >= l.starts_on)
                       and not exists (select 1 from enrollment e where e.person_id = l.person_id
-                                      and e.status in ('active', 'trial', 'suspended')
+                                      and e.status = any($2)
                                       and (e.ended_on is null or e.ended_on > current_date))))
                  then 'left_course' end,
             case when l.returned_on is null and l.person_id is not null
@@ -596,14 +597,16 @@ pub async fn list(
     current: CurrentAccount,
     Query(q): Query<LoanQuery>,
 ) -> Result<Json<Vec<Loan>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
+    // SQL: gli avvisi di ogni consegna (array dai `case`, sottoquery su iscrizioni e tessere)
     let rows = crate::sql::query_built(&format!(
         "select * from ({LOANS}) x
-         where (not $2 or x.returned_on is null) and (not $3 or jsonb_array_length(x.alerts) > 0)
-           and ($4::uuid is null or x.person_id = $4)
+         where (not $3 or x.returned_on is null) and (not $4 or jsonb_array_length(x.alerts) > 0)
+           and ($5::uuid is null or x.person_id = $5)
          order by x.returned_on is not null, x.starts_on desc"
     ))
     .bind(&current.tenant.default_locale)
+    .bind(Enrollment::ATTENDING.to_vec())
     .bind(q.open)
     .bind(q.alerts)
     .bind(q.person_id)
@@ -621,10 +624,12 @@ pub async fn portal(current: CurrentAccount) -> Result<Json<Vec<Loan>>, AppError
         .into_iter()
         .map(|p| p.id)
         .collect();
+    // SQL: la stessa lettura dell'elenco (`LOANS`)
     let rows = crate::sql::query_built(&format!(
-        "select * from ({LOANS}) x where x.person_id = any($2) and x.returned_on is null order by x.starts_on"
+        "select * from ({LOANS}) x where x.person_id = any($3) and x.returned_on is null order by x.starts_on"
     ))
     .bind(&current.tenant.default_locale)
+    .bind(Enrollment::ATTENDING.to_vec())
     .bind(&family).all()
     .await?;
     Ok(Json(rows))
@@ -640,13 +645,16 @@ pub async fn pdf(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
-    current.require(PERSON_READ).await?;
-    let loan: Loan = crate::sql::query_built(&format!("{LOANS} where l.id = $2"))
+    current.authorize(InventoryPolicy::view_any, ()).await?;
+    // SQL: la stessa lettura dell'elenco (`LOANS`)
+    let loan: Loan = crate::sql::query_built(&format!("{LOANS} where l.id = $3"))
         .bind(&current.tenant.default_locale)
+        .bind(Enrollment::ATTENDING.to_vec())
         .bind(id)
         .optional()
         .await?
         .ok_or(AppError::NotFound)?;
+    // SQL: l'etichetta della condizione da una sottoquery sull'elenco, la sezione dal bene o dall'articolo
     let (entity, serial, condition): (Uuid, Option<String>, Option<String>) = crate::sql::query(
         "select u.legal_entity_id, a.serial_number,
                 (select coalesce(i.label_i18n ->> $2, i.label_i18n ->> 'it') from option_item i
@@ -675,14 +683,20 @@ pub async fn pdf(
         data["person"] = json!({"full_name": loan.holder_name});
     }
     // un minore: firma il tutore che ne ha la tutela
-    let guardian: Option<String> = crate::sql::query(
-        "select g.first_name || ' ' || g.last_name from person w
-         join guardianship gs on gs.tenant_id = w.tenant_id and gs.ward_id = w.id and gs.valid_to is null
-         join person g on g.tenant_id = gs.tenant_id and g.id = gs.guardian_id
-         where w.id = $1 and w.birth_date > current_date - interval '18 years' order by gs.can_sign desc limit 1",
-    )
-    .bind(loan.person_id).scalar_optional()
-    .await?;
+    let guardian: Option<String> = db::table("person as w")
+        .join(
+            "guardianship as gs",
+            col("gs.ward_id").eq(col("w.id")) & col("gs.valid_to").is_null(),
+        )
+        .join("person as g", col("g.id").eq(col("gs.guardian_id")))
+        .select([db::raw!("g.first_name || ' ' || g.last_name").alias("name")])
+        .filter(col("w.id").eq(loan.person_id))
+        .filter(db::raw!(
+            "w.birth_date > current_date - interval '18 years'"
+        ))
+        .order_by(col("gs.can_sign").desc())
+        .first()
+        .await?;
     if let Some(g) = guardian {
         data["guardian"] = json!({ "full_name": g });
     }
