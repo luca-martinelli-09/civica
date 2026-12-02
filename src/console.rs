@@ -13,6 +13,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use chrono::{DateTime, Utc};
+use laravel::db::{self, col, values};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -49,12 +50,19 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Operator {
             .ok_or(AppError::Unauthenticated)?
             .value()
             .to_owned();
-        let row: Option<(Uuid, String)> = crate::sql::query(
-            "select o.id, o.name from platform.operator_session s join platform.operator o on o.id = s.operator_id
-             where s.token_hash = $1 and s.expires_at > now() and o.active",
-        )
-        .bind(token_hash(&token)).optional()
-        .await?;
+        let row: Option<(Uuid, String)> = db::table("platform.operator_session as s")
+            .join(
+                "platform.operator as o",
+                col("o.id").eq(col("s.operator_id")),
+            )
+            .select(["o.id", "o.name"])
+            .filter(
+                col("s.token_hash").eq(token_hash(&token))
+                    & db::raw!("s.expires_at > now()")
+                    & col("o.active").eq(true),
+            )
+            .first()
+            .await?;
         let (id, name) = row.ok_or(AppError::Unauthenticated)?;
         Ok(Self { id, name })
     }
@@ -84,33 +92,32 @@ pub async fn login(
     if crate::guard::hit(&key, OPERATOR_WINDOW_SECS).await? > OPERATOR_ATTEMPTS {
         return Err(AppError::TooManyAttempts);
     }
-    let row: Option<(Uuid, String, String)> = crate::sql::query(
-        "select id, name, password_hash from platform.operator where email = lower(trim($1)) and active",
-    )
-    .bind(&l.email).optional()
-    .await?;
+    let email = &l.email;
+    let row: Option<(Uuid, String, String)> = db::table("platform.operator")
+        .select(["id", "name", "password_hash"])
+        .filter(db::raw!("email = lower(trim({email}))") & col("active").eq(true))
+        .first()
+        .await?;
     let hash = row.as_ref().map(|(_, _, hash)| hash.as_str());
     let checked = crate::auth::check_password(&l.password, hash).await;
     let Some((id, name, _)) = row.filter(|_| checked != crate::auth::Checked::Wrong) else {
         return Err(AppError::InvalidCredentials);
     };
     if checked == crate::auth::Checked::Rehash {
-        crate::sql::query("update platform.operator set password_hash = $2 where id = $1")
-            .bind(id)
-            .bind(crate::auth::hash_password(&l.password).await?)
-            .exec()
+        db::table("platform.operator")
+            .filter(col("id").eq(id))
+            .update(values! { password_hash: crate::auth::hash_password(&l.password).await? })
             .await?;
     }
     let token = new_token();
-    crate::sql::query(
-        "insert into platform.operator_session (operator_id, token_hash, expires_at)
-         values ($1, $2, now() + make_interval(hours => $3))",
-    )
-    .bind(id)
-    .bind(token_hash(&token))
-    .bind(SESSION_HOURS as i32)
-    .exec()
-    .await?;
+    let hours = SESSION_HOURS;
+    db::table("platform.operator_session")
+        .insert(values! {
+            operator_id: id,
+            token_hash: token_hash(&token),
+            expires_at: db::raw!("now() + make_interval(hours => {hours}::int)"),
+        })
+        .await?;
     let cookie = Cookie::build((COOKIE, token))
         .http_only(true)
         .secure(state.secure_cookies)
@@ -134,9 +141,9 @@ pub async fn me(operator: Operator) -> Json<OperatorMe> {
 #[utoipa::path(post, path = "/platform/logout", tag = "platform", responses((status = 204)))]
 pub async fn logout(jar: CookieJar) -> Result<(CookieJar, StatusCode), AppError> {
     if let Some(c) = jar.get(COOKIE) {
-        crate::sql::query("delete from platform.operator_session where token_hash = $1")
-            .bind(token_hash(c.value()))
-            .exec()
+        db::table("platform.operator_session")
+            .filter(col("token_hash").eq(token_hash(c.value())))
+            .delete()
             .await?;
     }
     Ok((
@@ -169,6 +176,7 @@ pub async fn tenants(
     _operator: Operator,
     Query(q): Query<TenantQuery>,
 ) -> Result<Json<Vec<PlatformTenant>>, AppError> {
+    // SQL: ricerca facoltativa, conteggio da sottoquery, date chrono del contratto
     let rows = crate::sql::query(
         "select t.id, t.slug, t.name, t.status, t.created_at,
                 (select count(*) from platform.support_access s where s.tenant_id = t.id) as support_accesses
@@ -203,10 +211,9 @@ pub async fn set_status(
     if !["active", "inactive"].contains(&s.status.as_str()) {
         return Err(AppError::ConsoleInvalid("stato".into()));
     }
-    let done = crate::sql::query("update platform.tenant set status = $2 where id = $1")
-        .bind(id)
-        .bind(&s.status)
-        .exec()
+    let done = db::table("platform.tenant")
+        .filter(col("id").eq(id))
+        .update(values! { status: &s.status })
         .await?;
     if done == 0 {
         return Err(AppError::NotFound);
@@ -231,6 +238,7 @@ pub async fn accounts(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<TenantAccount>>, AppError> {
     crate::tenancy::run(id, async || {
+        // SQL: i ruoli di oggi in un `array_agg`
         let rows = crate::sql::query(
             "select a.id, a.email, p.first_name || ' ' || p.last_name as name,
                 array_agg(distinct coalesce(r.name_i18n ->> 'it', r.key)) as roles
@@ -281,22 +289,22 @@ pub async fn support(
             "motivo (almeno 10 caratteri) e durata da 5 a 60 minuti".into(),
         ));
     }
-    let slug: String = crate::sql::query("select slug from platform.tenant where id = $1")
-        .bind(id)
-        .scalar_optional()
+    let slug: String = db::table("platform.tenant")
+        .filter(col("id").eq(id))
+        .value("slug")
         .await?
         .ok_or(AppError::NotFound)?;
     crate::tenancy::run(id, async || {
-    let exists: bool = crate::sql::query(
-        "select exists (select 1 from account where id = $1 and status = 'active')",
-    )
-    .bind(s.account_id).scalar_one()
-    .await?;
+    let exists = db::table("account")
+        .filter(col("id").eq(s.account_id) & col("status").eq("active"))
+        .exists()
+        .await?;
     if !exists {
         return Err(AppError::NotFound);
     }
     let handoff = new_token();
     // la sessione nasce all'ingresso: il link porta solo il token d'ingresso, che vale una volta
+    // SQL: `insert … returning` della fine col tempo del database, data chrono del contratto
     let ends_at: DateTime<Utc> = crate::sql::query(
         "insert into platform.support_access (tenant_id, operator_id, account_id, reason, handoff_hash, ends_at)
          values ($1, $2, $3, $4, $5, now() + make_interval(mins => $6)) returning ends_at",
@@ -308,14 +316,16 @@ pub async fn support(
     .bind(token_hash(&handoff))
     .bind(s.minutes).scalar_one()
     .await?;
-    crate::sql::query(
-        "insert into audit_log (account_id, operator_id, action, entity, entity_id, after)
-         values ($1, $2, 'impersonate', 'account', $1, jsonb_build_object('reason', $3::text))",
-    )
-    .bind(s.account_id)
-    .bind(operator.id)
-    .bind(s.reason.trim()).exec()
-    .await?;
+    db::table("audit_log")
+        .insert(values! {
+            account_id: s.account_id,
+            operator_id: operator.id,
+            action: "impersonate",
+            entity: "account",
+            entity_id: s.account_id,
+            after: serde_json::json!({ "reason": s.reason.trim() }),
+        })
+        .await?;
     let scheme = if state.secure_cookies {
         "https"
     } else {
@@ -351,6 +361,7 @@ pub async fn handoff(
     session: laravel::session::Session,
     Query(q): Query<HandoffQuery>,
 ) -> Result<Response, AppError> {
+    // SQL: `update … returning`: il token d'ingresso si consuma nella stessa istruzione che lo cerca
     let claimed: Option<(Uuid, Uuid, DateTime<Utc>)> = crate::sql::query(
         "update platform.support_access set claimed_at = now()
          where tenant_id = $1 and handoff_hash = $2 and claimed_at is null and ends_at > now()
@@ -391,6 +402,7 @@ pub struct SupportAccess {
     responses((status = 200, body = Vec<SupportAccess>)))]
 pub async fn accesses(current: CurrentAccount) -> Result<Json<Vec<SupportAccess>>, AppError> {
     current.require(ROLE_MANAGE).await?;
+    // SQL: modifiche contate da una sottoquery sull'audit, date chrono del contratto
     let rows = crate::sql::query(
         "select s.id, o.name as operator_name, a.email as account_email, s.reason, s.started_at, s.ends_at, s.claimed_at,
                 (select count(*) from audit_log l where l.operator_id = s.operator_id
@@ -456,12 +468,13 @@ pub async fn login_failures(
     Query(q): Query<FailuresQuery>,
 ) -> Result<Json<LoginFailures>, AppError> {
     let hours = q.hours.unwrap_or(24).clamp(1, 720);
-    let total: i64 = crate::sql::query(
-        "select count(*) from platform.login_failure where at > now() - make_interval(hours => $1)",
-    )
-    .bind(hours)
-    .scalar_one()
-    .await?;
+    let total = db::table("platform.login_failure")
+        .filter(db::raw!(
+            "at > now() - make_interval(hours => {hours}::int)"
+        ))
+        .count()
+        .await? as i64;
+    // SQL: conteggi distinti per ente e soglia d'allarme, date chrono del contratto
     let by_tenant = crate::sql::query(
         "select t.slug, t.name, count(*) as failures, count(distinct f.email_hash) as accounts,
                 count(distinct f.ip) as ips, max(f.at) as last_at, count(*) >= $2 as alert
@@ -473,6 +486,7 @@ pub async fn login_failures(
     .bind(TENANT_FAILURES)
     .all()
     .await?;
+    // SQL: conteggi distinti per indirizzo (`host(ip)`) e soglia d'allarme
     let by_ip = crate::sql::query(
         "select host(f.ip) as ip, count(*) as failures, count(distinct f.tenant_id) as tenants,
                 count(distinct f.email_hash) as accounts, max(f.at) as last_at,
