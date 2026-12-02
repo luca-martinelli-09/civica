@@ -16,9 +16,11 @@ use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::config_io::{self, ConfigImportReport, FORMAT_VERSION};
 use crate::error::{AppError, ErrorBody};
+use crate::models::TenantProfile;
 use crate::permissions::{CONFIG_EXPORT, CONFIG_IMPORT};
 use crate::tenancy::start_operation;
 use crate::twofa;
+use laravel::model::row;
 
 #[derive(Deserialize, utoipa::IntoParams)]
 pub struct ExportQuery {
@@ -43,6 +45,7 @@ async fn record(
     diff: Option<Value>,
     operation: Option<Uuid>,
 ) -> Result<(), AppError> {
+    // SQL: `config_snapshot` resta senza modello: `sections` è un array `text[]`
     crate::sql::query(
         "insert into config_snapshot (direction, format_version, sections, sha256, mode, status, diff, operation_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8)",
@@ -228,14 +231,15 @@ pub(crate) async fn run_import(
             )
             .await?;
             if let Some((profile, version)) = profile {
-                crate::sql::query(
-                    "insert into tenant_profile (profile_code, profile_version) values ($1, $2)
-                     on conflict (tenant_id, profile_code)
-                     do update set profile_version = excluded.profile_version, applied_at = now()",
+                TenantProfile::upsert(
+                    [row!(TenantProfile {
+                        profile_code: profile,
+                        profile_version: version,
+                        applied_at: laravel::now(),
+                    })],
+                    (TenantProfile::tenant_id, TenantProfile::profile_code),
+                    (TenantProfile::profile_version, TenantProfile::applied_at),
                 )
-                .bind(profile)
-                .bind(version)
-                .exec()
                 .await?;
             }
             Ok(report)
