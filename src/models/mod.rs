@@ -21,6 +21,7 @@ mod engagement;
 mod enrollment;
 mod enrollment_suspension;
 mod estimate;
+mod export_run;
 mod fiscal_document;
 mod guardian_signature;
 mod guardianship;
@@ -102,6 +103,7 @@ pub use engagement::{
 pub use enrollment::{Enrollment, EnrollmentPolicy};
 pub use enrollment_suspension::EnrollmentSuspension;
 pub use estimate::Estimate;
+pub use export_run::{ExportPolicy, ExportRun};
 pub use fiscal_document::FiscalDocument;
 pub use guardian_signature::GuardianSignature;
 pub use guardianship::{EndReason, GuardianKind, Guardianship, GuardianshipPolicy};

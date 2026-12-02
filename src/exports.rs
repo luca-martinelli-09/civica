@@ -14,12 +14,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, Condition, col, values};
+use laravel::model::{create, update};
+use laravel::time::{Dates as _, ToSpan as _};
+
 use crate::AppState;
 use crate::auth::{CurrentAccount, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::lists::ListParams;
 use crate::messages::{NewEmail, enqueue_email};
-use crate::permissions::EXPORT_MANAGE;
+use crate::models::{ExportPolicy, ExportRun as Run};
+use crate::support::time::from_naive;
 
 fn invalid(why: impl Into<String>) -> AppError {
     AppError::ExportInvalid(why.into())
@@ -68,13 +74,15 @@ pub struct ExportRun {
 #[utoipa::path(get, path = "/exports", tag = "exports", security(("session" = [])),
     responses((status = 200, body = Exports)))]
 pub async fn overview(current: CurrentAccount) -> Result<Json<Exports>, AppError> {
-    current.require(EXPORT_MANAGE).await?;
+    current.authorize(ExportPolicy::manage, ()).await?;
+    // SQL: colonne e destinatari sono array di testo, che il query builder non legge
     let templates = crate::sql::query(
         "select id, name, dataset, columns, filters, format, schedule_day, recipients, last_sent_on
          from export_template order by lower(name)",
     )
     .all()
     .await?;
+    // SQL: il nome del modello da un'altra tabella, date del contratto
     let runs = crate::sql::query(
         "select r.id, r.export_template_id, t.name as template_name, r.trigger, r.status, r.rows, r.file_name,
                 r.error, r.created_at
@@ -144,7 +152,8 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
     let recipients = check(&t)?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    current.require(EXPORT_MANAGE).await?;
+    current.authorize(ExportPolicy::manage, ()).await?;
+    // SQL: colonne e destinatari sono array di testo
     let id = crate::sql::query(
         "insert into export_template (name, dataset, columns, filters, format, schedule_day, recipients, origin, created_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id",
@@ -175,7 +184,8 @@ pub async fn update(
 ) -> Result<StatusCode, AppError> {
     let recipients = check(&t)?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    current.require(EXPORT_MANAGE).await?;
+    current.authorize(ExportPolicy::manage, ()).await?;
+    // SQL: colonne e destinatari sono array di testo
     let done = crate::sql::query(
         "update export_template set name = $2, dataset = $3, columns = $4, filters = $5, format = $6,
                 schedule_day = $7, recipients = $8, origin = $9
@@ -201,11 +211,15 @@ pub async fn update(
 #[utoipa::path(get, path = "/export-templates/{id}/file", tag = "exports", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn download(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
-    current.require(EXPORT_MANAGE).await?;
+    current.authorize(ExportPolicy::manage, ()).await?;
     let (name, kind, data, _) = build(id).await?;
-    crate::sql::query("insert into audit_log (account_id, action, entity, entity_id) values ($1, 'export', 'export_template', $2)")
-        .bind(current.id)
-        .bind(id).exec()
+    db::table("audit_log")
+        .insert(values! {
+            account_id: current.id,
+            action: "export",
+            entity: "export_template",
+            entity_id: id,
+        })
         .await?;
     Ok(file(name, kind, data))
 }
@@ -229,6 +243,7 @@ fn file(name: String, kind: String, data: Vec<u8>) -> Response {
 
 /// Genera il file del modello: nome, tipo, byte e righe.
 async fn build(id: Uuid) -> Result<(String, String, Vec<u8>, i32), AppError> {
+    // SQL: le colonne sono un array di testo
     let (name, code, columns, filters, format): (String, String, Vec<String>, Value, String) =
         crate::sql::query(
             "select name, dataset, columns, filters, format from export_template where id = $1",
@@ -243,10 +258,11 @@ async fn build(id: Uuid) -> Result<(String, String, Vec<u8>, i32), AppError> {
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '-' })
         .collect();
-    let locale: String =
-        crate::sql::query("select default_locale from platform.tenant where id = app_tenant()")
-            .scalar_one()
-            .await?;
+    let locale: String = db::table("platform.tenant")
+        .filter(db::raw!("id = app_tenant()"))
+        .value("default_locale")
+        .await?
+        .ok_or_else(|| AppError::Internal("ente".into()))?;
     let params = ListParams {
         columns: Some(columns.join("|")),
         ..serde_json::from_value(filters).map_err(|_| invalid("filtri"))?
@@ -282,16 +298,19 @@ pub async fn queue(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    current.require(EXPORT_MANAGE).await?;
-    let run: Uuid = crate::sql::query(
-        "insert into export_run (export_template_id, trigger, created_by_account_id)
-         select id, 'manual', $2 from export_template where id = $1 returning id",
-    )
-    .bind(id)
-    .bind(current.id)
-    .scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    current.authorize(ExportPolicy::manage, ()).await?;
+    // un modello che non c'è lo rifiuta la chiave esterna
+    let run = create!(Run {
+        export_template_id: id,
+        trigger: "manual",
+        created_by_account_id: current.id,
+    })
+    .await
+    .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+        true => AppError::NotFound,
+        false => e.into(),
+    })?
+    .id;
     crate::jobs::BuildExport {
         tenant: current.tenant.id,
         run_id: run,
@@ -306,39 +325,40 @@ pub async fn queue(
 
 /// Genera il file di un'esportazione in coda (job `BuildExport`, nella transazione dell'ente).
 pub async fn build_run(run: Uuid) -> laravel::Result<()> {
-    let Some(template) = crate::sql::query(
-        "select export_template_id from export_run where id = $1 and status = 'queued'",
-    )
-    .bind(run)
-    .scalar_optional::<Uuid>()
-    .await?
+    let Some(queued) = Run::query()
+        .filter(Run::id.eq(run) & Run::status.eq("queued"))
+        .first()
+        .await?
     else {
         return Ok(()); // già fatta da un tentativo precedente
     };
-    let tenant: Uuid = crate::sql::query("select app_tenant()")
-        .scalar_one()
-        .await?;
-    let built = match build(template).await {
+    let tenant = queued.tenant_id;
+    let built = match build(queued.export_template_id).await {
         Ok((name, kind, data, rows)) => crate::files::put(tenant, "esportazioni", &data)
             .await
             .map(|path| (name, kind, path, rows)),
         Err(e) => Err(e),
     };
+    let this = Run::query().filter(Run::id.eq(run));
     match built {
-        Ok((name, kind, path, rows)) => crate::sql::query(
-            "update export_run set status = 'done', file_name = $2, content_type = $3, path = $4, rows = $5 where id = $1",
-        )
-        .bind(run)
-        .bind(name)
-        .bind(kind)
-        .bind(path)
-        .bind(rows),
-        Err(e) => crate::sql::query("update export_run set status = 'failed', error = $2 where id = $1")
-            .bind(run)
-            .bind(e.to_string()),
-    }
-    .exec()
-    .await?;
+        Ok((name, kind, path, rows)) => {
+            update!(this {
+                status: "done",
+                file_name: name,
+                content_type: kind,
+                path,
+                rows,
+            })
+            .await?
+        }
+        Err(e) => {
+            update!(this {
+                status: "failed",
+                error: e.to_string(),
+            })
+            .await?
+        }
+    };
     Ok(())
 }
 
@@ -346,28 +366,28 @@ pub async fn build_run(run: Uuid) -> laravel::Result<()> {
 #[utoipa::path(get, path = "/export-runs/{id}/file", tag = "exports", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn run_file(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
-    current.require(EXPORT_MANAGE).await?;
-    let (name, kind, data) = done_file(current.tenant.id, "id = $1", id).await?;
+    current.authorize(ExportPolicy::manage, ()).await?;
+    let (name, kind, data) = done_file(current.tenant.id, Run::id.eq(id)).await?;
     Ok(file(name, kind, data))
 }
 
-async fn done_file<T>(
-    tenant: Uuid,
-    filter: &'static str,
-    key: T,
-) -> Result<(String, String, Vec<u8>), AppError>
-where
-    T: for<'q> sqlx::Encode<'q, sqlx::Postgres> + sqlx::Type<sqlx::Postgres> + Send,
-{
-    let (name, kind, path): (String, String, String) = crate::sql::query_built(&format!(
-        "select file_name, content_type, path from export_run where {filter} and status = 'done'"
+async fn done_file(tenant: Uuid, filter: Condition) -> Result<(String, String, Vec<u8>), AppError> {
+    let run = Run::query()
+        .filter(filter & Run::status.eq("done"))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let data = crate::files::get(
+        tenant,
+        "esportazioni",
+        run.path.as_deref().unwrap_or_default(),
+    )
+    .await?;
+    Ok((
+        run.file_name.unwrap_or_default(),
+        run.content_type.unwrap_or_default(),
+        data,
     ))
-    .bind(key)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let data = crate::files::get(tenant, "esportazioni", &path).await?;
-    Ok((name, kind, data))
 }
 
 /// Il file dal link dell'email, finché il token non scade. Pubblica, senza accesso.
@@ -377,10 +397,10 @@ pub async fn public_file(
     tenant: crate::tenancy::Tenant,
     Path(token): Path<String>,
 ) -> Result<Response, AppError> {
+    // la scadenza sull'ora del database
     let (name, kind, data) = done_file(
         tenant.id,
-        "token_hash = $1 and expires_at > now()",
-        token_hash(&token),
+        Run::token_hash.eq(token_hash(&token)) & db::raw!("expires_at > now()"),
     )
     .await?;
     Ok(file(name, kind, data))
@@ -389,15 +409,16 @@ pub async fn public_file(
 /// Gli invii mensili del giorno: per ogni modello programmato, una volta al giorno, il file e
 /// un'email con il link a ogni destinatario. La chiama il worker ogni ora.
 pub async fn send_scheduled() -> Result<usize, AppError> {
-    let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
-        "select id, name, default_locale from platform.tenant where status = 'active'",
-    )
-    .all()
-    .await?;
+    let tenants: Vec<(Uuid, String, String)> = db::table("platform.tenant")
+        .select(["id", "name", "default_locale"])
+        .filter(col("status").eq("active"))
+        .get()
+        .await?;
     let today = crate::tenancy::today_offline();
     let mut sent = 0;
     for (tenant, tenant_name, locale) in tenants {
         let one = crate::tenancy::run(tenant, async || {
+            // SQL: i destinatari sono un array di testo; `for update skip locked`
             let due: Vec<(Uuid, String, Vec<String>, String)> = crate::sql::query(
                 "select id, name, recipients, origin from export_template
                  where schedule_day = $1 and (last_sent_on is null or last_sent_on < $2)
@@ -410,17 +431,17 @@ pub async fn send_scheduled() -> Result<usize, AppError> {
                 let (file_name, kind, data, rows) = build(id).await?;
                 let path = crate::files::put(tenant, "esportazioni", &data).await?;
                 let token = new_token();
-                crate::sql::query(
-                    "insert into export_run (export_template_id, trigger, status, rows, file_name, content_type, path,
-                                             token_hash, expires_at)
-                     values ($1, 'schedule', 'done', $2, $3, $4, $5, $6, now() + interval '7 days')",
-                )
-                .bind(id)
-                .bind(rows)
-                .bind(file_name)
-                .bind(kind)
-                .bind(path)
-                .bind(token_hash(&token)).exec()
+                create!(Run {
+                    export_template_id: id,
+                    trigger: "schedule",
+                    status: "done",
+                    rows,
+                    file_name,
+                    content_type: kind,
+                    path,
+                    token_hash: token_hash(&token),
+                    expires_at: laravel::now().plus(7.days()),
+                })
                 .await?;
                 for to in &recipients {
                     enqueue_email(
@@ -435,9 +456,9 @@ pub async fn send_scheduled() -> Result<usize, AppError> {
                     )
                     .await?;
                 }
-                crate::sql::query("update export_template set last_sent_on = $2 where id = $1")
-                    .bind(id)
-                    .bind(today).exec()
+                db::table("export_template")
+                    .filter(col("id").eq(id))
+                    .update(values! { last_sent_on: from_naive(today) })
                     .await?;
                 sent += 1;
             }
