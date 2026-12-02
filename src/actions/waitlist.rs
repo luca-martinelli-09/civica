@@ -1,23 +1,16 @@
 //! Lista d'attesa a tempo (analisi §18.1): con `offer.waitlist_offer_hours` il posto liberato è
 //! offerto al primo in lista, che lo tiene fino alla scadenza e riceve un'email (lui o i tutori,
-//! se è minorenne). La segreteria conferma per lui, o assegna a mano il posto a chiunque sia in
-//! lista se c'è posto. Un'offerta scaduta ritira l'iscrizione e il posto passa al successivo.
+//! se è minorenne). Un'offerta scaduta ritira l'iscrizione e il posto passa al successivo.
 
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col};
-use laravel::model::update;
-use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::actions::enrollments::{fits_enrollment, settle, waitlisted};
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
+use crate::actions::enrollments::{fits_enrollment, waitlisted};
+use crate::error::AppError;
 use crate::messages::{NewEmail, enqueue_email};
-use crate::models::{Enrollment, EnrollmentPolicy, Offer};
+use crate::models::Offer;
 
 /// Offre il posto all'iscrizione in lista d'attesa per `hours` ore e avvisa chi deve confermare.
 pub(crate) async fn offer_place(
@@ -67,54 +60,6 @@ pub(crate) async fn offer_place(
         .await?;
     }
     Ok(())
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct Accepted {
-    /// Stato dell'iscrizione dopo la conferma (firme e approvazione possono ancora mancare).
-    pub status: String,
-}
-
-/// Conferma il posto offerto, o assegna a mano il posto a chi è in lista d'attesa se c'è posto.
-/// Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/enrollments/{enrollment}/acceptance", tag = "offers", params(("enrollment" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 200, body = Accepted),
-              (status = 409, body = ErrorBody, description = "`offer.full`: posto non più disponibile"),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn accept(
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<Json<Accepted>, AppError> {
-    current.authorize(EnrollmentPolicy::write, ()).await?;
-    let mut enrollment = Enrollment::query()
-        .filter(Enrollment::id.eq(id))
-        .filter(Enrollment::status.is_in(["place_offered", "waitlisted"]))
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let offer = enrollment.offer_id;
-    let capacity = Offer::query()
-        .filter(Offer::id.eq(offer))
-        .lock_for_update()
-        .first_or_fail()
-        .await?
-        .capacity;
-    let ok = match enrollment.status.as_str() {
-        "place_offered" => enrollment
-            .place_offered_until
-            .is_some_and(|until| until > laravel::now().timestamp()),
-        _ => fits_enrollment(offer, capacity, id).await?,
-    };
-    if !ok {
-        return Err(AppError::OfferFull);
-    }
-    update!(enrollment {
-        place_offered_until: None,
-    })
-    .await?;
-    let status = settle(&current, id).await?;
-    Ok(Json(Accepted { status }))
 }
 
 /// Ritira le offerte scadute e offre i posti ai successivi in lista, ente per ente.

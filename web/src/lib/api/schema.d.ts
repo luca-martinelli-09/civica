@@ -2028,7 +2028,7 @@ export interface paths {
          * Conferma il posto offerto, o assegna a mano il posto a chi è in lista d'attesa se c'è posto.
          *     Permesso `enrollment.write`.
          */
-        post: operations["waitlist.accept"];
+        post: operations["enrollment_acceptances.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18849,7 +18849,7 @@ export interface operations {
             };
         };
     };
-    "waitlist.accept": {
+    "enrollment_acceptances.store": {
         parameters: {
             query?: never;
             header?: never;

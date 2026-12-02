@@ -107,7 +107,7 @@ async fn holds() -> laravel::Result<()> {
 }
 
 async fn offers() -> laravel::Result<()> {
-    done(crate::waitlist::expire_offers().await)
+    done(crate::actions::waitlist::expire_offers().await)
 }
 
 /// Gli incassi online il cui esito non è arrivato col webhook, chiesti ai provider.

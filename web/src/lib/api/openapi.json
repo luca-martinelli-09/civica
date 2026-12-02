@@ -6308,7 +6308,7 @@
           "offers"
         ],
         "summary": "Conferma il posto offerto, o assegna a mano il posto a chi è in lista d'attesa se c'è posto.\nPermesso `enrollment.write`.",
-        "operationId": "waitlist.accept",
+        "operationId": "enrollment_acceptances.store",
         "parameters": [
           {
             "name": "enrollment",

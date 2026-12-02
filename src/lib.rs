@@ -105,7 +105,6 @@ pub mod tenancy;
 pub mod testing;
 pub mod transfers;
 pub mod twofa;
-pub mod waitlist;
 pub mod webhooks;
 
 pub use app::configure;

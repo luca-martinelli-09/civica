@@ -25,6 +25,7 @@ pub mod documents;
 pub mod domains;
 pub mod duplicates;
 pub mod email_notices;
+pub mod enrollment_acceptances;
 pub mod enrollment_approvals;
 pub mod enrollment_signatures;
 pub mod enrollment_withdrawals;

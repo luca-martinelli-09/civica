@@ -17,11 +17,11 @@ use uuid::Uuid;
 use crate::actions::conditions::{self, Facts};
 use crate::actions::offers::{ALIVE, Choice, OfferOption, options_of, requirements_of};
 use crate::actions::signatures;
+use crate::actions::waitlist;
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::messages::{NewEmail, enqueue_email};
 use crate::models::{self, GuardianSignature, Offer, Person};
-use crate::waitlist;
 
 #[laravel::input]
 #[validate(anyone)]

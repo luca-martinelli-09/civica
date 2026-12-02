@@ -27,3 +27,4 @@ pub mod profiles;
 pub mod relationships;
 pub mod signatures;
 pub mod trash;
+pub mod waitlist;

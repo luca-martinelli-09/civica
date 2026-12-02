@@ -12,23 +12,23 @@ use crate::http::handlers::{
     co_guardians, coming_of_age, config_exports, config_imports, config_schema,
     consistency_check_people, consistency_checks, custom_field_groups, custom_fields, deceased,
     document_files, document_requests, document_template_versions, document_templates,
-    document_types, documents, domains, duplicates, email_notices, enrollment_approvals,
-    enrollment_signatures, enrollment_withdrawals, family_signups, guardianships, handoffs,
-    holidays, issued_document_signatures, issued_documents, lapsing_memberships, legal_entities,
-    membership_applications, membership_book, membership_categories, membership_fees,
-    membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
-    membership_types, memberships, merges, my_locale, national_holidays, not_duplicates, notes,
-    notices, offer_addons, offer_enrollment_bulk, offer_enrollments, offer_options,
-    offer_requirements, offer_rule_previews, offer_type_requirements, offer_types, offers,
-    option_lists, organizations, person_access, person_anonymizations, person_cards, person_checks,
-    person_conditions, person_consents, person_custom_values, person_data_exports,
-    person_documents, person_exports, person_imports, person_issued_documents, person_labels,
-    person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
-    portal_document_requests, profiles, public_widget_origins, public_widgets, relation_types,
-    relationship_types, resolved_terms, role_assignments, roles, search, seasons, site,
-    standing_group_members, standing_groups, structure, tenant_exports, tenant_language,
-    tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units, widget_origins,
-    widgets,
+    document_types, documents, domains, duplicates, email_notices, enrollment_acceptances,
+    enrollment_approvals, enrollment_signatures, enrollment_withdrawals, family_signups,
+    guardianships, handoffs, holidays, issued_document_signatures, issued_documents,
+    lapsing_memberships, legal_entities, membership_applications, membership_book,
+    membership_categories, membership_fees, membership_periods, membership_ratifications,
+    membership_renewals, membership_status_rules, membership_types, memberships, merges, my_locale,
+    national_holidays, not_duplicates, notes, notices, offer_addons, offer_enrollment_bulk,
+    offer_enrollments, offer_options, offer_requirements, offer_rule_previews,
+    offer_type_requirements, offer_types, offers, option_lists, organizations, person_access,
+    person_anonymizations, person_cards, person_checks, person_conditions, person_consents,
+    person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
+    person_issued_documents, person_labels, person_relations, person_relationships,
+    person_standing_groups, persons, portal_document_files, portal_document_requests, profiles,
+    public_widget_origins, public_widgets, relation_types, relationship_types, resolved_terms,
+    role_assignments, roles, search, seasons, site, standing_group_members, standing_groups,
+    structure, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
+    trashed_persons, unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -351,7 +351,7 @@ fn routes_2() -> Api {
         .routes(routes!(person_consents::index, person_consents::store))
         .routes(routes!(issued_document_signatures::store))
         .routes(routes!(offer_enrollment_bulk::store))
-        .routes(routes!(waitlist::accept))
+        .routes(routes!(enrollment_acceptances::store))
         .routes(routes!(offer_addons::index, offer_addons::update))
         .routes(routes!(prices::natures))
         .routes(routes!(prices::categories, prices::save_category))

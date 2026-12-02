@@ -537,7 +537,7 @@ async fn posto_liberato_offerto_a_tempo(app: laravel::Application) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    assert!(app::waitlist::expire_offers().await.unwrap() >= 1);
+    assert!(app::actions::waitlist::expire_offers().await.unwrap() >= 1);
     let all = list().await;
     assert_eq!(
         (status_of(&all, &ids[1]), status_of(&all, &ids[2])),
