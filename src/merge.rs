@@ -6,6 +6,9 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -14,8 +17,12 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
+use crate::models::{
+    Account, EndReason, Guardianship, Person, PersonMerge, PersonMergePolicy, PersonNote,
+};
 use crate::permissions::{PERSON_MERGE, PERSON_SET_DECEASED};
 use crate::persons::{PersonInput, PersonRow, validate};
+use crate::support::time::{from_naive, to_utc};
 use crate::tenancy::start_operation;
 
 // shortcut: 30 giorni fissi; diventano un'impostazione dell'ente (platform.tenant.settings).
@@ -61,7 +68,8 @@ struct PairRow {
 #[utoipa::path(get, path = "/persons/duplicates", tag = "persons", security(("session" = [])),
     responses((status = 200, body = Vec<DuplicatePair>), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn duplicates(current: CurrentAccount) -> Result<Json<Vec<DuplicatePair>>, AppError> {
-    current.require(PERSON_MERGE).await?;
+    current.authorize(PersonMergePolicy::create, ()).await?;
+    // SQL: CTE con autojoin e `similarity` (pg_trgm) sui nomi
     let pairs: Vec<PairRow> = crate::sql::query(
         "with p as (select * from person where deleted_at is null and merged_into_person_id is null)
          select distinct on (a, b) a, b, reason from (
@@ -84,16 +92,13 @@ pub async fn duplicates(current: CurrentAccount) -> Result<Json<Vec<DuplicatePai
     ).all()
     .await?;
     let ids: Vec<Uuid> = pairs.iter().flat_map(|p| [p.a, p.b]).collect();
-    let people: HashMap<Uuid, PersonRow> = crate::sql::query(
-        "select id, first_name, last_name, birth_date, tax_code, email, phone, city
-         from person where id = any($1)",
-    )
-    .bind(&ids)
-    .all::<PersonRow>()
-    .await?
-    .into_iter()
-    .map(|p| (p.id, p))
-    .collect();
+    let people: HashMap<Uuid, PersonRow> = Person::query()
+        .filter(Person::id.is_in(&ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|p| (p.id, PersonRow::from(p)))
+        .collect();
     Ok(Json(
         pairs
             .into_iter()
@@ -127,21 +132,20 @@ pub async fn not_duplicate(
     } else {
         (pair.other_person_id, pair.person_id)
     };
-    current.require(PERSON_MERGE).await?;
-    crate::sql::query(
-        "insert into person_not_duplicate (person_id, other_person_id, by_account_id) values ($1, $2, $3)
-         on conflict do nothing",
-    )
-    .bind(a)
-    .bind(b)
-    .bind(current.id).exec()
-    .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_foreign_key_violation() || db.is_check_violation() => {
-            AppError::NotFound
-        }
-        _ => e.into(),
-    })?;
+    current.authorize(PersonMergePolicy::create, ()).await?;
+    db::table("person_not_duplicate")
+        .insert_or_ignore(values! {
+            person_id: a,
+            other_person_id: b,
+            by_account_id: current.id,
+        })
+        .await
+        .map_err(|e| match crate::sql::db_error(&e) {
+            Some(db) if db.is_foreign_key_violation() || db.is_check_violation() => {
+                AppError::NotFound
+            }
+            _ => e.into(),
+        })?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -164,7 +168,7 @@ pub struct MergeRequest {
     pub fields: HashMap<String, Pick>,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct MergeInfo {
     pub id: Uuid,
     pub kept_person_id: Uuid,
@@ -174,15 +178,15 @@ pub struct MergeInfo {
     pub undo_until: DateTime<Utc>,
 }
 
+/// La scheda come JSON, con le colonne per nome: la fusione sceglie i campi uno per uno.
 async fn person_json(id: Uuid) -> Result<Value, AppError> {
-    crate::sql::query(
-        "select to_jsonb(p) from person p
-         where id = $1 and deleted_at is null and merged_into_person_id is null",
-    )
-    .bind(id)
-    .scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)
+    let person = Person::query()
+        .filter(Person::id.eq(id))
+        .filter(Person::deleted_at.is_null() & Person::merged_into_person_id.is_null())
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    serde_json::to_value(person).map_err(|e| AppError::Internal(e.to_string()))
 }
 
 /// Unisce due schede della stessa persona, campo per campo. Annullabile per 30 giorni.
@@ -202,7 +206,7 @@ pub async fn merge(
     if req.fields.keys().any(|f| !FIELDS.contains(&f.as_str())) {
         return Err(AppError::MergeFieldUnknown);
     }
-    current.require(PERSON_MERGE).await?;
+    current.authorize(PersonMergePolicy::create, ()).await?;
     let operation = start_operation().await?;
     let kept = person_json(req.kept_id).await?;
     let merged = person_json(req.merged_id).await?;
@@ -228,13 +232,12 @@ pub async fn merge(
     let input = validate(input, crate::tenancy::today().await?)?;
 
     // prima la scheda unita lascia il codice fiscale, poi la principale lo può prendere
-    crate::sql::query(
-        "update person set merged_into_person_id = $2, tax_code = null where id = $1",
-    )
-    .bind(req.merged_id)
-    .bind(req.kept_id)
-    .exec()
+    update!(Person::query().filter(Person::id.eq(req.merged_id)) {
+        merged_into_person_id: req.kept_id,
+        tax_code: None::<String>,
+    })
     .await?;
+    // SQL: funzione del database che sposta i collegamenti della scheda unita
     crate::sql::query("select merge_person_refs($1, $2)")
         .bind(req.kept_id)
         .bind(req.merged_id)
@@ -249,6 +252,7 @@ pub async fn merge(
         })?;
     crate::persons::overwrite(req.kept_id, input).await?;
 
+    // SQL: `undo_until` a 30 giorni di calendario nel fuso dell'ente (`make_interval`), dallo stesso `now()`
     let info: (Uuid, DateTime<Utc>, DateTime<Utc>) = crate::sql::query(
         "insert into person_merge (kept_person_id, merged_person_id, resolution, operation_id,
                                    merged_by_account_id, undo_until)
@@ -295,15 +299,25 @@ pub async fn merges(
     if !crate::permissions::has(current.id, PERSON_MERGE).await? {
         return Ok(Json(vec![]));
     }
-    let rows = crate::sql::query(
-        "select m.id, m.kept_person_id, m.merged_person_id, p.first_name || ' ' || p.last_name as merged_name,
-                m.merged_at, m.undo_until
-         from person_merge m join person p on p.tenant_id = m.tenant_id and p.id = m.merged_person_id
-         where m.kept_person_id = $1 and m.undone_at is null and m.undo_until > now()
-         order by m.merged_at desc",
-    )
-    .bind(person).all()
-    .await?;
+    let rows = PersonMerge::query()
+        .filter(PersonMerge::kept_person_id.eq(person) & PersonMerge::is_undoable())
+        .with(PersonMerge::merged_person)
+        .order_by(PersonMerge::merged_at.desc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|m| MergeInfo {
+            id: m.id,
+            kept_person_id: m.kept_person_id,
+            merged_person_id: m.merged_person_id,
+            merged_name: format!(
+                "{} {}",
+                m.merged_person.first_name, m.merged_person.last_name
+            ),
+            merged_at: to_utc(m.merged_at),
+            undo_until: to_utc(m.undo_until),
+        })
+        .collect();
     Ok(Json(rows))
 }
 
@@ -316,18 +330,21 @@ pub async fn undo_merge(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    current.require(PERSON_MERGE).await?;
-    let (operation, kept): (Uuid, Uuid) = crate::sql::query(
-        "update person_merge set undone_at = now(), undone_by_account_id = $2
-         where id = $1 and undone_at is null and undo_until > now()
-         returning operation_id, kept_person_id",
-    )
-    .bind(id)
-    .bind(current.id)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    current.authorize(PersonMergePolicy::update, ()).await?;
+    let mut merge = PersonMerge::query()
+        .filter(PersonMerge::id.eq(id) & PersonMerge::is_undoable())
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    update!(merge {
+        undone_at: laravel::now().timestamp(),
+        undone_by_account_id: current.id,
+    })
+    .await?;
+    let (operation, kept) = (merge.operation_id, merge.kept_person_id);
     start_operation().await?;
+    // SQL: funzione del database che annulla le scritture dell'operazione
     crate::sql::query("select undo_operation($1)")
         .bind(operation)
         .exec()
@@ -367,20 +384,33 @@ pub async fn set_deceased(
     }
     current.require(PERSON_SET_DECEASED).await?;
     let operation = start_operation().await?;
-    let name: String = crate::sql::query(
-        "update person set deceased_on = $2 where id = $1 and deceased_on is null and deleted_at is null
-         returning first_name || ' ' || last_name",
-    )
-    .bind(person)
-    .bind(req.deceased_on).scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let wards: Vec<Uuid> = crate::sql::query(
-        "update guardianship set valid_to = greatest(current_date, valid_from), end_reason = 'death'
-         where guardian_id = $1 and valid_to is null returning ward_id",
-    )
-    .bind(person).scalar_all()
+    let mut deceased = Person::query()
+        .filter(Person::id.eq(person))
+        .filter(Person::deceased_on.is_null() & Person::deleted_at.is_null())
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    update!(deceased {
+        deceased_on: from_naive(req.deceased_on),
+    })
     .await?;
+    let name = format!("{} {}", deceased.first_name, deceased.last_name);
+    let today = from_naive(crate::tenancy::today().await?);
+    let mut wards = Vec::new();
+    for mut guardianship in Guardianship::query()
+        .filter(Guardianship::guardian_id.eq(person) & Guardianship::is_open())
+        .get()
+        .await?
+    {
+        let valid_to = today.max(guardianship.valid_from);
+        update!(guardianship {
+            valid_to,
+            end_reason: EndReason::Death,
+        })
+        .await?;
+        wards.push(guardianship.ward_id);
+    }
     let note = crate::i18n::t(
         &current.tenant.default_locale,
         "notice-guardian-deceased",
@@ -389,33 +419,38 @@ pub async fn set_deceased(
             ("date", &req.deceased_on.format("%d/%m/%Y").to_string()),
         ],
     );
-    crate::sql::query(
-        "insert into person_note (person_id, body, pinned)
-         select p.id, $2, true from person p
-         where p.id = any($1) and (p.birth_date is null or p.birth_date > current_date - interval '18 years')",
-    )
-    .bind(&wards)
-    .bind(note).exec()
+    let minors = Person::query()
+        .filter(Person::id.is_in(&wards))
+        .filter(db::raw!(
+            "birth_date is null or birth_date > current_date - interval '18 years'"
+        ))
+        .pluck(Person::id)
+        .await?;
+    for minor in minors {
+        create!(PersonNote {
+            person_id: minor,
+            body: &note,
+            pinned: true,
+        })
+        .await?;
+    }
+    update!(Account::query()
+        .filter(Account::person_id.eq(person) & Account::status.ne("disabled")) {
+        status: "disabled",
+    })
     .await?;
-    crate::sql::query(
-        "update account set status = 'disabled' where person_id = $1 and status <> 'disabled'",
-    )
-    .bind(person)
-    .exec()
-    .await?;
-    crate::sql::query(
-        "update role_assignment ra set valid_to = greatest(current_date - 1, ra.valid_from)
-         from account a where a.tenant_id = ra.tenant_id and a.id = ra.account_id and a.person_id = $1
-           and (ra.valid_to is null or ra.valid_to >= current_date)",
-    )
-    .bind(person).exec()
-    .await?;
-    crate::sql::query(
-        "delete from sessions s using account a where a.id = s.user_id and a.person_id = $1",
-    )
-    .bind(person)
-    .exec()
-    .await?;
+    let accounts = db::table("account")
+        .select(["id"])
+        .filter(col("person_id").eq(person));
+    db::table("role_assignment")
+        .filter(col("account_id").is_in(accounts.clone()))
+        .filter(db::raw!("valid_to is null or valid_to >= current_date"))
+        .update(values! { valid_to: db::raw!("greatest(current_date - 1, valid_from)") })
+        .await?;
+    db::table("sessions")
+        .filter(col("user_id").is_in(accounts))
+        .delete()
+        .await?;
     events::emit(
         "person.deceased",
         "person",
@@ -436,6 +471,7 @@ pub async fn undo_deceased(
     Path(person): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     current.require(PERSON_SET_DECEASED).await?;
+    // SQL: l'operazione dal payload jsonb (`->>`) dell'ultimo evento di decesso
     let operation: Option<String> = crate::sql::query(
         "select e.payload ->> 'operation_id' from domain_event e join person p on p.id = e.subject_id
          where e.subject_table = 'person' and e.subject_id = $1 and e.type = 'person.deceased'
@@ -448,6 +484,7 @@ pub async fn undo_deceased(
         .and_then(|o| Uuid::parse_str(&o).ok())
         .ok_or(AppError::NotFound)?;
     start_operation().await?;
+    // SQL: funzione del database che annulla le scritture dell'operazione
     crate::sql::query("select undo_operation($1)")
         .bind(operation)
         .exec()
