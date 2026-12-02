@@ -159,7 +159,7 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | Code e scheduler di Laravel al posto di `platform.job` e dei tick | fatta; browser: email di reimpostazione della password su `esempio-sport` passata dal job `messages.send` e arrivata in Mailpit |
 | Autenticazione di Laravel: password in bcrypt (le argon2 di prima si rifanno al primo accesso), guardia di sessione con `Account` | fatta; browser: accesso con password, uscita e SSO su `esempio-banda` (hash diventato `$2y$`, sessione in `sessions`) |
 | File sul filesystem di Laravel, cifrati, nei backup | fatta; browser: esportazione in background su `esempio-sport` (job `exports.build`, file cifrato sul disco, scaricato decifrato) |
-| Tutele (`Guardianship`), note (`PersonNote`, `Valid<NoteInput>`), organizzazioni (`Organization`), con le loro policy | fatta; test e contratto; nel browser con la scheda persona |
+| Tutele (`Guardianship`), note (`PersonNote`, `Valid<NoteInput>`), organizzazioni (`Organization`), con le loro policy | fatta; browser su `esempio-sport`: organizzazione "Comune di Lago Blu" creata e cercata (codice SDI in maiuscolo), nota nella cronologia di Luca Bassi |
 | Persone (elenco, scheda, creazione, modifica, ricerca) | fatta: modello `Person` con policy e factory, `PersonInput` con `Valid<T>`, query builder (anche la ricerca per similarità con `db::raw!`), test in stile Laravel (client di test, factory, `tenancy::run`); browser su `esempio-sport` |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
