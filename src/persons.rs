@@ -1,7 +1,6 @@
 //! Persone dell'ente: elenco con ricerca, ordinamento e pagine; scheda, creazione e modifica con
 //! il controllo del codice fiscale.
 
-use crate::sql::Fetch as _;
 use std::collections::HashMap;
 
 use axum::Json;
@@ -425,74 +424,9 @@ pub async fn get(
     Ok(Json(card(person).await?))
 }
 
-const INPUT_COLUMNS: &str = "first_name, last_name, birth_date, sex, tax_code, birth_place,
-    birth_country, citizenship, email, phone, street, postal_code, city, province, country,
-    preferred_locale";
-
-const VALUES: &str = "$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16";
-
-fn bind_input(query: crate::sql::Query, p: PersonInput) -> crate::sql::Query {
-    query
-        .bind(p.first_name)
-        .bind(p.last_name)
-        .bind(p.birth_date.map(to_naive))
-        .bind(p.sex)
-        .bind(p.tax_code)
-        .bind(p.birth_place)
-        .bind(p.birth_country)
-        .bind(p.citizenship)
-        .bind(p.email)
-        .bind(p.phone)
-        .bind(p.street)
-        .bind(p.postal_code)
-        .bind(p.city)
-        .bind(p.province)
-        .bind(p.country)
-        .bind(p.preferred_locale)
-}
-
 /// Inserisce una persona già validata (`validate`).
-pub(crate) async fn insert(input: PersonInput) -> Result<Uuid, AppError> {
-    bind_input(
-        crate::sql::query_built(&format!(
-            "insert into person ({INPUT_COLUMNS}) values ({VALUES}) returning id"
-        )),
-        input,
-    )
-    .scalar_one()
-    .await
-    .map_err(taken)
-}
-
-/// Sostituisce i dati di una persona con quelli già validati (fusione).
-pub(crate) async fn overwrite(id: Uuid, input: PersonInput) -> Result<(), AppError> {
-    bind_input(
-        crate::sql::query_built(&format!(
-            "update person set ({INPUT_COLUMNS}) = row({VALUES}), tax_code_status = 'valid' where id = $17"
-        )),
-        input,
-    )
-    .bind(id)
-    .exec()
-    .await
-    .map_err(taken)?;
-    Ok(())
-}
-
-/// Nuova persona. Permesso `person.write`.
-#[utoipa::path(post, path = "/persons", tag = "persons", request_body = PersonInput,
-    security(("session" = [])),
-    responses((status = 201, body = Person),
-              (status = 400, body = ErrorBody, description = "`person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`, `person.email_invalid`, `person.phone_invalid`, `person.country_invalid`"),
-              (status = 403, body = ErrorBody, description = "`auth.forbidden`"),
-              (status = 409, body = ErrorBody, description = "`person.tax_code_taken`")))]
-pub async fn create(
-    current: CurrentAccount,
-    Valid(input): Valid<PersonInput>,
-) -> laravel::Result<(StatusCode, Json<Person>)> {
-    let p = validate(input.clone(), crate::tenancy::today_offline())?;
-    current.authorize(PersonPolicy::create, ()).await?;
-    let person = create!(models::Person {
+async fn store(p: PersonInput) -> laravel::Result<models::Person> {
+    create!(models::Person {
         first_name: p.first_name,
         last_name: p.last_name,
         birth_date: p.birth_date,
@@ -511,7 +445,53 @@ pub async fn create(
         preferred_locale: p.preferred_locale,
     })
     .await
-    .map_err(tax_code_taken)?;
+}
+
+/// Inserisce una persona già validata (`validate`): famiglie, import.
+pub(crate) async fn insert(input: PersonInput) -> Result<Uuid, AppError> {
+    Ok(store(input).await.map_err(taken)?.id)
+}
+
+/// Sostituisce i dati di una persona con quelli già validati (fusione).
+pub(crate) async fn overwrite(id: Uuid, p: PersonInput) -> Result<(), AppError> {
+    update!(models::Person::query().filter(models::Person::id.eq(id)) {
+        first_name: p.first_name,
+        last_name: p.last_name,
+        birth_date: p.birth_date,
+        sex: p.sex,
+        tax_code: p.tax_code,
+        birth_place: p.birth_place,
+        birth_country: p.birth_country,
+        citizenship: p.citizenship,
+        email: p.email,
+        phone: p.phone,
+        street: p.street,
+        postal_code: p.postal_code,
+        city: p.city,
+        province: p.province,
+        country: p.country.unwrap_or_else(|| "IT".into()),
+        preferred_locale: p.preferred_locale,
+        tax_code_status: "valid",
+    })
+    .await
+    .map_err(taken)?;
+    Ok(())
+}
+
+/// Nuova persona. Permesso `person.write`.
+#[utoipa::path(post, path = "/persons", tag = "persons", request_body = PersonInput,
+    security(("session" = [])),
+    responses((status = 201, body = Person),
+              (status = 400, body = ErrorBody, description = "`person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`, `person.email_invalid`, `person.phone_invalid`, `person.country_invalid`"),
+              (status = 403, body = ErrorBody, description = "`auth.forbidden`"),
+              (status = 409, body = ErrorBody, description = "`person.tax_code_taken`")))]
+pub async fn create(
+    current: CurrentAccount,
+    Valid(input): Valid<PersonInput>,
+) -> laravel::Result<(StatusCode, Json<Person>)> {
+    let p = validate(input.clone(), crate::tenancy::today_offline())?;
+    current.authorize(PersonPolicy::create, ()).await?;
+    let person = store(p).await.map_err(tax_code_taken)?;
     events::emit("person.created", "person", person.id, json!({})).await?;
     Ok((StatusCode::CREATED, Json(card(person).await?)))
 }
