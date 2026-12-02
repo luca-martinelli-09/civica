@@ -8,11 +8,12 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    branding, branding_logos, branding_signatures, children, co_guardians, custom_field_groups,
-    custom_fields, deceased, document_files, document_requests, document_types, documents, domains,
-    duplicates, family_signups, guardianships, handoffs, holidays, issued_document_signatures,
-    legal_entities, merges, my_locale, national_holidays, not_duplicates, notes, notices,
-    option_lists, organizations, person_access, person_anonymizations, person_consents,
+    branding, branding_logos, branding_signatures, children, co_guardians,
+    consistency_check_people, consistency_checks, custom_field_groups, custom_fields, deceased,
+    document_files, document_requests, document_types, documents, domains, duplicates,
+    family_signups, guardianships, handoffs, holidays, issued_document_signatures, legal_entities,
+    merges, my_locale, national_holidays, not_duplicates, notes, notices, option_lists,
+    organizations, person_access, person_anonymizations, person_checks, person_consents,
     person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
     person_labels, person_relations, person_relationships, person_standing_groups, persons,
     portal_document_files, portal_document_requests, profiles, public_widget_origins,
@@ -506,10 +507,13 @@ fn routes_4() -> Api {
             document_templates::list,
             document_templates::create
         ))
-        .routes(routes!(checks::list, checks::create))
-        .routes(routes!(checks::update))
-        .routes(routes!(checks::people))
-        .routes(routes!(checks::of_person))
+        .routes(routes!(
+            consistency_checks::index,
+            consistency_checks::store
+        ))
+        .routes(routes!(consistency_checks::update))
+        .routes(routes!(consistency_check_people::index))
+        .routes(routes!(person_checks::index))
         .routes(routes!(branding::index))
         .routes(routes!(branding::update))
         .routes(routes!(branding_logos::update, branding_logos::destroy))

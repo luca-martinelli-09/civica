@@ -19,7 +19,6 @@ pub mod bookings;
 pub mod cash;
 pub mod charges;
 pub mod checkin;
-pub mod checks;
 mod commands;
 pub mod conditions;
 pub mod config_api;

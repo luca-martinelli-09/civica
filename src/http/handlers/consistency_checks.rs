@@ -1,25 +1,20 @@
-//! Controlli di coerenza (analisi §17.1 regola 6): una condizione sulla grammatica unica che,
-//! quando è vera, segnala un problema. Il livello va da `info` a `block`, predefinito `warn`;
-//! `enforce_on` dice in quali operazioni il controllo interviene (presenze, convocazioni…).
+//! Controlli di coerenza dell'ente: elenco, creazione e modifica, con la condizione validata sul
+//! catalogo della grammatica unica.
 
-use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
+use laravel::http::{Created, IntoResponse as _, Json, NoContent, Response};
+use laravel::prelude::{Params, StatusCode, Valid};
+use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use laravel::db::{self, col};
-
+use crate::actions::checks::{MESSAGE, NAME};
 use crate::auth::CurrentAccount;
 use crate::conditions::{self, ConditionError};
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
+use crate::sql::Fetch as _;
 use crate::templates;
 
-const NAME: &str = "coalesce(name_i18n ->> $1, name_i18n ->> 'it', (select value from jsonb_each_text(name_i18n) limit 1))";
-const MESSAGE: &str = "coalesce(message_i18n ->> $1, message_i18n ->> 'it', (select value from jsonb_each_text(message_i18n) limit 1), '')";
 const SEVERITIES: [&str; 4] = ["info", "warn", "approval", "block"];
 const OPERATIONS: [&str; 7] = [
     "enrollment",
@@ -49,9 +44,12 @@ pub struct Check {
     pub active: bool,
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct CheckInput {
     pub code: String,
+    #[validate(required.message("structure.name_required"))]
     pub name: String,
     #[schema(value_type = Object)]
     pub condition: Value,
@@ -79,21 +77,6 @@ fn yes() -> bool {
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
-pub struct Finding {
-    pub check_id: Uuid,
-    pub name: String,
-    pub severity: String,
-    pub message: String,
-}
-
-#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
-pub struct FlaggedPerson {
-    pub id: Uuid,
-    pub first_name: String,
-    pub last_name: String,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
 pub struct CheckSaved {
     pub id: Uuid,
 }
@@ -102,13 +85,6 @@ pub struct CheckSaved {
 pub struct CheckError {
     /// Primo errore della condizione, come nella pagina Regole.
     pub error: ConditionError,
-}
-
-fn message(source: &str, params: &Value, fallback: &str) -> String {
-    if source.trim().is_empty() {
-        return fallback.to_owned();
-    }
-    templates::render(source, &json!({ "params": params })).unwrap_or_else(|_| fallback.to_owned())
 }
 
 /// Controlla l'input; la condizione si valida con i parametri già sostituiti.
@@ -123,9 +99,6 @@ async fn check_input(
             .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_');
     if !ok {
         return Err(AppError::CodeInvalid);
-    }
-    if c.name.trim().is_empty() {
-        return Err(AppError::NameRequired);
     }
     if !SEVERITIES.contains(&c.severity.as_str())
         || !c
@@ -147,7 +120,7 @@ async fn check_input(
 /// Controlli dell'ente. Permesso `person.read`.
 #[utoipa::path(get, path = "/consistency-checks", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<Check>)))]
-pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Check>>, AppError> {
+pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Check>>> {
     current.require(PERSON_READ).await?;
     // SQL: `consistency_check` resta senza modello: `enforce_on` è un array `text[]`
     let rows = crate::sql::query_built(&format!(
@@ -166,11 +139,10 @@ pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Check>>, AppError>
               (status = 422, body = CheckError, description = "Condizione non valida"),
               (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `check.invalid`, `template.invalid`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
-pub async fn create(
+pub async fn store(
     current: CurrentAccount,
-    Json(c): Json<CheckInput>,
-) -> Result<axum::response::Response, AppError> {
-    use axum::response::IntoResponse;
+    Valid(c): Valid<CheckInput>,
+) -> laravel::Result<Response> {
     current.require(STRUCTURE_MANAGE).await?;
     let (code, valid) = check_input(&current, &c).await?;
     if let Err(error) = valid {
@@ -197,7 +169,7 @@ pub async fn create(
         Some(db) if db.is_unique_violation() => AppError::CodeTaken,
         _ => e.into(),
     })?;
-    Ok((StatusCode::CREATED, Json(CheckSaved { id })).into_response())
+    Ok(Created(CheckSaved { id }).into_response())
 }
 
 /// Modifica un controllo (anche il livello: da avviso a blocco e ritorno). Permesso `structure.manage`.
@@ -208,10 +180,9 @@ pub async fn create(
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(c): Json<CheckInput>,
-) -> Result<axum::response::Response, AppError> {
-    use axum::response::IntoResponse;
+    Params(id): Params<Uuid>,
+    Valid(c): Valid<CheckInput>,
+) -> laravel::Result<Response> {
     current.require(STRUCTURE_MANAGE).await?;
     let (code, valid) = check_input(&current, &c).await?;
     if let Err(error) = valid {
@@ -241,131 +212,7 @@ pub async fn update(
         _ => e.into(),
     })?;
     if done == 0 {
-        return Err(AppError::NotFound);
+        return Err(AppError::NotFound.into());
     }
-    Ok(StatusCode::NO_CONTENT.into_response())
-}
-
-struct Active {
-    id: Uuid,
-    name: String,
-    condition: Value,
-    params: Value,
-    severity: String,
-    message: String,
-}
-
-async fn active(locale: &str, operation: Option<&str>) -> Result<Vec<Active>, AppError> {
-    // SQL: `any(enforce_on)` sull'array e ordine per livello con `array_position`
-    let rows: Vec<(Uuid, String, Value, Value, String, String)> =
-        crate::sql::query_built(&format!(
-            "select id, {NAME}, condition, params, severity, {MESSAGE} from consistency_check
-         where active and entity = 'person' and ($2::text is null or $2 = any(enforce_on))
-         order by array_position(array['block', 'approval', 'warn', 'info'], severity), 2"
-        ))
-        .bind(locale)
-        .bind(operation)
-        .all()
-        .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, name, condition, params, severity, message)| Active {
-            id,
-            name,
-            condition,
-            params,
-            severity,
-            message,
-        })
-        .collect())
-}
-
-/// Controlli che scattano su una persona: tutti, o solo quelli di un'operazione.
-pub async fn person_findings(
-    locale: &str,
-    person: Uuid,
-    operation: Option<&str>,
-) -> Result<Vec<Finding>, AppError> {
-    let checks = active(locale, operation).await?;
-    if checks.is_empty() {
-        return Ok(vec![]);
-    }
-    let today = crate::tenancy::today().await?;
-    let facts = conditions::person_facts(person, today).await?;
-    Ok(checks
-        .into_iter()
-        .filter(|c| {
-            conditions::bind_params(&c.condition, &c.params)
-                .is_ok_and(|bound| conditions::evaluate(&bound, &facts))
-        })
-        .map(|c| Finding {
-            check_id: c.id,
-            message: message(&c.message, &c.params, &c.name),
-            name: c.name,
-            severity: c.severity,
-        })
-        .collect())
-}
-
-/// Da chiamare in ogni operazione elencata in `enforce_on` (presenze, convocazioni…): un controllo
-/// a `block` ferma l'operazione, gli altri tornano come avvisi da mostrare.
-pub async fn enforce(
-    locale: &str,
-    person: Uuid,
-    operation: &str,
-) -> Result<Vec<Finding>, AppError> {
-    let findings = person_findings(locale, person, Some(operation)).await?;
-    if let Some(block) = findings.iter().find(|f| f.severity == "block") {
-        return Err(AppError::CheckBlocked(block.message.clone()));
-    }
-    Ok(findings)
-}
-
-/// Controlli che scattano oggi su una persona. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{person}/checks", tag = "persons", params(("person" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Vec<Finding>)))]
-pub async fn of_person(
-    current: CurrentAccount,
-    Path(person): Path<Uuid>,
-) -> Result<Json<Vec<Finding>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let findings = person_findings(&current.tenant.default_locale, person, None).await?;
-    Ok(Json(findings))
-}
-
-/// Persone segnalate oggi da un controllo. Permesso `person.read`.
-#[utoipa::path(get, path = "/consistency-checks/{consistency_check}/people", tag = "structure", params(("consistency_check" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 200, body = Vec<FlaggedPerson>), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn people(
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<Json<Vec<FlaggedPerson>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let (condition, params): (Value, Value) = db::table("consistency_check")
-        .select(["condition", "params"])
-        .filter(col("id").eq(id))
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let bound = conditions::bind_params(&condition, &params).map_err(|_| AppError::CheckInvalid)?;
-    let persons: Vec<FlaggedPerson> = db::table("person")
-        .select(["id", "first_name", "last_name"])
-        .filter(col("deleted_at").is_null() & col("merged_into_person_id").is_null())
-        .filter(col("deceased_on").is_null())
-        .order_by("last_name")
-        .order_by("first_name")
-        .get()
-        .await?;
-    let today = crate::tenancy::today().await?;
-    let mut flagged = Vec::new();
-    // shortcut: i fatti si leggono una persona alla volta; con migliaia di persone servirà
-    // leggerli in blocco (o tradurre la condizione in SQL)
-    for p in persons {
-        let facts = conditions::person_facts(p.id, today).await?;
-        if conditions::evaluate(&bound, &facts) {
-            flagged.push(p);
-        }
-    }
-    Ok(Json(flagged))
+    Ok(NoContent.into_response())
 }

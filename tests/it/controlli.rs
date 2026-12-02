@@ -2,7 +2,7 @@
 //! fermano solo le operazioni elencate in `enforce_on`.
 
 use crate::common::{Ctx, login, send, setup};
-use app::checks;
+use app::actions::checks;
 use app::error::AppError;
 use axum::http::StatusCode;
 use chrono::Duration;

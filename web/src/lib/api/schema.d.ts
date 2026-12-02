@@ -1465,10 +1465,10 @@ export interface paths {
             cookie?: never;
         };
         /** Controlli dell'ente. Permesso `person.read`. */
-        get: operations["checks.list"];
+        get: operations["consistency_checks.index"];
         put?: never;
         /** Nuovo controllo; senza livello nasce come avviso (`warn`). Permesso `structure.manage`. */
-        post: operations["checks.create"];
+        post: operations["consistency_checks.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1484,7 +1484,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un controllo (anche il livello: da avviso a blocco e ritorno). Permesso `structure.manage`. */
-        put: operations["checks.update"];
+        put: operations["consistency_checks.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1500,7 +1500,7 @@ export interface paths {
             cookie?: never;
         };
         /** Persone segnalate oggi da un controllo. Permesso `person.read`. */
-        get: operations["checks.people"];
+        get: operations["consistency_check_people.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5263,7 +5263,7 @@ export interface paths {
             cookie?: never;
         };
         /** Controlli che scattano oggi su una persona. Permesso `person.read`. */
-        get: operations["checks.of_person"];
+        get: operations["person_checks.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -17589,7 +17589,7 @@ export interface operations {
             };
         };
     };
-    "checks.list": {
+    "consistency_checks.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -17608,7 +17608,7 @@ export interface operations {
             };
         };
     };
-    "checks.create": {
+    "consistency_checks.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -17658,7 +17658,7 @@ export interface operations {
             };
         };
     };
-    "checks.update": {
+    "consistency_checks.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -17700,7 +17700,7 @@ export interface operations {
             };
         };
     };
-    "checks.people": {
+    "consistency_check_people.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -25810,7 +25810,7 @@ export interface operations {
             };
         };
     };
-    "checks.of_person": {
+    "person_checks.index": {
         parameters: {
             query?: never;
             header?: never;
