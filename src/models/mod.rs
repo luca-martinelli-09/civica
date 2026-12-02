@@ -2,7 +2,10 @@
 //! (`tenancy`), quindi la RLS vede solo le sue righe: nessun filtro su `tenant_id` a mano.
 
 mod account;
+mod custom_field_group;
 mod guardianship;
+mod option_item;
+mod option_list;
 mod organization;
 mod person;
 mod person_note;
@@ -12,7 +15,10 @@ mod relation_type;
 mod relationship_type;
 
 pub use account::Account;
+pub use custom_field_group::{CustomFieldGroup, CustomFieldGroupPolicy};
 pub use guardianship::{EndReason, GuardianKind, Guardianship, GuardianshipPolicy};
+pub use option_item::OptionItem;
+pub use option_list::{OptionList, OptionListPolicy};
 pub use organization::{Organization, OrganizationPolicy};
 pub use person::{Person, PersonFactory, PersonPolicy, Sex};
 pub use person_note::{PersonNote, PersonNotePolicy};
@@ -20,6 +26,16 @@ pub use person_relation::{PersonRelation, PersonRelationPolicy};
 pub use person_relationship::{PersonRelationship, PersonRelationshipPolicy};
 pub use relation_type::{RelationTarget, RelationType, RelationTypePolicy};
 pub use relationship_type::{RelationshipType, RelationshipTypePolicy};
+
+/// Il testo di una colonna `…_i18n` nella lingua `locale`, altrimenti in italiano, altrimenti il
+/// primo che c'è (come `name_in`, ma in Rust: i jsonb arrivano con le chiavi nel loro ordine).
+pub fn localized(texts: &serde_json::Value, locale: &str) -> Option<String> {
+    let text = |key: &str| texts.get(key).and_then(|t| t.as_str());
+    text(locale)
+        .or_else(|| text("it"))
+        .or_else(|| texts.as_object()?.values().next()?.as_str())
+        .map(str::to_owned)
+}
 
 /// Il nome della colonna `name_i18n` nella lingua `locale`, altrimenti in italiano, altrimenti
 /// il primo che c'è: per le `select` e gli ordinamenti del query builder.

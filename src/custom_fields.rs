@@ -13,6 +13,9 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{Relation as _, create, update};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -21,11 +24,11 @@ use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::crypto;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{HEALTH_DATA_READ, PERSON_READ, PERSON_WRITE, STRUCTURE_MANAGE, has};
+use crate::models::{self, CustomFieldGroupPolicy, OptionListPolicy, Person};
+use crate::permissions::{HEALTH_DATA_READ, PERSON_WRITE, STRUCTURE_MANAGE, has};
 
 const SPECIAL_CONTEXT: &str = "person.custom_special";
 const LABEL: &str = "coalesce(label_i18n ->> $1, label_i18n ->> 'it', (select value from jsonb_each_text(label_i18n) limit 1))";
-const NAME: &str = "coalesce(name_i18n ->> $1, name_i18n ->> 'it', (select value from jsonb_each_text(name_i18n) limit 1))";
 
 fn valid_code(code: &str) -> Result<String, AppError> {
     let code = code.trim().to_lowercase();
@@ -53,7 +56,7 @@ fn db_error(e: laravel::Error) -> AppError {
 
 // ───────────────────────── Elenchi di opzioni ─────────────────────────
 
-#[derive(Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct OptionItem {
     pub code: String,
     pub label: String,
@@ -65,12 +68,11 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct OptionList {
     pub id: Uuid,
     pub code: String,
     pub name: String,
-    #[sqlx(json)]
     pub items: Vec<OptionItem>,
 }
 
@@ -78,17 +80,41 @@ pub struct OptionList {
 #[utoipa::path(get, path = "/option-lists", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<OptionList>)))]
 pub async fn option_lists(current: CurrentAccount) -> Result<Json<Vec<OptionList>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query_built(&format!(
-        "select l.id, l.code, {NAME} as name,
-                coalesce((select jsonb_agg(jsonb_build_object('code', i.code, 'active', i.active,
-                                  'label', coalesce(i.label_i18n ->> $1, i.label_i18n ->> 'it'))
-                                  order by i.sort, i.code)
-                          from option_item i where i.tenant_id = l.tenant_id and i.option_list_id = l.id), '[]') as items
-         from option_list l order by 3"
-    ))
-    .bind(&current.tenant.default_locale).all()
-    .await?;
+    current.authorize(OptionListPolicy::view_any, ()).await?;
+    let locale = &current.tenant.default_locale;
+    let lists = models::OptionList::query()
+        .with(models::OptionList::items.query(|items| {
+            items
+                .order_by(models::OptionItem::sort)
+                .order_by(models::OptionItem::code)
+        }))
+        .order_by(models::name_in(locale).asc())
+        .get()
+        .await?;
+    let label = |texts: &Value| {
+        [locale.as_str(), "it"]
+            .into_iter()
+            .find_map(|key| texts.get(key)?.as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let rows = lists
+        .into_iter()
+        .map(|l| OptionList {
+            id: l.id,
+            name: models::localized(&l.name_i18n, locale).unwrap_or_default(),
+            items: l
+                .items
+                .iter()
+                .map(|i| OptionItem {
+                    code: i.code.clone(),
+                    label: label(&i.label_i18n),
+                    active: i.active,
+                })
+                .collect(),
+            code: l.code,
+        })
+        .collect();
     Ok(Json(rows))
 }
 
@@ -111,6 +137,7 @@ async fn save_items(list: Uuid, locale: &str, items: &[OptionItem]) -> Result<()
         if !seen.insert(code.clone()) {
             return Err(AppError::CodeTaken);
         }
+        // SQL: upsert che fonde le etichette con quelle già salvate (`label_i18n || excluded.label_i18n`)
         crate::sql::query(
             "insert into option_item (option_list_id, code, label_i18n, sort, active)
              values ($1, $2, jsonb_build_object($3::text, $4::text), $5, $6)
@@ -126,12 +153,11 @@ async fn save_items(list: Uuid, locale: &str, items: &[OptionItem]) -> Result<()
         .await?;
     }
     let codes: Vec<String> = seen.into_iter().collect();
-    crate::sql::query(
-        "update option_item set active = false where option_list_id = $1 and not (code = any($2))",
-    )
-    .bind(list)
-    .bind(&codes)
-    .exec()
+    update!(models::OptionItem::query()
+        .filter(models::OptionItem::option_list_id.eq(list))
+        .filter(models::OptionItem::code.is_not_in(&codes)) {
+        active: false,
+    })
     .await?;
     Ok(())
 }
@@ -156,16 +182,15 @@ pub async fn create_option_list(
     if name.is_empty() {
         return Err(AppError::NameRequired);
     }
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(OptionListPolicy::create, ()).await?;
     let locale = current.tenant.default_locale.clone();
-    let id: Uuid = crate::sql::query(
-        "insert into option_list (code, name_i18n) values ($1, jsonb_build_object($2::text, $3::text)) returning id",
-    )
-    .bind(code)
-    .bind(&locale)
-    .bind(name).scalar_one()
+    let id = create!(models::OptionList {
+        code,
+        name_i18n: i18n(&locale, name),
+    })
     .await
-    .map_err(db_error)?;
+    .map_err(db_error)?
+    .id;
     save_items(id, &locale, &input.items).await?;
     Ok((StatusCode::CREATED, Json(FieldSaved { id })))
 }
@@ -183,18 +208,21 @@ pub async fn update_option_list(
     if name.is_empty() {
         return Err(AppError::NameRequired);
     }
-    current.require(STRUCTURE_MANAGE).await?;
+    let mut list = models::OptionList::find_or_fail(id).await?;
+    current.authorize(OptionListPolicy::update, &list).await?;
     let locale = current.tenant.default_locale.clone();
-    let updated = crate::sql::query("update option_list set name_i18n = name_i18n || jsonb_build_object($2::text, $3::text) where id = $1")
-        .bind(id)
-        .bind(&locale)
-        .bind(name).exec()
-        .await?;
-    if updated == 0 {
-        return Err(AppError::NotFound);
+    let mut name_i18n = list.name_i18n.clone();
+    if let Value::Object(names) = &mut name_i18n {
+        names.insert(locale.clone(), name.into());
     }
+    update!(list { name_i18n }).await?;
     save_items(id, &locale, &input.items).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Un testo `…_i18n` nuovo, in una lingua sola.
+fn i18n(locale: &str, text: &str) -> Value {
+    json!({ locale: text })
 }
 
 // ───────────────────────── Campi ─────────────────────────
@@ -256,6 +284,7 @@ pub(crate) async fn defs(locale: &str) -> Result<Vec<FieldDef>, AppError> {
 
 /// I campi di un'entità: `person`, `relationship` (i rapporti con l'ente) o `asset` (i beni).
 pub(crate) async fn defs_of(locale: &str, entity: &str) -> Result<Vec<FieldDef>, AppError> {
+    // SQL: `read_roles` è un array di testo, che il query builder non legge
     Ok(crate::sql::query_built(&format!(
         "select d.id, d.group_id, d.key, {LABEL} as label,
                 coalesce(d.help_i18n ->> $1, d.help_i18n ->> 'it') as help, d.type, d.option_list_id, d.required,
@@ -336,15 +365,22 @@ pub async fn fields(
     axum::extract::Query(q): axum::extract::Query<EntityQuery>,
 ) -> Result<Json<Vec<FieldGroup>>, AppError> {
     let entity = q.entity.unwrap_or_else(|| "person".into());
-    current.require(PERSON_READ).await?;
+    current
+        .authorize(CustomFieldGroupPolicy::view_any, ())
+        .await?;
     let locale = &current.tenant.default_locale;
-    let groups: Vec<(Uuid, String, String, Option<String>)> = crate::sql::query_built(&format!(
-        "select id, code, {NAME}, (select c.code from asset_category c where c.id = asset_category_id)
-         from custom_field_group where entity = $2 and active order by sort, 3"
-    ))
-    .bind(locale)
-    .bind(&entity).all()
-    .await?;
+    let category = db::table("asset_category as c")
+        .select(["c.code"])
+        .filter(col("c.id").eq(col("custom_field_group.asset_category_id")));
+    let groups: Vec<(Uuid, String, String, Option<String>)> = db::table("custom_field_group")
+        .select(["id", "code"])
+        .add_select([models::name_in(locale).alias("name")])
+        .add_select([category.alias("asset_category")])
+        .filter(col("entity").eq(&entity) & col("active").eq(true))
+        .order_by("sort")
+        .order_by("name")
+        .get()
+        .await?;
     let all = defs_of(locale, &entity).await?;
     Ok(Json(
         groups
@@ -394,29 +430,28 @@ pub async fn create_group(
     {
         return Err(AppError::CustomValueInvalid);
     }
-    current.require(STRUCTURE_MANAGE).await?;
+    current
+        .authorize(CustomFieldGroupPolicy::create, ())
+        .await?;
     let category: Option<Uuid> = match category {
         Some(c) => Some(
-            crate::sql::query("select id from asset_category where code = $1")
-                .bind(c)
-                .scalar_optional()
+            db::table("asset_category")
+                .filter(col("code").eq(c))
+                .value("id")
                 .await?
                 .ok_or(AppError::NotFound)?,
         ),
         None => None,
     };
-    let id = crate::sql::query(
-        "insert into custom_field_group (code, name_i18n, entity, asset_category_id)
-         values ($1, jsonb_build_object($2::text, $3::text), $4, $5) returning id",
-    )
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(name)
-    .bind(&input.entity)
-    .bind(category)
-    .scalar_one()
+    let id = create!(models::CustomFieldGroup {
+        code,
+        name_i18n: i18n(&current.tenant.default_locale, name),
+        entity: input.entity,
+        asset_category_id: category,
+    })
     .await
-    .map_err(db_error)?;
+    .map_err(db_error)?
+    .id;
     Ok((StatusCode::CREATED, Json(FieldSaved { id })))
 }
 
@@ -461,11 +496,10 @@ fn check_field(f: &FieldInput) -> Result<(String, String), AppError> {
 
 /// I dati particolari (cifrati) stanno solo sulle persone.
 async fn special_only_on_people(group: Uuid, class: PrivacyClass) -> Result<(), AppError> {
-    let entity: Option<String> =
-        crate::sql::query("select entity from custom_field_group where id = $1")
-            .bind(group)
-            .scalar_optional()
-            .await?;
+    let entity = models::CustomFieldGroup::query()
+        .filter(models::CustomFieldGroup::id.eq(group))
+        .value(models::CustomFieldGroup::entity)
+        .await?;
     if class == PrivacyClass::Special && entity.as_deref() != Some("person") {
         return Err(AppError::CustomValueInvalid);
     }
@@ -487,6 +521,7 @@ pub async fn create_field(
     special_only_on_people(f.group_id, f.privacy_class).await?;
     let locale = &current.tenant.default_locale;
     let help = f.help.as_deref().map(str::trim).filter(|h| !h.is_empty());
+    // SQL: `read_roles` è un array di testo; l'ordine è il successivo del gruppo
     let id = crate::sql::query(
         "insert into custom_field_def (group_id, key, label_i18n, help_i18n, type, option_list_id, required,
                                        privacy_class, read_roles, active,
@@ -525,14 +560,15 @@ pub async fn update_field(
 ) -> Result<StatusCode, AppError> {
     let (_, label) = check_field(&f)?;
     current.require(STRUCTURE_MANAGE).await?;
-    let group: Uuid = crate::sql::query("select group_id from custom_field_def where id = $1")
-        .bind(id)
-        .scalar_optional()
+    let group: Uuid = db::table("custom_field_def")
+        .filter(col("id").eq(id))
+        .value("group_id")
         .await?
         .ok_or(AppError::NotFound)?;
     special_only_on_people(group, f.privacy_class).await?;
     let locale = &current.tenant.default_locale;
     let help = f.help.as_deref().map(str::trim).filter(|h| !h.is_empty());
+    // SQL: `read_roles` è un array di testo; etichetta e aiuto si fondono nei jsonb
     let updated = crate::sql::query(
         "update custom_field_def set label_i18n = label_i18n || jsonb_build_object($2::text, $3::text),
                 help_i18n = case when $4::text is null then help_i18n - $2
@@ -567,12 +603,18 @@ pub(crate) async fn readable(
     current: &CurrentAccount,
     all: Vec<FieldDef>,
 ) -> Result<Vec<FieldDef>, AppError> {
-    let roles: Vec<String> = crate::sql::query(
-        "select distinct r.key from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
-         where ra.account_id = $1 and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)",
-    )
-    .bind(current.id).scalar_all()
-    .await?;
+    let roles: Vec<String> = db::table("role_assignment as ra")
+        .join(
+            "role as r",
+            col("r.tenant_id").eq(col("ra.tenant_id")) & col("r.id").eq(col("ra.role_id")),
+        )
+        .filter(col("ra.account_id").eq(current.id))
+        .filter(db::raw!(
+            "current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)"
+        ))
+        .distinct()
+        .pluck("r.key")
+        .await?;
     let health = has(current.id, HEALTH_DATA_READ).await?;
     Ok(all
         .into_iter()
@@ -598,12 +640,12 @@ async fn special_values(
     current: &CurrentAccount,
     person: Uuid,
 ) -> Result<Map<String, Value>, AppError> {
-    let enc: Option<Vec<u8>> =
-        crate::sql::query("select custom_special_enc from person where id = $1")
-            .bind(person)
-            .scalar_optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+    let enc = Person::query()
+        .filter(Person::id.eq(person))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?
+        .custom_special_enc;
     match enc {
         None => Ok(Map::new()),
         Some(enc) => {
@@ -625,13 +667,15 @@ pub async fn person_values(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<CustomValues>, AppError> {
-    current.require(PERSON_READ).await?;
+    current
+        .authorize(models::PersonPolicy::view_any, ())
+        .await?;
     let all = defs(&current.tenant.default_locale).await?;
     let all_keys: Vec<String> = all.iter().map(|f| f.key.clone()).collect();
     let visible = readable(&current, all).await?;
-    let common: Map<String, Value> = crate::sql::query("select custom from person where id = $1")
-        .bind(person)
-        .scalar_optional::<Value>()
+    let common: Map<String, Value> = Person::query()
+        .filter(Person::id.eq(person))
+        .value(Person::custom)
         .await?
         .ok_or(AppError::NotFound)?
         .as_object()
@@ -663,10 +707,14 @@ pub async fn person_values(
         .filter(|k| values.contains_key(**k))
         .collect();
     if !read_special.is_empty() {
-        crate::sql::query("insert into audit_log (account_id, action, entity, entity_id, after) values ($1, 'read', 'person', $2, $3)")
-            .bind(current.id)
-            .bind(person)
-            .bind(json!({ "special_fields": read_special })).exec()
+        db::table("audit_log")
+            .insert(values! {
+                account_id: current.id,
+                action: "read",
+                entity: "person",
+                entity_id: person,
+                after: json!({ "special_fields": read_special }),
+            })
             .await?;
     }
     let visible_keys: HashSet<&str> = visible.iter().map(|f| f.key.as_str()).collect();
@@ -743,12 +791,11 @@ pub async fn update_person_values(
     }
     if !common.is_empty() {
         // le chiavi con null si tolgono, le altre si sostituiscono
-        let updated = crate::sql::query(
-            "update person set custom = jsonb_strip_nulls(custom || $2) where id = $1 and deleted_at is null",
-        )
-        .bind(person)
-        .bind(Value::Object(common)).exec()
-        .await?;
+        let common = Value::Object(common);
+        let updated = Person::query()
+            .filter(Person::id.eq(person) & Person::deleted_at.is_null())
+            .update_values(values! { custom: db::raw!("jsonb_strip_nulls(custom || {common})") })
+            .await?;
         if updated == 0 {
             return Err(AppError::NotFound);
         }
@@ -771,11 +818,10 @@ pub async fn update_person_values(
             &plain,
         )
         .await?;
-        crate::sql::query("update person set custom_special_enc = $2 where id = $1")
-            .bind(person)
-            .bind(enc)
-            .exec()
-            .await?;
+        update!(Person::query().filter(Person::id.eq(person)) {
+            custom_special_enc: enc,
+        })
+        .await?;
     }
     Ok(StatusCode::NO_CONTENT)
 }
