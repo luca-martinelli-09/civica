@@ -6,6 +6,7 @@ use crate::sql::Fetch as _;
 use std::collections::HashMap;
 
 use chrono::{Datelike, NaiveDate};
+use laravel::db::{self, col, sqlx::AssertSqlSafe};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -529,13 +530,19 @@ pub async fn person_catalog_api(current: CurrentAccount) -> Result<Json<Catalog>
 
 /// Fatti di una persona per le condizioni, a un giorno (di solito oggi o l'inizio dell'offerta).
 pub async fn person_facts(person: Uuid, day: NaiveDate) -> Result<Facts, AppError> {
-    let row: (Option<NaiveDate>, Option<String>, Option<String>, Value) = crate::sql::query(
-        "select birth_date, city, citizenship, custom from person where id = $1 and deleted_at is null",
-    )
-    .bind(person).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let (birth, city, citizenship, custom) = row;
+    let p = crate::models::Person::query()
+        .filter(crate::models::Person::id.eq(person))
+        .filter(crate::models::Person::deleted_at.is_null())
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let (birth, city, citizenship, custom) = (
+        p.birth_date.map(crate::support::time::to_naive),
+        p.city,
+        p.citizenship,
+        p.custom,
+    );
+    let on = crate::support::time::from_naive(day);
     let mut facts = Facts::new();
     if let Some(birth) = birth {
         let age = age_on(birth, day);
@@ -546,44 +553,63 @@ pub async fn person_facts(person: Uuid, day: NaiveDate) -> Result<Facts, AppErro
     }
     facts.insert("person.city".into(), json!(city));
     facts.insert("person.citizenship".into(), json!(citizenship));
-    let relationships: Vec<String> = crate::sql::query(
-        "select distinct t.code from person_relationship r
-         join relationship_type t on t.tenant_id = r.tenant_id and t.id = r.relationship_type_id
-         where r.person_id = $1 and r.valid_from <= $2 and (r.valid_to is null or r.valid_to >= $2)",
-    )
-    .bind(person)
-    .bind(day).scalar_all()
-    .await?;
+    let relationships: Vec<String> = db::table("person_relationship as r")
+        .join(
+            "relationship_type as t",
+            col("t.tenant_id").eq(col("r.tenant_id"))
+                & col("t.id").eq(col("r.relationship_type_id")),
+        )
+        .select(["t.code"])
+        .distinct()
+        .filter(col("r.person_id").eq(person) & col("r.valid_from").le(on))
+        .filter(col("r.valid_to").is_null() | col("r.valid_to").ge(on))
+        .get()
+        .await?;
     facts.insert("person.relationships".into(), json!(relationships));
-    let is_member: bool = crate::sql::query(
-        "select exists (select 1 from membership m
-                        join membership_status_rule r on r.tenant_id = m.tenant_id and r.legal_entity_id = m.legal_entity_id
-                         and r.code = m.status_code
-                         and (r.membership_type_id is null or r.membership_type_id = m.membership_type_id)
-                        where m.person_id = $1 and m.ended_on is null and r.counts_as_member)",
-    )
-    .bind(person).scalar_one()
-    .await?;
+    let is_member = db::table("membership as m")
+        .join(
+            "membership_status_rule as r",
+            col("r.tenant_id").eq(col("m.tenant_id"))
+                & col("r.legal_entity_id").eq(col("m.legal_entity_id"))
+                & col("r.code").eq(col("m.status_code"))
+                & (col("r.membership_type_id").is_null()
+                    | col("r.membership_type_id").eq(col("m.membership_type_id"))),
+        )
+        .filter(col("m.person_id").eq(person) & col("m.ended_on").is_null())
+        .filter(col("r.counts_as_member").eq(true))
+        .exists()
+        .await?;
     facts.insert("person.is_member".into(), json!(is_member));
-    let groups: Vec<String> = crate::sql::query(
-        "select g.code from standing_group_membership m
-         join standing_group g on g.tenant_id = m.tenant_id and g.id = m.standing_group_id
-         where m.person_id = $1 and m.valid_from <= $2 and (m.valid_to is null or m.valid_to >= $2)",
-    )
-    .bind(person)
-    .bind(day).scalar_all()
-    .await?;
+    let groups: Vec<String> = db::table("standing_group_membership as m")
+        .join(
+            "standing_group as g",
+            col("g.tenant_id").eq(col("m.tenant_id")) & col("g.id").eq(col("m.standing_group_id")),
+        )
+        .select(["g.code"])
+        .filter(col("m.person_id").eq(person) & col("m.valid_from").le(on))
+        .filter(col("m.valid_to").is_null() | col("m.valid_to").ge(on))
+        .get()
+        .await?;
     facts.insert("person.standing_groups".into(), json!(groups));
-    let enrolled: Vec<(String, String)> = crate::sql::query_built(&format!(
-        "select distinct o.code, t.code from enrollment e
-         join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
-         join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id
-         where e.person_id = $1 and e.status in {}",
-        crate::offers::ALIVE
-    ))
-    .bind(person)
-    .all()
-    .await?;
+    let enrolled: Vec<(String, String)> = db::table("enrollment as e")
+        .join(
+            "offer as o",
+            col("o.tenant_id").eq(col("e.tenant_id")) & col("o.id").eq(col("e.offer_id")),
+        )
+        .join(
+            "offer_type as t",
+            col("t.tenant_id").eq(col("o.tenant_id")) & col("t.id").eq(col("o.offer_type_id")),
+        )
+        .select(["o.code", "t.code"])
+        .distinct()
+        .filter(col("e.person_id").eq(person))
+        // `ALIVE` è un elenco fisso del codice
+        .filter(db::raw!(AssertSqlSafe(format!(
+            "e.status in {}",
+            crate::offers::ALIVE
+        ))))
+        .get()
+        .await?;
     let (offers, types): (Vec<String>, Vec<String>) = enrolled.into_iter().unzip();
     facts.insert("person.enrolled_offers".into(), json!(offers));
     let mut types = types;
@@ -591,6 +617,7 @@ pub async fn person_facts(person: Uuid, day: NaiveDate) -> Result<Facts, AppErro
     types.dedup();
     facts.insert("person.enrolled_offer_types".into(), json!(types));
     // documento valido = l'ultimo del tipo non è scaduto quel giorno (e, se serve, è verificato)
+    // SQL: `bool_or` per tipo di documento sul left join
     let documents: Vec<(String, bool)> = crate::sql::query(
         "select t.code, coalesce(bool_or(d.id is not null and (d.expires_on is null or d.expires_on >= $2)
                                          and (not t.needs_verification or d.status = 'verified')), false)
