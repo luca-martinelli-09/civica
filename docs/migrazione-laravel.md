@@ -162,6 +162,8 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | Tutele (`Guardianship`), note (`PersonNote`, `Valid<NoteInput>`), organizzazioni (`Organization`), con le loro policy | fatta; browser su `esempio-sport`: organizzazione "Comune di Lago Blu" creata e cercata (codice SDI in maiuscolo), nota nella cronologia di Luca Bassi |
 | Persone (elenco, scheda, creazione, modifica, ricerca) | fatta: modello `Person` con policy e factory, `PersonInput` con `Valid<T>`, query builder (anche la ricerca per similarità con `db::raw!`), test in stile Laravel (client di test, factory, `tenancy::run`); browser su `esempio-sport` |
 
+| Relazioni, rapporti, famiglie, campi personalizzati, documenti (e file e richieste), consensi, firme, fusione e decesso, import/export delle persone, GDPR, gruppi stabili, cestino | fatta: un modello per tabella con la sua policy (`RelationType`, `PersonRelationship`, `OptionList`/`OptionItem`, `CustomFieldGroup`, `PersonDocument`, `DocumentRequest`, `Notice`, `Consent`, `GuardianSignature`, `PersonMerge`, `StandingGroup`…), query builder per join e conteggi; restano in `sql::query`, ognuna con `// SQL: perché`, CTE, funzioni di finestra, `distinct on`, `to_jsonb`, catalogo, upsert che fondono jsonb, funzioni del database; test, clippy e contratto verdi, browser da fare |
+
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
 su `colonna is null`. Le funzioni `persons::insert`/`overwrite`/`validate` restano in sqlx per
 famiglie, fusione e import finché non si convertono.
@@ -254,6 +256,18 @@ famiglie, fusione e import finché non si convertono.
    `required.message("codice.errore")` dove una regola basta; date con jiff e
    `#[schema(value_type = …)]`. I commenti `///` dei tipi del contratto non si toccano.
 5. Verifica: test dell'area, `openapi` identico, clippy, browser sull'area.
+
+Note delle aree convertite il 2/12/2026:
+- le colonne array (`read_roles text[]`, `reminder_days integer[]`, `hidden_modules text[]`) non
+  hanno un tipo nei modelli né nei valori del query builder: `custom_field_def` e `document_type`
+  restano tabelle senza modello, scritte in SQL;
+- il nome nella lingua dell'ente: `models::name_in(locale)` (per `select`/`order_by` del builder)
+  e `models::localized(&json, locale)` (in Rust, stesso risultato: i jsonb arrivano con le chiavi
+  nel loro ordine);
+- in `db::raw!` gli interi si legano come `bigint`: `make_interval(days => {days}::int)`;
+- le date "oggi" e gli intervalli in giorni di calendario restano del database (`current_date`,
+  `make_interval`), che ha il fuso dell'ente; il query builder non legge i tipi chrono del
+  contratto, quindi le strutture con `DateTime<Utc>` si riempiono dai modelli (`support::time`).
 
 Restano su `sql::query` (connessione e transazione di Laravel, ma SQL scritto a mano) le aree non
 ancora passate da qui: `grep -c 'crate::sql::query' src/*.rs` dà la mappa.
