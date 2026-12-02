@@ -58,7 +58,6 @@ pub mod loan_kits;
 pub mod loan_requests;
 pub mod loans;
 pub mod mcp;
-pub mod members;
 pub mod membership;
 pub mod membership_fees;
 pub mod messages;

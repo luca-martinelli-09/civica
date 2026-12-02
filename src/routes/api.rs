@@ -13,7 +13,8 @@ use crate::http::handlers::{
     custom_field_groups, custom_fields, deceased, document_files, document_requests,
     document_template_versions, document_templates, document_types, documents, domains, duplicates,
     email_notices, family_signups, guardianships, handoffs, holidays, issued_document_signatures,
-    issued_documents, legal_entities, merges, my_locale, national_holidays, not_duplicates, notes,
+    issued_documents, legal_entities, membership_fees, membership_periods, membership_status_rules,
+    membership_types, memberships, merges, my_locale, national_holidays, not_duplicates, notes,
     notices, option_lists, organizations, person_access, person_anonymizations, person_checks,
     person_conditions, person_consents, person_custom_values, person_data_exports,
     person_documents, person_exports, person_imports, person_issued_documents, person_labels,
@@ -304,20 +305,20 @@ fn routes_1() -> Api {
         .routes(routes!(config_schema::show))
         .routes(routes!(profiles::index))
         .routes(routes!(profiles::apply))
-        .routes(routes!(members::types, members::create_type))
+        .routes(routes!(membership_types::index, membership_types::store))
 }
 
 fn routes_2() -> Api {
     Api::new()
-        .routes(routes!(members::update_type))
-        .routes(routes!(members::rules))
-        .routes(routes!(members::set_rules))
-        .routes(routes!(members::list, members::admit))
-        .routes(routes!(members::detail))
-        .routes(routes!(members::add_period))
-        .routes(routes!(members::add_fee))
-        .routes(routes!(members::change_number))
-        .routes(routes!(members::set_status))
+        .routes(routes!(membership_types::update))
+        .routes(routes!(membership_status_rules::index))
+        .routes(routes!(membership_status_rules::update))
+        .routes(routes!(memberships::index, memberships::store))
+        .routes(routes!(memberships::show))
+        .routes(routes!(membership_periods::store))
+        .routes(routes!(membership_fees::store))
+        .routes(routes!(memberships::change_number))
+        .routes(routes!(memberships::set_status))
         .routes(routes!(admissions::list, admissions::create))
         .routes(routes!(admissions::decide))
         .routes(routes!(admissions::pay))

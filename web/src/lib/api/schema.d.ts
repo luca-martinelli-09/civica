@@ -3283,7 +3283,7 @@ export interface paths {
          *     salva nulla (l'anteprima è obbligatoria prima di salvare: è la stessa chiamata). I cambi si
          *     registrano con motivo "modifica della regola". Permesso `structure.manage`.
          */
-        put: operations["members.set_rules"];
+        put: operations["membership_status_rules.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3523,7 +3523,7 @@ export interface paths {
             cookie?: never;
         };
         /** Regole di stato di un'entità, nell'ordine di valutazione. Permesso `person.read`. */
-        get: operations["members.rules"];
+        get: operations["membership_status_rules.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3540,10 +3540,10 @@ export interface paths {
             cookie?: never;
         };
         /** Tipi di tessera di tutte le entità. Permesso `person.read`. */
-        get: operations["members.types"];
+        get: operations["membership_types.index"];
         put?: never;
         /** Nuovo tipo di tessera. Permesso `structure.manage`. */
-        post: operations["members.create_type"];
+        post: operations["membership_types.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3559,7 +3559,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un tipo di tessera. Permesso `structure.manage`. */
-        put: operations["members.update_type"];
+        put: operations["membership_types.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3575,10 +3575,10 @@ export interface paths {
             cookie?: never;
         };
         /** Libro soci, per numero. Permesso `person.read`. */
-        get: operations["members.list"];
+        get: operations["memberships.index"];
         put?: never;
         /** Ammette un socio con il primo numero libero dell'entità. Permesso `membership.admit`. */
-        post: operations["members.admit"];
+        post: operations["memberships.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3708,7 +3708,7 @@ export interface paths {
             cookie?: never;
         };
         /** Un socio con i periodi coperti e lo storico degli stati. Permesso `person.read`. */
-        get: operations["members.detail"];
+        get: operations["memberships.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3749,7 +3749,7 @@ export interface paths {
          *     per una tessera cessata, per i pagamenti fino alla cessazione (lo storico).
          *     Permessi `membership.admit` e, con un importo, `payment.record`.
          */
-        post: operations["members.add_fee"];
+        post: operations["membership_fees.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3769,7 +3769,7 @@ export interface paths {
          *     resta unico nell'entità; vale anche per i soci cessati, che restano nel libro. Il cambio finisce
          *     nella cronologia. Permesso `structure.manage`.
          */
-        put: operations["members.change_number"];
+        put: operations["memberships.change_number"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3790,7 +3790,7 @@ export interface paths {
          * Registra il pagamento della quota (finché gli incassi non arrivano con F4): crea il periodo
          *     coperto e ricalcola lo stato. Permesso `membership.admit`.
          */
-        post: operations["members.add_period"];
+        post: operations["membership_periods.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3810,7 +3810,7 @@ export interface paths {
          *     (recesso, esclusione, decadenza) scrive la cessazione con la sua causale.
          *     Permesso `membership.status_set`.
          */
-        put: operations["members.set_status"];
+        put: operations["memberships.set_status"];
         post?: never;
         delete?: never;
         options?: never;
@@ -21521,7 +21521,7 @@ export interface operations {
             };
         };
     };
-    "members.set_rules": {
+    "membership_status_rules.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -22010,7 +22010,7 @@ export interface operations {
             };
         };
     };
-    "members.rules": {
+    "membership_status_rules.index": {
         parameters: {
             query: {
                 legal_entity_id: string;
@@ -22031,7 +22031,7 @@ export interface operations {
             };
         };
     };
-    "members.types": {
+    "membership_types.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -22050,7 +22050,7 @@ export interface operations {
             };
         };
     };
-    "members.create_type": {
+    "membership_types.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -22091,7 +22091,7 @@ export interface operations {
             };
         };
     };
-    "members.update_type": {
+    "membership_types.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -22124,7 +22124,7 @@ export interface operations {
             };
         };
     };
-    "members.list": {
+    "memberships.index": {
         parameters: {
             query?: {
                 legal_entity_id?: string | null;
@@ -22147,7 +22147,7 @@ export interface operations {
             };
         };
     };
-    "members.admit": {
+    "memberships.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -22338,7 +22338,7 @@ export interface operations {
             };
         };
     };
-    "members.detail": {
+    "memberships.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -22401,7 +22401,7 @@ export interface operations {
             };
         };
     };
-    "members.add_fee": {
+    "membership_fees.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -22444,7 +22444,7 @@ export interface operations {
             };
         };
     };
-    "members.change_number": {
+    "memberships.change_number": {
         parameters: {
             query?: never;
             header?: never;
@@ -22494,7 +22494,7 @@ export interface operations {
             };
         };
     };
-    "members.add_period": {
+    "membership_periods.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -22528,7 +22528,7 @@ export interface operations {
             };
         };
     };
-    "members.set_status": {
+    "memberships.set_status": {
         parameters: {
             query?: never;
             header?: never;

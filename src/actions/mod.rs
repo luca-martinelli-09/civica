@@ -14,6 +14,7 @@ pub mod emails;
 pub mod families;
 pub mod gdpr;
 pub mod holidays;
+pub mod memberships;
 pub mod person_io;
 pub mod persons;
 pub mod profiles;

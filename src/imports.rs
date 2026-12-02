@@ -469,16 +469,18 @@ async fn member(
     let admitted = row
         .date("admitted_on")?
         .ok_or_else(|| invalid("admitted_on mancante"))?;
-    let id = crate::members::insert_membership(&crate::members::NewMembership {
-        legal_entity_id: legal_entity,
-        person_id: person,
-        membership_type_id: type_id,
-        category: &category,
-        admitted_on: admitted,
-        admission_ref: None,
-        ratified_on: Some(admitted),
-        application_id: None,
-    })
+    let id = crate::actions::memberships::insert_membership(
+        &crate::actions::memberships::NewMembership {
+            legal_entity_id: legal_entity,
+            person_id: person,
+            membership_type_id: type_id,
+            category: &category,
+            admitted_on: admitted,
+            admission_ref: None,
+            ratified_on: Some(admitted),
+            application_id: None,
+        },
+    )
     .await?;
     if let Some(number) = row.text("member_number") {
         let number: i32 = number

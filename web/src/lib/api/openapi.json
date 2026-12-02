@@ -10492,7 +10492,7 @@
           "members"
         ],
         "summary": "Sostituisce le regole di stato di un'entità. Con `preview` mostra chi cambierebbe stato e non\nsalva nulla (l'anteprima è obbligatoria prima di salvare: è la stessa chiamata). I cambi si\nregistrano con motivo \"modifica della regola\". Permesso `structure.manage`.",
-        "operationId": "members.set_rules",
+        "operationId": "membership_status_rules.update",
         "parameters": [
           {
             "name": "legal_entity",
@@ -11479,7 +11479,7 @@
           "members"
         ],
         "summary": "Regole di stato di un'entità, nell'ordine di valutazione. Permesso `person.read`.",
-        "operationId": "members.rules",
+        "operationId": "membership_status_rules.index",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -11519,7 +11519,7 @@
           "members"
         ],
         "summary": "Tipi di tessera di tutte le entità. Permesso `person.read`.",
-        "operationId": "members.types",
+        "operationId": "membership_types.index",
         "responses": {
           "200": {
             "description": "",
@@ -11546,7 +11546,7 @@
           "members"
         ],
         "summary": "Nuovo tipo di tessera. Permesso `structure.manage`.",
-        "operationId": "members.create_type",
+        "operationId": "membership_types.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11602,7 +11602,7 @@
           "members"
         ],
         "summary": "Modifica un tipo di tessera. Permesso `structure.manage`.",
-        "operationId": "members.update_type",
+        "operationId": "membership_types.update",
         "parameters": [
           {
             "name": "membership_type",
@@ -11652,7 +11652,7 @@
           "members"
         ],
         "summary": "Libro soci, per numero. Permesso `person.read`.",
-        "operationId": "members.list",
+        "operationId": "memberships.index",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -11702,7 +11702,7 @@
           "members"
         ],
         "summary": "Ammette un socio con il primo numero libero dell'entità. Permesso `membership.admit`.",
-        "operationId": "members.admit",
+        "operationId": "memberships.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12026,7 +12026,7 @@
           "members"
         ],
         "summary": "Un socio con i periodi coperti e lo storico degli stati. Permesso `person.read`.",
-        "operationId": "members.detail",
+        "operationId": "memberships.show",
         "parameters": [
           {
             "name": "membership",
@@ -12123,7 +12123,7 @@
           "members"
         ],
         "summary": "La quota associativa pagata: il periodo coperto (se non c'è già), l'addebito «Quota associativa»\ne l'incasso con la ricevuta, che finisce in prima nota. Con importo 0 solo il periodo. Vale anche\nper una tessera cessata, per i pagamenti fino alla cessazione (lo storico).\nPermessi `membership.admit` e, con un importo, `payment.record`.",
-        "operationId": "members.add_fee",
+        "operationId": "membership_fees.store",
         "parameters": [
           {
             "name": "membership",
@@ -12190,7 +12190,7 @@
           "members"
         ],
         "summary": "Cambia il numero socio (es. per riprendere la numerazione delle tessere di prima). Il numero\nresta unico nell'entità; vale anche per i soci cessati, che restano nel libro. Il cambio finisce\nnella cronologia. Permesso `structure.manage`.",
-        "operationId": "members.change_number",
+        "operationId": "memberships.change_number",
         "parameters": [
           {
             "name": "membership",
@@ -12260,7 +12260,7 @@
           "members"
         ],
         "summary": "Registra il pagamento della quota (finché gli incassi non arrivano con F4): crea il periodo\ncoperto e ricalcola lo stato. Permesso `membership.admit`.",
-        "operationId": "members.add_period",
+        "operationId": "membership_periods.store",
         "parameters": [
           {
             "name": "membership",
@@ -12317,7 +12317,7 @@
           "members"
         ],
         "summary": "Fissa a mano lo stato di un socio, o lo riporta al calcolo. Uno stato che chiude il rapporto\n(recesso, esclusione, decadenza) scrive la cessazione con la sua causale.\nPermesso `membership.status_set`.",
-        "operationId": "members.set_status",
+        "operationId": "memberships.set_status",
         "parameters": [
           {
             "name": "membership",

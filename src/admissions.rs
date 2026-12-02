@@ -17,9 +17,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::memberships::{NewMembership, insert_membership};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::members::{MEMBER_SELECT, Member, NewMembership, Saved, insert_membership};
+use crate::http::handlers::memberships::{MEMBER_SELECT, Member, Saved};
 use crate::membership::{self, Duration};
 use crate::models::{
     LegalEntity, Membership, MembershipApplication, MembershipPeriod, MembershipPolicy,

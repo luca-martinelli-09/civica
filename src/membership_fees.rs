@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use crate::models::Membership;
 
+use crate::actions::memberships::{NewMembership, insert_membership};
 use crate::error::AppError;
-use crate::members::{NewMembership, insert_membership};
 use crate::membership::{self, Duration};
 
 /// Da chiamare dopo ogni incasso concluso, come per biglietti e prenotazioni.
