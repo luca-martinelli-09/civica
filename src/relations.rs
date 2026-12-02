@@ -10,11 +10,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::model::{create, update};
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
+use crate::models::{self, OrganizationPolicy};
 use crate::permissions::{PERSON_READ, PERSON_WRITE, STRUCTURE_MANAGE};
-use crate::persons::search_words;
 
 const NAME: &str = "coalesce(name_i18n ->> $1, name_i18n ->> 'it', (select value from jsonb_each_text(name_i18n) limit 1))";
 
@@ -47,9 +50,6 @@ pub struct OrganizationQuery {
     pub q: Option<String>,
 }
 
-const ORG_COLUMNS: &str =
-    "id, name, kind, tax_code, vat_number, sdi_code, pec, email, phone, address";
-
 /// Organizzazioni dell'ente, cercate per nome o codice fiscale. Permesso `person.read`.
 #[utoipa::path(get, path = "/organizations", tag = "persons", params(OrganizationQuery),
     security(("session" = [])), responses((status = 200, body = Vec<Organization>)))]
@@ -57,16 +57,38 @@ pub async fn organizations(
     current: CurrentAccount,
     Query(q): Query<OrganizationQuery>,
 ) -> Result<Json<Vec<Organization>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query_built(&format!(
-        "select {ORG_COLUMNS} from organization
-         where not exists (select 1 from unnest($1::text[]) w
-                           where not (name ilike w or coalesce(tax_code, '') ilike w or coalesce(vat_number, '') ilike w))
-         order by lower(name) limit 200"
-    ))
-    .bind(search_words(q.q.as_deref())).all()
-    .await?;
-    Ok(Json(rows))
+    current.authorize(OrganizationPolicy::view_any, ()).await?;
+    let mut found = models::Organization::query();
+    for word in q.q.as_deref().unwrap_or_default().split_whitespace() {
+        found = found.filter(
+            models::Organization::name.contains(word)
+                | models::Organization::tax_code.contains(word)
+                | models::Organization::vat_number.contains(word),
+        );
+    }
+    let rows = found
+        .order_by(laravel::db::raw!("lower(name)").asc())
+        .limit(200)
+        .get()
+        .await?;
+    Ok(Json(rows.into_iter().map(Organization::from).collect()))
+}
+
+impl From<models::Organization> for Organization {
+    fn from(o: models::Organization) -> Self {
+        Self {
+            id: o.id,
+            name: o.name,
+            kind: o.kind,
+            tax_code: o.tax_code,
+            vat_number: o.vat_number,
+            sdi_code: o.sdi_code,
+            pec: o.pec,
+            email: o.email,
+            phone: o.phone,
+            address: o.address,
+        }
+    }
 }
 
 fn clean_org(mut o: Organization) -> Result<Organization, AppError> {
@@ -99,21 +121,20 @@ pub async fn create_organization(
     Json(o): Json<Organization>,
 ) -> Result<(StatusCode, Json<RelationSaved>), AppError> {
     let o = clean_org(o)?;
-    current.require(PERSON_WRITE).await?;
-    let id = crate::sql::query(
-        "insert into organization (name, kind, tax_code, vat_number, sdi_code, pec, email, phone, address)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id",
-    )
-    .bind(o.name)
-    .bind(o.kind)
-    .bind(o.tax_code)
-    .bind(o.vat_number)
-    .bind(o.sdi_code)
-    .bind(o.pec)
-    .bind(o.email)
-    .bind(o.phone)
-    .bind(o.address).scalar_one()
-    .await?;
+    current.authorize(OrganizationPolicy::create, ()).await?;
+    let id = create!(models::Organization {
+        name: o.name,
+        kind: o.kind,
+        tax_code: o.tax_code,
+        vat_number: o.vat_number,
+        sdi_code: o.sdi_code,
+        pec: o.pec,
+        email: o.email,
+        phone: o.phone,
+        address: o.address,
+    })
+    .await?
+    .id;
     Ok((StatusCode::CREATED, Json(RelationSaved { id })))
 }
 
@@ -127,27 +148,23 @@ pub async fn update_organization(
     Json(o): Json<Organization>,
 ) -> Result<StatusCode, AppError> {
     let o = clean_org(o)?;
-    current.require(PERSON_WRITE).await?;
-    let updated = crate::sql::query(
-        "update organization set name = $2, kind = $3, tax_code = $4, vat_number = $5, sdi_code = $6,
-                pec = $7, email = $8, phone = $9, address = $10 where id = $1",
-    )
-    .bind(id)
-    .bind(o.name)
-    .bind(o.kind)
-    .bind(o.tax_code)
-    .bind(o.vat_number)
-    .bind(o.sdi_code)
-    .bind(o.pec)
-    .bind(o.email)
-    .bind(o.phone)
-    .bind(o.address).exec()
+    let mut organization = models::Organization::find_or_fail(id).await?;
+    current
+        .authorize(OrganizationPolicy::update, &organization)
+        .await?;
+    update!(organization {
+        name: o.name,
+        kind: o.kind,
+        tax_code: o.tax_code,
+        vat_number: o.vat_number,
+        sdi_code: o.sdi_code,
+        pec: o.pec,
+        email: o.email,
+        phone: o.phone,
+        address: o.address,
+    })
     .await?;
-    if updated == 0 {
-        Err(AppError::NotFound)
-    } else {
-        Ok(StatusCode::NO_CONTENT)
-    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ───────────────────────── Tipi di relazione ─────────────────────────

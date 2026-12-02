@@ -152,7 +152,7 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | Code e scheduler di Laravel al posto di `platform.job` e dei tick | fatta; browser: email di reimpostazione della password su `esempio-sport` passata dal job `messages.send` e arrivata in Mailpit |
 | Autenticazione di Laravel: password in bcrypt (le argon2 di prima si rifanno al primo accesso), guardia di sessione con `Account` | fatta; browser: accesso con password, uscita e SSO su `esempio-banda` (hash diventato `$2y$`, sessione in `sessions`) |
 | File sul filesystem di Laravel, cifrati, nei backup | fatta; browser: esportazione in background su `esempio-sport` (job `exports.build`, file cifrato sul disco, scaricato decifrato) |
-| Tutele (`Guardianship` con policy) e note (`PersonNote` con policy, `Valid<NoteInput>`) | fatta; test e contratto; nel browser con la scheda persona |
+| Tutele (`Guardianship`), note (`PersonNote`, `Valid<NoteInput>`), organizzazioni (`Organization`), con le loro policy | fatta; test e contratto; nel browser con la scheda persona |
 | Persone (elenco, scheda, creazione, modifica, ricerca) | fatta: modello `Person` con policy e factory, `PersonInput` con `Valid<T>`, query builder (anche la ricerca per similarità con `db::raw!`), test in stile Laravel (client di test, factory, `tenancy::run`); browser su `esempio-sport` |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
@@ -230,3 +230,23 @@ famiglie, fusione e import finché non si convertono.
 - Database che avevano file nelle colonne `bytea`: `ops/cargo.sh run -- files:from-database` li
   copia sul disco e scrive il percorso, senza togliere le vecchie colonne. Quello di sviluppo non
   ne aveva: ha le colonne `path` nuove e le vecchie, vuote.
+
+### Come si converte un'area ai modelli (schema usato per persone, tutele, note)
+
+1. Modello in `src/models/<tabella>.rs` (`#[model(table = "…")]`): `tenant_id` e le colonne con
+   un valore predefinito `#[default]`, chiave `id`; date con `laravel::time` (jiff); niente campo
+   `updated_at` se la tabella non lo riempie da sé (Laravel lo scriverebbe anche alla creazione:
+   rinominarlo con `#[column("updated_at")]`). Enum delle colonne con `Enum` (+ `sqlx::Type` se
+   servono ancora a una query SQL). Esportarlo in `models/mod.rs`.
+2. Policy nello stesso file (`#[policy]` su `CurrentAccount`): `account.permits(PERMESSO)`, e
+   `Access::deny_as_not_found()` dove prima una condizione nella `where` dava 404.
+3. Handler: `create!`/`update!`/`find_or_fail`/`Model::query().filter(…)` al posto delle query di
+   una tabella sola; le letture con join, CTE o `jsonb` restano `sql::query` (modulo `sql`). Gli
+   errori di vincolo con `sql::constraint(&e)` / `sql::is_foreign_key_violation(&e)`.
+4. Input: `#[laravel::input] #[validate(anyone)] #[derive(utoipa::ToSchema)]` e `Valid<T>`, con
+   `required.message("codice.errore")` dove una regola basta; date con jiff e
+   `#[schema(value_type = …)]`. I commenti `///` dei tipi del contratto non si toccano.
+5. Verifica: test dell'area, `openapi` identico, clippy, browser sull'area.
+
+Restano su `sql::query` (connessione e transazione di Laravel, ma SQL scritto a mano) le aree non
+ancora passate da qui: `grep -c 'crate::sql::query' src/*.rs` dà la mappa.
