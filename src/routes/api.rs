@@ -8,10 +8,11 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    children, co_guardians, custom_field_groups, custom_fields, document_files, document_types,
-    documents, family_signups, guardianships, notes, option_lists, organizations,
+    children, co_guardians, custom_field_groups, custom_fields, document_files, document_requests,
+    document_types, documents, family_signups, guardianships, notes, option_lists, organizations,
     person_custom_values, person_documents, person_relations, person_relationships, persons,
-    portal_document_files, relation_types, relationship_types, search, tenant_modules, timeline,
+    portal_document_files, portal_document_requests, relation_types, relationship_types, search,
+    tenant_modules, timeline,
 };
 use crate::*;
 
@@ -119,10 +120,10 @@ fn ledger_routes() -> Api {
         .routes(routes!(exports::run_file))
         .routes(routes!(exports::public_file))
         .routes(routes!(
-            document_requests::portal_list,
-            document_requests::request
+            portal_document_requests::index,
+            portal_document_requests::store
         ))
-        .routes(routes!(document_requests::list))
+        .routes(routes!(document_requests::index))
         .routes(routes!(document_requests::decide))
         .routes(routes!(
             notifications::preferences,

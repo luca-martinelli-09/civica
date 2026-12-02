@@ -1593,7 +1593,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le richieste di documenti. Permesso `person.read`. */
-        get: operations["document_requests.list"];
+        get: operations["document_requests.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6046,14 +6046,14 @@ export interface paths {
             cookie?: never;
         };
         /** Le richieste della famiglia e le iscrizioni vive per cui farne. Basta l'accesso. */
-        get: operations["document_requests.portal_list"];
+        get: operations["portal_document_requests.index"];
         put?: never;
         /**
          * Chiede l'attestato di frequenza di un'iscrizione viva della famiglia, o il riepilogo per il 730
          *     di un anno delle spese pagate da una persona della famiglia (che deve averne). Una richiesta
          *     uguale ancora in attesa basta: la seconda è rifiutata. Basta l'accesso.
          */
-        post: operations["document_requests.request"];
+        post: operations["portal_document_requests.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17908,7 +17908,7 @@ export interface operations {
             };
         };
     };
-    "document_requests.list": {
+    "document_requests.index": {
         parameters: {
             query?: {
                 /** @description `requested`, `approved`, `rejected`; senza, tutte. */
@@ -27217,7 +27217,7 @@ export interface operations {
             };
         };
     };
-    "document_requests.portal_list": {
+    "portal_document_requests.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27236,7 +27236,7 @@ export interface operations {
             };
         };
     };
-    "document_requests.request": {
+    "portal_document_requests.store": {
         parameters: {
             query?: never;
             header?: never;

@@ -4873,7 +4873,7 @@
           "documents"
         ],
         "summary": "Le richieste di documenti. Permesso `person.read`.",
-        "operationId": "document_requests.list",
+        "operationId": "document_requests.index",
         "parameters": [
           {
             "name": "status",
@@ -19708,7 +19708,7 @@
           "portal"
         ],
         "summary": "Le richieste della famiglia e le iscrizioni vive per cui farne. Basta l'accesso.",
-        "operationId": "document_requests.portal_list",
+        "operationId": "portal_document_requests.index",
         "responses": {
           "200": {
             "description": "",
@@ -19732,7 +19732,7 @@
           "portal"
         ],
         "summary": "Chiede l'attestato di frequenza di un'iscrizione viva della famiglia, o il riepilogo per il 730\ndi un anno delle spese pagate da una persona della famiglia (che deve averne). Una richiesta\nuguale ancora in attesa basta: la seconda è rifiutata. Basta l'accesso.",
-        "operationId": "document_requests.request",
+        "operationId": "portal_document_requests.store",
         "requestBody": {
           "content": {
             "application/json": {
