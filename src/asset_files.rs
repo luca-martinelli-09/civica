@@ -12,15 +12,19 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::model::create;
+
 use crate::auth::CurrentAccount;
 use crate::document_files::{FileQuery, MAX_BYTES, sniff};
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{INVENTORY_MANAGE, PERSON_READ};
+use crate::models::{self, InventoryPolicy};
 use crate::structure::Saved;
+use crate::support::time::to_utc;
 
-const MAX_FILES: i64 = 30;
+const MAX_FILES: u64 = 30;
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct AssetFile {
     pub id: Uuid,
     pub file_name: String,
@@ -36,14 +40,21 @@ pub async fn list(
     current: CurrentAccount,
     Path(asset): Path<Uuid>,
 ) -> Result<Json<Vec<AssetFile>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select id, file_name, content_type, size_bytes, created_at from asset_file
-         where asset_id = $1 order by created_at desc",
-    )
-    .bind(asset)
-    .all()
-    .await?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
+    let rows = models::AssetFile::query()
+        .filter(models::AssetFile::asset_id.eq(asset))
+        .order_by(models::AssetFile::created_at.desc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|f| AssetFile {
+            id: f.id,
+            file_name: f.file_name,
+            content_type: f.content_type,
+            size_bytes: f.size_bytes,
+            created_at: to_utc(f.created_at),
+        })
+        .collect();
     Ok(Json(rows))
 }
 
@@ -67,44 +78,47 @@ pub async fn upload(
     if name.is_empty() {
         return Err(invalid("nome del file"));
     }
-    current.require(INVENTORY_MANAGE).await?;
-    let (exists, count): (bool, i64) = crate::sql::query(
-        "select exists (select 1 from asset where id = $1), (select count(*) from asset_file where asset_id = $1)",
-    )
-    .bind(asset).one()
-    .await?;
-    if !exists {
+    current.authorize(InventoryPolicy::manage, ()).await?;
+    if !models::Asset::query()
+        .filter(models::Asset::id.eq(asset))
+        .exists()
+        .await?
+    {
         return Err(AppError::NotFound);
     }
+    let count = models::AssetFile::query()
+        .filter(models::AssetFile::asset_id.eq(asset))
+        .count()
+        .await?;
     if count >= MAX_FILES {
         return Err(invalid("al massimo 30 file per bene"));
     }
     let path = crate::files::put(current.tenant.id, "beni", &body).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into asset_file (asset_id, file_name, content_type, size_bytes, path, uploaded_by_account_id)
-         values ($1, $2, $3, $4, $5, $6) returning id",
-    )
-    .bind(asset)
-    .bind(&name)
-    .bind(kind)
-    .bind(body.len() as i32)
-    .bind(path)
-    .bind(current.id).scalar_one()
+    let file = create!(models::AssetFile {
+        asset_id: asset,
+        file_name: &name,
+        content_type: kind,
+        size_bytes: body.len() as i32,
+        path,
+        uploaded_by_account_id: current.id,
+    })
     .await?;
-    Ok((StatusCode::CREATED, Json(Saved { id })))
+    Ok((StatusCode::CREATED, Json(Saved { id: file.id })))
 }
 
 /// Il file, da vedere nel browser. Permesso `person.read`.
 #[utoipa::path(get, path = "/asset-files/{id}", tag = "inventory", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn download(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
-    current.require(PERSON_READ).await?;
-    let (name, kind, path): (String, String, String) =
-        crate::sql::query("select file_name, content_type, path from asset_file where id = $1")
-            .bind(id)
-            .optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
+    let models::AssetFile {
+        file_name: name,
+        content_type: kind,
+        path,
+        ..
+    } = models::AssetFile::find(id)
+        .await?
+        .ok_or(AppError::NotFound)?;
     let data = crate::files::get(current.tenant.id, "beni", &path).await?;
     let safe: String = name
         .chars()
@@ -134,7 +148,8 @@ pub async fn download(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<R
 #[utoipa::path(delete, path = "/asset-files/{id}", tag = "inventory", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(INVENTORY_MANAGE).await?;
+    current.authorize(InventoryPolicy::manage, ()).await?;
+    // SQL: `delete … returning path`: il file esce dal disco una volta sola
     let path: String = crate::sql::query("delete from asset_file where id = $1 returning path")
         .bind(id)
         .scalar_optional()
