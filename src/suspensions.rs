@@ -203,31 +203,20 @@ async fn apply(
 }
 
 async fn resume_in(enrollment: Uuid) -> Result<bool, AppError> {
-    // bloccata: con due riprese insieme la seconda aspetta e non la trova più aperta
-    let suspension = EnrollmentSuspension::query()
-        .filter(EnrollmentSuspension::enrollment_id.eq(enrollment))
-        .filter(EnrollmentSuspension::resumed_at.is_null())
-        .lock_for_update()
-        .first()
-        .await?;
-    let Some(mut suspension) = suspension else {
+    // SQL: `update … returning` dello stato di prima, in una sola istruzione (una ripresa sola)
+    let previous: Option<String> = crate::sql::query(
+        "update enrollment_suspension set resumed_at = now(), ends_on = coalesce(ends_on, current_date)
+         where enrollment_id = $1 and resumed_at is null returning previous_status",
+    )
+    .bind(enrollment)
+    .scalar_optional()
+    .await?;
+    let Some(previous) = previous else {
         return Ok(false);
     };
-    let ends_on = match suspension.ends_on {
-        Some(day) => day,
-        None => from_naive(crate::tenancy::today().await?),
-    };
-    update!(suspension {
-        resumed_at: laravel::now(),
-        ends_on,
-    })
-    .await?;
     let suspended = Enrollment::query()
         .filter(Enrollment::id.eq(enrollment) & Enrollment::status.eq("suspended"));
-    update!(suspended {
-        status: suspension.previous_status,
-    })
-    .await?;
+    update!(suspended { status: previous }).await?;
     Ok(true)
 }
 
