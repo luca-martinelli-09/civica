@@ -6,6 +6,8 @@ use crate::sql::Fetch as _;
 use axum::Json;
 use axum::http::{HeaderMap, StatusCode};
 use axum_extra::extract::CookieJar;
+use laravel::db::{self, col, values};
+use laravel::model::create;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -15,13 +17,14 @@ use crate::auth::{CurrentAccount, hash_password, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::messages::{NewEmail, enqueue_email};
+use crate::models::{self, Account};
 use crate::permissions::ACCOUNT_INVITE;
 use crate::tenancy::Tenant;
 
 const MIN_PASSWORD_CHARS: usize = 10;
 const MAX_PASSWORD_CHARS: usize = 200;
 /// Oltre questo numero di richieste in 15 minuti per lo stesso account non si mandano altre email.
-const MAX_REQUESTS: i64 = 3;
+const MAX_REQUESTS: u64 = 3;
 
 #[derive(Clone, Copy)]
 enum Purpose {
@@ -83,40 +86,49 @@ async fn issue(
     purpose: Purpose,
     origin: &str,
 ) -> Result<bool, AppError> {
-    let recent: i64 = crate::sql::query(
-        "select count(*) from auth_token where account_id = $1 and purpose = $2 and created_at > now() - interval '15 minutes'",
-    )
-    .bind(account_id)
-    .bind(purpose.code()).scalar_one()
-    .await?;
+    let tokens = db::table("auth_token")
+        .filter(col("account_id").eq(account_id) & col("purpose").eq(purpose.code()));
+    let recent = tokens
+        .clone()
+        .filter(db::raw!("created_at > now() - interval '15 minutes'"))
+        .count()
+        .await?;
     if recent >= MAX_REQUESTS {
         return Ok(false);
     }
-    crate::sql::query("update auth_token set used_at = now() where account_id = $1 and purpose = $2 and used_at is null")
-        .bind(account_id)
-        .bind(purpose.code()).exec()
+    tokens
+        .filter(col("used_at").is_null())
+        .update(values! { used_at: db::raw!("now()") })
         .await?;
     let token = new_token();
-    crate::sql::query(
-        "insert into auth_token (account_id, purpose, token_hash, expires_at)
-         values ($1, $2, $3, now() + make_interval(mins => $4))",
-    )
-    .bind(account_id)
-    .bind(purpose.code())
-    .bind(token_hash(&token))
-    .bind(purpose.ttl_minutes())
-    .exec()
-    .await?;
+    let minutes = purpose.ttl_minutes();
+    db::table("auth_token")
+        .insert(values! {
+            account_id: account_id,
+            purpose: purpose.code(),
+            token_hash: token_hash(&token),
+            expires_at: db::raw!("now() + make_interval(mins => {minutes}::int)"),
+        })
+        .await?;
 
-    let (person_id, email, name, locale, tenant_name): (Uuid, String, String, String, String) = crate::sql::query(
-        "select p.id, a.email, p.first_name, coalesce(a.locale, p.preferred_locale, t.default_locale), t.name
-         from account a
-         join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
-         join platform.tenant t on t.id = a.tenant_id
-         where a.id = $1",
-    )
-    .bind(account_id).one()
-    .await?;
+    let (person_id, email, name, locale, tenant_name): (Uuid, String, String, String, String) =
+        db::table("account as a")
+            .join(
+                "person as p",
+                col("p.tenant_id").eq(col("a.tenant_id")) & col("p.id").eq(col("a.person_id")),
+            )
+            .join("platform.tenant as t", col("t.id").eq(col("a.tenant_id")))
+            .select((
+                "p.id",
+                "a.email",
+                "p.first_name",
+                db::raw!("coalesce(a.locale, p.preferred_locale, t.default_locale)")
+                    .alias("locale"),
+                "t.name",
+            ))
+            .filter(col("a.id").eq(account_id))
+            .sole()
+            .await?;
     let (page, template) = purpose.page_and_template();
     enqueue_email(NewEmail {
         person_id: Some(person_id),
@@ -140,6 +152,7 @@ async fn issue(
 
 /// Usa il token: valido una sola volta, entro la scadenza. Restituisce l'account.
 async fn consume(token: &str, purpose: Purpose) -> Result<Uuid, AppError> {
+    // SQL: `update … returning`: il token si consuma nella stessa istruzione che lo cerca
     crate::sql::query(
         "update auth_token set used_at = now()
          where token_hash = $1 and purpose = $2 and used_at is null and expires_at > now()
@@ -166,12 +179,11 @@ async fn request_email(
     email: &str,
     purpose: Purpose,
 ) -> Result<StatusCode, AppError> {
-    let account: Option<Uuid> = crate::sql::query(
-        "select id from account where lower(email) = lower($1) and status = 'active'",
-    )
-    .bind(email.trim())
-    .scalar_optional()
-    .await?;
+    let email = email.trim();
+    let account: Option<Uuid> = db::table("account")
+        .filter(db::raw!("lower(email) = lower({email})") & col("status").eq("active"))
+        .value("id")
+        .await?;
     if let Some(account_id) = account {
         issue(
             tenant,
@@ -221,42 +233,42 @@ pub async fn password_reset_confirm(
     check_password(&req.password)?;
     let hash = hash_password_blocking(req.password).await?;
     let account_id = consume(&req.token, Purpose::PasswordReset).await?;
+    // SQL: `set_config` dell'autore per l'audit
     crate::sql::query("select set_config('app.account_id', $1, true)")
         .bind(account_id.to_string())
         .exec()
         .await?;
-    let updated = crate::sql::query(
-        "update account set password_hash = $2, email_verified_at = coalesce(email_verified_at, now())
-         where id = $1 and status = 'active'",
-    )
-    .bind(account_id)
-    .bind(hash).exec()
-    .await?;
+    let updated = db::table("account")
+        .filter(col("id").eq(account_id) & col("status").eq("active"))
+        .update(values! {
+            password_hash: hash,
+            email_verified_at: db::raw!("coalesce(email_verified_at, now())"),
+        })
+        .await?;
     if updated == 0 {
         return Err(AppError::TokenInvalid);
     }
     // chi cambia la password per un'intrusione la chiude tutta: sessioni, passkey e app collegate
     // (MCP) che qualcuno può aver aggiunto con una sessione rubata; si riaggiungono dopo l'accesso
-    crate::sql::query("delete from sessions where user_id = $1")
-        .bind(account_id)
-        .exec()
+    db::table("sessions")
+        .filter(col("user_id").eq(account_id))
+        .delete()
         .await?;
-    crate::sql::query("delete from account_passkey where account_id = $1")
-        .bind(account_id)
-        .exec()
+    models::AccountPasskey::query()
+        .filter(models::AccountPasskey::account_id.eq(account_id))
+        .delete()
         .await?;
-    crate::sql::query(
-        "update oauth_grant set revoked_at = now() where account_id = $1 and revoked_at is null",
-    )
-    .bind(account_id)
-    .exec()
-    .await?;
-    crate::sql::query(
-        "delete from login_attempt where email = (select lower(email) from account where id = $1)",
-    )
-    .bind(account_id)
-    .exec()
-    .await?;
+    db::table("oauth_grant")
+        .filter(col("account_id").eq(account_id) & col("revoked_at").is_null())
+        .update(values! { revoked_at: db::raw!("now()") })
+        .await?;
+    let email = db::table("account")
+        .select([db::raw!("lower(email)")])
+        .filter(col("id").eq(account_id));
+    db::table("login_attempt")
+        .filter(col("email").eq(email))
+        .delete()
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -289,23 +301,18 @@ pub async fn magic_link_confirm(
     Json(req): Json<TokenRequest>,
 ) -> Result<crate::auth::LoginOutcome, AppError> {
     let account_id = consume(&req.token, Purpose::MagicLink).await?;
-    let active: bool = crate::sql::query(
-        "update account set email_verified_at = coalesce(email_verified_at, now())
-         where id = $1 and status = 'active' returning true",
-    )
-    .bind(account_id)
-    .scalar_optional()
-    .await?
-    .unwrap_or(false);
-    if !active {
+    let active = db::table("account")
+        .filter(col("id").eq(account_id) & col("status").eq("active"))
+        .update(values! { email_verified_at: db::raw!("coalesce(email_verified_at, now())") })
+        .await?;
+    if active == 0 {
         return Err(AppError::TokenInvalid);
     }
     // il link prova solo la casella di posta: con la verifica in due passaggi serve anche il codice
-    let two_factor: bool =
-        crate::sql::query("select totp_enabled_at is not null from account where id = $1")
-            .bind(account_id)
-            .scalar_one()
-            .await?;
+    let two_factor = Account::find_or_fail(account_id)
+        .await?
+        .totp_enabled_at
+        .is_some();
     if two_factor {
         let challenge = crate::twofa::start_challenge(account_id).await?;
         return Ok(crate::auth::LoginOutcome::SecondStep(Json(
@@ -343,32 +350,18 @@ pub async fn invite(
     Json(req): Json<InvitationRequest>,
 ) -> Result<(StatusCode, Json<Invitation>), AppError> {
     current.require(ACCOUNT_INVITE).await?;
-    let email: Option<String> = crate::sql::query("select email from person where id = $1")
-        .bind(req.person_id)
-        .scalar_optional()
+    let email = models::Person::find_or_fail(req.person_id)
         .await?
-        .ok_or(AppError::NotFound)?;
-    let email = email
+        .email
         .filter(|e| !e.trim().is_empty())
         .ok_or(AppError::PersonWithoutEmail)?;
-    let existing: Option<(Uuid, String)> =
-        crate::sql::query("select id, status from account where person_id = $1")
-            .bind(req.person_id)
-            .optional()
-            .await?;
-    let account_id = match existing {
-        Some((_, status)) if status != "invited" => return Err(AppError::AccountAlreadyActive),
-        Some((id, _)) => id,
-        None => crate::sql::query("insert into account (person_id, email, status) values ($1, $2, 'invited') returning id")
-            .bind(req.person_id)
-            .bind(email.trim()).scalar_one()
-            .await?,
+    let account_id = match account_of(req.person_id).await? {
+        Some(account) if account.status != "invited" => return Err(AppError::AccountAlreadyActive),
+        Some(account) => account.id,
+        None => invited(req.person_id, email.trim()).await?,
     };
     // l'invito parte sempre: è un'azione esplicita della segreteria
-    crate::sql::query("delete from auth_token where account_id = $1 and purpose = 'invite'")
-        .bind(account_id)
-        .exec()
-        .await?;
+    forget_invites(account_id).await?;
     issue(
         &current.tenant,
         account_id,
@@ -394,25 +387,39 @@ pub(crate) async fn invite_person(
     email: &str,
     origin: &str,
 ) -> Result<Uuid, AppError> {
-    let existing: Option<(Uuid, String)> =
-        crate::sql::query("select id, status from account where person_id = $1")
-            .bind(person_id)
-            .optional()
-            .await?;
-    let account_id = match existing {
-        Some((id, status)) if status != "invited" => return Ok(id),
-        Some((id, _)) => id,
-        None => crate::sql::query("insert into account (person_id, email, status) values ($1, $2, 'invited') returning id")
-            .bind(person_id)
-            .bind(email).scalar_one()
-            .await?,
+    let account_id = match account_of(person_id).await? {
+        Some(account) if account.status != "invited" => return Ok(account.id),
+        Some(account) => account.id,
+        None => invited(person_id, email).await?,
     };
-    crate::sql::query("delete from auth_token where account_id = $1 and purpose = 'invite'")
-        .bind(account_id)
-        .exec()
-        .await?;
+    forget_invites(account_id).await?;
     issue(tenant, account_id, Purpose::Invite, origin).await?;
     Ok(account_id)
+}
+
+async fn account_of(person_id: Uuid) -> laravel::Result<Option<Account>> {
+    Account::query()
+        .filter(Account::person_id.eq(person_id))
+        .first()
+        .await
+}
+
+/// L'account nuovo di una persona invitata.
+async fn invited(person_id: Uuid, email: &str) -> laravel::Result<Uuid> {
+    Ok(create!(Account {
+        person_id: person_id,
+        email: email,
+        status: "invited",
+    })
+    .await?
+    .id)
+}
+
+async fn forget_invites(account_id: Uuid) -> laravel::Result<u64> {
+    db::table("auth_token")
+        .filter(col("account_id").eq(account_id) & col("purpose").eq("invite"))
+        .delete()
+        .await
 }
 
 /// Link di accesso a chi ha già un account attivo e prova a registrarsi di nuovo.
@@ -438,18 +445,19 @@ pub async fn invitation_accept(
     check_password(&req.password)?;
     let hash = hash_password_blocking(req.password).await?;
     let account_id = consume(&req.token, Purpose::Invite).await?;
+    // SQL: `set_config` dell'autore per l'audit
     crate::sql::query("select set_config('app.account_id', $1, true)")
         .bind(account_id.to_string())
         .exec()
         .await?;
-    let activated = crate::sql::query(
-        "update account set password_hash = $2, status = 'active', email_verified_at = now()
-         where id = $1 and status = 'invited'",
-    )
-    .bind(account_id)
-    .bind(hash)
-    .exec()
-    .await?;
+    let activated = db::table("account")
+        .filter(col("id").eq(account_id) & col("status").eq("invited"))
+        .update(values! {
+            password_hash: hash,
+            status: "active",
+            email_verified_at: db::raw!("now()"),
+        })
+        .await?;
     if activated == 0 {
         return Err(AppError::TokenInvalid);
     }
