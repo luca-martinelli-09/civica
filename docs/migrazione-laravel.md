@@ -455,3 +455,49 @@ Note delle aree dell'accesso, della piattaforma e del gancio dell'ente (2/12/202
 
 Restano su `sql::query` (connessione e transazione di Laravel, ma SQL scritto a mano) 381 query in
 tutto `src/`, ognuna con il suo `// SQL: perché`: `grep -c 'crate::sql::query' src/*.rs` dà la mappa.
+
+### Handler e input in stile Laravel (dal 2/12/2026)
+
+Gli handler passano da `src/<area>.rs` a `src/http/handlers/<risorsa>.rs` (un file per risorsa,
+azioni `index`/`show`/`store`/`update`/`destroy` o verbi chiari), la logica usata da altri moduli
+in `src/actions/<dominio>.rs`; corpi con `Valid<T>`, query con `#[laravel::query]`, stato con
+`Inject<AppState>`, risposte `laravel::Result` con `Json`/`Created`/`NoContent`. Pilota: persone
+(`099b08e`).
+
+- Persone e configurazione (gruppo 1): note, tutele, organizzazioni e relazioni, rapporti,
+  famiglie, campi personalizzati, documenti e file, richieste di documenti, consensi, firme,
+  fusione e decesso, import/export delle persone, GDPR, gruppi stabili, cestino; struttura,
+  vocabolario, lingue, festività, ruoli, identità visiva, domini, profili, widget, controlli,
+  condizioni, modelli di documento, email, API della configurazione. Risorse: `timeline`, `notes`,
+  `guardianships`, `organizations`, `relation_types`, `person_relations`, `relationship_types`,
+  `person_relationships`, `family_signups`, `tenant_modules`, `children`, `co_guardians`,
+  `option_lists`, `custom_fields`, `custom_field_groups`, `person_custom_values`,
+  `document_types`, `person_documents`, `documents`, `document_files`, `portal_document_files`,
+  `document_requests`, `portal_document_requests`, `notices`, `person_consents`,
+  `issued_document_signatures`, `duplicates`, `not_duplicates`, `merges`, `deceased`,
+  `person_exports`, `person_labels`, `person_imports`, `tenant_exports`, `person_data_exports`,
+  `person_anonymizations`, `standing_groups`, `standing_group_members`, `person_standing_groups`,
+  `trashed_persons` (e `persons::destroy`), `structure`, `legal_entities`, `unit_types`, `units`,
+  `seasons`, `terms`, `resolved_terms`, `tenant_language`, `my_locale`, `holidays`,
+  `national_holidays`, `roles`, `person_access`, `role_assignments`, `branding`, `branding_logos`,
+  `branding_signatures`, `domains`, `site`, `tls_ask`, `handoffs`, `profiles`, `widget_origins`,
+  `public_widget_origins`, `widgets`, `public_widgets`, `consistency_checks`,
+  `consistency_check_people`, `person_checks`, `person_conditions`, `email_notices`,
+  `config_exports`, `config_imports`, `config_schema`, `document_templates`,
+  `document_template_versions`, `person_issued_documents`, `issued_documents`; azioni
+  `relationships`, `families`, `custom_fields`, `documents`, `document_files`, `consents`,
+  `signatures`, `person_io`, `gdpr`, `trash`, `holidays`, `branding`, `domains`, `profiles`,
+  `checks`, `conditions`, `emails`, `config`, `document_templates`. Note: binding del modello dove
+  l'handler dava già 404 per un id inesistente (prima del 403, ora); `Params<Uuid>` dove l'id
+  serve solo a filtrare una lista (una persona di un altro ente resta una lista vuota), dove il
+  parametro non ha il nome del modello (`{note}`, `{document}`, `{unit}`…) o dove la riga si legge
+  bloccata e filtrata (`for update`: decisione su una richiesta, pubblicazione di
+  un'informativa, annullo di una fusione, decesso, anonimizzazione, periodi dei gruppi, fine di
+  un'assegnazione); `flatten` non c'è negli input (nuova tutela letta da `request.json()`), un
+  corpo che è una mappa libera si legge con `request.json()`; una query senza
+  `into_params(parameter_in = Query)` prima va con `#[param(nullable)]` sugli `Option` per tenere
+  il contratto; gli enum dentro un input derivano `Enum` (`FileFormat`, tipi di campo, `Pick`),
+  `db::Json` dà già `Project` (`WidgetStyle`); gli enum delle colonne passano nel modello
+  (`Visibility`, `SeasonStatus`, `WidgetStyle`); `include_str!` spostati in `actions/` vogliono un
+  `../` in più; `error::laravel_response` apre un `AppError::Laravel` annidato (un errore di
+  `detached` tornava `internal`); `layouts` e `config_io` restano dove sono (non sono handler).
