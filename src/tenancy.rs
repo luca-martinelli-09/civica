@@ -114,6 +114,8 @@ pub async fn resolve_tenant(
     // Prima il sottodominio della piattaforma, poi i domini propri attivi (analisi §13.13).
     let slug = slug_from_host(host, &state.base_domain);
     use crate::sql::Fetch as _;
+    // SQL: l'ente dal sottodominio o dal dominio proprio attivo (join a sinistra, ordine sul
+    // sottodominio), prima di conoscere l'ente
     let tenant = crate::sql::query(
         "select t.id, t.slug, t.name, t.default_locale, t.require_staff_2fa, t.family_signup,
                 coalesce(d.allow_backoffice, true) as backoffice, t.status = 'inactive' as read_only
@@ -222,6 +224,7 @@ pub async fn run_by<T, E: From<laravel::Error>>(
 /// L'ente della transazione in corso (`app.tenant_id`).
 pub async fn current() -> laravel::Result<Uuid> {
     use crate::sql::Fetch as _;
+    // SQL: la funzione del database che legge `app.tenant_id`
     crate::sql::query("select app_tenant()").scalar_one().await
 }
 
@@ -277,6 +280,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Tenant {
 /// L'ente per id (console della piattaforma).
 pub async fn by_id(id: Uuid) -> Result<Option<Tenant>, AppError> {
     use crate::sql::Fetch as _;
+    // SQL: le stesse colonne calcolate della risoluzione del dominio, sulla tabella della piattaforma
     Ok(crate::sql::query(
         "select t.id, t.slug, t.name, t.default_locale, t.require_staff_2fa, t.family_signup, true as backoffice,
                 t.status = 'inactive' as read_only
@@ -290,6 +294,8 @@ pub async fn by_id(id: Uuid) -> Result<Option<Tenant>, AppError> {
 /// L'ente di un account Stripe collegato (webhook della piattaforma, fuori dal sottodominio).
 pub async fn by_stripe_account(account: &str) -> Result<Option<Tenant>, AppError> {
     use crate::sql::Fetch as _;
+    // SQL: le stesse colonne calcolate della risoluzione del dominio, sulla tabella della piattaforma
+    // SQL: le colonne calcolate dell'ente, col join sull'account Stripe della piattaforma
     Ok(crate::sql::query(
         "select t.id, t.slug, t.name, t.default_locale, t.require_staff_2fa, t.family_signup, true as backoffice, t.status = 'inactive' as read_only
          from platform.stripe_account s join platform.tenant t on t.id = s.tenant_id
@@ -359,6 +365,7 @@ pub async fn begin_by(
 /// nell'audit e si possono annullare insieme (`undo_operation`).
 pub async fn start_operation() -> Result<Uuid, AppError> {
     use crate::sql::Fetch as _;
+    // SQL: `set_config` del gancio dell'audit, con la chiave del database
     let id: String =
         crate::sql::query("select set_config('app.operation_id', uuidv7()::text, true)")
             .scalar_one()
@@ -378,6 +385,7 @@ pub fn logged<T: Default>(tenant: Uuid, what: &str, result: Result<T, AppError>)
 /// Il giorno di oggi in Italia: le scadenze dei nostri enti non cambiano a mezzanotte UTC.
 pub async fn today() -> laravel::Result<chrono::NaiveDate> {
     use crate::sql::Fetch as _;
+    // SQL: l'ora del database (inizio della transazione) nel fuso italiano
     crate::sql::query("select (now() at time zone 'Europe/Rome')::date")
         .scalar_one()
         .await
