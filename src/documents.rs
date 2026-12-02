@@ -7,6 +7,9 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -15,7 +18,9 @@ use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::messages::{NewEmail, enqueue_email};
-use crate::permissions::{PERSON_READ, PERSON_WRITE, STRUCTURE_MANAGE};
+use crate::models::{DocumentStatus, PersonDocument as Document, PersonDocumentPolicy};
+use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
+use crate::support::time::from_naive;
 
 const NAME: &str = "coalesce(name_i18n ->> $1, name_i18n ->> 'it', (select value from jsonb_each_text(name_i18n) limit 1))";
 
@@ -57,6 +62,7 @@ pub struct DocumentType {
     responses((status = 200, body = Vec<DocumentType>)))]
 pub async fn types(current: CurrentAccount) -> Result<Json<Vec<DocumentType>>, AppError> {
     current.require(PERSON_READ).await?;
+    // SQL: `reminder_days` è un array di interi, che il query builder non legge
     let rows = crate::sql::query_built(&format!(
         "select id, code, {NAME} as name, has_expiry, privacy_class, needs_verification, reminder_days, active
          from document_type order by not active, 3"
@@ -121,6 +127,7 @@ pub async fn create_type(
 ) -> Result<(StatusCode, Json<DocumentSaved>), AppError> {
     let (code, name) = check_type(&t)?;
     current.require(STRUCTURE_MANAGE).await?;
+    // SQL: `reminder_days` è un array di interi, che i modelli non scrivono
     let id = crate::sql::query(
         "insert into document_type (code, name_i18n, has_expiry, privacy_class, needs_verification, reminder_days, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6, $7, $8) returning id",
@@ -152,6 +159,7 @@ pub async fn update_type(
 ) -> Result<StatusCode, AppError> {
     let (code, name) = check_type(&t)?;
     current.require(STRUCTURE_MANAGE).await?;
+    // SQL: `reminder_days` è un array di interi; il nome si fonde nel jsonb
     let updated = crate::sql::query(
         "update document_type set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
                 has_expiry = $5, privacy_class = $6, needs_verification = $7, reminder_days = $8, active = $9
@@ -205,13 +213,16 @@ pub async fn of_person(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<PersonDocument>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current
+        .authorize(PersonDocumentPolicy::view_any, ())
+        .await?;
     let rows = list(person, &current.tenant.default_locale).await?;
     Ok(Json(rows))
 }
 
 /// Documenti di una persona col semaforo: dal back-office o dal portale.
 pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<PersonDocument>, AppError> {
+    // SQL: funzione di finestra (`row_number`) per l'ultimo documento di ogni tipo
     Ok(crate::sql::query_built(&format!(
         "select d.id, d.document_type_id,
                 coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
@@ -243,12 +254,11 @@ async fn check_document(d: &DocumentInput) -> Result<Value, AppError> {
     if d.issued_on.zip(d.expires_on).is_some_and(|(i, e)| e < i) {
         return Err(AppError::DatesInvalid);
     }
-    let has_expiry: bool =
-        crate::sql::query("select has_expiry from document_type where id = $1 and active")
-            .bind(d.document_type_id)
-            .scalar_optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+    let has_expiry: bool = db::table("document_type")
+        .filter(col("id").eq(d.document_type_id) & col("active").eq(true))
+        .value("has_expiry")
+        .await?
+        .ok_or(AppError::NotFound)?;
     if has_expiry && d.expires_on.is_none() {
         return Err(AppError::ExpiryRequired);
     }
@@ -277,7 +287,7 @@ pub async fn create(
     Path(person): Path<Uuid>,
     Json(d): Json<DocumentInput>,
 ) -> Result<(StatusCode, Json<DocumentSaved>), AppError> {
-    current.require(PERSON_WRITE).await?;
+    current.authorize(PersonDocumentPolicy::create, ()).await?;
     let id = insert(person, &d, current.id).await?;
     Ok((StatusCode::CREATED, Json(DocumentSaved { id })))
 }
@@ -289,21 +299,20 @@ pub(crate) async fn insert(
     account: Uuid,
 ) -> Result<Uuid, AppError> {
     let attrs = check_document(d).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into person_document (person_id, document_type_id, issued_on, expires_on, attrs, uploaded_by_account_id)
-         values ($1, $2, $3, $4, $5, $6) returning id",
-    )
-    .bind(person)
-    .bind(d.document_type_id)
-    .bind(d.issued_on)
-    .bind(d.expires_on)
-    .bind(attrs)
-    .bind(account).scalar_one()
+    let id = create!(Document {
+        person_id: person,
+        document_type_id: d.document_type_id,
+        issued_on: d.issued_on.map(from_naive),
+        expires_on: d.expires_on.map(from_naive),
+        attrs,
+        uploaded_by_account_id: account,
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
-        _ => e.into(),
-    })?;
+    .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+        true => AppError::NotFound,
+        false => e.into(),
+    })?
+    .id;
     events::emit(
         "document.registered",
         "person_document",
@@ -319,19 +328,18 @@ pub(crate) async fn insert(
     security(("session" = [])),
     responses((status = 204, description = "Verificato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn verify(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
-    let updated = crate::sql::query(
-        "update person_document set status = 'verified', verified_by_account_id = $2, verified_at = now(),
-                rejection_reason = null where id = $1",
-    )
-    .bind(id)
-    .bind(current.id).exec()
+    let mut document = Document::find_or_fail(id).await?;
+    current
+        .authorize(PersonDocumentPolicy::update, &document)
+        .await?;
+    update!(document {
+        status: DocumentStatus::Verified,
+        verified_by_account_id: current.id,
+        verified_at: laravel::now().timestamp(),
+        rejection_reason: None::<String>,
+    })
     .await?;
-    if updated == 0 {
-        Err(AppError::NotFound)
-    } else {
-        Ok(StatusCode::NO_CONTENT)
-    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Toglie un documento registrato per errore. Permesso `person.write`.
@@ -339,16 +347,12 @@ pub async fn verify(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Sta
     security(("session" = [])),
     responses((status = 204, description = "Tolto"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
-    let removed = crate::sql::query("delete from person_document where id = $1")
-        .bind(id)
-        .exec()
+    let document = Document::find_or_fail(id).await?;
+    current
+        .authorize(PersonDocumentPolicy::update, &document)
         .await?;
-    if removed == 0 {
-        Err(AppError::NotFound)
-    } else {
-        Ok(StatusCode::NO_CONTENT)
-    }
+    document.delete().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ───────────────────────── Avvisi di scadenza ─────────────────────────
@@ -367,15 +371,16 @@ struct Due {
 /// suoi tutori che ricevono le comunicazioni. Ogni avviso parte una volta sola. Restituisce
 /// quanti documenti hanno avuto l'avviso.
 pub async fn send_reminders() -> Result<usize, AppError> {
-    let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
-        "select id, name, default_locale from platform.tenant where status = 'active'",
-    )
-    .all()
-    .await?;
+    let tenants: Vec<(Uuid, String, String)> = db::table("platform.tenant")
+        .select(["id", "name", "default_locale"])
+        .filter(col("status").eq("active"))
+        .get()
+        .await?;
     let mut sent = 0;
     for (tenant, tenant_name, locale) in tenants {
         let one = crate::tenancy::run(tenant, async || {
             // solo l'ultimo documento di ogni tipo: un certificato già rinnovato non va ricordato
+            // SQL: scadenza fra i giorni d'avviso del tipo (`= any(reminder_days)`) e `not exists` correlati
             let due: Vec<Due> = crate::sql::query(
                 "select d.id as document_id, (d.expires_on - current_date) as days, p.id as person_id,
                         p.first_name || ' ' || p.last_name as person_name,
@@ -395,6 +400,7 @@ pub async fn send_reminders() -> Result<usize, AppError> {
             .bind(&locale).all()
             .await?;
             for d in due {
+                // SQL: `union` della persona con i suoi tutori
                 let recipients: Vec<(Uuid, String, String)> = crate::sql::query(
                     "select p.id, p.email, p.first_name from person p where p.id = $1 and p.email is not null
                      union
@@ -422,12 +428,12 @@ pub async fn send_reminders() -> Result<usize, AppError> {
                     )
                     .await?;
                 }
-                crate::sql::query(
-                    "insert into document_reminder (person_document_id, days_before) values ($1, $2)",
-                )
-                .bind(d.document_id)
-                .bind(d.days).exec()
-                .await?;
+                db::table("document_reminder")
+                    .insert(values! {
+                        person_document_id: d.document_id,
+                        days_before: d.days,
+                    })
+                    .await?;
                 sent += 1;
             }
             Ok::<_, AppError>(())
