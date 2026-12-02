@@ -163,6 +163,7 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | Persone (elenco, scheda, creazione, modifica, ricerca) | fatta: modello `Person` con policy e factory, `PersonInput` con `Valid<T>`, query builder (anche la ricerca per similarità con `db::raw!`), test in stile Laravel (client di test, factory, `tenancy::run`); browser su `esempio-sport` |
 | Relazioni, rapporti, famiglie, campi personalizzati, documenti (e file e richieste), consensi, firme, fusione e decesso, import/export delle persone, GDPR, gruppi stabili, cestino | fatta: un modello per tabella con la sua policy (`RelationType`, `PersonRelationship`, `OptionList`/`OptionItem`, `CustomFieldGroup`, `PersonDocument`, `DocumentRequest`, `Notice`, `Consent`, `GuardianSignature`, `PersonMerge`, `StandingGroup`…), query builder per join e conteggi; restano in `sql::query`, ognuna con `// SQL: perché`, CTE, funzioni di finestra, `distinct on`, `to_jsonb`, catalogo, upsert che fondono jsonb, funzioni del database; test, clippy e contratto verdi, browser da fare |
 | Struttura (entità, registri, tipi di unità, unità, stagioni), vocabolario, lingue, festività, ruoli e assegnazioni, identità visiva, domini propri e passaggio fra domini, template e modelli di documento ed email, documenti emessi, profili, widget, controlli, condizioni, import/export della configurazione | fatta: modelli `LegalEntity` (con `registrations` e `branding`), `LegalEntityRegistration`, `LegalForm` (`platform.legal_form`), `UnitType`, `Section`, `Season`, `TermLabel`, `Holiday`, `Role`, `RoleAssignment`, `Branding`, `BrandAsset` (chiave `sha256`), `TenantDomain` (`platform.tenant_domain`, chiave `host`), `AuthToken`, `DocumentTemplate` (con `issued`), `IssuedDocument`, `TenantProfile`, `Widget`, `WidgetOrigin`; policy `LegalEntityPolicy`, `SectionPolicy`, `SeasonPolicy`, `TermLabelPolicy`, `HolidayPolicy`, `RolePolicy`, `TenantDomainPolicy`, `DocumentTemplatePolicy`, `WidgetPolicy`; restano 21 `sql::query`, ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
+| Soci (tipi di tessera, regole di stato, libro soci, quote, stati manuali), stato dei soci, tessera inclusa nell'iscrizione, ammissioni e strumenti del consiglio, affiliazioni e tessere, tipi di offerta, offerte (opzioni, scelte, requisiti), iscrizioni (anche in blocco, regole scritte, riepilogo), add-on, lista d'attesa, sospensioni, trasferimenti, listini, tariffari, regole di prezzo | fatta: modelli `Membership` (con `person`, `periods`, `status_changes`), `MembershipPeriod`, `MembershipStatusChange`, `MembershipApplication`, `AffiliationBody`, `Card`, `OfferType`, `Offer`, `OfferOption`, `OfferOptionChoice`, `RequirementRule`, `Enrollment` (con `person`), `EnrollmentSuspension`, `OfferAddon`, `OfferPrice`, `PriceList` (con `items`), `PriceListItem`, `PriceRule`; policy `MembershipPolicy`, `AffiliationBodyPolicy`, `CardPolicy`, `OfferTypePolicy`, `OfferPolicy`, `EnrollmentPolicy`, `PricePolicy`; restano 62 `sql::query` (erano 181), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
 su `colonna is null`. Le funzioni `persons::insert`/`overwrite`/`validate` restano in sqlx per
@@ -288,6 +289,27 @@ Note delle aree della configurazione (2/12/2026):
 - `laravel::now()` è uno `Zoned`: per le colonne `Timestamp` serve `.timestamp()`; `plus` vuole
   `laravel::time::Dates` in scope; `support::time::from_utc` porta un istante chrono del contratto
   nel query builder.
+
+Note delle aree di soci, offerte e iscrizioni (2/12/2026):
+- `membership_type` e `membership_status_rule` restano senza modello: colonne `text[]` (categorie) e
+  `interval` (durata, scarti delle regole), che i modelli non hanno; si leggono col query builder
+  dove non servono quelle colonne, in SQL dove servono (`make_interval`, `extract`);
+- le tabelle dell'economia (`charge`, `installment`, `payment`, `payment_allocation`,
+  `charge_adjustment`) sono di un'altra area: qui col query builder (`db::table`), e in SQL dove
+  serve l'id uuid di una riga nuova (`insert_get_id` dà solo chiavi intere) o un `insert … select`;
+- il nome nella lingua che si fonde col jsonb delle altre lingue in un `update`: `update_values` con
+  `db::raw!("name_i18n || jsonb_build_object({locale}::text, {name}::text)")` (tipi di offerta,
+  offerte); negli upsert resta SQL;
+- restano in SQL gli `update … returning` che restituiscono altro dall'esito (iscrizioni in blocco,
+  offerte scadute della lista d'attesa, ripresa di una sospensione, trasferimento) e gli
+  `insert … where not exists` (periodi coperti dalla quota); dove serviva solo l'esito,
+  `update!` su una query filtrata e il conteggio (ritiro, approvazione, ratifica, numero socio);
+- `models::Enrollment::ALIVE`/`ENDED` sono gli stati di `offers::ALIVE` (ancora usato dall'SQL)
+  come elenco per `is_in`: vanno tenuti uguali;
+- i tipi di contratto con lo stesso nome di un modello (`OfferType`, `Enrollment`, `PriceList`,
+  `PriceRule`, `AffiliationBody`, `OfferPrice`) restano negli handler: il modello si chiama con
+  `models::…`;
+- i `Vec<&str>` si passano a `is_in`/`is_not_in` per valore (`codes.clone()`), non per riferimento.
 
 Restano su `sql::query` (connessione e transazione di Laravel, ma SQL scritto a mano) le aree non
 ancora passate da qui: `grep -c 'crate::sql::query' src/*.rs` dà la mappa.
