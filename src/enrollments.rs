@@ -619,7 +619,7 @@ pub(crate) async fn waitlisted(offer: Uuid) -> laravel::Result<Vec<Uuid>> {
 }
 
 /// Le scelte in corso di un'iscrizione.
-async fn chosen_choices(id: Uuid) -> laravel::Result<Vec<Uuid>> {
+pub(crate) async fn chosen_choices(id: Uuid) -> laravel::Result<Vec<Uuid>> {
     db::table("enrollment_option")
         .filter(col("enrollment_id").eq(id) & col("removed_at").is_null())
         .pluck("offer_option_choice_id")

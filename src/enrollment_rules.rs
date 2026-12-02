@@ -9,11 +9,11 @@
 //!
 //! Esempio: `count("laboratorio", "Danza") == 0 or consecutive("laboratorio", "Danza") >= 2`.
 
-use crate::sql::Fetch as _;
 use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::Path;
+use laravel::auth::Authorizable as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -21,8 +21,8 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::conditions::{CatalogField, Facts, Kind};
 use crate::error::{AppError, ErrorBody};
+use crate::models::{Enrollment, OfferPolicy};
 use crate::offers::OfferOption;
-use crate::permissions::OFFER_MANAGE;
 
 const FUEL: u64 = 20_000;
 
@@ -207,28 +207,26 @@ pub async fn preview(
     Json(input): Json<RulePreviewInput>,
 ) -> Result<Json<Vec<RulePreviewRow>>, AppError> {
     let locale = &current.tenant.default_locale;
-    current.require(OFFER_MANAGE).await?;
+    current.authorize(OfferPolicy::manage, ()).await?;
     let catalog = crate::conditions::catalog(locale).await?;
     check(&input.script, &catalog).map_err(AppError::OfferInvalid)?;
     let options = crate::offers::options_of(locale, offer).await?;
-    let enrollments: Vec<(Uuid, Uuid, String)> = crate::sql::query_built(&format!(
-        "select e.id, e.person_id, concat_ws(' ', p.first_name, p.last_name)
-         from enrollment e join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
-         where e.offer_id = $1 and e.status in {}
-         order by e.created_at desc limit 30",
-        crate::offers::ALIVE
-    ))
-    .bind(offer)
-    .all()
-    .await?;
+    let enrollments = Enrollment::query()
+        .filter(Enrollment::offer_id.eq(offer) & Enrollment::takes_place())
+        .order_by(Enrollment::created_at.desc())
+        .limit(30)
+        .with(Enrollment::person)
+        .get()
+        .await?;
     let today = crate::tenancy::today().await?;
     let mut rows = vec![];
-    for (enrollment, person, person_name) in enrollments {
-        let chosen: Vec<Uuid> = crate::sql::query(
-            "select offer_option_choice_id from enrollment_option where enrollment_id = $1 and removed_at is null",
-        )
-        .bind(enrollment).scalar_all()
-        .await?;
+    for enrollment in enrollments {
+        let person = enrollment.person_id;
+        let person_name = format!(
+            "{} {}",
+            enrollment.person.first_name, enrollment.person.last_name
+        );
+        let chosen = crate::enrollments::chosen_choices(enrollment.id).await?;
         let picked = picked(&options, &chosen);
         let facts = crate::conditions::person_facts(person, today).await?;
         let outcome = passes(&input.script, &facts, &picked);

@@ -1,11 +1,12 @@
 use laravel::auth::{Access, policy};
-use laravel::model::model;
+use laravel::model::{BelongsTo, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde_json::Value;
 
 use crate::auth::CurrentAccount;
+use crate::models::Person;
 use crate::permissions::{ENROLLMENT_WRITE, PERSON_READ};
 
 /// Stati di un'iscrizione che occupano un posto (come `offers::ALIVE`).
@@ -50,6 +51,9 @@ pub struct Enrollment {
     pub parent_enrollment_id: Option<Uuid>,
     pub transferred_from_enrollment_id: Option<Uuid>,
     pub promo_code: Option<String>,
+
+    #[belongs_to]
+    pub person: BelongsTo<Person>,
 }
 
 impl Enrollment {
