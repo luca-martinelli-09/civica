@@ -5,8 +5,8 @@ use chrono::NaiveDate;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::actions::custom_fields::{self, PrivacyClass};
 use crate::auth::CurrentAccount;
-use crate::custom_fields::{self, PrivacyClass};
 use crate::error::AppError;
 use crate::sql::Fetch as _;
 use crate::tabular::{Cell, Table};

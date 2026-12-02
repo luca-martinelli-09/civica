@@ -10,9 +10,9 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
+use crate::actions::custom_fields;
 use crate::actions::relationships::{ENTITY, NAME};
 use crate::auth::CurrentAccount;
-use crate::custom_fields;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::http::handlers::relationship_types::RelationshipSaved;

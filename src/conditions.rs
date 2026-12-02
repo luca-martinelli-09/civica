@@ -476,8 +476,8 @@ mod tests {
 use axum::Json;
 use uuid::Uuid;
 
+use crate::actions::custom_fields::{FieldType, PrivacyClass, defs};
 use crate::auth::CurrentAccount;
-use crate::custom_fields::{FieldType, PrivacyClass, defs};
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::PERSON_READ;
 

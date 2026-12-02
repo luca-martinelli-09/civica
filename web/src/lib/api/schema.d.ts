@@ -1537,7 +1537,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuovo gruppo di campi delle persone (es. "Scheda sanitaria"). Permesso `structure.manage`. */
-        post: operations["custom_fields.create_group"];
+        post: operations["custom_field_groups.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1555,10 +1555,10 @@ export interface paths {
          * Gruppi e campi personalizzati delle persone, dei rapporti o dei beni (definizioni, senza
          *     valori). Permesso `person.read`.
          */
-        get: operations["custom_fields.fields"];
+        get: operations["custom_fields.index"];
         put?: never;
         /** Nuovo campo personalizzato. Permesso `structure.manage`. */
-        post: operations["custom_fields.create_field"];
+        post: operations["custom_fields.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1577,7 +1577,7 @@ export interface paths {
          * Modifica un campo (la chiave e il tipo restano: i valori già salvati non cambiano forma).
          *     Permesso `structure.manage`.
          */
-        put: operations["custom_fields.update_field"];
+        put: operations["custom_fields.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4687,10 +4687,10 @@ export interface paths {
             cookie?: never;
         };
         /** Elenchi di opzioni dell'ente con le voci, in ordine. Permesso `person.read`. */
-        get: operations["custom_fields.option_lists"];
+        get: operations["option_lists.index"];
         put?: never;
         /** Nuovo elenco di opzioni. Permesso `structure.manage`. */
-        post: operations["custom_fields.create_option_list"];
+        post: operations["option_lists.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4706,7 +4706,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica nome e voci di un elenco. Permesso `structure.manage`. */
-        put: operations["custom_fields.update_option_list"];
+        put: operations["option_lists.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5362,12 +5362,12 @@ export interface paths {
          * Valori dei campi personalizzati di una persona. La lettura di dati particolari resta
          *     nell'audit. Permesso `person.read`.
          */
-        get: operations["custom_fields.person_values"];
+        get: operations["person_custom_values.show"];
         /**
          * Salva valori dei campi personalizzati. Si scrivono solo i campi che l'account può leggere.
          *     Permesso `person.write`.
          */
-        put: operations["custom_fields.update_person_values"];
+        put: operations["person_custom_values.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -17780,7 +17780,7 @@ export interface operations {
             };
         };
     };
-    "custom_fields.create_group": {
+    "custom_field_groups.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -17812,7 +17812,7 @@ export interface operations {
             };
         };
     };
-    "custom_fields.fields": {
+    "custom_fields.index": {
         parameters: {
             query?: {
                 /** @description `person` (predefinito), `relationship` o `asset`. */
@@ -17834,7 +17834,7 @@ export interface operations {
             };
         };
     };
-    "custom_fields.create_field": {
+    "custom_fields.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -17875,7 +17875,7 @@ export interface operations {
             };
         };
     };
-    "custom_fields.update_field": {
+    "custom_fields.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -24526,7 +24526,7 @@ export interface operations {
             };
         };
     };
-    "custom_fields.option_lists": {
+    "option_lists.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -24545,7 +24545,7 @@ export interface operations {
             };
         };
     };
-    "custom_fields.create_option_list": {
+    "option_lists.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -24586,7 +24586,7 @@ export interface operations {
             };
         };
     };
-    "custom_fields.update_option_list": {
+    "option_lists.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -25967,7 +25967,7 @@ export interface operations {
             };
         };
     };
-    "custom_fields.person_values": {
+    "person_custom_values.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -25997,7 +25997,7 @@ export interface operations {
             };
         };
     };
-    "custom_fields.update_person_values": {
+    "person_custom_values.update": {
         parameters: {
             query?: never;
             header?: never;

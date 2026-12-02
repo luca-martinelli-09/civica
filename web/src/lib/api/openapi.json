@@ -4680,7 +4680,7 @@
           "structure"
         ],
         "summary": "Nuovo gruppo di campi delle persone (es. \"Scheda sanitaria\"). Permesso `structure.manage`.",
-        "operationId": "custom_fields.create_group",
+        "operationId": "custom_field_groups.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4726,7 +4726,7 @@
           "structure"
         ],
         "summary": "Gruppi e campi personalizzati delle persone, dei rapporti o dei beni (definizioni, senza\nvalori). Permesso `person.read`.",
-        "operationId": "custom_fields.fields",
+        "operationId": "custom_fields.index",
         "parameters": [
           {
             "name": "entity",
@@ -4767,7 +4767,7 @@
           "structure"
         ],
         "summary": "Nuovo campo personalizzato. Permesso `structure.manage`.",
-        "operationId": "custom_fields.create_field",
+        "operationId": "custom_fields.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4823,7 +4823,7 @@
           "structure"
         ],
         "summary": "Modifica un campo (la chiave e il tipo restano: i valori già salvati non cambiano forma).\nPermesso `structure.manage`.",
-        "operationId": "custom_fields.update_field",
+        "operationId": "custom_fields.update",
         "parameters": [
           {
             "name": "custom_field",
@@ -15544,7 +15544,7 @@
           "structure"
         ],
         "summary": "Elenchi di opzioni dell'ente con le voci, in ordine. Permesso `person.read`.",
-        "operationId": "custom_fields.option_lists",
+        "operationId": "option_lists.index",
         "responses": {
           "200": {
             "description": "",
@@ -15571,7 +15571,7 @@
           "structure"
         ],
         "summary": "Nuovo elenco di opzioni. Permesso `structure.manage`.",
-        "operationId": "custom_fields.create_option_list",
+        "operationId": "option_lists.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -15627,7 +15627,7 @@
           "structure"
         ],
         "summary": "Modifica nome e voci di un elenco. Permesso `structure.manage`.",
-        "operationId": "custom_fields.update_option_list",
+        "operationId": "option_lists.update",
         "parameters": [
           {
             "name": "option_list",
@@ -17767,7 +17767,7 @@
           "persons"
         ],
         "summary": "Valori dei campi personalizzati di una persona. La lettura di dati particolari resta\nnell'audit. Permesso `person.read`.",
-        "operationId": "custom_fields.person_values",
+        "operationId": "person_custom_values.show",
         "parameters": [
           {
             "name": "person",
@@ -17812,7 +17812,7 @@
           "persons"
         ],
         "summary": "Salva valori dei campi personalizzati. Si scrivono solo i campi che l'account può leggere.\nPermesso `person.write`.",
-        "operationId": "custom_fields.update_person_values",
+        "operationId": "person_custom_values.update",
         "parameters": [
           {
             "name": "person",

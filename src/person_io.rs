@@ -16,9 +16,9 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::custom_fields::{self, FieldDef, FieldType, PrivacyClass};
 use crate::actions::persons::{LIST_FILTER, order_by, search_words, validate};
 use crate::auth::CurrentAccount;
-use crate::custom_fields::{self, FieldDef, FieldType, PrivacyClass};
 use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::http::handlers::persons::{PersonInput, Sex};

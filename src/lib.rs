@@ -29,7 +29,6 @@ pub mod consents;
 pub mod console;
 pub mod credit;
 pub mod crypto;
-pub mod custom_fields;
 pub mod delivery;
 pub mod dns;
 pub mod document_files;

@@ -2,10 +2,14 @@
 
 pub mod children;
 pub mod co_guardians;
+pub mod custom_field_groups;
+pub mod custom_fields;
 pub mod family_signups;
 pub mod guardianships;
 pub mod notes;
+pub mod option_lists;
 pub mod organizations;
+pub mod person_custom_values;
 pub mod person_relations;
 pub mod person_relationships;
 pub mod persons;

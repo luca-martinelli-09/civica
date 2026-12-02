@@ -8,7 +8,8 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    children, co_guardians, family_signups, guardianships, notes, organizations, person_relations,
+    children, co_guardians, custom_field_groups, custom_fields, family_signups, guardianships,
+    notes, option_lists, organizations, person_custom_values, person_relations,
     person_relationships, persons, relation_types, relationship_types, search, tenant_modules,
     timeline,
 };
@@ -506,17 +507,14 @@ fn routes_5() -> Api {
         .routes(routes!(emails::notices))
         .routes(routes!(emails::customize))
         .routes(routes!(document_templates::pdf))
+        .routes(routes!(option_lists::index, option_lists::store))
+        .routes(routes!(option_lists::update))
+        .routes(routes!(custom_fields::index, custom_fields::store))
+        .routes(routes!(custom_fields::update))
+        .routes(routes!(custom_field_groups::store))
         .routes(routes!(
-            custom_fields::option_lists,
-            custom_fields::create_option_list
-        ))
-        .routes(routes!(custom_fields::update_option_list))
-        .routes(routes!(custom_fields::fields, custom_fields::create_field))
-        .routes(routes!(custom_fields::update_field))
-        .routes(routes!(custom_fields::create_group))
-        .routes(routes!(
-            custom_fields::person_values,
-            custom_fields::update_person_values
+            person_custom_values::show,
+            person_custom_values::update
         ))
         .routes(routes!(structure::create_entity))
         .routes(routes!(structure::update_entity))
