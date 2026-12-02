@@ -10,9 +10,12 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::model::{create, update};
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::PAYMENT_RECORD;
+use crate::models::{self, PaymentPolicy};
 
 #[derive(Deserialize, utoipa::IntoParams)]
 pub struct EntityQuery {
@@ -56,7 +59,8 @@ pub async fn open(
     current: CurrentAccount,
     Query(q): Query<EntityQuery>,
 ) -> Result<Json<OpenCash>, AppError> {
-    current.require(PAYMENT_RECORD).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
+    // SQL: incassi aperti con chi paga e la ricevuta in vigore (condizioni condivise con la chiusura)
     let payments: Vec<CashPayment> = crate::sql::query_built(&format!(
         "select p.id, p.received_on, p.amount_cents, pe.first_name || ' ' || pe.last_name as payer_name,
                 d.year || '/' || lpad(d.number::text, 4, '0') as receipt_number
@@ -65,6 +69,7 @@ pub async fn open(
     .bind(current.id)
     .bind(q.legal_entity_id).all()
     .await?;
+    // SQL: come sopra, coi rimborsi
     let refunds_cents: i64 = crate::sql::query_built(&format!(
         "select coalesce(sum(r.amount_cents), 0)::bigint {OPEN_REFUNDS}"
     ))
@@ -109,7 +114,8 @@ pub async fn close(
     current: CurrentAccount,
     Json(c): Json<ClosingInput>,
 ) -> Result<(StatusCode, Json<CashClosing>), AppError> {
-    current.require(PAYMENT_RECORD).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
+    // SQL: lucchetto (`for update of p`) sugli incassi aperti, con le condizioni condivise
     let ids: Vec<(Uuid, i64)> = crate::sql::query_built(&format!(
         "select p.id, p.amount_cents {OPEN} for update of p"
     ))
@@ -117,6 +123,7 @@ pub async fn close(
     .bind(c.legal_entity_id)
     .all()
     .await?;
+    // SQL: come sopra, sui rimborsi
     let refunds: Vec<(Uuid, i64)> = crate::sql::query_built(&format!(
         "select r.id, r.amount_cents {OPEN_REFUNDS} for update of r"
     ))
@@ -132,29 +139,27 @@ pub async fn close(
             "con una differenza serve una nota".into(),
         ));
     }
-    let id: Uuid = crate::sql::query(
-        "insert into cash_closing (legal_entity_id, account_id, expected_cents, counted_cents, payments, note)
-         values ($1, $2, $3, $4, $5, $6) returning id",
-    )
-    .bind(c.legal_entity_id)
-    .bind(current.id)
-    .bind(expected)
-    .bind(c.counted_cents)
-    .bind(ids.len() as i32)
-    .bind(note).scalar_one()
-    .await?;
+    let id = create!(models::CashClosing {
+        legal_entity_id: c.legal_entity_id,
+        account_id: current.id,
+        expected_cents: expected,
+        counted_cents: c.counted_cents,
+        payments: ids.len() as i32,
+        note: note.map(str::to_owned),
+    })
+    .await?
+    .id;
     let payment_ids: Vec<Uuid> = ids.iter().map(|(p, _)| *p).collect();
-    crate::sql::query("update payment set cash_closing_id = $1 where id = any($2)")
-        .bind(id)
-        .bind(&payment_ids)
-        .exec()
-        .await?;
+    update!(models::Payment::query().filter(models::Payment::id.is_in(payment_ids)) {
+        cash_closing_id: id,
+    })
+    .await?;
     let refund_ids: Vec<Uuid> = refunds.iter().map(|(r, _)| *r).collect();
-    crate::sql::query("update refund set cash_closing_id = $1 where id = any($2)")
-        .bind(id)
-        .bind(&refund_ids)
-        .exec()
-        .await?;
+    update!(models::Refund::query().filter(models::Refund::id.is_in(refund_ids)) {
+        cash_closing_id: id,
+    })
+    .await?;
+    // SQL: la chiusura con il nome dell'operatore (join con account e persona)
     let closing = crate::sql::query_built(&format!("{CLOSINGS} where c.id = $1"))
         .bind(id)
         .one()
@@ -177,7 +182,8 @@ pub async fn closings(
     current: CurrentAccount,
     Query(q): Query<EntityQuery>,
 ) -> Result<Json<Vec<CashClosing>>, AppError> {
-    current.require(PAYMENT_RECORD).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
+    // SQL: come sopra, per entità
     let rows = crate::sql::query_built(&format!(
         "{CLOSINGS} where c.legal_entity_id = $1 order by c.closed_at desc limit 200"
     ))
