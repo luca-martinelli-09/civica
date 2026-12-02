@@ -167,40 +167,27 @@ pub async fn has(account_id: Uuid, permission: &str) -> laravel::Result<bool> {
     .await
 }
 
-impl CurrentAccount {
-    /// Ogni permesso è un potere del back-office: sui domini senza back-office non vale.
-    pub async fn require(&self, permission: &'static str) -> Result<(), AppError> {
-        if !self.tenant.backoffice {
-            return Err(AppError::BackofficeElsewhere);
-        }
-        if has(self.id, permission).await? {
-            Ok(())
-        } else {
-            Err(AppError::Forbidden(permission))
-        }
+/// I permessi del back-office come policy di Laravel: ogni controllo passa da `authorize`, e un
+/// rifiuto risponde 403 col codice dell'errore (`auth.forbidden`, `auth.backoffice_elsewhere`).
+pub struct PermissionPolicy;
+
+#[laravel::auth::policy]
+impl PermissionPolicy {
+    pub async fn grant(
+        account: &CurrentAccount,
+        permission: &&'static str,
+    ) -> laravel::Result<laravel::auth::Access> {
+        account.permits(permission).await
     }
 }
 
-/// Come `has`, nella transazione dell'ente di Laravel.
-pub async fn allows(account_id: Uuid, permission: &str) -> laravel::Result<bool> {
-    if crate::mcp::current().is_some()
-        && [HEALTH_DATA_READ, SAFEGUARDING_MANAGE].contains(&permission)
-    {
-        return Ok(false);
+impl CurrentAccount {
+    /// Ogni permesso è un potere del back-office: sui domini senza back-office non vale.
+    pub async fn require(&self, permission: &'static str) -> Result<(), AppError> {
+        use laravel::auth::Authorizable as _;
+        self.authorize(PermissionPolicy::grant, &permission).await?;
+        Ok(())
     }
-    Ok(laravel::db::query!(
-        "select exists (
-             select 1
-             from role_assignment ra
-             join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
-             left join role_permission rp on rp.tenant_id = r.tenant_id and rp.role_id = r.id and rp.permission = {permission}
-             where ra.account_id = {account_id}
-               and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)
-               and ((r.is_system and r.key = 'admin') or rp.permission is not null))"
-    )
-    .scalar::<bool>()
-    .await?
-    .unwrap_or(false))
 }
 
 impl laravel::auth::Authorizable for CurrentAccount {}
@@ -215,7 +202,7 @@ impl CurrentAccount {
         if !self.tenant.backoffice {
             return Ok(Access::deny(AppError::BackofficeElsewhere.code()));
         }
-        Ok(if allows(self.id, permission).await? {
+        Ok(if has(self.id, permission).await? {
             Access::allow()
         } else {
             Access::deny(AppError::Forbidden(permission).code())

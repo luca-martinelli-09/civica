@@ -105,8 +105,9 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
   valido → 400 col codice del primo messaggio (le regole hanno il codice per messaggio, es.
   `required.message("person.name_required")`); rifiuto di una policy → 403 col codice del rifiuto
   (`Access::deny("auth.forbidden")`); modello non trovato → `not_found`.
-- **Permessi come policy**: `CurrentAccount` è `Authorizable`; le policy chiamano
-  `account.permits(PERMESSO)` (backoffice + ruoli, come `require`).
+- **Permessi come policy**: `CurrentAccount` è `Authorizable`; ogni `current.require(PERMESSO)`
+  passa da `authorize(PermissionPolicy::grant, …)` (backoffice + ruoli); le policy dei modelli
+  (`PersonPolicy`…) usano `account.permits(PERMESSO)`.
 - **Date**: modelli e input di Laravel usano `laravel::time` (jiff); il contratto resta in chrono
   (o con `#[schema(value_type = …)]`), convertito con `support::time`. I commenti `///` sui tipi del
   contratto finiscono nell'OpenAPI: le note per chi sviluppa vanno in `//`.
