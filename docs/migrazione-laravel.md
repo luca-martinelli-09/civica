@@ -169,6 +169,7 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | Registro: calendari delle offerte e generazione delle lezioni, lezioni fuori calendario, registrazione con presenze e contenuti, recuperi (programmati, per assenza avvisata, concessi), assegnazioni delle lezioni individuali, insegnanti dei corsi e "i miei allievi", modifica delle scelte di un'iscrizione pagata | fatta: modelli `Occurrence`, `RecoveryCredit`, `Assignment`; policy `OccurrencePolicy` (l'insegnante della lezione, o `occurrence.record` / `person.read`; per gli altri 404), `OfferPolicy` ed `EnrollmentPolicy` dove bastava un permesso; `Enrollment::ATTENDING` (attiva, in prova, sospesa) è l'elenco che anche l'SQL del registro lega come array; restano 21 `sql::query` (erano 64), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 | Staff (incarichi, lettere, compensi, IBAN, distinte SEPA), rimborsi spese, polizze e soglie, organi e cariche con le consegne, pratiche e trasparenza, safeguarding (responsabili, codice di condotta, segnalazioni), home | fatta: modelli `Engagement`, `Compensation`, `PayeeBankAccount`, `PayoutBatch`, `ExpenseClaim` (con `person`), `Body`, `Office`, `Task`, `Practice`, `SafeguardingOfficer` (con `person`), `ConductCode`, `ConductAcceptance`, `SafeguardingReport`; policy `StaffPolicy` (con `edit_person`: lo staff o la persona stessa), `GovernancePolicy`, `PracticePolicy`, `SafeguardingPolicy` (solo `safeguarding.manage`, come prima: le segnalazioni restano filtrate sul responsabile in carica nella query); restano 39 `sql::query` (erano 97), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 | Inventario (categorie, beni, articoli a quantità, manutenzioni e promemoria, etichette), consegne (cauzioni, restituzioni, passaggi, danni, verbale), kit dell'iscrizione, richieste dal portale, giri di inventario, file dei beni, messaggi in uscita e loro invio, notifiche (preferenze, disiscrizione, rimbalzi, riepilogo serale, centro notifiche), esportazioni, import guidato, elenchi, webhook | fatta: modelli `AssetCategory`, `Asset`, `AssetStock`, `AssetMaintenance`, `AssetFile`, `AssetLoan`, `LoanRequest`, `InventorySession`, `InventoryCheck`, `Message`, `ExportRun`, `ImportRun`, `WebhookSubscription`, `WebhookDelivery`; policy `InventoryPolicy` (lettura, gestione, consegne), `ExportPolicy`, `ImportPolicy`, `WebhookPolicy`; gli stati di chi frequenta legati da `Enrollment::ATTENDING` anche in consegne, kit, elenchi e richieste di documenti; restano 41 `sql::query` (erano 161), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
+| Accesso (password, verifica in due passaggi, passkey, reimpostazione, link di accesso, inviti), recupero dell'accesso, SSO, OAuth e MCP, API pubblica e chiavi, console della piattaforma, rete fra enti, attivazione di un ente, portale, gancio dell'ente e limiti, cifratura, eventi, permessi, comandi; persone, tutele e note completate | fatta: modelli nuovi `AccountPasskey`, `WebauthnChallenge`, `OauthGrant`, `Account` con `totp_secret_enc`; l'attivazione crea ente, persona, account (password in bcrypt da `create!`), ruolo e entità coi modelli; i token e i codici monouso restano consumati in una sola istruzione (`update … returning`/`delete … returning` in SQL, o `update` filtrato su `used_at is null` col conteggio); il token della sfida del secondo passaggio ora si consuma così (prima letto e poi segnato); restano 54 `sql::query` (erano 168), ognuna con `// SQL: perché`; in tutto `src/` ne restano 381; test, clippy e contratto verdi, browser da fare |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
 su `colonna is null`. Le funzioni `persons::insert`/`overwrite`/`validate` restano in sqlx per
@@ -419,5 +420,25 @@ Note delle aree dell'inventario, delle comunicazioni e dei dati (2/12/2026):
   al database; l'ente di un messaggio o di un'esportazione viene dal `tenant_id` del modello invece
   di `select app_tenant()`.
 
-Restano su `sql::query` (connessione e transazione di Laravel, ma SQL scritto a mano) le aree non
-ancora passate da qui: `grep -c 'crate::sql::query' src/*.rs` dà la mappa.
+Note delle aree dell'accesso, della piattaforma e del gancio dell'ente (2/12/2026):
+- il gancio della RLS non cambia: restano SQL le `set_config` (`app.tenant_id`, `app.account_id`,
+  `app.operation_id`), `app_tenant()`, l'ora del database, la risoluzione dell'ente dal dominio e le
+  letture dell'ente per id o per account Stripe; il permesso (`permissions::has`, join a sinistra
+  con il ruolo admin di sistema) resta SQL; la chiave dati dell'ente (`crypto`) passa dal query
+  builder (`insert_or_ignore` al posto di `on conflict do nothing`), sulla stessa connessione;
+- restano SQL, perché consumano in una sola istruzione: i token di `recovery`
+  (`update … returning account_id`), le sfide WebAuthn e gli stati SSO (`delete … returning`),
+  l'ingresso di supporto (`update … returning`), il token OAuth bloccato (`for update of t`) e il
+  token d'accesso MCP (`update … from … returning`); i codici di recupero si consumano con un
+  `update` filtrato su una sottoquery con `limit 1` (una sola istruzione, conteggio = 1);
+- i contatori restano fuori dalla transazione della richiesta: `guard::hit` con
+  `sql::query_outside`, i tentativi falliti con `tenancy::run`. Il secondo passaggio scriveva il
+  codice sbagliato dentro la richiesta, che lo annullava: ora anche lui con `tenancy::run` (fix
+  con test), così dopo 5 codici sbagliati risponde `auth.too_many_attempts`;
+- restano senza modello, o in SQL dove servono, le colonne `text[]`: `oauth_client.redirect_uris`,
+  `api_key.scopes`, `platform.network_member.shares`, `platform.tenant` (`hidden_modules`);
+- `now()` del database resta in tutte le scadenze e finestre (token, sessioni degli operatori,
+  sfide, tentativi, `used_at`/`revoked_at`/`last_login_at` scritti con `db::raw!("now()")`).
+
+Restano su `sql::query` (connessione e transazione di Laravel, ma SQL scritto a mano) 381 query in
+tutto `src/`, ognuna con il suo `// SQL: perché`: `grep -c 'crate::sql::query' src/*.rs` dà la mappa.
