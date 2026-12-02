@@ -14,10 +14,14 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::{create, row, update};
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{INVENTORY_MANAGE, PERSON_READ};
+use crate::models::{Asset, InventoryCheck, InventoryPolicy, InventorySession};
 use crate::tabular::{Cell, FileFormat, Table};
 
 fn invalid(why: impl Into<String>) -> AppError {
@@ -42,7 +46,8 @@ const SESSIONS: &str = "select s.id, s.location, s.started_at, s.closed_at, s.no
 #[utoipa::path(get, path = "/inventory-sessions", tag = "inventory", security(("session" = [])),
     responses((status = 200, body = Vec<Session>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Session>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
+    // SQL: i letti contati in una sottoquery, date del contratto
     let rows = crate::sql::query_built(&format!("{SESSIONS} order by s.started_at desc"))
         .all()
         .await?;
@@ -66,15 +71,22 @@ pub async fn start(
     if s.location.trim().is_empty() {
         return Err(invalid("ubicazione"));
     }
-    current.require(INVENTORY_MANAGE).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into inventory_session (location, note, by_account_id) values ($1, $2, $3) returning id",
-    )
-    .bind(s.location.trim())
-    .bind(s.note.as_deref().map(str::trim).filter(|n| !n.is_empty()))
-    .bind(current.id).scalar_one()
+    current.authorize(InventoryPolicy::manage, ()).await?;
+    let session = create!(InventorySession {
+        location: s.location.trim(),
+        note: s
+            .note
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned),
+        by_account_id: current.id,
+    })
     .await?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::structure::Saved { id: session.id }),
+    ))
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -121,6 +133,7 @@ const LINES: &str = "with s as (select * from inventory_session where id = $1),
      order by 1 nulls last, 2";
 
 async fn detail_of(id: Uuid) -> Result<StocktakeDetail, AppError> {
+    // SQL: come l'elenco; le righe da una CTE con l'unione dei letti non registrati
     let session: Session = crate::sql::query_built(&format!("{SESSIONS} where s.id = $1"))
         .bind(id)
         .optional()
@@ -137,7 +150,7 @@ pub async fn detail(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<StocktakeDetail>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
     let d = detail_of(id).await?;
     Ok(Json(d))
 }
@@ -175,26 +188,26 @@ pub async fn scan(
     if code.is_empty() {
         return Err(invalid("codice"));
     }
-    current.require(INVENTORY_MANAGE).await?;
-    let location: String = crate::sql::query(
-        "select location from inventory_session where id = $1 and closed_at is null",
-    )
-    .bind(id)
-    .scalar_optional()
-    .await?
-    .ok_or_else(|| invalid("il giro è chiuso"))?;
+    current.authorize(InventoryPolicy::manage, ()).await?;
+    let location = InventorySession::query()
+        .filter(InventorySession::id.eq(id) & InventorySession::closed_at.is_null())
+        .value(InventorySession::location)
+        .await?
+        .ok_or_else(|| invalid("il giro è chiuso"))?;
     if let Some(c) = &s.condition
         && !crate::inventory::in_list("asset_conditions", c).await?
     {
         return Err(invalid("condizione fuori dall'elenco"));
     }
-    let asset: Option<(Uuid, String, Option<String>, String)> =
-        crate::sql::query("select id, name, location, condition from asset where code = $1")
-            .bind(&code)
-            .optional()
-            .await?;
+    let asset = Asset::first_where(Asset::code.eq(&code)).await?;
     let (asset_id, name, registered, condition, result) = match asset {
-        Some((asset, name, at, condition)) => {
+        Some(Asset {
+            id: asset,
+            name,
+            location: at,
+            condition,
+            ..
+        }) => {
             let seen = s.condition.clone().unwrap_or_else(|| condition.clone());
             let result = if at.as_deref() == Some(location.as_str()) && seen == condition {
                 "found"
@@ -205,16 +218,27 @@ pub async fn scan(
         }
         None => (None, None, None, None, "unregistered"),
     };
-    crate::sql::query(
-        "insert into inventory_check (session_id, asset_id, code, result, condition) values ($1, $2, $3, $4, $5)
-         on conflict (tenant_id, session_id, code) do update
-         set result = excluded.result, condition = excluded.condition, at = now()",
+    // leggerlo di nuovo aggiorna la riga: un upsert, anche con due letture insieme
+    InventoryCheck::upsert(
+        [row!(InventoryCheck {
+            session_id: id,
+            asset_id,
+            code: &code,
+            result,
+            condition: s.condition.as_ref().or(condition.as_ref()).cloned(),
+            at: laravel::now(),
+        })],
+        (
+            InventoryCheck::tenant_id,
+            InventoryCheck::session_id,
+            InventoryCheck::code,
+        ),
+        (
+            InventoryCheck::result,
+            InventoryCheck::condition,
+            InventoryCheck::at,
+        ),
     )
-    .bind(id)
-    .bind(asset_id)
-    .bind(&code)
-    .bind(result)
-    .bind(s.condition.as_ref().or(condition.as_ref())).exec()
     .await?;
     Ok(Json(StocktakeLine {
         asset_id,
@@ -246,13 +270,20 @@ pub async fn close(
     Path(id): Path<Uuid>,
     Json(c): Json<CloseInput>,
 ) -> Result<Json<StocktakeDetail>, AppError> {
-    current.require(INVENTORY_MANAGE).await?;
-    let location: String = crate::sql::query(
-        "update inventory_session set closed_at = now() where id = $1 and closed_at is null returning location",
-    )
-    .bind(id).scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    current.authorize(InventoryPolicy::manage, ()).await?;
+    // chiuso una volta sola: il giro aperto si blocca e poi si chiude
+    let mut session = InventorySession::query()
+        .filter(InventorySession::id.eq(id) & InventorySession::closed_at.is_null())
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    update!(session {
+        closed_at: laravel::now(),
+    })
+    .await?;
+    let location = session.location;
+    // SQL: `insert … select` dei beni attesi e non letti
     crate::sql::query(
         "insert into inventory_check (session_id, asset_id, code, result)
          select $1, a.id, a.code, 'missing' from asset a
@@ -264,6 +295,7 @@ pub async fn close(
     .bind(&location).exec()
     .await?;
     if c.apply_changes {
+        // SQL: `update … from` dei beni cambiati, con la condizione vista
         crate::sql::query(
             "update asset a set location = $2, condition = coalesce(c.condition, a.condition)
              from inventory_check c where c.session_id = $1 and c.asset_id = a.id and c.result = 'changed'",
@@ -293,24 +325,27 @@ pub async fn report(
     Path(id): Path<Uuid>,
     Query(q): Query<ReportQuery>,
 ) -> Result<Response, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
     let d = detail_of(id).await?;
-    let conditions: std::collections::HashMap<String, String> = crate::sql::query(
-        "select i.code, coalesce(i.label_i18n ->> $1, i.label_i18n ->> 'it') from option_item i
-         join option_list l on l.tenant_id = i.tenant_id and l.id = i.option_list_id where l.code = 'asset_conditions'",
-    )
-    .bind(&current.tenant.default_locale).all()
-    .await?
-    .into_iter()
-    .collect();
-    let operator: Option<String> = crate::sql::query(
-        "select p.first_name || ' ' || p.last_name from inventory_session s
-         join account a on a.tenant_id = s.tenant_id and a.id = s.by_account_id
-         join person p on p.tenant_id = a.tenant_id and p.id = a.person_id where s.id = $1",
-    )
-    .bind(id)
-    .scalar_optional()
-    .await?;
+    let locale = &current.tenant.default_locale;
+    let conditions: std::collections::HashMap<String, String> =
+        crate::inventory::items_of("asset_conditions")
+            .select(["i.code"])
+            .add_select([
+                db::raw!("coalesce(i.label_i18n ->> {locale}, i.label_i18n ->> 'it')")
+                    .alias("label"),
+            ])
+            .get::<(String, String)>()
+            .await?
+            .into_iter()
+            .collect();
+    let operator: Option<String> = db::table("inventory_session as s")
+        .join("account as a", col("a.id").eq(col("s.by_account_id")))
+        .join("person as p", col("p.id").eq(col("a.person_id")))
+        .select([db::raw!("p.first_name || ' ' || p.last_name").alias("name")])
+        .filter(col("s.id").eq(id))
+        .first()
+        .await?;
     let signers = [
         format!("Ha fatto il giro: {}", operator.unwrap_or_default()),
         "Il responsabile dell'inventario".to_owned(),

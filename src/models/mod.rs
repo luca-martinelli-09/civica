@@ -25,6 +25,7 @@ mod fiscal_document;
 mod guardian_signature;
 mod guardianship;
 mod holiday;
+mod inventory_session;
 mod issued_document;
 mod ledger;
 mod legal_entity;
@@ -104,6 +105,7 @@ pub use fiscal_document::FiscalDocument;
 pub use guardian_signature::GuardianSignature;
 pub use guardianship::{EndReason, GuardianKind, Guardianship, GuardianshipPolicy};
 pub use holiday::{Holiday, HolidayPolicy};
+pub use inventory_session::{InventoryCheck, InventorySession};
 pub use issued_document::IssuedDocument;
 pub use ledger::{
     CashEntry, CashTransfer, CostCenter, Expense, ExpenseAttachment, LedgerPolicy, Tag,
