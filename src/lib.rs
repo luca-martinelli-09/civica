@@ -1,7 +1,6 @@
 #![recursion_limit = "256"]
 pub mod access_recovery;
 pub mod actions;
-pub mod addons;
 pub mod api_v1;
 mod app;
 pub mod asset_files;

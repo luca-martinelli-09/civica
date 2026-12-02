@@ -62,7 +62,7 @@ pub async fn store(
     let offer = models::Enrollment::find_or_fail(id).await?.offer_id;
     let released = crate::credit::withdraw_charges(id, effective_on, w.reason.trim()).await?;
     let promoted = promote(&current, offer).await?;
-    let addons = crate::addons::children(id).await?;
+    let addons = crate::actions::addons::children(id).await?;
     Ok(Json(WithdrawOutcome {
         promoted,
         addons,

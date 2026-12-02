@@ -4351,9 +4351,9 @@ export interface paths {
             cookie?: never;
         };
         /** Add-on di un'offerta. Permesso `person.read`. */
-        get: operations["addons.list"];
+        get: operations["offer_addons.index"];
         /** Sostituisce gli add-on dell'offerta. Permesso `offer.manage`. */
-        put: operations["addons.put"];
+        put: operations["offer_addons.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -23732,7 +23732,7 @@ export interface operations {
             };
         };
     };
-    "addons.list": {
+    "offer_addons.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -23753,7 +23753,7 @@ export interface operations {
             };
         };
     };
-    "addons.put": {
+    "offer_addons.update": {
         parameters: {
             query?: never;
             header?: never;

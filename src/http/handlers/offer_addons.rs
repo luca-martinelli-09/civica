@@ -1,60 +1,14 @@
-//! Add-on (analisi §18.1): offerte che si comprano solo insieme a un'iscrizione a un'altra
-//! offerta, dalla stessa persona. Ritirare l'iscrizione principale propone il ritiro degli add-on.
+//! Gli add-on di un'offerta.
 
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, values};
-use serde::{Deserialize, Serialize};
+use laravel::http::{Json, NoContent};
+use laravel::prelude::{Authorizable as _, Params, Valid};
+use serde::Serialize;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::models::{self, Enrollment, Offer, OfferAddon, OfferPolicy};
-
-/// Controlla l'iscrizione principale di un add-on: serve se l'offerta è un add-on, ed è
-/// un'iscrizione viva della stessa persona a un'offerta che ha questo add-on.
-pub(crate) async fn check_parent(
-    offer: Uuid,
-    person: Uuid,
-    parent: Option<Uuid>,
-) -> Result<(), AppError> {
-    let is_addon = OfferAddon::query()
-        .filter(OfferAddon::addon_offer_id.eq(offer))
-        .exists()
-        .await?;
-    let Some(parent) = parent else {
-        return if is_addon {
-            Err(AppError::AddonParentRequired)
-        } else {
-            Ok(())
-        };
-    };
-    // un'offerta che ha questo add-on
-    let with_addon = OfferAddon::query()
-        .filter(OfferAddon::addon_offer_id.eq(offer))
-        .select_column(OfferAddon::offer_id);
-    let ok = Enrollment::query()
-        .filter(Enrollment::id.eq(parent) & Enrollment::person_id.eq(person))
-        .filter(Enrollment::offer_id.is_in(with_addon) & Enrollment::is_open())
-        .exists()
-        .await?;
-    if ok {
-        Ok(())
-    } else {
-        Err(AppError::AddonParentInvalid)
-    }
-}
-
-/// Iscrizioni vive agli add-on di un'iscrizione: da proporre al ritiro della principale.
-pub(crate) async fn children(parent: Uuid) -> Result<Vec<Uuid>, AppError> {
-    Ok(Enrollment::query()
-        .filter(Enrollment::parent_enrollment_id.eq(parent) & Enrollment::is_open())
-        .order_by(Enrollment::created_at)
-        .pluck(Enrollment::id)
-        .await?)
-}
+use crate::models::{self, Offer, OfferAddon, OfferPolicy};
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Addon {
@@ -65,10 +19,10 @@ pub struct Addon {
 /// Add-on di un'offerta. Permesso `person.read`.
 #[utoipa::path(get, path = "/offers/{offer}/addons", tag = "offers", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Addon>)))]
-pub async fn list(
+pub async fn index(
     current: CurrentAccount,
-    Path(offer): Path<Uuid>,
-) -> Result<Json<Vec<Addon>>, AppError> {
+    Params(offer): Params<Uuid>,
+) -> laravel::Result<Json<Vec<Addon>>> {
     current.authorize(OfferPolicy::view_any, ()).await?;
     let locale = &current.tenant.default_locale;
     let addons = OfferAddon::query()
@@ -88,7 +42,9 @@ pub async fn list(
     Ok(Json(rows))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct AddonsInput {
     pub addon_offer_ids: Vec<Uuid>,
 }
@@ -97,13 +53,13 @@ pub struct AddonsInput {
 #[utoipa::path(put, path = "/offers/{offer}/addons", tag = "offers", params(("offer" = Uuid, Path)),
     request_body = AddonsInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`enrollment.addon_invalid`")))]
-pub async fn put(
+pub async fn update(
     current: CurrentAccount,
-    Path(offer): Path<Uuid>,
-    Json(a): Json<AddonsInput>,
-) -> Result<StatusCode, AppError> {
+    Params(offer): Params<Uuid>,
+    Valid(a): Valid<AddonsInput>,
+) -> laravel::Result<NoContent> {
     if a.addon_offer_ids.contains(&offer) {
-        return Err(AppError::AddonParentInvalid);
+        return Err(AppError::AddonParentInvalid.into());
     }
     current.authorize(OfferPolicy::manage, ()).await?;
     OfferAddon::query()
@@ -123,5 +79,5 @@ pub async fn put(
             .await
             .map_err(|_| AppError::NotFound)?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }

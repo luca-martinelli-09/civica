@@ -330,7 +330,8 @@ pub async fn enroll(
         }
     }
 
-    crate::addons::check_parent(offer, input.person_id, input.parent_enrollment_id).await?;
+    crate::actions::addons::check_parent(offer, input.person_id, input.parent_enrollment_id)
+        .await?;
     let promo = input
         .promo_code
         .as_deref()

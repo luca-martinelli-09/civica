@@ -14247,7 +14247,7 @@
           "offers"
         ],
         "summary": "Add-on di un'offerta. Permesso `person.read`.",
-        "operationId": "addons.list",
+        "operationId": "offer_addons.index",
         "parameters": [
           {
             "name": "offer",
@@ -14285,7 +14285,7 @@
           "offers"
         ],
         "summary": "Sostituisce gli add-on dell'offerta. Permesso `offer.manage`.",
-        "operationId": "addons.put",
+        "operationId": "offer_addons.update",
         "parameters": [
           {
             "name": "offer",
