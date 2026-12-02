@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use laravel::db::{self, col};
+
 use crate::auth::CurrentAccount;
 use crate::conditions::{self, ConditionError};
 use crate::error::{AppError, ErrorBody};
@@ -84,7 +86,7 @@ pub struct Finding {
     pub message: String,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct FlaggedPerson {
     pub id: Uuid,
     pub first_name: String,
@@ -147,6 +149,7 @@ async fn check_input(
     responses((status = 200, body = Vec<Check>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Check>>, AppError> {
     current.require(PERSON_READ).await?;
+    // SQL: `consistency_check` resta senza modello: `enforce_on` è un array `text[]`
     let rows = crate::sql::query_built(&format!(
         "select id, code, {NAME} as name, condition, params, severity, enforce_on, {MESSAGE} as message, active
          from consistency_check order by not active, 3"
@@ -173,6 +176,7 @@ pub async fn create(
     if let Err(error) = valid {
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(CheckError { error })).into_response());
     }
+    // SQL: come sopra (`enforce_on`), e il messaggio vuoto non entra nel jsonb
     let id: Uuid = crate::sql::query(
         "insert into consistency_check (code, name_i18n, condition, params, severity, enforce_on, message_i18n, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6, $7,
@@ -213,6 +217,7 @@ pub async fn update(
     if let Err(error) = valid {
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(CheckError { error })).into_response());
     }
+    // SQL: come sopra; i nomi nelle altre lingue restano (fusione dei jsonb)
     let done = crate::sql::query(
         "update consistency_check set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
                 condition = $5, params = $6, severity = $7, enforce_on = $8,
@@ -251,6 +256,7 @@ struct Active {
 }
 
 async fn active(locale: &str, operation: Option<&str>) -> Result<Vec<Active>, AppError> {
+    // SQL: `any(enforce_on)` sull'array e ordine per livello con `array_position`
     let rows: Vec<(Uuid, String, Value, Value, String, String)> =
         crate::sql::query_built(&format!(
             "select id, {NAME}, condition, params, severity, {MESSAGE} from consistency_check
@@ -336,20 +342,21 @@ pub async fn people(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<FlaggedPerson>>, AppError> {
     current.require(PERSON_READ).await?;
-    let (condition, params): (Value, Value) =
-        crate::sql::query("select condition, params from consistency_check where id = $1")
-            .bind(id)
-            .optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+    let (condition, params): (Value, Value) = db::table("consistency_check")
+        .select(["condition", "params"])
+        .filter(col("id").eq(id))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
     let bound = conditions::bind_params(&condition, &params).map_err(|_| AppError::CheckInvalid)?;
-    let persons: Vec<FlaggedPerson> = crate::sql::query(
-        "select id, first_name, last_name from person
-         where deleted_at is null and merged_into_person_id is null and deceased_on is null
-         order by last_name, first_name",
-    )
-    .all()
-    .await?;
+    let persons: Vec<FlaggedPerson> = db::table("person")
+        .select(["id", "first_name", "last_name"])
+        .filter(col("deleted_at").is_null() & col("merged_into_person_id").is_null())
+        .filter(col("deceased_on").is_null())
+        .order_by("last_name")
+        .order_by("first_name")
+        .get()
+        .await?;
     let today = crate::tenancy::today().await?;
     let mut flagged = Vec::new();
     // shortcut: i fatti si leggono una persona alla volta; con migliaia di persone servirà
