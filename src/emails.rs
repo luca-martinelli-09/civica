@@ -3,7 +3,6 @@
 //! MiniJinja, partendo dal testo di sistema convertito. Il testo, di sistema o dell'ente, va nel
 //! template email (`email_layout`) al posto di `{{ content }}`; accanto all'HTML parte il testo semplice.
 
-use crate::sql::Fetch as _;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -21,8 +20,11 @@ use crate::error::{AppError, ErrorBody};
 use crate::i18n::{BASE_LOCALE, SOURCES};
 use crate::layouts::{Layout, compose_with};
 use crate::messages::SECRET_PREFIX;
-use crate::permissions::{PERSON_READ, TEMPLATE_CODE};
+use crate::models::{DocumentTemplate, DocumentTemplatePolicy, PersonPolicy};
 use crate::templates;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::create;
 
 /// Il template email di base, che ogni ente ha.
 pub const EMAIL_LAYOUT: &str = "email";
@@ -201,14 +203,21 @@ fn args(payload: &Value) -> Map<String, Value> {
 
 /// Nome, indirizzo e colori dell'ente per la cornice.
 pub(crate) async fn org(fallback: &str) -> Result<Value, AppError> {
-    let org: Option<Value> = crate::sql::query(
-        "select jsonb_build_object('name', e.name, 'address', e.address, 'tax_code', e.tax_code,
-                'primary_color', coalesce(b.primary_color, '#1f1d1a'),
-                'secondary_color', coalesce(b.secondary_color, '#6b655c'))
-         from legal_entity e left join branding b on b.tenant_id = e.tenant_id and b.legal_entity_id = e.id
-         order by e.created_at limit 1",
-    ).scalar_optional()
-    .await?;
+    let org = crate::models::LegalEntity::query()
+        .with(crate::models::LegalEntity::branding)
+        .order_by(crate::models::LegalEntity::created_at)
+        .first()
+        .await?
+        .map(|e| {
+            let b = e.branding.as_ref();
+            json!({
+                "name": e.name,
+                "address": e.address,
+                "tax_code": e.tax_code,
+                "primary_color": b.map_or("#1f1d1a", |b| b.primary_color.as_str()),
+                "secondary_color": b.map_or("#6b655c", |b| b.secondary_color.as_str()),
+            })
+        });
     Ok(org.unwrap_or_else(
         || json!({"name": fallback, "primary_color": "#1f1d1a", "secondary_color": "#6b655c"}),
     ))
@@ -269,12 +278,12 @@ pub(crate) async fn compose(
         .to_owned();
     let custom: Option<(String, String, Option<String>)> = match source {
         Some((s, h, p)) => Some((s.to_owned(), h.to_owned(), p.map(str::to_owned))),
-        None => crate::sql::query(
-            "select subject, html, parent_code from document_template where code = $1 and kind = 'email'
-             order by version desc limit 1",
-        )
-        .bind(code).optional()
-        .await?,
+        None => DocumentTemplate::query()
+            .filter(DocumentTemplate::code.eq(code) & DocumentTemplate::kind.eq("email"))
+            .order_by(DocumentTemplate::version.desc())
+            .first()
+            .await?
+            .map(|t| (t.subject.unwrap_or_default(), t.html, t.parent_code)),
     };
     let is_custom = custom.is_some();
     let (subject_src, body_src, parent) = match custom {
@@ -390,14 +399,15 @@ fn notice(locale: &str, code: &str, version: Option<i32>) -> EmailNotice {
 #[utoipa::path(get, path = "/email-notices", tag = "documents", security(("session" = [])),
     responses((status = 200, body = Vec<EmailNotice>)))]
 pub async fn notices(current: CurrentAccount) -> Result<Json<Vec<EmailNotice>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let versions: HashMap<String, i32> = crate::sql::query(
-        "select code, max(version) from document_template where kind = 'email' group by code",
-    )
-    .all()
-    .await?
-    .into_iter()
-    .collect();
+    current.authorize(PersonPolicy::view_any, ()).await?;
+    let versions: HashMap<String, i32> = db::table("document_template")
+        .select(("code", col("version").max().alias("version")))
+        .filter(col("kind").eq("email"))
+        .group_by(["code"])
+        .get::<(String, i32)>()
+        .await?
+        .into_iter()
+        .collect();
     let locale = &current.tenant.default_locale;
     let mut list: Vec<EmailNotice> = catalog()
         .into_iter()
@@ -416,25 +426,29 @@ pub async fn customize(
     current: CurrentAccount,
     Path(code): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    current.require(TEMPLATE_CODE).await?;
+    current.authorize(DocumentTemplatePolicy::code, ()).await?;
     crate::document_templates::ensure_defaults().await?;
     let (subject, html) =
         default_sources(&current.tenant.default_locale, &code).ok_or(AppError::NotFound)?;
     let info = notice(&current.tenant.default_locale, &code, None);
-    crate::sql::query(
-        "insert into document_template (code, kind, version, name, subject, html, parent_code, created_by_account_id,
-                                        description)
-         select $1, 'email', 1, $2, $3, $4, $5, $6, $7
-         where not exists (select 1 from document_template where code = $1)",
-    )
-    .bind(&code)
-    .bind(&info.name)
-    .bind(&subject)
-    .bind(&html)
-    .bind(EMAIL_LAYOUT)
-    .bind(current.id)
-    .bind(&info.description).exec()
-    .await?;
+    let missing = !DocumentTemplate::query()
+        .filter(DocumentTemplate::code.eq(&code))
+        .exists()
+        .await?;
+    if missing {
+        create!(DocumentTemplate {
+            code: &code,
+            kind: "email",
+            version: 1,
+            name: &info.name,
+            subject,
+            html,
+            parent_code: EMAIL_LAYOUT,
+            created_by_account_id: current.id,
+            description: &info.description,
+        })
+        .await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
