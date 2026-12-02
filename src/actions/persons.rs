@@ -1,0 +1,240 @@
+//! Le persone dell'ente fuori dalle richieste: controlli e normalizzazione della scheda, inserimento
+//! e sovrascrittura (famiglie, import, fusione), filtri e ordinamenti dell'elenco.
+
+use chrono::NaiveDate;
+use laravel::db;
+use laravel::model::{create, update};
+use uuid::Uuid;
+
+use crate::error::AppError;
+use crate::http::handlers::persons::PersonInput;
+use crate::models::{self, Sex};
+use crate::support::time::{from_naive, to_naive};
+use crate::tax_code;
+
+/// Filtro dell'elenco: `$1` sono le parole cercate (`search_words`). Lo usa anche l'esportazione.
+pub(crate) const LIST_FILTER: &str =
+    "archived_at is null and deleted_at is null and merged_into_person_id is null and not exists (
+    select 1 from unnest($1::text[]) w
+    where not (first_name ilike w or last_name ilike w or coalesce(tax_code, '') ilike w
+               or coalesce(email, '') ilike w or coalesce(phone, '') ilike w))";
+
+/// Il testo dell'utente dentro un `like`: i caratteri jolly valgono come testo.
+pub(crate) fn like_escape(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}
+
+/// Ogni parola deve comparire in uno dei campi: "rossi anna" trova Anna Rossi. I caratteri
+/// jolly dell'utente valgono come testo.
+pub(crate) fn search_words(q: Option<&str>) -> Vec<String> {
+    q.unwrap_or_default()
+        .split_whitespace()
+        .map(|w| format!("%{}%", like_escape(w)))
+        .collect()
+}
+
+/// Colonne ordinabili: solo da questo elenco, mai testo dell'utente nella query.
+pub(crate) fn order_by(sort: Option<&str>) -> &'static str {
+    match sort.unwrap_or("last_name") {
+        "first_name" => "lower(first_name), lower(last_name)",
+        "-first_name" => "lower(first_name) desc, lower(last_name) desc",
+        "birth_date" => "birth_date nulls last, lower(last_name)",
+        "-birth_date" => "birth_date desc nulls last, lower(last_name)",
+        "city" => "lower(city) nulls last, lower(last_name)",
+        "-city" => "lower(city) desc nulls last, lower(last_name)",
+        "-last_name" => "lower(last_name) desc, lower(first_name) desc",
+        _ => "lower(last_name), lower(first_name)",
+    }
+}
+
+fn clean(value: Option<String>) -> Option<String> {
+    value.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
+}
+
+/// Numero in formato internazionale E.164; senza prefisso si intende italiano.
+pub(crate) fn normalize_phone(raw: &str) -> Option<String> {
+    let mut phone: String = raw
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '-' | '.' | '/' | '(' | ')'))
+        .collect();
+    if let Some(rest) = phone.strip_prefix("00") {
+        phone = format!("+{rest}");
+    }
+    if !phone.starts_with('+') {
+        phone = format!("+39{phone}");
+    }
+    let digits = &phone[1..];
+    let ok = (7..=15).contains(&digits.len())
+        && digits.chars().all(|c| c.is_ascii_digit())
+        && !digits.starts_with('0');
+    ok.then_some(phone)
+}
+
+pub(crate) fn valid_email(email: &str) -> bool {
+    match email.split_once('@') {
+        Some((user, domain)) => {
+            !user.is_empty()
+                && domain.contains('.')
+                && !domain.starts_with('.')
+                && !domain.ends_with('.')
+                && !email.chars().any(char::is_whitespace)
+                && !domain.contains('@')
+        }
+        None => false,
+    }
+}
+
+fn country(value: Option<String>) -> Result<Option<String>, AppError> {
+    match clean(value).map(|c| c.to_uppercase()) {
+        Some(c) if c.len() == 2 && c.chars().all(|ch| ch.is_ascii_uppercase()) => Ok(Some(c)),
+        Some(_) => Err(AppError::CountryInvalid),
+        None => Ok(None),
+    }
+}
+
+/// Controlli e normalizzazione prima di salvare: è il confine con l'esterno.
+pub(crate) fn validate(mut input: PersonInput, today: NaiveDate) -> Result<PersonInput, AppError> {
+    input.first_name = input.first_name.trim().to_owned();
+    input.last_name = input.last_name.trim().to_owned();
+    if input.first_name.is_empty() || input.last_name.is_empty() {
+        return Err(AppError::PersonNameRequired);
+    }
+    input.tax_code = clean(input.tax_code).map(|c| tax_code::normalize(&c));
+    if let Some(code) = &input.tax_code {
+        let decoded = tax_code::decode(code, today).ok_or(AppError::TaxCodeInvalid)?;
+        let sex = if decoded.sex == "F" { Sex::F } else { Sex::M };
+        if input
+            .birth_date
+            .is_some_and(|d| to_naive(d) != decoded.birth_date)
+            || input.sex.is_some_and(|s| s != sex)
+        {
+            return Err(AppError::TaxCodeMismatch);
+        }
+        input.birth_date = Some(from_naive(decoded.birth_date));
+        input.sex = Some(sex);
+    }
+    input.email = clean(input.email);
+    if input.email.as_deref().is_some_and(|e| !valid_email(e)) {
+        return Err(AppError::EmailInvalid);
+    }
+    input.phone = match clean(input.phone) {
+        Some(p) => Some(normalize_phone(&p).ok_or(AppError::PhoneInvalid)?),
+        None => None,
+    };
+    input.birth_country = country(input.birth_country)?;
+    input.citizenship = country(input.citizenship)?;
+    input.country = Some(country(input.country)?.unwrap_or_else(|| "IT".into()));
+    input.province = clean(input.province).map(|p| p.to_uppercase());
+    input.birth_place = clean(input.birth_place);
+    input.street = clean(input.street);
+    input.postal_code = clean(input.postal_code);
+    input.city = clean(input.city);
+    input.preferred_locale = clean(input.preferred_locale);
+    Ok(input)
+}
+
+fn taken(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.constraint() == Some("person_tax_code") => AppError::TaxCodeTaken,
+        _ => e.into(),
+    }
+}
+
+/// Il codice fiscale c'è già in un'altra scheda.
+pub(crate) fn tax_code_taken(e: laravel::Error) -> laravel::Error {
+    let constraint = e
+        .downcast_ref::<db::sqlx::Error>()
+        .and_then(|e| e.as_database_error())
+        .and_then(|e| e.constraint().map(str::to_owned));
+    match constraint.as_deref() {
+        Some("person_tax_code") => AppError::TaxCodeTaken.into(),
+        _ => e,
+    }
+}
+
+/// Inserisce una persona già validata (`validate`).
+pub(crate) async fn store(p: PersonInput) -> laravel::Result<models::Person> {
+    create!(models::Person {
+        first_name: p.first_name,
+        last_name: p.last_name,
+        birth_date: p.birth_date,
+        sex: p.sex,
+        tax_code: p.tax_code,
+        birth_place: p.birth_place,
+        birth_country: p.birth_country,
+        citizenship: p.citizenship,
+        email: p.email,
+        phone: p.phone,
+        street: p.street,
+        postal_code: p.postal_code,
+        city: p.city,
+        province: p.province,
+        country: p.country.unwrap_or_else(|| "IT".into()),
+        preferred_locale: p.preferred_locale,
+    })
+    .await
+}
+
+/// Inserisce una persona già validata (`validate`): famiglie, import.
+pub(crate) async fn insert(input: PersonInput) -> Result<Uuid, AppError> {
+    Ok(store(input).await.map_err(taken)?.id)
+}
+
+/// Sostituisce i dati di una persona con quelli già validati (fusione).
+pub(crate) async fn overwrite(id: Uuid, p: PersonInput) -> Result<(), AppError> {
+    update!(models::Person::query().filter(models::Person::id.eq(id)) {
+        first_name: p.first_name,
+        last_name: p.last_name,
+        birth_date: p.birth_date,
+        sex: p.sex,
+        tax_code: p.tax_code,
+        birth_place: p.birth_place,
+        birth_country: p.birth_country,
+        citizenship: p.citizenship,
+        email: p.email,
+        phone: p.phone,
+        street: p.street,
+        postal_code: p.postal_code,
+        city: p.city,
+        province: p.province,
+        country: p.country.unwrap_or_else(|| "IT".into()),
+        preferred_locale: p.preferred_locale,
+        tax_code_status: "valid",
+    })
+    .await
+    .map_err(taken)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn telefoni() {
+        assert_eq!(
+            normalize_phone("333 123 4567").as_deref(),
+            Some("+393331234567")
+        );
+        assert_eq!(
+            normalize_phone("0039 045 1234567").as_deref(),
+            Some("+390451234567")
+        );
+        assert_eq!(
+            normalize_phone("+41 79 123 45 67").as_deref(),
+            Some("+41791234567")
+        );
+        assert_eq!(normalize_phone("12"), None);
+        assert_eq!(normalize_phone("+39 abc"), None);
+    }
+
+    #[test]
+    fn email() {
+        assert!(valid_email("anna@esempio.it"));
+        assert!(!valid_email("anna@esempio"));
+        assert!(!valid_email("anna esempio.it"));
+        assert!(!valid_email("a b@esempio.it"));
+    }
+}

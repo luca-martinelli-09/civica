@@ -22,9 +22,9 @@ use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::guardianships::Created;
+use crate::http::handlers::persons::{PersonInput, Sex};
 use crate::models::{Account, GuardianKind, Guardianship, Person};
 use crate::permissions::STRUCTURE_MANAGE;
-use crate::persons::{PersonInput, Sex};
 use crate::recovery::{invite_person, origin, remind};
 use crate::tenancy::Tenant;
 
@@ -111,7 +111,7 @@ pub(crate) fn adult(
     last_name: String,
     email: String,
 ) -> Result<PersonInput, AppError> {
-    let input = crate::persons::validate(
+    let input = crate::actions::persons::validate(
         PersonInput {
             first_name,
             last_name,
@@ -142,7 +142,7 @@ pub(crate) async fn person_for(p: PersonInput) -> Result<Uuid, AppError> {
     if let Some(id) = found {
         return Ok(id);
     }
-    let id = crate::persons::insert(p).await?;
+    let id = crate::actions::persons::insert(p).await?;
     events::emit("person.created", "person", id, json!({"channel": "portal"})).await?;
     Ok(id)
 }
@@ -245,7 +245,7 @@ pub async fn add_child(
     if c.birth_date > today || adult_from.is_some_and(|d| c.birth_date <= d) {
         return Err(AppError::FamilyNotMinor);
     }
-    let input = crate::persons::validate(
+    let input = crate::actions::persons::validate(
         PersonInput {
             first_name: c.first_name,
             last_name: c.last_name,
@@ -256,7 +256,7 @@ pub async fn add_child(
         },
         today,
     )?;
-    let child = crate::persons::insert(input).await?;
+    let child = crate::actions::persons::insert(input).await?;
     events::emit(
         "person.created",
         "person",

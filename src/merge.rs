@@ -14,14 +14,15 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use uuid::Uuid;
 
+use crate::actions::persons::validate;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
+use crate::http::handlers::persons::{PersonInput, PersonRow};
 use crate::models::{
     Account, EndReason, Guardianship, Person, PersonMerge, PersonMergePolicy, PersonNote,
 };
 use crate::permissions::{PERSON_MERGE, PERSON_SET_DECEASED};
-use crate::persons::{PersonInput, PersonRow, validate};
 use crate::support::time::{from_naive, to_utc};
 use crate::tenancy::start_operation;
 
@@ -250,7 +251,7 @@ pub async fn merge(
             }
             _ => e.into(),
         })?;
-    crate::persons::overwrite(req.kept_id, input).await?;
+    crate::actions::persons::overwrite(req.kept_id, input).await?;
 
     // SQL: `undo_until` a 30 giorni di calendario nel fuso dell'ente (`make_interval`), dallo stesso `now()`
     let info: (Uuid, DateTime<Utc>, DateTime<Utc>) = crate::sql::query(

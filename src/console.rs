@@ -188,7 +188,7 @@ pub async fn tenants(
         q.q.as_deref()
             .map(str::trim)
             .filter(|q| !q.is_empty())
-            .map(crate::persons::like_escape),
+            .map(crate::actions::persons::like_escape),
     ).all()
     .await?;
     Ok(Json(rows))

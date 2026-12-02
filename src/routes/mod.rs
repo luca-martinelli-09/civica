@@ -55,6 +55,7 @@ fn uses_session(path: &str, op: &utoipa::openapi::path::Operation) -> bool {
 /// Un handler di Laravel col suo `#[utoipa::path]` (`P`): entra nel contratto (`paths`,
 /// `schemas`) e nel router di Laravel.
 pub(crate) fn document<P, H, T>(
+    name: String,
     handler: H,
     paths: &mut Paths,
     schemas: &mut Vec<(String, RefOr<Schema>)>,
@@ -66,6 +67,8 @@ where
 {
     let path = P::path();
     let mut operation = P::operation();
+    // il nome della rotta come in Laravel (`persons.index`): unico in tutto il contratto
+    operation.operation_id = Some(name);
     let tags = P::tags();
     if !tags.is_empty() {
         let operation_tags = operation.tags.get_or_insert(Vec::new());
@@ -79,6 +82,16 @@ where
     paths.add_path_operation(&path, types, operation);
 
     register(own, handler)
+}
+
+/// Il nome di una rotta, `risorsa.azione`: la risorsa è il modulo dell'handler (`self` è il modulo
+/// che chiama `routes!`).
+pub(crate) fn route_name(module: &str, caller: &str, handler: &str) -> String {
+    let module = match module {
+        "self" => caller.rsplit("::").next().unwrap_or(caller),
+        module => module,
+    };
+    format!("{module}.{handler}")
 }
 
 /// La registrazione di un handler nel router di Laravel, col percorso e i metodi del suo
@@ -122,6 +135,7 @@ macro_rules! routes {
         $(
             let register = utoipa_axum::paste! {
                 crate::routes::document::<$module::[<__path_ $handler>], _, _>(
+                    crate::routes::route_name(stringify!($module), module_path!(), stringify!($handler)),
                     $module::$handler,
                     &mut paths,
                     &mut schemas,

@@ -1,10 +1,11 @@
 //! Elenchi a pagine: stessa forma per ogni endpoint (`items`, `total`, `page`, `per_page`).
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 pub const MAX_PER_PAGE: u32 = 200;
 
-#[derive(Deserialize, utoipa::IntoParams)]
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct PageQuery {
     /// Da 1 (predefinito 1).

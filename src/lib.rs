@@ -1,5 +1,6 @@
 #![recursion_limit = "256"]
 pub mod access_recovery;
+pub mod actions;
 pub mod addons;
 pub mod admissions;
 pub mod affiliations;
@@ -59,6 +60,7 @@ pub mod guard;
 pub mod guardianships;
 pub mod holidays;
 pub mod home;
+pub mod http;
 pub mod i18n;
 pub mod imports;
 pub mod inbound;
@@ -94,7 +96,6 @@ pub mod payments;
 pub mod pdf;
 pub mod permissions;
 pub mod person_io;
-pub mod persons;
 pub mod places;
 pub mod portal;
 pub mod practices;

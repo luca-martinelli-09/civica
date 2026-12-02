@@ -16,13 +16,14 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::persons::{LIST_FILTER, order_by, search_words, validate};
 use crate::auth::CurrentAccount;
 use crate::custom_fields::{self, FieldDef, FieldType, PrivacyClass};
 use crate::error::{AppError, ErrorBody};
 use crate::events;
+use crate::http::handlers::persons::{PersonInput, Sex};
 use crate::i18n;
 use crate::models::{OptionItem, Person, PersonPolicy};
-use crate::persons::{LIST_FILTER, PersonInput, Sex, order_by, search_words, validate};
 use crate::tabular::{Cell, FileFormat, Table, parse_date, read};
 
 /// Colonne esportabili, nell'ordine predefinito.
@@ -438,7 +439,7 @@ pub(crate) async fn insert_checked(
     p: PersonInput,
     unverified: Option<&str>,
 ) -> Result<Uuid, AppError> {
-    let id = crate::persons::insert(p).await?;
+    let id = crate::actions::persons::insert(p).await?;
     if let Some(raw) = unverified {
         update!(Person::query().filter(Person::id.eq(id)) {
             tax_code: raw,

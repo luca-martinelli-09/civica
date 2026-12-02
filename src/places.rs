@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::persons::Sex;
+use crate::models::Sex;
 
 pub struct Place {
     pub name: &'static str,

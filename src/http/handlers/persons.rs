@@ -3,25 +3,23 @@
 
 use std::collections::HashMap;
 
-use axum::Json;
-use axum::extract::Query;
-use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use laravel::db::sqlx::AssertSqlSafe;
 use laravel::db::{self, col};
-use laravel::model::{create, update};
-use laravel::prelude::{Authorizable, Params, Valid};
-use serde::{Deserialize, Serialize};
+use laravel::http::{Created, Json};
+use laravel::model::update;
+use laravel::prelude::{Authorizable, Query, Valid};
+use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::actions::persons::{store as insert, tax_code_taken, validate};
 use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
+use crate::error::ErrorBody;
 use crate::events;
-use crate::models::{self, PersonPolicy};
+use crate::models::{self, Person as PersonModel, PersonPolicy};
 use crate::pagination::{Page, PageQuery};
-use crate::support::time::{from_naive, to_naive, to_utc};
-use crate::tax_code;
+use crate::support::time::{to_naive, to_utc};
 
 pub use crate::models::Sex;
 
@@ -40,7 +38,8 @@ pub struct PersonRow {
     pub city: Option<String>,
 }
 
-#[derive(Deserialize, utoipa::IntoParams)]
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct PersonQuery {
     /// Cerca in nome, cognome, codice fiscale, email e telefono (anche "cognome nome").
@@ -49,48 +48,11 @@ pub struct PersonQuery {
     pub sort: Option<String>,
 }
 
-/// Filtro dell'elenco: `$1` sono le parole cercate (`search_words`). Lo usa anche l'esportazione.
-pub(crate) const LIST_FILTER: &str =
-    "archived_at is null and deleted_at is null and merged_into_person_id is null and not exists (
-    select 1 from unnest($1::text[]) w
-    where not (first_name ilike w or last_name ilike w or coalesce(tax_code, '') ilike w
-               or coalesce(email, '') ilike w or coalesce(phone, '') ilike w))";
-
-/// Il testo dell'utente dentro un `like`: i caratteri jolly valgono come testo.
-pub(crate) fn like_escape(text: &str) -> String {
-    text.replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
-}
-
-/// Ogni parola deve comparire in uno dei campi: "rossi anna" trova Anna Rossi. I caratteri
-/// jolly dell'utente valgono come testo.
-pub(crate) fn search_words(q: Option<&str>) -> Vec<String> {
-    q.unwrap_or_default()
-        .split_whitespace()
-        .map(|w| format!("%{}%", like_escape(w)))
-        .collect()
-}
-
-/// Colonne ordinabili: solo da questo elenco, mai testo dell'utente nella query.
-pub(crate) fn order_by(sort: Option<&str>) -> &'static str {
-    match sort.unwrap_or("last_name") {
-        "first_name" => "lower(first_name), lower(last_name)",
-        "-first_name" => "lower(first_name) desc, lower(last_name) desc",
-        "birth_date" => "birth_date nulls last, lower(last_name)",
-        "-birth_date" => "birth_date desc nulls last, lower(last_name)",
-        "city" => "lower(city) nulls last, lower(last_name)",
-        "-city" => "lower(city) desc nulls last, lower(last_name)",
-        "-last_name" => "lower(last_name) desc, lower(first_name) desc",
-        _ => "lower(last_name), lower(first_name)",
-    }
-}
-
 /// Elenco delle persone. Permesso `person.read`.
 #[utoipa::path(get, path = "/persons", tag = "persons", params(PersonQuery, PageQuery), security(("session" = [])),
     responses((status = 200, body = Page<PersonRow>),
               (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
-pub async fn list(
+pub async fn index(
     current: CurrentAccount,
     Query(query): Query<PersonQuery>,
     Query(page): Query<PageQuery>,
@@ -261,111 +223,6 @@ pub struct Person {
     pub email_suppressed: bool,
 }
 
-fn clean(value: Option<String>) -> Option<String> {
-    value.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
-}
-
-/// Numero in formato internazionale E.164; senza prefisso si intende italiano.
-pub(crate) fn normalize_phone(raw: &str) -> Option<String> {
-    let mut phone: String = raw
-        .chars()
-        .filter(|c| !matches!(c, ' ' | '-' | '.' | '/' | '(' | ')'))
-        .collect();
-    if let Some(rest) = phone.strip_prefix("00") {
-        phone = format!("+{rest}");
-    }
-    if !phone.starts_with('+') {
-        phone = format!("+39{phone}");
-    }
-    let digits = &phone[1..];
-    let ok = (7..=15).contains(&digits.len())
-        && digits.chars().all(|c| c.is_ascii_digit())
-        && !digits.starts_with('0');
-    ok.then_some(phone)
-}
-
-pub(crate) fn valid_email(email: &str) -> bool {
-    match email.split_once('@') {
-        Some((user, domain)) => {
-            !user.is_empty()
-                && domain.contains('.')
-                && !domain.starts_with('.')
-                && !domain.ends_with('.')
-                && !email.chars().any(char::is_whitespace)
-                && !domain.contains('@')
-        }
-        None => false,
-    }
-}
-
-fn country(value: Option<String>) -> Result<Option<String>, AppError> {
-    match clean(value).map(|c| c.to_uppercase()) {
-        Some(c) if c.len() == 2 && c.chars().all(|ch| ch.is_ascii_uppercase()) => Ok(Some(c)),
-        Some(_) => Err(AppError::CountryInvalid),
-        None => Ok(None),
-    }
-}
-
-/// Controlli e normalizzazione prima di salvare: è il confine con l'esterno.
-pub(crate) fn validate(mut input: PersonInput, today: NaiveDate) -> Result<PersonInput, AppError> {
-    input.first_name = input.first_name.trim().to_owned();
-    input.last_name = input.last_name.trim().to_owned();
-    if input.first_name.is_empty() || input.last_name.is_empty() {
-        return Err(AppError::PersonNameRequired);
-    }
-    input.tax_code = clean(input.tax_code).map(|c| tax_code::normalize(&c));
-    if let Some(code) = &input.tax_code {
-        let decoded = tax_code::decode(code, today).ok_or(AppError::TaxCodeInvalid)?;
-        let sex = if decoded.sex == "F" { Sex::F } else { Sex::M };
-        if input
-            .birth_date
-            .is_some_and(|d| to_naive(d) != decoded.birth_date)
-            || input.sex.is_some_and(|s| s != sex)
-        {
-            return Err(AppError::TaxCodeMismatch);
-        }
-        input.birth_date = Some(from_naive(decoded.birth_date));
-        input.sex = Some(sex);
-    }
-    input.email = clean(input.email);
-    if input.email.as_deref().is_some_and(|e| !valid_email(e)) {
-        return Err(AppError::EmailInvalid);
-    }
-    input.phone = match clean(input.phone) {
-        Some(p) => Some(normalize_phone(&p).ok_or(AppError::PhoneInvalid)?),
-        None => None,
-    };
-    input.birth_country = country(input.birth_country)?;
-    input.citizenship = country(input.citizenship)?;
-    input.country = Some(country(input.country)?.unwrap_or_else(|| "IT".into()));
-    input.province = clean(input.province).map(|p| p.to_uppercase());
-    input.birth_place = clean(input.birth_place);
-    input.street = clean(input.street);
-    input.postal_code = clean(input.postal_code);
-    input.city = clean(input.city);
-    input.preferred_locale = clean(input.preferred_locale);
-    Ok(input)
-}
-
-fn taken(e: laravel::Error) -> AppError {
-    match crate::sql::db_error(&e) {
-        Some(db) if db.constraint() == Some("person_tax_code") => AppError::TaxCodeTaken,
-        _ => e.into(),
-    }
-}
-
-/// Il codice fiscale c'è già in un'altra scheda.
-fn tax_code_taken(e: laravel::Error) -> laravel::Error {
-    let constraint = e
-        .downcast_ref::<db::sqlx::Error>()
-        .and_then(|e| e.as_database_error())
-        .and_then(|e| e.constraint().map(str::to_owned));
-    match constraint.as_deref() {
-        Some("person_tax_code") => AppError::TaxCodeTaken.into(),
-        _ => e,
-    }
-}
-
 /// La scheda: i dati della persona, lo stato del suo account e se la sua email è bloccata.
 async fn card(p: models::Person) -> laravel::Result<Person> {
     let account_status: Option<String> = db::table("account")
@@ -415,67 +272,9 @@ async fn card(p: models::Person) -> laravel::Result<Person> {
     responses((status = 200, body = Person),
               (status = 403, body = ErrorBody, description = "`auth.forbidden`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn get(
-    current: CurrentAccount,
-    Params(id): Params<Uuid>,
-) -> laravel::Result<Json<Person>> {
+pub async fn show(current: CurrentAccount, person: PersonModel) -> laravel::Result<Json<Person>> {
     current.authorize(PersonPolicy::view_any, ()).await?;
-    let person = models::Person::find_or_fail(id).await?;
     Ok(Json(card(person).await?))
-}
-
-/// Inserisce una persona già validata (`validate`).
-async fn store(p: PersonInput) -> laravel::Result<models::Person> {
-    create!(models::Person {
-        first_name: p.first_name,
-        last_name: p.last_name,
-        birth_date: p.birth_date,
-        sex: p.sex,
-        tax_code: p.tax_code,
-        birth_place: p.birth_place,
-        birth_country: p.birth_country,
-        citizenship: p.citizenship,
-        email: p.email,
-        phone: p.phone,
-        street: p.street,
-        postal_code: p.postal_code,
-        city: p.city,
-        province: p.province,
-        country: p.country.unwrap_or_else(|| "IT".into()),
-        preferred_locale: p.preferred_locale,
-    })
-    .await
-}
-
-/// Inserisce una persona già validata (`validate`): famiglie, import.
-pub(crate) async fn insert(input: PersonInput) -> Result<Uuid, AppError> {
-    Ok(store(input).await.map_err(taken)?.id)
-}
-
-/// Sostituisce i dati di una persona con quelli già validati (fusione).
-pub(crate) async fn overwrite(id: Uuid, p: PersonInput) -> Result<(), AppError> {
-    update!(models::Person::query().filter(models::Person::id.eq(id)) {
-        first_name: p.first_name,
-        last_name: p.last_name,
-        birth_date: p.birth_date,
-        sex: p.sex,
-        tax_code: p.tax_code,
-        birth_place: p.birth_place,
-        birth_country: p.birth_country,
-        citizenship: p.citizenship,
-        email: p.email,
-        phone: p.phone,
-        street: p.street,
-        postal_code: p.postal_code,
-        city: p.city,
-        province: p.province,
-        country: p.country.unwrap_or_else(|| "IT".into()),
-        preferred_locale: p.preferred_locale,
-        tax_code_status: "valid",
-    })
-    .await
-    .map_err(taken)?;
-    Ok(())
 }
 
 /// Nuova persona. Permesso `person.write`.
@@ -485,15 +284,15 @@ pub(crate) async fn overwrite(id: Uuid, p: PersonInput) -> Result<(), AppError> 
               (status = 400, body = ErrorBody, description = "`person.name_required`, `person.tax_code_invalid`, `person.tax_code_mismatch`, `person.email_invalid`, `person.phone_invalid`, `person.country_invalid`"),
               (status = 403, body = ErrorBody, description = "`auth.forbidden`"),
               (status = 409, body = ErrorBody, description = "`person.tax_code_taken`")))]
-pub async fn create(
+pub async fn store(
     current: CurrentAccount,
     Valid(input): Valid<PersonInput>,
-) -> laravel::Result<(StatusCode, Json<Person>)> {
+) -> laravel::Result<Created<Person>> {
     let p = validate(input.clone(), crate::tenancy::today_offline())?;
     current.authorize(PersonPolicy::create, ()).await?;
-    let person = store(p).await.map_err(tax_code_taken)?;
+    let person = insert(p).await.map_err(tax_code_taken)?;
     events::emit("person.created", "person", person.id, json!({})).await?;
-    Ok((StatusCode::CREATED, Json(card(person).await?)))
+    Ok(Created(card(person).await?))
 }
 
 /// Modifica della scheda: si mandano tutti i campi. Permesso `person.write`.
@@ -505,11 +304,10 @@ pub async fn create(
               (status = 409, body = ErrorBody, description = "`person.tax_code_taken`")))]
 pub async fn update(
     current: CurrentAccount,
-    Params(id): Params<Uuid>,
+    mut person: PersonModel,
     Valid(input): Valid<PersonInput>,
 ) -> laravel::Result<Json<Person>> {
     let p = validate(input.clone(), crate::tenancy::today_offline())?;
-    let mut person = models::Person::find_or_fail(id).await?;
     current.authorize(PersonPolicy::update, &person).await?;
     update!(person {
         first_name: p.first_name,
@@ -534,80 +332,4 @@ pub async fn update(
     .map_err(tax_code_taken)?;
     events::emit("person.updated", "person", person.id, json!({})).await?;
     Ok(Json(card(person).await?))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn telefoni() {
-        assert_eq!(
-            normalize_phone("333 123 4567").as_deref(),
-            Some("+393331234567")
-        );
-        assert_eq!(
-            normalize_phone("0039 045 1234567").as_deref(),
-            Some("+390451234567")
-        );
-        assert_eq!(
-            normalize_phone("+41 79 123 45 67").as_deref(),
-            Some("+41791234567")
-        );
-        assert_eq!(normalize_phone("12"), None);
-        assert_eq!(normalize_phone("+39 abc"), None);
-    }
-
-    #[test]
-    fn email() {
-        assert!(valid_email("anna@esempio.it"));
-        assert!(!valid_email("anna@esempio"));
-        assert!(!valid_email("anna esempio.it"));
-        assert!(!valid_email("a b@esempio.it"));
-    }
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct SearchQuery {
-    /// Nome, codice fiscale, email o telefono; tollera piccoli errori di battitura nel nome.
-    pub q: String,
-}
-
-/// Ricerca globale (barra in alto): le 8 persone più vicine. Senza `person.read` non trova nessuno.
-#[utoipa::path(get, path = "/search", tag = "persons", params(SearchQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<PersonRow>)))]
-pub async fn search(
-    current: CurrentAccount,
-    Query(query): Query<SearchQuery>,
-) -> laravel::Result<Json<Vec<PersonRow>>> {
-    let q = query.q.trim();
-    if q.chars().count() < 2 || !current.can(PersonPolicy::view_any, ()).await? {
-        return Ok(Json(vec![]));
-    }
-    let like = format!("%{}%", like_escape(q));
-    let digits: String = q.chars().filter(char::is_ascii_digit).collect();
-    let people = models::Person::query()
-        .filter(models::Person::is_current())
-        .filter(
-            db::raw!(
-                "(first_name || ' ' || last_name) % {q} or (last_name || ' ' || first_name) ilike {like}
-                 or (first_name || ' ' || last_name) ilike {like}"
-            ) | models::Person::tax_code.contains(q)
-                | models::Person::email.contains(q)
-                | db::raw!("length({digits}) >= 5 and phone like '%' || {digits} || '%'"),
-        )
-        .order_by(
-            db::raw!(
-                "greatest(similarity(first_name || ' ' || last_name, {q}),
-                          similarity(last_name || ' ' || first_name, {q}))"
-            )
-            .desc(),
-        )
-        .order_by(db::raw!("lower(last_name)").asc())
-        .order_by(db::raw!("lower(first_name)").asc())
-        .limit(8)
-        .get()
-        .await?;
-    Ok(Json(people.into_iter().map(PersonRow::from).collect()))
 }

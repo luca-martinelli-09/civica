@@ -215,10 +215,10 @@ fn answer(f: &FormField, v: Option<&Value>) -> Result<Option<Value>, String> {
             Ok(Some(json!(t)))
         }
         ("choice", _, Some(t)) if f.options.iter().any(|o| o.trim() == t) => Ok(Some(json!(t))),
-        ("email", _, Some(t)) if crate::persons::valid_email(t) => {
+        ("email", _, Some(t)) if crate::actions::persons::valid_email(t) => {
             Ok(Some(json!(t.to_lowercase())))
         }
-        ("phone", _, Some(t)) => crate::persons::normalize_phone(t)
+        ("phone", _, Some(t)) => crate::actions::persons::normalize_phone(t)
             .map(|p| Some(json!(p)))
             .ok_or_else(|| format!("valore di «{}»", f.label)),
         _ => wrong(),

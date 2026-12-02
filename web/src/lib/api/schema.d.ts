@@ -17,7 +17,7 @@ export interface paths {
          * Invita una persona: crea l'account (se manca) e le manda il link per scegliere la password,
          *     valido 7 giorni. Un nuovo invito sostituisce il precedente. Permesso `account.invite`.
          */
-        post: operations["invite"];
+        post: operations["recovery.invite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -32,9 +32,9 @@ export interface paths {
             cookie?: never;
         };
         /** Enti di affiliazione. Permesso `person.read`. */
-        get: operations["bodies"];
+        get: operations["affiliations.bodies"];
         /** Nuovo ente di affiliazione, o modifica di quello con lo stesso codice. Permesso `structure.manage`. */
-        put: operations["save_body"];
+        put: operations["affiliations.save_body"];
         post?: never;
         delete?: never;
         options?: never;
@@ -50,10 +50,10 @@ export interface paths {
             cookie?: never;
         };
         /** Le chiavi dell'API. Permesso `api_key.manage`. */
-        get: operations["keys"];
+        get: operations["api_v1.keys"];
         put?: never;
         /** Una nuova chiave con i suoi permessi. Permesso `api_key.manage`. */
-        post: operations["create_key"];
+        post: operations["api_v1.create_key"];
         delete?: never;
         options?: never;
         head?: never;
@@ -70,7 +70,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Revoca una chiave: da subito non apre più nulla. Permesso `api_key.manage`. */
-        post: operations["revoke"];
+        post: operations["api_v1.revoke"];
         delete?: never;
         options?: never;
         head?: never;
@@ -85,9 +85,9 @@ export interface paths {
             cookie?: never;
         };
         /** Le categorie di bene. Permesso `person.read`. */
-        get: operations["categories"];
+        get: operations["inventory.categories"];
         /** Crea o aggiorna una categoria per codice. Permesso `inventory.manage`. */
-        put: operations["save_category"];
+        put: operations["inventory.save_category"];
         post?: never;
         delete?: never;
         options?: never;
@@ -103,11 +103,11 @@ export interface paths {
             cookie?: never;
         };
         /** Il file, da vedere nel browser. Permesso `person.read`. */
-        get: operations["download"];
+        get: operations["asset_files.download"];
         put?: never;
         post?: never;
         /** Toglie un file del bene. Permesso `inventory.manage`. */
-        delete: operations["remove"];
+        delete: operations["asset_files.remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -121,7 +121,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le etichette da stampare, col QR di ogni bene. Permesso `person.read`. */
-        get: operations["labels"];
+        get: operations["inventory.labels"];
         put?: never;
         post?: never;
         delete?: never;
@@ -138,13 +138,13 @@ export interface paths {
             cookie?: never;
         };
         /** Le consegne, con gli avvisi. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["loans.list"];
         put?: never;
         /**
          * Consegna un bene. Un bene singolo è consegnato a una persona alla volta e solo se è
          *     disponibile; un articolo a quantità solo entro i pezzi disponibili. Permesso `loan.manage`.
          */
-        post: operations["create"];
+        post: operations["loans.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -164,7 +164,7 @@ export interface paths {
          * Rientro di accessori mancanti di una consegna già restituita, con la data nella nota.
          *     Permesso `loan.manage`.
          */
-        post: operations["accessories_back"];
+        post: operations["loans.accessories_back"];
         delete?: never;
         options?: never;
         head?: never;
@@ -185,7 +185,7 @@ export interface paths {
          *     «rimborso spese» nella sezione del bene, dovuto subito, e la nota sulla consegna.
          *     [S] natura da far rivedere a un commercialista. Permesso `loan.manage`.
          */
-        post: operations["damage"];
+        post: operations["loans.damage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -207,7 +207,7 @@ export interface paths {
          *     cauzione di prima resta di chi l'ha versata e si rende come gli altri incassi.
          *     Permesso `loan.manage`.
          */
-        post: operations["handover"];
+        post: operations["loans.handover"];
         delete?: never;
         options?: never;
         head?: never;
@@ -225,7 +225,7 @@ export interface paths {
          * Il verbale di consegna in PDF, dal modello `verbale-consegna`; per un minore firma il tutore
          *     che lo ha in tutela. Permesso `person.read`.
          */
-        get: operations["pdf"];
+        get: operations["loans.pdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -247,7 +247,7 @@ export interface paths {
          * Restituzione: il bene torna disponibile con la condizione al rientro. La cauzione si rende
          *     come gli altri incassi (rimborso o credito). Permesso `loan.manage`.
          */
-        post: operations["give_back"];
+        post: operations["loans.give_back"];
         delete?: never;
         options?: never;
         head?: never;
@@ -264,7 +264,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Segna che la copia firmata del verbale è tornata in segreteria. Permesso `loan.manage`. */
-        post: operations["signed"];
+        post: operations["loans.signed"];
         delete?: never;
         options?: never;
         head?: never;
@@ -279,7 +279,7 @@ export interface paths {
             cookie?: never;
         };
         /** Stati, condizioni e tipi di consegna dell'ente. Permesso `person.read`. */
-        get: operations["options"];
+        get: operations["inventory.options"];
         put?: never;
         post?: never;
         delete?: never;
@@ -296,12 +296,12 @@ export interface paths {
             cookie?: never;
         };
         /** Gli articoli a quantità, col disponibile. Permesso `person.read`. */
-        get: operations["stocks"];
+        get: operations["inventory.stocks"];
         /**
          * Crea o aggiorna la quantità di un articolo (categoria, sezione, variante, ubicazione); non
          *     scende sotto quanto è in consegna. Permesso `inventory.manage`.
          */
-        put: operations["save_stock"];
+        put: operations["inventory.save_stock"];
         post?: never;
         delete?: never;
         options?: never;
@@ -317,10 +317,10 @@ export interface paths {
             cookie?: never;
         };
         /** I beni singoli, con chi li ha in consegna. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["inventory.list"];
         put?: never;
         /** Nuovo bene singolo. Permesso `inventory.manage`. */
-        post: operations["create"];
+        post: operations["inventory.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -338,9 +338,9 @@ export interface paths {
          * Il bene per id o per codice (dal QR), con manutenzioni e storico delle consegne. Permesso
          *     `person.read`.
          */
-        get: operations["detail"];
+        get: operations["inventory.detail"];
         /** Modifica un bene. Permesso `inventory.manage`. */
-        put: operations["update"];
+        put: operations["inventory.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -356,10 +356,10 @@ export interface paths {
             cookie?: never;
         };
         /** I file del bene, dai più recenti. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["asset_files.list"];
         put?: never;
         /** Aggiunge una foto o un allegato al bene (il file nel corpo). Permesso `inventory.manage`. */
-        post: operations["upload"];
+        post: operations["asset_files.upload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -376,7 +376,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Registra una manutenzione o una revisione. Permesso `inventory.manage`. */
-        post: operations["add_maintenance"];
+        post: operations["inventory.add_maintenance"];
         delete?: never;
         options?: never;
         head?: never;
@@ -391,7 +391,7 @@ export interface paths {
             cookie?: never;
         };
         /** Stato della verifica in due passaggi dell'account. */
-        get: operations["status"];
+        get: operations["twofa.status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -410,7 +410,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Disattiva la verifica (non per chi ha un ruolo, se l'ente la chiede); serve un codice valido. */
-        post: operations["disable"];
+        post: operations["twofa.disable"];
         delete?: never;
         options?: never;
         head?: never;
@@ -427,7 +427,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Attiva la verifica con il primo codice dell'app; restituisce i codici di recupero. */
-        post: operations["enable"];
+        post: operations["twofa.enable"];
         delete?: never;
         options?: never;
         head?: never;
@@ -444,7 +444,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuovi codici di recupero (i precedenti smettono di valere); serve un codice valido. */
-        post: operations["regenerate_recovery_codes"];
+        post: operations["twofa.regenerate_recovery_codes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -461,7 +461,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Prepara un nuovo segreto (non ancora attivo: serve `/auth/2fa/enable` con un codice dell'app). */
-        post: operations["setup"];
+        post: operations["twofa.setup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -478,7 +478,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Secondo passaggio dell'accesso: con il codice giusto si apre la sessione. */
-        post: operations["verify"];
+        post: operations["twofa.verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -493,10 +493,10 @@ export interface paths {
             cookie?: never;
         };
         /** Arrivo sul dominio: scambia il token con una sessione di questo dominio e porta alla pagina. */
-        get: operations["handoff_redeem"];
+        get: operations["domains.handoff_redeem"];
         put?: never;
         /** Passaggio a un altro dominio dello stesso ente senza rifare l'accesso: token monouso di 60 secondi. */
-        post: operations["handoff"];
+        post: operations["domains.handoff"];
         delete?: never;
         options?: never;
         head?: never;
@@ -513,7 +513,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Accetta l'invito scegliendo la password: l'account diventa attivo e si entra subito. */
-        post: operations["invitation_accept"];
+        post: operations["recovery.invitation_accept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -530,7 +530,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Accesso con email e password nell'ente del dominio; imposta il cookie di sessione. */
-        post: operations["login"];
+        post: operations["auth.login"];
         delete?: never;
         options?: never;
         head?: never;
@@ -547,7 +547,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiude la sessione corrente. */
-        post: operations["logout"];
+        post: operations["auth.logout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -564,7 +564,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiede un link di accesso via email (valido 15 minuti, una sola volta). */
-        post: operations["magic_link_request"];
+        post: operations["recovery.magic_link_request"];
         delete?: never;
         options?: never;
         head?: never;
@@ -581,7 +581,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Entra con il link ricevuto per email: apre la sessione. */
-        post: operations["magic_link_confirm"];
+        post: operations["recovery.magic_link_confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -596,7 +596,7 @@ export interface paths {
             cookie?: never;
         };
         /** Passkey dell'account. */
-        get: operations["list"];
+        get: operations["passkeys.list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -615,7 +615,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Inizio dell'accesso con una passkey: il dispositivo propone le passkey di questo dominio. */
-        post: operations["login_start"];
+        post: operations["passkeys.login_start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -632,7 +632,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Fine dell'accesso: la passkey firmata apre la sessione. */
-        post: operations["login_finish"];
+        post: operations["passkeys.login_finish"];
         delete?: never;
         options?: never;
         head?: never;
@@ -649,7 +649,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Inizio della creazione di una passkey per l'account. */
-        post: operations["register_start"];
+        post: operations["passkeys.register_start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -666,7 +666,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Fine della creazione: la passkey si salva sull'account. */
-        post: operations["register_finish"];
+        post: operations["passkeys.register_finish"];
         delete?: never;
         options?: never;
         head?: never;
@@ -684,7 +684,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Rimuove una passkey dell'account. */
-        delete: operations["remove"];
+        delete: operations["passkeys.remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -700,7 +700,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiede l'email per reimpostare la password (link valido un'ora). */
-        post: operations["password_reset_request"];
+        post: operations["recovery.password_reset_request"];
         delete?: never;
         options?: never;
         head?: never;
@@ -717,7 +717,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Imposta la nuova password con il token ricevuto per email; chiude tutte le sessioni dell'account. */
-        post: operations["password_reset_confirm"];
+        post: operations["recovery.password_reset_confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -732,7 +732,7 @@ export interface paths {
             cookie?: never;
         };
         /** Fornitori di accesso attivi, per i pulsanti della pagina di accesso. */
-        get: operations["providers"];
+        get: operations["sso.providers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -749,7 +749,7 @@ export interface paths {
             cookie?: never;
         };
         /** Comincia l'accesso: porta alla pagina del fornitore. */
-        get: operations["start"];
+        get: operations["sso.start"];
         put?: never;
         post?: never;
         delete?: never;
@@ -769,7 +769,7 @@ export interface paths {
          * L'ingresso di un accesso di supporto sul dominio dell'ente: apre la sessione dell'operatore come
          *     l'account scelto, fino alla fine dell'accesso, una volta sola.
          */
-        get: operations["handoff"];
+        get: operations["console.handoff"];
         put?: never;
         post?: never;
         delete?: never;
@@ -789,7 +789,7 @@ export interface paths {
          * Conti attivi delle entità: le banche dove importare l'estratto e tutti i conti per i
          *     giroconti. Permesso `payment.record`.
          */
-        get: operations["accounts"];
+        get: operations["bank.accounts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -808,7 +808,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Importa un estratto conto su un conto bancario. Permesso `payment.record`. */
-        post: operations["import"];
+        post: operations["bank.import"];
         delete?: never;
         options?: never;
         head?: never;
@@ -826,7 +826,7 @@ export interface paths {
          * Movimenti dell'estratto conto, dai più recenti, con le proposte per le entrate da abbinare.
          *     Permesso `payment.record`.
          */
-        get: operations["list"];
+        get: operations["bank.list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -848,7 +848,7 @@ export interface paths {
          * Assegna una riga dell'estratto conto. Permessi: `payment.record` per le quote (anche
          *     `membership.admit` per i soci), `ledger.manage` per movimenti, spese e giroconti.
          */
-        post: operations["assign"];
+        post: operations["bank_assign.assign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -868,7 +868,7 @@ export interface paths {
          * Abbina un'entrata alle rate scelte: nasce l'incasso col bonifico, ripartito e con la ricevuta.
          *     Permesso `payment.record`.
          */
-        post: operations["confirm"];
+        post: operations["bank.confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -883,9 +883,9 @@ export interface paths {
             cookie?: never;
         };
         /** Gli organi con le cariche in corso. Permesso `person.read`. */
-        get: operations["bodies"];
+        get: operations["governance.bodies"];
         /** Crea o aggiorna un organo per codice. Permesso `governance.manage`. */
-        put: operations["save_body"];
+        put: operations["governance.save_body"];
         post?: never;
         delete?: never;
         options?: never;
@@ -905,7 +905,7 @@ export interface paths {
          * Mostra o toglie l'organo, con le sue cariche e i compensi, nella pagina trasparenza.
          *     Permesso `governance.manage`.
          */
-        put: operations["set_published"];
+        put: operations["governance.set_published"];
         post?: never;
         delete?: never;
         options?: never;
@@ -921,7 +921,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli spazi che si possono prenotare; la segreteria vede anche i nascosti. Basta l'accesso. */
-        get: operations["bookable"];
+        get: operations["bookings.bookable"];
         put?: never;
         post?: never;
         delete?: never;
@@ -938,13 +938,13 @@ export interface paths {
             cookie?: never;
         };
         /** Prenotazioni di un periodo: la segreteria tutte, gli altri le proprie e dei figli. */
-        get: operations["list"];
+        get: operations["bookings.list"];
         put?: never;
         /**
          * Prenota un orario: libero, nelle fasce di apertura, entro l'anticipo e con le persone
          *     ammesse. Resta trattenuto per pagare (gratis = confermato subito). Basta l'accesso.
          */
-        post: operations["book"];
+        post: operations["bookings.book"];
         delete?: never;
         options?: never;
         head?: never;
@@ -963,7 +963,7 @@ export interface paths {
          * La segreteria corregge orario, persone e dati di una prenotazione aperta; il prezzo non
          *     cambia. Permesso `payment.record`.
          */
-        put: operations["change"];
+        put: operations["bookings.change"];
         post?: never;
         delete?: never;
         options?: never;
@@ -984,7 +984,7 @@ export interface paths {
          * Annulla una prenotazione: chi l'ha fatta fino alle ore della regola prima dell'inizio, la
          *     segreteria sempre.
          */
-        post: operations["cancel"];
+        post: operations["bookings.cancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1004,7 +1004,7 @@ export interface paths {
          * La segreteria conferma una prenotazione in attesa, o dà il posto a chi è in lista d'attesa
          *     (se l'orario è libero: resta da pagare). Permesso `payment.record`.
          */
-        post: operations["confirm"];
+        post: operations["bookings.confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1024,7 +1024,7 @@ export interface paths {
          * La segreteria rifiuta una prenotazione: libera lo spazio e annulla l'addebito, chi ha
          *     prenotato riceve il motivo. Permesso `payment.record`.
          */
-        post: operations["reject"];
+        post: operations["bookings.reject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1041,7 +1041,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** La segreteria cambia lo stato di una prenotazione. Permesso `payment.record`. */
-        post: operations["set_status"];
+        post: operations["bookings.set_status"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1059,7 +1059,7 @@ export interface paths {
          * Identità visiva di ogni entità giuridica, con i valori predefiniti dove manca.
          *     Permesso `person.read`.
          */
-        get: operations["list"];
+        get: operations["branding.list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1076,13 +1076,13 @@ export interface paths {
             cookie?: never;
         };
         /** Tessere di affiliazione, filtrabili per ente, stagione e validità. Permesso `person.read`. */
-        get: operations["cards"];
+        get: operations["affiliations.cards"];
         put?: never;
         /**
          * Registra tessere di affiliazione, anche in blocco; chi ne ha già una sovrapposta dello stesso
          *     ente viene saltato. Permesso `person.write`.
          */
-        post: operations["create"];
+        post: operations["affiliations.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1100,7 +1100,7 @@ export interface paths {
          * File per il portale dell'ente di affiliazione: anagrafica completa e dati della tessera, una
          *     riga per tessera. Permesso `person.read`.
          */
-        get: operations["export"];
+        get: operations["affiliations.export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1121,7 +1121,7 @@ export interface paths {
          * Assegna o corregge il numero di una tessera (di solito arriva dal portale dopo il caricamento).
          *     Permesso `person.write`.
          */
-        put: operations["set_number"];
+        put: operations["affiliations.set_number"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1137,10 +1137,10 @@ export interface paths {
             cookie?: never;
         };
         /** I conti con il saldo a una data, da confrontare con l'estratto. Permesso `ledger.manage`. */
-        get: operations["accounts"];
+        get: operations["ledger.accounts"];
         put?: never;
         /** Un conto di cassa o banca. Permesso `ledger.manage`. */
-        post: operations["create_account"];
+        post: operations["ledger.create_account"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1156,7 +1156,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un conto. Permesso `ledger.manage`. */
-        put: operations["update_account"];
+        put: operations["ledger.update_account"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1176,7 +1176,7 @@ export interface paths {
          * Il saldo d'apertura di un conto a un giorno (di solito il primo dell'esercizio).
          *     Permesso `ledger.manage`.
          */
-        put: operations["set_opening"];
+        put: operations["ledger.set_opening"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1194,7 +1194,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Movimento a mano (interessi, spese bancarie, un'entrata senza ricevuta). Permesso `ledger.manage`. */
-        post: operations["entry"];
+        post: operations["ledger.entry"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1211,7 +1211,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Giroconto fra due conti (il versamento dei contanti in banca). Permesso `ledger.manage`. */
-        post: operations["transfer"];
+        post: operations["ledger.transfer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1226,13 +1226,13 @@ export interface paths {
             cookie?: never;
         };
         /** Chiusure di cassa dell'entità, di tutti gli operatori, dalle più recenti. Permesso `payment.record`. */
-        get: operations["closings"];
+        get: operations["cash.closings"];
         put?: never;
         /**
          * Chiude la cassa dell'operatore per l'entità: tutti i contanti aperti, il contato e la
          *     differenza. Una differenza vuole una nota. Permesso `payment.record`.
          */
-        post: operations["close"];
+        post: operations["cash.close"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1247,7 +1247,7 @@ export interface paths {
             cookie?: never;
         };
         /** Contanti incassati dall'operatore per l'entità e non ancora chiusi. Permesso `payment.record`. */
-        get: operations["open"];
+        get: operations["cash.open"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1266,7 +1266,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Revoca un codice d'accesso. Permesso `structure.manage`. */
-        post: operations["revoke"];
+        post: operations["checkin.revoke"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1284,7 +1284,7 @@ export interface paths {
          * Tutte le liste d'ingresso degli spazi attivi, per la pagina dell'ingresso. Permesso
          *     `person.read`.
          */
-        get: operations["all_lists"];
+        get: operations["checkin.all_lists"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1301,10 +1301,10 @@ export interface paths {
             cookie?: never;
         };
         /** Gli accessi temporanei di una lista. Permesso `structure.manage`. */
-        get: operations["accesses"];
+        get: operations["checkin.accesses"];
         put?: never;
         /** Nuovo codice d'accesso per i volontari della lista. Permesso `structure.manage`. */
-        post: operations["add_access"];
+        post: operations["checkin.add_access"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1321,7 +1321,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Passaggio dalla segreteria. Permesso `payment.record` o `ticket.sell`. */
-        post: operations["scan_staff"];
+        post: operations["checkin.scan_staff"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1336,7 +1336,7 @@ export interface paths {
             cookie?: never;
         };
         /** I compensi registrati. Permesso `person.read`. */
-        get: operations["compensations"];
+        get: operations["staff.compensations"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1353,7 +1353,7 @@ export interface paths {
             cookie?: never;
         };
         /** Campi che le condizioni sulla persona possono usare, con il JSON Schema. Permesso `person.read`. */
-        get: operations["person_catalog_api"];
+        get: operations["conditions.person_catalog_api"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1375,7 +1375,7 @@ export interface paths {
          * Valida una condizione sulla persona e, se c'è una persona, ne mostra l'esito: l'anteprima
          *     che l'editor delle regole mostra prima di salvare. Permesso `person.read`.
          */
-        post: operations["check_person"];
+        post: operations["conditions.check_person"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1390,7 +1390,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chi non ha accettato la versione in vigore del codice. Permesso `safeguarding.manage`. */
-        get: operations["pending"];
+        get: operations["safeguarding.pending"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1410,7 +1410,7 @@ export interface paths {
          * Configurazione dell'ente in YAML: riferimenti per codice, niente dati delle persone né segreti.
          *     Permesso `config.export`.
          */
-        get: operations["export"];
+        get: operations["config_api.export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1433,7 +1433,7 @@ export interface paths {
          *     vuole un codice della verifica in due passaggi. Le rimozioni restano proposte.
          *     Permesso `config.import`.
          */
-        post: operations["import"];
+        post: operations["config_api.import"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1448,7 +1448,7 @@ export interface paths {
             cookie?: never;
         };
         /** JSON Schema del formato YAML, per validare un file anche fuori dalla piattaforma. */
-        get: operations["schema"];
+        get: operations["config_api.schema"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1465,10 +1465,10 @@ export interface paths {
             cookie?: never;
         };
         /** Controlli dell'ente. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["checks.list"];
         put?: never;
         /** Nuovo controllo; senza livello nasce come avviso (`warn`). Permesso `structure.manage`. */
-        post: operations["create"];
+        post: operations["checks.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1484,7 +1484,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un controllo (anche il livello: da avviso a blocco e ritorno). Permesso `structure.manage`. */
-        put: operations["update"];
+        put: operations["checks.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1500,7 +1500,7 @@ export interface paths {
             cookie?: never;
         };
         /** Persone segnalate oggi da un controllo. Permesso `person.read`. */
-        get: operations["people"];
+        get: operations["checks.people"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1517,10 +1517,10 @@ export interface paths {
             cookie?: never;
         };
         /** I centri di costo. Permesso `ledger.manage`. */
-        get: operations["cost_centers"];
+        get: operations["ledger.cost_centers"];
         put?: never;
         /** Un centro di costo (sezione, evento, progetto, raccolta fondi). Permesso `ledger.manage`. */
-        post: operations["create_cost_center"];
+        post: operations["ledger.create_cost_center"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1537,7 +1537,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuovo gruppo di campi delle persone (es. "Scheda sanitaria"). Permesso `structure.manage`. */
-        post: operations["create_group"];
+        post: operations["custom_fields.create_group"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1555,10 +1555,10 @@ export interface paths {
          * Gruppi e campi personalizzati delle persone, dei rapporti o dei beni (definizioni, senza
          *     valori). Permesso `person.read`.
          */
-        get: operations["fields"];
+        get: operations["custom_fields.fields"];
         put?: never;
         /** Nuovo campo personalizzato. Permesso `structure.manage`. */
-        post: operations["create_field"];
+        post: operations["custom_fields.create_field"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1577,7 +1577,7 @@ export interface paths {
          * Modifica un campo (la chiave e il tipo restano: i valori già salvati non cambiano forma).
          *     Permesso `structure.manage`.
          */
-        put: operations["update_field"];
+        put: operations["custom_fields.update_field"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1593,7 +1593,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le richieste di documenti. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["document_requests.list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1615,7 +1615,7 @@ export interface paths {
          * Approva (nasce l'attestato) o respinge una richiesta; chi l'ha fatta riceve un'email.
          *     Permesso `person.write`.
          */
-        post: operations["decide"];
+        post: operations["document_requests.decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1630,10 +1630,10 @@ export interface paths {
             cookie?: never;
         };
         /** Modelli dell'ente, ciascuno alla versione in uso. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["document_templates.list"];
         put?: never;
         /** Nuovo modello, alla versione 1. Permesso `template.code`. */
-        post: operations["create"];
+        post: operations["document_templates.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1653,7 +1653,7 @@ export interface paths {
          * Anteprima di un modello non ancora salvato, con dati d'esempio o di una persona: la pagina HTML
          *     per l'anteprima dal vivo o il PDF come uscirà. Permesso `template.code`.
          */
-        post: operations["preview"];
+        post: operations["document_templates.preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1671,7 +1671,7 @@ export interface paths {
          * Un modello a una versione (la più recente se non indicata), con l'elenco delle versioni.
          *     Permesso `person.read`.
          */
-        get: operations["detail"];
+        get: operations["document_templates.detail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1693,7 +1693,7 @@ export interface paths {
          * Pubblica una nuova versione cambiando solo i testi modificabili dell'ultima.
          *     Permesso `template.edit` (o `template.code`).
          */
-        post: operations["texts"];
+        post: operations["template_texts.texts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1713,7 +1713,7 @@ export interface paths {
          * Pubblica una nuova versione del modello; le precedenti e i documenti emessi non cambiano.
          *     Permesso `template.code`.
          */
-        post: operations["new_version"];
+        post: operations["document_templates.new_version"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1728,10 +1728,10 @@ export interface paths {
             cookie?: never;
         };
         /** Tipi di documento dell'ente. Permesso `person.read`. */
-        get: operations["types"];
+        get: operations["documents.types"];
         put?: never;
         /** Nuovo tipo di documento. Permesso `structure.manage`. */
-        post: operations["create_type"];
+        post: operations["documents.create_type"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1747,7 +1747,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un tipo di documento. Permesso `structure.manage`. */
-        put: operations["update_type"];
+        put: operations["documents.update_type"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1766,7 +1766,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Toglie un documento registrato per errore. Permesso `person.write`. */
-        delete: operations["remove"];
+        delete: operations["documents.remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1783,9 +1783,9 @@ export interface paths {
          * Il file di un documento, da vedere nel browser. Permesso `person.read` (e `health_data.read`
          *     per i documenti particolari, con la lettura nell'audit).
          */
-        get: operations["download"];
+        get: operations["document_files.download"];
         /** Carica il file di un documento (il file nel corpo). Permesso `person.write`. */
-        put: operations["upload"];
+        put: operations["document_files.upload"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1803,7 +1803,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Segna un documento come verificato dalla segreteria. Permesso `person.write`. */
-        post: operations["verify"];
+        post: operations["documents.verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1818,13 +1818,13 @@ export interface paths {
             cookie?: never;
         };
         /** Domini propri dell'ente. Permesso `domain.manage`. */
-        get: operations["list"];
+        get: operations["domains.list"];
         put?: never;
         /**
          * Aggiunge un dominio in verifica. Un dominio attivo di un altro ente non si può prendere; uno non
          *     attivo sì, con un nuovo codice: un record dimenticato non basta a tenerlo (§13.13).
          */
-        post: operations["add"];
+        post: operations["domains.add"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1842,11 +1842,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Toglie il dominio: torna libero, ma un altro ente dovrà verificarlo di nuovo. */
-        delete: operations["remove"];
+        delete: operations["domains.remove"];
         options?: never;
         head?: never;
         /** Impostazioni di un dominio dell'ente. */
-        patch: operations["update"];
+        patch: operations["domains.update"];
         trace?: never;
     };
     "/domains/{host}/verify": {
@@ -1862,7 +1862,7 @@ export interface paths {
          * Controlla il record TXT `_verifica.<host>`: se contiene il codice, il dominio si attiva.
          *     Il primo dominio attivo diventa il principale.
          */
-        post: operations["verify"];
+        post: operations["domains.verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1879,7 +1879,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Registra un'erogazione liberale con la sua ricevuta. Permesso `payment.record`. */
-        post: operations["record"];
+        post: operations["donations.record"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1894,7 +1894,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le notifiche per email, con il modello dell'ente se l'ha fatto. Permesso `person.read`. */
-        get: operations["notices"];
+        get: operations["emails.notices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1916,7 +1916,7 @@ export interface paths {
          * Fa il modello email di una notifica dal testo di sistema, nel template email di base: da lì si
          *     modifica come gli altri modelli. Permesso `template.code`.
          */
-        post: operations["customize"];
+        post: operations["emails.customize"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1931,10 +1931,10 @@ export interface paths {
             cookie?: never;
         };
         /** Gli incarichi, quelli in corso per primi. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["staff.list"];
         put?: never;
         /** Nuovo incarico. Permesso `staff.manage`. */
-        post: operations["create"];
+        post: operations["staff.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1950,7 +1950,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un incarico. Permesso `staff.manage`. */
-        put: operations["update"];
+        put: operations["staff.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1969,7 +1969,7 @@ export interface paths {
          * Il compenso di un periodo calcolato dal registro, da controllare prima di salvarlo.
          *     Permesso `staff.manage`.
          */
-        get: operations["preview"];
+        get: operations["staff.preview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1988,7 +1988,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Registra il compenso di un periodo (una volta per periodo). Permesso `staff.manage`. */
-        post: operations["compensate"];
+        post: operations["staff.compensate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2008,7 +2008,7 @@ export interface paths {
          * Emette la lettera d'incarico dal modello `lettera-incarico`: la presa visione si rifà da capo.
          *     Permesso `staff.manage`.
          */
-        post: operations["letter"];
+        post: operations["staff.letter"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2028,7 +2028,7 @@ export interface paths {
          * Conferma il posto offerto, o assegna a mano il posto a chi è in lista d'attesa se c'è posto.
          *     Permesso `enrollment.write`.
          */
-        post: operations["accept"];
+        post: operations["waitlist.accept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2045,7 +2045,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Approva un'iscrizione in attesa di approvazione. Permesso `enrollment.write`. */
-        post: operations["approve"];
+        post: operations["enrollments.approve"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2063,7 +2063,7 @@ export interface paths {
          * Le assegnazioni di un'iscrizione, dalla più recente: la prima senza fine è quella in corso.
          *     Permesso `person.read`.
          */
-        get: operations["list"];
+        get: operations["assignments.list"];
         put?: never;
         /**
          * Assegna l'iscrizione, o la sposta dalla data della prima lezione: l'assegnazione corrente si
@@ -2072,7 +2072,7 @@ export interface paths {
          *     crea lezioni. Permesso `assignment.write`, o l'insegnante dell'assegnazione in corso che mette
          *     l'orario a sé stesso.
          */
-        post: operations["assign"];
+        post: operations["assignments.assign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2091,7 +2091,7 @@ export interface paths {
          * Cambia le scelte di un'iscrizione, anche pagata, ricalcolando i supplementi. Permesso
          *     `enrollment.write`.
          */
-        put: operations["change"];
+        put: operations["modifications.change"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2109,7 +2109,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Riprende a mano un'iscrizione sospesa. Permesso `enrollment.write`. */
-        post: operations["resume"];
+        post: operations["suspensions.resume"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2129,7 +2129,7 @@ export interface paths {
          * Registra la firma di un tutore su un'iscrizione e ne ricalcola lo stato: con l'ultima firma
          *     che serve, l'iscrizione esce da "manca una firma". Permesso `enrollment.write`.
          */
-        post: operations["sign"];
+        post: operations["enrollments.sign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2146,7 +2146,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Sospende un'iscrizione che ha il posto. Permesso `enrollment.write`. */
-        post: operations["suspend"];
+        post: operations["suspensions.suspend"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2163,7 +2163,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Trasferisce un'iscrizione a un'altra offerta. Permesso `enrollment.write`. */
-        post: operations["transfer"];
+        post: operations["transfers.transfer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2180,7 +2180,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Ritira un'iscrizione e ripesca dalla lista d'attesa. Permesso `enrollment.write`. */
-        post: operations["withdraw"];
+        post: operations["enrollments.withdraw"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2198,7 +2198,7 @@ export interface paths {
          * Proposta per un ritiro, senza farlo: cosa liberano le rate e quanto sarebbe il rimborso in
          *     proporzione ai giorni non goduti. Permesso `person.read`.
          */
-        get: operations["withdrawal_preview"];
+        get: operations["credit.withdrawal_preview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2217,7 +2217,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuovo preventivo. Permesso `payment.record`. */
-        post: operations["create"];
+        post: operations["estimates.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2233,7 +2233,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica righe, validità e note di un preventivo aperto. Permesso `payment.record`. */
-        put: operations["update"];
+        put: operations["estimates.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2254,7 +2254,7 @@ export interface paths {
          * Trasforma il preventivo in fattura, con le stesse righe e la data di oggi; la fattura resta
          *     collegata e il preventivo non cambia più. Permesso `payment.record`.
          */
-        post: operations["to_invoice"];
+        post: operations["estimates.to_invoice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2269,7 +2269,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il preventivo in PDF, con la carta intestata dell'entità. Permesso `person.read`. */
-        get: operations["pdf"];
+        get: operations["estimates.pdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2288,7 +2288,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Accetta, rifiuta o riapre un preventivo non ancora fatturato. Permesso `payment.record`. */
-        post: operations["set_status"];
+        post: operations["estimates.set_status"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2303,7 +2303,7 @@ export interface paths {
             cookie?: never;
         };
         /** I rimborsi spese. Permesso `person.read`, oppure i propri. */
-        get: operations["claims"];
+        get: operations["staff_records.claims"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2325,7 +2325,7 @@ export interface paths {
          * Approva o respinge un rimborso; approvato, entra nella prossima distinta. Permesso
          *     `payout.manage`.
          */
-        post: operations["decide"];
+        post: operations["staff_records.decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2340,10 +2340,10 @@ export interface paths {
             cookie?: never;
         };
         /** Quali spese hanno il giustificativo. Permesso `ledger.manage`. */
-        get: operations["expenses"];
+        get: operations["ledger.expenses"];
         put?: never;
         /** Una spesa pagata da un conto; il giustificativo si allega dopo. Permesso `ledger.manage`. */
-        post: operations["expense"];
+        post: operations["ledger.expense"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2358,12 +2358,12 @@ export interface paths {
             cookie?: never;
         };
         /** Il giustificativo di una spesa. Permesso `ledger.manage`. */
-        get: operations["attachment"];
+        get: operations["ledger.attachment"];
         /**
          * Allega il giustificativo di una spesa (il file nel corpo, il tipo nell'intestazione).
          *     Permesso `ledger.manage`.
          */
-        put: operations["attach"];
+        put: operations["ledger.attach"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2379,7 +2379,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il file di un'esportazione pronta. Permesso `export.manage`. */
-        get: operations["run_file"];
+        get: operations["exports.run_file"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2398,7 +2398,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Un nuovo modello di esportazione. Permesso `export.manage`. */
-        post: operations["create"];
+        post: operations["exports.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2414,7 +2414,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un modello di esportazione. Permesso `export.manage`. */
-        put: operations["update"];
+        put: operations["exports.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2430,7 +2430,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il file del modello, generato ora. Permesso `export.manage`. */
-        get: operations["download"];
+        get: operations["exports.download"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2452,7 +2452,7 @@ export interface paths {
          * Prepara il file in background: compare fra le esportazioni quando è pronto.
          *     Permesso `export.manage`.
          */
-        post: operations["queue"];
+        post: operations["exports.queue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2467,7 +2467,7 @@ export interface paths {
             cookie?: never;
         };
         /** Esportazioni salvate e ultime esportazioni. Permesso `export.manage`. */
-        get: operations["overview"];
+        get: operations["exports.overview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2489,7 +2489,7 @@ export interface paths {
          * Storna una ricevuta, per intero o in parte, con una nota di credito. Il denaro non si muove qui:
          *     il rimborso o il credito si registrano a parte. Permesso `refund.approve`.
          */
-        post: operations["credit_note"];
+        post: operations["fiscal.credit_note"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2507,7 +2507,7 @@ export interface paths {
          * PDF/A di un documento fiscale, ricomposto dalla sua versione del modello e dai suoi dati.
          *     Permesso `person.read`.
          */
-        get: operations["pdf"];
+        get: operations["receipts.pdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2531,7 +2531,7 @@ export interface paths {
          *     quale sostituisce. Solo una ricevuta in vigore e non già stornata, nemmeno in parte. Permessi
          *     `payment.record` e `refund.approve`.
          */
-        post: operations["reissue"];
+        post: operations["receipts.reissue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2549,7 +2549,7 @@ export interface paths {
          * Detrazioni dell'anno di tutti i paganti: per chi prepara i 730 o la comunicazione all'Agenzia.
          *     Permesso `person.read`.
          */
-        get: operations["entity_tax_summary"];
+        get: operations["fiscal.entity_tax_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2566,7 +2566,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le stesse detrazioni come file, una riga per pagante, beneficiario e detrazione. Permesso `person.read`. */
-        get: operations["export_tax_summary"];
+        get: operations["fiscal.export_tax_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2583,7 +2583,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tipi di organo e cariche dell'ente. Permesso `person.read`. */
-        get: operations["catalog"];
+        get: operations["governance.catalog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2604,7 +2604,7 @@ export interface paths {
          * I ruoli che una carica concede (es. il presidente amministra il gestionale). Valgono per le
          *     nomine successive. Permesso `governance.manage` e `role.manage`.
          */
-        put: operations["set_grants"];
+        put: operations["governance.set_grants"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2620,7 +2620,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli avvisi della governance. Permesso `person.read`. */
-        get: operations["warnings"];
+        get: operations["governance.warnings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2639,7 +2639,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuova tutela. Permesso `person.write`. */
-        post: operations["create"];
+        post: operations["guardianships.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2655,7 +2655,7 @@ export interface paths {
         };
         get?: never;
         /** Cambia tipo e permessi di una tutela in corso (anche limitazioni). Permesso `person.write`. */
-        put: operations["update"];
+        put: operations["guardianships.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2673,7 +2673,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiude oggi una tutela in corso. Permesso `person.write`. */
-        post: operations["end"];
+        post: operations["guardianships.end"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2688,13 +2688,13 @@ export interface paths {
             cookie?: never;
         };
         /** Le festività che toccano un anno. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["holidays.list"];
         put?: never;
         /**
          * Nuova festività o chiusura (es. vacanze di Natale): le lezioni già nel registro in quei giorni
          *     diventano «Festività». Permesso `structure.manage`.
          */
-        post: operations["create"];
+        post: operations["holidays.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2714,7 +2714,7 @@ export interface paths {
          * Aggiunge le festività nazionali di un anno, saltando i giorni che hanno già una festività.
          *     Restituisce quante ne ha aggiunte. Permesso `structure.manage`.
          */
-        post: operations["add_national"];
+        post: operations["holidays.add_national"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2735,7 +2735,7 @@ export interface paths {
          * Toglie una festività: le lezioni che aveva segnato e nessuno ha cambiato tornano da registrare.
          *     Permesso `structure.manage`.
          */
-        delete: operations["remove"];
+        delete: operations["holidays.remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2749,7 +2749,7 @@ export interface paths {
             cookie?: never;
         };
         /** La home di chi accede. */
-        get: operations["home"];
+        get: operations["home.home"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2767,7 +2767,7 @@ export interface paths {
         };
         get?: never;
         /** Salva l'ordine e la scelta dei widget di chi accede. */
-        put: operations["set_layout"];
+        put: operations["home.set_layout"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2786,10 +2786,10 @@ export interface paths {
          * Il dispositivo chiama il link col codice letto: `GET /api/hooks/<segreto>?code=…`. Senza
          *     accesso: il segreto è il link.
          */
-        get: operations["call_get"];
+        get: operations["inbound.call_get"];
         put?: never;
         /** Come la chiamata `GET`, col codice nel corpo: JSON `{"code": "…"}` o il testo letto così com'è. */
-        post: operations["call_post"];
+        post: operations["inbound.call_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2804,9 +2804,9 @@ export interface paths {
             cookie?: never;
         };
         /** Abbinamenti salvati per il tipo d'import. Permesso `data.import`. */
-        get: operations["mappings"];
+        get: operations["imports.mappings"];
         /** Salva (o sostituisce, con lo stesso nome) un abbinamento. Permesso `data.import`. */
-        put: operations["save_mapping"];
+        put: operations["imports.save_mapping"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2822,13 +2822,13 @@ export interface paths {
             cookie?: never;
         };
         /** Gli import dell'ente, dai più recenti. Permesso `data.import`. */
-        get: operations["list"];
+        get: operations["imports.list"];
         put?: never;
         /**
          * Carica il file da importare (CSV o XLSX, prima riga: intestazioni) e suggerisce l'abbinamento
          *     delle colonne. Non importa nulla. Permesso `data.import`.
          */
-        post: operations["upload"];
+        post: operations["imports.upload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2848,7 +2848,7 @@ export interface paths {
          * Prova a vuoto o import vero con l'abbinamento dato: il report di quadratura. La prova fa
          *     le stesse scritture dell'import e poi le annulla. Permesso `data.import`.
          */
-        post: operations["run"];
+        post: operations["imports.run"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2869,7 +2869,7 @@ export interface paths {
          *     servita ad altro (un pagamento sulla rata, un'iscrizione della persona) non tocca nulla.
          *     Permesso `data.import`.
          */
-        post: operations["undo"];
+        post: operations["imports.undo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2884,10 +2884,10 @@ export interface paths {
             cookie?: never;
         };
         /** I webhook in entrata dell'ente. Permesso `webhook.manage`. */
-        get: operations["list"];
+        get: operations["inbound.list"];
         put?: never;
         /** Nuovo webhook in entrata: restituisce il link, una volta sola. Permesso `webhook.manage`. */
-        post: operations["create"];
+        post: operations["inbound.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2906,10 +2906,10 @@ export interface paths {
          * Attiva o disattiva un webhook in entrata: disattivato, il link non fa più nulla. Permesso
          *     `webhook.manage`.
          */
-        put: operations["set_active"];
+        put: operations["inbound.set_active"];
         post?: never;
         /** Toglie un webhook in entrata. Permesso `webhook.manage`. */
-        delete: operations["remove"];
+        delete: operations["inbound.remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2923,12 +2923,12 @@ export interface paths {
             cookie?: never;
         };
         /** Piani rate dell'ente. Permesso `person.read`. */
-        get: operations["plans"];
+        get: operations["charges.plans"];
         /**
          * Nuovo piano rate, o modifica di quello con lo stesso codice. Vale per gli addebiti futuri.
          *     Permesso `offer.manage`.
          */
-        put: operations["put_plan"];
+        put: operations["charges.put_plan"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2944,7 +2944,7 @@ export interface paths {
             cookie?: never;
         };
         /** Rate da pagare: scadute e in scadenza, dalla più vecchia. Permesso `person.read`. */
-        get: operations["due"];
+        get: operations["dunning.due"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2961,10 +2961,10 @@ export interface paths {
             cookie?: never;
         };
         /** Le polizze dell'ente. Permesso `person.read`. */
-        get: operations["policies"];
+        get: operations["staff_records.policies"];
         put?: never;
         /** Registra una polizza. Permesso `staff.manage`. */
-        post: operations["add_policy"];
+        post: operations["staff_records.add_policy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2979,10 +2979,10 @@ export interface paths {
             cookie?: never;
         };
         /** I giri di inventario, dal più recente. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["stocktake.list"];
         put?: never;
         /** Comincia un giro di inventario in un'ubicazione. Permesso `inventory.manage`. */
-        post: operations["start"];
+        post: operations["stocktake.start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2997,7 +2997,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il giro: attesi, letti e differenze. Permesso `person.read`. */
-        get: operations["detail"];
+        get: operations["stocktake.detail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3019,7 +3019,7 @@ export interface paths {
          * Chiude il giro: i beni attesi e non letti (e non in consegna) restano scritti come mancanti.
          *     Permesso `inventory.manage`.
          */
-        post: operations["close"];
+        post: operations["stocktake.close"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3034,7 +3034,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il verbale del giro: ogni bene atteso o letto col suo esito. Permesso `person.read`. */
-        get: operations["report"];
+        get: operations["stocktake.report"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3057,7 +3057,7 @@ export interface paths {
          *     condizione) o non registrato. Leggerlo di nuovo aggiorna la riga. Permesso
          *     `inventory.manage`.
          */
-        post: operations["scan"];
+        post: operations["stocktake.scan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3074,7 +3074,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Emette una fattura elettronica a un'organizzazione. Permesso `payment.record`. */
-        post: operations["issue"];
+        post: operations["invoices.issue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3089,7 +3089,7 @@ export interface paths {
             cookie?: never;
         };
         /** L'XML FatturaPA della fattura, col nome che vuole lo SdI. Permesso `person.read`. */
-        get: operations["xml"];
+        get: operations["invoices.xml"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3109,7 +3109,7 @@ export interface paths {
          * PDF di un documento emesso, ricomposto dalla sua versione del modello e dai suoi dati.
          *     Permesso `person.read`.
          */
-        get: operations["pdf"];
+        get: operations["document_templates.pdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3128,7 +3128,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Firma di un tutore su un documento emesso a un minore. Permesso `person.write`. */
-        post: operations["sign_document"];
+        post: operations["signatures.sign_document"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3145,7 +3145,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuova entità giuridica. Permesso `structure.manage`. */
-        post: operations["create_entity"];
+        post: operations["structure.create_entity"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3161,7 +3161,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica di un'entità giuridica. Permesso `structure.manage`. */
-        put: operations["update_entity"];
+        put: operations["structure.update_entity"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3181,7 +3181,7 @@ export interface paths {
          * Colori dell'entità. Il principale deve avere contrasto almeno 3 sulla carta bianca.
          *     Permesso `structure.manage`.
          */
-        put: operations["set_colors"];
+        put: operations["branding.set_colors"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3201,10 +3201,10 @@ export interface paths {
          * Carica il logo dell'entità (PNG, JPEG, WebP o SVG, al massimo 512 KB): il corpo è il file.
          *     Permesso `structure.manage`.
          */
-        put: operations["set_logo"];
+        put: operations["branding.set_logo"];
         post?: never;
         /** Toglie il logo dall'entità; i documenti già emessi lo conservano. Permesso `structure.manage`. */
-        delete: operations["remove_logo"];
+        delete: operations["branding.remove_logo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3223,10 +3223,10 @@ export interface paths {
          *     PNG trasparente): nei modelli è `{{ president_signature }}` o `{{ secretary_signature }}`.
          *     Permesso `structure.manage`.
          */
-        put: operations["set_signature"];
+        put: operations["branding.set_signature"];
         post?: never;
         /** Toglie una firma; i documenti già emessi la conservano. Permesso `structure.manage`. */
-        delete: operations["remove_signature"];
+        delete: operations["branding.remove_signature"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3245,7 +3245,7 @@ export interface paths {
          * Pubblica una nuova versione del codice di condotta: da quel momento va riaccettata.
          *     Permesso `safeguarding.manage`.
          */
-        post: operations["publish_code"];
+        post: operations["safeguarding.publish_code"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3260,9 +3260,9 @@ export interface paths {
             cookie?: never;
         };
         /** Politica dei solleciti dell'entità giuridica. Permesso `person.read`. */
-        get: operations["entity_policy"];
+        get: operations["dunning.entity_policy"];
         /** Imposta la politica dei solleciti dell'entità giuridica. Permesso `structure.manage`. */
-        put: operations["set_entity"];
+        put: operations["dunning.set_entity"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3283,7 +3283,7 @@ export interface paths {
          *     salva nulla (l'anteprima è obbligatoria prima di salvare: è la stessa chiamata). I cambi si
          *     registrano con motivo "modifica della regola". Permesso `structure.manage`.
          */
-        put: operations["set_rules"];
+        put: operations["members.set_rules"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3303,7 +3303,7 @@ export interface paths {
          * Nomina il responsabile della protezione dell'entità: chi c'era finisce oggi.
          *     Permesso `safeguarding.manage`.
          */
-        put: operations["set_officer"];
+        put: operations["safeguarding.set_officer"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3324,7 +3324,7 @@ export interface paths {
          * Collega l'entità a Stripe: crea l'account (Standard) la prima volta e restituisce il link
          *     all'onboarding di Stripe. Permesso `structure.manage`.
          */
-        post: operations["onboarding"];
+        post: operations["stripe.onboarding"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3339,7 +3339,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli elenchi che l'account può esportare. */
-        get: operations["catalog"];
+        get: operations["lists.catalog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3356,7 +3356,7 @@ export interface paths {
             cookie?: never;
         };
         /** L'elenco come file. Permesso dell'elenco; l'esportazione resta nel registro delle attività. */
-        get: operations["file"];
+        get: operations["lists.file"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3376,7 +3376,7 @@ export interface paths {
          * Anteprima di un elenco con i filtri, la ricerca, l'ordine e le colonne scelte. Permesso
          *     dell'elenco (es. `ledger.manage` per la prima nota).
          */
-        get: operations["preview"];
+        get: operations["lists.preview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3393,7 +3393,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le richieste aperte, dalle più vecchie. Permesso `person.read`. */
-        get: operations["open"];
+        get: operations["loan_requests.open"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3412,7 +3412,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Segna la richiesta come evasa o rifiutata, con una nota per la famiglia. Permesso `loan.manage`. */
-        post: operations["decide"];
+        post: operations["loan_requests.decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3427,7 +3427,7 @@ export interface paths {
             cookie?: never;
         };
         /** Account e persona collegati alla sessione. */
-        get: operations["me"];
+        get: operations["auth.me"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3445,7 +3445,7 @@ export interface paths {
         };
         get?: never;
         /** La lingua dell'account (interfaccia ed email). */
-        put: operations["set_mine"];
+        put: operations["languages.set_mine"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3461,13 +3461,13 @@ export interface paths {
             cookie?: never;
         };
         /** Domande di ammissione, dalla più vecchia. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["admissions.list"];
         put?: never;
         /**
          * Registra una domanda di ammissione (dallo sportello; dal portale arriva con F5).
          *     Permesso `person.write`.
          */
-        post: operations["create"];
+        post: operations["admissions.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3487,7 +3487,7 @@ export interface paths {
          * Decide una domanda: approvata, il socio entra nel libro con la data e la delibera; respinta,
          *     resta con il motivo. Permesso `membership.admit`.
          */
-        post: operations["decide"];
+        post: operations["admissions.decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3508,7 +3508,7 @@ export interface paths {
          *     coperto, e compare fra quelli da ratificare. Gli incassi veri arrivano con F4 e chiameranno
          *     questo stesso passaggio. Permesso `membership.admit`.
          */
-        post: operations["pay"];
+        post: operations["admissions.pay"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3523,7 +3523,7 @@ export interface paths {
             cookie?: never;
         };
         /** Regole di stato di un'entità, nell'ordine di valutazione. Permesso `person.read`. */
-        get: operations["rules"];
+        get: operations["members.rules"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3540,10 +3540,10 @@ export interface paths {
             cookie?: never;
         };
         /** Tipi di tessera di tutte le entità. Permesso `person.read`. */
-        get: operations["types"];
+        get: operations["members.types"];
         put?: never;
         /** Nuovo tipo di tessera. Permesso `structure.manage`. */
-        post: operations["create_type"];
+        post: operations["members.create_type"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3559,7 +3559,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un tipo di tessera. Permesso `structure.manage`. */
-        put: operations["update_type"];
+        put: operations["members.update_type"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3575,10 +3575,10 @@ export interface paths {
             cookie?: never;
         };
         /** Libro soci, per numero. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["members.list"];
         put?: never;
         /** Ammette un socio con il primo numero libero dell'entità. Permesso `membership.admit`. */
-        post: operations["admit"];
+        post: operations["members.admit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3596,7 +3596,7 @@ export interface paths {
          * Libro soci da stampare o conservare: tutti i soci dell'entità, anche cessati, per numero.
          *     Permesso `person.read`.
          */
-        get: operations["book"];
+        get: operations["admissions.book"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3616,7 +3616,7 @@ export interface paths {
          * Soci maggiorenni ancora in una categoria da minorenne: la proposta di cambio categoria
          *     (con il voto e la quota dal periodo successivo, secondo le regole). Permesso `person.read`.
          */
-        get: operations["coming_of_age"];
+        get: operations["admissions.coming_of_age"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3637,7 +3637,7 @@ export interface paths {
          *     l'elenco proposto al consiglio; la decadenza è uno stato manuale con la delibera.
          *     Permesso `person.read`.
          */
-        get: operations["lapsing"];
+        get: operations["admissions.lapsing"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3656,7 +3656,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Ratifica in blocco le ammissioni al pagamento con la delibera. Permesso `membership.admit`. */
-        post: operations["ratify"];
+        post: operations["admissions.ratify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3676,7 +3676,7 @@ export interface paths {
          * Rinnovo in blocco: registra la quota pagata lo stesso giorno per più soci e ne ricalcola lo
          *     stato. Chi è già coperto in quella data viene saltato. Permesso `membership.admit`.
          */
-        post: operations["renew"];
+        post: operations["admissions.renew"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3691,7 +3691,7 @@ export interface paths {
             cookie?: never;
         };
         /** Soci entrati al pagamento e non ancora ratificati dal consiglio. Permesso `person.read`. */
-        get: operations["to_ratify"];
+        get: operations["admissions.to_ratify"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3708,7 +3708,7 @@ export interface paths {
             cookie?: never;
         };
         /** Un socio con i periodi coperti e lo storico degli stati. Permesso `person.read`. */
-        get: operations["detail"];
+        get: operations["members.detail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3726,7 +3726,7 @@ export interface paths {
         };
         get?: never;
         /** Cambia la categoria di un socio (es. da allievo a ordinario). Permesso `membership.admit`. */
-        put: operations["change_category"];
+        put: operations["admissions.change_category"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3749,7 +3749,7 @@ export interface paths {
          *     per una tessera cessata, per i pagamenti fino alla cessazione (lo storico).
          *     Permessi `membership.admit` e, con un importo, `payment.record`.
          */
-        post: operations["add_fee"];
+        post: operations["members.add_fee"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3769,7 +3769,7 @@ export interface paths {
          *     resta unico nell'entità; vale anche per i soci cessati, che restano nel libro. Il cambio finisce
          *     nella cronologia. Permesso `structure.manage`.
          */
-        put: operations["change_number"];
+        put: operations["members.change_number"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3790,7 +3790,7 @@ export interface paths {
          * Registra il pagamento della quota (finché gli incassi non arrivano con F4): crea il periodo
          *     coperto e ricalcola lo stato. Permesso `membership.admit`.
          */
-        post: operations["add_period"];
+        post: operations["members.add_period"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3810,7 +3810,7 @@ export interface paths {
          *     (recesso, esclusione, decadenza) scrive la cessazione con la sua causale.
          *     Permesso `membership.status_set`.
          */
-        put: operations["set_status"];
+        put: operations["members.set_status"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3828,7 +3828,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Annulla una fusione: le due schede tornano come prima. Permesso `person.merge`. */
-        post: operations["undo_merge"];
+        post: operations["merge.undo_merge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3846,7 +3846,7 @@ export interface paths {
          * La prima nota, filtrabile per periodo, entità, conto, tag, centro di costo, tipo e testo; in
          *     Excel per il commercialista. Permesso `ledger.manage`.
          */
-        get: operations["movements"];
+        get: operations["ledger.movements"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3865,7 +3865,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Tag e centro di costo su più movimenti insieme. Permesso `ledger.manage`. */
-        post: operations["classify_many"];
+        post: operations["ledger.classify_many"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3880,10 +3880,10 @@ export interface paths {
             cookie?: never;
         };
         /** La rete di cui l'ente è capofila, con gli aggregati concessi; assente se non ne ha una. */
-        get: operations["network"];
+        get: operations["networks.network"];
         put?: never;
         /** Apre la rete di cui l'ente è capofila (una per ente). */
-        post: operations["create"];
+        post: operations["networks.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3898,7 +3898,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le reti a cui l'ente è invitato o aderisce, con gli aggregati che concede. */
-        get: operations["memberships"];
+        get: operations["networks.memberships"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3919,10 +3919,10 @@ export interface paths {
          * Aderisce alla rete (o cambia gli aggregati concessi). Senza aggregati l'ente resta nella rete
          *     ma la capofila non vede nulla.
          */
-        put: operations["consent"];
+        put: operations["networks.consent"];
         post?: never;
         /** Esce dalla rete (o rifiuta l'invito): la capofila non vede più nulla. */
-        delete: operations["leave"];
+        delete: operations["networks.leave"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3938,7 +3938,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Invita un ente nella rete; un ente uscito si può reinvitare. */
-        post: operations["invite"];
+        post: operations["networks.invite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3954,10 +3954,10 @@ export interface paths {
         };
         get?: never;
         /** Modifica una propria nota. Permesso `person.write`. */
-        put: operations["update"];
+        put: operations["notes.update"];
         post?: never;
         /** Toglie una propria nota. Permesso `person.write`. */
-        delete: operations["remove"];
+        delete: operations["notes.remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3971,10 +3971,10 @@ export interface paths {
             cookie?: never;
         };
         /** Informative di tutte le versioni, le più recenti prima. Permesso `person.read`. */
-        get: operations["notices"];
+        get: operations["consents.notices"];
         put?: never;
         /** Nuova informativa in bozza. Permesso `structure.manage`. */
-        post: operations["create_notice"];
+        post: operations["consents.create_notice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3993,7 +3993,7 @@ export interface paths {
          * Modifica di un'informativa ancora in bozza: una pubblicata non cambia più, se ne fa una nuova
          *     versione. Permesso `structure.manage`.
          */
-        put: operations["update_notice"];
+        put: operations["consents.update_notice"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4015,7 +4015,7 @@ export interface paths {
          *     I consensi dati alla versione ritirata restano, segnati come "versione precedente".
          *     Permesso `structure.manage`.
          */
-        post: operations["publish_notice"];
+        post: operations["consents.publish_notice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4033,7 +4033,7 @@ export interface paths {
          * Le ultime 30 comunicazioni ricevute da chi accede, con quante sono nuove. Restano fuori quelle
          *     d'accesso (con un link segreto, che vale solo nell'email) e quelle non partite. Basta l'accesso.
          */
-        get: operations["center"];
+        get: operations["notifications.center"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4052,7 +4052,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Segna come viste tutte le comunicazioni ricevute fin qui. Basta l'accesso. */
-        post: operations["seen"];
+        post: operations["notifications.seen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4067,10 +4067,10 @@ export interface paths {
             cookie?: never;
         };
         /** Che cosa chiede il client, per la pagina di consenso. Va fatto l'accesso. */
-        get: operations["preview"];
+        get: operations["oauth.preview"];
         put?: never;
         /** Concede o nega l'accesso al client; restituisce dove mandare il browser. */
-        post: operations["decide"];
+        post: operations["oauth.decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4085,7 +4085,7 @@ export interface paths {
             cookie?: never;
         };
         /** I client MCP autorizzati dall'account e non revocati. */
-        get: operations["grants"];
+        get: operations["oauth.grants"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4105,7 +4105,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Revoca un client autorizzato: i suoi token smettono subito di valere. */
-        delete: operations["revoke_app"];
+        delete: operations["oauth.revoke_app"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4122,7 +4122,7 @@ export interface paths {
          * Occorrenze di un periodo: chi ha `person.read` le vede tutte, gli altri solo le proprie
          *     come insegnante.
          */
-        get: operations["list"];
+        get: operations["register.list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4142,14 +4142,14 @@ export interface paths {
          * Un'occorrenza con chi partecipa e le presenze. L'insegnante vede le sue; chi ha `person.read`
          *     tutte.
          */
-        get: operations["detail"];
+        get: operations["register.detail"];
         put?: never;
         post?: never;
         /**
          * Toglie una lezione fuori calendario ancora da registrare (inserita per sbaglio). Le lezioni
          *     del calendario non si tolgono: si registrano come non svolte. Stessi permessi della creazione.
          */
-        delete: operations["remove_extra"];
+        delete: operations["register.remove_extra"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4167,7 +4167,7 @@ export interface paths {
          * Registra un'occorrenza: stato, presenze, contenuti. Uno stato che non conta come svolta libera
          *     spazio e insegnante; tornare a uno che conta li riprende, se sono ancora liberi.
          */
-        put: operations["record"];
+        put: operations["register.record"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4188,7 +4188,7 @@ export interface paths {
          * Programma il recupero di una lezione: consuma i diritti ancora aperti che quella lezione ha
          *     dato, e chi li aveva è l'elenco del recupero. Dall'insegnante o con `occurrence.record`.
          */
-        post: operations["recover"];
+        post: operations["register.recover"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4208,7 +4208,7 @@ export interface paths {
          * Il maestro concede il recupero di una lezione a una persona dell'elenco, anche fuori dalla
          *     regola. Permesso `recovery.grant`.
          */
-        post: operations["grant"];
+        post: operations["recoveries.grant"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4229,7 +4229,7 @@ export interface paths {
          * Toglie un calendario con le sue occorrenze future non registrate; quelle passate restano.
          *     Permesso `offer.manage`.
          */
-        delete: operations["remove_schedule"];
+        delete: operations["register.remove_schedule"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4243,10 +4243,10 @@ export interface paths {
             cookie?: never;
         };
         /** Tipi di offerta dell'ente, con gli stati validi e da dove vengono. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["offer_types.list"];
         put?: never;
         /** Nuovo tipo di offerta. Permesso `structure.manage`. */
-        post: operations["create"];
+        post: operations["offer_types.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4264,7 +4264,7 @@ export interface paths {
          * Stati che un tipo eredita se non ne ha di propri, con il livello da cui vengono.
          *     Permesso `person.read`.
          */
-        get: operations["inherited"];
+        get: operations["offer_types.inherited"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4282,7 +4282,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un tipo di offerta; stati assenti = tornano quelli ereditati. Permesso `structure.manage`. */
-        put: operations["update"];
+        put: operations["offer_types.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4299,7 +4299,7 @@ export interface paths {
         };
         get?: never;
         /** Requisiti di un tipo di offerta, validi per tutte le sue offerte. Permesso `offer.manage`. */
-        put: operations["set_type_requirements"];
+        put: operations["offers.set_type_requirements"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4315,10 +4315,10 @@ export interface paths {
             cookie?: never;
         };
         /** Offerte dell'ente, non nel cestino. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["offers.list"];
         put?: never;
         /** Nuova offerta. Permesso `offer.manage`. */
-        post: operations["create"];
+        post: operations["offers.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4333,9 +4333,9 @@ export interface paths {
             cookie?: never;
         };
         /** Un'offerta con opzioni, scelte (e posti occupati) e requisiti. Permesso `person.read`. */
-        get: operations["detail"];
+        get: operations["offers.detail"];
         /** Modifica un'offerta. Permesso `offer.manage`. */
-        put: operations["update"];
+        put: operations["offers.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4351,9 +4351,9 @@ export interface paths {
             cookie?: never;
         };
         /** Add-on di un'offerta. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["addons.list"];
         /** Sostituisce gli add-on dell'offerta. Permesso `offer.manage`. */
-        put: operations["put"];
+        put: operations["addons.put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4370,7 +4370,7 @@ export interface paths {
         };
         get?: never;
         /** Politica dei solleciti dell'offerta (null = eredita). Permesso `offer.manage`. */
-        put: operations["set_offer"];
+        put: operations["dunning.set_offer"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4389,10 +4389,10 @@ export interface paths {
          * Iscrizioni di un'offerta: prima chi ha il posto, poi la lista d'attesa in ordine.
          *     Permesso `person.read`.
          */
-        get: operations["list"];
+        get: operations["enrollments.list"];
         put?: never;
         /** Iscrive una persona allo sportello. Permesso `enrollment.write`. */
-        post: operations["create"];
+        post: operations["enrollments.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4409,7 +4409,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Approva o ritira in blocco iscrizioni dell'offerta. Permesso `enrollment.write`. */
-        post: operations["bulk"];
+        post: operations["enrollment_bulk.bulk"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4424,9 +4424,9 @@ export interface paths {
             cookie?: never;
         };
         /** Il kit dell'offerta. Permesso `person.read`. */
-        get: operations["get"];
+        get: operations["loan_kits.get"];
         /** Salva il kit dell'offerta: categorie esistenti, senza doppioni. Permesso `offer.manage`. */
-        put: operations["set"];
+        put: operations["loan_kits.set"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4442,7 +4442,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli iscritti in corso a cui manca qualcosa del kit. Permesso `person.read`. */
-        get: operations["pending"];
+        get: operations["loan_kits.pending"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4465,7 +4465,7 @@ export interface paths {
          *     estemporanee o per chi non lavora a orari fissi. Occupa insegnante e spazio come le altre.
          *     Permesso `occurrence.record`, o l'insegnante che insegna già nell'offerta, per sé.
          */
-        post: operations["add_extra"];
+        post: operations["register.add_extra"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4486,7 +4486,7 @@ export interface paths {
          *     che ci sono già restano; quelle con spazio o insegnante occupati si saltano e si elencano.
          *     Permesso `offer.manage`.
          */
-        post: operations["generate"];
+        post: operations["register.generate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4505,7 +4505,7 @@ export interface paths {
          * Opzioni e scelte dell'offerta, per codice: si aggiungono, si modificano, e quelle che non ci sono
          *     più si tolgono se nessuna iscrizione le usa. Permesso `offer.manage`.
          */
-        put: operations["set_options"];
+        put: operations["offers.set_options"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4521,9 +4521,9 @@ export interface paths {
             cookie?: never;
         };
         /** La regola del titolo d'ingresso dell'offerta, se ne vende uno. Permesso `person.read`. */
-        get: operations["rule"];
+        get: operations["passes.rule"];
         /** Imposta o toglie (`null`) la regola del titolo dell'offerta. Permesso `offer.manage`. */
-        put: operations["set_rule"];
+        put: operations["passes.set_rule"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4539,9 +4539,9 @@ export interface paths {
             cookie?: never;
         };
         /** Listino dell'offerta. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["prices.list"];
         /** Sostituisce il listino dell'offerta. Permesso `offer.manage`. */
-        put: operations["put"];
+        put: operations["prices.put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4561,7 +4561,7 @@ export interface paths {
          * Requisiti propri dell'offerta (sostituiscono quelli del tipo con lo stesso codice).
          *     Permesso `offer.manage`.
          */
-        put: operations["set_requirements"];
+        put: operations["offers.set_requirements"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4582,7 +4582,7 @@ export interface paths {
          * Prova una regola scritta, senza salvarla, sulle ultime 30 iscrizioni vive dell'offerta: chi la
          *     rispetterebbe e chi no. Permesso `offer.manage`.
          */
-        post: operations["preview"];
+        post: operations["enrollment_rules.preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4597,10 +4597,10 @@ export interface paths {
             cookie?: never;
         };
         /** Calendari di un'offerta. Permesso `person.read`. */
-        get: operations["schedules"];
+        get: operations["register.schedules"];
         put?: never;
         /** Aggiunge un calendario all'offerta. Permesso `offer.manage`. */
-        post: operations["add_schedule"];
+        post: operations["register.add_schedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4615,12 +4615,12 @@ export interface paths {
             cookie?: never;
         };
         /** Gli insegnanti del corso. Permesso `person.read`. */
-        get: operations["teachers"];
+        get: operations["teaching.teachers"];
         /**
          * Sostituisce gli insegnanti del corso: tengono le lezioni del corso (tutti gli iscritti fra
          *     presenti e assenti) e ne possono mettere l'orario. Permesso `offer.manage`.
          */
-        put: operations["set_teachers"];
+        put: operations["teaching.set_teachers"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4638,7 +4638,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nomina in una carica. Permesso `governance.manage`. */
-        post: operations["appoint"];
+        post: operations["governance.appoint"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4655,7 +4655,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiude una carica (dimissioni, fine mandato). Permesso `governance.manage`. */
-        post: operations["end_office"];
+        post: operations["governance.end_office"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4670,7 +4670,7 @@ export interface paths {
             cookie?: never;
         };
         /** La lista delle consegne (e gli incarichi) di una carica. Permesso `person.read`. */
-        get: operations["office_tasks"];
+        get: operations["governance.office_tasks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4687,10 +4687,10 @@ export interface paths {
             cookie?: never;
         };
         /** Elenchi di opzioni dell'ente con le voci, in ordine. Permesso `person.read`. */
-        get: operations["option_lists"];
+        get: operations["custom_fields.option_lists"];
         put?: never;
         /** Nuovo elenco di opzioni. Permesso `structure.manage`. */
-        post: operations["create_option_list"];
+        post: operations["custom_fields.create_option_list"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4706,7 +4706,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica nome e voci di un elenco. Permesso `structure.manage`. */
-        put: operations["update_option_list"];
+        put: operations["custom_fields.update_option_list"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4722,10 +4722,10 @@ export interface paths {
             cookie?: never;
         };
         /** Organizzazioni dell'ente, cercate per nome o codice fiscale. Permesso `person.read`. */
-        get: operations["organizations"];
+        get: operations["relations.organizations"];
         put?: never;
         /** Nuova organizzazione. Permesso `person.write`. */
-        post: operations["create_organization"];
+        post: operations["relations.create_organization"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4741,7 +4741,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un'organizzazione. Permesso `person.write`. */
-        put: operations["update_organization"];
+        put: operations["relations.update_organization"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4757,7 +4757,7 @@ export interface paths {
             cookie?: never;
         };
         /** Preventivi a un'organizzazione, dai più recenti. Permesso `person.read`. */
-        get: operations["of_organization"];
+        get: operations["estimates.of_organization"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4774,7 +4774,7 @@ export interface paths {
             cookie?: never;
         };
         /** Fatture emesse a un'organizzazione, dalle più recenti. Permesso `person.read`. */
-        get: operations["of_organization"];
+        get: operations["invoices.of_organization"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4796,7 +4796,7 @@ export interface paths {
          * Il tesoriere verifica l'IBAN (con chi l'ha comunicato, fuori dal gestionale): da qui vale per
          *     i bonifici. Chi l'ha inserito non lo verifica. Permesso `payout.manage`.
          */
-        post: operations["verify"];
+        post: operations["staff.verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4816,7 +4816,7 @@ export interface paths {
          * Registra un incasso manuale e lo ripartisce sulle rate scelte, dalla più vecchia.
          *     Permesso `payment.record`.
          */
-        post: operations["record"];
+        post: operations["payments.record"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4833,7 +4833,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Avvia un pagamento online del residuo delle rate scelte. Permesso `payment.record`. */
-        post: operations["checkout"];
+        post: operations["providers.checkout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4850,7 +4850,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Emette la ricevuta di un incasso che non l'ha ancora. Permesso `payment.record`. */
-        post: operations["create"];
+        post: operations["receipts.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4871,7 +4871,7 @@ export interface paths {
          *     pagato. Il denaro restituito storna la ricevuta per lo stesso importo, con una nota di credito
          *     collegata; il credito no, perché resta all'ente e paga altre rate. Permesso `refund.approve`.
          */
-        post: operations["refund"];
+        post: operations["credit.refund"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4893,7 +4893,7 @@ export interface paths {
          *     col credito torna sul conto, un bonifico dell'estratto conto torna da abbinare. Permesso
          *     `payment.void`.
          */
-        post: operations["void"];
+        post: operations["payments.void"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4908,14 +4908,14 @@ export interface paths {
             cookie?: never;
         };
         /** Le distinte dei bonifici. Permesso `payout.manage`. */
-        get: operations["batches"];
+        get: operations["staff.batches"];
         put?: never;
         /**
          * Prepara la distinta dei bonifici: i compensi non pagati dell'entità, per chi ha un IBAN
          *     valido e verificato dal tesoriere; gli altri restano fuori con il motivo. Permesso
          *     `payout.manage`.
          */
-        post: operations["prepare"];
+        post: operations["staff.prepare"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4933,7 +4933,7 @@ export interface paths {
          * Il file pain.001.001.09 della distinta, da caricare nell'home banking dell'entità.
          *     Permesso `payout.manage`.
          */
-        get: operations["xml"];
+        get: operations["staff.xml"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4952,7 +4952,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuova relazione. Permesso `person.write`. */
-        post: operations["create"];
+        post: operations["relations.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4969,7 +4969,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiude oggi una relazione in corso. Permesso `person.write`. */
-        post: operations["end"];
+        post: operations["relations.end"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4986,7 +4986,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Apre un rapporto, controllando i requisiti del tipo alla data di inizio. Permesso `person.write`. */
-        post: operations["open"];
+        post: operations["relationships.open"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5002,7 +5002,7 @@ export interface paths {
         };
         get?: never;
         /** Cambia i campi personalizzati di un rapporto (`null` toglie un valore). Permesso `person.write`. */
-        put: operations["set_custom"];
+        put: operations["relationships.set_custom"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5020,7 +5020,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiude oggi un rapporto in corso. Permesso `person.write`. */
-        post: operations["end"];
+        post: operations["relationships.end"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5035,10 +5035,10 @@ export interface paths {
             cookie?: never;
         };
         /** Elenco delle persone. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["persons.index"];
         put?: never;
         /** Nuova persona. Permesso `person.write`. */
-        post: operations["create"];
+        post: operations["persons.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5056,7 +5056,7 @@ export interface paths {
          * Possibili doppioni: stessa email, stesso telefono, nome simile con la stessa data di nascita
          *     (o senza date). Esclusi quelli segnalati come persone diverse. Permesso `person.merge`.
          */
-        get: operations["duplicates"];
+        get: operations["merge.duplicates"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5073,7 +5073,7 @@ export interface paths {
             cookie?: never;
         };
         /** Elenco delle persone in CSV o Excel, con la ricerca dell'elenco. Permesso `person.read`. */
-        get: operations["export"];
+        get: operations["person_io.export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5095,7 +5095,7 @@ export interface paths {
          * Importa persone da un file CSV o XLSX (prima riga: intestazioni). Prima un'anteprima con
          *     `dry_run=true`; poi lo stesso file crea le righe valide e salta le altre. Permesso `person.write`.
          */
-        post: operations["import"];
+        post: operations["person_io.import"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5113,7 +5113,7 @@ export interface paths {
          * Le etichette degli indirizzi da stampare, con la ricerca e l'ordine dell'elenco: chi ha via e
          *     comune. Resta nel registro come un'esportazione. Permesso `person.read`.
          */
-        get: operations["labels"];
+        get: operations["person_io.labels"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5135,7 +5135,7 @@ export interface paths {
          * Unisce due schede della stessa persona, campo per campo. Annullabile per 30 giorni.
          *     Permesso `person.merge`.
          */
-        post: operations["merge"];
+        post: operations["merge.merge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5152,7 +5152,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Segna due schede come persone diverse: non si propongono più come doppioni. Permesso `person.merge`. */
-        post: operations["not_duplicate"];
+        post: operations["merge.not_duplicate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5167,12 +5167,12 @@ export interface paths {
             cookie?: never;
         };
         /** Scheda di una persona. Permesso `person.read`. */
-        get: operations["get"];
+        get: operations["persons.show"];
         /** Modifica della scheda: si mandano tutti i campi. Permesso `person.write`. */
-        put: operations["update"];
+        put: operations["persons.update"];
         post?: never;
         /** Sposta una persona nel cestino. Chi ha un account attivo si disattiva prima. Permesso `person.write`. */
-        delete: operations["delete"];
+        delete: operations["trash.delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5186,7 +5186,7 @@ export interface paths {
             cookie?: never;
         };
         /** Account e ruoli di una persona. Permesso `person.read`. */
-        get: operations["access"];
+        get: operations["roles.access"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5210,7 +5210,7 @@ export interface paths {
          *     documenti, note, messaggi e preferenze si cancellano; l'account si disattiva. Non si torna
          *     indietro. Permesso `person.erase`.
          */
-        post: operations["anonymize_person"];
+        post: operations["gdpr.anonymize_person"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5225,7 +5225,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tessere di una persona, dalla più recente. Permesso `person.read`. */
-        get: operations["of_person"];
+        get: operations["affiliations.of_person"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5242,13 +5242,13 @@ export interface paths {
             cookie?: never;
         };
         /** Addebiti della persona con le loro rate. Permesso `person.read`. */
-        get: operations["of_person"];
+        get: operations["charges.of_person"];
         put?: never;
         /**
          * Addebito a mano, fuori da un'offerta (un libro di spartiti, un rimborso spese): una rata sola,
          *     che poi si incassa e si riceve come le altre. Permesso `payment.record`.
          */
-        post: operations["create_manual"];
+        post: operations["charges.create_manual"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5263,7 +5263,7 @@ export interface paths {
             cookie?: never;
         };
         /** Controlli che scattano oggi su una persona. Permesso `person.read`. */
-        get: operations["of_person"];
+        get: operations["checks.of_person"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5284,7 +5284,7 @@ export interface paths {
          * Il collaboratore dichiara i compensi di lavoro sportivo ricevuti da altri enti nell'anno.
          *     Lo staff o la persona stessa.
          */
-        put: operations["declare"];
+        put: operations["staff_records.declare"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5302,7 +5302,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Registra l'accettazione firmata su carta. Permesso `safeguarding.manage`. */
-        post: operations["record_acceptance"];
+        post: operations["safeguarding.record_acceptance"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5320,14 +5320,14 @@ export interface paths {
          * Consensi della persona per ogni informativa in vigore, con lo stato e lo storico.
          *     Permesso `person.read`.
          */
-        get: operations["of_person"];
+        get: operations["consents.of_person"];
         put?: never;
         /**
          * Registra un consenso o una revoca allo sportello. Finché la persona non ha l'età per decidere da
          *     sé lo dà un tutore che può firmare; con la regola `one_with_declaration` e più tutori serve la
          *     dichiarazione. Permesso `person.write`.
          */
-        post: operations["record"];
+        post: operations["consents.record"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5342,7 +5342,7 @@ export interface paths {
             cookie?: never;
         };
         /** Credito della persona, per entità. Permesso `person.read`. */
-        get: operations["of_person"];
+        get: operations["credit.of_person"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5362,12 +5362,12 @@ export interface paths {
          * Valori dei campi personalizzati di una persona. La lettura di dati particolari resta
          *     nell'audit. Permesso `person.read`.
          */
-        get: operations["person_values"];
+        get: operations["custom_fields.person_values"];
         /**
          * Salva valori dei campi personalizzati. Si scrivono solo i campi che l'account può leggere.
          *     Permesso `person.write`.
          */
-        put: operations["update_person_values"];
+        put: operations["custom_fields.update_person_values"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5386,7 +5386,7 @@ export interface paths {
          * Tutti i dati di una persona in un file JSON (diritto di accesso e portabilità): la scheda e ogni
          *     riga che la nomina, tabella per tabella, senza segreti e dati cifrati. Permesso `data.export`.
          */
-        get: operations["export_person"];
+        get: operations["gdpr.export_person"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5409,12 +5409,12 @@ export interface paths {
          *     comunicazione; per ogni minore rimasto senza quel tutore una nota fissata alla segreteria.
          *     Annullabile. Permesso `person.set_deceased`.
          */
-        post: operations["set_deceased"];
+        post: operations["merge.set_deceased"];
         /**
          * Annulla la registrazione del decesso (errore di segreteria): tutto torna come prima.
          *     Permesso `person.set_deceased`.
          */
-        delete: operations["undo_deceased"];
+        delete: operations["merge.undo_deceased"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5428,10 +5428,10 @@ export interface paths {
             cookie?: never;
         };
         /** Documenti di una persona, i più recenti per primi. Permesso `person.read`. */
-        get: operations["of_person"];
+        get: operations["documents.of_person"];
         put?: never;
         /** Registra un documento della persona. Permesso `person.write`. */
-        post: operations["create"];
+        post: operations["documents.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5448,7 +5448,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiede un rimborso spese. Lo staff o la persona stessa. */
-        post: operations["submit"];
+        post: operations["staff_records.submit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5463,7 +5463,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tutori e minori di una persona, prima le tutele in corso. Permesso `person.read`. */
-        get: operations["family"];
+        get: operations["guardianships.family"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5480,13 +5480,13 @@ export interface paths {
             cookie?: never;
         };
         /** Documenti emessi a una persona. Permesso `person.read`. */
-        get: operations["of_person"];
+        get: operations["document_templates.of_person"];
         put?: never;
         /**
          * Emette a una persona un documento dalla versione in uso del modello: i dati si fissano adesso.
          *     Permesso `person.write`.
          */
-        post: operations["issue"];
+        post: operations["document_templates.issue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5507,7 +5507,7 @@ export interface paths {
          *     persona e i valori scritti fin qui; un campo ancora vuoto mostra la sua etichetta tra parentesi.
          *     Pagina HTML, non salva niente. Permesso `person.read`.
          */
-        post: operations["issue_preview"];
+        post: operations["document_templates.issue_preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5522,7 +5522,7 @@ export interface paths {
             cookie?: never;
         };
         /** Fusioni ancora annullabili in cui la persona è la scheda che resta. Permesso `person.merge`. */
-        get: operations["merges"];
+        get: operations["merge.merges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5541,7 +5541,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuova nota sulla persona. Permesso `person.write`. */
-        post: operations["create"];
+        post: operations["notes.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5556,7 +5556,7 @@ export interface paths {
             cookie?: never;
         };
         /** I titoli d'ingresso della persona: la segreteria di tutti, gli altri propri e dei figli. */
-        get: operations["of_person"];
+        get: operations["passes.of_person"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5573,13 +5573,13 @@ export interface paths {
             cookie?: never;
         };
         /** Il conto valido del collaboratore (solo le ultime cifre). Lo staff o la persona stessa. */
-        get: operations["payee_account"];
+        get: operations["staff.payee_account"];
         put?: never;
         /**
          * Nuovo IBAN del collaboratore: sostituisce il precedente e non vale per i bonifici finché il
          *     tesoriere non lo verifica. Lo staff o la persona stessa.
          */
-        post: operations["set_payee_account"];
+        post: operations["staff.set_payee_account"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5594,7 +5594,7 @@ export interface paths {
             cookie?: never;
         };
         /** Incassi che riguardano la persona: pagati da lei o ripartiti sulle sue rate. Permesso `person.read`. */
-        get: operations["of_person"];
+        get: operations["payments.of_person"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5611,7 +5611,7 @@ export interface paths {
             cookie?: never;
         };
         /** Relazioni di una persona, nei due versi. Permesso `person.read`. */
-        get: operations["of_person"];
+        get: operations["relations.of_person"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5628,7 +5628,7 @@ export interface paths {
             cookie?: never;
         };
         /** Rapporti di una persona con l'ente. Permesso `person.read`. */
-        get: operations["of_person"];
+        get: operations["relationships.of_person"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5647,7 +5647,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Ripristina una persona dal cestino, con tutti i collegamenti. Permesso `trash.restore`. */
-        post: operations["restore"];
+        post: operations["trash.restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5662,7 +5662,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gruppi di una persona, con lo storico. Permesso `person.read`. */
-        get: operations["of_person"];
+        get: operations["groups.of_person"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5679,7 +5679,7 @@ export interface paths {
             cookie?: never;
         };
         /** Riepilogo delle detrazioni di chi paga, per anno: per i 730. Permesso `person.read`. */
-        get: operations["tax_summary"];
+        get: operations["fiscal.tax_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5701,7 +5701,7 @@ export interface paths {
          * Emette il riepilogo per il 730 di chi paga come documento, dal modello `riepilogo-730`, con
          *     il QR della verifica: resta fra i documenti emessi della persona. Permesso `person.write`.
          */
-        post: operations["tax_document"];
+        post: operations["fiscal.tax_document"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5716,7 +5716,7 @@ export interface paths {
             cookie?: never;
         };
         /** Cronologia di una persona. Le note "solo l'autore" degli altri non compaiono. Permesso `person.read`. */
-        get: operations["timeline"];
+        get: operations["notes.timeline"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5733,7 +5733,7 @@ export interface paths {
             cookie?: never;
         };
         /** Comuni per l'autocompletamento del luogo di nascita (`Nome (SIGLA)`). */
-        get: operations["places"];
+        get: operations["places.places"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5752,7 +5752,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Accesso di un operatore della piattaforma. */
-        post: operations["login"];
+        post: operations["console.login"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5767,7 +5767,7 @@ export interface paths {
             cookie?: never;
         };
         /** Accessi falliti di tutta la piattaforma, per ente e per indirizzo, con gli allarmi. */
-        get: operations["login_failures"];
+        get: operations["console.login_failures"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5786,7 +5786,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Esce dalla console. */
-        post: operations["logout"];
+        post: operations["console.logout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5801,7 +5801,7 @@ export interface paths {
             cookie?: never;
         };
         /** L'operatore della sessione. */
-        get: operations["me"];
+        get: operations["console.me"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5818,7 +5818,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le pratiche di recupero, dalle più recenti. */
-        get: operations["list"];
+        get: operations["access_recovery.list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5837,7 +5837,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Conclude la pratica: dopo l'attesa e senza opposizioni il nuovo amministratore riceve l'invito. */
-        post: operations["complete"];
+        post: operations["access_recovery.complete"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5854,7 +5854,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Crea un ente nuovo in prova con il suo amministratore. Pubblica. */
-        post: operations["signup"];
+        post: operations["signup.signup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5869,7 +5869,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli enti della piattaforma, dai più recenti, al massimo 100. */
-        get: operations["tenants"];
+        get: operations["console.tenants"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5886,7 +5886,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli account con un ruolo di un ente: quelli con cui si può entrare per assistenza. */
-        get: operations["accounts"];
+        get: operations["console.accounts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5905,7 +5905,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Apre la pratica di recupero e avvisa i vecchi amministratori. */
-        post: operations["open"];
+        post: operations["access_recovery.open"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5922,7 +5922,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Attiva o disattiva un ente: disattivo, resta consultabile in sola lettura. */
-        post: operations["set_status"];
+        post: operations["console.set_status"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5942,7 +5942,7 @@ export interface paths {
          * Apre un accesso di supporto: una sessione a tempo come quell'account, registrata e visibile
          *     all'ente.
          */
-        post: operations["support"];
+        post: operations["console.support"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5957,7 +5957,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le categorie di beni che si possono chiedere. Basta l'accesso. */
-        get: operations["categories"];
+        get: operations["loan_requests.categories"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5974,7 +5974,7 @@ export interface paths {
             cookie?: never;
         };
         /** I beni in consegna a chi accede e ai figli. Basta l'accesso. */
-        get: operations["portal"];
+        get: operations["loans.portal"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5997,7 +5997,7 @@ export interface paths {
          *     permessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo
          *     collega la segreteria. Basta l'accesso.
          */
-        post: operations["add_child"];
+        post: operations["families.add_child"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6012,7 +6012,7 @@ export interface paths {
             cookie?: never;
         };
         /** I codici da accettare per chi accede e i minori di cui è tutore. Basta l'accesso. */
-        get: operations["portal_conduct"];
+        get: operations["safeguarding.portal_conduct"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6031,7 +6031,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Accetta il codice per sé o per un minore di cui si è tutori. Basta l'accesso. */
-        post: operations["portal_accept"];
+        post: operations["safeguarding.portal_accept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6046,14 +6046,14 @@ export interface paths {
             cookie?: never;
         };
         /** Le richieste della famiglia e le iscrizioni vive per cui farne. Basta l'accesso. */
-        get: operations["portal_list"];
+        get: operations["document_requests.portal_list"];
         put?: never;
         /**
          * Chiede l'attestato di frequenza di un'iscrizione viva della famiglia, o il riepilogo per il 730
          *     di un anno delle spese pagate da una persona della famiglia (che deve averne). Una richiesta
          *     uguale ancora in attesa basta: la seconda è rifiutata. Basta l'accesso.
          */
-        post: operations["request"];
+        post: operations["document_requests.request"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6071,7 +6071,7 @@ export interface paths {
          * PDF di una ricevuta o nota di credito della famiglia: pagata da chi accede o su rate della sua
          *     famiglia. Basta l'accesso.
          */
-        get: operations["document"];
+        get: operations["portal.document"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6088,7 +6088,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli incarichi di chi accede, con la lettera da leggere. Basta l'accesso. */
-        get: operations["portal"];
+        get: operations["staff.portal"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6107,7 +6107,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Presa visione della lettera d'incarico, dal portale di chi ha l'incarico. Basta l'accesso. */
-        post: operations["acknowledge"];
+        post: operations["staff.acknowledge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6127,7 +6127,7 @@ export interface paths {
          * Iscrive online sé o un figlio che si può iscrivere; per un figlio firma chi accede. Stessa
          *     logica dello sportello, con le finestre d'iscrizione. Basta l'accesso.
          */
-        post: operations["enroll"];
+        post: operations["portal.enroll"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6142,7 +6142,7 @@ export interface paths {
             cookie?: never;
         };
         /** La famiglia di chi accede. Basta l'accesso. */
-        get: operations["family_of_me"];
+        get: operations["portal.family_of_me"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6159,13 +6159,13 @@ export interface paths {
             cookie?: never;
         };
         /** Le richieste della famiglia, con l'esito. Basta l'accesso. */
-        get: operations["mine"];
+        get: operations["loan_requests.mine"];
         put?: never;
         /**
          * Chiede un bene dal portale, per sé o per un figlio. Una sola richiesta aperta per persona e
          *     categoria. Basta l'accesso.
          */
-        post: operations["ask"];
+        post: operations["loan_requests.ask"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6180,9 +6180,9 @@ export interface paths {
             cookie?: never;
         };
         /** Le preferenze di chi accede: le categorie facoltative che lo riguardano. Basta l'accesso. */
-        get: operations["preferences"];
+        get: operations["notifications.preferences"];
         /** Accende o spegne una categoria facoltativa per chi accede. Basta l'accesso. */
-        put: operations["set_preference"];
+        put: operations["notifications.set_preference"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6201,7 +6201,7 @@ export interface paths {
          * Offerte a cui ci si iscrive online oggi: pubblicate e con una finestra aperta (o senza
          *     finestre). Basta l'accesso.
          */
-        get: operations["offers"];
+        get: operations["portal.offers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6221,7 +6221,7 @@ export interface paths {
          * Informative da leggere per iscriversi a un'offerta: privacy e regolamento da accettare, le
          *     altre (immagini, comunicazioni) a scelta. Basta l'accesso.
          */
-        get: operations["notices"];
+        get: operations["portal.notices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6243,7 +6243,7 @@ export interface paths {
          * "Paga ora": pagamento online delle rate scelte, di chi accede o dei minori di cui può pagare.
          *     Basta l'accesso.
          */
-        post: operations["pay"];
+        post: operations["portal.pay"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6258,7 +6258,7 @@ export interface paths {
             cookie?: never;
         };
         /** Iscrizioni, rate e incassi di una persona della famiglia. Basta l'accesso. */
-        get: operations["person"];
+        get: operations["portal.person"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6280,7 +6280,7 @@ export interface paths {
          * Avviso d'assenza per una lezione futura della persona; la regola del registro decide se dà
          *     diritto al recupero.
          */
-        post: operations["absence"];
+        post: operations["portal.absence"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6295,7 +6295,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tessere di una persona della famiglia, con il QR per la verifica allo sportello. Basta l'accesso. */
-        get: operations["cards"];
+        get: operations["portal.cards"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6315,7 +6315,7 @@ export interface paths {
          * La tessera in PDF dal modello "tessera" dell'ente (formato CR80, per la stampa su PVC), con il
          *     QR della verifica. Basta l'accesso.
          */
-        get: operations["card_pdf"];
+        get: operations["portal.card_pdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6335,13 +6335,13 @@ export interface paths {
          * Documenti a scadenza di una persona della famiglia (certificato medico…), col semaforo.
          *     Basta l'accesso.
          */
-        get: operations["documents"];
+        get: operations["portal.documents"];
         put?: never;
         /**
          * La famiglia registra un documento (es. il nuovo certificato medico): resta da verificare per
          *     la segreteria. Basta l'accesso.
          */
-        post: operations["add_document"];
+        post: operations["portal.add_document"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6356,9 +6356,9 @@ export interface paths {
             cookie?: never;
         };
         /** Dal portale: il file di un documento proprio o di un figlio. */
-        get: operations["portal_download"];
+        get: operations["document_files.portal_download"];
         /** Dal portale: carica il file di un documento proprio o di un figlio, finché non è verificato. */
-        put: operations["portal_upload"];
+        put: operations["document_files.portal_upload"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6380,7 +6380,7 @@ export interface paths {
          *     scegliere la password (se ha già un account, ritrova il figlio al prossimo accesso). Lo può fare
          *     chi ne è tutore; la segreteria vede e può cambiare la tutela come tutte le altre.
          */
-        post: operations["invite_guardian"];
+        post: operations["families.invite_guardian"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6395,7 +6395,7 @@ export interface paths {
             cookie?: never;
         };
         /** I recuperi ancora da fare della persona, separati per origine e con la scadenza. */
-        get: operations["recoveries"];
+        get: operations["portal.recoveries"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6412,7 +6412,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il registro di una persona della famiglia: lezioni, presenze, argomenti e compiti. */
-        get: operations["register"];
+        get: operations["portal.register"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6429,7 +6429,7 @@ export interface paths {
             cookie?: never;
         };
         /** A chi si può segnalare: le entità con un responsabile in carica. Basta l'accesso. */
-        get: operations["channels"];
+        get: operations["safeguarding.channels"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6451,7 +6451,7 @@ export interface paths {
          * Invia una segnalazione riservata al responsabile dell'entità, che riceve un'email senza il
          *     contenuto. Basta l'accesso.
          */
-        post: operations["submit_report"];
+        post: operations["safeguarding.submit_report"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6466,7 +6466,7 @@ export interface paths {
             cookie?: never;
         };
         /** Riepilogo per il 730 di chi accede, come pagante. Basta l'accesso. */
-        get: operations["tax_summary"];
+        get: operations["portal.tax_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6483,7 +6483,7 @@ export interface paths {
             cookie?: never;
         };
         /** I tipi di pratica. Permesso `practice.manage`. */
-        get: operations["types"];
+        get: operations["practices.types"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6500,10 +6500,10 @@ export interface paths {
             cookie?: never;
         };
         /** Le pratiche. Permesso `practice.manage`. */
-        get: operations["list"];
+        get: operations["practices.list"];
         put?: never;
         /** Una nuova pratica. Permesso `practice.manage`. */
-        post: operations["create"];
+        post: operations["practices.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6519,7 +6519,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica una pratica (stato, incasso, pubblicazione). Permesso `practice.manage`. */
-        put: operations["update"];
+        put: operations["practices.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6535,10 +6535,10 @@ export interface paths {
             cookie?: never;
         };
         /** I tariffari dell'ente. Basta l'accesso: servono anche allo sportello. */
-        get: operations["list"];
+        get: operations["price_lists.list"];
         put?: never;
         /** Nuovo tariffario. Permesso `structure.manage`. */
-        post: operations["create"];
+        post: operations["price_lists.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6557,10 +6557,10 @@ export interface paths {
          * Modifica un tariffario: le prenotazioni già fatte tengono il prezzo di allora. Permesso
          *     `structure.manage`.
          */
-        put: operations["update"];
+        put: operations["price_lists.update"];
         post?: never;
         /** Toglie un tariffario che nessuno spazio usa. Permesso `structure.manage`. */
-        delete: operations["remove"];
+        delete: operations["price_lists.remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6574,12 +6574,12 @@ export interface paths {
             cookie?: never;
         };
         /** Regole di prezzo dell'ente. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["price_rules.list"];
         /**
          * Nuova regola di prezzo, o modifica di quella con lo stesso codice: vale per gli addebiti futuri.
          *     Permesso `offer.manage`.
          */
-        put: operations["put"];
+        put: operations["price_rules.put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6598,7 +6598,7 @@ export interface paths {
          * Campi che le condizioni e gli scaglioni delle regole di prezzo possono usare.
          *     Permesso `person.read`.
          */
-        get: operations["catalog"];
+        get: operations["price_rules.catalog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6620,7 +6620,7 @@ export interface paths {
          * Prova una regola, senza salvarla, sulle ultime 30 iscrizioni vive: a chi si applica e di quanto
          *     cambierebbe il listino scontabile, da sola. Permesso `offer.manage`.
          */
-        post: operations["preview"];
+        post: operations["price_rules.preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6638,7 +6638,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Elimina una regola: gli addebiti già creati conservano le loro rettifiche. Permesso `offer.manage`. */
-        delete: operations["delete"];
+        delete: operations["price_rules.delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6652,7 +6652,7 @@ export interface paths {
             cookie?: never;
         };
         /** Profili disponibili, con la versione già applicata all'ente. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["profiles.list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6674,7 +6674,7 @@ export interface paths {
          * Prova o applica un profilo: è un import della sua configurazione, con le stesse regole.
          *     Permesso `config.import`.
          */
-        post: operations["apply"];
+        post: operations["profiles.apply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6689,7 +6689,7 @@ export interface paths {
             cookie?: never;
         };
         /** La pratica dal link dell'avviso: chi la chiede e fino a quando ci si può opporre. Pubblica. */
-        get: operations["notice"];
+        get: operations["access_recovery.notice"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6708,7 +6708,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** L'opposizione di un vecchio amministratore: ferma la pratica. Pubblica, dal link dell'avviso. */
-        post: operations["object"];
+        post: operations["access_recovery.object"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6723,7 +6723,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli spazi che si prenotano senza accesso; un nascosto solo chiesto per codice. Senza accesso. */
-        get: operations["spaces"];
+        get: operations["public_bookings.spaces"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6745,7 +6745,7 @@ export interface paths {
          * Paga online la prenotazione trattenuta fatta senza accesso: chi ha il codice avvia il
          *     pagamento, intestato a chi ha prenotato. Senza accesso.
          */
-        post: operations["pay"];
+        post: operations["public_bookings.pay"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6765,7 +6765,7 @@ export interface paths {
          * Prenota senza accesso uno spazio aperto a tutti: gratis è subito confermata, altrimenti resta
          *     trattenuta finché chi prenota non paga online (`/public/booking-payments`). Senza accesso.
          */
-        post: operations["book"];
+        post: operations["public_bookings.book"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6780,7 +6780,7 @@ export interface paths {
             cookie?: never;
         };
         /** La prenotazione del link firmato dell'email. Senza accesso: basta il link. */
-        get: operations["show"];
+        get: operations["public_bookings.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6799,7 +6799,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Annulla dal link firmato, fino alle ore della regola prima dell'inizio. Senza accesso. */
-        post: operations["cancel"];
+        post: operations["public_bookings.cancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6819,7 +6819,7 @@ export interface paths {
          * Dalla lista d'attesa prende il posto liberato, se c'è ancora: online e a pagamento resta
          *     trattenuta finché non paga. Senza accesso.
          */
-        post: operations["claim"];
+        post: operations["public_bookings.claim"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6839,7 +6839,7 @@ export interface paths {
          * Cambia data dal link firmato, fino alle ore della regola prima dell'inizio: stessi turni,
          *     persone, dati e prezzo, in un orario libero e prenotabile adesso. Senza accesso.
          */
-        post: operations["reschedule"];
+        post: operations["public_bookings.reschedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6857,7 +6857,7 @@ export interface paths {
          * Gli orari del giorno nello spazio della prenotazione, per cambiare data dal link firmato.
          *     Senza accesso.
          */
-        get: operations["reschedule_slots"];
+        get: operations["public_bookings.reschedule_slots"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6874,7 +6874,7 @@ export interface paths {
             cookie?: never;
         };
         /** Verifica pubblica di una tessera dal QR: vale oggi o no. Nessun accesso. */
-        get: operations["check_card"];
+        get: operations["portal.check_card"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6896,7 +6896,7 @@ export interface paths {
          * Ingresso del volontario col codice d'accesso, senza account: vede lo spazio, la sua lista,
          *     quanti sono passati e l'esito della prenotazione, nient'altro.
          */
-        post: operations["volunteer"];
+        post: operations["checkin.volunteer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6916,7 +6916,7 @@ export interface paths {
          * Le prenotazioni di oggi della lista, per controllare senza rete: codice, iniziali, persone e
          *     tariffe. Solo per le liste che lo permettono.
          */
-        post: operations["offline_bookings"];
+        post: operations["checkin.offline_bookings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6937,7 +6937,7 @@ export interface paths {
          *     come passaggio `duplicate`, mai cancellato. Rimandare lo stesso passaggio dallo stesso
          *     dispositivo non cambia nulla. Vale fino a 24 ore dopo la scadenza dell'accesso.
          */
-        post: operations["sync"];
+        post: operations["checkin.sync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6955,7 +6955,7 @@ export interface paths {
          * Verifica pubblica di un documento dal suo codice (il QR stampato): dice chi l'ha emesso, quando
          *     e per quanto, senza dati delle persone. Nessun accesso richiesto.
          */
-        get: operations["verify"];
+        get: operations["receipts.verify"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6972,7 +6972,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il file dal link dell'email, finché il token non scade. Pubblica, senza accesso. */
-        get: operations["public_file"];
+        get: operations["exports.public_file"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6989,7 +6989,7 @@ export interface paths {
             cookie?: never;
         };
         /** Pagina di pagamento del provider finto: importo, chi incassa e stato. Solo con `FAKE_PAYMENTS=true`. */
-        get: operations["fake_checkout"];
+        get: operations["providers.fake_checkout"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7012,7 +7012,7 @@ export interface paths {
          *     (o, a chi ha già un account, un link di accesso). Risponde sempre 204, così non rivela chi ha
          *     già un account. 404 se l'ente non la consente.
          */
-        post: operations["signup"];
+        post: operations["families.signup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7030,7 +7030,7 @@ export interface paths {
          * Attività aperte alle iscrizioni online, per le pagine pubbliche e i siti dell'ente. Nessun
          *     accesso.
          */
-        get: operations["public_offers"];
+        get: operations["portal.public_offers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7050,7 +7050,7 @@ export interface paths {
          * Le attività aperte come calendario iCal (un evento di giornata intera dall'inizio alla fine),
          *     da aggiungere al calendario o al sito. Nessun accesso.
          */
-        get: operations["public_calendar"];
+        get: operations["portal.public_calendar"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7067,7 +7067,7 @@ export interface paths {
             cookie?: never;
         };
         /** Orari di un giorno di uno spazio aperto a tutti, col prezzo di chi non è socio. Senza accesso. */
-        get: operations["slots"];
+        get: operations["public_bookings.slots"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7088,7 +7088,7 @@ export interface paths {
          *     gli organi pubblicati con le cariche dell'anno e i compensi.
          *     Pubblica, senza accesso.
          */
-        get: operations["transparency"];
+        get: operations["practices.transparency"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7105,13 +7105,13 @@ export interface paths {
             cookie?: never;
         };
         /** Che cosa disiscrive il link di un'email. Pubblica, senza accesso. */
-        get: operations["unsubscribe_info"];
+        get: operations["notifications.unsubscribe_info"];
         put?: never;
         /**
          * Disiscrizione in un clic (anche dal client di posta, RFC 8058): spegne solo quella categoria,
          *     ricevute e solleciti continuano. Pubblica, senza accesso.
          */
-        post: operations["unsubscribe"];
+        post: operations["notifications.unsubscribe"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7126,7 +7126,7 @@ export interface paths {
             cookie?: never;
         };
         /** Siti autorizzati dell'ente del dominio, per l'intestazione delle pagine /widget. Nessun accesso. */
-        get: operations["public_list"];
+        get: operations["widgets.public_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7143,7 +7143,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il widget per la pagina /widget/w/<codice>: cosa mostra e con che stile. Nessun accesso. */
-        get: operations["public_widget"];
+        get: operations["widgets.public_widget"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7160,10 +7160,10 @@ export interface paths {
             cookie?: never;
         };
         /** Tipi di relazione dell'ente. Permesso `person.read`. */
-        get: operations["relation_types"];
+        get: operations["relations.relation_types"];
         put?: never;
         /** Nuovo tipo di relazione. Permesso `structure.manage`. */
-        post: operations["create_relation_type"];
+        post: operations["relations.create_relation_type"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7178,10 +7178,10 @@ export interface paths {
             cookie?: never;
         };
         /** Tipi di rapporto dell'ente. Servono a chi assegna i rapporti: permesso `person.read`. */
-        get: operations["types"];
+        get: operations["relationships.types"];
         put?: never;
         /** Nuovo tipo di rapporto. Permesso `structure.manage`. */
-        post: operations["create_type"];
+        post: operations["relationships.create_type"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7197,7 +7197,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un tipo di rapporto. Permesso `structure.manage`. */
-        put: operations["update_type"];
+        put: operations["relationships.update_type"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7213,9 +7213,9 @@ export interface paths {
             cookie?: never;
         };
         /** Voci d'entrata dell'ente. Permesso `person.read`. */
-        get: operations["categories"];
+        get: operations["prices.categories"];
         /** Nuova voce d'entrata, o modifica di quella con lo stesso codice. Permesso `structure.manage`. */
-        put: operations["save_category"];
+        put: operations["prices.save_category"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7231,7 +7231,7 @@ export interface paths {
             cookie?: never;
         };
         /** Catalogo delle nature dell'entrata, uguale per tutti gli enti. Permesso `person.read`. */
-        get: operations["natures"];
+        get: operations["prices.natures"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7248,7 +7248,7 @@ export interface paths {
             cookie?: never;
         };
         /** Incassi di un periodo divisi per sezione. Permesso `payment.record`. */
-        get: operations["by_section"];
+        get: operations["section_revenue.by_section"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7265,7 +7265,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli stessi incassi per sezione come file. Permesso `payment.record`. */
-        get: operations["export"];
+        get: operations["section_revenue.export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7285,7 +7285,7 @@ export interface paths {
          * Atteso e incassato per sezione, con le ricevute del periodo per la quadratura.
          *     Permesso `payment.record`.
          */
-        get: operations["overview"];
+        get: operations["section_revenue.overview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7304,7 +7304,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Assegna un ruolo a un account. Permesso `role.manage`. */
-        post: operations["assign"];
+        post: operations["roles.assign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7324,7 +7324,7 @@ export interface paths {
          * Toglie un ruolo da oggi: l'assegnazione resta nello storico con la data di fine (o sparisce se
          *     non era ancora cominciata). L'ultimo amministratore non si toglie. Permesso `role.manage`.
          */
-        post: operations["end"];
+        post: operations["roles.end"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7339,10 +7339,10 @@ export interface paths {
             cookie?: never;
         };
         /** Ruoli dell'ente, permessi disponibili e ambiti. Permesso `role.manage`. */
-        get: operations["list"];
+        get: operations["roles.list"];
         put?: never;
         /** Nuovo ruolo. Permesso `role.manage`. */
-        post: operations["create"];
+        post: operations["roles.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7357,9 +7357,9 @@ export interface paths {
             cookie?: never;
         };
         /** Un ruolo con chi lo ha. Permesso `role.manage`. */
-        get: operations["get"];
+        get: operations["roles.get"];
         /** Modifica nome e permessi di un ruolo (non il ruolo di sistema). Permesso `role.manage`. */
-        put: operations["update"];
+        put: operations["roles.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7375,7 +7375,7 @@ export interface paths {
             cookie?: never;
         };
         /** Responsabile e codice in vigore di ogni entità. Permesso `safeguarding.manage`. */
-        get: operations["overview"];
+        get: operations["safeguarding.overview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7392,7 +7392,7 @@ export interface paths {
             cookie?: never;
         };
         /** Elenco senza testo. Solo il responsabile in carica; agli altri un elenco vuoto. */
-        get: operations["reports"];
+        get: operations["safeguarding.reports"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7409,7 +7409,7 @@ export interface paths {
             cookie?: never;
         };
         /** Legge una segnalazione: la lettura va nell'audit. Solo il responsabile in carica. */
-        get: operations["read_report"];
+        get: operations["safeguarding.read_report"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7428,7 +7428,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Prende in carico o chiude una segnalazione. Solo il responsabile in carica. */
-        post: operations["report_status"];
+        post: operations["safeguarding.report_status"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7443,7 +7443,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ricerca globale (barra in alto): le 8 persone più vicine. Senza `person.read` non trova nessuno. */
-        get: operations["search"];
+        get: operations["search.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7460,10 +7460,10 @@ export interface paths {
             cookie?: never;
         };
         /** Stagioni dell'ente, dalla più recente, per scegliere dove sta un'offerta. Permesso `person.read`. */
-        get: operations["seasons"];
+        get: operations["structure.seasons"];
         put?: never;
         /** Nuova stagione. Permesso `structure.manage`. */
-        post: operations["create_season"];
+        post: operations["structure.create_season"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7479,7 +7479,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica di una stagione (anche apertura e chiusura). Permesso `structure.manage`. */
-        put: operations["update_season"];
+        put: operations["structure.update_season"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7495,7 +7495,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ente del dominio della richiesta. Pubblico. */
-        get: operations["site"];
+        get: operations["domains.site"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7515,7 +7515,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Toglie una chiusura e libera lo spazio. Permesso `structure.manage`. */
-        delete: operations["reopen"];
+        delete: operations["spaces.reopen"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7529,10 +7529,10 @@ export interface paths {
             cookie?: never;
         };
         /** Spazi dell'ente, in ordine di nome. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["spaces.list"];
         put?: never;
         /** Nuovo spazio, anche dentro un altro. Permesso `structure.manage`. */
-        post: operations["create"];
+        post: operations["spaces.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7551,7 +7551,7 @@ export interface paths {
          * Modifica uno spazio; uno spazio non può stare dentro sé stesso o un suo sottospazio. Permesso
          *     `structure.manage`.
          */
-        put: operations["update"];
+        put: operations["spaces.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7567,9 +7567,9 @@ export interface paths {
             cookie?: never;
         };
         /** Prenotabilità, orari, regole, tariffe e modulo di uno spazio. Permesso `structure.manage`. */
-        get: operations["settings"];
+        get: operations["bookings.settings"];
         /** Salva prenotabilità, orari, regole e tariffe dello spazio. Permesso `structure.manage`. */
-        put: operations["save_settings"];
+        put: operations["bookings.save_settings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7588,7 +7588,7 @@ export interface paths {
          * Le prenotazioni di uno spazio in un periodo come file, con le risposte al modulo: una riga per
          *     partecipante se lo spazio li chiede. Permesso `payment.record`.
          */
-        get: operations["export"];
+        get: operations["bookings.export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7605,12 +7605,12 @@ export interface paths {
             cookie?: never;
         };
         /** Le liste d'ingresso dello spazio, con passati e attesi di oggi. Permesso `person.read`. */
-        get: operations["lists"];
+        get: operations["checkin.lists"];
         /**
          * Sostituisce le liste dello spazio, per codice: una lista con passaggi non si toglie. Permesso
          *     `structure.manage`.
          */
-        put: operations["save_lists"];
+        put: operations["checkin.save_lists"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7631,7 +7631,7 @@ export interface paths {
          * Chiude uno spazio (e i sottospazi) per un periodo: festività, manutenzione, uso del Comune.
          *     Permesso `structure.manage`.
          */
-        post: operations["close"];
+        post: operations["spaces.close"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7649,7 +7649,7 @@ export interface paths {
          * Occupazioni di uno spazio in un intervallo, comprese quelle dello spazio che lo contiene e
          *     delle sue parti. Permesso `person.read`.
          */
-        get: operations["occupations"];
+        get: operations["spaces.occupations"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7666,7 +7666,7 @@ export interface paths {
             cookie?: never;
         };
         /** Orari di un giorno di uno spazio prenotabile, liberi o occupati, col prezzo. Basta l'accesso. */
-        get: operations["slots"];
+        get: operations["bookings.slots"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7687,7 +7687,7 @@ export interface paths {
          *     passa al dominio di partenza già autenticati (o al secondo passaggio, se l'account ha la
          *     verifica in due passaggi). Gli errori tornano alla pagina di accesso come `?sso=<codice>`.
          */
-        get: operations["callback"];
+        get: operations["sso.callback"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7704,7 +7704,7 @@ export interface paths {
             cookie?: never;
         };
         /** Pagina del fornitore finto: si sceglie l'email con cui "accedere". Solo con `SSO_DEV=true`. */
-        get: operations["dev_form"];
+        get: operations["sso.dev_form"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7724,7 +7724,7 @@ export interface paths {
          * Ore dello staff in un periodo, dalle occorrenze registrate. Chi ha `person.read` vede tutti,
          *     gli altri solo le proprie.
          */
-        get: operations["staff_hours"];
+        get: operations["register.staff_hours"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7744,7 +7744,7 @@ export interface paths {
          * I ruoli dello staff (elenco `staff_roles`, creato alla prima occorrenza). Permesso
          *     `person.read`.
          */
-        get: operations["roles"];
+        get: operations["staff.roles"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7764,7 +7764,7 @@ export interface paths {
          * I collaboratori del lavoro sportivo con i compensi dell'anno rispetto alle soglie: avvisi per
          *     chi è vicino o oltre, nessun blocco. Permesso `person.read`.
          */
-        get: operations["thresholds"];
+        get: operations["staff_records.thresholds"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7786,7 +7786,7 @@ export interface paths {
          * Passaggio di gruppo o di posizione: chiude il periodo in corso e ne apre uno nuovo, così lo
          *     storico resta. Permesso `person.write`.
          */
-        post: operations["change"];
+        post: operations["groups.change"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7803,7 +7803,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Esce dal gruppo: il periodo si chiude e resta nello storico. Permesso `person.write`. */
-        post: operations["leave"];
+        post: operations["groups.leave"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7818,10 +7818,10 @@ export interface paths {
             cookie?: never;
         };
         /** Gruppi stabili, con quanti ne fanno parte oggi. Permesso `person.read`. */
-        get: operations["list"];
+        get: operations["groups.list"];
         put?: never;
         /** Nuovo gruppo stabile. Permesso `structure.manage`. */
-        post: operations["create"];
+        post: operations["groups.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7837,7 +7837,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un gruppo stabile. Permesso `structure.manage`. */
-        put: operations["update"];
+        put: operations["groups.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7853,10 +7853,10 @@ export interface paths {
             cookie?: never;
         };
         /** Chi fa parte del gruppo (o tutto lo storico), per posizione e cognome. Permesso `person.read`. */
-        get: operations["members"];
+        get: operations["groups.members"];
         put?: never;
         /** Aggiunge una persona al gruppo. Permesso `person.write`. */
-        post: operations["join"];
+        post: operations["groups.join"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7871,7 +7871,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tutta la struttura dell'ente, per la pagina Organizzazione. Permesso `structure.manage`. */
-        get: operations["get"];
+        get: operations["structure.get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7888,7 +7888,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli accessi di supporto all'ente, con motivo e scritture fatte. Permesso `role.manage`. */
-        get: operations["accesses"];
+        get: operations["console.accesses"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7905,10 +7905,10 @@ export interface paths {
             cookie?: never;
         };
         /** I tag dell'ente. Permesso `ledger.manage`. */
-        get: operations["tags"];
+        get: operations["ledger.tags"];
         put?: never;
         /** Un nuovo tag. Permesso `ledger.manage`. */
-        post: operations["create_tag"];
+        post: operations["ledger.create_tag"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7925,7 +7925,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Segna fatta una voce. Permesso `governance.manage`. */
-        post: operations["task_done"];
+        post: operations["governance.task_done"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7942,7 +7942,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Calcola il codice fiscale dai dati anagrafici, da controllare con quello vero (omocodie). */
-        post: operations["compute"];
+        post: operations["places.compute"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7957,7 +7957,7 @@ export interface paths {
             cookie?: never;
         };
         /** Detrazioni del catalogo della piattaforma in vigore oggi. Permesso `person.read`. */
-        get: operations["tax_rules"];
+        get: operations["receipts.tax_rules"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7977,7 +7977,7 @@ export interface paths {
          * I miei allievi (assegnazioni in corso) e i miei corsi collettivi, con il loro orario se c'è.
          *     Basta l'accesso: ognuno vede solo i propri.
          */
-        get: operations["mine"];
+        get: operations["teaching.mine"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7994,7 +7994,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tutti i dati dell'ente in un ZIP di file JSON Lines. Permesso `data.export`. */
-        get: operations["export"];
+        get: operations["gdpr.export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8012,7 +8012,7 @@ export interface paths {
         };
         get?: never;
         /** Accende o spegne la registrazione delle famiglie dal portale. Permesso `structure.manage`. */
-        put: operations["set_signup"];
+        put: operations["families.set_signup"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8028,9 +8028,9 @@ export interface paths {
             cookie?: never;
         };
         /** La lingua predefinita dell'ente. */
-        get: operations["tenant"];
+        get: operations["languages.tenant"];
         /** Cambia la lingua predefinita dell'ente. Permesso `structure.manage`. */
-        put: operations["set_tenant"];
+        put: operations["languages.set_tenant"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8050,7 +8050,7 @@ export interface paths {
          * Nasconde dal menu del gestionale i moduli che l'ente non usa. Le pagine e le API restano:
          *     è ordine, non un permesso. Permesso `structure.manage`.
          */
-        put: operations["set_modules"];
+        put: operations["families.set_modules"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8066,9 +8066,9 @@ export interface paths {
             cookie?: never;
         };
         /** Etichette personalizzate nella lingua dell'ente. Per ogni account del back-office. */
-        get: operations["list"];
+        get: operations["terms.list"];
         /** Imposta o toglie l'etichetta di un termine, per l'ente o per un'unità. Permesso `structure.manage`. */
-        put: operations["set"];
+        put: operations["terms.set"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8087,7 +8087,7 @@ export interface paths {
          * Vocabolario valido per l'ente o per un'unità, con il livello da cui viene ogni termine.
          *     Permesso `structure.manage`.
          */
-        get: operations["resolved"];
+        get: operations["terms.resolved"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8107,7 +8107,7 @@ export interface paths {
          * Per il proxy (es. Caddy `on_demand_tls ask`): 200 solo per domini attivi o sottodomini di enti
          *     esistenti, così nessuno fa emettere certificati per nomi a caso.
          */
-        get: operations["tls_ask"];
+        get: operations["domains.tls_ask"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8124,7 +8124,7 @@ export interface paths {
             cookie?: never;
         };
         /** Persone nel cestino ancora ripristinabili. Permesso `trash.restore`. */
-        get: operations["list"];
+        get: operations["trash.list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8143,7 +8143,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuovo tipo di unità. Permesso `structure.manage`. */
-        post: operations["create_unit_type"];
+        post: operations["structure.create_unit_type"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8161,9 +8161,9 @@ export interface paths {
          * Nuova unità organizzativa (sezione, scuola, gruppo). Permesso `structure.manage`.
          *     Unità attive dell'ente, per scegliere dove sta un'offerta o un gruppo. Permesso `person.read`.
          */
-        get: operations["units"];
+        get: operations["structure.units"];
         put?: never;
-        post: operations["create_unit"];
+        post: operations["structure.create_unit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8179,7 +8179,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica di un'unità (anche disattivarla). Permesso `structure.manage`. */
-        put: operations["update_unit"];
+        put: operations["structure.update_unit"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8195,7 +8195,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le iscrizioni dell'ente, dalla più vecchia. Chiave con `enrollments.read`. */
-        get: operations["enrollments"];
+        get: operations["api_v1.enrollments"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8212,7 +8212,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le attività (offerte) dell'ente. Chiave con `offers.read`. */
-        get: operations["offers"];
+        get: operations["api_v1.offers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8232,7 +8232,7 @@ export interface paths {
          * Se i volontari di oggi sono coperti da una polizza: l'avviso sta con le polizze, perché i
          *     volontari vanno assicurati (art. 18 CTS). Permesso `person.read`.
          */
-        get: operations["volunteer_coverage"];
+        get: operations["staff_records.volunteer_coverage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8249,10 +8249,10 @@ export interface paths {
             cookie?: never;
         };
         /** I webhook, le ultime consegne e il catalogo degli eventi. Permesso `webhook.manage`. */
-        get: operations["list"];
+        get: operations["webhooks.list"];
         put?: never;
         /** Un nuovo webhook, con il suo segreto di firma. Permesso `webhook.manage`. */
-        post: operations["create"];
+        post: operations["webhooks.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8272,7 +8272,7 @@ export interface paths {
          * Rimbalzi e segnalazioni di spam dal provider delle email (`EMAIL_WEBHOOK_SECRET` nell'intestazione
          *     `X-Webhook-Secret`): permanente o spam sospende subito l'indirizzo, tre temporanei anche.
          */
-        post: operations["bounce"];
+        post: operations["notifications.bounce"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8289,7 +8289,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Webhook del provider finto: nessun accesso, ma solo con `FAKE_PAYMENTS=true`. */
-        post: operations["fake_webhook"];
+        post: operations["providers.fake_webhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8306,7 +8306,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Webhook di Stripe per tutti gli account collegati (eventi Connect): firma obbligatoria. */
-        post: operations["webhook"];
+        post: operations["stripe.webhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8322,7 +8322,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un webhook (il segreto resta). Permesso `webhook.manage`. */
-        put: operations["update"];
+        put: operations["webhooks.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8340,7 +8340,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Una consegna di prova, subito. Permesso `webhook.manage`. */
-        post: operations["test"];
+        post: operations["webhooks.test"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8355,9 +8355,9 @@ export interface paths {
             cookie?: never;
         };
         /** Siti che possono mostrare i widget. Permesso `domain.manage`. */
-        get: operations["list"];
+        get: operations["widgets.list"];
         /** Sostituisce i siti autorizzati. Permesso `domain.manage`. */
-        put: operations["put"];
+        put: operations["widgets.put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8373,10 +8373,10 @@ export interface paths {
             cookie?: never;
         };
         /** I widget dell'ente. Permesso `domain.manage`. */
-        get: operations["widgets"];
+        get: operations["widgets.widgets"];
         put?: never;
         /** Crea un widget. Permesso `domain.manage`. */
-        post: operations["create"];
+        post: operations["widgets.create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8395,10 +8395,10 @@ export interface paths {
          * Modifica un widget: il codice resta, perché è nel codice incollato nei siti. Permesso
          *     `domain.manage`.
          */
-        put: operations["update"];
+        put: operations["widgets.update"];
         post?: never;
         /** Toglie un widget: nei siti che lo incollano non si apre più. Permesso `domain.manage`. */
-        delete: operations["remove"];
+        delete: operations["widgets.remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -14711,7 +14711,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    invite: {
+    "recovery.invite": {
         parameters: {
             query?: never;
             header?: never;
@@ -14770,7 +14770,7 @@ export interface operations {
             };
         };
     };
-    bodies: {
+    "affiliations.bodies": {
         parameters: {
             query?: never;
             header?: never;
@@ -14789,7 +14789,7 @@ export interface operations {
             };
         };
     };
-    save_body: {
+    "affiliations.save_body": {
         parameters: {
             query?: never;
             header?: never;
@@ -14821,7 +14821,7 @@ export interface operations {
             };
         };
     };
-    keys: {
+    "api_v1.keys": {
         parameters: {
             query?: never;
             header?: never;
@@ -14840,7 +14840,7 @@ export interface operations {
             };
         };
     };
-    create_key: {
+    "api_v1.create_key": {
         parameters: {
             query?: never;
             header?: never;
@@ -14871,7 +14871,7 @@ export interface operations {
             };
         };
     };
-    revoke: {
+    "api_v1.revoke": {
         parameters: {
             query?: never;
             header?: never;
@@ -14898,7 +14898,7 @@ export interface operations {
             };
         };
     };
-    categories: {
+    "inventory.categories": {
         parameters: {
             query?: never;
             header?: never;
@@ -14917,7 +14917,7 @@ export interface operations {
             };
         };
     };
-    save_category: {
+    "inventory.save_category": {
         parameters: {
             query?: never;
             header?: never;
@@ -14947,7 +14947,7 @@ export interface operations {
             };
         };
     };
-    download: {
+    "asset_files.download": {
         parameters: {
             query?: never;
             header?: never;
@@ -14976,7 +14976,7 @@ export interface operations {
             };
         };
     };
-    remove: {
+    "asset_files.remove": {
         parameters: {
             query?: never;
             header?: never;
@@ -15003,7 +15003,7 @@ export interface operations {
             };
         };
     };
-    labels: {
+    "inventory.labels": {
         parameters: {
             query?: {
                 /** @description Solo i beni di questa ubicazione; assente = tutti. */
@@ -15025,7 +15025,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "loans.list": {
         parameters: {
             query?: {
                 /** @description Solo quelle ancora fuori. */
@@ -15050,7 +15050,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "loans.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -15091,7 +15091,7 @@ export interface operations {
             };
         };
     };
-    accessories_back: {
+    "loans.accessories_back": {
         parameters: {
             query?: never;
             header?: never;
@@ -15130,7 +15130,7 @@ export interface operations {
             };
         };
     };
-    damage: {
+    "loans.damage": {
         parameters: {
             query?: never;
             header?: never;
@@ -15171,7 +15171,7 @@ export interface operations {
             };
         };
     };
-    handover: {
+    "loans.handover": {
         parameters: {
             query?: never;
             header?: never;
@@ -15212,7 +15212,7 @@ export interface operations {
             };
         };
     };
-    pdf: {
+    "loans.pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -15242,7 +15242,7 @@ export interface operations {
             };
         };
     };
-    give_back: {
+    "loans.give_back": {
         parameters: {
             query?: never;
             header?: never;
@@ -15281,7 +15281,7 @@ export interface operations {
             };
         };
     };
-    signed: {
+    "loans.signed": {
         parameters: {
             query?: never;
             header?: never;
@@ -15308,7 +15308,7 @@ export interface operations {
             };
         };
     };
-    options: {
+    "inventory.options": {
         parameters: {
             query?: never;
             header?: never;
@@ -15327,7 +15327,7 @@ export interface operations {
             };
         };
     };
-    stocks: {
+    "inventory.stocks": {
         parameters: {
             query?: never;
             header?: never;
@@ -15346,7 +15346,7 @@ export interface operations {
             };
         };
     };
-    save_stock: {
+    "inventory.save_stock": {
         parameters: {
             query?: never;
             header?: never;
@@ -15375,7 +15375,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "inventory.list": {
         parameters: {
             query?: {
                 /** @description Codice, nome o matricola. */
@@ -15402,7 +15402,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "inventory.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -15434,7 +15434,7 @@ export interface operations {
             };
         };
     };
-    detail: {
+    "inventory.detail": {
         parameters: {
             query?: never;
             header?: never;
@@ -15464,7 +15464,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "inventory.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -15503,7 +15503,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "asset_files.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -15524,7 +15524,7 @@ export interface operations {
             };
         };
     };
-    upload: {
+    "asset_files.upload": {
         parameters: {
             query: {
                 /** @description Nome del file, come l'ha scelto chi carica. */
@@ -15569,7 +15569,7 @@ export interface operations {
             };
         };
     };
-    add_maintenance: {
+    "inventory.add_maintenance": {
         parameters: {
             query?: never;
             header?: never;
@@ -15602,7 +15602,7 @@ export interface operations {
             };
         };
     };
-    status: {
+    "twofa.status": {
         parameters: {
             query?: never;
             header?: never;
@@ -15621,7 +15621,7 @@ export interface operations {
             };
         };
     };
-    disable: {
+    "twofa.disable": {
         parameters: {
             query?: never;
             header?: never;
@@ -15661,7 +15661,7 @@ export interface operations {
             };
         };
     };
-    enable: {
+    "twofa.enable": {
         parameters: {
             query?: never;
             header?: never;
@@ -15702,7 +15702,7 @@ export interface operations {
             };
         };
     };
-    regenerate_recovery_codes: {
+    "twofa.regenerate_recovery_codes": {
         parameters: {
             query?: never;
             header?: never;
@@ -15734,7 +15734,7 @@ export interface operations {
             };
         };
     };
-    setup: {
+    "twofa.setup": {
         parameters: {
             query?: never;
             header?: never;
@@ -15762,7 +15762,7 @@ export interface operations {
             };
         };
     };
-    verify: {
+    "twofa.verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -15802,7 +15802,7 @@ export interface operations {
             };
         };
     };
-    handoff_redeem: {
+    "domains.handoff_redeem": {
         parameters: {
             query: {
                 token: string;
@@ -15832,7 +15832,7 @@ export interface operations {
             };
         };
     };
-    handoff: {
+    "domains.handoff": {
         parameters: {
             query?: never;
             header?: never;
@@ -15864,7 +15864,7 @@ export interface operations {
             };
         };
     };
-    invitation_accept: {
+    "recovery.invitation_accept": {
         parameters: {
             query?: never;
             header?: never;
@@ -15895,7 +15895,7 @@ export interface operations {
             };
         };
     };
-    login: {
+    "auth.login": {
         parameters: {
             query?: never;
             header?: never;
@@ -15953,7 +15953,7 @@ export interface operations {
             };
         };
     };
-    logout: {
+    "auth.logout": {
         parameters: {
             query?: never;
             header?: never;
@@ -15980,7 +15980,7 @@ export interface operations {
             };
         };
     };
-    magic_link_request: {
+    "recovery.magic_link_request": {
         parameters: {
             query?: never;
             header?: never;
@@ -16002,7 +16002,7 @@ export interface operations {
             };
         };
     };
-    magic_link_confirm: {
+    "recovery.magic_link_confirm": {
         parameters: {
             query?: never;
             header?: never;
@@ -16042,7 +16042,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "passkeys.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -16070,7 +16070,7 @@ export interface operations {
             };
         };
     };
-    login_start: {
+    "passkeys.login_start": {
         parameters: {
             query?: never;
             header?: never;
@@ -16098,7 +16098,7 @@ export interface operations {
             };
         };
     };
-    login_finish: {
+    "passkeys.login_finish": {
         parameters: {
             query?: never;
             header?: never;
@@ -16129,7 +16129,7 @@ export interface operations {
             };
         };
     };
-    register_start: {
+    "passkeys.register_start": {
         parameters: {
             query?: never;
             header?: never;
@@ -16157,7 +16157,7 @@ export interface operations {
             };
         };
     };
-    register_finish: {
+    "passkeys.register_finish": {
         parameters: {
             query?: never;
             header?: never;
@@ -16198,7 +16198,7 @@ export interface operations {
             };
         };
     };
-    remove: {
+    "passkeys.remove": {
         parameters: {
             query?: never;
             header?: never;
@@ -16227,7 +16227,7 @@ export interface operations {
             };
         };
     };
-    password_reset_request: {
+    "recovery.password_reset_request": {
         parameters: {
             query?: never;
             header?: never;
@@ -16249,7 +16249,7 @@ export interface operations {
             };
         };
     };
-    password_reset_confirm: {
+    "recovery.password_reset_confirm": {
         parameters: {
             query?: never;
             header?: never;
@@ -16280,7 +16280,7 @@ export interface operations {
             };
         };
     };
-    providers: {
+    "sso.providers": {
         parameters: {
             query?: never;
             header?: never;
@@ -16299,7 +16299,7 @@ export interface operations {
             };
         };
     };
-    start: {
+    "sso.start": {
         parameters: {
             query?: {
                 /** @description Pagina a cui tornare dopo l'accesso (solo percorsi di questo sito). */
@@ -16331,7 +16331,7 @@ export interface operations {
             };
         };
     };
-    handoff: {
+    "console.handoff": {
         parameters: {
             query: {
                 h: string;
@@ -16359,7 +16359,7 @@ export interface operations {
             };
         };
     };
-    accounts: {
+    "bank.accounts": {
         parameters: {
             query?: never;
             header?: never;
@@ -16378,7 +16378,7 @@ export interface operations {
             };
         };
     };
-    import: {
+    "bank.import": {
         parameters: {
             query: {
                 /** @description Conto bancario (`cash_account` di tipo `bank`). */
@@ -16421,7 +16421,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "bank.list": {
         parameters: {
             query: {
                 cash_account_id: string;
@@ -16442,7 +16442,7 @@ export interface operations {
             };
         };
     };
-    assign: {
+    "bank_assign.assign": {
         parameters: {
             query?: never;
             header?: never;
@@ -16484,7 +16484,7 @@ export interface operations {
             };
         };
     };
-    confirm: {
+    "bank.confirm": {
         parameters: {
             query?: never;
             header?: never;
@@ -16518,7 +16518,7 @@ export interface operations {
             };
         };
     };
-    bodies: {
+    "governance.bodies": {
         parameters: {
             query?: never;
             header?: never;
@@ -16537,7 +16537,7 @@ export interface operations {
             };
         };
     };
-    save_body: {
+    "governance.save_body": {
         parameters: {
             query?: never;
             header?: never;
@@ -16569,7 +16569,7 @@ export interface operations {
             };
         };
     };
-    set_published: {
+    "governance.set_published": {
         parameters: {
             query?: never;
             header?: never;
@@ -16600,7 +16600,7 @@ export interface operations {
             };
         };
     };
-    bookable: {
+    "bookings.bookable": {
         parameters: {
             query?: {
                 /** @description Solo lo spazio con questo codice: col link diretto si vede anche se è nascosto. */
@@ -16622,7 +16622,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "bookings.list": {
         parameters: {
             query: {
                 from: string;
@@ -16653,7 +16653,7 @@ export interface operations {
             };
         };
     };
-    book: {
+    "bookings.book": {
         parameters: {
             query?: never;
             header?: never;
@@ -16694,7 +16694,7 @@ export interface operations {
             };
         };
     };
-    change: {
+    "bookings.change": {
         parameters: {
             query?: never;
             header?: never;
@@ -16735,7 +16735,7 @@ export interface operations {
             };
         };
     };
-    cancel: {
+    "bookings.cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -16775,7 +16775,7 @@ export interface operations {
             };
         };
     };
-    confirm: {
+    "bookings.confirm": {
         parameters: {
             query?: never;
             header?: never;
@@ -16812,7 +16812,7 @@ export interface operations {
             };
         };
     };
-    reject: {
+    "bookings.reject": {
         parameters: {
             query?: never;
             header?: never;
@@ -16851,7 +16851,7 @@ export interface operations {
             };
         };
     };
-    set_status: {
+    "bookings.set_status": {
         parameters: {
             query?: never;
             header?: never;
@@ -16892,7 +16892,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "branding.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -16911,7 +16911,7 @@ export interface operations {
             };
         };
     };
-    cards: {
+    "affiliations.cards": {
         parameters: {
             query?: {
                 affiliation_body_id?: string | null;
@@ -16935,7 +16935,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "affiliations.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -16967,7 +16967,7 @@ export interface operations {
             };
         };
     };
-    export: {
+    "affiliations.export": {
         parameters: {
             query: {
                 affiliation_body_id: string;
@@ -16992,7 +16992,7 @@ export interface operations {
             };
         };
     };
-    set_number: {
+    "affiliations.set_number": {
         parameters: {
             query?: never;
             header?: never;
@@ -17025,7 +17025,7 @@ export interface operations {
             };
         };
     };
-    accounts: {
+    "ledger.accounts": {
         parameters: {
             query?: {
                 /** @description Data del saldo; predefinita oggi. */
@@ -17047,7 +17047,7 @@ export interface operations {
             };
         };
     };
-    create_account: {
+    "ledger.create_account": {
         parameters: {
             query?: never;
             header?: never;
@@ -17078,7 +17078,7 @@ export interface operations {
             };
         };
     };
-    update_account: {
+    "ledger.update_account": {
         parameters: {
             query?: never;
             header?: never;
@@ -17117,7 +17117,7 @@ export interface operations {
             };
         };
     };
-    set_opening: {
+    "ledger.set_opening": {
         parameters: {
             query?: never;
             header?: never;
@@ -17140,7 +17140,7 @@ export interface operations {
             };
         };
     };
-    entry: {
+    "ledger.entry": {
         parameters: {
             query?: never;
             header?: never;
@@ -17171,7 +17171,7 @@ export interface operations {
             };
         };
     };
-    transfer: {
+    "ledger.transfer": {
         parameters: {
             query?: never;
             header?: never;
@@ -17202,7 +17202,7 @@ export interface operations {
             };
         };
     };
-    closings: {
+    "cash.closings": {
         parameters: {
             query: {
                 legal_entity_id: string;
@@ -17223,7 +17223,7 @@ export interface operations {
             };
         };
     };
-    close: {
+    "cash.close": {
         parameters: {
             query?: never;
             header?: never;
@@ -17255,7 +17255,7 @@ export interface operations {
             };
         };
     };
-    open: {
+    "cash.open": {
         parameters: {
             query: {
                 legal_entity_id: string;
@@ -17276,7 +17276,7 @@ export interface operations {
             };
         };
     };
-    revoke: {
+    "checkin.revoke": {
         parameters: {
             query?: never;
             header?: never;
@@ -17303,7 +17303,7 @@ export interface operations {
             };
         };
     };
-    all_lists: {
+    "checkin.all_lists": {
         parameters: {
             query?: never;
             header?: never;
@@ -17322,7 +17322,7 @@ export interface operations {
             };
         };
     };
-    accesses: {
+    "checkin.accesses": {
         parameters: {
             query?: never;
             header?: never;
@@ -17343,7 +17343,7 @@ export interface operations {
             };
         };
     };
-    add_access: {
+    "checkin.add_access": {
         parameters: {
             query?: never;
             header?: never;
@@ -17376,7 +17376,7 @@ export interface operations {
             };
         };
     };
-    scan_staff: {
+    "checkin.scan_staff": {
         parameters: {
             query?: never;
             header?: never;
@@ -17401,7 +17401,7 @@ export interface operations {
             };
         };
     };
-    compensations: {
+    "staff.compensations": {
         parameters: {
             query?: {
                 /** @description Solo quelli non ancora in una distinta. */
@@ -17424,7 +17424,7 @@ export interface operations {
             };
         };
     };
-    person_catalog_api: {
+    "conditions.person_catalog_api": {
         parameters: {
             query?: never;
             header?: never;
@@ -17443,7 +17443,7 @@ export interface operations {
             };
         };
     };
-    check_person: {
+    "conditions.check_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -17475,7 +17475,7 @@ export interface operations {
             };
         };
     };
-    pending: {
+    "safeguarding.pending": {
         parameters: {
             query: {
                 legal_entity_id: string;
@@ -17496,7 +17496,7 @@ export interface operations {
             };
         };
     };
-    export: {
+    "config_api.export": {
         parameters: {
             query?: {
                 /** @description Sezioni separate da virgola; assente = tutte. */
@@ -17528,7 +17528,7 @@ export interface operations {
             };
         };
     };
-    import: {
+    "config_api.import": {
         parameters: {
             query?: never;
             header?: never;
@@ -17569,7 +17569,7 @@ export interface operations {
             };
         };
     };
-    schema: {
+    "config_api.schema": {
         parameters: {
             query?: never;
             header?: never;
@@ -17589,7 +17589,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "checks.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -17608,7 +17608,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "checks.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -17658,7 +17658,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "checks.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -17700,7 +17700,7 @@ export interface operations {
             };
         };
     };
-    people: {
+    "checks.people": {
         parameters: {
             query?: never;
             header?: never;
@@ -17730,7 +17730,7 @@ export interface operations {
             };
         };
     };
-    cost_centers: {
+    "ledger.cost_centers": {
         parameters: {
             query?: never;
             header?: never;
@@ -17749,7 +17749,7 @@ export interface operations {
             };
         };
     };
-    create_cost_center: {
+    "ledger.create_cost_center": {
         parameters: {
             query?: never;
             header?: never;
@@ -17780,7 +17780,7 @@ export interface operations {
             };
         };
     };
-    create_group: {
+    "custom_fields.create_group": {
         parameters: {
             query?: never;
             header?: never;
@@ -17812,7 +17812,7 @@ export interface operations {
             };
         };
     };
-    fields: {
+    "custom_fields.fields": {
         parameters: {
             query?: {
                 /** @description `person` (predefinito), `relationship` o `asset`. */
@@ -17834,7 +17834,7 @@ export interface operations {
             };
         };
     };
-    create_field: {
+    "custom_fields.create_field": {
         parameters: {
             query?: never;
             header?: never;
@@ -17875,7 +17875,7 @@ export interface operations {
             };
         };
     };
-    update_field: {
+    "custom_fields.update_field": {
         parameters: {
             query?: never;
             header?: never;
@@ -17908,7 +17908,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "document_requests.list": {
         parameters: {
             query?: {
                 /** @description `requested`, `approved`, `rejected`; senza, tutte. */
@@ -17930,7 +17930,7 @@ export interface operations {
             };
         };
     };
-    decide: {
+    "document_requests.decide": {
         parameters: {
             query?: never;
             header?: never;
@@ -17969,7 +17969,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "document_templates.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -17988,7 +17988,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "document_templates.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -18029,7 +18029,7 @@ export interface operations {
             };
         };
     };
-    preview: {
+    "document_templates.preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -18071,7 +18071,7 @@ export interface operations {
             };
         };
     };
-    detail: {
+    "document_templates.detail": {
         parameters: {
             query?: {
                 /** @description Versione da leggere; senza, la più recente. */
@@ -18104,7 +18104,7 @@ export interface operations {
             };
         };
     };
-    texts: {
+    "template_texts.texts": {
         parameters: {
             query?: never;
             header?: never;
@@ -18146,7 +18146,7 @@ export interface operations {
             };
         };
     };
-    new_version: {
+    "document_templates.new_version": {
         parameters: {
             query?: never;
             header?: never;
@@ -18189,7 +18189,7 @@ export interface operations {
             };
         };
     };
-    types: {
+    "documents.types": {
         parameters: {
             query?: never;
             header?: never;
@@ -18208,7 +18208,7 @@ export interface operations {
             };
         };
     };
-    create_type: {
+    "documents.create_type": {
         parameters: {
             query?: never;
             header?: never;
@@ -18249,7 +18249,7 @@ export interface operations {
             };
         };
     };
-    update_type: {
+    "documents.update_type": {
         parameters: {
             query?: never;
             header?: never;
@@ -18282,7 +18282,7 @@ export interface operations {
             };
         };
     };
-    remove: {
+    "documents.remove": {
         parameters: {
             query?: never;
             header?: never;
@@ -18311,7 +18311,7 @@ export interface operations {
             };
         };
     };
-    download: {
+    "document_files.download": {
         parameters: {
             query?: never;
             header?: never;
@@ -18340,7 +18340,7 @@ export interface operations {
             };
         };
     };
-    upload: {
+    "document_files.upload": {
         parameters: {
             query: {
                 /** @description Nome del file, come l'ha scelto chi carica. */
@@ -18383,7 +18383,7 @@ export interface operations {
             };
         };
     };
-    verify: {
+    "documents.verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -18412,7 +18412,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "domains.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -18440,7 +18440,7 @@ export interface operations {
             };
         };
     };
-    add: {
+    "domains.add": {
         parameters: {
             query?: never;
             header?: never;
@@ -18481,7 +18481,7 @@ export interface operations {
             };
         };
     };
-    remove: {
+    "domains.remove": {
         parameters: {
             query?: never;
             header?: never;
@@ -18510,7 +18510,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "domains.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -18544,7 +18544,7 @@ export interface operations {
             };
         };
     };
-    verify: {
+    "domains.verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -18583,7 +18583,7 @@ export interface operations {
             };
         };
     };
-    record: {
+    "donations.record": {
         parameters: {
             query?: never;
             header?: never;
@@ -18623,7 +18623,7 @@ export interface operations {
             };
         };
     };
-    notices: {
+    "emails.notices": {
         parameters: {
             query?: never;
             header?: never;
@@ -18642,7 +18642,7 @@ export interface operations {
             };
         };
     };
-    customize: {
+    "emails.customize": {
         parameters: {
             query?: never;
             header?: never;
@@ -18671,7 +18671,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "staff.list": {
         parameters: {
             query?: {
                 person_id?: string | null;
@@ -18692,7 +18692,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "staff.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -18724,7 +18724,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "staff.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -18763,7 +18763,7 @@ export interface operations {
             };
         };
     };
-    preview: {
+    "staff.preview": {
         parameters: {
             query: {
                 from: string;
@@ -18787,7 +18787,7 @@ export interface operations {
             };
         };
     };
-    compensate: {
+    "staff.compensate": {
         parameters: {
             query?: never;
             header?: never;
@@ -18820,7 +18820,7 @@ export interface operations {
             };
         };
     };
-    letter: {
+    "staff.letter": {
         parameters: {
             query?: never;
             header?: never;
@@ -18849,7 +18849,7 @@ export interface operations {
             };
         };
     };
-    accept: {
+    "waitlist.accept": {
         parameters: {
             query?: never;
             header?: never;
@@ -18888,7 +18888,7 @@ export interface operations {
             };
         };
     };
-    approve: {
+    "enrollments.approve": {
         parameters: {
             query?: never;
             header?: never;
@@ -18917,7 +18917,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "assignments.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -18938,7 +18938,7 @@ export interface operations {
             };
         };
     };
-    assign: {
+    "assignments.assign": {
         parameters: {
             query?: never;
             header?: never;
@@ -18980,7 +18980,7 @@ export interface operations {
             };
         };
     };
-    change: {
+    "modifications.change": {
         parameters: {
             query?: never;
             header?: never;
@@ -19031,7 +19031,7 @@ export interface operations {
             };
         };
     };
-    resume: {
+    "suspensions.resume": {
         parameters: {
             query?: never;
             header?: never;
@@ -19058,7 +19058,7 @@ export interface operations {
             };
         };
     };
-    sign: {
+    "enrollments.sign": {
         parameters: {
             query?: never;
             header?: never;
@@ -19101,7 +19101,7 @@ export interface operations {
             };
         };
     };
-    suspend: {
+    "suspensions.suspend": {
         parameters: {
             query?: never;
             header?: never;
@@ -19143,7 +19143,7 @@ export interface operations {
             };
         };
     };
-    transfer: {
+    "transfers.transfer": {
         parameters: {
             query?: never;
             header?: never;
@@ -19185,7 +19185,7 @@ export interface operations {
             };
         };
     };
-    withdraw: {
+    "enrollments.withdraw": {
         parameters: {
             query?: never;
             header?: never;
@@ -19219,7 +19219,7 @@ export interface operations {
             };
         };
     };
-    withdrawal_preview: {
+    "credit.withdrawal_preview": {
         parameters: {
             query?: {
                 /** @description Data di efficacia del ritiro (predefinita oggi). */
@@ -19251,7 +19251,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "estimates.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -19291,7 +19291,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "estimates.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -19333,7 +19333,7 @@ export interface operations {
             };
         };
     };
-    to_invoice: {
+    "estimates.to_invoice": {
         parameters: {
             query?: never;
             header?: never;
@@ -19371,7 +19371,7 @@ export interface operations {
             };
         };
     };
-    pdf: {
+    "estimates.pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -19410,7 +19410,7 @@ export interface operations {
             };
         };
     };
-    set_status: {
+    "estimates.set_status": {
         parameters: {
             query?: never;
             header?: never;
@@ -19451,7 +19451,7 @@ export interface operations {
             };
         };
     };
-    claims: {
+    "staff_records.claims": {
         parameters: {
             query?: {
                 status?: string | null;
@@ -19473,7 +19473,7 @@ export interface operations {
             };
         };
     };
-    decide: {
+    "staff_records.decide": {
         parameters: {
             query?: never;
             header?: never;
@@ -19512,7 +19512,7 @@ export interface operations {
             };
         };
     };
-    expenses: {
+    "ledger.expenses": {
         parameters: {
             query?: never;
             header?: never;
@@ -19531,7 +19531,7 @@ export interface operations {
             };
         };
     };
-    expense: {
+    "ledger.expense": {
         parameters: {
             query?: never;
             header?: never;
@@ -19562,7 +19562,7 @@ export interface operations {
             };
         };
     };
-    attachment: {
+    "ledger.attachment": {
         parameters: {
             query?: never;
             header?: never;
@@ -19591,7 +19591,7 @@ export interface operations {
             };
         };
     };
-    attach: {
+    "ledger.attach": {
         parameters: {
             query: {
                 name: string;
@@ -19624,7 +19624,7 @@ export interface operations {
             };
         };
     };
-    run_file: {
+    "exports.run_file": {
         parameters: {
             query?: never;
             header?: never;
@@ -19653,7 +19653,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "exports.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -19684,7 +19684,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "exports.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -19723,7 +19723,7 @@ export interface operations {
             };
         };
     };
-    download: {
+    "exports.download": {
         parameters: {
             query?: never;
             header?: never;
@@ -19752,7 +19752,7 @@ export interface operations {
             };
         };
     };
-    queue: {
+    "exports.queue": {
         parameters: {
             query?: never;
             header?: never;
@@ -19781,7 +19781,7 @@ export interface operations {
             };
         };
     };
-    overview: {
+    "exports.overview": {
         parameters: {
             query?: never;
             header?: never;
@@ -19800,7 +19800,7 @@ export interface operations {
             };
         };
     };
-    credit_note: {
+    "fiscal.credit_note": {
         parameters: {
             query?: never;
             header?: never;
@@ -19851,7 +19851,7 @@ export interface operations {
             };
         };
     };
-    pdf: {
+    "receipts.pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -19890,7 +19890,7 @@ export interface operations {
             };
         };
     };
-    reissue: {
+    "receipts.reissue": {
         parameters: {
             query?: never;
             header?: never;
@@ -19932,7 +19932,7 @@ export interface operations {
             };
         };
     };
-    entity_tax_summary: {
+    "fiscal.entity_tax_summary": {
         parameters: {
             query?: {
                 /** @description Anno delle ricevute (predefinito: l'anno scorso). */
@@ -19958,7 +19958,7 @@ export interface operations {
             };
         };
     };
-    export_tax_summary: {
+    "fiscal.export_tax_summary": {
         parameters: {
             query?: {
                 /** @description Anno delle ricevute (predefinito: l'anno scorso). */
@@ -19985,7 +19985,7 @@ export interface operations {
             };
         };
     };
-    catalog: {
+    "governance.catalog": {
         parameters: {
             query?: never;
             header?: never;
@@ -20004,7 +20004,7 @@ export interface operations {
             };
         };
     };
-    set_grants: {
+    "governance.set_grants": {
         parameters: {
             query?: never;
             header?: never;
@@ -20043,7 +20043,7 @@ export interface operations {
             };
         };
     };
-    warnings: {
+    "governance.warnings": {
         parameters: {
             query?: never;
             header?: never;
@@ -20062,7 +20062,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "guardianships.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -20112,7 +20112,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "guardianships.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -20145,7 +20145,7 @@ export interface operations {
             };
         };
     };
-    end: {
+    "guardianships.end": {
         parameters: {
             query?: never;
             header?: never;
@@ -20178,7 +20178,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "holidays.list": {
         parameters: {
             query: {
                 year: number;
@@ -20199,7 +20199,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "holidays.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -20231,7 +20231,7 @@ export interface operations {
             };
         };
     };
-    add_national: {
+    "holidays.add_national": {
         parameters: {
             query?: never;
             header?: never;
@@ -20254,7 +20254,7 @@ export interface operations {
             };
         };
     };
-    remove: {
+    "holidays.remove": {
         parameters: {
             query?: never;
             header?: never;
@@ -20281,7 +20281,7 @@ export interface operations {
             };
         };
     };
-    home: {
+    "home.home": {
         parameters: {
             query?: never;
             header?: never;
@@ -20300,7 +20300,7 @@ export interface operations {
             };
         };
     };
-    set_layout: {
+    "home.set_layout": {
         parameters: {
             query?: never;
             header?: never;
@@ -20321,7 +20321,7 @@ export interface operations {
             };
         };
     };
-    call_get: {
+    "inbound.call_get": {
         parameters: {
             query?: {
                 /** @description Il codice letto dal dispositivo (o il link della prenotazione). */
@@ -20371,7 +20371,7 @@ export interface operations {
             };
         };
     };
-    call_post: {
+    "inbound.call_post": {
         parameters: {
             query?: {
                 /** @description Il codice letto dal dispositivo (o il link della prenotazione). */
@@ -20423,7 +20423,7 @@ export interface operations {
             };
         };
     };
-    mappings: {
+    "imports.mappings": {
         parameters: {
             query: {
                 kind: components["schemas"]["ImportKind"];
@@ -20444,7 +20444,7 @@ export interface operations {
             };
         };
     };
-    save_mapping: {
+    "imports.save_mapping": {
         parameters: {
             query?: never;
             header?: never;
@@ -20473,7 +20473,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "imports.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -20492,7 +20492,7 @@ export interface operations {
             };
         };
     };
-    upload: {
+    "imports.upload": {
         parameters: {
             query: {
                 kind: components["schemas"]["ImportKind"];
@@ -20527,7 +20527,7 @@ export interface operations {
             };
         };
     };
-    run: {
+    "imports.run": {
         parameters: {
             query?: never;
             header?: never;
@@ -20570,7 +20570,7 @@ export interface operations {
             };
         };
     };
-    undo: {
+    "imports.undo": {
         parameters: {
             query?: never;
             header?: never;
@@ -20598,7 +20598,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "inbound.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -20617,7 +20617,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "inbound.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -20649,7 +20649,7 @@ export interface operations {
             };
         };
     };
-    set_active: {
+    "inbound.set_active": {
         parameters: {
             query?: never;
             header?: never;
@@ -20680,7 +20680,7 @@ export interface operations {
             };
         };
     };
-    remove: {
+    "inbound.remove": {
         parameters: {
             query?: never;
             header?: never;
@@ -20707,7 +20707,7 @@ export interface operations {
             };
         };
     };
-    plans: {
+    "charges.plans": {
         parameters: {
             query?: never;
             header?: never;
@@ -20726,7 +20726,7 @@ export interface operations {
             };
         };
     };
-    put_plan: {
+    "charges.put_plan": {
         parameters: {
             query?: never;
             header?: never;
@@ -20756,7 +20756,7 @@ export interface operations {
             };
         };
     };
-    due: {
+    "dunning.due": {
         parameters: {
             query?: {
                 /** @description Anche le rate che scadono entro questi giorni (predefinito 30). */
@@ -20778,7 +20778,7 @@ export interface operations {
             };
         };
     };
-    policies: {
+    "staff_records.policies": {
         parameters: {
             query?: never;
             header?: never;
@@ -20797,7 +20797,7 @@ export interface operations {
             };
         };
     };
-    add_policy: {
+    "staff_records.add_policy": {
         parameters: {
             query?: never;
             header?: never;
@@ -20828,7 +20828,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "stocktake.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -20847,7 +20847,7 @@ export interface operations {
             };
         };
     };
-    start: {
+    "stocktake.start": {
         parameters: {
             query?: never;
             header?: never;
@@ -20878,7 +20878,7 @@ export interface operations {
             };
         };
     };
-    detail: {
+    "stocktake.detail": {
         parameters: {
             query?: never;
             header?: never;
@@ -20907,7 +20907,7 @@ export interface operations {
             };
         };
     };
-    close: {
+    "stocktake.close": {
         parameters: {
             query?: never;
             header?: never;
@@ -20940,7 +20940,7 @@ export interface operations {
             };
         };
     };
-    report: {
+    "stocktake.report": {
         parameters: {
             query?: {
                 /** @description `pdf` (predefinito), `csv` o `xlsx`. */
@@ -20965,7 +20965,7 @@ export interface operations {
             };
         };
     };
-    scan: {
+    "stocktake.scan": {
         parameters: {
             query?: never;
             header?: never;
@@ -21006,7 +21006,7 @@ export interface operations {
             };
         };
     };
-    issue: {
+    "invoices.issue": {
         parameters: {
             query?: never;
             header?: never;
@@ -21046,7 +21046,7 @@ export interface operations {
             };
         };
     };
-    xml: {
+    "invoices.xml": {
         parameters: {
             query?: never;
             header?: never;
@@ -21076,7 +21076,7 @@ export interface operations {
             };
         };
     };
-    pdf: {
+    "document_templates.pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -21116,7 +21116,7 @@ export interface operations {
             };
         };
     };
-    sign_document: {
+    "signatures.sign_document": {
         parameters: {
             query?: never;
             header?: never;
@@ -21157,7 +21157,7 @@ export interface operations {
             };
         };
     };
-    create_entity: {
+    "structure.create_entity": {
         parameters: {
             query?: never;
             header?: never;
@@ -21207,7 +21207,7 @@ export interface operations {
             };
         };
     };
-    update_entity: {
+    "structure.update_entity": {
         parameters: {
             query?: never;
             header?: never;
@@ -21258,7 +21258,7 @@ export interface operations {
             };
         };
     };
-    set_colors: {
+    "branding.set_colors": {
         parameters: {
             query?: never;
             header?: never;
@@ -21300,7 +21300,7 @@ export interface operations {
             };
         };
     };
-    set_logo: {
+    "branding.set_logo": {
         parameters: {
             query?: never;
             header?: never;
@@ -21342,7 +21342,7 @@ export interface operations {
             };
         };
     };
-    remove_logo: {
+    "branding.remove_logo": {
         parameters: {
             query?: never;
             header?: never;
@@ -21362,7 +21362,7 @@ export interface operations {
             };
         };
     };
-    set_signature: {
+    "branding.set_signature": {
         parameters: {
             query?: never;
             header?: never;
@@ -21406,7 +21406,7 @@ export interface operations {
             };
         };
     };
-    remove_signature: {
+    "branding.remove_signature": {
         parameters: {
             query?: never;
             header?: never;
@@ -21435,7 +21435,7 @@ export interface operations {
             };
         };
     };
-    publish_code: {
+    "safeguarding.publish_code": {
         parameters: {
             query?: never;
             header?: never;
@@ -21468,7 +21468,7 @@ export interface operations {
             };
         };
     };
-    entity_policy: {
+    "dunning.entity_policy": {
         parameters: {
             query?: never;
             header?: never;
@@ -21489,7 +21489,7 @@ export interface operations {
             };
         };
     };
-    set_entity: {
+    "dunning.set_entity": {
         parameters: {
             query?: never;
             header?: never;
@@ -21521,7 +21521,7 @@ export interface operations {
             };
         };
     };
-    set_rules: {
+    "members.set_rules": {
         parameters: {
             query?: never;
             header?: never;
@@ -21555,7 +21555,7 @@ export interface operations {
             };
         };
     };
-    set_officer: {
+    "safeguarding.set_officer": {
         parameters: {
             query?: never;
             header?: never;
@@ -21586,7 +21586,7 @@ export interface operations {
             };
         };
     };
-    onboarding: {
+    "stripe.onboarding": {
         parameters: {
             query?: never;
             header?: never;
@@ -21624,7 +21624,7 @@ export interface operations {
             };
         };
     };
-    catalog: {
+    "lists.catalog": {
         parameters: {
             query?: never;
             header?: never;
@@ -21643,7 +21643,7 @@ export interface operations {
             };
         };
     };
-    file: {
+    "lists.file": {
         parameters: {
             query?: {
                 legal_entity_id?: string;
@@ -21699,7 +21699,7 @@ export interface operations {
             };
         };
     };
-    preview: {
+    "lists.preview": {
         parameters: {
             query?: {
                 legal_entity_id?: string;
@@ -21752,7 +21752,7 @@ export interface operations {
             };
         };
     };
-    open: {
+    "loan_requests.open": {
         parameters: {
             query?: never;
             header?: never;
@@ -21771,7 +21771,7 @@ export interface operations {
             };
         };
     };
-    decide: {
+    "loan_requests.decide": {
         parameters: {
             query?: never;
             header?: never;
@@ -21810,7 +21810,7 @@ export interface operations {
             };
         };
     };
-    me: {
+    "auth.me": {
         parameters: {
             query?: never;
             header?: never;
@@ -21838,7 +21838,7 @@ export interface operations {
             };
         };
     };
-    set_mine: {
+    "languages.set_mine": {
         parameters: {
             query?: never;
             header?: never;
@@ -21868,7 +21868,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "admissions.list": {
         parameters: {
             query?: {
                 /** @description Assente = solo quelle in attesa. */
@@ -21890,7 +21890,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "admissions.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -21931,7 +21931,7 @@ export interface operations {
             };
         };
     };
-    decide: {
+    "admissions.decide": {
         parameters: {
             query?: never;
             header?: never;
@@ -21975,7 +21975,7 @@ export interface operations {
             };
         };
     };
-    pay: {
+    "admissions.pay": {
         parameters: {
             query?: never;
             header?: never;
@@ -22010,7 +22010,7 @@ export interface operations {
             };
         };
     };
-    rules: {
+    "members.rules": {
         parameters: {
             query: {
                 legal_entity_id: string;
@@ -22031,7 +22031,7 @@ export interface operations {
             };
         };
     };
-    types: {
+    "members.types": {
         parameters: {
             query?: never;
             header?: never;
@@ -22050,7 +22050,7 @@ export interface operations {
             };
         };
     };
-    create_type: {
+    "members.create_type": {
         parameters: {
             query?: never;
             header?: never;
@@ -22091,7 +22091,7 @@ export interface operations {
             };
         };
     };
-    update_type: {
+    "members.update_type": {
         parameters: {
             query?: never;
             header?: never;
@@ -22124,7 +22124,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "members.list": {
         parameters: {
             query?: {
                 legal_entity_id?: string | null;
@@ -22147,7 +22147,7 @@ export interface operations {
             };
         };
     };
-    admit: {
+    "members.admit": {
         parameters: {
             query?: never;
             header?: never;
@@ -22188,7 +22188,7 @@ export interface operations {
             };
         };
     };
-    book: {
+    "admissions.book": {
         parameters: {
             query: {
                 legal_entity_id: string;
@@ -22221,7 +22221,7 @@ export interface operations {
             };
         };
     };
-    coming_of_age: {
+    "admissions.coming_of_age": {
         parameters: {
             query?: {
                 legal_entity_id?: string | null;
@@ -22242,7 +22242,7 @@ export interface operations {
             };
         };
     };
-    lapsing: {
+    "admissions.lapsing": {
         parameters: {
             query?: {
                 legal_entity_id?: string | null;
@@ -22263,7 +22263,7 @@ export interface operations {
             };
         };
     };
-    ratify: {
+    "admissions.ratify": {
         parameters: {
             query?: never;
             header?: never;
@@ -22294,7 +22294,7 @@ export interface operations {
             };
         };
     };
-    renew: {
+    "admissions.renew": {
         parameters: {
             query?: never;
             header?: never;
@@ -22317,7 +22317,7 @@ export interface operations {
             };
         };
     };
-    to_ratify: {
+    "admissions.to_ratify": {
         parameters: {
             query?: {
                 legal_entity_id?: string | null;
@@ -22338,7 +22338,7 @@ export interface operations {
             };
         };
     };
-    detail: {
+    "members.detail": {
         parameters: {
             query?: never;
             header?: never;
@@ -22368,7 +22368,7 @@ export interface operations {
             };
         };
     };
-    change_category: {
+    "admissions.change_category": {
         parameters: {
             query?: never;
             header?: never;
@@ -22401,7 +22401,7 @@ export interface operations {
             };
         };
     };
-    add_fee: {
+    "members.add_fee": {
         parameters: {
             query?: never;
             header?: never;
@@ -22444,7 +22444,7 @@ export interface operations {
             };
         };
     };
-    change_number: {
+    "members.change_number": {
         parameters: {
             query?: never;
             header?: never;
@@ -22494,7 +22494,7 @@ export interface operations {
             };
         };
     };
-    add_period: {
+    "members.add_period": {
         parameters: {
             query?: never;
             header?: never;
@@ -22528,7 +22528,7 @@ export interface operations {
             };
         };
     };
-    set_status: {
+    "members.set_status": {
         parameters: {
             query?: never;
             header?: never;
@@ -22561,7 +22561,7 @@ export interface operations {
             };
         };
     };
-    undo_merge: {
+    "merge.undo_merge": {
         parameters: {
             query?: never;
             header?: never;
@@ -22590,7 +22590,7 @@ export interface operations {
             };
         };
     };
-    movements: {
+    "ledger.movements": {
         parameters: {
             query?: {
                 from?: string | null;
@@ -22624,7 +22624,7 @@ export interface operations {
             };
         };
     };
-    classify_many: {
+    "ledger.classify_many": {
         parameters: {
             query?: never;
             header?: never;
@@ -22653,7 +22653,7 @@ export interface operations {
             };
         };
     };
-    network: {
+    "networks.network": {
         parameters: {
             query?: never;
             header?: never;
@@ -22672,7 +22672,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "networks.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -22702,7 +22702,7 @@ export interface operations {
             };
         };
     };
-    memberships: {
+    "networks.memberships": {
         parameters: {
             query?: never;
             header?: never;
@@ -22721,7 +22721,7 @@ export interface operations {
             };
         };
     };
-    consent: {
+    "networks.consent": {
         parameters: {
             query?: never;
             header?: never;
@@ -22760,7 +22760,7 @@ export interface operations {
             };
         };
     };
-    leave: {
+    "networks.leave": {
         parameters: {
             query?: never;
             header?: never;
@@ -22787,7 +22787,7 @@ export interface operations {
             };
         };
     };
-    invite: {
+    "networks.invite": {
         parameters: {
             query?: never;
             header?: never;
@@ -22817,7 +22817,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "notes.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -22850,7 +22850,7 @@ export interface operations {
             };
         };
     };
-    remove: {
+    "notes.remove": {
         parameters: {
             query?: never;
             header?: never;
@@ -22879,7 +22879,7 @@ export interface operations {
             };
         };
     };
-    notices: {
+    "consents.notices": {
         parameters: {
             query?: {
                 legal_entity_id?: string | null;
@@ -22900,7 +22900,7 @@ export interface operations {
             };
         };
     };
-    create_notice: {
+    "consents.create_notice": {
         parameters: {
             query?: never;
             header?: never;
@@ -22941,7 +22941,7 @@ export interface operations {
             };
         };
     };
-    update_notice: {
+    "consents.update_notice": {
         parameters: {
             query?: never;
             header?: never;
@@ -22982,7 +22982,7 @@ export interface operations {
             };
         };
     };
-    publish_notice: {
+    "consents.publish_notice": {
         parameters: {
             query?: never;
             header?: never;
@@ -23010,7 +23010,7 @@ export interface operations {
             };
         };
     };
-    center: {
+    "notifications.center": {
         parameters: {
             query?: never;
             header?: never;
@@ -23029,7 +23029,7 @@ export interface operations {
             };
         };
     };
-    seen: {
+    "notifications.seen": {
         parameters: {
             query?: never;
             header?: never;
@@ -23046,7 +23046,7 @@ export interface operations {
             };
         };
     };
-    preview: {
+    "oauth.preview": {
         parameters: {
             query: {
                 /** @description Sempre `code`. */
@@ -23095,7 +23095,7 @@ export interface operations {
             };
         };
     };
-    decide: {
+    "oauth.decide": {
         parameters: {
             query?: never;
             header?: never;
@@ -23135,7 +23135,7 @@ export interface operations {
             };
         };
     };
-    grants: {
+    "oauth.grants": {
         parameters: {
             query?: never;
             header?: never;
@@ -23162,7 +23162,7 @@ export interface operations {
             };
         };
     };
-    revoke_app: {
+    "oauth.revoke_app": {
         parameters: {
             query?: never;
             header?: never;
@@ -23189,7 +23189,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "register.list": {
         parameters: {
             query: {
                 from: string;
@@ -23214,7 +23214,7 @@ export interface operations {
             };
         };
     };
-    detail: {
+    "register.detail": {
         parameters: {
             query?: never;
             header?: never;
@@ -23243,7 +23243,7 @@ export interface operations {
             };
         };
     };
-    remove_extra: {
+    "register.remove_extra": {
         parameters: {
             query?: never;
             header?: never;
@@ -23287,7 +23287,7 @@ export interface operations {
             };
         };
     };
-    record: {
+    "register.record": {
         parameters: {
             query?: never;
             header?: never;
@@ -23336,7 +23336,7 @@ export interface operations {
             };
         };
     };
-    recover: {
+    "register.recover": {
         parameters: {
             query?: never;
             header?: never;
@@ -23387,7 +23387,7 @@ export interface operations {
             };
         };
     };
-    grant: {
+    "recoveries.grant": {
         parameters: {
             query?: never;
             header?: never;
@@ -23437,7 +23437,7 @@ export interface operations {
             };
         };
     };
-    remove_schedule: {
+    "register.remove_schedule": {
         parameters: {
             query?: never;
             header?: never;
@@ -23464,7 +23464,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "offer_types.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -23483,7 +23483,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "offer_types.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -23524,7 +23524,7 @@ export interface operations {
             };
         };
     };
-    inherited: {
+    "offer_types.inherited": {
         parameters: {
             query?: never;
             header?: never;
@@ -23543,7 +23543,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "offer_types.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -23576,7 +23576,7 @@ export interface operations {
             };
         };
     };
-    set_type_requirements: {
+    "offers.set_type_requirements": {
         parameters: {
             query?: never;
             header?: never;
@@ -23609,7 +23609,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "offers.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -23628,7 +23628,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "offers.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -23669,7 +23669,7 @@ export interface operations {
             };
         };
     };
-    detail: {
+    "offers.detail": {
         parameters: {
             query?: never;
             header?: never;
@@ -23699,7 +23699,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "offers.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -23732,7 +23732,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "addons.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -23753,7 +23753,7 @@ export interface operations {
             };
         };
     };
-    put: {
+    "addons.put": {
         parameters: {
             query?: never;
             header?: never;
@@ -23785,7 +23785,7 @@ export interface operations {
             };
         };
     };
-    set_offer: {
+    "dunning.set_offer": {
         parameters: {
             query?: never;
             header?: never;
@@ -23817,7 +23817,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "enrollments.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -23838,7 +23838,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "enrollments.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -23881,7 +23881,7 @@ export interface operations {
             };
         };
     };
-    bulk: {
+    "enrollment_bulk.bulk": {
         parameters: {
             query?: never;
             header?: never;
@@ -23915,7 +23915,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    "loan_kits.get": {
         parameters: {
             query?: never;
             header?: never;
@@ -23944,7 +23944,7 @@ export interface operations {
             };
         };
     };
-    set: {
+    "loan_kits.set": {
         parameters: {
             query?: never;
             header?: never;
@@ -23983,7 +23983,7 @@ export interface operations {
             };
         };
     };
-    pending: {
+    "loan_kits.pending": {
         parameters: {
             query?: never;
             header?: never;
@@ -24004,7 +24004,7 @@ export interface operations {
             };
         };
     };
-    add_extra: {
+    "register.add_extra": {
         parameters: {
             query?: never;
             header?: never;
@@ -24063,7 +24063,7 @@ export interface operations {
             };
         };
     };
-    generate: {
+    "register.generate": {
         parameters: {
             query?: never;
             header?: never;
@@ -24096,7 +24096,7 @@ export interface operations {
             };
         };
     };
-    set_options: {
+    "offers.set_options": {
         parameters: {
             query?: never;
             header?: never;
@@ -24138,7 +24138,7 @@ export interface operations {
             };
         };
     };
-    rule: {
+    "passes.rule": {
         parameters: {
             query?: never;
             header?: never;
@@ -24167,7 +24167,7 @@ export interface operations {
             };
         };
     };
-    set_rule: {
+    "passes.set_rule": {
         parameters: {
             query?: never;
             header?: never;
@@ -24207,7 +24207,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "prices.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -24228,7 +24228,7 @@ export interface operations {
             };
         };
     };
-    put: {
+    "prices.put": {
         parameters: {
             query?: never;
             header?: never;
@@ -24269,7 +24269,7 @@ export interface operations {
             };
         };
     };
-    set_requirements: {
+    "offers.set_requirements": {
         parameters: {
             query?: never;
             header?: never;
@@ -24302,7 +24302,7 @@ export interface operations {
             };
         };
     };
-    preview: {
+    "enrollment_rules.preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -24336,7 +24336,7 @@ export interface operations {
             };
         };
     };
-    schedules: {
+    "register.schedules": {
         parameters: {
             query?: never;
             header?: never;
@@ -24357,7 +24357,7 @@ export interface operations {
             };
         };
     };
-    add_schedule: {
+    "register.add_schedule": {
         parameters: {
             query?: never;
             header?: never;
@@ -24391,7 +24391,7 @@ export interface operations {
             };
         };
     };
-    teachers: {
+    "teaching.teachers": {
         parameters: {
             query?: never;
             header?: never;
@@ -24412,7 +24412,7 @@ export interface operations {
             };
         };
     };
-    set_teachers: {
+    "teaching.set_teachers": {
         parameters: {
             query?: never;
             header?: never;
@@ -24443,7 +24443,7 @@ export interface operations {
             };
         };
     };
-    appoint: {
+    "governance.appoint": {
         parameters: {
             query?: never;
             header?: never;
@@ -24474,7 +24474,7 @@ export interface operations {
             };
         };
     };
-    end_office: {
+    "governance.end_office": {
         parameters: {
             query?: never;
             header?: never;
@@ -24505,7 +24505,7 @@ export interface operations {
             };
         };
     };
-    office_tasks: {
+    "governance.office_tasks": {
         parameters: {
             query?: never;
             header?: never;
@@ -24526,7 +24526,7 @@ export interface operations {
             };
         };
     };
-    option_lists: {
+    "custom_fields.option_lists": {
         parameters: {
             query?: never;
             header?: never;
@@ -24545,7 +24545,7 @@ export interface operations {
             };
         };
     };
-    create_option_list: {
+    "custom_fields.create_option_list": {
         parameters: {
             query?: never;
             header?: never;
@@ -24586,7 +24586,7 @@ export interface operations {
             };
         };
     };
-    update_option_list: {
+    "custom_fields.update_option_list": {
         parameters: {
             query?: never;
             header?: never;
@@ -24619,7 +24619,7 @@ export interface operations {
             };
         };
     };
-    organizations: {
+    "relations.organizations": {
         parameters: {
             query?: {
                 q?: string;
@@ -24640,7 +24640,7 @@ export interface operations {
             };
         };
     };
-    create_organization: {
+    "relations.create_organization": {
         parameters: {
             query?: never;
             header?: never;
@@ -24672,7 +24672,7 @@ export interface operations {
             };
         };
     };
-    update_organization: {
+    "relations.update_organization": {
         parameters: {
             query?: never;
             header?: never;
@@ -24705,7 +24705,7 @@ export interface operations {
             };
         };
     };
-    of_organization: {
+    "estimates.of_organization": {
         parameters: {
             query?: never;
             header?: never;
@@ -24726,7 +24726,7 @@ export interface operations {
             };
         };
     };
-    of_organization: {
+    "invoices.of_organization": {
         parameters: {
             query?: never;
             header?: never;
@@ -24747,7 +24747,7 @@ export interface operations {
             };
         };
     };
-    verify: {
+    "staff.verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -24783,7 +24783,7 @@ export interface operations {
             };
         };
     };
-    record: {
+    "payments.record": {
         parameters: {
             query?: never;
             header?: never;
@@ -24815,7 +24815,7 @@ export interface operations {
             };
         };
     };
-    checkout: {
+    "providers.checkout": {
         parameters: {
             query?: never;
             header?: never;
@@ -24847,7 +24847,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "receipts.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -24885,7 +24885,7 @@ export interface operations {
             };
         };
     };
-    refund: {
+    "credit.refund": {
         parameters: {
             query?: never;
             header?: never;
@@ -24919,7 +24919,7 @@ export interface operations {
             };
         };
     };
-    void: {
+    "payments.void": {
         parameters: {
             query?: never;
             header?: never;
@@ -24962,7 +24962,7 @@ export interface operations {
             };
         };
     };
-    batches: {
+    "staff.batches": {
         parameters: {
             query?: never;
             header?: never;
@@ -24981,7 +24981,7 @@ export interface operations {
             };
         };
     };
-    prepare: {
+    "staff.prepare": {
         parameters: {
             query?: never;
             header?: never;
@@ -25012,7 +25012,7 @@ export interface operations {
             };
         };
     };
-    xml: {
+    "staff.xml": {
         parameters: {
             query?: never;
             header?: never;
@@ -25042,7 +25042,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "relations.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -25083,7 +25083,7 @@ export interface operations {
             };
         };
     };
-    end: {
+    "relations.end": {
         parameters: {
             query?: never;
             header?: never;
@@ -25112,7 +25112,7 @@ export interface operations {
             };
         };
     };
-    open: {
+    "relationships.open": {
         parameters: {
             query?: never;
             header?: never;
@@ -25153,7 +25153,7 @@ export interface operations {
             };
         };
     };
-    set_custom: {
+    "relationships.set_custom": {
         parameters: {
             query?: never;
             header?: never;
@@ -25195,7 +25195,7 @@ export interface operations {
             };
         };
     };
-    end: {
+    "relationships.end": {
         parameters: {
             query?: never;
             header?: never;
@@ -25224,7 +25224,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "persons.index": {
         parameters: {
             query?: {
                 /** @description Cerca in nome, cognome, codice fiscale, email e telefono (anche "cognome nome"). */
@@ -25261,7 +25261,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "persons.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -25311,7 +25311,7 @@ export interface operations {
             };
         };
     };
-    duplicates: {
+    "merge.duplicates": {
         parameters: {
             query?: never;
             header?: never;
@@ -25339,7 +25339,7 @@ export interface operations {
             };
         };
     };
-    export: {
+    "person_io.export": {
         parameters: {
             query: {
                 format: "csv" | "xlsx" | "pdf";
@@ -25387,7 +25387,7 @@ export interface operations {
             };
         };
     };
-    import: {
+    "person_io.import": {
         parameters: {
             query?: {
                 /** @description `true`: solo anteprima, non salva nulla. */
@@ -25431,7 +25431,7 @@ export interface operations {
             };
         };
     };
-    labels: {
+    "person_io.labels": {
         parameters: {
             query?: {
                 /** @description Stessa ricerca e ordine dell'elenco. */
@@ -25462,7 +25462,7 @@ export interface operations {
             };
         };
     };
-    merge: {
+    "merge.merge": {
         parameters: {
             query?: never;
             header?: never;
@@ -25503,7 +25503,7 @@ export interface operations {
             };
         };
     };
-    not_duplicate: {
+    "merge.not_duplicate": {
         parameters: {
             query?: never;
             header?: never;
@@ -25534,7 +25534,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    "persons.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -25573,7 +25573,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "persons.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -25625,7 +25625,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    "trash.delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -25663,7 +25663,7 @@ export interface operations {
             };
         };
     };
-    access: {
+    "roles.access": {
         parameters: {
             query?: never;
             header?: never;
@@ -25693,7 +25693,7 @@ export interface operations {
             };
         };
     };
-    anonymize_person: {
+    "gdpr.anonymize_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -25734,7 +25734,7 @@ export interface operations {
             };
         };
     };
-    of_person: {
+    "affiliations.of_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -25755,7 +25755,7 @@ export interface operations {
             };
         };
     };
-    of_person: {
+    "charges.of_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -25776,7 +25776,7 @@ export interface operations {
             };
         };
     };
-    create_manual: {
+    "charges.create_manual": {
         parameters: {
             query?: never;
             header?: never;
@@ -25810,7 +25810,7 @@ export interface operations {
             };
         };
     };
-    of_person: {
+    "checks.of_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -25831,7 +25831,7 @@ export interface operations {
             };
         };
     };
-    declare: {
+    "staff_records.declare": {
         parameters: {
             query?: never;
             header?: never;
@@ -25862,7 +25862,7 @@ export interface operations {
             };
         };
     };
-    record_acceptance: {
+    "safeguarding.record_acceptance": {
         parameters: {
             query?: never;
             header?: never;
@@ -25893,7 +25893,7 @@ export interface operations {
             };
         };
     };
-    of_person: {
+    "consents.of_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -25914,7 +25914,7 @@ export interface operations {
             };
         };
     };
-    record: {
+    "consents.record": {
         parameters: {
             query?: never;
             header?: never;
@@ -25946,7 +25946,7 @@ export interface operations {
             };
         };
     };
-    of_person: {
+    "credit.of_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -25967,7 +25967,7 @@ export interface operations {
             };
         };
     };
-    person_values: {
+    "custom_fields.person_values": {
         parameters: {
             query?: never;
             header?: never;
@@ -25997,7 +25997,7 @@ export interface operations {
             };
         };
     };
-    update_person_values: {
+    "custom_fields.update_person_values": {
         parameters: {
             query?: never;
             header?: never;
@@ -26039,7 +26039,7 @@ export interface operations {
             };
         };
     };
-    export_person: {
+    "gdpr.export_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -26069,7 +26069,7 @@ export interface operations {
             };
         };
     };
-    set_deceased: {
+    "merge.set_deceased": {
         parameters: {
             query?: never;
             header?: never;
@@ -26111,7 +26111,7 @@ export interface operations {
             };
         };
     };
-    undo_deceased: {
+    "merge.undo_deceased": {
         parameters: {
             query?: never;
             header?: never;
@@ -26140,7 +26140,7 @@ export interface operations {
             };
         };
     };
-    of_person: {
+    "documents.of_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -26161,7 +26161,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "documents.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -26204,7 +26204,7 @@ export interface operations {
             };
         };
     };
-    submit: {
+    "staff_records.submit": {
         parameters: {
             query?: never;
             header?: never;
@@ -26237,7 +26237,7 @@ export interface operations {
             };
         };
     };
-    family: {
+    "guardianships.family": {
         parameters: {
             query?: never;
             header?: never;
@@ -26267,7 +26267,7 @@ export interface operations {
             };
         };
     };
-    of_person: {
+    "document_templates.of_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -26288,7 +26288,7 @@ export interface operations {
             };
         };
     };
-    issue: {
+    "document_templates.issue": {
         parameters: {
             query?: never;
             header?: never;
@@ -26331,7 +26331,7 @@ export interface operations {
             };
         };
     };
-    issue_preview: {
+    "document_templates.issue_preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -26375,7 +26375,7 @@ export interface operations {
             };
         };
     };
-    merges: {
+    "merge.merges": {
         parameters: {
             query?: never;
             header?: never;
@@ -26396,7 +26396,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "notes.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -26439,7 +26439,7 @@ export interface operations {
             };
         };
     };
-    of_person: {
+    "passes.of_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -26468,7 +26468,7 @@ export interface operations {
             };
         };
     };
-    payee_account: {
+    "staff.payee_account": {
         parameters: {
             query?: never;
             header?: never;
@@ -26489,7 +26489,7 @@ export interface operations {
             };
         };
     };
-    set_payee_account: {
+    "staff.set_payee_account": {
         parameters: {
             query?: never;
             header?: never;
@@ -26522,7 +26522,7 @@ export interface operations {
             };
         };
     };
-    of_person: {
+    "payments.of_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -26543,7 +26543,7 @@ export interface operations {
             };
         };
     };
-    of_person: {
+    "relations.of_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -26564,7 +26564,7 @@ export interface operations {
             };
         };
     };
-    of_person: {
+    "relationships.of_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -26585,7 +26585,7 @@ export interface operations {
             };
         };
     };
-    restore: {
+    "trash.restore": {
         parameters: {
             query?: never;
             header?: never;
@@ -26614,7 +26614,7 @@ export interface operations {
             };
         };
     };
-    of_person: {
+    "groups.of_person": {
         parameters: {
             query?: never;
             header?: never;
@@ -26635,7 +26635,7 @@ export interface operations {
             };
         };
     };
-    tax_summary: {
+    "fiscal.tax_summary": {
         parameters: {
             query?: {
                 /** @description Anno delle ricevute (predefinito: l'anno scorso, quello della dichiarazione). */
@@ -26659,7 +26659,7 @@ export interface operations {
             };
         };
     };
-    tax_document: {
+    "fiscal.tax_document": {
         parameters: {
             query?: never;
             header?: never;
@@ -26693,7 +26693,7 @@ export interface operations {
             };
         };
     };
-    timeline: {
+    "notes.timeline": {
         parameters: {
             query?: never;
             header?: never;
@@ -26723,7 +26723,7 @@ export interface operations {
             };
         };
     };
-    places: {
+    "places.places": {
         parameters: {
             query: {
                 q: string;
@@ -26744,7 +26744,7 @@ export interface operations {
             };
         };
     };
-    login: {
+    "console.login": {
         parameters: {
             query?: never;
             header?: never;
@@ -26775,7 +26775,7 @@ export interface operations {
             };
         };
     };
-    login_failures: {
+    "console.login_failures": {
         parameters: {
             query?: {
                 /** @description Ore indietro, predefinite 24 (al massimo 720). */
@@ -26805,7 +26805,7 @@ export interface operations {
             };
         };
     };
-    logout: {
+    "console.logout": {
         parameters: {
             query?: never;
             header?: never;
@@ -26822,7 +26822,7 @@ export interface operations {
             };
         };
     };
-    me: {
+    "console.me": {
         parameters: {
             query?: never;
             header?: never;
@@ -26849,7 +26849,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "access_recovery.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -26868,7 +26868,7 @@ export interface operations {
             };
         };
     };
-    complete: {
+    "access_recovery.complete": {
         parameters: {
             query?: never;
             header?: never;
@@ -26903,7 +26903,7 @@ export interface operations {
             };
         };
     };
-    signup: {
+    "signup.signup": {
         parameters: {
             query?: never;
             header?: never;
@@ -26942,7 +26942,7 @@ export interface operations {
             };
         };
     };
-    tenants: {
+    "console.tenants": {
         parameters: {
             query?: {
                 /** @description Cerca nel nome o nell'indirizzo dell'ente. */
@@ -26972,7 +26972,7 @@ export interface operations {
             };
         };
     };
-    accounts: {
+    "console.accounts": {
         parameters: {
             query?: never;
             header?: never;
@@ -26993,7 +26993,7 @@ export interface operations {
             };
         };
     };
-    open: {
+    "access_recovery.open": {
         parameters: {
             query?: never;
             header?: never;
@@ -27026,7 +27026,7 @@ export interface operations {
             };
         };
     };
-    set_status: {
+    "console.set_status": {
         parameters: {
             query?: never;
             header?: never;
@@ -27057,7 +27057,7 @@ export interface operations {
             };
         };
     };
-    support: {
+    "console.support": {
         parameters: {
             query?: never;
             header?: never;
@@ -27090,7 +27090,7 @@ export interface operations {
             };
         };
     };
-    categories: {
+    "loan_requests.categories": {
         parameters: {
             query?: never;
             header?: never;
@@ -27109,7 +27109,7 @@ export interface operations {
             };
         };
     };
-    portal: {
+    "loans.portal": {
         parameters: {
             query?: never;
             header?: never;
@@ -27128,7 +27128,7 @@ export interface operations {
             };
         };
     };
-    add_child: {
+    "families.add_child": {
         parameters: {
             query?: never;
             header?: never;
@@ -27169,7 +27169,7 @@ export interface operations {
             };
         };
     };
-    portal_conduct: {
+    "safeguarding.portal_conduct": {
         parameters: {
             query?: never;
             header?: never;
@@ -27188,7 +27188,7 @@ export interface operations {
             };
         };
     };
-    portal_accept: {
+    "safeguarding.portal_accept": {
         parameters: {
             query?: never;
             header?: never;
@@ -27217,7 +27217,7 @@ export interface operations {
             };
         };
     };
-    portal_list: {
+    "document_requests.portal_list": {
         parameters: {
             query?: never;
             header?: never;
@@ -27236,7 +27236,7 @@ export interface operations {
             };
         };
     };
-    request: {
+    "document_requests.request": {
         parameters: {
             query?: never;
             header?: never;
@@ -27275,7 +27275,7 @@ export interface operations {
             };
         };
     };
-    document: {
+    "portal.document": {
         parameters: {
             query?: never;
             header?: never;
@@ -27305,7 +27305,7 @@ export interface operations {
             };
         };
     };
-    portal: {
+    "staff.portal": {
         parameters: {
             query?: never;
             header?: never;
@@ -27324,7 +27324,7 @@ export interface operations {
             };
         };
     };
-    acknowledge: {
+    "staff.acknowledge": {
         parameters: {
             query?: never;
             header?: never;
@@ -27351,7 +27351,7 @@ export interface operations {
             };
         };
     };
-    enroll: {
+    "portal.enroll": {
         parameters: {
             query?: never;
             header?: never;
@@ -27400,7 +27400,7 @@ export interface operations {
             };
         };
     };
-    family_of_me: {
+    "portal.family_of_me": {
         parameters: {
             query?: never;
             header?: never;
@@ -27419,7 +27419,7 @@ export interface operations {
             };
         };
     };
-    mine: {
+    "loan_requests.mine": {
         parameters: {
             query?: never;
             header?: never;
@@ -27438,7 +27438,7 @@ export interface operations {
             };
         };
     };
-    ask: {
+    "loan_requests.ask": {
         parameters: {
             query?: never;
             header?: never;
@@ -27477,7 +27477,7 @@ export interface operations {
             };
         };
     };
-    preferences: {
+    "notifications.preferences": {
         parameters: {
             query?: never;
             header?: never;
@@ -27496,7 +27496,7 @@ export interface operations {
             };
         };
     };
-    set_preference: {
+    "notifications.set_preference": {
         parameters: {
             query?: never;
             header?: never;
@@ -27525,7 +27525,7 @@ export interface operations {
             };
         };
     };
-    offers: {
+    "portal.offers": {
         parameters: {
             query?: never;
             header?: never;
@@ -27544,7 +27544,7 @@ export interface operations {
             };
         };
     };
-    notices: {
+    "portal.notices": {
         parameters: {
             query?: never;
             header?: never;
@@ -27565,7 +27565,7 @@ export interface operations {
             };
         };
     };
-    pay: {
+    "portal.pay": {
         parameters: {
             query?: never;
             header?: never;
@@ -27605,7 +27605,7 @@ export interface operations {
             };
         };
     };
-    person: {
+    "portal.person": {
         parameters: {
             query?: never;
             header?: never;
@@ -27634,7 +27634,7 @@ export interface operations {
             };
         };
     };
-    absence: {
+    "portal.absence": {
         parameters: {
             query?: never;
             header?: never;
@@ -27676,7 +27676,7 @@ export interface operations {
             };
         };
     };
-    cards: {
+    "portal.cards": {
         parameters: {
             query?: never;
             header?: never;
@@ -27705,7 +27705,7 @@ export interface operations {
             };
         };
     };
-    card_pdf: {
+    "portal.card_pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -27745,7 +27745,7 @@ export interface operations {
             };
         };
     };
-    documents: {
+    "portal.documents": {
         parameters: {
             query?: never;
             header?: never;
@@ -27774,7 +27774,7 @@ export interface operations {
             };
         };
     };
-    add_document: {
+    "portal.add_document": {
         parameters: {
             query?: never;
             header?: never;
@@ -27816,7 +27816,7 @@ export interface operations {
             };
         };
     };
-    portal_download: {
+    "document_files.portal_download": {
         parameters: {
             query?: never;
             header?: never;
@@ -27846,7 +27846,7 @@ export interface operations {
             };
         };
     };
-    portal_upload: {
+    "document_files.portal_upload": {
         parameters: {
             query: {
                 /** @description Nome del file, come l'ha scelto chi carica. */
@@ -27890,7 +27890,7 @@ export interface operations {
             };
         };
     };
-    invite_guardian: {
+    "families.invite_guardian": {
         parameters: {
             query?: never;
             header?: never;
@@ -27951,7 +27951,7 @@ export interface operations {
             };
         };
     };
-    recoveries: {
+    "portal.recoveries": {
         parameters: {
             query?: never;
             header?: never;
@@ -27980,7 +27980,7 @@ export interface operations {
             };
         };
     };
-    register: {
+    "portal.register": {
         parameters: {
             query: {
                 from: string;
@@ -28012,7 +28012,7 @@ export interface operations {
             };
         };
     };
-    channels: {
+    "safeguarding.channels": {
         parameters: {
             query?: never;
             header?: never;
@@ -28031,7 +28031,7 @@ export interface operations {
             };
         };
     };
-    submit_report: {
+    "safeguarding.submit_report": {
         parameters: {
             query?: never;
             header?: never;
@@ -28060,7 +28060,7 @@ export interface operations {
             };
         };
     };
-    tax_summary: {
+    "portal.tax_summary": {
         parameters: {
             query?: {
                 /** @description Predefinito l'anno scorso, quello della dichiarazione. */
@@ -28082,7 +28082,7 @@ export interface operations {
             };
         };
     };
-    types: {
+    "practices.types": {
         parameters: {
             query?: never;
             header?: never;
@@ -28101,7 +28101,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "practices.list": {
         parameters: {
             query?: {
                 /** @description Solo le pratiche ancora aperte (senza incasso) o con scadenza o incasso nell'anno. */
@@ -28123,7 +28123,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "practices.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -28154,7 +28154,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "practices.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -28193,7 +28193,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "price_lists.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -28212,7 +28212,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "price_lists.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -28253,7 +28253,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "price_lists.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -28294,7 +28294,7 @@ export interface operations {
             };
         };
     };
-    remove: {
+    "price_lists.remove": {
         parameters: {
             query?: never;
             header?: never;
@@ -28330,7 +28330,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "price_rules.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -28349,7 +28349,7 @@ export interface operations {
             };
         };
     };
-    put: {
+    "price_rules.put": {
         parameters: {
             query?: never;
             header?: never;
@@ -28379,7 +28379,7 @@ export interface operations {
             };
         };
     };
-    catalog: {
+    "price_rules.catalog": {
         parameters: {
             query?: never;
             header?: never;
@@ -28398,7 +28398,7 @@ export interface operations {
             };
         };
     };
-    preview: {
+    "price_rules.preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -28430,7 +28430,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    "price_rules.delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -28457,7 +28457,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "profiles.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -28476,7 +28476,7 @@ export interface operations {
             };
         };
     };
-    apply: {
+    "profiles.apply": {
         parameters: {
             query?: never;
             header?: never;
@@ -28519,7 +28519,7 @@ export interface operations {
             };
         };
     };
-    notice: {
+    "access_recovery.notice": {
         parameters: {
             query?: never;
             header?: never;
@@ -28548,7 +28548,7 @@ export interface operations {
             };
         };
     };
-    object: {
+    "access_recovery.object": {
         parameters: {
             query?: never;
             header?: never;
@@ -28575,7 +28575,7 @@ export interface operations {
             };
         };
     };
-    spaces: {
+    "public_bookings.spaces": {
         parameters: {
             query?: {
                 /** @description Solo lo spazio con questo codice: col link diretto si vede anche se è nascosto. */
@@ -28597,7 +28597,7 @@ export interface operations {
             };
         };
     };
-    pay: {
+    "public_bookings.pay": {
         parameters: {
             query?: never;
             header?: never;
@@ -28629,7 +28629,7 @@ export interface operations {
             };
         };
     };
-    book: {
+    "public_bookings.book": {
         parameters: {
             query?: never;
             header?: never;
@@ -28678,7 +28678,7 @@ export interface operations {
             };
         };
     };
-    show: {
+    "public_bookings.show": {
         parameters: {
             query: {
                 /** @description La firma del link mandato per email. */
@@ -28710,7 +28710,7 @@ export interface operations {
             };
         };
     };
-    cancel: {
+    "public_bookings.cancel": {
         parameters: {
             query: {
                 /** @description La firma del link mandato per email. */
@@ -28750,7 +28750,7 @@ export interface operations {
             };
         };
     };
-    claim: {
+    "public_bookings.claim": {
         parameters: {
             query: {
                 /** @description La firma del link mandato per email. */
@@ -28791,7 +28791,7 @@ export interface operations {
             };
         };
     };
-    reschedule: {
+    "public_bookings.reschedule": {
         parameters: {
             query: {
                 /** @description La firma del link mandato per email. */
@@ -28845,7 +28845,7 @@ export interface operations {
             };
         };
     };
-    reschedule_slots: {
+    "public_bookings.reschedule_slots": {
         parameters: {
             query: {
                 /** @description La firma del link. */
@@ -28878,7 +28878,7 @@ export interface operations {
             };
         };
     };
-    check_card: {
+    "portal.check_card": {
         parameters: {
             query?: never;
             header?: never;
@@ -28907,7 +28907,7 @@ export interface operations {
             };
         };
     };
-    volunteer: {
+    "checkin.volunteer": {
         parameters: {
             query?: never;
             header?: never;
@@ -28939,7 +28939,7 @@ export interface operations {
             };
         };
     };
-    offline_bookings: {
+    "checkin.offline_bookings": {
         parameters: {
             query?: never;
             header?: never;
@@ -28978,7 +28978,7 @@ export interface operations {
             };
         };
     };
-    sync: {
+    "checkin.sync": {
         parameters: {
             query?: never;
             header?: never;
@@ -29009,7 +29009,7 @@ export interface operations {
             };
         };
     };
-    verify: {
+    "receipts.verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -29038,7 +29038,7 @@ export interface operations {
             };
         };
     };
-    public_file: {
+    "exports.public_file": {
         parameters: {
             query?: never;
             header?: never;
@@ -29067,7 +29067,7 @@ export interface operations {
             };
         };
     };
-    fake_checkout: {
+    "providers.fake_checkout": {
         parameters: {
             query?: never;
             header?: never;
@@ -29096,7 +29096,7 @@ export interface operations {
             };
         };
     };
-    signup: {
+    "families.signup": {
         parameters: {
             query?: never;
             header?: never;
@@ -29135,7 +29135,7 @@ export interface operations {
             };
         };
     };
-    public_offers: {
+    "portal.public_offers": {
         parameters: {
             query?: never;
             header?: never;
@@ -29154,7 +29154,7 @@ export interface operations {
             };
         };
     };
-    public_calendar: {
+    "portal.public_calendar": {
         parameters: {
             query?: never;
             header?: never;
@@ -29174,7 +29174,7 @@ export interface operations {
             };
         };
     };
-    slots: {
+    "public_bookings.slots": {
         parameters: {
             query: {
                 day: string;
@@ -29207,7 +29207,7 @@ export interface operations {
             };
         };
     };
-    transparency: {
+    "practices.transparency": {
         parameters: {
             query?: {
                 /** @description Predefinito l'anno scorso, quello da pubblicare entro giugno. */
@@ -29229,7 +29229,7 @@ export interface operations {
             };
         };
     };
-    unsubscribe_info: {
+    "notifications.unsubscribe_info": {
         parameters: {
             query?: never;
             header?: never;
@@ -29258,7 +29258,7 @@ export interface operations {
             };
         };
     };
-    unsubscribe: {
+    "notifications.unsubscribe": {
         parameters: {
             query?: never;
             header?: never;
@@ -29285,7 +29285,7 @@ export interface operations {
             };
         };
     };
-    public_list: {
+    "widgets.public_list": {
         parameters: {
             query?: never;
             header?: never;
@@ -29304,7 +29304,7 @@ export interface operations {
             };
         };
     };
-    public_widget: {
+    "widgets.public_widget": {
         parameters: {
             query?: never;
             header?: never;
@@ -29333,7 +29333,7 @@ export interface operations {
             };
         };
     };
-    relation_types: {
+    "relations.relation_types": {
         parameters: {
             query?: never;
             header?: never;
@@ -29352,7 +29352,7 @@ export interface operations {
             };
         };
     };
-    create_relation_type: {
+    "relations.create_relation_type": {
         parameters: {
             query?: never;
             header?: never;
@@ -29393,7 +29393,7 @@ export interface operations {
             };
         };
     };
-    types: {
+    "relationships.types": {
         parameters: {
             query?: never;
             header?: never;
@@ -29412,7 +29412,7 @@ export interface operations {
             };
         };
     };
-    create_type: {
+    "relationships.create_type": {
         parameters: {
             query?: never;
             header?: never;
@@ -29453,7 +29453,7 @@ export interface operations {
             };
         };
     };
-    update_type: {
+    "relationships.update_type": {
         parameters: {
             query?: never;
             header?: never;
@@ -29486,7 +29486,7 @@ export interface operations {
             };
         };
     };
-    categories: {
+    "prices.categories": {
         parameters: {
             query?: never;
             header?: never;
@@ -29505,7 +29505,7 @@ export interface operations {
             };
         };
     };
-    save_category: {
+    "prices.save_category": {
         parameters: {
             query?: never;
             header?: never;
@@ -29535,7 +29535,7 @@ export interface operations {
             };
         };
     };
-    natures: {
+    "prices.natures": {
         parameters: {
             query?: never;
             header?: never;
@@ -29554,7 +29554,7 @@ export interface operations {
             };
         };
     };
-    by_section: {
+    "section_revenue.by_section": {
         parameters: {
             query: {
                 legal_entity_id: string;
@@ -29581,7 +29581,7 @@ export interface operations {
             };
         };
     };
-    export: {
+    "section_revenue.export": {
         parameters: {
             query: {
                 legal_entity_id: string;
@@ -29609,7 +29609,7 @@ export interface operations {
             };
         };
     };
-    overview: {
+    "section_revenue.overview": {
         parameters: {
             query: {
                 legal_entity_id: string;
@@ -29632,7 +29632,7 @@ export interface operations {
             };
         };
     };
-    assign: {
+    "roles.assign": {
         parameters: {
             query?: never;
             header?: never;
@@ -29673,7 +29673,7 @@ export interface operations {
             };
         };
     };
-    end: {
+    "roles.end": {
         parameters: {
             query?: never;
             header?: never;
@@ -29711,7 +29711,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "roles.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -29739,7 +29739,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "roles.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -29780,7 +29780,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    "roles.get": {
         parameters: {
             query?: never;
             header?: never;
@@ -29810,7 +29810,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "roles.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -29852,7 +29852,7 @@ export interface operations {
             };
         };
     };
-    overview: {
+    "safeguarding.overview": {
         parameters: {
             query?: never;
             header?: never;
@@ -29871,7 +29871,7 @@ export interface operations {
             };
         };
     };
-    reports: {
+    "safeguarding.reports": {
         parameters: {
             query?: never;
             header?: never;
@@ -29890,7 +29890,7 @@ export interface operations {
             };
         };
     };
-    read_report: {
+    "safeguarding.read_report": {
         parameters: {
             query?: never;
             header?: never;
@@ -29919,7 +29919,7 @@ export interface operations {
             };
         };
     };
-    report_status: {
+    "safeguarding.report_status": {
         parameters: {
             query?: never;
             header?: never;
@@ -29958,7 +29958,7 @@ export interface operations {
             };
         };
     };
-    search: {
+    "search.index": {
         parameters: {
             query: {
                 /** @description Nome, codice fiscale, email o telefono; tollera piccoli errori di battitura nel nome. */
@@ -29980,7 +29980,7 @@ export interface operations {
             };
         };
     };
-    seasons: {
+    "structure.seasons": {
         parameters: {
             query?: never;
             header?: never;
@@ -29999,7 +29999,7 @@ export interface operations {
             };
         };
     };
-    create_season: {
+    "structure.create_season": {
         parameters: {
             query?: never;
             header?: never;
@@ -30040,7 +30040,7 @@ export interface operations {
             };
         };
     };
-    update_season: {
+    "structure.update_season": {
         parameters: {
             query?: never;
             header?: never;
@@ -30082,7 +30082,7 @@ export interface operations {
             };
         };
     };
-    site: {
+    "domains.site": {
         parameters: {
             query?: never;
             header?: never;
@@ -30110,7 +30110,7 @@ export interface operations {
             };
         };
     };
-    reopen: {
+    "spaces.reopen": {
         parameters: {
             query?: never;
             header?: never;
@@ -30137,7 +30137,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "spaces.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -30156,7 +30156,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "spaces.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -30197,7 +30197,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "spaces.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -30237,7 +30237,7 @@ export interface operations {
             };
         };
     };
-    settings: {
+    "bookings.settings": {
         parameters: {
             query?: never;
             header?: never;
@@ -30266,7 +30266,7 @@ export interface operations {
             };
         };
     };
-    save_settings: {
+    "bookings.save_settings": {
         parameters: {
             query?: never;
             header?: never;
@@ -30298,7 +30298,7 @@ export interface operations {
             };
         };
     };
-    export: {
+    "bookings.export": {
         parameters: {
             query: {
                 from: string;
@@ -30333,7 +30333,7 @@ export interface operations {
             };
         };
     };
-    lists: {
+    "checkin.lists": {
         parameters: {
             query?: never;
             header?: never;
@@ -30354,7 +30354,7 @@ export interface operations {
             };
         };
     };
-    save_lists: {
+    "checkin.save_lists": {
         parameters: {
             query?: never;
             header?: never;
@@ -30386,7 +30386,7 @@ export interface operations {
             };
         };
     };
-    close: {
+    "spaces.close": {
         parameters: {
             query?: never;
             header?: never;
@@ -30429,7 +30429,7 @@ export interface operations {
             };
         };
     };
-    occupations: {
+    "spaces.occupations": {
         parameters: {
             query: {
                 from: string;
@@ -30453,7 +30453,7 @@ export interface operations {
             };
         };
     };
-    slots: {
+    "bookings.slots": {
         parameters: {
             query: {
                 day: string;
@@ -30478,7 +30478,7 @@ export interface operations {
             };
         };
     };
-    callback: {
+    "sso.callback": {
         parameters: {
             query?: {
                 state?: string;
@@ -30501,7 +30501,7 @@ export interface operations {
             };
         };
     };
-    dev_form: {
+    "sso.dev_form": {
         parameters: {
             query: {
                 state: string;
@@ -30530,7 +30530,7 @@ export interface operations {
             };
         };
     };
-    staff_hours: {
+    "register.staff_hours": {
         parameters: {
             query: {
                 from: string;
@@ -30552,7 +30552,7 @@ export interface operations {
             };
         };
     };
-    roles: {
+    "staff.roles": {
         parameters: {
             query?: never;
             header?: never;
@@ -30571,7 +30571,7 @@ export interface operations {
             };
         };
     };
-    thresholds: {
+    "staff_records.thresholds": {
         parameters: {
             query: {
                 year: number;
@@ -30592,7 +30592,7 @@ export interface operations {
             };
         };
     };
-    change: {
+    "groups.change": {
         parameters: {
             query?: never;
             header?: never;
@@ -30635,7 +30635,7 @@ export interface operations {
             };
         };
     };
-    leave: {
+    "groups.leave": {
         parameters: {
             query?: never;
             header?: never;
@@ -30677,7 +30677,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "groups.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -30696,7 +30696,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "groups.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -30728,7 +30728,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "groups.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -30761,7 +30761,7 @@ export interface operations {
             };
         };
     };
-    members: {
+    "groups.members": {
         parameters: {
             query?: {
                 /** @description Anche i periodi chiusi (lo storico). */
@@ -30785,7 +30785,7 @@ export interface operations {
             };
         };
     };
-    join: {
+    "groups.join": {
         parameters: {
             query?: never;
             header?: never;
@@ -30828,7 +30828,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    "structure.get": {
         parameters: {
             query?: never;
             header?: never;
@@ -30856,7 +30856,7 @@ export interface operations {
             };
         };
     };
-    accesses: {
+    "console.accesses": {
         parameters: {
             query?: never;
             header?: never;
@@ -30875,7 +30875,7 @@ export interface operations {
             };
         };
     };
-    tags: {
+    "ledger.tags": {
         parameters: {
             query?: never;
             header?: never;
@@ -30894,7 +30894,7 @@ export interface operations {
             };
         };
     };
-    create_tag: {
+    "ledger.create_tag": {
         parameters: {
             query?: never;
             header?: never;
@@ -30925,7 +30925,7 @@ export interface operations {
             };
         };
     };
-    task_done: {
+    "governance.task_done": {
         parameters: {
             query?: never;
             header?: never;
@@ -30956,7 +30956,7 @@ export interface operations {
             };
         };
     };
-    compute: {
+    "places.compute": {
         parameters: {
             query?: never;
             header?: never;
@@ -30988,7 +30988,7 @@ export interface operations {
             };
         };
     };
-    tax_rules: {
+    "receipts.tax_rules": {
         parameters: {
             query?: never;
             header?: never;
@@ -31007,7 +31007,7 @@ export interface operations {
             };
         };
     };
-    mine: {
+    "teaching.mine": {
         parameters: {
             query?: never;
             header?: never;
@@ -31026,7 +31026,7 @@ export interface operations {
             };
         };
     };
-    export: {
+    "gdpr.export": {
         parameters: {
             query?: never;
             header?: never;
@@ -31046,7 +31046,7 @@ export interface operations {
             };
         };
     };
-    set_signup: {
+    "families.set_signup": {
         parameters: {
             query?: never;
             header?: never;
@@ -31075,7 +31075,7 @@ export interface operations {
             };
         };
     };
-    tenant: {
+    "languages.tenant": {
         parameters: {
             query?: never;
             header?: never;
@@ -31094,7 +31094,7 @@ export interface operations {
             };
         };
     };
-    set_tenant: {
+    "languages.set_tenant": {
         parameters: {
             query?: never;
             header?: never;
@@ -31124,7 +31124,7 @@ export interface operations {
             };
         };
     };
-    set_modules: {
+    "families.set_modules": {
         parameters: {
             query?: never;
             header?: never;
@@ -31162,7 +31162,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "terms.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -31181,7 +31181,7 @@ export interface operations {
             };
         };
     };
-    set: {
+    "terms.set": {
         parameters: {
             query?: never;
             header?: never;
@@ -31221,7 +31221,7 @@ export interface operations {
             };
         };
     };
-    resolved: {
+    "terms.resolved": {
         parameters: {
             query?: {
                 /** @description Unità di cui si vuole il vocabolario; assente = tutto l'ente. */
@@ -31243,7 +31243,7 @@ export interface operations {
             };
         };
     };
-    tls_ask: {
+    "domains.tls_ask": {
         parameters: {
             query: {
                 domain: string;
@@ -31270,7 +31270,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "trash.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -31298,7 +31298,7 @@ export interface operations {
             };
         };
     };
-    create_unit_type: {
+    "structure.create_unit_type": {
         parameters: {
             query?: never;
             header?: never;
@@ -31339,7 +31339,7 @@ export interface operations {
             };
         };
     };
-    units: {
+    "structure.units": {
         parameters: {
             query?: never;
             header?: never;
@@ -31358,7 +31358,7 @@ export interface operations {
             };
         };
     };
-    create_unit: {
+    "structure.create_unit": {
         parameters: {
             query?: never;
             header?: never;
@@ -31408,7 +31408,7 @@ export interface operations {
             };
         };
     };
-    update_unit: {
+    "structure.update_unit": {
         parameters: {
             query?: never;
             header?: never;
@@ -31450,7 +31450,7 @@ export interface operations {
             };
         };
     };
-    enrollments: {
+    "api_v1.enrollments": {
         parameters: {
             query?: {
                 status?: string | null;
@@ -31493,7 +31493,7 @@ export interface operations {
             };
         };
     };
-    offers: {
+    "api_v1.offers": {
         parameters: {
             query?: never;
             header?: never;
@@ -31528,7 +31528,7 @@ export interface operations {
             };
         };
     };
-    volunteer_coverage: {
+    "staff_records.volunteer_coverage": {
         parameters: {
             query?: never;
             header?: never;
@@ -31547,7 +31547,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "webhooks.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -31566,7 +31566,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "webhooks.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -31597,7 +31597,7 @@ export interface operations {
             };
         };
     };
-    bounce: {
+    "notifications.bounce": {
         parameters: {
             query?: never;
             header?: never;
@@ -31636,7 +31636,7 @@ export interface operations {
             };
         };
     };
-    fake_webhook: {
+    "providers.fake_webhook": {
         parameters: {
             query?: never;
             header?: never;
@@ -31668,7 +31668,7 @@ export interface operations {
             };
         };
     };
-    webhook: {
+    "stripe.webhook": {
         parameters: {
             query?: never;
             header?: never;
@@ -31709,7 +31709,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "webhooks.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -31748,7 +31748,7 @@ export interface operations {
             };
         };
     };
-    test: {
+    "webhooks.test": {
         parameters: {
             query?: never;
             header?: never;
@@ -31777,7 +31777,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    "widgets.list": {
         parameters: {
             query?: never;
             header?: never;
@@ -31796,7 +31796,7 @@ export interface operations {
             };
         };
     };
-    put: {
+    "widgets.put": {
         parameters: {
             query?: never;
             header?: never;
@@ -31826,7 +31826,7 @@ export interface operations {
             };
         };
     };
-    widgets: {
+    "widgets.widgets": {
         parameters: {
             query?: never;
             header?: never;
@@ -31845,7 +31845,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    "widgets.create": {
         parameters: {
             query?: never;
             header?: never;
@@ -31877,7 +31877,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    "widgets.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -31918,7 +31918,7 @@ export interface operations {
             };
         };
     };
-    remove: {
+    "widgets.remove": {
         parameters: {
             query?: never;
             header?: never;

@@ -7,6 +7,7 @@ use laravel::routing::Router;
 use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
+use crate::http::handlers::{persons, search};
 use crate::*;
 
 /// Contratto dell'API: generato dalle annotazioni degli handler, da cui il frontend genera i tipi
@@ -230,9 +231,9 @@ fn routes_1() -> Api {
         .routes(routes!(passkeys::remove))
         .routes(routes!(passkeys::login_start))
         .routes(routes!(passkeys::login_finish))
-        .routes(routes!(persons::list, persons::create))
-        .routes(routes!(persons::get, persons::update, trash::delete))
-        .routes(routes!(persons::search))
+        .routes(routes!(persons::index, persons::store))
+        .routes(routes!(persons::show, persons::update, trash::delete))
+        .routes(routes!(search::index))
         .routes(routes!(places::places))
         .routes(routes!(places::compute))
         .routes(routes!(merge::duplicates))

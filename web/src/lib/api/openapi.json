@@ -20,7 +20,7 @@
           "accounts"
         ],
         "summary": "Invita una persona: crea l'account (se manca) e le manda il link per scegliere la password,\nvalido 7 giorni. Un nuovo invito sostituisce il precedente. Permesso `account.invite`.",
-        "operationId": "invite",
+        "operationId": "recovery.invite",
         "requestBody": {
           "content": {
             "application/json": {
@@ -96,7 +96,7 @@
           "structure"
         ],
         "summary": "Enti di affiliazione. Permesso `person.read`.",
-        "operationId": "bodies",
+        "operationId": "affiliations.bodies",
         "responses": {
           "200": {
             "description": "",
@@ -123,7 +123,7 @@
           "structure"
         ],
         "summary": "Nuovo ente di affiliazione, o modifica di quello con lo stesso codice. Permesso `structure.manage`.",
-        "operationId": "save_body",
+        "operationId": "affiliations.save_body",
         "requestBody": {
           "content": {
             "application/json": {
@@ -169,7 +169,7 @@
           "public-api"
         ],
         "summary": "Le chiavi dell'API. Permesso `api_key.manage`.",
-        "operationId": "keys",
+        "operationId": "api_v1.keys",
         "responses": {
           "200": {
             "description": "",
@@ -196,7 +196,7 @@
           "public-api"
         ],
         "summary": "Una nuova chiave con i suoi permessi. Permesso `api_key.manage`.",
-        "operationId": "create_key",
+        "operationId": "api_v1.create_key",
         "requestBody": {
           "content": {
             "application/json": {
@@ -242,7 +242,7 @@
           "public-api"
         ],
         "summary": "Revoca una chiave: da subito non apre più nulla. Permesso `api_key.manage`.",
-        "operationId": "revoke",
+        "operationId": "api_v1.revoke",
         "parameters": [
           {
             "name": "api_key",
@@ -282,7 +282,7 @@
           "inventory"
         ],
         "summary": "Le categorie di bene. Permesso `person.read`.",
-        "operationId": "categories",
+        "operationId": "inventory.categories",
         "responses": {
           "200": {
             "description": "",
@@ -309,7 +309,7 @@
           "inventory"
         ],
         "summary": "Crea o aggiorna una categoria per codice. Permesso `inventory.manage`.",
-        "operationId": "save_category",
+        "operationId": "inventory.save_category",
         "requestBody": {
           "content": {
             "application/json": {
@@ -348,7 +348,7 @@
           "inventory"
         ],
         "summary": "Il file, da vedere nel browser. Permesso `person.read`.",
-        "operationId": "download",
+        "operationId": "asset_files.download",
         "parameters": [
           {
             "name": "asset_file",
@@ -398,7 +398,7 @@
           "inventory"
         ],
         "summary": "Toglie un file del bene. Permesso `inventory.manage`.",
-        "operationId": "remove",
+        "operationId": "asset_files.remove",
         "parameters": [
           {
             "name": "asset_file",
@@ -438,7 +438,7 @@
           "inventory"
         ],
         "summary": "Le etichette da stampare, col QR di ogni bene. Permesso `person.read`.",
-        "operationId": "labels",
+        "operationId": "inventory.labels",
         "parameters": [
           {
             "name": "location",
@@ -481,7 +481,7 @@
           "inventory"
         ],
         "summary": "Le consegne, con gli avvisi. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "loans.list",
         "parameters": [
           {
             "name": "open",
@@ -540,7 +540,7 @@
           "inventory"
         ],
         "summary": "Consegna un bene. Un bene singolo è consegnato a una persona alla volta e solo se è\ndisponibile; un articolo a quantità solo entro i pezzi disponibili. Permesso `loan.manage`.",
-        "operationId": "create",
+        "operationId": "loans.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -596,7 +596,7 @@
           "inventory"
         ],
         "summary": "Rientro di accessori mancanti di una consegna già restituita, con la data nella nota.\nPermesso `loan.manage`.",
-        "operationId": "accessories_back",
+        "operationId": "loans.accessories_back",
         "parameters": [
           {
             "name": "asset_loan",
@@ -656,7 +656,7 @@
           "inventory"
         ],
         "summary": "Addebito dei danni (o di un accessorio perso) a chi ha avuto il bene: un addebito con natura\n«rimborso spese» nella sezione del bene, dovuto subito, e la nota sulla consegna.\n[S] natura da far rivedere a un commercialista. Permesso `loan.manage`.",
-        "operationId": "damage",
+        "operationId": "loans.damage",
         "parameters": [
           {
             "name": "asset_loan",
@@ -723,7 +723,7 @@
           "inventory"
         ],
         "summary": "Passaggio diretto a un'altra persona (da un allievo all'altro): chiude la consegna di oggi con la\ncondizione vista e ne apre una nuova con gli stessi accessori, con i controlli di sempre. La\ncauzione di prima resta di chi l'ha versata e si rende come gli altri incassi.\nPermesso `loan.manage`.",
-        "operationId": "handover",
+        "operationId": "loans.handover",
         "parameters": [
           {
             "name": "asset_loan",
@@ -790,7 +790,7 @@
           "inventory"
         ],
         "summary": "Il verbale di consegna in PDF, dal modello `verbale-consegna`; per un minore firma il tutore\nche lo ha in tutela. Permesso `person.read`.",
-        "operationId": "pdf",
+        "operationId": "loans.pdf",
         "parameters": [
           {
             "name": "asset_loan",
@@ -833,7 +833,7 @@
           "inventory"
         ],
         "summary": "Restituzione: il bene torna disponibile con la condizione al rientro. La cauzione si rende\ncome gli altri incassi (rimborso o credito). Permesso `loan.manage`.",
-        "operationId": "give_back",
+        "operationId": "loans.give_back",
         "parameters": [
           {
             "name": "asset_loan",
@@ -893,7 +893,7 @@
           "inventory"
         ],
         "summary": "Segna che la copia firmata del verbale è tornata in segreteria. Permesso `loan.manage`.",
-        "operationId": "signed",
+        "operationId": "loans.signed",
         "parameters": [
           {
             "name": "asset_loan",
@@ -933,7 +933,7 @@
           "inventory"
         ],
         "summary": "Stati, condizioni e tipi di consegna dell'ente. Permesso `person.read`.",
-        "operationId": "options",
+        "operationId": "inventory.options",
         "responses": {
           "200": {
             "description": "",
@@ -959,7 +959,7 @@
           "inventory"
         ],
         "summary": "Gli articoli a quantità, col disponibile. Permesso `person.read`.",
-        "operationId": "stocks",
+        "operationId": "inventory.stocks",
         "responses": {
           "200": {
             "description": "",
@@ -986,7 +986,7 @@
           "inventory"
         ],
         "summary": "Crea o aggiorna la quantità di un articolo (categoria, sezione, variante, ubicazione); non\nscende sotto quanto è in consegna. Permesso `inventory.manage`.",
-        "operationId": "save_stock",
+        "operationId": "inventory.save_stock",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1025,7 +1025,7 @@
           "inventory"
         ],
         "summary": "I beni singoli, con chi li ha in consegna. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "inventory.list",
         "parameters": [
           {
             "name": "q",
@@ -1108,7 +1108,7 @@
           "inventory"
         ],
         "summary": "Nuovo bene singolo. Permesso `inventory.manage`.",
-        "operationId": "create",
+        "operationId": "inventory.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1154,7 +1154,7 @@
           "inventory"
         ],
         "summary": "Il bene per id o per codice (dal QR), con manutenzioni e storico delle consegne. Permesso\n`person.read`.",
-        "operationId": "detail",
+        "operationId": "inventory.detail",
         "parameters": [
           {
             "name": "asset",
@@ -1199,7 +1199,7 @@
           "inventory"
         ],
         "summary": "Modifica un bene. Permesso `inventory.manage`.",
-        "operationId": "update",
+        "operationId": "inventory.update",
         "parameters": [
           {
             "name": "asset",
@@ -1259,7 +1259,7 @@
           "inventory"
         ],
         "summary": "I file del bene, dai più recenti. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "asset_files.list",
         "parameters": [
           {
             "name": "asset",
@@ -1297,7 +1297,7 @@
           "inventory"
         ],
         "summary": "Aggiunge una foto o un allegato al bene (il file nel corpo). Permesso `inventory.manage`.",
-        "operationId": "upload",
+        "operationId": "asset_files.upload",
         "parameters": [
           {
             "name": "asset",
@@ -1378,7 +1378,7 @@
           "inventory"
         ],
         "summary": "Registra una manutenzione o una revisione. Permesso `inventory.manage`.",
-        "operationId": "add_maintenance",
+        "operationId": "inventory.add_maintenance",
         "parameters": [
           {
             "name": "asset",
@@ -1435,7 +1435,7 @@
           "2fa"
         ],
         "summary": "Stato della verifica in due passaggi dell'account.",
-        "operationId": "status",
+        "operationId": "twofa.status",
         "responses": {
           "200": {
             "description": "",
@@ -1461,7 +1461,7 @@
           "2fa"
         ],
         "summary": "Disattiva la verifica (non per chi ha un ruolo, se l'ente la chiede); serve un codice valido.",
-        "operationId": "disable",
+        "operationId": "twofa.disable",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1510,7 +1510,7 @@
           "2fa"
         ],
         "summary": "Attiva la verifica con il primo codice dell'app; restituisce i codici di recupero.",
-        "operationId": "enable",
+        "operationId": "twofa.enable",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1566,7 +1566,7 @@
           "2fa"
         ],
         "summary": "Nuovi codici di recupero (i precedenti smettono di valere); serve un codice valido.",
-        "operationId": "regenerate_recovery_codes",
+        "operationId": "twofa.regenerate_recovery_codes",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1612,7 +1612,7 @@
           "2fa"
         ],
         "summary": "Prepara un nuovo segreto (non ancora attivo: serve `/auth/2fa/enable` con un codice dell'app).",
-        "operationId": "setup",
+        "operationId": "twofa.setup",
         "responses": {
           "200": {
             "description": "",
@@ -1648,7 +1648,7 @@
           "2fa"
         ],
         "summary": "Secondo passaggio dell'accesso: con il codice giusto si apre la sessione.",
-        "operationId": "verify",
+        "operationId": "twofa.verify",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1692,7 +1692,7 @@
           "auth"
         ],
         "summary": "Arrivo sul dominio: scambia il token con una sessione di questo dominio e porta alla pagina.",
-        "operationId": "handoff_redeem",
+        "operationId": "domains.handoff_redeem",
         "parameters": [
           {
             "name": "token",
@@ -1732,7 +1732,7 @@
           "auth"
         ],
         "summary": "Passaggio a un altro dominio dello stesso ente senza rifare l'accesso: token monouso di 60 secondi.",
-        "operationId": "handoff",
+        "operationId": "domains.handoff",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1778,7 +1778,7 @@
           "auth"
         ],
         "summary": "Accetta l'invito scegliendo la password: l'account diventa attivo e si entra subito.",
-        "operationId": "invitation_accept",
+        "operationId": "recovery.invitation_accept",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1812,7 +1812,7 @@
           "auth"
         ],
         "summary": "Accesso con email e password nell'ente del dominio; imposta il cookie di sessione.",
-        "operationId": "login",
+        "operationId": "auth.login",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1876,7 +1876,7 @@
           "auth"
         ],
         "summary": "Chiude la sessione corrente.",
-        "operationId": "logout",
+        "operationId": "auth.logout",
         "responses": {
           "204": {
             "description": "Sessione chiusa"
@@ -1905,7 +1905,7 @@
           "auth"
         ],
         "summary": "Chiede un link di accesso via email (valido 15 minuti, una sola volta).",
-        "operationId": "magic_link_request",
+        "operationId": "recovery.magic_link_request",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1929,7 +1929,7 @@
           "auth"
         ],
         "summary": "Entra con il link ricevuto per email: apre la sessione.",
-        "operationId": "magic_link_confirm",
+        "operationId": "recovery.magic_link_confirm",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1973,7 +1973,7 @@
           "auth"
         ],
         "summary": "Passkey dell'account.",
-        "operationId": "list",
+        "operationId": "passkeys.list",
         "responses": {
           "200": {
             "description": "",
@@ -2012,7 +2012,7 @@
           "auth"
         ],
         "summary": "Inizio dell'accesso con una passkey: il dispositivo propone le passkey di questo dominio.",
-        "operationId": "login_start",
+        "operationId": "passkeys.login_start",
         "responses": {
           "200": {
             "description": "",
@@ -2043,7 +2043,7 @@
           "auth"
         ],
         "summary": "Fine dell'accesso: la passkey firmata apre la sessione.",
-        "operationId": "login_finish",
+        "operationId": "passkeys.login_finish",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2077,7 +2077,7 @@
           "auth"
         ],
         "summary": "Inizio della creazione di una passkey per l'account.",
-        "operationId": "register_start",
+        "operationId": "passkeys.register_start",
         "responses": {
           "200": {
             "description": "",
@@ -2113,7 +2113,7 @@
           "auth"
         ],
         "summary": "Fine della creazione: la passkey si salva sull'account.",
-        "operationId": "register_finish",
+        "operationId": "passkeys.register_finish",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2169,7 +2169,7 @@
           "auth"
         ],
         "summary": "Rimuove una passkey dell'account.",
-        "operationId": "remove",
+        "operationId": "passkeys.remove",
         "parameters": [
           {
             "name": "passkey",
@@ -2209,7 +2209,7 @@
           "auth"
         ],
         "summary": "Chiede l'email per reimpostare la password (link valido un'ora).",
-        "operationId": "password_reset_request",
+        "operationId": "recovery.password_reset_request",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2233,7 +2233,7 @@
           "auth"
         ],
         "summary": "Imposta la nuova password con il token ricevuto per email; chiude tutte le sessioni dell'account.",
-        "operationId": "password_reset_confirm",
+        "operationId": "recovery.password_reset_confirm",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2267,7 +2267,7 @@
           "auth"
         ],
         "summary": "Fornitori di accesso attivi, per i pulsanti della pagina di accesso.",
-        "operationId": "providers",
+        "operationId": "sso.providers",
         "responses": {
           "200": {
             "description": "",
@@ -2291,7 +2291,7 @@
           "auth"
         ],
         "summary": "Comincia l'accesso: porta alla pagina del fornitore.",
-        "operationId": "start",
+        "operationId": "sso.start",
         "parameters": [
           {
             "name": "provider",
@@ -2334,7 +2334,7 @@
           "auth"
         ],
         "summary": "L'ingresso di un accesso di supporto sul dominio dell'ente: apre la sessione dell'operatore come\nl'account scelto, fino alla fine dell'accesso, una volta sola.",
-        "operationId": "handoff",
+        "operationId": "console.handoff",
         "parameters": [
           {
             "name": "h",
@@ -2368,7 +2368,7 @@
           "money"
         ],
         "summary": "Conti attivi delle entità: le banche dove importare l'estratto e tutti i conti per i\ngiroconti. Permesso `payment.record`.",
-        "operationId": "accounts",
+        "operationId": "bank.accounts",
         "responses": {
           "200": {
             "description": "",
@@ -2397,7 +2397,7 @@
           "money"
         ],
         "summary": "Importa un estratto conto su un conto bancario. Permesso `payment.record`.",
-        "operationId": "import",
+        "operationId": "bank.import",
         "parameters": [
           {
             "name": "cash_account_id",
@@ -2470,7 +2470,7 @@
           "money"
         ],
         "summary": "Movimenti dell'estratto conto, dai più recenti, con le proposte per le entrate da abbinare.\nPermesso `payment.record`.",
-        "operationId": "list",
+        "operationId": "bank.list",
         "parameters": [
           {
             "name": "cash_account_id",
@@ -2510,7 +2510,7 @@
           "money"
         ],
         "summary": "Assegna una riga dell'estratto conto. Permessi: `payment.record` per le quote (anche\n`membership.admit` per i soci), `ledger.manage` per movimenti, spese e giroconti.",
-        "operationId": "assign",
+        "operationId": "bank_assign.assign",
         "parameters": [
           {
             "name": "transaction",
@@ -2577,7 +2577,7 @@
           "money"
         ],
         "summary": "Abbina un'entrata alle rate scelte: nasce l'incasso col bonifico, ripartito e con la ricevuta.\nPermesso `payment.record`.",
-        "operationId": "confirm",
+        "operationId": "bank.confirm",
         "parameters": [
           {
             "name": "transaction",
@@ -2634,7 +2634,7 @@
           "governance"
         ],
         "summary": "Gli organi con le cariche in corso. Permesso `person.read`.",
-        "operationId": "bodies",
+        "operationId": "governance.bodies",
         "responses": {
           "200": {
             "description": "",
@@ -2661,7 +2661,7 @@
           "governance"
         ],
         "summary": "Crea o aggiorna un organo per codice. Permesso `governance.manage`.",
-        "operationId": "save_body",
+        "operationId": "governance.save_body",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2707,7 +2707,7 @@
           "governance"
         ],
         "summary": "Mostra o toglie l'organo, con le sue cariche e i compensi, nella pagina trasparenza.\nPermesso `governance.manage`.",
-        "operationId": "set_published",
+        "operationId": "governance.set_published",
         "parameters": [
           {
             "name": "body",
@@ -2757,7 +2757,7 @@
           "bookings"
         ],
         "summary": "Gli spazi che si possono prenotare; la segreteria vede anche i nascosti. Basta l'accesso.",
-        "operationId": "bookable",
+        "operationId": "bookings.bookable",
         "parameters": [
           {
             "name": "space",
@@ -2800,7 +2800,7 @@
           "bookings"
         ],
         "summary": "Prenotazioni di un periodo: la segreteria tutte, gli altri le proprie e dei figli.",
-        "operationId": "list",
+        "operationId": "bookings.list",
         "parameters": [
           {
             "name": "from",
@@ -2905,7 +2905,7 @@
           "bookings"
         ],
         "summary": "Prenota un orario: libero, nelle fasce di apertura, entro l'anticipo e con le persone\nammesse. Resta trattenuto per pagare (gratis = confermato subito). Basta l'accesso.",
-        "operationId": "book",
+        "operationId": "bookings.book",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2961,7 +2961,7 @@
           "bookings"
         ],
         "summary": "La segreteria corregge orario, persone e dati di una prenotazione aperta; il prezzo non\ncambia. Permesso `payment.record`.",
-        "operationId": "change",
+        "operationId": "bookings.change",
         "parameters": [
           {
             "name": "booking",
@@ -3021,7 +3021,7 @@
           "bookings"
         ],
         "summary": "Annulla una prenotazione: chi l'ha fatta fino alle ore della regola prima dell'inizio, la\nsegreteria sempre.",
-        "operationId": "cancel",
+        "operationId": "bookings.cancel",
         "parameters": [
           {
             "name": "booking",
@@ -3081,7 +3081,7 @@
           "bookings"
         ],
         "summary": "La segreteria conferma una prenotazione in attesa, o dà il posto a chi è in lista d'attesa\n(se l'orario è libero: resta da pagare). Permesso `payment.record`.",
-        "operationId": "confirm",
+        "operationId": "bookings.confirm",
         "parameters": [
           {
             "name": "booking",
@@ -3131,7 +3131,7 @@
           "bookings"
         ],
         "summary": "La segreteria rifiuta una prenotazione: libera lo spazio e annulla l'addebito, chi ha\nprenotato riceve il motivo. Permesso `payment.record`.",
-        "operationId": "reject",
+        "operationId": "bookings.reject",
         "parameters": [
           {
             "name": "booking",
@@ -3191,7 +3191,7 @@
           "bookings"
         ],
         "summary": "La segreteria cambia lo stato di una prenotazione. Permesso `payment.record`.",
-        "operationId": "set_status",
+        "operationId": "bookings.set_status",
         "parameters": [
           {
             "name": "booking",
@@ -3251,7 +3251,7 @@
           "structure"
         ],
         "summary": "Identità visiva di ogni entità giuridica, con i valori predefiniti dove manca.\nPermesso `person.read`.",
-        "operationId": "list",
+        "operationId": "branding.list",
         "responses": {
           "200": {
             "description": "",
@@ -3280,7 +3280,7 @@
           "persons"
         ],
         "summary": "Tessere di affiliazione, filtrabili per ente, stagione e validità. Permesso `person.read`.",
-        "operationId": "cards",
+        "operationId": "affiliations.cards",
         "parameters": [
           {
             "name": "affiliation_body_id",
@@ -3346,7 +3346,7 @@
           "persons"
         ],
         "summary": "Registra tessere di affiliazione, anche in blocco; chi ne ha già una sovrapposta dello stesso\nente viene saltato. Permesso `person.write`.",
-        "operationId": "create",
+        "operationId": "affiliations.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3392,7 +3392,7 @@
           "persons"
         ],
         "summary": "File per il portale dell'ente di affiliazione: anagrafica completa e dati della tessera, una\nriga per tessera. Permesso `person.read`.",
-        "operationId": "export",
+        "operationId": "affiliations.export",
         "parameters": [
           {
             "name": "affiliation_body_id",
@@ -3458,7 +3458,7 @@
           "persons"
         ],
         "summary": "Assegna o corregge il numero di una tessera (di solito arriva dal portale dopo il caricamento).\nPermesso `person.write`.",
-        "operationId": "set_number",
+        "operationId": "affiliations.set_number",
         "parameters": [
           {
             "name": "card",
@@ -3508,7 +3508,7 @@
           "ledger"
         ],
         "summary": "I conti con il saldo a una data, da confrontare con l'estratto. Permesso `ledger.manage`.",
-        "operationId": "accounts",
+        "operationId": "ledger.accounts",
         "parameters": [
           {
             "name": "on",
@@ -3547,7 +3547,7 @@
           "ledger"
         ],
         "summary": "Un conto di cassa o banca. Permesso `ledger.manage`.",
-        "operationId": "create_account",
+        "operationId": "ledger.create_account",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3593,7 +3593,7 @@
           "ledger"
         ],
         "summary": "Modifica un conto. Permesso `ledger.manage`.",
-        "operationId": "update_account",
+        "operationId": "ledger.update_account",
         "parameters": [
           {
             "name": "cash_account",
@@ -3653,7 +3653,7 @@
           "ledger"
         ],
         "summary": "Il saldo d'apertura di un conto a un giorno (di solito il primo dell'esercizio).\nPermesso `ledger.manage`.",
-        "operationId": "set_opening",
+        "operationId": "ledger.set_opening",
         "parameters": [
           {
             "name": "cash_account",
@@ -3693,7 +3693,7 @@
           "ledger"
         ],
         "summary": "Movimento a mano (interessi, spese bancarie, un'entrata senza ricevuta). Permesso `ledger.manage`.",
-        "operationId": "entry",
+        "operationId": "ledger.entry",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3739,7 +3739,7 @@
           "ledger"
         ],
         "summary": "Giroconto fra due conti (il versamento dei contanti in banca). Permesso `ledger.manage`.",
-        "operationId": "transfer",
+        "operationId": "ledger.transfer",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3785,7 +3785,7 @@
           "money"
         ],
         "summary": "Chiusure di cassa dell'entità, di tutti gli operatori, dalle più recenti. Permesso `payment.record`.",
-        "operationId": "closings",
+        "operationId": "cash.closings",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -3823,7 +3823,7 @@
           "money"
         ],
         "summary": "Chiude la cassa dell'operatore per l'entità: tutti i contanti aperti, il contato e la\ndifferenza. Una differenza vuole una nota. Permesso `payment.record`.",
-        "operationId": "close",
+        "operationId": "cash.close",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3869,7 +3869,7 @@
           "money"
         ],
         "summary": "Contanti incassati dall'operatore per l'entità e non ancora chiusi. Permesso `payment.record`.",
-        "operationId": "open",
+        "operationId": "cash.open",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -3906,7 +3906,7 @@
           "bookings"
         ],
         "summary": "Revoca un codice d'accesso. Permesso `structure.manage`.",
-        "operationId": "revoke",
+        "operationId": "checkin.revoke",
         "parameters": [
           {
             "name": "checkin_access",
@@ -3946,7 +3946,7 @@
           "bookings"
         ],
         "summary": "Tutte le liste d'ingresso degli spazi attivi, per la pagina dell'ingresso. Permesso\n`person.read`.",
-        "operationId": "all_lists",
+        "operationId": "checkin.all_lists",
         "responses": {
           "200": {
             "description": "",
@@ -3975,7 +3975,7 @@
           "bookings"
         ],
         "summary": "Gli accessi temporanei di una lista. Permesso `structure.manage`.",
-        "operationId": "accesses",
+        "operationId": "checkin.accesses",
         "parameters": [
           {
             "name": "checkin_list",
@@ -4013,7 +4013,7 @@
           "bookings"
         ],
         "summary": "Nuovo codice d'accesso per i volontari della lista. Permesso `structure.manage`.",
-        "operationId": "add_access",
+        "operationId": "checkin.add_access",
         "parameters": [
           {
             "name": "checkin_list",
@@ -4070,7 +4070,7 @@
           "bookings"
         ],
         "summary": "Passaggio dalla segreteria. Permesso `payment.record` o `ticket.sell`.",
-        "operationId": "scan_staff",
+        "operationId": "checkin.scan_staff",
         "parameters": [
           {
             "name": "checkin_list",
@@ -4117,7 +4117,7 @@
           "staff"
         ],
         "summary": "I compensi registrati. Permesso `person.read`.",
-        "operationId": "compensations",
+        "operationId": "staff.compensations",
         "parameters": [
           {
             "name": "unpaid",
@@ -4169,7 +4169,7 @@
           "structure"
         ],
         "summary": "Campi che le condizioni sulla persona possono usare, con il JSON Schema. Permesso `person.read`.",
-        "operationId": "person_catalog_api",
+        "operationId": "conditions.person_catalog_api",
         "responses": {
           "200": {
             "description": "",
@@ -4195,7 +4195,7 @@
           "structure"
         ],
         "summary": "Valida una condizione sulla persona e, se c'è una persona, ne mostra l'esito: l'anteprima\nche l'editor delle regole mostra prima di salvare. Permesso `person.read`.",
-        "operationId": "check_person",
+        "operationId": "conditions.check_person",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4241,7 +4241,7 @@
           "safeguarding"
         ],
         "summary": "Chi non ha accettato la versione in vigore del codice. Permesso `safeguarding.manage`.",
-        "operationId": "pending",
+        "operationId": "safeguarding.pending",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -4281,7 +4281,7 @@
           "structure"
         ],
         "summary": "Configurazione dell'ente in YAML: riferimenti per codice, niente dati delle persone né segreti.\nPermesso `config.export`.",
-        "operationId": "export",
+        "operationId": "config_api.export",
         "parameters": [
           {
             "name": "sections",
@@ -4327,7 +4327,7 @@
           "structure"
         ],
         "summary": "Importa la configurazione: a vuoto mostra le differenze; applicata scrive tutto o niente, e\nvuole un codice della verifica in due passaggi. Le rimozioni restano proposte.\nPermesso `config.import`.",
-        "operationId": "import",
+        "operationId": "config_api.import",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4383,7 +4383,7 @@
           "structure"
         ],
         "summary": "JSON Schema del formato YAML, per validare un file anche fuori dalla piattaforma.",
-        "operationId": "schema",
+        "operationId": "config_api.schema",
         "responses": {
           "200": {
             "description": "JSON Schema",
@@ -4404,7 +4404,7 @@
           "structure"
         ],
         "summary": "Controlli dell'ente. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "checks.list",
         "responses": {
           "200": {
             "description": "",
@@ -4431,7 +4431,7 @@
           "structure"
         ],
         "summary": "Nuovo controllo; senza livello nasce come avviso (`warn`). Permesso `structure.manage`.",
-        "operationId": "create",
+        "operationId": "checks.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4497,7 +4497,7 @@
           "structure"
         ],
         "summary": "Modifica un controllo (anche il livello: da avviso a blocco e ritorno). Permesso `structure.manage`.",
-        "operationId": "update",
+        "operationId": "checks.update",
         "parameters": [
           {
             "name": "consistency_check",
@@ -4557,7 +4557,7 @@
           "structure"
         ],
         "summary": "Persone segnalate oggi da un controllo. Permesso `person.read`.",
-        "operationId": "people",
+        "operationId": "checks.people",
         "parameters": [
           {
             "name": "consistency_check",
@@ -4607,7 +4607,7 @@
           "ledger"
         ],
         "summary": "I centri di costo. Permesso `ledger.manage`.",
-        "operationId": "cost_centers",
+        "operationId": "ledger.cost_centers",
         "responses": {
           "200": {
             "description": "",
@@ -4634,7 +4634,7 @@
           "ledger"
         ],
         "summary": "Un centro di costo (sezione, evento, progetto, raccolta fondi). Permesso `ledger.manage`.",
-        "operationId": "create_cost_center",
+        "operationId": "ledger.create_cost_center",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4680,7 +4680,7 @@
           "structure"
         ],
         "summary": "Nuovo gruppo di campi delle persone (es. \"Scheda sanitaria\"). Permesso `structure.manage`.",
-        "operationId": "create_group",
+        "operationId": "custom_fields.create_group",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4726,7 +4726,7 @@
           "structure"
         ],
         "summary": "Gruppi e campi personalizzati delle persone, dei rapporti o dei beni (definizioni, senza\nvalori). Permesso `person.read`.",
-        "operationId": "fields",
+        "operationId": "custom_fields.fields",
         "parameters": [
           {
             "name": "entity",
@@ -4767,7 +4767,7 @@
           "structure"
         ],
         "summary": "Nuovo campo personalizzato. Permesso `structure.manage`.",
-        "operationId": "create_field",
+        "operationId": "custom_fields.create_field",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4823,7 +4823,7 @@
           "structure"
         ],
         "summary": "Modifica un campo (la chiave e il tipo restano: i valori già salvati non cambiano forma).\nPermesso `structure.manage`.",
-        "operationId": "update_field",
+        "operationId": "custom_fields.update_field",
         "parameters": [
           {
             "name": "custom_field",
@@ -4873,7 +4873,7 @@
           "documents"
         ],
         "summary": "Le richieste di documenti. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "document_requests.list",
         "parameters": [
           {
             "name": "status",
@@ -4916,7 +4916,7 @@
           "documents"
         ],
         "summary": "Approva (nasce l'attestato) o respinge una richiesta; chi l'ha fatta riceve un'email.\nPermesso `person.write`.",
-        "operationId": "decide",
+        "operationId": "document_requests.decide",
         "parameters": [
           {
             "name": "document_request",
@@ -4976,7 +4976,7 @@
           "documents"
         ],
         "summary": "Modelli dell'ente, ciascuno alla versione in uso. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "document_templates.list",
         "responses": {
           "200": {
             "description": "",
@@ -5003,7 +5003,7 @@
           "documents"
         ],
         "summary": "Nuovo modello, alla versione 1. Permesso `template.code`.",
-        "operationId": "create",
+        "operationId": "document_templates.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5059,7 +5059,7 @@
           "documents"
         ],
         "summary": "Anteprima di un modello non ancora salvato, con dati d'esempio o di una persona: la pagina HTML\nper l'anteprima dal vivo o il PDF come uscirà. Permesso `template.code`.",
-        "operationId": "preview",
+        "operationId": "document_templates.preview",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5111,7 +5111,7 @@
           "documents"
         ],
         "summary": "Un modello a una versione (la più recente se non indicata), con l'elenco delle versioni.\nPermesso `person.read`.",
-        "operationId": "detail",
+        "operationId": "document_templates.detail",
         "parameters": [
           {
             "name": "code",
@@ -5170,7 +5170,7 @@
           "documents"
         ],
         "summary": "Pubblica una nuova versione cambiando solo i testi modificabili dell'ultima.\nPermesso `template.edit` (o `template.code`).",
-        "operationId": "texts",
+        "operationId": "template_texts.texts",
         "parameters": [
           {
             "name": "code",
@@ -5236,7 +5236,7 @@
           "documents"
         ],
         "summary": "Pubblica una nuova versione del modello; le precedenti e i documenti emessi non cambiano.\nPermesso `template.code`.",
-        "operationId": "new_version",
+        "operationId": "document_templates.new_version",
         "parameters": [
           {
             "name": "code",
@@ -5302,7 +5302,7 @@
           "persons"
         ],
         "summary": "Tipi di documento dell'ente. Permesso `person.read`.",
-        "operationId": "types",
+        "operationId": "documents.types",
         "responses": {
           "200": {
             "description": "",
@@ -5329,7 +5329,7 @@
           "persons"
         ],
         "summary": "Nuovo tipo di documento. Permesso `structure.manage`.",
-        "operationId": "create_type",
+        "operationId": "documents.create_type",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5385,7 +5385,7 @@
           "persons"
         ],
         "summary": "Modifica un tipo di documento. Permesso `structure.manage`.",
-        "operationId": "update_type",
+        "operationId": "documents.update_type",
         "parameters": [
           {
             "name": "document_type",
@@ -5435,7 +5435,7 @@
           "persons"
         ],
         "summary": "Toglie un documento registrato per errore. Permesso `person.write`.",
-        "operationId": "remove",
+        "operationId": "documents.remove",
         "parameters": [
           {
             "name": "document",
@@ -5475,7 +5475,7 @@
           "persons"
         ],
         "summary": "Il file di un documento, da vedere nel browser. Permesso `person.read` (e `health_data.read`\nper i documenti particolari, con la lettura nell'audit).",
-        "operationId": "download",
+        "operationId": "document_files.download",
         "parameters": [
           {
             "name": "document",
@@ -5525,7 +5525,7 @@
           "persons"
         ],
         "summary": "Carica il file di un documento (il file nel corpo). Permesso `person.write`.",
-        "operationId": "upload",
+        "operationId": "document_files.upload",
         "parameters": [
           {
             "name": "document",
@@ -5599,7 +5599,7 @@
           "persons"
         ],
         "summary": "Segna un documento come verificato dalla segreteria. Permesso `person.write`.",
-        "operationId": "verify",
+        "operationId": "documents.verify",
         "parameters": [
           {
             "name": "document",
@@ -5639,7 +5639,7 @@
           "domains"
         ],
         "summary": "Domini propri dell'ente. Permesso `domain.manage`.",
-        "operationId": "list",
+        "operationId": "domains.list",
         "responses": {
           "200": {
             "description": "",
@@ -5673,7 +5673,7 @@
           "domains"
         ],
         "summary": "Aggiunge un dominio in verifica. Un dominio attivo di un altro ente non si può prendere; uno non\nattivo sì, con un nuovo codice: un record dimenticato non basta a tenerlo (§13.13).",
-        "operationId": "add",
+        "operationId": "domains.add",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5729,7 +5729,7 @@
           "domains"
         ],
         "summary": "Toglie il dominio: torna libero, ma un altro ente dovrà verificarlo di nuovo.",
-        "operationId": "remove",
+        "operationId": "domains.remove",
         "parameters": [
           {
             "name": "host",
@@ -5766,7 +5766,7 @@
           "domains"
         ],
         "summary": "Impostazioni di un dominio dell'ente.",
-        "operationId": "update",
+        "operationId": "domains.update",
         "parameters": [
           {
             "name": "host",
@@ -5822,7 +5822,7 @@
           "domains"
         ],
         "summary": "Controlla il record TXT `_verifica.<host>`: se contiene il codice, il dominio si attiva.\nIl primo dominio attivo diventa il principale.",
-        "operationId": "verify",
+        "operationId": "domains.verify",
         "parameters": [
           {
             "name": "host",
@@ -5878,7 +5878,7 @@
           "money"
         ],
         "summary": "Registra un'erogazione liberale con la sua ricevuta. Permesso `payment.record`.",
-        "operationId": "record",
+        "operationId": "donations.record",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5934,7 +5934,7 @@
           "documents"
         ],
         "summary": "Le notifiche per email, con il modello dell'ente se l'ha fatto. Permesso `person.read`.",
-        "operationId": "notices",
+        "operationId": "emails.notices",
         "responses": {
           "200": {
             "description": "",
@@ -5963,7 +5963,7 @@
           "documents"
         ],
         "summary": "Fa il modello email di una notifica dal testo di sistema, nel template email di base: da lì si\nmodifica come gli altri modelli. Permesso `template.code`.",
-        "operationId": "customize",
+        "operationId": "emails.customize",
         "parameters": [
           {
             "name": "code",
@@ -6002,7 +6002,7 @@
           "staff"
         ],
         "summary": "Gli incarichi, quelli in corso per primi. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "staff.list",
         "parameters": [
           {
             "name": "person_id",
@@ -6043,7 +6043,7 @@
           "staff"
         ],
         "summary": "Nuovo incarico. Permesso `staff.manage`.",
-        "operationId": "create",
+        "operationId": "staff.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -6089,7 +6089,7 @@
           "staff"
         ],
         "summary": "Modifica un incarico. Permesso `staff.manage`.",
-        "operationId": "update",
+        "operationId": "staff.update",
         "parameters": [
           {
             "name": "engagement",
@@ -6149,7 +6149,7 @@
           "staff"
         ],
         "summary": "Il compenso di un periodo calcolato dal registro, da controllare prima di salvarlo.\nPermesso `staff.manage`.",
-        "operationId": "preview",
+        "operationId": "staff.preview",
         "parameters": [
           {
             "name": "engagement",
@@ -6204,7 +6204,7 @@
           "staff"
         ],
         "summary": "Registra il compenso di un periodo (una volta per periodo). Permesso `staff.manage`.",
-        "operationId": "compensate",
+        "operationId": "staff.compensate",
         "parameters": [
           {
             "name": "engagement",
@@ -6261,7 +6261,7 @@
           "staff"
         ],
         "summary": "Emette la lettera d'incarico dal modello `lettera-incarico`: la presa visione si rifà da capo.\nPermesso `staff.manage`.",
-        "operationId": "letter",
+        "operationId": "staff.letter",
         "parameters": [
           {
             "name": "engagement",
@@ -6308,7 +6308,7 @@
           "offers"
         ],
         "summary": "Conferma il posto offerto, o assegna a mano il posto a chi è in lista d'attesa se c'è posto.\nPermesso `enrollment.write`.",
-        "operationId": "accept",
+        "operationId": "waitlist.accept",
         "parameters": [
           {
             "name": "enrollment",
@@ -6365,7 +6365,7 @@
           "offers"
         ],
         "summary": "Approva un'iscrizione in attesa di approvazione. Permesso `enrollment.write`.",
-        "operationId": "approve",
+        "operationId": "enrollments.approve",
         "parameters": [
           {
             "name": "enrollment",
@@ -6405,7 +6405,7 @@
           "register"
         ],
         "summary": "Le assegnazioni di un'iscrizione, dalla più recente: la prima senza fine è quella in corso.\nPermesso `person.read`.",
-        "operationId": "list",
+        "operationId": "assignments.list",
         "parameters": [
           {
             "name": "enrollment",
@@ -6443,7 +6443,7 @@
           "register"
         ],
         "summary": "Assegna l'iscrizione, o la sposta dalla data della prima lezione: l'assegnazione corrente si\nchiude il giorno prima e le sue lezioni da lì in poi, se non registrate, si tolgono. Le nuove\nlezioni arrivano fino alla fine dell'offerta (o 90 giorni). Senza orario vale da oggi e non\ncrea lezioni. Permesso `assignment.write`, o l'insegnante dell'assegnazione in corso che mette\nl'orario a sé stesso.",
-        "operationId": "assign",
+        "operationId": "assignments.assign",
         "parameters": [
           {
             "name": "enrollment",
@@ -6510,7 +6510,7 @@
           "offers"
         ],
         "summary": "Cambia le scelte di un'iscrizione, anche pagata, ricalcolando i supplementi. Permesso\n`enrollment.write`.",
-        "operationId": "change",
+        "operationId": "modifications.change",
         "parameters": [
           {
             "name": "enrollment",
@@ -6587,7 +6587,7 @@
           "offers"
         ],
         "summary": "Riprende a mano un'iscrizione sospesa. Permesso `enrollment.write`.",
-        "operationId": "resume",
+        "operationId": "suspensions.resume",
         "parameters": [
           {
             "name": "enrollment",
@@ -6627,7 +6627,7 @@
           "offers"
         ],
         "summary": "Registra la firma di un tutore su un'iscrizione e ne ricalcola lo stato: con l'ultima firma\nche serve, l'iscrizione esce da \"manca una firma\". Permesso `enrollment.write`.",
-        "operationId": "sign",
+        "operationId": "enrollments.sign",
         "parameters": [
           {
             "name": "enrollment",
@@ -6694,7 +6694,7 @@
           "offers"
         ],
         "summary": "Sospende un'iscrizione che ha il posto. Permesso `enrollment.write`.",
-        "operationId": "suspend",
+        "operationId": "suspensions.suspend",
         "parameters": [
           {
             "name": "enrollment",
@@ -6761,7 +6761,7 @@
           "offers"
         ],
         "summary": "Trasferisce un'iscrizione a un'altra offerta. Permesso `enrollment.write`.",
-        "operationId": "transfer",
+        "operationId": "transfers.transfer",
         "parameters": [
           {
             "name": "enrollment",
@@ -6828,7 +6828,7 @@
           "offers"
         ],
         "summary": "Ritira un'iscrizione e ripesca dalla lista d'attesa. Permesso `enrollment.write`.",
-        "operationId": "withdraw",
+        "operationId": "enrollments.withdraw",
         "parameters": [
           {
             "name": "enrollment",
@@ -6885,7 +6885,7 @@
           "offers"
         ],
         "summary": "Proposta per un ritiro, senza farlo: cosa liberano le rate e quanto sarebbe il rimborso in\nproporzione ai giorni non goduti. Permesso `person.read`.",
-        "operationId": "withdrawal_preview",
+        "operationId": "credit.withdrawal_preview",
         "parameters": [
           {
             "name": "enrollment",
@@ -6945,7 +6945,7 @@
           "money"
         ],
         "summary": "Nuovo preventivo. Permesso `payment.record`.",
-        "operationId": "create",
+        "operationId": "estimates.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7001,7 +7001,7 @@
           "money"
         ],
         "summary": "Modifica righe, validità e note di un preventivo aperto. Permesso `payment.record`.",
-        "operationId": "update",
+        "operationId": "estimates.update",
         "parameters": [
           {
             "name": "estimate",
@@ -7068,7 +7068,7 @@
           "money"
         ],
         "summary": "Trasforma il preventivo in fattura, con le stesse righe e la data di oggi; la fattura resta\ncollegata e il preventivo non cambia più. Permesso `payment.record`.",
-        "operationId": "to_invoice",
+        "operationId": "estimates.to_invoice",
         "parameters": [
           {
             "name": "estimate",
@@ -7125,7 +7125,7 @@
           "money"
         ],
         "summary": "Il preventivo in PDF, con la carta intestata dell'entità. Permesso `person.read`.",
-        "operationId": "pdf",
+        "operationId": "estimates.pdf",
         "parameters": [
           {
             "name": "estimate",
@@ -7178,7 +7178,7 @@
           "money"
         ],
         "summary": "Accetta, rifiuta o riapre un preventivo non ancora fatturato. Permesso `payment.record`.",
-        "operationId": "set_status",
+        "operationId": "estimates.set_status",
         "parameters": [
           {
             "name": "estimate",
@@ -7245,7 +7245,7 @@
           "staff"
         ],
         "summary": "I rimborsi spese. Permesso `person.read`, oppure i propri.",
-        "operationId": "claims",
+        "operationId": "staff_records.claims",
         "parameters": [
           {
             "name": "status",
@@ -7299,7 +7299,7 @@
           "staff"
         ],
         "summary": "Approva o respinge un rimborso; approvato, entra nella prossima distinta. Permesso\n`payout.manage`.",
-        "operationId": "decide",
+        "operationId": "staff_records.decide",
         "parameters": [
           {
             "name": "expense_claim",
@@ -7359,7 +7359,7 @@
           "ledger"
         ],
         "summary": "Quali spese hanno il giustificativo. Permesso `ledger.manage`.",
-        "operationId": "expenses",
+        "operationId": "ledger.expenses",
         "responses": {
           "200": {
             "description": "",
@@ -7386,7 +7386,7 @@
           "ledger"
         ],
         "summary": "Una spesa pagata da un conto; il giustificativo si allega dopo. Permesso `ledger.manage`.",
-        "operationId": "expense",
+        "operationId": "ledger.expense",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7432,7 +7432,7 @@
           "ledger"
         ],
         "summary": "Il giustificativo di una spesa. Permesso `ledger.manage`.",
-        "operationId": "attachment",
+        "operationId": "ledger.attachment",
         "parameters": [
           {
             "name": "expense",
@@ -7482,7 +7482,7 @@
           "ledger"
         ],
         "summary": "Allega il giustificativo di una spesa (il file nel corpo, il tipo nell'intestazione).\nPermesso `ledger.manage`.",
-        "operationId": "attach",
+        "operationId": "ledger.attach",
         "parameters": [
           {
             "name": "expense",
@@ -7545,7 +7545,7 @@
           "exports"
         ],
         "summary": "Il file di un'esportazione pronta. Permesso `export.manage`.",
-        "operationId": "run_file",
+        "operationId": "exports.run_file",
         "parameters": [
           {
             "name": "export_run",
@@ -7597,7 +7597,7 @@
           "exports"
         ],
         "summary": "Un nuovo modello di esportazione. Permesso `export.manage`.",
-        "operationId": "create",
+        "operationId": "exports.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7643,7 +7643,7 @@
           "exports"
         ],
         "summary": "Modifica un modello di esportazione. Permesso `export.manage`.",
-        "operationId": "update",
+        "operationId": "exports.update",
         "parameters": [
           {
             "name": "export_template",
@@ -7703,7 +7703,7 @@
           "exports"
         ],
         "summary": "Il file del modello, generato ora. Permesso `export.manage`.",
-        "operationId": "download",
+        "operationId": "exports.download",
         "parameters": [
           {
             "name": "export_template",
@@ -7755,7 +7755,7 @@
           "exports"
         ],
         "summary": "Prepara il file in background: compare fra le esportazioni quando è pronto.\nPermesso `export.manage`.",
-        "operationId": "queue",
+        "operationId": "exports.queue",
         "parameters": [
           {
             "name": "export_template",
@@ -7802,7 +7802,7 @@
           "exports"
         ],
         "summary": "Esportazioni salvate e ultime esportazioni. Permesso `export.manage`.",
-        "operationId": "overview",
+        "operationId": "exports.overview",
         "responses": {
           "200": {
             "description": "",
@@ -7828,7 +7828,7 @@
           "money"
         ],
         "summary": "Storna una ricevuta, per intero o in parte, con una nota di credito. Il denaro non si muove qui:\nil rimborso o il credito si registrano a parte. Permesso `refund.approve`.",
-        "operationId": "credit_note",
+        "operationId": "fiscal.credit_note",
         "parameters": [
           {
             "name": "fiscal_document",
@@ -7905,7 +7905,7 @@
           "money"
         ],
         "summary": "PDF/A di un documento fiscale, ricomposto dalla sua versione del modello e dai suoi dati.\nPermesso `person.read`.",
-        "operationId": "pdf",
+        "operationId": "receipts.pdf",
         "parameters": [
           {
             "name": "fiscal_document",
@@ -7958,7 +7958,7 @@
           "money"
         ],
         "summary": "Riemette una ricevuta ricalcolata (righe, detrazioni, beneficiario) con i dati di oggi: la\nstorna per intero con una nota di credito e ne emette una nuova per lo stesso incasso, che dice\nquale sostituisce. Solo una ricevuta in vigore e non già stornata, nemmeno in parte. Permessi\n`payment.record` e `refund.approve`.",
-        "operationId": "reissue",
+        "operationId": "receipts.reissue",
         "parameters": [
           {
             "name": "fiscal_document",
@@ -8025,7 +8025,7 @@
           "money"
         ],
         "summary": "Detrazioni dell'anno di tutti i paganti: per chi prepara i 730 o la comunicazione all'Agenzia.\nPermesso `person.read`.",
-        "operationId": "entity_tax_summary",
+        "operationId": "fiscal.entity_tax_summary",
         "parameters": [
           {
             "name": "year",
@@ -8103,7 +8103,7 @@
           "money"
         ],
         "summary": "Le stesse detrazioni come file, una riga per pagante, beneficiario e detrazione. Permesso `person.read`.",
-        "operationId": "export_tax_summary",
+        "operationId": "fiscal.export_tax_summary",
         "parameters": [
           {
             "name": "year",
@@ -8174,7 +8174,7 @@
           "governance"
         ],
         "summary": "Tipi di organo e cariche dell'ente. Permesso `person.read`.",
-        "operationId": "catalog",
+        "operationId": "governance.catalog",
         "responses": {
           "200": {
             "description": "",
@@ -8200,7 +8200,7 @@
           "governance"
         ],
         "summary": "I ruoli che una carica concede (es. il presidente amministra il gestionale). Valgono per le\nnomine successive. Permesso `governance.manage` e `role.manage`.",
-        "operationId": "set_grants",
+        "operationId": "governance.set_grants",
         "parameters": [
           {
             "name": "code",
@@ -8259,7 +8259,7 @@
           "governance"
         ],
         "summary": "Gli avvisi della governance. Permesso `person.read`.",
-        "operationId": "warnings",
+        "operationId": "governance.warnings",
         "responses": {
           "200": {
             "description": "",
@@ -8285,7 +8285,7 @@
           "persons"
         ],
         "summary": "Nuova tutela. Permesso `person.write`.",
-        "operationId": "create",
+        "operationId": "guardianships.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8351,7 +8351,7 @@
           "persons"
         ],
         "summary": "Cambia tipo e permessi di una tutela in corso (anche limitazioni). Permesso `person.write`.",
-        "operationId": "update",
+        "operationId": "guardianships.update",
         "parameters": [
           {
             "name": "guardianship",
@@ -8401,7 +8401,7 @@
           "persons"
         ],
         "summary": "Chiude oggi una tutela in corso. Permesso `person.write`.",
-        "operationId": "end",
+        "operationId": "guardianships.end",
         "parameters": [
           {
             "name": "guardianship",
@@ -8451,7 +8451,7 @@
           "register"
         ],
         "summary": "Le festività che toccano un anno. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "holidays.list",
         "parameters": [
           {
             "name": "year",
@@ -8489,7 +8489,7 @@
           "register"
         ],
         "summary": "Nuova festività o chiusura (es. vacanze di Natale): le lezioni già nel registro in quei giorni\ndiventano «Festività». Permesso `structure.manage`.",
-        "operationId": "create",
+        "operationId": "holidays.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8535,7 +8535,7 @@
           "register"
         ],
         "summary": "Aggiunge le festività nazionali di un anno, saltando i giorni che hanno già una festività.\nRestituisce quante ne ha aggiunte. Permesso `structure.manage`.",
-        "operationId": "add_national",
+        "operationId": "holidays.add_national",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8572,7 +8572,7 @@
           "register"
         ],
         "summary": "Toglie una festività: le lezioni che aveva segnato e nessuno ha cambiato tornano da registrare.\nPermesso `structure.manage`.",
-        "operationId": "remove",
+        "operationId": "holidays.remove",
         "parameters": [
           {
             "name": "holiday",
@@ -8612,7 +8612,7 @@
           "home"
         ],
         "summary": "La home di chi accede.",
-        "operationId": "home",
+        "operationId": "home.home",
         "responses": {
           "200": {
             "description": "",
@@ -8638,7 +8638,7 @@
           "home"
         ],
         "summary": "Salva l'ordine e la scelta dei widget di chi accede.",
-        "operationId": "set_layout",
+        "operationId": "home.set_layout",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8667,7 +8667,7 @@
           "public"
         ],
         "summary": "Il dispositivo chiama il link col codice letto: `GET /api/hooks/<segreto>?code=…`. Senza\naccesso: il segreto è il link.",
-        "operationId": "call_get",
+        "operationId": "inbound.call_get",
         "parameters": [
           {
             "name": "token",
@@ -8731,7 +8731,7 @@
           "public"
         ],
         "summary": "Come la chiamata `GET`, col codice nel corpo: JSON `{\"code\": \"…\"}` o il testo letto così com'è.",
-        "operationId": "call_post",
+        "operationId": "inbound.call_post",
         "parameters": [
           {
             "name": "token",
@@ -8808,7 +8808,7 @@
           "imports"
         ],
         "summary": "Abbinamenti salvati per il tipo d'import. Permesso `data.import`.",
-        "operationId": "mappings",
+        "operationId": "imports.mappings",
         "parameters": [
           {
             "name": "kind",
@@ -8845,7 +8845,7 @@
           "imports"
         ],
         "summary": "Salva (o sostituisce, con lo stesso nome) un abbinamento. Permesso `data.import`.",
-        "operationId": "save_mapping",
+        "operationId": "imports.save_mapping",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8884,7 +8884,7 @@
           "imports"
         ],
         "summary": "Gli import dell'ente, dai più recenti. Permesso `data.import`.",
-        "operationId": "list",
+        "operationId": "imports.list",
         "responses": {
           "200": {
             "description": "",
@@ -8911,7 +8911,7 @@
           "imports"
         ],
         "summary": "Carica il file da importare (CSV o XLSX, prima riga: intestazioni) e suggerisce l'abbinamento\ndelle colonne. Non importa nulla. Permesso `data.import`.",
-        "operationId": "upload",
+        "operationId": "imports.upload",
         "parameters": [
           {
             "name": "kind",
@@ -8980,7 +8980,7 @@
           "imports"
         ],
         "summary": "Prova a vuoto o import vero con l'abbinamento dato: il report di quadratura. La prova fa\nle stesse scritture dell'import e poi le annulla. Permesso `data.import`.",
-        "operationId": "run",
+        "operationId": "imports.run",
         "parameters": [
           {
             "name": "import",
@@ -9047,7 +9047,7 @@
           "imports"
         ],
         "summary": "Annulla un import entro `UNDO_DAYS` giorni: cancella le righe create, dall'ultima. Se una è\nservita ad altro (un pagamento sulla rata, un'iscrizione della persona) non tocca nulla.\nPermesso `data.import`.",
-        "operationId": "undo",
+        "operationId": "imports.undo",
         "parameters": [
           {
             "name": "import",
@@ -9087,7 +9087,7 @@
           "webhooks"
         ],
         "summary": "I webhook in entrata dell'ente. Permesso `webhook.manage`.",
-        "operationId": "list",
+        "operationId": "inbound.list",
         "responses": {
           "200": {
             "description": "",
@@ -9114,7 +9114,7 @@
           "webhooks"
         ],
         "summary": "Nuovo webhook in entrata: restituisce il link, una volta sola. Permesso `webhook.manage`.",
-        "operationId": "create",
+        "operationId": "inbound.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9160,7 +9160,7 @@
           "webhooks"
         ],
         "summary": "Attiva o disattiva un webhook in entrata: disattivato, il link non fa più nulla. Permesso\n`webhook.manage`.",
-        "operationId": "set_active",
+        "operationId": "inbound.set_active",
         "parameters": [
           {
             "name": "inbound_hook",
@@ -9208,7 +9208,7 @@
           "webhooks"
         ],
         "summary": "Toglie un webhook in entrata. Permesso `webhook.manage`.",
-        "operationId": "remove",
+        "operationId": "inbound.remove",
         "parameters": [
           {
             "name": "inbound_hook",
@@ -9248,7 +9248,7 @@
           "money"
         ],
         "summary": "Piani rate dell'ente. Permesso `person.read`.",
-        "operationId": "plans",
+        "operationId": "charges.plans",
         "responses": {
           "200": {
             "description": "",
@@ -9275,7 +9275,7 @@
           "money"
         ],
         "summary": "Nuovo piano rate, o modifica di quello con lo stesso codice. Vale per gli addebiti futuri.\nPermesso `offer.manage`.",
-        "operationId": "put_plan",
+        "operationId": "charges.put_plan",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9314,7 +9314,7 @@
           "money"
         ],
         "summary": "Rate da pagare: scadute e in scadenza, dalla più vecchia. Permesso `person.read`.",
-        "operationId": "due",
+        "operationId": "dunning.due",
         "parameters": [
           {
             "name": "within_days",
@@ -9358,7 +9358,7 @@
           "staff"
         ],
         "summary": "Le polizze dell'ente. Permesso `person.read`.",
-        "operationId": "policies",
+        "operationId": "staff_records.policies",
         "responses": {
           "200": {
             "description": "",
@@ -9385,7 +9385,7 @@
           "staff"
         ],
         "summary": "Registra una polizza. Permesso `staff.manage`.",
-        "operationId": "add_policy",
+        "operationId": "staff_records.add_policy",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9431,7 +9431,7 @@
           "inventory"
         ],
         "summary": "I giri di inventario, dal più recente. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "stocktake.list",
         "responses": {
           "200": {
             "description": "",
@@ -9458,7 +9458,7 @@
           "inventory"
         ],
         "summary": "Comincia un giro di inventario in un'ubicazione. Permesso `inventory.manage`.",
-        "operationId": "start",
+        "operationId": "stocktake.start",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9504,7 +9504,7 @@
           "inventory"
         ],
         "summary": "Il giro: attesi, letti e differenze. Permesso `person.read`.",
-        "operationId": "detail",
+        "operationId": "stocktake.detail",
         "parameters": [
           {
             "name": "inventory_session",
@@ -9551,7 +9551,7 @@
           "inventory"
         ],
         "summary": "Chiude il giro: i beni attesi e non letti (e non in consegna) restano scritti come mancanti.\nPermesso `inventory.manage`.",
-        "operationId": "close",
+        "operationId": "stocktake.close",
         "parameters": [
           {
             "name": "inventory_session",
@@ -9608,7 +9608,7 @@
           "inventory"
         ],
         "summary": "Il verbale del giro: ogni bene atteso o letto col suo esito. Permesso `person.read`.",
-        "operationId": "report",
+        "operationId": "stocktake.report",
         "parameters": [
           {
             "name": "inventory_session",
@@ -9662,7 +9662,7 @@
           "inventory"
         ],
         "summary": "Registra un bene letto nel giro: trovato, cambiato (registrato altrove o in altra\ncondizione) o non registrato. Leggerlo di nuovo aggiorna la riga. Permesso\n`inventory.manage`.",
-        "operationId": "scan",
+        "operationId": "stocktake.scan",
         "parameters": [
           {
             "name": "inventory_session",
@@ -9729,7 +9729,7 @@
           "money"
         ],
         "summary": "Emette una fattura elettronica a un'organizzazione. Permesso `payment.record`.",
-        "operationId": "issue",
+        "operationId": "invoices.issue",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9785,7 +9785,7 @@
           "money"
         ],
         "summary": "L'XML FatturaPA della fattura, col nome che vuole lo SdI. Permesso `person.read`.",
-        "operationId": "xml",
+        "operationId": "invoices.xml",
         "parameters": [
           {
             "name": "invoice",
@@ -9828,7 +9828,7 @@
           "documents"
         ],
         "summary": "PDF di un documento emesso, ricomposto dalla sua versione del modello e dai suoi dati.\nPermesso `person.read`.",
-        "operationId": "pdf",
+        "operationId": "document_templates.pdf",
         "parameters": [
           {
             "name": "issued_document",
@@ -9881,7 +9881,7 @@
           "documents"
         ],
         "summary": "Firma di un tutore su un documento emesso a un minore. Permesso `person.write`.",
-        "operationId": "sign_document",
+        "operationId": "signatures.sign_document",
         "parameters": [
           {
             "name": "issued_document",
@@ -9941,7 +9941,7 @@
           "structure"
         ],
         "summary": "Nuova entità giuridica. Permesso `structure.manage`.",
-        "operationId": "create_entity",
+        "operationId": "structure.create_entity",
         "requestBody": {
           "content": {
             "application/json": {
@@ -10007,7 +10007,7 @@
           "structure"
         ],
         "summary": "Modifica di un'entità giuridica. Permesso `structure.manage`.",
-        "operationId": "update_entity",
+        "operationId": "structure.update_entity",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10077,7 +10077,7 @@
           "structure"
         ],
         "summary": "Colori dell'entità. Il principale deve avere contrasto almeno 3 sulla carta bianca.\nPermesso `structure.manage`.",
-        "operationId": "set_colors",
+        "operationId": "branding.set_colors",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10137,7 +10137,7 @@
           "structure"
         ],
         "summary": "Carica il logo dell'entità (PNG, JPEG, WebP o SVG, al massimo 512 KB): il corpo è il file.\nPermesso `structure.manage`.",
-        "operationId": "set_logo",
+        "operationId": "branding.set_logo",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10200,7 +10200,7 @@
           "structure"
         ],
         "summary": "Toglie il logo dall'entità; i documenti già emessi lo conservano. Permesso `structure.manage`.",
-        "operationId": "remove_logo",
+        "operationId": "branding.remove_logo",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10230,7 +10230,7 @@
           "structure"
         ],
         "summary": "Carica la firma del presidente o del segretario dell'entità (un'immagine come il logo, meglio un\nPNG trasparente): nei modelli è `{{ president_signature }}` o `{{ secretary_signature }}`.\nPermesso `structure.manage`.",
-        "operationId": "set_signature",
+        "operationId": "branding.set_signature",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10302,7 +10302,7 @@
           "structure"
         ],
         "summary": "Toglie una firma; i documenti già emessi la conservano. Permesso `structure.manage`.",
-        "operationId": "remove_signature",
+        "operationId": "branding.remove_signature",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10350,7 +10350,7 @@
           "safeguarding"
         ],
         "summary": "Pubblica una nuova versione del codice di condotta: da quel momento va riaccettata.\nPermesso `safeguarding.manage`.",
-        "operationId": "publish_code",
+        "operationId": "safeguarding.publish_code",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10407,7 +10407,7 @@
           "money"
         ],
         "summary": "Politica dei solleciti dell'entità giuridica. Permesso `person.read`.",
-        "operationId": "entity_policy",
+        "operationId": "dunning.entity_policy",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10442,7 +10442,7 @@
           "money"
         ],
         "summary": "Imposta la politica dei solleciti dell'entità giuridica. Permesso `structure.manage`.",
-        "operationId": "set_entity",
+        "operationId": "dunning.set_entity",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10492,7 +10492,7 @@
           "members"
         ],
         "summary": "Sostituisce le regole di stato di un'entità. Con `preview` mostra chi cambierebbe stato e non\nsalva nulla (l'anteprima è obbligatoria prima di salvare: è la stessa chiamata). I cambi si\nregistrano con motivo \"modifica della regola\". Permesso `structure.manage`.",
-        "operationId": "set_rules",
+        "operationId": "members.set_rules",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10552,7 +10552,7 @@
           "safeguarding"
         ],
         "summary": "Nomina il responsabile della protezione dell'entità: chi c'era finisce oggi.\nPermesso `safeguarding.manage`.",
-        "operationId": "set_officer",
+        "operationId": "safeguarding.set_officer",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10602,7 +10602,7 @@
           "money"
         ],
         "summary": "Collega l'entità a Stripe: crea l'account (Standard) la prima volta e restituisce il link\nall'onboarding di Stripe. Permesso `structure.manage`.",
-        "operationId": "onboarding",
+        "operationId": "stripe.onboarding",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10659,7 +10659,7 @@
           "exports"
         ],
         "summary": "Gli elenchi che l'account può esportare.",
-        "operationId": "catalog",
+        "operationId": "lists.catalog",
         "responses": {
           "200": {
             "description": "",
@@ -10688,7 +10688,7 @@
           "exports"
         ],
         "summary": "L'elenco come file. Permesso dell'elenco; l'esportazione resta nel registro delle attività.",
-        "operationId": "file",
+        "operationId": "lists.file",
         "parameters": [
           {
             "name": "code",
@@ -10895,7 +10895,7 @@
           "exports"
         ],
         "summary": "Anteprima di un elenco con i filtri, la ricerca, l'ordine e le colonne scelte. Permesso\ndell'elenco (es. `ledger.manage` per la prima nota).",
-        "operationId": "preview",
+        "operationId": "lists.preview",
         "parameters": [
           {
             "name": "code",
@@ -11094,7 +11094,7 @@
           "inventory"
         ],
         "summary": "Le richieste aperte, dalle più vecchie. Permesso `person.read`.",
-        "operationId": "open",
+        "operationId": "loan_requests.open",
         "responses": {
           "200": {
             "description": "",
@@ -11123,7 +11123,7 @@
           "inventory"
         ],
         "summary": "Segna la richiesta come evasa o rifiutata, con una nota per la famiglia. Permesso `loan.manage`.",
-        "operationId": "decide",
+        "operationId": "loan_requests.decide",
         "parameters": [
           {
             "name": "loan_request",
@@ -11183,7 +11183,7 @@
           "auth"
         ],
         "summary": "Account e persona collegati alla sessione.",
-        "operationId": "me",
+        "operationId": "auth.me",
         "responses": {
           "200": {
             "description": "",
@@ -11219,7 +11219,7 @@
           "auth"
         ],
         "summary": "La lingua dell'account (interfaccia ed email).",
-        "operationId": "set_mine",
+        "operationId": "languages.set_mine",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11258,7 +11258,7 @@
           "members"
         ],
         "summary": "Domande di ammissione, dalla più vecchia. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "admissions.list",
         "parameters": [
           {
             "name": "status",
@@ -11299,7 +11299,7 @@
           "members"
         ],
         "summary": "Registra una domanda di ammissione (dallo sportello; dal portale arriva con F5).\nPermesso `person.write`.",
-        "operationId": "create",
+        "operationId": "admissions.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11355,7 +11355,7 @@
           "members"
         ],
         "summary": "Decide una domanda: approvata, il socio entra nel libro con la data e la delibera; respinta,\nresta con il motivo. Permesso `membership.admit`.",
-        "operationId": "decide",
+        "operationId": "admissions.decide",
         "parameters": [
           {
             "name": "membership_application",
@@ -11422,7 +11422,7 @@
           "members"
         ],
         "summary": "Quota pagata su una domanda con ammissione al pagamento: il socio entra subito, con il periodo\ncoperto, e compare fra quelli da ratificare. Gli incassi veri arrivano con F4 e chiameranno\nquesto stesso passaggio. Permesso `membership.admit`.",
-        "operationId": "pay",
+        "operationId": "admissions.pay",
         "parameters": [
           {
             "name": "membership_application",
@@ -11479,7 +11479,7 @@
           "members"
         ],
         "summary": "Regole di stato di un'entità, nell'ordine di valutazione. Permesso `person.read`.",
-        "operationId": "rules",
+        "operationId": "members.rules",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -11519,7 +11519,7 @@
           "members"
         ],
         "summary": "Tipi di tessera di tutte le entità. Permesso `person.read`.",
-        "operationId": "types",
+        "operationId": "members.types",
         "responses": {
           "200": {
             "description": "",
@@ -11546,7 +11546,7 @@
           "members"
         ],
         "summary": "Nuovo tipo di tessera. Permesso `structure.manage`.",
-        "operationId": "create_type",
+        "operationId": "members.create_type",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11602,7 +11602,7 @@
           "members"
         ],
         "summary": "Modifica un tipo di tessera. Permesso `structure.manage`.",
-        "operationId": "update_type",
+        "operationId": "members.update_type",
         "parameters": [
           {
             "name": "membership_type",
@@ -11652,7 +11652,7 @@
           "members"
         ],
         "summary": "Libro soci, per numero. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "members.list",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -11702,7 +11702,7 @@
           "members"
         ],
         "summary": "Ammette un socio con il primo numero libero dell'entità. Permesso `membership.admit`.",
-        "operationId": "admit",
+        "operationId": "members.admit",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11758,7 +11758,7 @@
           "members"
         ],
         "summary": "Libro soci da stampare o conservare: tutti i soci dell'entità, anche cessati, per numero.\nPermesso `person.read`.",
-        "operationId": "book",
+        "operationId": "admissions.book",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -11822,7 +11822,7 @@
           "members"
         ],
         "summary": "Soci maggiorenni ancora in una categoria da minorenne: la proposta di cambio categoria\n(con il voto e la quota dal periodo successivo, secondo le regole). Permesso `person.read`.",
-        "operationId": "coming_of_age",
+        "operationId": "admissions.coming_of_age",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -11865,7 +11865,7 @@
           "members"
         ],
         "summary": "Soci scaduti oltre la tolleranza: lo stato calcolato non vale più come socio in regola. È\nl'elenco proposto al consiglio; la decadenza è uno stato manuale con la delibera.\nPermesso `person.read`.",
-        "operationId": "lapsing",
+        "operationId": "admissions.lapsing",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -11908,7 +11908,7 @@
           "members"
         ],
         "summary": "Ratifica in blocco le ammissioni al pagamento con la delibera. Permesso `membership.admit`.",
-        "operationId": "ratify",
+        "operationId": "admissions.ratify",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11947,7 +11947,7 @@
           "members"
         ],
         "summary": "Rinnovo in blocco: registra la quota pagata lo stesso giorno per più soci e ne ricalcola lo\nstato. Chi è già coperto in quella data viene saltato. Permesso `membership.admit`.",
-        "operationId": "renew",
+        "operationId": "admissions.renew",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11983,7 +11983,7 @@
           "members"
         ],
         "summary": "Soci entrati al pagamento e non ancora ratificati dal consiglio. Permesso `person.read`.",
-        "operationId": "to_ratify",
+        "operationId": "admissions.to_ratify",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -12026,7 +12026,7 @@
           "members"
         ],
         "summary": "Un socio con i periodi coperti e lo storico degli stati. Permesso `person.read`.",
-        "operationId": "detail",
+        "operationId": "members.detail",
         "parameters": [
           {
             "name": "membership",
@@ -12073,7 +12073,7 @@
           "members"
         ],
         "summary": "Cambia la categoria di un socio (es. da allievo a ordinario). Permesso `membership.admit`.",
-        "operationId": "change_category",
+        "operationId": "admissions.change_category",
         "parameters": [
           {
             "name": "membership",
@@ -12123,7 +12123,7 @@
           "members"
         ],
         "summary": "La quota associativa pagata: il periodo coperto (se non c'è già), l'addebito «Quota associativa»\ne l'incasso con la ricevuta, che finisce in prima nota. Con importo 0 solo il periodo. Vale anche\nper una tessera cessata, per i pagamenti fino alla cessazione (lo storico).\nPermessi `membership.admit` e, con un importo, `payment.record`.",
-        "operationId": "add_fee",
+        "operationId": "members.add_fee",
         "parameters": [
           {
             "name": "membership",
@@ -12190,7 +12190,7 @@
           "members"
         ],
         "summary": "Cambia il numero socio (es. per riprendere la numerazione delle tessere di prima). Il numero\nresta unico nell'entità; vale anche per i soci cessati, che restano nel libro. Il cambio finisce\nnella cronologia. Permesso `structure.manage`.",
-        "operationId": "change_number",
+        "operationId": "members.change_number",
         "parameters": [
           {
             "name": "membership",
@@ -12260,7 +12260,7 @@
           "members"
         ],
         "summary": "Registra il pagamento della quota (finché gli incassi non arrivano con F4): crea il periodo\ncoperto e ricalcola lo stato. Permesso `membership.admit`.",
-        "operationId": "add_period",
+        "operationId": "members.add_period",
         "parameters": [
           {
             "name": "membership",
@@ -12317,7 +12317,7 @@
           "members"
         ],
         "summary": "Fissa a mano lo stato di un socio, o lo riporta al calcolo. Uno stato che chiude il rapporto\n(recesso, esclusione, decadenza) scrive la cessazione con la sua causale.\nPermesso `membership.status_set`.",
-        "operationId": "set_status",
+        "operationId": "members.set_status",
         "parameters": [
           {
             "name": "membership",
@@ -12367,7 +12367,7 @@
           "persons"
         ],
         "summary": "Annulla una fusione: le due schede tornano come prima. Permesso `person.merge`.",
-        "operationId": "undo_merge",
+        "operationId": "merge.undo_merge",
         "parameters": [
           {
             "name": "merge",
@@ -12407,7 +12407,7 @@
           "ledger"
         ],
         "summary": "La prima nota, filtrabile per periodo, entità, conto, tag, centro di costo, tipo e testo; in\nExcel per il commercialista. Permesso `ledger.manage`.",
-        "operationId": "movements",
+        "operationId": "ledger.movements",
         "parameters": [
           {
             "name": "from",
@@ -12558,7 +12558,7 @@
           "ledger"
         ],
         "summary": "Tag e centro di costo su più movimenti insieme. Permesso `ledger.manage`.",
-        "operationId": "classify_many",
+        "operationId": "ledger.classify_many",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12597,7 +12597,7 @@
           "network"
         ],
         "summary": "La rete di cui l'ente è capofila, con gli aggregati concessi; assente se non ne ha una.",
-        "operationId": "network",
+        "operationId": "networks.network",
         "responses": {
           "200": {
             "description": "",
@@ -12628,7 +12628,7 @@
           "network"
         ],
         "summary": "Apre la rete di cui l'ente è capofila (una per ente).",
-        "operationId": "create",
+        "operationId": "networks.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12667,7 +12667,7 @@
           "network"
         ],
         "summary": "Le reti a cui l'ente è invitato o aderisce, con gli aggregati che concede.",
-        "operationId": "memberships",
+        "operationId": "networks.memberships",
         "responses": {
           "200": {
             "description": "",
@@ -12696,7 +12696,7 @@
           "network"
         ],
         "summary": "Aderisce alla rete (o cambia gli aggregati concessi). Senza aggregati l'ente resta nella rete\nma la capofila non vede nulla.",
-        "operationId": "consent",
+        "operationId": "networks.consent",
         "parameters": [
           {
             "name": "network_membership",
@@ -12754,7 +12754,7 @@
           "network"
         ],
         "summary": "Esce dalla rete (o rifiuta l'invito): la capofila non vede più nulla.",
-        "operationId": "leave",
+        "operationId": "networks.leave",
         "parameters": [
           {
             "name": "network_membership",
@@ -12794,7 +12794,7 @@
           "network"
         ],
         "summary": "Invita un ente nella rete; un ente uscito si può reinvitare.",
-        "operationId": "invite",
+        "operationId": "networks.invite",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12833,7 +12833,7 @@
           "persons"
         ],
         "summary": "Modifica una propria nota. Permesso `person.write`.",
-        "operationId": "update",
+        "operationId": "notes.update",
         "parameters": [
           {
             "name": "note",
@@ -12881,7 +12881,7 @@
           "persons"
         ],
         "summary": "Toglie una propria nota. Permesso `person.write`.",
-        "operationId": "remove",
+        "operationId": "notes.remove",
         "parameters": [
           {
             "name": "note",
@@ -12921,7 +12921,7 @@
           "persons"
         ],
         "summary": "Informative di tutte le versioni, le più recenti prima. Permesso `person.read`.",
-        "operationId": "notices",
+        "operationId": "consents.notices",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -12962,7 +12962,7 @@
           "persons"
         ],
         "summary": "Nuova informativa in bozza. Permesso `structure.manage`.",
-        "operationId": "create_notice",
+        "operationId": "consents.create_notice",
         "requestBody": {
           "content": {
             "application/json": {
@@ -13018,7 +13018,7 @@
           "persons"
         ],
         "summary": "Modifica di un'informativa ancora in bozza: una pubblicata non cambia più, se ne fa una nuova\nversione. Permesso `structure.manage`.",
-        "operationId": "update_notice",
+        "operationId": "consents.update_notice",
         "parameters": [
           {
             "name": "notice",
@@ -13078,7 +13078,7 @@
           "persons"
         ],
         "summary": "Pubblica l'informativa e ritira la versione precedente dello stesso tipo nella stessa lingua.\nI consensi dati alla versione ritirata restano, segnati come \"versione precedente\".\nPermesso `structure.manage`.",
-        "operationId": "publish_notice",
+        "operationId": "consents.publish_notice",
         "parameters": [
           {
             "name": "notice",
@@ -13118,7 +13118,7 @@
           "portal"
         ],
         "summary": "Le ultime 30 comunicazioni ricevute da chi accede, con quante sono nuove. Restano fuori quelle\nd'accesso (con un link segreto, che vale solo nell'email) e quelle non partite. Basta l'accesso.",
-        "operationId": "center",
+        "operationId": "notifications.center",
         "responses": {
           "200": {
             "description": "",
@@ -13144,7 +13144,7 @@
           "portal"
         ],
         "summary": "Segna come viste tutte le comunicazioni ricevute fin qui. Basta l'accesso.",
-        "operationId": "seen",
+        "operationId": "notifications.seen",
         "responses": {
           "204": {
             "description": ""
@@ -13163,7 +13163,7 @@
           "auth"
         ],
         "summary": "Che cosa chiede il client, per la pagina di consenso. Va fatto l'accesso.",
-        "operationId": "preview",
+        "operationId": "oauth.preview",
         "parameters": [
           {
             "name": "response_type",
@@ -13286,7 +13286,7 @@
           "auth"
         ],
         "summary": "Concede o nega l'accesso al client; restituisce dove mandare il browser.",
-        "operationId": "decide",
+        "operationId": "oauth.decide",
         "requestBody": {
           "content": {
             "application/json": {
@@ -13342,7 +13342,7 @@
           "auth"
         ],
         "summary": "I client MCP autorizzati dall'account e non revocati.",
-        "operationId": "grants",
+        "operationId": "oauth.grants",
         "responses": {
           "200": {
             "description": "",
@@ -13381,7 +13381,7 @@
           "auth"
         ],
         "summary": "Revoca un client autorizzato: i suoi token smettono subito di valere.",
-        "operationId": "revoke_app",
+        "operationId": "oauth.revoke_app",
         "parameters": [
           {
             "name": "grant",
@@ -13421,7 +13421,7 @@
           "register"
         ],
         "summary": "Occorrenze di un periodo: chi ha `person.read` le vede tutte, gli altri solo le proprie\ncome insegnante.",
-        "operationId": "list",
+        "operationId": "register.list",
         "parameters": [
           {
             "name": "from",
@@ -13491,7 +13491,7 @@
           "register"
         ],
         "summary": "Un'occorrenza con chi partecipa e le presenze. L'insegnante vede le sue; chi ha `person.read`\ntutte.",
-        "operationId": "detail",
+        "operationId": "register.detail",
         "parameters": [
           {
             "name": "occurrence",
@@ -13536,7 +13536,7 @@
           "register"
         ],
         "summary": "Toglie una lezione fuori calendario ancora da registrare (inserita per sbaglio). Le lezioni\ndel calendario non si tolgono: si registrano come non svolte. Stessi permessi della creazione.",
-        "operationId": "remove_extra",
+        "operationId": "register.remove_extra",
         "parameters": [
           {
             "name": "occurrence",
@@ -13596,7 +13596,7 @@
           "register"
         ],
         "summary": "Registra un'occorrenza: stato, presenze, contenuti. Uno stato che non conta come svolta libera\nspazio e insegnante; tornare a uno che conta li riprende, se sono ancora liberi.",
-        "operationId": "record",
+        "operationId": "register.record",
         "parameters": [
           {
             "name": "occurrence",
@@ -13666,7 +13666,7 @@
           "register"
         ],
         "summary": "Programma il recupero di una lezione: consuma i diritti ancora aperti che quella lezione ha\ndato, e chi li aveva è l'elenco del recupero. Dall'insegnante o con `occurrence.record`.",
-        "operationId": "recover",
+        "operationId": "register.recover",
         "parameters": [
           {
             "name": "occurrence",
@@ -13743,7 +13743,7 @@
           "register"
         ],
         "summary": "Il maestro concede il recupero di una lezione a una persona dell'elenco, anche fuori dalla\nregola. Permesso `recovery.grant`.",
-        "operationId": "grant",
+        "operationId": "recoveries.grant",
         "parameters": [
           {
             "name": "occurrence",
@@ -13820,7 +13820,7 @@
           "register"
         ],
         "summary": "Toglie un calendario con le sue occorrenze future non registrate; quelle passate restano.\nPermesso `offer.manage`.",
-        "operationId": "remove_schedule",
+        "operationId": "register.remove_schedule",
         "parameters": [
           {
             "name": "offer_schedule",
@@ -13860,7 +13860,7 @@
           "structure"
         ],
         "summary": "Tipi di offerta dell'ente, con gli stati validi e da dove vengono. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "offer_types.list",
         "responses": {
           "200": {
             "description": "",
@@ -13887,7 +13887,7 @@
           "structure"
         ],
         "summary": "Nuovo tipo di offerta. Permesso `structure.manage`.",
-        "operationId": "create",
+        "operationId": "offer_types.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -13943,7 +13943,7 @@
           "structure"
         ],
         "summary": "Stati che un tipo eredita se non ne ha di propri, con il livello da cui vengono.\nPermesso `person.read`.",
-        "operationId": "inherited",
+        "operationId": "offer_types.inherited",
         "responses": {
           "200": {
             "description": "",
@@ -13969,7 +13969,7 @@
           "structure"
         ],
         "summary": "Modifica un tipo di offerta; stati assenti = tornano quelli ereditati. Permesso `structure.manage`.",
-        "operationId": "update",
+        "operationId": "offer_types.update",
         "parameters": [
           {
             "name": "offer_type",
@@ -14019,7 +14019,7 @@
           "offers"
         ],
         "summary": "Requisiti di un tipo di offerta, validi per tutte le sue offerte. Permesso `offer.manage`.",
-        "operationId": "set_type_requirements",
+        "operationId": "offers.set_type_requirements",
         "parameters": [
           {
             "name": "offer_type",
@@ -14069,7 +14069,7 @@
           "offers"
         ],
         "summary": "Offerte dell'ente, non nel cestino. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "offers.list",
         "responses": {
           "200": {
             "description": "",
@@ -14096,7 +14096,7 @@
           "offers"
         ],
         "summary": "Nuova offerta. Permesso `offer.manage`.",
-        "operationId": "create",
+        "operationId": "offers.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -14152,7 +14152,7 @@
           "offers"
         ],
         "summary": "Un'offerta con opzioni, scelte (e posti occupati) e requisiti. Permesso `person.read`.",
-        "operationId": "detail",
+        "operationId": "offers.detail",
         "parameters": [
           {
             "name": "offer",
@@ -14197,7 +14197,7 @@
           "offers"
         ],
         "summary": "Modifica un'offerta. Permesso `offer.manage`.",
-        "operationId": "update",
+        "operationId": "offers.update",
         "parameters": [
           {
             "name": "offer",
@@ -14247,7 +14247,7 @@
           "offers"
         ],
         "summary": "Add-on di un'offerta. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "addons.list",
         "parameters": [
           {
             "name": "offer",
@@ -14285,7 +14285,7 @@
           "offers"
         ],
         "summary": "Sostituisce gli add-on dell'offerta. Permesso `offer.manage`.",
-        "operationId": "put",
+        "operationId": "addons.put",
         "parameters": [
           {
             "name": "offer",
@@ -14335,7 +14335,7 @@
           "money"
         ],
         "summary": "Politica dei solleciti dell'offerta (null = eredita). Permesso `offer.manage`.",
-        "operationId": "set_offer",
+        "operationId": "dunning.set_offer",
         "parameters": [
           {
             "name": "offer",
@@ -14385,7 +14385,7 @@
           "offers"
         ],
         "summary": "Iscrizioni di un'offerta: prima chi ha il posto, poi la lista d'attesa in ordine.\nPermesso `person.read`.",
-        "operationId": "list",
+        "operationId": "enrollments.list",
         "parameters": [
           {
             "name": "offer",
@@ -14423,7 +14423,7 @@
           "offers"
         ],
         "summary": "Iscrive una persona allo sportello. Permesso `enrollment.write`.",
-        "operationId": "create",
+        "operationId": "enrollments.create",
         "parameters": [
           {
             "name": "offer",
@@ -14490,7 +14490,7 @@
           "offers"
         ],
         "summary": "Approva o ritira in blocco iscrizioni dell'offerta. Permesso `enrollment.write`.",
-        "operationId": "bulk",
+        "operationId": "enrollment_bulk.bulk",
         "parameters": [
           {
             "name": "offer",
@@ -14547,7 +14547,7 @@
           "inventory"
         ],
         "summary": "Il kit dell'offerta. Permesso `person.read`.",
-        "operationId": "get",
+        "operationId": "loan_kits.get",
         "parameters": [
           {
             "name": "offer",
@@ -14592,7 +14592,7 @@
           "inventory"
         ],
         "summary": "Salva il kit dell'offerta: categorie esistenti, senza doppioni. Permesso `offer.manage`.",
-        "operationId": "set",
+        "operationId": "loan_kits.set",
         "parameters": [
           {
             "name": "offer",
@@ -14652,7 +14652,7 @@
           "inventory"
         ],
         "summary": "Gli iscritti in corso a cui manca qualcosa del kit. Permesso `person.read`.",
-        "operationId": "pending",
+        "operationId": "loan_kits.pending",
         "parameters": [
           {
             "name": "offer",
@@ -14692,7 +14692,7 @@
           "register"
         ],
         "summary": "Una lezione fuori calendario: senza orario dell'offerta né assegnazione, per le lezioni\nestemporanee o per chi non lavora a orari fissi. Occupa insegnante e spazio come le altre.\nPermesso `occurrence.record`, o l'insegnante che insegna già nell'offerta, per sé.",
-        "operationId": "add_extra",
+        "operationId": "register.add_extra",
         "parameters": [
           {
             "name": "offer",
@@ -14779,7 +14779,7 @@
           "register"
         ],
         "summary": "Genera le occorrenze dei calendari dall'inizio dell'offerta (o da oggi). Ripetibile: quelle\nche ci sono già restano; quelle con spazio o insegnante occupati si saltano e si elencano.\nPermesso `offer.manage`.",
-        "operationId": "generate",
+        "operationId": "register.generate",
         "parameters": [
           {
             "name": "offer",
@@ -14836,7 +14836,7 @@
           "offers"
         ],
         "summary": "Opzioni e scelte dell'offerta, per codice: si aggiungono, si modificano, e quelle che non ci sono\npiù si tolgono se nessuna iscrizione le usa. Permesso `offer.manage`.",
-        "operationId": "set_options",
+        "operationId": "offers.set_options",
         "parameters": [
           {
             "name": "offer",
@@ -14896,7 +14896,7 @@
           "bookings"
         ],
         "summary": "La regola del titolo d'ingresso dell'offerta, se ne vende uno. Permesso `person.read`.",
-        "operationId": "rule",
+        "operationId": "passes.rule",
         "parameters": [
           {
             "name": "offer",
@@ -14948,7 +14948,7 @@
           "bookings"
         ],
         "summary": "Imposta o toglie (`null`) la regola del titolo dell'offerta. Permesso `offer.manage`.",
-        "operationId": "set_rule",
+        "operationId": "passes.set_rule",
         "parameters": [
           {
             "name": "offer",
@@ -15014,7 +15014,7 @@
           "money"
         ],
         "summary": "Listino dell'offerta. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "prices.list",
         "parameters": [
           {
             "name": "offer",
@@ -15052,7 +15052,7 @@
           "money"
         ],
         "summary": "Sostituisce il listino dell'offerta. Permesso `offer.manage`.",
-        "operationId": "put",
+        "operationId": "prices.put",
         "parameters": [
           {
             "name": "offer",
@@ -15115,7 +15115,7 @@
           "offers"
         ],
         "summary": "Requisiti propri dell'offerta (sostituiscono quelli del tipo con lo stesso codice).\nPermesso `offer.manage`.",
-        "operationId": "set_requirements",
+        "operationId": "offers.set_requirements",
         "parameters": [
           {
             "name": "offer",
@@ -15165,7 +15165,7 @@
           "offers"
         ],
         "summary": "Prova una regola scritta, senza salvarla, sulle ultime 30 iscrizioni vive dell'offerta: chi la\nrispetterebbe e chi no. Permesso `offer.manage`.",
-        "operationId": "preview",
+        "operationId": "enrollment_rules.preview",
         "parameters": [
           {
             "name": "offer",
@@ -15225,7 +15225,7 @@
           "register"
         ],
         "summary": "Calendari di un'offerta. Permesso `person.read`.",
-        "operationId": "schedules",
+        "operationId": "register.schedules",
         "parameters": [
           {
             "name": "offer",
@@ -15263,7 +15263,7 @@
           "register"
         ],
         "summary": "Aggiunge un calendario all'offerta. Permesso `offer.manage`.",
-        "operationId": "add_schedule",
+        "operationId": "register.add_schedule",
         "parameters": [
           {
             "name": "offer",
@@ -15320,7 +15320,7 @@
           "register"
         ],
         "summary": "Gli insegnanti del corso. Permesso `person.read`.",
-        "operationId": "teachers",
+        "operationId": "teaching.teachers",
         "parameters": [
           {
             "name": "offer",
@@ -15358,7 +15358,7 @@
           "register"
         ],
         "summary": "Sostituisce gli insegnanti del corso: tengono le lezioni del corso (tutti gli iscritti fra\npresenti e assenti) e ne possono mettere l'orario. Permesso `offer.manage`.",
-        "operationId": "set_teachers",
+        "operationId": "teaching.set_teachers",
         "parameters": [
           {
             "name": "offer",
@@ -15408,7 +15408,7 @@
           "governance"
         ],
         "summary": "Nomina in una carica. Permesso `governance.manage`.",
-        "operationId": "appoint",
+        "operationId": "governance.appoint",
         "requestBody": {
           "content": {
             "application/json": {
@@ -15454,7 +15454,7 @@
           "governance"
         ],
         "summary": "Chiude una carica (dimissioni, fine mandato). Permesso `governance.manage`.",
-        "operationId": "end_office",
+        "operationId": "governance.end_office",
         "parameters": [
           {
             "name": "office",
@@ -15504,7 +15504,7 @@
           "governance"
         ],
         "summary": "La lista delle consegne (e gli incarichi) di una carica. Permesso `person.read`.",
-        "operationId": "office_tasks",
+        "operationId": "governance.office_tasks",
         "parameters": [
           {
             "name": "office",
@@ -15544,7 +15544,7 @@
           "structure"
         ],
         "summary": "Elenchi di opzioni dell'ente con le voci, in ordine. Permesso `person.read`.",
-        "operationId": "option_lists",
+        "operationId": "custom_fields.option_lists",
         "responses": {
           "200": {
             "description": "",
@@ -15571,7 +15571,7 @@
           "structure"
         ],
         "summary": "Nuovo elenco di opzioni. Permesso `structure.manage`.",
-        "operationId": "create_option_list",
+        "operationId": "custom_fields.create_option_list",
         "requestBody": {
           "content": {
             "application/json": {
@@ -15627,7 +15627,7 @@
           "structure"
         ],
         "summary": "Modifica nome e voci di un elenco. Permesso `structure.manage`.",
-        "operationId": "update_option_list",
+        "operationId": "custom_fields.update_option_list",
         "parameters": [
           {
             "name": "option_list",
@@ -15677,7 +15677,7 @@
           "persons"
         ],
         "summary": "Organizzazioni dell'ente, cercate per nome o codice fiscale. Permesso `person.read`.",
-        "operationId": "organizations",
+        "operationId": "relations.organizations",
         "parameters": [
           {
             "name": "q",
@@ -15714,7 +15714,7 @@
           "persons"
         ],
         "summary": "Nuova organizzazione. Permesso `person.write`.",
-        "operationId": "create_organization",
+        "operationId": "relations.create_organization",
         "requestBody": {
           "content": {
             "application/json": {
@@ -15760,7 +15760,7 @@
           "persons"
         ],
         "summary": "Modifica un'organizzazione. Permesso `person.write`.",
-        "operationId": "update_organization",
+        "operationId": "relations.update_organization",
         "parameters": [
           {
             "name": "organization",
@@ -15810,7 +15810,7 @@
           "money"
         ],
         "summary": "Preventivi a un'organizzazione, dai più recenti. Permesso `person.read`.",
-        "operationId": "of_organization",
+        "operationId": "estimates.of_organization",
         "parameters": [
           {
             "name": "organization",
@@ -15850,7 +15850,7 @@
           "money"
         ],
         "summary": "Fatture emesse a un'organizzazione, dalle più recenti. Permesso `person.read`.",
-        "operationId": "of_organization",
+        "operationId": "invoices.of_organization",
         "parameters": [
           {
             "name": "organization",
@@ -15890,7 +15890,7 @@
           "staff"
         ],
         "summary": "Il tesoriere verifica l'IBAN (con chi l'ha comunicato, fuori dal gestionale): da qui vale per\ni bonifici. Chi l'ha inserito non lo verifica. Permesso `payout.manage`.",
-        "operationId": "verify",
+        "operationId": "staff.verify",
         "parameters": [
           {
             "name": "payee_account",
@@ -15940,7 +15940,7 @@
           "money"
         ],
         "summary": "Registra un incasso manuale e lo ripartisce sulle rate scelte, dalla più vecchia.\nPermesso `payment.record`.",
-        "operationId": "record",
+        "operationId": "payments.record",
         "requestBody": {
           "content": {
             "application/json": {
@@ -15986,7 +15986,7 @@
           "money"
         ],
         "summary": "Avvia un pagamento online del residuo delle rate scelte. Permesso `payment.record`.",
-        "operationId": "checkout",
+        "operationId": "providers.checkout",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16032,7 +16032,7 @@
           "money"
         ],
         "summary": "Emette la ricevuta di un incasso che non l'ha ancora. Permesso `payment.record`.",
-        "operationId": "create",
+        "operationId": "receipts.create",
         "parameters": [
           {
             "name": "payment",
@@ -16089,7 +16089,7 @@
           "money"
         ],
         "summary": "Rimborsa la parte libera di un incasso (non ripartita su rate), o la mette a credito di chi ha\npagato. Il denaro restituito storna la ricevuta per lo stesso importo, con una nota di credito\ncollegata; il credito no, perché resta all'ente e paga altre rate. Permesso `refund.approve`.",
-        "operationId": "refund",
+        "operationId": "credit.refund",
         "parameters": [
           {
             "name": "payment",
@@ -16146,7 +16146,7 @@
           "money"
         ],
         "summary": "Annulla un incasso manuale registrato per errore: non si cancella, passa ad annullato con motivo\ne autore. Le rate tornano da pagare, la ricevuta si storna con una nota di credito, un pagamento\ncol credito torna sul conto, un bonifico dell'estratto conto torna da abbinare. Permesso\n`payment.void`.",
-        "operationId": "void",
+        "operationId": "payments.void",
         "parameters": [
           {
             "name": "payment",
@@ -16213,7 +16213,7 @@
           "staff"
         ],
         "summary": "Le distinte dei bonifici. Permesso `payout.manage`.",
-        "operationId": "batches",
+        "operationId": "staff.batches",
         "responses": {
           "200": {
             "description": "",
@@ -16240,7 +16240,7 @@
           "staff"
         ],
         "summary": "Prepara la distinta dei bonifici: i compensi non pagati dell'entità, per chi ha un IBAN\nvalido e verificato dal tesoriere; gli altri restano fuori con il motivo. Permesso\n`payout.manage`.",
-        "operationId": "prepare",
+        "operationId": "staff.prepare",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16286,7 +16286,7 @@
           "staff"
         ],
         "summary": "Il file pain.001.001.09 della distinta, da caricare nell'home banking dell'entità.\nPermesso `payout.manage`.",
-        "operationId": "xml",
+        "operationId": "staff.xml",
         "parameters": [
           {
             "name": "payout_batch",
@@ -16329,7 +16329,7 @@
           "persons"
         ],
         "summary": "Nuova relazione. Permesso `person.write`.",
-        "operationId": "create",
+        "operationId": "relations.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16385,7 +16385,7 @@
           "persons"
         ],
         "summary": "Chiude oggi una relazione in corso. Permesso `person.write`.",
-        "operationId": "end",
+        "operationId": "relations.end",
         "parameters": [
           {
             "name": "person_relation",
@@ -16425,7 +16425,7 @@
           "persons"
         ],
         "summary": "Apre un rapporto, controllando i requisiti del tipo alla data di inizio. Permesso `person.write`.",
-        "operationId": "open",
+        "operationId": "relationships.open",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16481,7 +16481,7 @@
           "persons"
         ],
         "summary": "Cambia i campi personalizzati di un rapporto (`null` toglie un valore). Permesso `person.write`.",
-        "operationId": "set_custom",
+        "operationId": "relationships.set_custom",
         "parameters": [
           {
             "name": "person_relationship",
@@ -16541,7 +16541,7 @@
           "persons"
         ],
         "summary": "Chiude oggi un rapporto in corso. Permesso `person.write`.",
-        "operationId": "end",
+        "operationId": "relationships.end",
         "parameters": [
           {
             "name": "person_relationship",
@@ -16581,7 +16581,7 @@
           "persons"
         ],
         "summary": "Elenco delle persone. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "persons.index",
         "parameters": [
           {
             "name": "q",
@@ -16657,7 +16657,7 @@
           "persons"
         ],
         "summary": "Nuova persona. Permesso `person.write`.",
-        "operationId": "create",
+        "operationId": "persons.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16723,7 +16723,7 @@
           "persons"
         ],
         "summary": "Possibili doppioni: stessa email, stesso telefono, nome simile con la stessa data di nascita\n(o senza date). Esclusi quelli segnalati come persone diverse. Permesso `person.merge`.",
-        "operationId": "duplicates",
+        "operationId": "merge.duplicates",
         "responses": {
           "200": {
             "description": "",
@@ -16762,7 +16762,7 @@
           "persons"
         ],
         "summary": "Elenco delle persone in CSV o Excel, con la ricerca dell'elenco. Permesso `person.read`.",
-        "operationId": "export",
+        "operationId": "person_io.export",
         "parameters": [
           {
             "name": "format",
@@ -16845,7 +16845,7 @@
           "persons"
         ],
         "summary": "Importa persone da un file CSV o XLSX (prima riga: intestazioni). Prima un'anteprima con\n`dry_run=true`; poi lo stesso file crea le righe valide e salta le altre. Permesso `person.write`.",
-        "operationId": "import",
+        "operationId": "person_io.import",
         "parameters": [
           {
             "name": "dry_run",
@@ -16917,7 +16917,7 @@
           "persons"
         ],
         "summary": "Le etichette degli indirizzi da stampare, con la ricerca e l'ordine dell'elenco: chi ha via e\ncomune. Resta nel registro come un'esportazione. Permesso `person.read`.",
-        "operationId": "labels",
+        "operationId": "person_io.labels",
         "parameters": [
           {
             "name": "q",
@@ -16975,7 +16975,7 @@
           "persons"
         ],
         "summary": "Unisce due schede della stessa persona, campo per campo. Annullabile per 30 giorni.\nPermesso `person.merge`.",
-        "operationId": "merge",
+        "operationId": "merge.merge",
         "requestBody": {
           "content": {
             "application/json": {
@@ -17031,7 +17031,7 @@
           "persons"
         ],
         "summary": "Segna due schede come persone diverse: non si propongono più come doppioni. Permesso `person.merge`.",
-        "operationId": "not_duplicate",
+        "operationId": "merge.not_duplicate",
         "requestBody": {
           "content": {
             "application/json": {
@@ -17070,7 +17070,7 @@
           "persons"
         ],
         "summary": "Scheda di una persona. Permesso `person.read`.",
-        "operationId": "get",
+        "operationId": "persons.show",
         "parameters": [
           {
             "name": "person",
@@ -17125,7 +17125,7 @@
           "persons"
         ],
         "summary": "Modifica della scheda: si mandano tutti i campi. Permesso `person.write`.",
-        "operationId": "update",
+        "operationId": "persons.update",
         "parameters": [
           {
             "name": "person",
@@ -17200,7 +17200,7 @@
           "persons"
         ],
         "summary": "Sposta una persona nel cestino. Chi ha un account attivo si disattiva prima. Permesso `person.write`.",
-        "operationId": "delete",
+        "operationId": "trash.delete",
         "parameters": [
           {
             "name": "person",
@@ -17250,7 +17250,7 @@
           "roles"
         ],
         "summary": "Account e ruoli di una persona. Permesso `person.read`.",
-        "operationId": "access",
+        "operationId": "roles.access",
         "parameters": [
           {
             "name": "person",
@@ -17297,7 +17297,7 @@
           "persons"
         ],
         "summary": "Anonimizza una persona (diritto alla cancellazione compatibile con gli obblighi contabili):\nla scheda perde nome, codice fiscale, nascita, recapiti, indirizzo e campi personalizzati;\ndocumenti, note, messaggi e preferenze si cancellano; l'account si disattiva. Non si torna\nindietro. Permesso `person.erase`.",
-        "operationId": "anonymize_person",
+        "operationId": "gdpr.anonymize_person",
         "parameters": [
           {
             "name": "person",
@@ -17364,7 +17364,7 @@
           "persons"
         ],
         "summary": "Tessere di una persona, dalla più recente. Permesso `person.read`.",
-        "operationId": "of_person",
+        "operationId": "affiliations.of_person",
         "parameters": [
           {
             "name": "person",
@@ -17404,7 +17404,7 @@
           "money"
         ],
         "summary": "Addebiti della persona con le loro rate. Permesso `person.read`.",
-        "operationId": "of_person",
+        "operationId": "charges.of_person",
         "parameters": [
           {
             "name": "person",
@@ -17442,7 +17442,7 @@
           "money"
         ],
         "summary": "Addebito a mano, fuori da un'offerta (un libro di spartiti, un rimborso spese): una rata sola,\nche poi si incassa e si riceve come le altre. Permesso `payment.record`.",
-        "operationId": "create_manual",
+        "operationId": "charges.create_manual",
         "parameters": [
           {
             "name": "person",
@@ -17499,7 +17499,7 @@
           "persons"
         ],
         "summary": "Controlli che scattano oggi su una persona. Permesso `person.read`.",
-        "operationId": "of_person",
+        "operationId": "checks.of_person",
         "parameters": [
           {
             "name": "person",
@@ -17539,7 +17539,7 @@
           "staff"
         ],
         "summary": "Il collaboratore dichiara i compensi di lavoro sportivo ricevuti da altri enti nell'anno.\nLo staff o la persona stessa.",
-        "operationId": "declare",
+        "operationId": "staff_records.declare",
         "parameters": [
           {
             "name": "person",
@@ -17589,7 +17589,7 @@
           "safeguarding"
         ],
         "summary": "Registra l'accettazione firmata su carta. Permesso `safeguarding.manage`.",
-        "operationId": "record_acceptance",
+        "operationId": "safeguarding.record_acceptance",
         "parameters": [
           {
             "name": "person",
@@ -17639,7 +17639,7 @@
           "persons"
         ],
         "summary": "Consensi della persona per ogni informativa in vigore, con lo stato e lo storico.\nPermesso `person.read`.",
-        "operationId": "of_person",
+        "operationId": "consents.of_person",
         "parameters": [
           {
             "name": "person",
@@ -17677,7 +17677,7 @@
           "persons"
         ],
         "summary": "Registra un consenso o una revoca allo sportello. Finché la persona non ha l'età per decidere da\nsé lo dà un tutore che può firmare; con la regola `one_with_declaration` e più tutori serve la\ndichiarazione. Permesso `person.write`.",
-        "operationId": "record",
+        "operationId": "consents.record",
         "parameters": [
           {
             "name": "person",
@@ -17727,7 +17727,7 @@
           "money"
         ],
         "summary": "Credito della persona, per entità. Permesso `person.read`.",
-        "operationId": "of_person",
+        "operationId": "credit.of_person",
         "parameters": [
           {
             "name": "person",
@@ -17767,7 +17767,7 @@
           "persons"
         ],
         "summary": "Valori dei campi personalizzati di una persona. La lettura di dati particolari resta\nnell'audit. Permesso `person.read`.",
-        "operationId": "person_values",
+        "operationId": "custom_fields.person_values",
         "parameters": [
           {
             "name": "person",
@@ -17812,7 +17812,7 @@
           "persons"
         ],
         "summary": "Salva valori dei campi personalizzati. Si scrivono solo i campi che l'account può leggere.\nPermesso `person.write`.",
-        "operationId": "update_person_values",
+        "operationId": "custom_fields.update_person_values",
         "parameters": [
           {
             "name": "person",
@@ -17872,7 +17872,7 @@
           "persons"
         ],
         "summary": "Tutti i dati di una persona in un file JSON (diritto di accesso e portabilità): la scheda e ogni\nriga che la nomina, tabella per tabella, senza segreti e dati cifrati. Permesso `data.export`.",
-        "operationId": "export_person",
+        "operationId": "gdpr.export_person",
         "parameters": [
           {
             "name": "person",
@@ -17915,7 +17915,7 @@
           "persons"
         ],
         "summary": "Registra il decesso: account disattivato, ruoli e tutele in cui è tutore chiusi, nessuna\ncomunicazione; per ogni minore rimasto senza quel tutore una nota fissata alla segreteria.\nAnnullabile. Permesso `person.set_deceased`.",
-        "operationId": "set_deceased",
+        "operationId": "merge.set_deceased",
         "parameters": [
           {
             "name": "person",
@@ -17973,7 +17973,7 @@
           "persons"
         ],
         "summary": "Annulla la registrazione del decesso (errore di segreteria): tutto torna come prima.\nPermesso `person.set_deceased`.",
-        "operationId": "undo_deceased",
+        "operationId": "merge.undo_deceased",
         "parameters": [
           {
             "name": "person",
@@ -18013,7 +18013,7 @@
           "persons"
         ],
         "summary": "Documenti di una persona, i più recenti per primi. Permesso `person.read`.",
-        "operationId": "of_person",
+        "operationId": "documents.of_person",
         "parameters": [
           {
             "name": "person",
@@ -18051,7 +18051,7 @@
           "persons"
         ],
         "summary": "Registra un documento della persona. Permesso `person.write`.",
-        "operationId": "create",
+        "operationId": "documents.create",
         "parameters": [
           {
             "name": "person",
@@ -18118,7 +18118,7 @@
           "staff"
         ],
         "summary": "Chiede un rimborso spese. Lo staff o la persona stessa.",
-        "operationId": "submit",
+        "operationId": "staff_records.submit",
         "parameters": [
           {
             "name": "person",
@@ -18175,7 +18175,7 @@
           "persons"
         ],
         "summary": "Tutori e minori di una persona, prima le tutele in corso. Permesso `person.read`.",
-        "operationId": "family",
+        "operationId": "guardianships.family",
         "parameters": [
           {
             "name": "person",
@@ -18222,7 +18222,7 @@
           "documents"
         ],
         "summary": "Documenti emessi a una persona. Permesso `person.read`.",
-        "operationId": "of_person",
+        "operationId": "document_templates.of_person",
         "parameters": [
           {
             "name": "person",
@@ -18260,7 +18260,7 @@
           "documents"
         ],
         "summary": "Emette a una persona un documento dalla versione in uso del modello: i dati si fissano adesso.\nPermesso `person.write`.",
-        "operationId": "issue",
+        "operationId": "document_templates.issue",
         "parameters": [
           {
             "name": "person",
@@ -18327,7 +18327,7 @@
           "documents"
         ],
         "summary": "Anteprima di un documento prima di emetterlo: la versione in uso del modello con i dati della\npersona e i valori scritti fin qui; un campo ancora vuoto mostra la sua etichetta tra parentesi.\nPagina HTML, non salva niente. Permesso `person.read`.",
-        "operationId": "issue_preview",
+        "operationId": "document_templates.issue_preview",
         "parameters": [
           {
             "name": "person",
@@ -18390,7 +18390,7 @@
           "persons"
         ],
         "summary": "Fusioni ancora annullabili in cui la persona è la scheda che resta. Permesso `person.merge`.",
-        "operationId": "merges",
+        "operationId": "merge.merges",
         "parameters": [
           {
             "name": "person",
@@ -18430,7 +18430,7 @@
           "persons"
         ],
         "summary": "Nuova nota sulla persona. Permesso `person.write`.",
-        "operationId": "create",
+        "operationId": "notes.create",
         "parameters": [
           {
             "name": "person",
@@ -18497,7 +18497,7 @@
           "bookings"
         ],
         "summary": "I titoli d'ingresso della persona: la segreteria di tutti, gli altri propri e dei figli.",
-        "operationId": "of_person",
+        "operationId": "passes.of_person",
         "parameters": [
           {
             "name": "person",
@@ -18547,7 +18547,7 @@
           "staff"
         ],
         "summary": "Il conto valido del collaboratore (solo le ultime cifre). Lo staff o la persona stessa.",
-        "operationId": "payee_account",
+        "operationId": "staff.payee_account",
         "parameters": [
           {
             "name": "person",
@@ -18589,7 +18589,7 @@
           "staff"
         ],
         "summary": "Nuovo IBAN del collaboratore: sostituisce il precedente e non vale per i bonifici finché il\ntesoriere non lo verifica. Lo staff o la persona stessa.",
-        "operationId": "set_payee_account",
+        "operationId": "staff.set_payee_account",
         "parameters": [
           {
             "name": "person",
@@ -18646,7 +18646,7 @@
           "money"
         ],
         "summary": "Incassi che riguardano la persona: pagati da lei o ripartiti sulle sue rate. Permesso `person.read`.",
-        "operationId": "of_person",
+        "operationId": "payments.of_person",
         "parameters": [
           {
             "name": "person",
@@ -18686,7 +18686,7 @@
           "persons"
         ],
         "summary": "Relazioni di una persona, nei due versi. Permesso `person.read`.",
-        "operationId": "of_person",
+        "operationId": "relations.of_person",
         "parameters": [
           {
             "name": "person",
@@ -18726,7 +18726,7 @@
           "persons"
         ],
         "summary": "Rapporti di una persona con l'ente. Permesso `person.read`.",
-        "operationId": "of_person",
+        "operationId": "relationships.of_person",
         "parameters": [
           {
             "name": "person",
@@ -18766,7 +18766,7 @@
           "persons"
         ],
         "summary": "Ripristina una persona dal cestino, con tutti i collegamenti. Permesso `trash.restore`.",
-        "operationId": "restore",
+        "operationId": "trash.restore",
         "parameters": [
           {
             "name": "person",
@@ -18806,7 +18806,7 @@
           "persons"
         ],
         "summary": "Gruppi di una persona, con lo storico. Permesso `person.read`.",
-        "operationId": "of_person",
+        "operationId": "groups.of_person",
         "parameters": [
           {
             "name": "person",
@@ -18846,7 +18846,7 @@
           "money"
         ],
         "summary": "Riepilogo delle detrazioni di chi paga, per anno: per i 730. Permesso `person.read`.",
-        "operationId": "tax_summary",
+        "operationId": "fiscal.tax_summary",
         "parameters": [
           {
             "name": "person",
@@ -18899,7 +18899,7 @@
           "money"
         ],
         "summary": "Emette il riepilogo per il 730 di chi paga come documento, dal modello `riepilogo-730`, con\nil QR della verifica: resta fra i documenti emessi della persona. Permesso `person.write`.",
-        "operationId": "tax_document",
+        "operationId": "fiscal.tax_document",
         "parameters": [
           {
             "name": "person",
@@ -18956,7 +18956,7 @@
           "persons"
         ],
         "summary": "Cronologia di una persona. Le note \"solo l'autore\" degli altri non compaiono. Permesso `person.read`.",
-        "operationId": "timeline",
+        "operationId": "notes.timeline",
         "parameters": [
           {
             "name": "person",
@@ -19006,7 +19006,7 @@
           "persons"
         ],
         "summary": "Comuni per l'autocompletamento del luogo di nascita (`Nome (SIGLA)`).",
-        "operationId": "places",
+        "operationId": "places.places",
         "parameters": [
           {
             "name": "q",
@@ -19045,7 +19045,7 @@
           "platform"
         ],
         "summary": "Accesso di un operatore della piattaforma.",
-        "operationId": "login",
+        "operationId": "console.login",
         "requestBody": {
           "content": {
             "application/json": {
@@ -19086,7 +19086,7 @@
           "platform"
         ],
         "summary": "Accessi falliti di tutta la piattaforma, per ente e per indirizzo, con gli allarmi.",
-        "operationId": "login_failures",
+        "operationId": "console.login_failures",
         "parameters": [
           {
             "name": "hours",
@@ -19129,7 +19129,7 @@
           "platform"
         ],
         "summary": "Esce dalla console.",
-        "operationId": "logout",
+        "operationId": "console.logout",
         "responses": {
           "204": {
             "description": ""
@@ -19143,7 +19143,7 @@
           "platform"
         ],
         "summary": "L'operatore della sessione.",
-        "operationId": "me",
+        "operationId": "console.me",
         "responses": {
           "200": {
             "description": "",
@@ -19174,7 +19174,7 @@
           "platform"
         ],
         "summary": "Le pratiche di recupero, dalle più recenti.",
-        "operationId": "list",
+        "operationId": "access_recovery.list",
         "responses": {
           "200": {
             "description": "",
@@ -19198,7 +19198,7 @@
           "platform"
         ],
         "summary": "Conclude la pratica: dopo l'attesa e senza opposizioni il nuovo amministratore riceve l'invito.",
-        "operationId": "complete",
+        "operationId": "access_recovery.complete",
         "parameters": [
           {
             "name": "recovery",
@@ -19243,7 +19243,7 @@
           "platform"
         ],
         "summary": "Crea un ente nuovo in prova con il suo amministratore. Pubblica.",
-        "operationId": "signup",
+        "operationId": "signup.signup",
         "requestBody": {
           "content": {
             "application/json": {
@@ -19294,7 +19294,7 @@
           "platform"
         ],
         "summary": "Gli enti della piattaforma, dai più recenti, al massimo 100.",
-        "operationId": "tenants",
+        "operationId": "console.tenants",
         "parameters": [
           {
             "name": "q",
@@ -19342,7 +19342,7 @@
           "platform"
         ],
         "summary": "Gli account con un ruolo di un ente: quelli con cui si può entrare per assistenza.",
-        "operationId": "accounts",
+        "operationId": "console.accounts",
         "parameters": [
           {
             "name": "tenant",
@@ -19377,7 +19377,7 @@
           "platform"
         ],
         "summary": "Apre la pratica di recupero e avvisa i vecchi amministratori.",
-        "operationId": "open",
+        "operationId": "access_recovery.open",
         "parameters": [
           {
             "name": "tenant",
@@ -19429,7 +19429,7 @@
           "platform"
         ],
         "summary": "Attiva o disattiva un ente: disattivo, resta consultabile in sola lettura.",
-        "operationId": "set_status",
+        "operationId": "console.set_status",
         "parameters": [
           {
             "name": "tenant",
@@ -19474,7 +19474,7 @@
           "platform"
         ],
         "summary": "Apre un accesso di supporto: una sessione a tempo come quell'account, registrata e visibile\nall'ente.",
-        "operationId": "support",
+        "operationId": "console.support",
         "parameters": [
           {
             "name": "tenant",
@@ -19526,7 +19526,7 @@
           "portal"
         ],
         "summary": "Le categorie di beni che si possono chiedere. Basta l'accesso.",
-        "operationId": "categories",
+        "operationId": "loan_requests.categories",
         "responses": {
           "200": {
             "description": "",
@@ -19555,7 +19555,7 @@
           "portal"
         ],
         "summary": "I beni in consegna a chi accede e ai figli. Basta l'accesso.",
-        "operationId": "portal",
+        "operationId": "loans.portal",
         "responses": {
           "200": {
             "description": "",
@@ -19584,7 +19584,7 @@
           "portal"
         ],
         "summary": "Aggiunge un figlio minorenne: nasce la sua scheda e chi accede ne diventa genitore con tutti i\npermessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo\ncollega la segreteria. Basta l'accesso.",
-        "operationId": "add_child",
+        "operationId": "families.add_child",
         "requestBody": {
           "content": {
             "application/json": {
@@ -19640,7 +19640,7 @@
           "safeguarding"
         ],
         "summary": "I codici da accettare per chi accede e i minori di cui è tutore. Basta l'accesso.",
-        "operationId": "portal_conduct",
+        "operationId": "safeguarding.portal_conduct",
         "responses": {
           "200": {
             "description": "",
@@ -19669,7 +19669,7 @@
           "safeguarding"
         ],
         "summary": "Accetta il codice per sé o per un minore di cui si è tutori. Basta l'accesso.",
-        "operationId": "portal_accept",
+        "operationId": "safeguarding.portal_accept",
         "requestBody": {
           "content": {
             "application/json": {
@@ -19708,7 +19708,7 @@
           "portal"
         ],
         "summary": "Le richieste della famiglia e le iscrizioni vive per cui farne. Basta l'accesso.",
-        "operationId": "portal_list",
+        "operationId": "document_requests.portal_list",
         "responses": {
           "200": {
             "description": "",
@@ -19732,7 +19732,7 @@
           "portal"
         ],
         "summary": "Chiede l'attestato di frequenza di un'iscrizione viva della famiglia, o il riepilogo per il 730\ndi un anno delle spese pagate da una persona della famiglia (che deve averne). Una richiesta\nuguale ancora in attesa basta: la seconda è rifiutata. Basta l'accesso.",
-        "operationId": "request",
+        "operationId": "document_requests.request",
         "requestBody": {
           "content": {
             "application/json": {
@@ -19788,7 +19788,7 @@
           "portal"
         ],
         "summary": "PDF di una ricevuta o nota di credito della famiglia: pagata da chi accede o su rate della sua\nfamiglia. Basta l'accesso.",
-        "operationId": "document",
+        "operationId": "portal.document",
         "parameters": [
           {
             "name": "document",
@@ -19831,7 +19831,7 @@
           "portal"
         ],
         "summary": "Gli incarichi di chi accede, con la lettera da leggere. Basta l'accesso.",
-        "operationId": "portal",
+        "operationId": "staff.portal",
         "responses": {
           "200": {
             "description": "",
@@ -19860,7 +19860,7 @@
           "portal"
         ],
         "summary": "Presa visione della lettera d'incarico, dal portale di chi ha l'incarico. Basta l'accesso.",
-        "operationId": "acknowledge",
+        "operationId": "staff.acknowledge",
         "parameters": [
           {
             "name": "engagement",
@@ -19900,7 +19900,7 @@
           "portal"
         ],
         "summary": "Iscrive online sé o un figlio che si può iscrivere; per un figlio firma chi accede. Stessa\nlogica dello sportello, con le finestre d'iscrizione. Basta l'accesso.",
-        "operationId": "enroll",
+        "operationId": "portal.enroll",
         "requestBody": {
           "content": {
             "application/json": {
@@ -19966,7 +19966,7 @@
           "portal"
         ],
         "summary": "La famiglia di chi accede. Basta l'accesso.",
-        "operationId": "family_of_me",
+        "operationId": "portal.family_of_me",
         "responses": {
           "200": {
             "description": "",
@@ -19995,7 +19995,7 @@
           "portal"
         ],
         "summary": "Le richieste della famiglia, con l'esito. Basta l'accesso.",
-        "operationId": "mine",
+        "operationId": "loan_requests.mine",
         "responses": {
           "200": {
             "description": "",
@@ -20022,7 +20022,7 @@
           "portal"
         ],
         "summary": "Chiede un bene dal portale, per sé o per un figlio. Una sola richiesta aperta per persona e\ncategoria. Basta l'accesso.",
-        "operationId": "ask",
+        "operationId": "loan_requests.ask",
         "requestBody": {
           "content": {
             "application/json": {
@@ -20078,7 +20078,7 @@
           "portal"
         ],
         "summary": "Le preferenze di chi accede: le categorie facoltative che lo riguardano. Basta l'accesso.",
-        "operationId": "preferences",
+        "operationId": "notifications.preferences",
         "responses": {
           "200": {
             "description": "",
@@ -20105,7 +20105,7 @@
           "portal"
         ],
         "summary": "Accende o spegne una categoria facoltativa per chi accede. Basta l'accesso.",
-        "operationId": "set_preference",
+        "operationId": "notifications.set_preference",
         "requestBody": {
           "content": {
             "application/json": {
@@ -20144,7 +20144,7 @@
           "portal"
         ],
         "summary": "Offerte a cui ci si iscrive online oggi: pubblicate e con una finestra aperta (o senza\nfinestre). Basta l'accesso.",
-        "operationId": "offers",
+        "operationId": "portal.offers",
         "responses": {
           "200": {
             "description": "",
@@ -20173,7 +20173,7 @@
           "portal"
         ],
         "summary": "Informative da leggere per iscriversi a un'offerta: privacy e regolamento da accettare, le\naltre (immagini, comunicazioni) a scelta. Basta l'accesso.",
-        "operationId": "notices",
+        "operationId": "portal.notices",
         "parameters": [
           {
             "name": "offer",
@@ -20213,7 +20213,7 @@
           "portal"
         ],
         "summary": "\"Paga ora\": pagamento online delle rate scelte, di chi accede o dei minori di cui può pagare.\nBasta l'accesso.",
-        "operationId": "pay",
+        "operationId": "portal.pay",
         "requestBody": {
           "content": {
             "application/json": {
@@ -20269,7 +20269,7 @@
           "portal"
         ],
         "summary": "Iscrizioni, rate e incassi di una persona della famiglia. Basta l'accesso.",
-        "operationId": "person",
+        "operationId": "portal.person",
         "parameters": [
           {
             "name": "person",
@@ -20316,7 +20316,7 @@
           "portal"
         ],
         "summary": "Avviso d'assenza per una lezione futura della persona; la regola del registro decide se dà\ndiritto al recupero.",
-        "operationId": "absence",
+        "operationId": "portal.absence",
         "parameters": [
           {
             "name": "person",
@@ -20383,7 +20383,7 @@
           "portal"
         ],
         "summary": "Tessere di una persona della famiglia, con il QR per la verifica allo sportello. Basta l'accesso.",
-        "operationId": "cards",
+        "operationId": "portal.cards",
         "parameters": [
           {
             "name": "person",
@@ -20433,7 +20433,7 @@
           "portal"
         ],
         "summary": "La tessera in PDF dal modello \"tessera\" dell'ente (formato CR80, per la stampa su PVC), con il\nQR della verifica. Basta l'accesso.",
-        "operationId": "card_pdf",
+        "operationId": "portal.card_pdf",
         "parameters": [
           {
             "name": "person",
@@ -20494,7 +20494,7 @@
           "portal"
         ],
         "summary": "Documenti a scadenza di una persona della famiglia (certificato medico…), col semaforo.\nBasta l'accesso.",
-        "operationId": "documents",
+        "operationId": "portal.documents",
         "parameters": [
           {
             "name": "person",
@@ -20539,7 +20539,7 @@
           "portal"
         ],
         "summary": "La famiglia registra un documento (es. il nuovo certificato medico): resta da verificare per\nla segreteria. Basta l'accesso.",
-        "operationId": "add_document",
+        "operationId": "portal.add_document",
         "parameters": [
           {
             "name": "person",
@@ -20606,7 +20606,7 @@
           "portal"
         ],
         "summary": "Dal portale: il file di un documento proprio o di un figlio.",
-        "operationId": "portal_download",
+        "operationId": "document_files.portal_download",
         "parameters": [
           {
             "name": "person",
@@ -20665,7 +20665,7 @@
           "portal"
         ],
         "summary": "Dal portale: carica il file di un documento proprio o di un figlio, finché non è verificato.",
-        "operationId": "portal_upload",
+        "operationId": "document_files.portal_upload",
         "parameters": [
           {
             "name": "person",
@@ -20748,7 +20748,7 @@
           "portal"
         ],
         "summary": "Invita l'altro genitore di un figlio: diventa suo tutore con tutti i permessi e riceve il link per\nscegliere la password (se ha già un account, ritrova il figlio al prossimo accesso). Lo può fare\nchi ne è tutore; la segreteria vede e può cambiare la tutela come tutte le altre.",
-        "operationId": "invite_guardian",
+        "operationId": "families.invite_guardian",
         "parameters": [
           {
             "name": "person",
@@ -20835,7 +20835,7 @@
           "portal"
         ],
         "summary": "I recuperi ancora da fare della persona, separati per origine e con la scadenza.",
-        "operationId": "recoveries",
+        "operationId": "portal.recoveries",
         "parameters": [
           {
             "name": "person",
@@ -20885,7 +20885,7 @@
           "portal"
         ],
         "summary": "Il registro di una persona della famiglia: lezioni, presenze, argomenti e compiti.",
-        "operationId": "register",
+        "operationId": "portal.register",
         "parameters": [
           {
             "name": "person",
@@ -20953,7 +20953,7 @@
           "safeguarding"
         ],
         "summary": "A chi si può segnalare: le entità con un responsabile in carica. Basta l'accesso.",
-        "operationId": "channels",
+        "operationId": "safeguarding.channels",
         "responses": {
           "200": {
             "description": "",
@@ -20982,7 +20982,7 @@
           "safeguarding"
         ],
         "summary": "Invia una segnalazione riservata al responsabile dell'entità, che riceve un'email senza il\ncontenuto. Basta l'accesso.",
-        "operationId": "submit_report",
+        "operationId": "safeguarding.submit_report",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21021,7 +21021,7 @@
           "portal"
         ],
         "summary": "Riepilogo per il 730 di chi accede, come pagante. Basta l'accesso.",
-        "operationId": "tax_summary",
+        "operationId": "portal.tax_summary",
         "parameters": [
           {
             "name": "year",
@@ -21065,7 +21065,7 @@
           "practices"
         ],
         "summary": "I tipi di pratica. Permesso `practice.manage`.",
-        "operationId": "types",
+        "operationId": "practices.types",
         "responses": {
           "200": {
             "description": "",
@@ -21094,7 +21094,7 @@
           "practices"
         ],
         "summary": "Le pratiche. Permesso `practice.manage`.",
-        "operationId": "list",
+        "operationId": "practices.list",
         "parameters": [
           {
             "name": "year",
@@ -21136,7 +21136,7 @@
           "practices"
         ],
         "summary": "Una nuova pratica. Permesso `practice.manage`.",
-        "operationId": "create",
+        "operationId": "practices.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21182,7 +21182,7 @@
           "practices"
         ],
         "summary": "Modifica una pratica (stato, incasso, pubblicazione). Permesso `practice.manage`.",
-        "operationId": "update",
+        "operationId": "practices.update",
         "parameters": [
           {
             "name": "practice",
@@ -21242,7 +21242,7 @@
           "bookings"
         ],
         "summary": "I tariffari dell'ente. Basta l'accesso: servono anche allo sportello.",
-        "operationId": "list",
+        "operationId": "price_lists.list",
         "responses": {
           "200": {
             "description": "",
@@ -21269,7 +21269,7 @@
           "bookings"
         ],
         "summary": "Nuovo tariffario. Permesso `structure.manage`.",
-        "operationId": "create",
+        "operationId": "price_lists.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21325,7 +21325,7 @@
           "bookings"
         ],
         "summary": "Modifica un tariffario: le prenotazioni già fatte tengono il prezzo di allora. Permesso\n`structure.manage`.",
-        "operationId": "update",
+        "operationId": "price_lists.update",
         "parameters": [
           {
             "name": "price_list",
@@ -21390,7 +21390,7 @@
           "bookings"
         ],
         "summary": "Toglie un tariffario che nessuno spazio usa. Permesso `structure.manage`.",
-        "operationId": "remove",
+        "operationId": "price_lists.remove",
         "parameters": [
           {
             "name": "price_list",
@@ -21440,7 +21440,7 @@
           "money"
         ],
         "summary": "Regole di prezzo dell'ente. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "price_rules.list",
         "responses": {
           "200": {
             "description": "",
@@ -21467,7 +21467,7 @@
           "money"
         ],
         "summary": "Nuova regola di prezzo, o modifica di quella con lo stesso codice: vale per gli addebiti futuri.\nPermesso `offer.manage`.",
-        "operationId": "put",
+        "operationId": "price_rules.put",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21506,7 +21506,7 @@
           "money"
         ],
         "summary": "Campi che le condizioni e gli scaglioni delle regole di prezzo possono usare.\nPermesso `person.read`.",
-        "operationId": "catalog",
+        "operationId": "price_rules.catalog",
         "responses": {
           "200": {
             "description": "",
@@ -21535,7 +21535,7 @@
           "money"
         ],
         "summary": "Prova una regola, senza salvarla, sulle ultime 30 iscrizioni vive: a chi si applica e di quanto\ncambierebbe il listino scontabile, da sola. Permesso `offer.manage`.",
-        "operationId": "preview",
+        "operationId": "price_rules.preview",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21584,7 +21584,7 @@
           "money"
         ],
         "summary": "Elimina una regola: gli addebiti già creati conservano le loro rettifiche. Permesso `offer.manage`.",
-        "operationId": "delete",
+        "operationId": "price_rules.delete",
         "parameters": [
           {
             "name": "code",
@@ -21623,7 +21623,7 @@
           "structure"
         ],
         "summary": "Profili disponibili, con la versione già applicata all'ente. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "profiles.list",
         "responses": {
           "200": {
             "description": "",
@@ -21652,7 +21652,7 @@
           "structure"
         ],
         "summary": "Prova o applica un profilo: è un import della sua configurazione, con le stesse regole.\nPermesso `config.import`.",
-        "operationId": "apply",
+        "operationId": "profiles.apply",
         "parameters": [
           {
             "name": "code",
@@ -21718,7 +21718,7 @@
           "public"
         ],
         "summary": "La pratica dal link dell'avviso: chi la chiede e fino a quando ci si può opporre. Pubblica.",
-        "operationId": "notice",
+        "operationId": "access_recovery.notice",
         "parameters": [
           {
             "name": "token",
@@ -21759,7 +21759,7 @@
           "public"
         ],
         "summary": "L'opposizione di un vecchio amministratore: ferma la pratica. Pubblica, dal link dell'avviso.",
-        "operationId": "object",
+        "operationId": "access_recovery.object",
         "parameters": [
           {
             "name": "token",
@@ -21793,7 +21793,7 @@
           "bookings"
         ],
         "summary": "Gli spazi che si prenotano senza accesso; un nascosto solo chiesto per codice. Senza accesso.",
-        "operationId": "spaces",
+        "operationId": "public_bookings.spaces",
         "parameters": [
           {
             "name": "space",
@@ -21831,7 +21831,7 @@
           "bookings"
         ],
         "summary": "Paga online la prenotazione trattenuta fatta senza accesso: chi ha il codice avvia il\npagamento, intestato a chi ha prenotato. Senza accesso.",
-        "operationId": "pay",
+        "operationId": "public_bookings.pay",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21872,7 +21872,7 @@
           "bookings"
         ],
         "summary": "Prenota senza accesso uno spazio aperto a tutti: gratis è subito confermata, altrimenti resta\ntrattenuta finché chi prenota non paga online (`/public/booking-payments`). Senza accesso.",
-        "operationId": "book",
+        "operationId": "public_bookings.book",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21933,7 +21933,7 @@
           "bookings"
         ],
         "summary": "La prenotazione del link firmato dell'email. Senza accesso: basta il link.",
-        "operationId": "show",
+        "operationId": "public_bookings.show",
         "parameters": [
           {
             "name": "code",
@@ -21983,7 +21983,7 @@
           "bookings"
         ],
         "summary": "Annulla dal link firmato, fino alle ore della regola prima dell'inizio. Senza accesso.",
-        "operationId": "cancel",
+        "operationId": "public_bookings.cancel",
         "parameters": [
           {
             "name": "code",
@@ -22043,7 +22043,7 @@
           "bookings"
         ],
         "summary": "Dalla lista d'attesa prende il posto liberato, se c'è ancora: online e a pagamento resta\ntrattenuta finché non paga. Senza accesso.",
-        "operationId": "claim",
+        "operationId": "public_bookings.claim",
         "parameters": [
           {
             "name": "code",
@@ -22103,7 +22103,7 @@
           "bookings"
         ],
         "summary": "Cambia data dal link firmato, fino alle ore della regola prima dell'inizio: stessi turni,\npersone, dati e prezzo, in un orario libero e prenotabile adesso. Senza accesso.",
-        "operationId": "reschedule",
+        "operationId": "public_bookings.reschedule",
         "parameters": [
           {
             "name": "code",
@@ -22183,7 +22183,7 @@
           "bookings"
         ],
         "summary": "Gli orari del giorno nello spazio della prenotazione, per cambiare data dal link firmato.\nSenza accesso.",
-        "operationId": "reschedule_slots",
+        "operationId": "public_bookings.reschedule_slots",
         "parameters": [
           {
             "name": "code",
@@ -22245,7 +22245,7 @@
           "public"
         ],
         "summary": "Verifica pubblica di una tessera dal QR: vale oggi o no. Nessun accesso.",
-        "operationId": "check_card",
+        "operationId": "portal.check_card",
         "parameters": [
           {
             "name": "code",
@@ -22286,7 +22286,7 @@
           "bookings"
         ],
         "summary": "Ingresso del volontario col codice d'accesso, senza account: vede lo spazio, la sua lista,\nquanti sono passati e l'esito della prenotazione, nient'altro.",
-        "operationId": "volunteer",
+        "operationId": "checkin.volunteer",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22327,7 +22327,7 @@
           "bookings"
         ],
         "summary": "Le prenotazioni di oggi della lista, per controllare senza rete: codice, iniziali, persone e\ntariffe. Solo per le liste che lo permettono.",
-        "operationId": "offline_bookings",
+        "operationId": "checkin.offline_bookings",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22381,7 +22381,7 @@
           "bookings"
         ],
         "summary": "Carica i passaggi fatti senza rete. Il primo che arriva vale; una prenotazione già passata resta\ncome passaggio `duplicate`, mai cancellato. Rimandare lo stesso passaggio dallo stesso\ndispositivo non cambia nulla. Vale fino a 24 ore dopo la scadenza dell'accesso.",
-        "operationId": "sync",
+        "operationId": "checkin.sync",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22422,7 +22422,7 @@
           "public"
         ],
         "summary": "Verifica pubblica di un documento dal suo codice (il QR stampato): dice chi l'ha emesso, quando\ne per quanto, senza dati delle persone. Nessun accesso richiesto.",
-        "operationId": "verify",
+        "operationId": "receipts.verify",
         "parameters": [
           {
             "name": "code",
@@ -22463,7 +22463,7 @@
           "public"
         ],
         "summary": "Il file dal link dell'email, finché il token non scade. Pubblica, senza accesso.",
-        "operationId": "public_file",
+        "operationId": "exports.public_file",
         "parameters": [
           {
             "name": "token",
@@ -22509,7 +22509,7 @@
           "public"
         ],
         "summary": "Pagina di pagamento del provider finto: importo, chi incassa e stato. Solo con `FAKE_PAYMENTS=true`.",
-        "operationId": "fake_checkout",
+        "operationId": "providers.fake_checkout",
         "parameters": [
           {
             "name": "reference",
@@ -22550,7 +22550,7 @@
           "portal"
         ],
         "summary": "Registrazione di una famiglia, senza accesso: arriva per email il link per scegliere la password\n(o, a chi ha già un account, un link di accesso). Risponde sempre 204, così non rivela chi ha\ngià un account. 404 se l'ente non la consente.",
-        "operationId": "signup",
+        "operationId": "families.signup",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22594,7 +22594,7 @@
           "public"
         ],
         "summary": "Attività aperte alle iscrizioni online, per le pagine pubbliche e i siti dell'ente. Nessun\naccesso.",
-        "operationId": "public_offers",
+        "operationId": "portal.public_offers",
         "responses": {
           "200": {
             "description": "",
@@ -22618,7 +22618,7 @@
           "public"
         ],
         "summary": "Le attività aperte come calendario iCal (un evento di giornata intera dall'inizio alla fine),\nda aggiungere al calendario o al sito. Nessun accesso.",
-        "operationId": "public_calendar",
+        "operationId": "portal.public_calendar",
         "responses": {
           "200": {
             "description": "Calendario",
@@ -22635,7 +22635,7 @@
           "bookings"
         ],
         "summary": "Orari di un giorno di uno spazio aperto a tutti, col prezzo di chi non è socio. Senza accesso.",
-        "operationId": "slots",
+        "operationId": "public_bookings.slots",
         "parameters": [
           {
             "name": "space",
@@ -22702,7 +22702,7 @@
           "public"
         ],
         "summary": "Pagina trasparenza: i contributi pubblici incassati nell'anno, il responsabile della tutela e\ngli organi pubblicati con le cariche dell'anno e i compensi.\nPubblica, senza accesso.",
-        "operationId": "transparency",
+        "operationId": "practices.transparency",
         "parameters": [
           {
             "name": "year",
@@ -22738,7 +22738,7 @@
           "public"
         ],
         "summary": "Che cosa disiscrive il link di un'email. Pubblica, senza accesso.",
-        "operationId": "unsubscribe_info",
+        "operationId": "notifications.unsubscribe_info",
         "parameters": [
           {
             "name": "token",
@@ -22777,7 +22777,7 @@
           "public"
         ],
         "summary": "Disiscrizione in un clic (anche dal client di posta, RFC 8058): spegne solo quella categoria,\nricevute e solleciti continuano. Pubblica, senza accesso.",
-        "operationId": "unsubscribe",
+        "operationId": "notifications.unsubscribe",
         "parameters": [
           {
             "name": "token",
@@ -22811,7 +22811,7 @@
           "public"
         ],
         "summary": "Siti autorizzati dell'ente del dominio, per l'intestazione delle pagine /widget. Nessun accesso.",
-        "operationId": "public_list",
+        "operationId": "widgets.public_list",
         "responses": {
           "200": {
             "description": "",
@@ -22832,7 +22832,7 @@
           "public"
         ],
         "summary": "Il widget per la pagina /widget/w/<codice>: cosa mostra e con che stile. Nessun accesso.",
-        "operationId": "public_widget",
+        "operationId": "widgets.public_widget",
         "parameters": [
           {
             "name": "code",
@@ -22873,7 +22873,7 @@
           "persons"
         ],
         "summary": "Tipi di relazione dell'ente. Permesso `person.read`.",
-        "operationId": "relation_types",
+        "operationId": "relations.relation_types",
         "responses": {
           "200": {
             "description": "",
@@ -22900,7 +22900,7 @@
           "persons"
         ],
         "summary": "Nuovo tipo di relazione. Permesso `structure.manage`.",
-        "operationId": "create_relation_type",
+        "operationId": "relations.create_relation_type",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22956,7 +22956,7 @@
           "persons"
         ],
         "summary": "Tipi di rapporto dell'ente. Servono a chi assegna i rapporti: permesso `person.read`.",
-        "operationId": "types",
+        "operationId": "relationships.types",
         "responses": {
           "200": {
             "description": "",
@@ -22983,7 +22983,7 @@
           "persons"
         ],
         "summary": "Nuovo tipo di rapporto. Permesso `structure.manage`.",
-        "operationId": "create_type",
+        "operationId": "relationships.create_type",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23039,7 +23039,7 @@
           "persons"
         ],
         "summary": "Modifica un tipo di rapporto. Permesso `structure.manage`.",
-        "operationId": "update_type",
+        "operationId": "relationships.update_type",
         "parameters": [
           {
             "name": "relationship_type",
@@ -23089,7 +23089,7 @@
           "money"
         ],
         "summary": "Voci d'entrata dell'ente. Permesso `person.read`.",
-        "operationId": "categories",
+        "operationId": "prices.categories",
         "responses": {
           "200": {
             "description": "",
@@ -23116,7 +23116,7 @@
           "money"
         ],
         "summary": "Nuova voce d'entrata, o modifica di quella con lo stesso codice. Permesso `structure.manage`.",
-        "operationId": "save_category",
+        "operationId": "prices.save_category",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23155,7 +23155,7 @@
           "money"
         ],
         "summary": "Catalogo delle nature dell'entrata, uguale per tutti gli enti. Permesso `person.read`.",
-        "operationId": "natures",
+        "operationId": "prices.natures",
         "responses": {
           "200": {
             "description": "",
@@ -23184,7 +23184,7 @@
           "money"
         ],
         "summary": "Incassi di un periodo divisi per sezione. Permesso `payment.record`.",
-        "operationId": "by_section",
+        "operationId": "section_revenue.by_section",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -23265,7 +23265,7 @@
           "money"
         ],
         "summary": "Gli stessi incassi per sezione come file. Permesso `payment.record`.",
-        "operationId": "export",
+        "operationId": "section_revenue.export",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -23339,7 +23339,7 @@
           "money"
         ],
         "summary": "Atteso e incassato per sezione, con le ricevute del periodo per la quadratura.\nPermesso `payment.record`.",
-        "operationId": "overview",
+        "operationId": "section_revenue.overview",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -23394,7 +23394,7 @@
           "roles"
         ],
         "summary": "Assegna un ruolo a un account. Permesso `role.manage`.",
-        "operationId": "assign",
+        "operationId": "roles.assign",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23450,7 +23450,7 @@
           "roles"
         ],
         "summary": "Toglie un ruolo da oggi: l'assegnazione resta nello storico con la data di fine (o sparisce se\nnon era ancora cominciata). L'ultimo amministratore non si toglie. Permesso `role.manage`.",
-        "operationId": "end",
+        "operationId": "roles.end",
         "parameters": [
           {
             "name": "role_assignment",
@@ -23500,7 +23500,7 @@
           "roles"
         ],
         "summary": "Ruoli dell'ente, permessi disponibili e ambiti. Permesso `role.manage`.",
-        "operationId": "list",
+        "operationId": "roles.list",
         "responses": {
           "200": {
             "description": "",
@@ -23534,7 +23534,7 @@
           "roles"
         ],
         "summary": "Nuovo ruolo. Permesso `role.manage`.",
-        "operationId": "create",
+        "operationId": "roles.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23590,7 +23590,7 @@
           "roles"
         ],
         "summary": "Un ruolo con chi lo ha. Permesso `role.manage`.",
-        "operationId": "get",
+        "operationId": "roles.get",
         "parameters": [
           {
             "name": "role",
@@ -23635,7 +23635,7 @@
           "roles"
         ],
         "summary": "Modifica nome e permessi di un ruolo (non il ruolo di sistema). Permesso `role.manage`.",
-        "operationId": "update",
+        "operationId": "roles.update",
         "parameters": [
           {
             "name": "role",
@@ -23695,7 +23695,7 @@
           "safeguarding"
         ],
         "summary": "Responsabile e codice in vigore di ogni entità. Permesso `safeguarding.manage`.",
-        "operationId": "overview",
+        "operationId": "safeguarding.overview",
         "responses": {
           "200": {
             "description": "",
@@ -23724,7 +23724,7 @@
           "safeguarding"
         ],
         "summary": "Elenco senza testo. Solo il responsabile in carica; agli altri un elenco vuoto.",
-        "operationId": "reports",
+        "operationId": "safeguarding.reports",
         "responses": {
           "200": {
             "description": "",
@@ -23753,7 +23753,7 @@
           "safeguarding"
         ],
         "summary": "Legge una segnalazione: la lettura va nell'audit. Solo il responsabile in carica.",
-        "operationId": "read_report",
+        "operationId": "safeguarding.read_report",
         "parameters": [
           {
             "name": "safeguarding_report",
@@ -23800,7 +23800,7 @@
           "safeguarding"
         ],
         "summary": "Prende in carico o chiude una segnalazione. Solo il responsabile in carica.",
-        "operationId": "report_status",
+        "operationId": "safeguarding.report_status",
         "parameters": [
           {
             "name": "safeguarding_report",
@@ -23860,7 +23860,7 @@
           "persons"
         ],
         "summary": "Ricerca globale (barra in alto): le 8 persone più vicine. Senza `person.read` non trova nessuno.",
-        "operationId": "search",
+        "operationId": "search.index",
         "parameters": [
           {
             "name": "q",
@@ -23900,7 +23900,7 @@
           "structure"
         ],
         "summary": "Stagioni dell'ente, dalla più recente, per scegliere dove sta un'offerta. Permesso `person.read`.",
-        "operationId": "seasons",
+        "operationId": "structure.seasons",
         "responses": {
           "200": {
             "description": "",
@@ -23927,7 +23927,7 @@
           "structure"
         ],
         "summary": "Nuova stagione. Permesso `structure.manage`.",
-        "operationId": "create_season",
+        "operationId": "structure.create_season",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23983,7 +23983,7 @@
           "structure"
         ],
         "summary": "Modifica di una stagione (anche apertura e chiusura). Permesso `structure.manage`.",
-        "operationId": "update_season",
+        "operationId": "structure.update_season",
         "parameters": [
           {
             "name": "season",
@@ -24043,7 +24043,7 @@
           "domains"
         ],
         "summary": "Ente del dominio della richiesta. Pubblico.",
-        "operationId": "site",
+        "operationId": "domains.site",
         "responses": {
           "200": {
             "description": "",
@@ -24074,7 +24074,7 @@
           "structure"
         ],
         "summary": "Toglie una chiusura e libera lo spazio. Permesso `structure.manage`.",
-        "operationId": "reopen",
+        "operationId": "spaces.reopen",
         "parameters": [
           {
             "name": "space_closure",
@@ -24114,7 +24114,7 @@
           "structure"
         ],
         "summary": "Spazi dell'ente, in ordine di nome. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "spaces.list",
         "responses": {
           "200": {
             "description": "",
@@ -24141,7 +24141,7 @@
           "structure"
         ],
         "summary": "Nuovo spazio, anche dentro un altro. Permesso `structure.manage`.",
-        "operationId": "create",
+        "operationId": "spaces.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -24197,7 +24197,7 @@
           "structure"
         ],
         "summary": "Modifica uno spazio; uno spazio non può stare dentro sé stesso o un suo sottospazio. Permesso\n`structure.manage`.",
-        "operationId": "update",
+        "operationId": "spaces.update",
         "parameters": [
           {
             "name": "space",
@@ -24257,7 +24257,7 @@
           "bookings"
         ],
         "summary": "Prenotabilità, orari, regole, tariffe e modulo di uno spazio. Permesso `structure.manage`.",
-        "operationId": "settings",
+        "operationId": "bookings.settings",
         "parameters": [
           {
             "name": "space",
@@ -24302,7 +24302,7 @@
           "bookings"
         ],
         "summary": "Salva prenotabilità, orari, regole e tariffe dello spazio. Permesso `structure.manage`.",
-        "operationId": "save_settings",
+        "operationId": "bookings.save_settings",
         "parameters": [
           {
             "name": "space",
@@ -24352,7 +24352,7 @@
           "bookings"
         ],
         "summary": "Le prenotazioni di uno spazio in un periodo come file, con le risposte al modulo: una riga per\npartecipante se lo spazio li chiede. Permesso `payment.record`.",
-        "operationId": "export",
+        "operationId": "bookings.export",
         "parameters": [
           {
             "name": "space",
@@ -24434,7 +24434,7 @@
           "bookings"
         ],
         "summary": "Le liste d'ingresso dello spazio, con passati e attesi di oggi. Permesso `person.read`.",
-        "operationId": "lists",
+        "operationId": "checkin.lists",
         "parameters": [
           {
             "name": "space",
@@ -24472,7 +24472,7 @@
           "bookings"
         ],
         "summary": "Sostituisce le liste dello spazio, per codice: una lista con passaggi non si toglie. Permesso\n`structure.manage`.",
-        "operationId": "save_lists",
+        "operationId": "checkin.save_lists",
         "parameters": [
           {
             "name": "space",
@@ -24525,7 +24525,7 @@
           "structure"
         ],
         "summary": "Chiude uno spazio (e i sottospazi) per un periodo: festività, manutenzione, uso del Comune.\nPermesso `structure.manage`.",
-        "operationId": "close",
+        "operationId": "spaces.close",
         "parameters": [
           {
             "name": "space",
@@ -24592,7 +24592,7 @@
           "structure"
         ],
         "summary": "Occupazioni di uno spazio in un intervallo, comprese quelle dello spazio che lo contiene e\ndelle sue parti. Permesso `person.read`.",
-        "operationId": "occupations",
+        "operationId": "spaces.occupations",
         "parameters": [
           {
             "name": "space",
@@ -24650,7 +24650,7 @@
           "bookings"
         ],
         "summary": "Orari di un giorno di uno spazio prenotabile, liberi o occupati, col prezzo. Basta l'accesso.",
-        "operationId": "slots",
+        "operationId": "bookings.slots",
         "parameters": [
           {
             "name": "space",
@@ -24712,7 +24712,7 @@
           "auth"
         ],
         "summary": "Ritorno dal fornitore, sull'indirizzo della piattaforma: identifica l'account nell'ente e\npassa al dominio di partenza già autenticati (o al secondo passaggio, se l'account ha la\nverifica in due passaggi). Gli errori tornano alla pagina di accesso come `?sso=<codice>`.",
-        "operationId": "callback",
+        "operationId": "sso.callback",
         "parameters": [
           {
             "name": "state",
@@ -24753,7 +24753,7 @@
           "auth"
         ],
         "summary": "Pagina del fornitore finto: si sceglie l'email con cui \"accedere\". Solo con `SSO_DEV=true`.",
-        "operationId": "dev_form",
+        "operationId": "sso.dev_form",
         "parameters": [
           {
             "name": "state",
@@ -24796,7 +24796,7 @@
           "register"
         ],
         "summary": "Ore dello staff in un periodo, dalle occorrenze registrate. Chi ha `person.read` vede tutti,\ngli altri solo le proprie.",
-        "operationId": "staff_hours",
+        "operationId": "register.staff_hours",
         "parameters": [
           {
             "name": "from",
@@ -24845,7 +24845,7 @@
           "staff"
         ],
         "summary": "I ruoli dello staff (elenco `staff_roles`, creato alla prima occorrenza). Permesso\n`person.read`.",
-        "operationId": "roles",
+        "operationId": "staff.roles",
         "responses": {
           "200": {
             "description": "",
@@ -24874,7 +24874,7 @@
           "staff"
         ],
         "summary": "I collaboratori del lavoro sportivo con i compensi dell'anno rispetto alle soglie: avvisi per\nchi è vicino o oltre, nessun blocco. Permesso `person.read`.",
-        "operationId": "thresholds",
+        "operationId": "staff_records.thresholds",
         "parameters": [
           {
             "name": "year",
@@ -24914,7 +24914,7 @@
           "structure"
         ],
         "summary": "Passaggio di gruppo o di posizione: chiude il periodo in corso e ne apre uno nuovo, così lo\nstorico resta. Permesso `person.write`.",
-        "operationId": "change",
+        "operationId": "groups.change",
         "parameters": [
           {
             "name": "standing_group_member",
@@ -24981,7 +24981,7 @@
           "structure"
         ],
         "summary": "Esce dal gruppo: il periodo si chiude e resta nello storico. Permesso `person.write`.",
-        "operationId": "leave",
+        "operationId": "groups.leave",
         "parameters": [
           {
             "name": "standing_group_member",
@@ -25041,7 +25041,7 @@
           "structure"
         ],
         "summary": "Gruppi stabili, con quanti ne fanno parte oggi. Permesso `person.read`.",
-        "operationId": "list",
+        "operationId": "groups.list",
         "responses": {
           "200": {
             "description": "",
@@ -25068,7 +25068,7 @@
           "structure"
         ],
         "summary": "Nuovo gruppo stabile. Permesso `structure.manage`.",
-        "operationId": "create",
+        "operationId": "groups.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25114,7 +25114,7 @@
           "structure"
         ],
         "summary": "Modifica un gruppo stabile. Permesso `structure.manage`.",
-        "operationId": "update",
+        "operationId": "groups.update",
         "parameters": [
           {
             "name": "standing_group",
@@ -25164,7 +25164,7 @@
           "structure"
         ],
         "summary": "Chi fa parte del gruppo (o tutto lo storico), per posizione e cognome. Permesso `person.read`.",
-        "operationId": "members",
+        "operationId": "groups.members",
         "parameters": [
           {
             "name": "standing_group",
@@ -25211,7 +25211,7 @@
           "structure"
         ],
         "summary": "Aggiunge una persona al gruppo. Permesso `person.write`.",
-        "operationId": "join",
+        "operationId": "groups.join",
         "parameters": [
           {
             "name": "standing_group",
@@ -25278,7 +25278,7 @@
           "structure"
         ],
         "summary": "Tutta la struttura dell'ente, per la pagina Organizzazione. Permesso `structure.manage`.",
-        "operationId": "get",
+        "operationId": "structure.get",
         "responses": {
           "200": {
             "description": "",
@@ -25314,7 +25314,7 @@
           "platform"
         ],
         "summary": "Gli accessi di supporto all'ente, con motivo e scritture fatte. Permesso `role.manage`.",
-        "operationId": "accesses",
+        "operationId": "console.accesses",
         "responses": {
           "200": {
             "description": "",
@@ -25343,7 +25343,7 @@
           "ledger"
         ],
         "summary": "I tag dell'ente. Permesso `ledger.manage`.",
-        "operationId": "tags",
+        "operationId": "ledger.tags",
         "responses": {
           "200": {
             "description": "",
@@ -25370,7 +25370,7 @@
           "ledger"
         ],
         "summary": "Un nuovo tag. Permesso `ledger.manage`.",
-        "operationId": "create_tag",
+        "operationId": "ledger.create_tag",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25416,7 +25416,7 @@
           "governance"
         ],
         "summary": "Segna fatta una voce. Permesso `governance.manage`.",
-        "operationId": "task_done",
+        "operationId": "governance.task_done",
         "parameters": [
           {
             "name": "task",
@@ -25466,7 +25466,7 @@
           "persons"
         ],
         "summary": "Calcola il codice fiscale dai dati anagrafici, da controllare con quello vero (omocodie).",
-        "operationId": "compute",
+        "operationId": "places.compute",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25512,7 +25512,7 @@
           "money"
         ],
         "summary": "Detrazioni del catalogo della piattaforma in vigore oggi. Permesso `person.read`.",
-        "operationId": "tax_rules",
+        "operationId": "receipts.tax_rules",
         "responses": {
           "200": {
             "description": "",
@@ -25541,7 +25541,7 @@
           "register"
         ],
         "summary": "I miei allievi (assegnazioni in corso) e i miei corsi collettivi, con il loro orario se c'è.\nBasta l'accesso: ognuno vede solo i propri.",
-        "operationId": "mine",
+        "operationId": "teaching.mine",
         "responses": {
           "200": {
             "description": "",
@@ -25567,7 +25567,7 @@
           "structure"
         ],
         "summary": "Tutti i dati dell'ente in un ZIP di file JSON Lines. Permesso `data.export`.",
-        "operationId": "export",
+        "operationId": "gdpr.export",
         "responses": {
           "200": {
             "description": "ZIP",
@@ -25589,7 +25589,7 @@
           "portal"
         ],
         "summary": "Accende o spegne la registrazione delle famiglie dal portale. Permesso `structure.manage`.",
-        "operationId": "set_signup",
+        "operationId": "families.set_signup",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25628,7 +25628,7 @@
           "structure"
         ],
         "summary": "La lingua predefinita dell'ente.",
-        "operationId": "tenant",
+        "operationId": "languages.tenant",
         "responses": {
           "200": {
             "description": "",
@@ -25652,7 +25652,7 @@
           "structure"
         ],
         "summary": "Cambia la lingua predefinita dell'ente. Permesso `structure.manage`.",
-        "operationId": "set_tenant",
+        "operationId": "languages.set_tenant",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25691,7 +25691,7 @@
           "structure"
         ],
         "summary": "Nasconde dal menu del gestionale i moduli che l'ente non usa. Le pagine e le API restano:\nè ordine, non un permesso. Permesso `structure.manage`.",
-        "operationId": "set_modules",
+        "operationId": "families.set_modules",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25740,7 +25740,7 @@
           "structure"
         ],
         "summary": "Etichette personalizzate nella lingua dell'ente. Per ogni account del back-office.",
-        "operationId": "list",
+        "operationId": "terms.list",
         "responses": {
           "200": {
             "description": "",
@@ -25767,7 +25767,7 @@
           "structure"
         ],
         "summary": "Imposta o toglie l'etichetta di un termine, per l'ente o per un'unità. Permesso `structure.manage`.",
-        "operationId": "set",
+        "operationId": "terms.set",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25816,7 +25816,7 @@
           "structure"
         ],
         "summary": "Vocabolario valido per l'ente o per un'unità, con il livello da cui viene ogni termine.\nPermesso `structure.manage`.",
-        "operationId": "resolved",
+        "operationId": "terms.resolved",
         "parameters": [
           {
             "name": "section_id",
@@ -25860,7 +25860,7 @@
           "domains"
         ],
         "summary": "Per il proxy (es. Caddy `on_demand_tls ask`): 200 solo per domini attivi o sottodomini di enti\nesistenti, così nessuno fa emettere certificati per nomi a caso.",
-        "operationId": "tls_ask",
+        "operationId": "domains.tls_ask",
         "parameters": [
           {
             "name": "domain",
@@ -25887,7 +25887,7 @@
           "persons"
         ],
         "summary": "Persone nel cestino ancora ripristinabili. Permesso `trash.restore`.",
-        "operationId": "list",
+        "operationId": "trash.list",
         "responses": {
           "200": {
             "description": "",
@@ -25926,7 +25926,7 @@
           "structure"
         ],
         "summary": "Nuovo tipo di unità. Permesso `structure.manage`.",
-        "operationId": "create_unit_type",
+        "operationId": "structure.create_unit_type",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25982,7 +25982,7 @@
           "structure"
         ],
         "summary": "Nuova unità organizzativa (sezione, scuola, gruppo). Permesso `structure.manage`.\nUnità attive dell'ente, per scegliere dove sta un'offerta o un gruppo. Permesso `person.read`.",
-        "operationId": "units",
+        "operationId": "structure.units",
         "responses": {
           "200": {
             "description": "",
@@ -26008,7 +26008,7 @@
         "tags": [
           "structure"
         ],
-        "operationId": "create_unit",
+        "operationId": "structure.create_unit",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26074,7 +26074,7 @@
           "structure"
         ],
         "summary": "Modifica di un'unità (anche disattivarla). Permesso `structure.manage`.",
-        "operationId": "update_unit",
+        "operationId": "structure.update_unit",
         "parameters": [
           {
             "name": "unit",
@@ -26134,7 +26134,7 @@
           "public-api"
         ],
         "summary": "Le iscrizioni dell'ente, dalla più vecchia. Chiave con `enrollments.read`.",
-        "operationId": "enrollments",
+        "operationId": "api_v1.enrollments",
         "parameters": [
           {
             "name": "status",
@@ -26243,7 +26243,7 @@
           "public-api"
         ],
         "summary": "Le attività (offerte) dell'ente. Chiave con `offers.read`.",
-        "operationId": "offers",
+        "operationId": "api_v1.offers",
         "responses": {
           "200": {
             "description": "",
@@ -26289,7 +26289,7 @@
           "staff"
         ],
         "summary": "Se i volontari di oggi sono coperti da una polizza: l'avviso sta con le polizze, perché i\nvolontari vanno assicurati (art. 18 CTS). Permesso `person.read`.",
-        "operationId": "volunteer_coverage",
+        "operationId": "staff_records.volunteer_coverage",
         "responses": {
           "200": {
             "description": "",
@@ -26315,7 +26315,7 @@
           "webhooks"
         ],
         "summary": "I webhook, le ultime consegne e il catalogo degli eventi. Permesso `webhook.manage`.",
-        "operationId": "list",
+        "operationId": "webhooks.list",
         "responses": {
           "200": {
             "description": "",
@@ -26339,7 +26339,7 @@
           "webhooks"
         ],
         "summary": "Un nuovo webhook, con il suo segreto di firma. Permesso `webhook.manage`.",
-        "operationId": "create",
+        "operationId": "webhooks.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26385,7 +26385,7 @@
           "public"
         ],
         "summary": "Rimbalzi e segnalazioni di spam dal provider delle email (`EMAIL_WEBHOOK_SECRET` nell'intestazione\n`X-Webhook-Secret`): permanente o spam sospende subito l'indirizzo, tre temporanei anche.",
-        "operationId": "bounce",
+        "operationId": "notifications.bounce",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26436,7 +26436,7 @@
           "public"
         ],
         "summary": "Webhook del provider finto: nessun accesso, ma solo con `FAKE_PAYMENTS=true`.",
-        "operationId": "fake_webhook",
+        "operationId": "providers.fake_webhook",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26477,7 +26477,7 @@
           "public"
         ],
         "summary": "Webhook di Stripe per tutti gli account collegati (eventi Connect): firma obbligatoria.",
-        "operationId": "webhook",
+        "operationId": "stripe.webhook",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26528,7 +26528,7 @@
           "webhooks"
         ],
         "summary": "Modifica un webhook (il segreto resta). Permesso `webhook.manage`.",
-        "operationId": "update",
+        "operationId": "webhooks.update",
         "parameters": [
           {
             "name": "webhook",
@@ -26588,7 +26588,7 @@
           "webhooks"
         ],
         "summary": "Una consegna di prova, subito. Permesso `webhook.manage`.",
-        "operationId": "test",
+        "operationId": "webhooks.test",
         "parameters": [
           {
             "name": "webhook",
@@ -26635,7 +26635,7 @@
           "structure"
         ],
         "summary": "Siti che possono mostrare i widget. Permesso `domain.manage`.",
-        "operationId": "list",
+        "operationId": "widgets.list",
         "responses": {
           "200": {
             "description": "",
@@ -26659,7 +26659,7 @@
           "structure"
         ],
         "summary": "Sostituisce i siti autorizzati. Permesso `domain.manage`.",
-        "operationId": "put",
+        "operationId": "widgets.put",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26698,7 +26698,7 @@
           "structure"
         ],
         "summary": "I widget dell'ente. Permesso `domain.manage`.",
-        "operationId": "widgets",
+        "operationId": "widgets.widgets",
         "responses": {
           "200": {
             "description": "",
@@ -26725,7 +26725,7 @@
           "structure"
         ],
         "summary": "Crea un widget. Permesso `domain.manage`.",
-        "operationId": "create",
+        "operationId": "widgets.create",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26771,7 +26771,7 @@
           "structure"
         ],
         "summary": "Modifica un widget: il codice resta, perché è nel codice incollato nei siti. Permesso\n`domain.manage`.",
-        "operationId": "update",
+        "operationId": "widgets.update",
         "parameters": [
           {
             "name": "widget",
@@ -26836,7 +26836,7 @@
           "structure"
         ],
         "summary": "Toglie un widget: nei siti che lo incollano non si apre più. Permesso `domain.manage`.",
-        "operationId": "remove",
+        "operationId": "widgets.remove",
         "parameters": [
           {
             "name": "widget",

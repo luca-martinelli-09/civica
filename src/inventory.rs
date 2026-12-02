@@ -343,7 +343,7 @@ pub async fn list(
         q.q.as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(crate::persons::like_escape),
+            .map(crate::actions::persons::like_escape),
     )
     .bind(q.location.as_deref().filter(|s| !s.is_empty()))
     .bind(q.category.as_deref().filter(|s| !s.is_empty()))
