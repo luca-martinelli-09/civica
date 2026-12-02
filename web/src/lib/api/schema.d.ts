@@ -5997,7 +5997,7 @@ export interface paths {
          *     permessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo
          *     collega la segreteria. Basta l'accesso.
          */
-        post: operations["families.add_child"];
+        post: operations["children.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6380,7 +6380,7 @@ export interface paths {
          *     scegliere la password (se ha già un account, ritrova il figlio al prossimo accesso). Lo può fare
          *     chi ne è tutore; la segreteria vede e può cambiare la tutela come tutte le altre.
          */
-        post: operations["families.invite_guardian"];
+        post: operations["co_guardians.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7012,7 +7012,7 @@ export interface paths {
          *     (o, a chi ha già un account, un link di accesso). Risponde sempre 204, così non rivela chi ha
          *     già un account. 404 se l'ente non la consente.
          */
-        post: operations["families.signup"];
+        post: operations["family_signups.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8012,7 +8012,7 @@ export interface paths {
         };
         get?: never;
         /** Accende o spegne la registrazione delle famiglie dal portale. Permesso `structure.manage`. */
-        put: operations["families.set_signup"];
+        put: operations["family_signups.set_enabled"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8050,7 +8050,7 @@ export interface paths {
          * Nasconde dal menu del gestionale i moduli che l'ente non usa. Le pagine e le API restano:
          *     è ordine, non un permesso. Permesso `structure.manage`.
          */
-        put: operations["families.set_modules"];
+        put: operations["tenant_modules.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -27128,7 +27128,7 @@ export interface operations {
             };
         };
     };
-    "families.add_child": {
+    "children.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -27890,7 +27890,7 @@ export interface operations {
             };
         };
     };
-    "families.invite_guardian": {
+    "co_guardians.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -29096,7 +29096,7 @@ export interface operations {
             };
         };
     };
-    "families.signup": {
+    "family_signups.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -31046,7 +31046,7 @@ export interface operations {
             };
         };
     };
-    "families.set_signup": {
+    "family_signups.set_enabled": {
         parameters: {
             query?: never;
             header?: never;
@@ -31124,7 +31124,7 @@ export interface operations {
             };
         };
     };
-    "families.set_modules": {
+    "tenant_modules.update": {
         parameters: {
             query?: never;
             header?: never;

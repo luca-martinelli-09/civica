@@ -19584,7 +19584,7 @@
           "portal"
         ],
         "summary": "Aggiunge un figlio minorenne: nasce la sua scheda e chi accede ne diventa genitore con tutti i\npermessi. Un codice fiscale già in anagrafica risponde `person.tax_code_taken`: quel figlio lo\ncollega la segreteria. Basta l'accesso.",
-        "operationId": "families.add_child",
+        "operationId": "children.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -20748,7 +20748,7 @@
           "portal"
         ],
         "summary": "Invita l'altro genitore di un figlio: diventa suo tutore con tutti i permessi e riceve il link per\nscegliere la password (se ha già un account, ritrova il figlio al prossimo accesso). Lo può fare\nchi ne è tutore; la segreteria vede e può cambiare la tutela come tutte le altre.",
-        "operationId": "families.invite_guardian",
+        "operationId": "co_guardians.store",
         "parameters": [
           {
             "name": "person",
@@ -22550,7 +22550,7 @@
           "portal"
         ],
         "summary": "Registrazione di una famiglia, senza accesso: arriva per email il link per scegliere la password\n(o, a chi ha già un account, un link di accesso). Risponde sempre 204, così non rivela chi ha\ngià un account. 404 se l'ente non la consente.",
-        "operationId": "families.signup",
+        "operationId": "family_signups.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25589,7 +25589,7 @@
           "portal"
         ],
         "summary": "Accende o spegne la registrazione delle famiglie dal portale. Permesso `structure.manage`.",
-        "operationId": "families.set_signup",
+        "operationId": "family_signups.set_enabled",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25691,7 +25691,7 @@
           "structure"
         ],
         "summary": "Nasconde dal menu del gestionale i moduli che l'ente non usa. Le pagine e le API restano:\nè ordine, non un permesso. Permesso `structure.manage`.",
-        "operationId": "families.set_modules",
+        "operationId": "tenant_modules.update",
         "requestBody": {
           "content": {
             "application/json": {

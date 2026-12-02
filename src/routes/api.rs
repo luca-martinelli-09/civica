@@ -8,8 +8,9 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    guardianships, notes, organizations, person_relations, person_relationships, persons,
-    relation_types, relationship_types, search, timeline,
+    children, co_guardians, family_signups, guardianships, notes, organizations, person_relations,
+    person_relationships, persons, relation_types, relationship_types, search, tenant_modules,
+    timeline,
 };
 use crate::*;
 
@@ -194,7 +195,7 @@ fn event_routes() -> Api {
         .routes(routes!(public_bookings::claim))
         .routes(routes!(public_bookings::reschedule_slots))
         .routes(routes!(public_bookings::reschedule))
-        .routes(routes!(families::signup))
+        .routes(routes!(family_signups::store))
         .routes(routes!(checkin::lists, checkin::save_lists))
         .routes(routes!(checkin::accesses, checkin::add_access))
         .routes(routes!(checkin::revoke))
@@ -260,8 +261,8 @@ fn routes_1() -> Api {
         .routes(routes!(gdpr::export_person))
         .routes(routes!(gdpr::anonymize_person))
         .routes(routes!(languages::tenant, languages::set_tenant))
-        .routes(routes!(families::set_signup))
-        .routes(routes!(families::set_modules))
+        .routes(routes!(family_signups::set_enabled))
+        .routes(routes!(tenant_modules::update))
         .routes(routes!(trash::list))
         .routes(routes!(trash::restore))
         .routes(routes!(timeline::index))
@@ -341,8 +342,8 @@ fn routes_2() -> Api {
         .routes(routes!(payments::void))
         .routes(routes!(donations::record))
         .routes(routes!(portal::family_of_me))
-        .routes(routes!(families::add_child))
-        .routes(routes!(families::invite_guardian))
+        .routes(routes!(children::store))
+        .routes(routes!(co_guardians::store))
         .routes(routes!(portal::person))
 }
 
