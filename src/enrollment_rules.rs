@@ -19,10 +19,10 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::actions::conditions::{CatalogField, Facts, Kind};
+use crate::actions::offers::OfferOption;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{Enrollment, OfferPolicy};
-use crate::offers::OfferOption;
 
 const FUEL: u64 = 20_000;
 
@@ -210,7 +210,7 @@ pub async fn preview(
     current.authorize(OfferPolicy::manage, ()).await?;
     let catalog = crate::actions::conditions::catalog(locale).await?;
     check(&input.script, &catalog).map_err(AppError::OfferInvalid)?;
-    let options = crate::offers::options_of(locale, offer).await?;
+    let options = crate::actions::offers::options_of(locale, offer).await?;
     let enrollments = Enrollment::query()
         .filter(Enrollment::offer_id.eq(offer) & Enrollment::takes_place())
         .order_by(Enrollment::created_at.desc())

@@ -54,7 +54,7 @@ pub async fn change(
         .first()
         .await?
         .ok_or(AppError::NotFound)?;
-    let options = crate::offers::options_of(locale, enrollment.offer_id).await?;
+    let options = crate::actions::offers::options_of(locale, enrollment.offer_id).await?;
     crate::enrollments::check_choices(&options, &c.choices).map_err(AppError::ChoicesInvalid)?;
     let now = crate::enrollments::chosen_choices(id).await?;
     let removed: Vec<Uuid> = now

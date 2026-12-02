@@ -17,6 +17,7 @@ pub mod gdpr;
 pub mod holidays;
 pub mod memberships;
 pub mod offer_types;
+pub mod offers;
 pub mod person_io;
 pub mod persons;
 pub mod profiles;

@@ -17,15 +17,16 @@ use crate::http::handlers::{
     legal_entities, membership_applications, membership_book, membership_categories,
     membership_fees, membership_periods, membership_ratifications, membership_renewals,
     membership_status_rules, membership_types, memberships, merges, my_locale, national_holidays,
-    not_duplicates, notes, notices, offer_types, option_lists, organizations, person_access,
-    person_anonymizations, person_cards, person_checks, person_conditions, person_consents,
-    person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
-    person_issued_documents, person_labels, person_relations, person_relationships,
-    person_standing_groups, persons, portal_document_files, portal_document_requests, profiles,
-    public_widget_origins, public_widgets, relation_types, relationship_types, resolved_terms,
-    role_assignments, roles, search, seasons, site, standing_group_members, standing_groups,
-    structure, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
-    trashed_persons, unit_types, units, widget_origins, widgets,
+    not_duplicates, notes, notices, offer_options, offer_requirements, offer_type_requirements,
+    offer_types, offers, option_lists, organizations, person_access, person_anonymizations,
+    person_cards, person_checks, person_conditions, person_consents, person_custom_values,
+    person_data_exports, person_documents, person_exports, person_imports, person_issued_documents,
+    person_labels, person_relations, person_relationships, person_standing_groups, persons,
+    portal_document_files, portal_document_requests, profiles, public_widget_origins,
+    public_widgets, relation_types, relationship_types, resolved_terms, role_assignments, roles,
+    search, seasons, site, standing_group_members, standing_groups, structure, tenant_exports,
+    tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units,
+    widget_origins, widgets,
 };
 use crate::*;
 
@@ -488,12 +489,12 @@ fn routes_4() -> Api {
         .routes(routes!(suspensions::resume))
         .routes(routes!(dunning::entity_policy, dunning::set_entity))
         .routes(routes!(dunning::set_offer))
-        .routes(routes!(offers::list, offers::create))
-        .routes(routes!(offers::detail, offers::update))
-        .routes(routes!(offers::set_options))
-        .routes(routes!(offers::set_requirements))
+        .routes(routes!(offers::index, offers::store))
+        .routes(routes!(offers::show, offers::update))
+        .routes(routes!(offer_options::update))
+        .routes(routes!(offer_requirements::update))
         .routes(routes!(enrollment_rules::preview))
-        .routes(routes!(offers::set_type_requirements))
+        .routes(routes!(offer_type_requirements::update))
         .routes(routes!(enrollments::list, enrollments::create))
         .routes(routes!(enrollments::withdraw))
         .routes(routes!(credit::withdrawal_preview))

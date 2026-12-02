@@ -64,7 +64,6 @@ pub mod modifications;
 pub mod networks;
 pub mod notifications;
 pub mod oauth;
-pub mod offers;
 pub mod pagination;
 pub mod passes;
 pub mod passkeys;

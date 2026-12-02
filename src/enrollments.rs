@@ -19,12 +19,12 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::actions::conditions::{self, Facts};
+use crate::actions::offers::{ALIVE, Choice, OfferOption, options_of, requirements_of};
 use crate::actions::signatures;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
 use crate::models::{self, EnrollmentPolicy, GuardianSignature, Offer, Person};
-use crate::offers::{ALIVE, Choice, OfferOption, options_of, requirements_of};
 use crate::support::time::from_naive;
 use crate::waitlist;
 
@@ -87,7 +87,7 @@ struct OfferRow {
 
 /// La regola scritta è rispettata; una che non si calcola non lo è, e resta nel log.
 fn script_holds(
-    r: &crate::offers::Requirement,
+    r: &crate::actions::offers::Requirement,
     facts: &Facts,
     picked: &[crate::enrollment_rules::Picked],
 ) -> bool {

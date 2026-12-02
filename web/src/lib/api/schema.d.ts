@@ -4299,7 +4299,7 @@ export interface paths {
         };
         get?: never;
         /** Requisiti di un tipo di offerta, validi per tutte le sue offerte. Permesso `offer.manage`. */
-        put: operations["offers.set_type_requirements"];
+        put: operations["offer_type_requirements.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4315,10 +4315,10 @@ export interface paths {
             cookie?: never;
         };
         /** Offerte dell'ente, non nel cestino. Permesso `person.read`. */
-        get: operations["offers.list"];
+        get: operations["offers.index"];
         put?: never;
         /** Nuova offerta. Permesso `offer.manage`. */
-        post: operations["offers.create"];
+        post: operations["offers.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4333,7 +4333,7 @@ export interface paths {
             cookie?: never;
         };
         /** Un'offerta con opzioni, scelte (e posti occupati) e requisiti. Permesso `person.read`. */
-        get: operations["offers.detail"];
+        get: operations["offers.show"];
         /** Modifica un'offerta. Permesso `offer.manage`. */
         put: operations["offers.update"];
         post?: never;
@@ -4505,7 +4505,7 @@ export interface paths {
          * Opzioni e scelte dell'offerta, per codice: si aggiungono, si modificano, e quelle che non ci sono
          *     più si tolgono se nessuna iscrizione le usa. Permesso `offer.manage`.
          */
-        put: operations["offers.set_options"];
+        put: operations["offer_options.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4561,7 +4561,7 @@ export interface paths {
          * Requisiti propri dell'offerta (sostituiscono quelli del tipo con lo stesso codice).
          *     Permesso `offer.manage`.
          */
-        put: operations["offers.set_requirements"];
+        put: operations["offer_requirements.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -23576,7 +23576,7 @@ export interface operations {
             };
         };
     };
-    "offers.set_type_requirements": {
+    "offer_type_requirements.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -23609,7 +23609,7 @@ export interface operations {
             };
         };
     };
-    "offers.list": {
+    "offers.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -23628,7 +23628,7 @@ export interface operations {
             };
         };
     };
-    "offers.create": {
+    "offers.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -23669,7 +23669,7 @@ export interface operations {
             };
         };
     };
-    "offers.detail": {
+    "offers.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -24096,7 +24096,7 @@ export interface operations {
             };
         };
     };
-    "offers.set_options": {
+    "offer_options.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -24269,7 +24269,7 @@ export interface operations {
             };
         };
     };
-    "offers.set_requirements": {
+    "offer_requirements.update": {
         parameters: {
             query?: never;
             header?: never;

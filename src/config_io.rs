@@ -19,11 +19,11 @@ use crate::actions::branding;
 use crate::actions::conditions;
 use crate::actions::consents;
 use crate::actions::document_templates;
+use crate::actions::offers::{OfferOption, Requirement, save_options, save_requirements};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::http::handlers::terms;
 use crate::models::{Branding, DocumentTemplate, LegalEntityRegistration, Role, TermLabel};
-use crate::offers::{OfferOption, Requirement, save_options, save_requirements};
 use crate::permissions::{CATALOG, CONFIG_IMPORT, HEALTH_DATA_READ, ROLE_MANAGE, TEMPLATE_CODE};
 use crate::{charges, prices};
 

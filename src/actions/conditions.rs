@@ -456,7 +456,7 @@ pub async fn person_facts(person: Uuid, day: NaiveDate) -> Result<Facts, AppErro
         // `ALIVE` è un elenco fisso del codice
         .filter(db::raw!(AssertSqlSafe(format!(
             "e.status in {}",
-            crate::offers::ALIVE
+            crate::actions::offers::ALIVE
         ))))
         .get()
         .await?;

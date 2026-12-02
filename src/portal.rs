@@ -388,7 +388,7 @@ pub struct PortalOffer {
     pub ends_on: Option<chrono::NaiveDate>,
     /// Voci obbligatorie senza categoria: il prezzo di partenza, prima di scelte e sconti.
     pub base_cents: i64,
-    pub options: Vec<crate::offers::OfferOption>,
+    pub options: Vec<crate::actions::offers::OfferOption>,
 }
 
 /// Offerta, nome, descrizione, inizio, fine, prezzo di partenza.
@@ -434,7 +434,7 @@ pub(crate) async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppErr
         .await?;
     let mut out = vec![];
     for (id, name, description, starts_on, ends_on, base_cents) in rows {
-        let options = crate::offers::options_of(locale, id).await?;
+        let options = crate::actions::offers::options_of(locale, id).await?;
         out.push(PortalOffer {
             id,
             name,

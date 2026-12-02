@@ -14019,7 +14019,7 @@
           "offers"
         ],
         "summary": "Requisiti di un tipo di offerta, validi per tutte le sue offerte. Permesso `offer.manage`.",
-        "operationId": "offers.set_type_requirements",
+        "operationId": "offer_type_requirements.update",
         "parameters": [
           {
             "name": "offer_type",
@@ -14069,7 +14069,7 @@
           "offers"
         ],
         "summary": "Offerte dell'ente, non nel cestino. Permesso `person.read`.",
-        "operationId": "offers.list",
+        "operationId": "offers.index",
         "responses": {
           "200": {
             "description": "",
@@ -14096,7 +14096,7 @@
           "offers"
         ],
         "summary": "Nuova offerta. Permesso `offer.manage`.",
-        "operationId": "offers.create",
+        "operationId": "offers.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -14152,7 +14152,7 @@
           "offers"
         ],
         "summary": "Un'offerta con opzioni, scelte (e posti occupati) e requisiti. Permesso `person.read`.",
-        "operationId": "offers.detail",
+        "operationId": "offers.show",
         "parameters": [
           {
             "name": "offer",
@@ -14836,7 +14836,7 @@
           "offers"
         ],
         "summary": "Opzioni e scelte dell'offerta, per codice: si aggiungono, si modificano, e quelle che non ci sono\npiù si tolgono se nessuna iscrizione le usa. Permesso `offer.manage`.",
-        "operationId": "offers.set_options",
+        "operationId": "offer_options.update",
         "parameters": [
           {
             "name": "offer",
@@ -15115,7 +15115,7 @@
           "offers"
         ],
         "summary": "Requisiti propri dell'offerta (sostituiscono quelli del tipo con lo stesso codice).\nPermesso `offer.manage`.",
-        "operationId": "offers.set_requirements",
+        "operationId": "offer_requirements.update",
         "parameters": [
           {
             "name": "offer",
