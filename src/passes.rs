@@ -7,13 +7,15 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
+use laravel::auth::Authorizable as _;
+use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{OFFER_MANAGE, PAYMENT_RECORD, PERSON_READ, has};
+use crate::models::{self, OfferPolicy, PassUse};
+use crate::permissions::{PAYMENT_RECORD, has};
 
 /// Titolo da usare: titolare, ingressi, validità, spazi, stato dell'iscrizione.
 type Title = (Uuid, Option<i32>, NaiveDate, NaiveDate, Vec<Uuid>, String);
@@ -36,12 +38,11 @@ pub async fn rule(
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Option<PassRule>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rule: Option<Value> = crate::sql::query("select pass_rule from offer where id = $1")
-        .bind(offer)
-        .scalar_optional()
+    current.authorize(OfferPolicy::view_any, ()).await?;
+    let rule = models::Offer::find(offer)
         .await?
-        .ok_or(AppError::NotFound)?;
+        .ok_or(AppError::NotFound)?
+        .pass_rule;
     Ok(Json(rule.and_then(|r| serde_json::from_value(r).ok())))
 }
 
@@ -63,12 +64,11 @@ pub async fn set_rule(
             "ingressi e giorni di validità".into(),
         ));
     }
-    current.require(OFFER_MANAGE).await?;
-    let done = crate::sql::query("update offer set pass_rule = $2 where id = $1")
-        .bind(offer)
-        .bind(rule.map(|r| serde_json::to_value(r).expect("json")))
-        .exec()
-        .await?;
+    current.authorize(OfferPolicy::manage, ()).await?;
+    let done = update!(models::Offer::query().filter(models::Offer::id.eq(offer)) {
+        pass_rule: rule.map(|r| serde_json::to_value(r).expect("json")),
+    })
+    .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
@@ -77,18 +77,20 @@ pub async fn set_rule(
 
 /// Il titolo dell'iscrizione che ha preso il posto, se l'offerta ne vende uno (una volta sola).
 pub(crate) async fn issue(enrollment: Uuid) -> Result<(), AppError> {
-    let found: Option<(Uuid, Option<Value>)> = crate::sql::query(
-        "select e.person_id, o.pass_rule from enrollment e join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
-         where e.id = $1",
-    )
-    .bind(enrollment).optional()
-    .await?;
-    let Some((person, Some(rule))) = found else {
+    let Some(e) = models::Enrollment::find(enrollment).await? else {
         return Ok(());
     };
+    let Some(rule) = models::Offer::find(e.offer_id)
+        .await?
+        .and_then(|o| o.pass_rule)
+    else {
+        return Ok(());
+    };
+    let person = e.person_id;
     let Ok(rule) = serde_json::from_value::<PassRule>(rule) else {
         return Ok(());
     };
+    // SQL: `space_ids` è un uuid[], che il query builder non lega; una volta sola (`on conflict`)
     crate::sql::query(
         "insert into pass (enrollment_id, person_id, units_total, valid_from, valid_to, space_ids)
          values ($1, $2, $3, current_date, current_date + $4, $5) on conflict do nothing",
@@ -134,6 +136,7 @@ pub async fn of_person(
     if person != current.person_id && !has(current.id, PAYMENT_RECORD).await? {
         crate::portal::visible(current.person_id, person).await?;
     }
+    // SQL: `space_ids` è un uuid[], che il query builder non legge
     let rows = crate::sql::query_built(&format!(
         "{PASSES} where t.person_id = $1 and e.status in ('active', 'trial') order by t.valid_to desc"
     ))
@@ -154,6 +157,7 @@ pub(crate) async fn spend(
     units: i32,
 ) -> Result<(), AppError> {
     let invalid = |why: &str| AppError::SpaceInvalid(why.into());
+    // SQL: `for update of t` col join sull'iscrizione e `space_ids` (uuid[])
     let row: Option<Title> = crate::sql::query(
         "select t.person_id, t.units_total, t.valid_from, t.valid_to, t.space_ids, e.status
          from pass t join enrollment e on e.tenant_id = t.tenant_id and e.id = t.enrollment_id
@@ -174,22 +178,21 @@ pub(crate) async fn spend(
         return Err(invalid("il titolo non vale per questo spazio"));
     }
     if let Some(total) = units_total {
-        let used: i64 = crate::sql::query(
-            "select coalesce(sum(units), 0)::bigint from pass_use where pass_id = $1",
-        )
-        .bind(pass)
-        .scalar_one()
-        .await?;
+        let used: i64 = PassUse::query()
+            .filter(PassUse::pass_id.eq(pass))
+            .sum(PassUse::units)
+            .await?
+            .unwrap_or(0);
         if used + i64::from(units) > i64::from(total) {
             return Err(invalid("ingressi del carnet finiti"));
         }
     }
     // un ingresso per turno
-    crate::sql::query("insert into pass_use (pass_id, booking_id, units) values ($1, $2, $3)")
-        .bind(pass)
-        .bind(booking)
-        .bind(units as i16)
-        .exec()
-        .await?;
+    create!(PassUse {
+        pass_id: pass,
+        booking_id: booking,
+        units: units as i16,
+    })
+    .await?;
     Ok(())
 }
