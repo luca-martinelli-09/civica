@@ -219,6 +219,12 @@ pub async fn run_by<T, E: From<laravel::Error>>(
     }
 }
 
+/// L'ente della transazione in corso (`app.tenant_id`).
+pub async fn current() -> laravel::Result<Uuid> {
+    use crate::sql::Fetch as _;
+    crate::sql::query("select app_tenant()").scalar_one().await
+}
+
 /// L'account che agisce nella transazione dell'ente: l'audit lo registra come autore e le policy
 /// `reach` gli nascondono le persone fuori dal suo ruolo. Lo chiama l'autenticazione.
 pub async fn act_as(account: Uuid, operator: Option<Uuid>) -> laravel::Result<()> {

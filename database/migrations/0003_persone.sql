@@ -328,7 +328,7 @@ create table person_document_file (
     size_bytes             integer not null check (size_bytes > 0),
     sha256                 text not null,
     encrypted              boolean not null,
-    data                   bytea not null,
+    path                   text not null,  -- file cifrato sul disco di Laravel (files.rs)
     uploaded_by_account_id uuid,
     created_at             timestamptz not null default now(),
     primary key (tenant_id, id),

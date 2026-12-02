@@ -280,6 +280,18 @@ pub(crate) async fn anonymize(
     id: uuid::Uuid,
     by: Option<uuid::Uuid>,
 ) -> Result<AnonymizeReport, AppError> {
+    // i file dei suoi documenti escono anche dal disco, a transazione confermata
+    let files: Vec<String> = crate::sql::query(
+        "select f.path from person_document_file f
+         join person_document d on d.tenant_id = f.tenant_id and d.id = f.person_document_id
+         where d.person_id = $1",
+    )
+    .bind(id)
+    .scalar_all()
+    .await?;
+    for path in files {
+        crate::files::forget(path).await?;
+    }
     let mut deleted = std::collections::BTreeMap::new();
     for (table, column) in ERASE {
         let n = crate::sql::query_built(&format!("delete from {table} where {column} = $1"))

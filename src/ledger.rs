@@ -686,16 +686,26 @@ pub async fn attach(
         .unwrap_or("application/octet-stream")
         .to_owned();
     current.require(LEDGER_MANAGE).await?;
+    let path = crate::files::put(current.tenant.id, "spese", &body).await?;
+    let replaced: Option<String> =
+        crate::sql::query("select path from expense_attachment where expense_id = $1")
+            .bind(id)
+            .scalar_optional()
+            .await?;
     crate::sql::query(
-        "insert into expense_attachment (expense_id, file_name, content_type, data) values ($1, $2, $3, $4)
+        "insert into expense_attachment (expense_id, file_name, content_type, path) values ($1, $2, $3, $4)
          on conflict (tenant_id, expense_id)
-         do update set file_name = excluded.file_name, content_type = excluded.content_type, data = excluded.data",
+         do update set file_name = excluded.file_name, content_type = excluded.content_type, path = excluded.path",
     )
     .bind(id)
     .bind(q.name.trim())
     .bind(kind)
-    .bind(body.to_vec()).exec()
+    .bind(path)
+    .exec()
     .await?;
+    if let Some(replaced) = replaced {
+        crate::files::forget(replaced).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -707,13 +717,14 @@ pub async fn attachment(
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
     current.require(LEDGER_MANAGE).await?;
-    let (name, kind, data): (String, String, Vec<u8>) = crate::sql::query(
-        "select file_name, content_type, data from expense_attachment where expense_id = $1",
+    let (name, kind, path): (String, String, String) = crate::sql::query(
+        "select file_name, content_type, path from expense_attachment where expense_id = $1",
     )
     .bind(id)
     .optional()
     .await?
     .ok_or(AppError::NotFound)?;
+    let data = crate::files::get(current.tenant.id, "spese", &path).await?;
     let name = name.replace(['"', '\\', '\r', '\n'], "_");
     Ok((
         [

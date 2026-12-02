@@ -319,7 +319,7 @@ create table brand_asset (
     tenant_id     uuid not null default app_tenant() references platform.tenant (id),
     sha256        text not null check (sha256 ~ '^[0-9a-f]{64}$'),
     content_type  text not null check (content_type in ('image/png', 'image/jpeg', 'image/svg+xml', 'image/webp')),
-    content_bytes bytea not null check (octet_length(content_bytes) <= 524288),
+    path          text not null,  -- file cifrato sul disco di Laravel (files.rs), al massimo 512 KB
     created_at    timestamptz not null default now(),
     primary key (tenant_id, sha256)
 );

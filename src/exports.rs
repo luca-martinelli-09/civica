@@ -315,14 +315,23 @@ pub async fn build_run(run: Uuid) -> laravel::Result<()> {
     else {
         return Ok(()); // già fatta da un tentativo precedente
     };
-    match build(template).await {
-        Ok((name, kind, data, rows)) => crate::sql::query(
-            "update export_run set status = 'done', file_name = $2, content_type = $3, data = $4, rows = $5 where id = $1",
+    let tenant: Uuid = crate::sql::query("select app_tenant()")
+        .scalar_one()
+        .await?;
+    let built = match build(template).await {
+        Ok((name, kind, data, rows)) => crate::files::put(tenant, "esportazioni", &data)
+            .await
+            .map(|path| (name, kind, path, rows)),
+        Err(e) => Err(e),
+    };
+    match built {
+        Ok((name, kind, path, rows)) => crate::sql::query(
+            "update export_run set status = 'done', file_name = $2, content_type = $3, path = $4, rows = $5 where id = $1",
         )
         .bind(run)
         .bind(name)
         .bind(kind)
-        .bind(data)
+        .bind(path)
         .bind(rows),
         Err(e) => crate::sql::query("update export_run set status = 'failed', error = $2 where id = $1")
             .bind(run)
@@ -338,32 +347,42 @@ pub async fn build_run(run: Uuid) -> laravel::Result<()> {
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn run_file(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
     current.require(EXPORT_MANAGE).await?;
-    let (name, kind, data) = done_file("id = $1", id).await?;
+    let (name, kind, data) = done_file(current.tenant.id, "id = $1", id).await?;
     Ok(file(name, kind, data))
 }
 
-async fn done_file<T>(filter: &'static str, key: T) -> Result<(String, String, Vec<u8>), AppError>
+async fn done_file<T>(
+    tenant: Uuid,
+    filter: &'static str,
+    key: T,
+) -> Result<(String, String, Vec<u8>), AppError>
 where
     T: for<'q> sqlx::Encode<'q, sqlx::Postgres> + sqlx::Type<sqlx::Postgres> + Send,
 {
-    crate::sql::query_built(&format!(
-        "select file_name, content_type, data from export_run where {filter} and status = 'done'"
+    let (name, kind, path): (String, String, String) = crate::sql::query_built(&format!(
+        "select file_name, content_type, path from export_run where {filter} and status = 'done'"
     ))
     .bind(key)
     .optional()
     .await?
-    .ok_or(AppError::NotFound)
+    .ok_or(AppError::NotFound)?;
+    let data = crate::files::get(tenant, "esportazioni", &path).await?;
+    Ok((name, kind, data))
 }
 
 /// Il file dal link dell'email, finché il token non scade. Pubblica, senza accesso.
 #[utoipa::path(get, path = "/public/exports/{token}", tag = "public", params(("token" = String, Path)),
     responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn public_file(
-    _tenant: crate::tenancy::Tenant,
+    tenant: crate::tenancy::Tenant,
     Path(token): Path<String>,
 ) -> Result<Response, AppError> {
-    let (name, kind, data) =
-        done_file("token_hash = $1 and expires_at > now()", token_hash(&token)).await?;
+    let (name, kind, data) = done_file(
+        tenant.id,
+        "token_hash = $1 and expires_at > now()",
+        token_hash(&token),
+    )
+    .await?;
     Ok(file(name, kind, data))
 }
 
@@ -389,9 +408,10 @@ pub async fn send_scheduled() -> Result<usize, AppError> {
             .await?;
             for (id, name, recipients, origin) in due {
                 let (file_name, kind, data, rows) = build(id).await?;
+                let path = crate::files::put(tenant, "esportazioni", &data).await?;
                 let token = new_token();
                 crate::sql::query(
-                    "insert into export_run (export_template_id, trigger, status, rows, file_name, content_type, data,
+                    "insert into export_run (export_template_id, trigger, status, rows, file_name, content_type, path,
                                              token_hash, expires_at)
                      values ($1, 'schedule', 'done', $2, $3, $4, $5, $6, now() + interval '7 days')",
                 )
@@ -399,7 +419,7 @@ pub async fn send_scheduled() -> Result<usize, AppError> {
                 .bind(rows)
                 .bind(file_name)
                 .bind(kind)
-                .bind(data)
+                .bind(path)
                 .bind(token_hash(&token)).exec()
                 .await?;
                 for to in &recipients {

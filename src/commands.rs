@@ -215,3 +215,62 @@ pub async fn tenant_restore(file: String, console: &mut Console) -> laravel::Res
     ));
     Ok(())
 }
+
+/// Una tantum, per i database nati prima dei file su disco: copia sul disco di Laravel (cifrati,
+/// `files.rs`) i contenuti rimasti nelle vecchie colonne `bytea` e ne scrive il percorso. Non
+/// toglie nulla: le vecchie colonne restano finché non le si leva a mano.
+#[command("files:from-database")]
+pub async fn files_from_database(console: &mut Console) -> laravel::Result<()> {
+    use crate::sql::Fetch as _;
+    // tabella, chiave, vecchia colonna, tipo di file
+    const OLD: &[(&str, &str, &str, &str)] = &[
+        ("person_document_file", "id", "data", "documenti"),
+        ("asset_file", "id", "data", "beni"),
+        ("expense_attachment", "expense_id", "data", "spese"),
+        ("export_run", "id", "data", "esportazioni"),
+        ("import_run", "id", "data", "import"),
+        ("brand_asset", "sha256", "content_bytes", "immagini"),
+    ];
+    let tenants: Vec<uuid::Uuid> = crate::sql::query("select id from platform.tenant")
+        .scalar_all()
+        .await?;
+    for (table, key, column, kind) in OLD {
+        let present: bool = crate::sql::query(
+            "select exists (select 1 from information_schema.columns
+                            where table_schema = 'public' and table_name = $1 and column_name = $2)",
+        )
+        .bind(*table)
+        .bind(*column)
+        .scalar_one()
+        .await?;
+        if !present {
+            continue;
+        }
+        let mut moved = 0;
+        for tenant in &tenants {
+            moved += tenancy::run(*tenant, async || -> laravel::Result<usize> {
+                let rows: Vec<(String, Vec<u8>)> = crate::sql::query_built(&format!(
+                    "select {key}::text, {column} from {table} where path is null and {column} is not null"
+                ))
+                .all()
+                .await?;
+                for (id, bytes) in &rows {
+                    let path = crate::files::put(*tenant, kind, bytes)
+                        .await
+                        .map_err(|e| laravel::Error::msg(e.to_string()))?;
+                    crate::sql::query_built(&format!(
+                        "update {table} set path = $2 where {key}::text = $1"
+                    ))
+                        .bind(id)
+                        .bind(path)
+                        .exec()
+                        .await?;
+                }
+                Ok(rows.len())
+            })
+            .await?;
+        }
+        console.line(format!("{table}: {moved} file sul disco"));
+    }
+    Ok(())
+}

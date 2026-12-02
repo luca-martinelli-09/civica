@@ -215,12 +215,13 @@ pub async fn upload(
     // il permesso prima di leggere il file: leggerlo costa
     current.require(DATA_IMPORT).await?;
     let (headers, data) = table(&body)?;
+    let path = crate::files::put(current.tenant.id, "import", &body).await?;
     let id: Uuid = crate::sql::query(
-        "insert into import_run (kind, file_name, data, created_by_account_id) values ($1, $2, $3, $4) returning id",
+        "insert into import_run (kind, file_name, path, created_by_account_id) values ($1, $2, $3, $4) returning id",
     )
     .bind(q.kind.code())
     .bind(q.file_name.trim())
-    .bind(body.as_ref())
+    .bind(path)
     .bind(current.id).scalar_one()
     .await?;
     let mut mapping = HashMap::new();
@@ -671,12 +672,13 @@ pub async fn run(
     Json(input): Json<ImportRunInput>,
 ) -> Result<Json<GuidedImportReport>, AppError> {
     current.require(DATA_IMPORT).await?;
-    let (kind, status, data): (String, String, Vec<u8>) =
-        crate::sql::query("select kind, status, data from import_run where id = $1 for update")
+    let (kind, status, path): (String, String, String) =
+        crate::sql::query("select kind, status, path from import_run where id = $1 for update")
             .bind(id)
             .optional()
             .await?
             .ok_or(AppError::NotFound)?;
+    let data = crate::files::get(current.tenant.id, "import", &path).await?;
     if status != "ready" {
         return Err(invalid("file già importato"));
     }

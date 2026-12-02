@@ -153,7 +153,7 @@ create table asset_file (
     file_name              text not null check ((length(file_name) >= 1) and (length(file_name) <= 200)),
     content_type           text not null,
     size_bytes             integer not null check (size_bytes > 0),
-    data                   bytea not null,
+    path                   text not null,  -- file cifrato sul disco di Laravel (files.rs)
     uploaded_by_account_id uuid,
     created_at             timestamptz not null default now(),
     primary key (tenant_id, id),

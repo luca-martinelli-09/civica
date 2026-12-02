@@ -421,7 +421,7 @@ create table expense_attachment (
     expense_id   uuid not null,
     file_name    text not null,
     content_type text not null,
-    data         bytea not null,
+    path         text not null,  -- file cifrato sul disco di Laravel (files.rs)
     primary key (tenant_id, expense_id),
     foreign key (tenant_id, expense_id) references expense (tenant_id, id) on delete cascade
 );

@@ -8,4 +8,4 @@ exec docker run --rm -i --network host ${DOCKER_LABEL:+--label "$DOCKER_LABEL"} 
     -v gestionale-laravel-target:/target -e CARGO_TARGET_DIR=/target \
     ${ENV_FILE:+--env-file "$ENV_FILE"} \
     -v "$PWD":/w -w /w gestionale-rust-tools \
-    sh -c 'cargo "$@"; s=$?; chown -f 1000:1000 Cargo.lock; exit $s' cargo "$@"
+    sh -c 'cargo "$@"; s=$?; chown -f 1000:1000 Cargo.lock; chown -Rf 1000:1000 storage 2>/dev/null; exit $s' cargo "$@"

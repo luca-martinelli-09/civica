@@ -16,10 +16,11 @@ fn without_column(bytes: &[u8], file: &str, column: &str) -> Vec<u8> {
     for i in 0..old.len() {
         let mut f = old.by_index(i).unwrap();
         let name = f.name().unwrap().to_string();
-        let mut text = String::new();
-        f.read_to_string(&mut text).unwrap();
+        let mut bytes = Vec::new();
+        f.read_to_end(&mut bytes).unwrap();
         if name == file {
-            text = text
+            let text = String::from_utf8(bytes).unwrap();
+            bytes = text
                 .lines()
                 .map(|l| {
                     let mut row: Value = serde_json::from_str(l).unwrap();
@@ -27,11 +28,12 @@ fn without_column(bytes: &[u8], file: &str, column: &str) -> Vec<u8> {
                     row.to_string()
                 })
                 .collect::<Vec<_>>()
-                .join("\n");
+                .join("\n")
+                .into_bytes();
         }
         out.start_file(name, zip::write::SimpleFileOptions::default())
             .unwrap();
-        out.write_all(text.as_bytes()).unwrap();
+        out.write_all(&bytes).unwrap();
     }
     out.finish().unwrap().into_inner()
 }
@@ -71,10 +73,16 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
         "{before:?}"
     );
 
+    // un file dell'ente sul disco: va nel backup e torna col ripristino
+    let file = app::files::put(tenant, "documenti", b"%PDF documento di prova")
+        .await
+        .unwrap();
+
     let started = std::time::Instant::now();
     let (bytes, counts) = dump(&ctx.owner, tenant).await.unwrap();
     let dumped = started.elapsed();
     assert_eq!(counts["public.person"] as i64, before["public.person"].0);
+    laravel::storage::delete(&file).await.unwrap();
 
     // l'ente cambia: una persona nuova, una scheda modificata, il libro soci svuotato
     let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
@@ -113,6 +121,11 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
         fingerprint(&ctx.owner, tenant).await.unwrap(),
         before,
         "l'ente torna identico"
+    );
+    assert_eq!(
+        app::files::get(tenant, "documenti", &file).await.unwrap(),
+        b"%PDF documento di prova",
+        "anche i file"
     );
     assert_eq!(
         fingerprint(&ctx.owner, other).await.unwrap(),

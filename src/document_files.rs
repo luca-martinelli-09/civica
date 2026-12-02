@@ -132,12 +132,18 @@ async fn store(
     } else {
         body.to_vec()
     };
+    let path = crate::files::put(current.tenant.id, "documenti", &data).await?;
+    let replaced: Option<String> =
+        crate::sql::query("select path from person_document_file where person_document_id = $1")
+            .bind(id)
+            .scalar_optional()
+            .await?;
     crate::sql::query(
-        "insert into person_document_file (person_document_id, file_name, content_type, size_bytes, sha256, encrypted, data, uploaded_by_account_id)
+        "insert into person_document_file (person_document_id, file_name, content_type, size_bytes, sha256, encrypted, path, uploaded_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8)
          on conflict (tenant_id, person_document_id) do update set file_name = excluded.file_name,
              content_type = excluded.content_type, size_bytes = excluded.size_bytes, sha256 = excluded.sha256,
-             encrypted = excluded.encrypted, data = excluded.data,
+             encrypted = excluded.encrypted, path = excluded.path,
              uploaded_by_account_id = excluded.uploaded_by_account_id, created_at = now()",
     )
     .bind(id)
@@ -146,9 +152,12 @@ async fn store(
     .bind(body.len() as i32)
     .bind(&sha)
     .bind(special)
-    .bind(data)
+    .bind(path)
     .bind(current.id).exec()
     .await?;
+    if let Some(replaced) = replaced {
+        crate::files::forget(replaced).await?;
+    }
     events::emit(
         "person_document.file_uploaded",
         "person_document",
@@ -166,12 +175,13 @@ async fn load(
     id: Uuid,
     person: Uuid,
 ) -> Result<Response, AppError> {
-    let (name, kind, encrypted, data): (String, String, bool, Vec<u8>) = crate::sql::query(
-        "select file_name, content_type, encrypted, data from person_document_file where person_document_id = $1",
+    let (name, kind, encrypted, path): (String, String, bool, String) = crate::sql::query(
+        "select file_name, content_type, encrypted, path from person_document_file where person_document_id = $1",
     )
     .bind(id).optional()
     .await?
     .ok_or(AppError::NotFound)?;
+    let data = crate::files::get(current.tenant.id, "documenti", &path).await?;
     let data = if encrypted {
         crate::sql::query(
             "insert into audit_log (account_id, action, entity, entity_id, after) values ($1, 'read', 'person', $2, $3)",

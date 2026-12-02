@@ -118,11 +118,21 @@ pub async fn dump(
             .bind(tenant)
             .fetch_one(&mut *tx)
             .await?;
+    // i file dell'ente, così come stanno sul disco (cifrati con la sua chiave, che è nel backup)
+    let files = tenant_files(tenant).await?;
+    for path in &files {
+        let bytes = laravel::storage::get(path)
+            .await
+            .map_err(|e| e.to_string())?;
+        zip.start_file(format!("files/{path}"), options)?;
+        zip.write_all(&bytes)?;
+    }
     zip.start_file("manifest.json", options)?;
     serde_json::to_writer_pretty(
         &mut zip,
-        &json!({"format": "gestionale-tenant-backup/1", "tenant": tenant, "slug": slug,
-                "taken_at": chrono::Utc::now(), "tenant_row": tenant_row, "rows": counts}),
+        &json!({"format": "gestionale-tenant-backup/2", "tenant": tenant, "slug": slug,
+                "taken_at": chrono::Utc::now(), "tenant_row": tenant_row, "rows": counts,
+                "files": files.len()}),
     )?;
     tx.commit().await?;
     Ok((zip.finish()?.into_inner(), counts))
@@ -144,7 +154,10 @@ pub async fn restore(owner: &PgPool, bytes: &[u8]) -> Result<BTreeMap<String, us
     };
     let manifest: Value =
         serde_json::from_str(&read("manifest.json")?.ok_or("manca manifest.json")?)?;
-    if manifest["format"] != "gestionale-tenant-backup/1" {
+    // la versione 1 non aveva i file: i loro contenuti stavano nelle righe
+    if !["gestionale-tenant-backup/1", "gestionale-tenant-backup/2"]
+        .contains(&manifest["format"].as_str().unwrap_or_default())
+    {
         return Err("non è un backup di un ente".into());
     }
     let tenant: Uuid = serde_json::from_value(manifest["tenant"].clone())?;
@@ -221,8 +234,37 @@ pub async fn restore(owner: &PgPool, bytes: &[u8]) -> Result<BTreeMap<String, us
         }
         counts.insert(t.name.clone(), rows.len());
     }
+    drop(read);
+    // i file dell'ente, così come erano sul disco
+    let names: Vec<String> = archive
+        .file_names()
+        .filter_map(|n| n.ok().map(|n| n.into_owned()))
+        .filter(|n| n.starts_with(&format!("files/enti/{tenant}/")))
+        .collect();
+    for name in names {
+        let mut bytes = Vec::new();
+        archive.by_name(&name)?.read_to_end(&mut bytes)?;
+        laravel::storage::put(&name["files/".len()..], bytes)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
     tx.commit().await?;
     Ok(counts)
+}
+
+/// I file dell'ente sul disco di Laravel (`files.rs`).
+async fn tenant_files(tenant: Uuid) -> Result<Vec<String>, Error> {
+    use laravel::stream::TryStreamExt;
+    let listed = laravel::storage::all_files(&format!("enti/{tenant}"))
+        .map_err(|e| e.to_string())?
+        .try_collect::<Vec<String>>()
+        .await;
+    match listed {
+        Ok(files) => Ok(files),
+        // un ente senza file non ha la sua cartella
+        Err(e) if e.is::<laravel::storage::NotFound>() => Ok(vec![]),
+        Err(e) => Err(e.to_string().into()),
+    }
 }
 
 /// Impronta del contenuto dell'ente: righe e md5 per tabella, per confrontare due momenti.

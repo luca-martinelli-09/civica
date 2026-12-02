@@ -158,7 +158,7 @@ create table export_run (
     rows                  integer,
     file_name             text,
     content_type          text,
-    data                  bytea,
+    path                  text,  -- file cifrato sul disco di Laravel (files.rs)
     token_hash            bytea unique,  -- link dell'email: solo l'hash, scade
     expires_at            timestamptz,
     error                 text,
@@ -185,7 +185,7 @@ create table import_run (
     id                    uuid not null default uuidv7(),
     kind                  text not null check (kind in ('members', 'installments', 'loans', 'civicrm')),
     file_name             text not null,
-    data                  bytea not null,
+    path                  text not null,  -- file cifrato sul disco di Laravel (files.rs)
     status                text not null default 'ready' check (status in ('ready', 'done', 'undone')),
     mapping               jsonb,
     report                jsonb,  -- report di quadratura dell'ultima prova o dell'import

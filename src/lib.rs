@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 pub mod access_recovery;
 pub mod addons;
 pub mod admissions;
@@ -48,6 +49,7 @@ pub mod events;
 pub mod examples;
 pub mod exports;
 pub mod families;
+pub mod files;
 pub mod fiscal;
 pub mod forms;
 pub mod gdpr;

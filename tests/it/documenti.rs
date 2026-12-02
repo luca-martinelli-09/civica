@@ -248,19 +248,24 @@ async fn certificato_caricato_cifrato_e_letto(app: laravel::Application) {
     .await;
     assert_eq!(list.body[0]["file_name"], "certificato Leo.pdf");
 
-    // nel database i byte del documento particolare sono cifrati
+    // il file sta sul disco di Laravel, cifrato: nel database solo il percorso
     let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
         .bind(&ctx.a)
         .fetch_one(&ctx.owner)
         .await
         .unwrap();
     let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let (encrypted, data): (bool, Vec<u8>) =
-        sqlx::query_as("select encrypted, data from person_document_file")
+    let (encrypted, path): (bool, String) =
+        sqlx::query_as("select encrypted, path from person_document_file")
             .fetch_one(&mut *tx)
             .await
             .unwrap();
     tx.rollback().await.unwrap();
+    assert!(
+        path.starts_with(&format!("enti/{tenant}/documenti/")),
+        "{path}"
+    );
+    let data = laravel::storage::get(&path).await.unwrap();
     assert!(encrypted && !data.windows(4).any(|w| w == b"%PDF"));
     let (status, kind, bytes) =
         file(&ctx, &c, "GET", &format!("/api/documents/{doc}/file"), b"").await;

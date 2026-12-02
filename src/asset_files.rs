@@ -79,15 +79,16 @@ pub async fn upload(
     if count >= MAX_FILES {
         return Err(invalid("al massimo 30 file per bene"));
     }
+    let path = crate::files::put(current.tenant.id, "beni", &body).await?;
     let id: Uuid = crate::sql::query(
-        "insert into asset_file (asset_id, file_name, content_type, size_bytes, data, uploaded_by_account_id)
+        "insert into asset_file (asset_id, file_name, content_type, size_bytes, path, uploaded_by_account_id)
          values ($1, $2, $3, $4, $5, $6) returning id",
     )
     .bind(asset)
     .bind(&name)
     .bind(kind)
     .bind(body.len() as i32)
-    .bind(body.to_vec())
+    .bind(path)
     .bind(current.id).scalar_one()
     .await?;
     Ok((StatusCode::CREATED, Json(Saved { id })))
@@ -98,12 +99,13 @@ pub async fn upload(
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn download(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
     current.require(PERSON_READ).await?;
-    let (name, kind, data): (String, String, Vec<u8>) =
-        crate::sql::query("select file_name, content_type, data from asset_file where id = $1")
+    let (name, kind, path): (String, String, String) =
+        crate::sql::query("select file_name, content_type, path from asset_file where id = $1")
             .bind(id)
             .optional()
             .await?
             .ok_or(AppError::NotFound)?;
+    let data = crate::files::get(current.tenant.id, "beni", &path).await?;
     let safe: String = name
         .chars()
         .map(|c| {
@@ -133,13 +135,12 @@ pub async fn download(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<R
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.require(INVENTORY_MANAGE).await?;
-    let done = crate::sql::query("delete from asset_file where id = $1")
+    let path: String = crate::sql::query("delete from asset_file where id = $1 returning path")
         .bind(id)
-        .exec()
-        .await?;
-    if done == 0 {
-        return Err(AppError::NotFound);
-    }
+        .scalar_optional()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    crate::files::forget(path).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

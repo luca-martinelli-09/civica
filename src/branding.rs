@@ -98,12 +98,26 @@ fn with_contrast(mut b: Branding) -> Branding {
 
 /// Il logo di un'impronta come `data:` URL, per incorporarlo nella pagina del PDF.
 pub async fn logo_url(sha256: &str) -> Result<Option<String>, AppError> {
-    let row: Option<(String, Vec<u8>)> =
-        crate::sql::query("select content_type, content_bytes from brand_asset where sha256 = $1")
+    let row: Option<(String, String)> =
+        crate::sql::query("select content_type, path from brand_asset where sha256 = $1")
             .bind(sha256)
             .optional()
             .await?;
-    Ok(row.map(|(kind, bytes)| format!("data:{kind};base64,{}", STANDARD.encode(bytes))))
+    let Some((kind, path)) = row else {
+        return Ok(None);
+    };
+    let bytes = crate::files::get(crate::tenancy::current().await?, "immagini", &path).await?;
+    Ok(Some(format!(
+        "data:{kind};base64,{}",
+        STANDARD.encode(bytes)
+    )))
+}
+
+async fn image_url(sha256: Option<String>) -> Result<Option<String>, AppError> {
+    match sha256 {
+        Some(sha) => logo_url(&sha).await,
+        None => Ok(None),
+    }
 }
 
 /// Identità visiva di ogni entità giuridica, con i valori predefiniti dove manca.
@@ -112,22 +126,39 @@ pub async fn logo_url(sha256: &str) -> Result<Option<String>, AppError> {
     responses((status = 200, body = Vec<Branding>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Branding>>, AppError> {
     current.require(PERSON_READ).await?;
-    let rows: Vec<Branding> = crate::sql::query(
-        "select e.id as legal_entity_id, e.name,
-                'data:' || a.content_type || ';base64,' || translate(encode(a.content_bytes, 'base64'), E'\\n', '') as logo,
-                'data:' || ps.content_type || ';base64,' || translate(encode(ps.content_bytes, 'base64'), E'\\n', '') as president_signature,
-                'data:' || ss.content_type || ';base64,' || translate(encode(ss.content_bytes, 'base64'), E'\\n', '') as secretary_signature,
-                coalesce(b.primary_color, '#1f1d1a') as primary_color,
-                coalesce(b.secondary_color, '#6b655c') as secondary_color
+    type Row = (
+        Uuid,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        String,
+        String,
+    );
+    let rows: Vec<Row> = crate::sql::query(
+        "select e.id, e.name, b.logo_sha256, b.president_signature_sha256, b.secretary_signature_sha256,
+                coalesce(b.primary_color, '#1f1d1a'), coalesce(b.secondary_color, '#6b655c')
          from legal_entity e
          left join branding b on b.tenant_id = e.tenant_id and b.legal_entity_id = e.id
-         left join brand_asset a on a.tenant_id = b.tenant_id and a.sha256 = b.logo_sha256
-         left join brand_asset ps on ps.tenant_id = b.tenant_id and ps.sha256 = b.president_signature_sha256
-         left join brand_asset ss on ss.tenant_id = b.tenant_id and ss.sha256 = b.secretary_signature_sha256
          order by e.name",
-    ).all()
+    )
+    .all()
     .await?;
-    Ok(Json(rows.into_iter().map(with_contrast).collect()))
+    let mut out = Vec::with_capacity(rows.len());
+    for (id, name, logo, president, secretary, primary, secondary) in rows {
+        out.push(with_contrast(Branding {
+            legal_entity_id: id,
+            name,
+            logo: image_url(logo).await?,
+            president_signature: image_url(president).await?,
+            secretary_signature: image_url(secretary).await?,
+            primary_color: primary,
+            secondary_color: secondary,
+            primary_contrast: 0.0,
+            text_on_primary: String::new(),
+        }));
+    }
+    Ok(Json(out))
 }
 
 async fn entity_exists(id: Uuid) -> Result<(), AppError> {
@@ -225,13 +256,22 @@ async fn store_image(body: &[u8]) -> Result<String, AppError> {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    crate::sql::query(
-        "insert into brand_asset (sha256, content_type, content_bytes) values ($1, $2, $3) on conflict do nothing",
-    )
-    .bind(&sha)
-    .bind(kind)
-    .bind(body).exec()
-    .await?;
+    let known: bool =
+        crate::sql::query("select exists (select 1 from brand_asset where sha256 = $1)")
+            .bind(&sha)
+            .scalar_one()
+            .await?;
+    if !known {
+        let path = crate::files::put(crate::tenancy::current().await?, "immagini", body).await?;
+        crate::sql::query(
+            "insert into brand_asset (sha256, content_type, path) values ($1, $2, $3)",
+        )
+        .bind(&sha)
+        .bind(kind)
+        .bind(path)
+        .exec()
+        .await?;
+    }
     Ok(sha)
 }
 

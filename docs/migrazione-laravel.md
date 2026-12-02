@@ -150,6 +150,7 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | Tutte le query sulla connessione e nella transazione di Laravel | fatta; browser: giro di tutte le rotte GET sui quattro enti `esempio-*` (118 a 200, nessun 5xx), accesso SSO, cestino |
 | Code e scheduler di Laravel al posto di `platform.job` e dei tick | fatta; browser: email di reimpostazione della password su `esempio-sport` passata dal job `messages.send` e arrivata in Mailpit |
 | Autenticazione di Laravel: password in bcrypt (le argon2 di prima si rifanno al primo accesso), guardia di sessione con `Account` | fatta; browser: accesso con password, uscita e SSO su `esempio-banda` (hash diventato `$2y$`, sessione in `sessions`) |
+| File sul filesystem di Laravel, cifrati, nei backup | fatta; browser: esportazione in background su `esempio-sport` (job `exports.build`, file cifrato sul disco, scaricato decifrato) |
 | Persone (elenco, scheda, creazione, modifica, ricerca) | fatta: modello `Person` con policy e factory, `PersonInput` con `Valid<T>`, query builder (anche la ricerca per similarità con `db::raw!`), test in stile Laravel (client di test, factory, `tenancy::run`); browser su `esempio-sport` |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
@@ -209,3 +210,21 @@ famiglie, fusione e import finché non si convertono.
   sessione per un tipo di utente.
 - **Sviluppo**: serve `APP_KEY` (`ops/cargo.sh run -- key:generate`): la guardia lo usa. Nel
   database di sviluppo la vecchia tabella `session` resta, non più usata.
+
+### File (3/12/2026)
+
+- I contenuti dei file (documenti delle persone, file dei beni, allegati delle spese, esportazioni,
+  file da importare, loghi e firme) escono dal database: stanno sul disco di Laravel
+  (`laravel::storage`, disco `local`, `storage/app/private/enti/<ente>/<tipo>/<nome casuale>`),
+  e nel database resta il percorso (`path`). `src/files.rs` è l'unico punto che li scrive e li
+  legge: sul disco sono sempre cifrati con la chiave dati dell'ente (prima solo i documenti
+  sanitari), quindi una copia del disco senza `MASTER_KEY` non si legge.
+- Un file sostituito o tolto esce dal disco a transazione confermata (`files::forget`, con
+  `db::after_commit`); l'anonimizzazione di una persona (anche dal cestino) toglie i file dei suoi
+  documenti. Shortcut: i file di un bene cancellato (cascata) restano sul disco.
+- **Backup di un ente** (formato `gestionale-tenant-backup/2`): lo zip ha anche `files/…`, i file
+  così come sono sul disco (cifrati con la chiave dell'ente, che è nel backup); il ripristino li
+  riscrive. I backup `/1` di prima si ripristinano ancora.
+- Database che avevano file nelle colonne `bytea`: `ops/cargo.sh run -- files:from-database` li
+  copia sul disco e scrive il percorso, senza togliere le vecchie colonne. Quello di sviluppo non
+  ne aveva: ha le colonne `path` nuove e le vecchie, vuote.
