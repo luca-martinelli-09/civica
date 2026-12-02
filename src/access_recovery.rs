@@ -9,6 +9,9 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode};
 use chrono::{DateTime, Utc};
+use laravel::db::{self, col, values};
+use laravel::model::create;
+use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -18,6 +21,7 @@ use crate::auth::{new_token, token_hash};
 use crate::console::Operator;
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
+use crate::support::time::to_utc;
 use crate::tenancy::Tenant;
 
 fn invalid(why: impl Into<String>) -> AppError {
@@ -94,14 +98,27 @@ pub async fn open(
     let token = new_token();
     crate::tenancy::run(id, async || {
     // i vecchi amministratori: chi ha avuto il ruolo di sistema, anche scaduto
-    let admins: Vec<(Uuid, String, String)> = crate::sql::query(
-        "select distinct p.id, a.email, p.first_name from account a
-         join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
-         join role_assignment ra on ra.tenant_id = a.tenant_id and ra.account_id = a.id
-         join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id and r.is_system and r.key = 'admin'
-         where a.status <> 'disabled'",
-    ).all()
-    .await?;
+    let admins: Vec<(Uuid, String, String)> = db::table("account as a")
+        .join(
+            "person as p",
+            col("p.tenant_id").eq(col("a.tenant_id")) & col("p.id").eq(col("a.person_id")),
+        )
+        .join(
+            "role_assignment as ra",
+            col("ra.tenant_id").eq(col("a.tenant_id")) & col("ra.account_id").eq(col("a.id")),
+        )
+        .join(
+            "role as r",
+            col("r.tenant_id").eq(col("ra.tenant_id"))
+                & col("r.id").eq(col("ra.role_id"))
+                & col("r.is_system").eq(true)
+                & col("r.key").eq("admin"),
+        )
+        .select(["p.id", "a.email", "p.first_name"])
+        .filter(col("a.status").ne("disabled"))
+        .distinct()
+        .get()
+        .await?;
     let link = format!(
         "{}/opposizione/{token}",
         origin(&state, &headers, &tenant.slug)
@@ -119,6 +136,7 @@ pub async fn open(
         )
         .await?;
     }
+    // SQL: `insert … returning` col nome dell'ente da una sottoquery e date chrono del contratto
     let row: AccessRecovery = crate::sql::query(
         "insert into platform.access_recovery (tenant_id, operator_id, representative_name, representative_tax_code,
              document_checked, minutes, new_admin_first_name, new_admin_last_name, new_admin_email, wait_until,
@@ -140,14 +158,15 @@ pub async fn open(
     .bind(admins.len() as i32)
     .bind(token_hash(&token)).one()
     .await?;
-    crate::sql::query(
-        "insert into audit_log (operator_id, action, entity, entity_id, after)
-         values ($1, 'create', 'access_recovery', $2, jsonb_build_object('new_admin', $3::text))",
-    )
-    .bind(operator.id)
-    .bind(row.id)
-    .bind(&email).exec()
-    .await?;
+    db::table("audit_log")
+        .insert(values! {
+            operator_id: operator.id,
+            action: "create",
+            entity: "access_recovery",
+            entity_id: row.id,
+            after: json!({ "new_admin": email }),
+        })
+        .await?;
     Ok((StatusCode::CREATED, Json(row)))
 }).await
 }
@@ -156,6 +175,7 @@ pub async fn open(
 #[utoipa::path(get, path = "/platform/recoveries", tag = "platform",
     responses((status = 200, body = Vec<AccessRecovery>)))]
 pub async fn list(_operator: Operator) -> Result<Json<Vec<AccessRecovery>>, AppError> {
+    // SQL: date chrono del contratto, col nome dell'ente
     let rows = crate::sql::query(
         "select r.id, r.tenant_id, t.name as tenant_name, r.representative_name, r.new_admin_email, r.opened_at,
                 r.wait_until, r.notified, r.objected_at, r.completed_at
@@ -180,18 +200,24 @@ pub async fn complete(
         String,
         String,
         String,
-        DateTime<Utc>,
-        Option<DateTime<Utc>>,
-        Option<DateTime<Utc>>,
+        Timestamp,
+        Option<Timestamp>,
+        Option<Timestamp>,
     );
-    let case: Case = crate::sql::query(
-        "select tenant_id, new_admin_first_name, new_admin_last_name, new_admin_email, wait_until, objected_at,
-                completed_at
-         from platform.access_recovery where id = $1",
-    )
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let case: Case = db::table("platform.access_recovery")
+        .select([
+            "tenant_id",
+            "new_admin_first_name",
+            "new_admin_last_name",
+            "new_admin_email",
+            "wait_until",
+            "objected_at",
+            "completed_at",
+        ])
+        .filter(col("id").eq(id))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
     let (tenant_id, first, last, email, wait_until, objected, completed) = case;
     if completed.is_some() {
         return Err(invalid("pratica già conclusa"));
@@ -199,27 +225,28 @@ pub async fn complete(
     if objected.is_some() {
         return Err(AppError::RecoveryObjected);
     }
-    if wait_until > Utc::now() {
+    if to_utc(wait_until) > Utc::now() {
         return Err(AppError::RecoveryWaiting);
     }
     let tenant: Tenant = crate::tenancy::by_id(tenant_id)
         .await?
         .ok_or(AppError::NotFound)?;
     crate::tenancy::run_by(tenant_id, None, Some(operator.id), async || {
-    let person: Uuid = match crate::sql::query(
-        "select person_id from account where lower(email) = $1",
-    )
-    .bind(&email).scalar_optional::<Uuid>()
-    .await?
-    {
+    let known: Option<Uuid> = db::table("account")
+        .filter(db::raw!("lower(email) = {email}"))
+        .value("person_id")
+        .await?;
+    let person = match known {
         Some(p) => p,
-        None => crate::sql::query(
-            "insert into person (first_name, last_name, email) values ($1, $2, $3) returning id",
-        )
-        .bind(&first)
-        .bind(&last)
-        .bind(&email).scalar_one()
-        .await?,
+        None => {
+            create!(crate::models::Person {
+                first_name: &first,
+                last_name: &last,
+                email: Some(email.clone()),
+            })
+            .await?
+            .id
+        }
     };
     let account = crate::recovery::invite_person(
         &tenant,
@@ -228,11 +255,14 @@ pub async fn complete(
         &origin(&state, &headers, &tenant.slug),
     )
     .await?;
-    crate::sql::query(
-        "insert into role (key, name_i18n, is_system) values ('admin', '{\"it\": \"Amministratore\", \"en\": \"Administrator\"}', true)
-         on conflict (tenant_id, key) do nothing",
-    ).exec()
-    .await?;
+    db::table("role")
+        .insert_or_ignore(values! {
+            key: "admin",
+            name_i18n: json!({ "it": "Amministratore", "en": "Administrator" }),
+            is_system: true,
+        })
+        .await?;
+    // SQL: `insert … select … where not exists`: il ruolo una volta sola, nella stessa istruzione
     crate::sql::query(
         "insert into role_assignment (account_id, role_id) select $1, id from role where key = 'admin'
          and not exists (select 1 from role_assignment ra join role r on r.id = ra.role_id
@@ -240,9 +270,9 @@ pub async fn complete(
     )
     .bind(account).exec()
     .await?;
-    crate::sql::query("update platform.access_recovery set completed_at = now(), completed_by_operator_id = $2 where id = $1")
-        .bind(id)
-        .bind(operator.id).exec()
+    db::table("platform.access_recovery")
+        .filter(col("id").eq(id))
+        .update(values! { completed_at: db::raw!("now()"), completed_by_operator_id: operator.id })
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }).await
@@ -264,18 +294,22 @@ pub async fn notice(
     tenant: Tenant,
     Path(token): Path<String>,
 ) -> Result<Json<RecoveryNotice>, AppError> {
-    let row: (String, String, DateTime<Utc>, bool, bool) = crate::sql::query(
-        "select representative_name, new_admin_email, wait_until, objected_at is not null, completed_at is not null
-         from platform.access_recovery where tenant_id = $1 and objection_hash = $2",
-    )
-    .bind(tenant.id)
-    .bind(token_hash(&token)).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let row: (String, String, Timestamp, bool, bool) = db::table("platform.access_recovery")
+        .select((
+            "representative_name",
+            "new_admin_email",
+            "wait_until",
+            db::raw!("objected_at is not null").alias("objected"),
+            db::raw!("completed_at is not null").alias("completed"),
+        ))
+        .filter(col("tenant_id").eq(tenant.id) & col("objection_hash").eq(token_hash(&token)))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
     Ok(Json(RecoveryNotice {
         representative_name: row.0,
         new_admin_email: row.1,
-        wait_until: row.2,
+        wait_until: to_utc(row.2),
         objected: row.3,
         completed: row.4,
     }))
@@ -285,13 +319,15 @@ pub async fn notice(
 #[utoipa::path(post, path = "/public/access-recovery/{token}/object", tag = "public", params(("token" = String, Path)),
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn object(tenant: Tenant, Path(token): Path<String>) -> Result<StatusCode, AppError> {
-    let done = crate::sql::query(
-        "update platform.access_recovery set objected_at = now()
-         where tenant_id = $1 and objection_hash = $2 and objected_at is null and completed_at is null",
-    )
-    .bind(tenant.id)
-    .bind(token_hash(&token)).exec()
-    .await?;
+    let done = db::table("platform.access_recovery")
+        .filter(
+            col("tenant_id").eq(tenant.id)
+                & col("objection_hash").eq(token_hash(&token))
+                & col("objected_at").is_null()
+                & col("completed_at").is_null(),
+        )
+        .update(values! { objected_at: db::raw!("now()") })
+        .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
