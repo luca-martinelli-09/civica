@@ -1,8 +1,10 @@
 //! Gli handler dell'API, uno per risorsa (`index`, `show`, `store`, `update`, `destroy`).
 
+pub mod affiliation_bodies;
 pub mod branding;
 pub mod branding_logos;
 pub mod branding_signatures;
+pub mod cards;
 pub mod children;
 pub mod co_guardians;
 pub mod coming_of_age;
@@ -51,6 +53,7 @@ pub mod option_lists;
 pub mod organizations;
 pub mod person_access;
 pub mod person_anonymizations;
+pub mod person_cards;
 pub mod person_checks;
 pub mod person_conditions;
 pub mod person_consents;

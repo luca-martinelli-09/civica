@@ -191,8 +191,12 @@ pub(crate) async fn build(
                 .await
         }
         "cards" => {
-            crate::affiliations::cards_table(locale, p.affiliation_body_id.unwrap(), p.season_id)
-                .await
+            crate::actions::affiliations::cards_table(
+                locale,
+                p.affiliation_body_id.unwrap(),
+                p.season_id,
+            )
+            .await
         }
         "movements" => {
             let q = crate::ledger::MovementQuery {

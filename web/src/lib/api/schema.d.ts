@@ -32,9 +32,9 @@ export interface paths {
             cookie?: never;
         };
         /** Enti di affiliazione. Permesso `person.read`. */
-        get: operations["affiliations.bodies"];
+        get: operations["affiliation_bodies.index"];
         /** Nuovo ente di affiliazione, o modifica di quello con lo stesso codice. Permesso `structure.manage`. */
-        put: operations["affiliations.save_body"];
+        put: operations["affiliation_bodies.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1076,13 +1076,13 @@ export interface paths {
             cookie?: never;
         };
         /** Tessere di affiliazione, filtrabili per ente, stagione e validità. Permesso `person.read`. */
-        get: operations["affiliations.cards"];
+        get: operations["cards.index"];
         put?: never;
         /**
          * Registra tessere di affiliazione, anche in blocco; chi ne ha già una sovrapposta dello stesso
          *     ente viene saltato. Permesso `person.write`.
          */
-        post: operations["affiliations.create"];
+        post: operations["cards.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1100,7 +1100,7 @@ export interface paths {
          * File per il portale dell'ente di affiliazione: anagrafica completa e dati della tessera, una
          *     riga per tessera. Permesso `person.read`.
          */
-        get: operations["affiliations.export"];
+        get: operations["cards.export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1121,7 +1121,7 @@ export interface paths {
          * Assegna o corregge il numero di una tessera (di solito arriva dal portale dopo il caricamento).
          *     Permesso `person.write`.
          */
-        put: operations["affiliations.set_number"];
+        put: operations["cards.set_number"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5225,7 +5225,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tessere di una persona, dalla più recente. Permesso `person.read`. */
-        get: operations["affiliations.of_person"];
+        get: operations["person_cards.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14770,7 +14770,7 @@ export interface operations {
             };
         };
     };
-    "affiliations.bodies": {
+    "affiliation_bodies.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -14789,7 +14789,7 @@ export interface operations {
             };
         };
     };
-    "affiliations.save_body": {
+    "affiliation_bodies.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -16911,7 +16911,7 @@ export interface operations {
             };
         };
     };
-    "affiliations.cards": {
+    "cards.index": {
         parameters: {
             query?: {
                 affiliation_body_id?: string | null;
@@ -16935,7 +16935,7 @@ export interface operations {
             };
         };
     };
-    "affiliations.create": {
+    "cards.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -16967,7 +16967,7 @@ export interface operations {
             };
         };
     };
-    "affiliations.export": {
+    "cards.export": {
         parameters: {
             query: {
                 affiliation_body_id: string;
@@ -16992,7 +16992,7 @@ export interface operations {
             };
         };
     };
-    "affiliations.set_number": {
+    "cards.set_number": {
         parameters: {
             query?: never;
             header?: never;
@@ -25734,7 +25734,7 @@ export interface operations {
             };
         };
     };
-    "affiliations.of_person": {
+    "person_cards.index": {
         parameters: {
             query?: never;
             header?: never;

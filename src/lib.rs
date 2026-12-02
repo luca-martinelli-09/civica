@@ -2,7 +2,6 @@
 pub mod access_recovery;
 pub mod actions;
 pub mod addons;
-pub mod affiliations;
 pub mod api_v1;
 mod app;
 pub mod asset_files;

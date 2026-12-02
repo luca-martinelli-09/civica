@@ -1,5 +1,6 @@
 //! Operazioni di dominio usate da più handler, job e comandi.
 
+pub mod affiliations;
 pub mod branding;
 pub mod checks;
 pub mod conditions;

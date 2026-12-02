@@ -96,7 +96,7 @@
           "structure"
         ],
         "summary": "Enti di affiliazione. Permesso `person.read`.",
-        "operationId": "affiliations.bodies",
+        "operationId": "affiliation_bodies.index",
         "responses": {
           "200": {
             "description": "",
@@ -123,7 +123,7 @@
           "structure"
         ],
         "summary": "Nuovo ente di affiliazione, o modifica di quello con lo stesso codice. Permesso `structure.manage`.",
-        "operationId": "affiliations.save_body",
+        "operationId": "affiliation_bodies.update",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3280,7 +3280,7 @@
           "persons"
         ],
         "summary": "Tessere di affiliazione, filtrabili per ente, stagione e validità. Permesso `person.read`.",
-        "operationId": "affiliations.cards",
+        "operationId": "cards.index",
         "parameters": [
           {
             "name": "affiliation_body_id",
@@ -3346,7 +3346,7 @@
           "persons"
         ],
         "summary": "Registra tessere di affiliazione, anche in blocco; chi ne ha già una sovrapposta dello stesso\nente viene saltato. Permesso `person.write`.",
-        "operationId": "affiliations.create",
+        "operationId": "cards.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3392,7 +3392,7 @@
           "persons"
         ],
         "summary": "File per il portale dell'ente di affiliazione: anagrafica completa e dati della tessera, una\nriga per tessera. Permesso `person.read`.",
-        "operationId": "affiliations.export",
+        "operationId": "cards.export",
         "parameters": [
           {
             "name": "affiliation_body_id",
@@ -3458,7 +3458,7 @@
           "persons"
         ],
         "summary": "Assegna o corregge il numero di una tessera (di solito arriva dal portale dopo il caricamento).\nPermesso `person.write`.",
-        "operationId": "affiliations.set_number",
+        "operationId": "cards.set_number",
         "parameters": [
           {
             "name": "card",
@@ -17364,7 +17364,7 @@
           "persons"
         ],
         "summary": "Tessere di una persona, dalla più recente. Permesso `person.read`.",
-        "operationId": "affiliations.of_person",
+        "operationId": "person_cards.index",
         "parameters": [
           {
             "name": "person",
