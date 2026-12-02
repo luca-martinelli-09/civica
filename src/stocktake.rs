@@ -133,12 +133,13 @@ const LINES: &str = "with s as (select * from inventory_session where id = $1),
      order by 1 nulls last, 2";
 
 async fn detail_of(id: Uuid) -> Result<StocktakeDetail, AppError> {
-    // SQL: come l'elenco; le righe da una CTE con l'unione dei letti non registrati
+    // SQL: come l'elenco (`SESSIONS`)
     let session: Session = crate::sql::query_built(&format!("{SESSIONS} where s.id = $1"))
         .bind(id)
         .optional()
         .await?
         .ok_or(AppError::NotFound)?;
+    // SQL: attesi e letti da una CTE, con l'unione dei letti non registrati
     let lines = crate::sql::query(LINES).bind(id).all().await?;
     Ok(StocktakeDetail { session, lines })
 }
