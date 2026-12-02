@@ -12,7 +12,6 @@ use rand::RngCore;
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::AppState;
@@ -119,10 +118,6 @@ impl CurrentAccount {
         crate::tenancy::run_by(self.tenant.id, Some(self.id), self.operator_id, work).await
     }
 
-    /// Transazione nell'ente dell'account, con l'account come autore delle scritture.
-    pub async fn begin(&self, pool: &PgPool) -> Result<Transaction<'static, Postgres>, AppError> {
-        crate::tenancy::begin_by(pool, self.tenant.id, Some(self.id), self.operator_id).await
-    }
 }
 
 impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {

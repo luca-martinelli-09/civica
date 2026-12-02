@@ -300,7 +300,9 @@ pub async fn by_stripe_account(account: &str) -> Result<Option<Tenant>, AppError
     .await?)
 }
 
-/// Apre una transazione in cui la RLS vede solo le righe dell'ente.
+/// Una transazione sqlx con un pool proprio in cui la RLS vede solo le righe dell'ente: per i test
+/// e gli script che preparano o controllano i dati. L'applicazione usa `run` e la transazione della
+/// richiesta.
 pub async fn begin(
     pool: &PgPool,
     tenant_id: Uuid,

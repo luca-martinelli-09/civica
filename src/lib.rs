@@ -154,15 +154,11 @@ use std::sync::Arc;
 
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
-use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
 
 use crate::error::AppError;
 
 #[derive(Clone)]
 pub struct AppState {
-    /// Connessioni come `app_user`: soggette alla RLS.
-    pub pool: PgPool,
     /// Dominio sotto cui stanno i sottodomini degli enti (es. `localhost` in sviluppo).
     pub base_domain: Arc<str>,
     pub secure_cookies: bool,
@@ -188,14 +184,10 @@ fn env(name: &str) -> Result<String, String> {
 }
 
 impl AppState {
-    /// Lo stato dalle variabili d'ambiente: si connette come app_user (`DATABASE_URL`, RLS attiva),
-    /// come la connessione predefinita di Laravel. `app_owner` (`OWNER_DATABASE_URL`) è per le migrazioni.
+    /// Lo stato dalle variabili d'ambiente. Il database è quello di Laravel (`DATABASE_URL`,
+    /// `app_user`, RLS attiva); `app_owner` (`OWNER_DATABASE_URL`) è per le migrazioni.
     pub async fn from_env() -> Result<Self, Box<dyn Error + Send + Sync>> {
-        let pool = PgPoolOptions::new()
-            .max_connections(20)
-            .connect_lazy(&env("DATABASE_URL")?)?;
         Ok(Self {
-            pool,
             base_domain: env("BASE_DOMAIN")?.into(),
             secure_cookies: env("SECURE_COOKIES").map(|v| v != "false").unwrap_or(true),
             master_key: crypto::MasterKey::from_env()?,

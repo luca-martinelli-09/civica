@@ -72,7 +72,6 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
     let pool = PgPool::connect(&env("DATABASE_URL")).await.unwrap();
     let dns = Arc::new(StaticDns::default());
     let state = AppState {
-        pool: pool.clone(),
         base_domain: "localhost".into(),
         secure_cookies: secure,
         master_key: app::crypto::MasterKey::from_env().expect("MASTER_KEY nell'ambiente dei test"),

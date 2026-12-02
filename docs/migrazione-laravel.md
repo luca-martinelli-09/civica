@@ -91,7 +91,8 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 ### Fondamenta
 
 - **Connessioni**: la predefinita di Laravel è `app_user` (`DATABASE_URL`, soggetta alla RLS): la
-  usano modelli, query builder e il pool sqlx delle aree non ancora convertite. `app_owner`
+  usano modelli, query builder e il modulo `sql`; `AppState` non ha più un pool suo (i test e gli
+  script ne aprono uno per preparare i dati, con `tenancy::begin`). `app_owner`
   (`OWNER_DATABASE_URL`) è la connessione `owner`, solo per migrazioni (`migrate --database owner`)
   e comandi della piattaforma. `RLS_DATABASE_URL` non c'è più.
 - **Gancio della RLS**: Laravel non ha un aggancio "a ogni transazione"; ha però le transazioni a
