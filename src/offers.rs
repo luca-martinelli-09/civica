@@ -8,6 +8,9 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -15,7 +18,8 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::conditions;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{OFFER_MANAGE, PERSON_READ};
+use crate::models::{self, OfferOptionChoice, OfferPolicy, RequirementRule};
+use crate::support::time::from_naive;
 
 const NAME: &str =
     "coalesce({c} ->> $1, {c} ->> 'it', (select value from jsonb_each_text({c}) limit 1))";
@@ -93,7 +97,8 @@ fn offer_select() -> String {
 #[utoipa::path(get, path = "/offers", tag = "offers", security(("session" = [])),
     responses((status = 200, body = Vec<Offer>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Offer>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(OfferPolicy::view_any, ()).await?;
+    // SQL: posti occupati e lista d'attesa da sottoquery, nomi nella lingua dalla join col tipo
     let rows = crate::sql::query_built(&format!(
         "{} where o.deleted_at is null order by o.status = 'archived', o.starts_on desc nulls last, name",
         offer_select()
@@ -188,32 +193,31 @@ pub async fn create(
     current: CurrentAccount,
     Json(o): Json<OfferInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
-    current.require(OFFER_MANAGE).await?;
+    current.authorize(OfferPolicy::manage, ()).await?;
     let code = check_offer(&current, &o).await?;
-    let id = crate::sql::query(
-        "insert into offer (code, name_i18n, offer_type_id, section_id, season_id, capacity, waitlist_enabled,
-                            requires_approval, enrollment_windows, starts_on, ends_on, status, guardian_signature_rule,
-                            waitlist_offer_hours)
-         values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning id",
-    )
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(o.name.trim())
-    .bind(o.offer_type_id)
-    .bind(o.section_id)
-    .bind(o.season_id)
-    .bind(o.capacity)
-    .bind(o.waitlist_enabled)
-    .bind(o.requires_approval)
-    .bind(&o.enrollment_windows)
-    .bind(o.starts_on)
-    .bind(o.ends_on)
-    .bind(&o.status)
-    .bind(o.guardian_signature_rule.as_deref().filter(|r| !r.is_empty()))
-    .bind(o.waitlist_offer_hours).scalar_one()
+    let name_i18n = serde_json::json!({ current.tenant.default_locale.as_str(): o.name.trim() });
+    let offer = create!(models::Offer {
+        code,
+        name_i18n,
+        offer_type_id: o.offer_type_id,
+        section_id: o.section_id,
+        season_id: o.season_id,
+        capacity: o.capacity,
+        waitlist_enabled: o.waitlist_enabled,
+        requires_approval: o.requires_approval,
+        enrollment_windows: &o.enrollment_windows,
+        starts_on: o.starts_on.map(from_naive),
+        ends_on: o.ends_on.map(from_naive),
+        status: &o.status,
+        guardian_signature_rule: o
+            .guardian_signature_rule
+            .as_deref()
+            .filter(|r| !r.is_empty()),
+        waitlist_offer_hours: o.waitlist_offer_hours,
+    })
     .await
     .map_err(db_error)?;
-    Ok((StatusCode::CREATED, Json(Saved { id })))
+    Ok((StatusCode::CREATED, Json(Saved { id: offer.id })))
 }
 
 /// Modifica un'offerta. Permesso `offer.manage`.
@@ -225,33 +229,30 @@ pub async fn update(
     Path(id): Path<Uuid>,
     Json(o): Json<OfferInput>,
 ) -> Result<StatusCode, AppError> {
-    current.require(OFFER_MANAGE).await?;
+    current.authorize(OfferPolicy::manage, ()).await?;
     let code = check_offer(&current, &o).await?;
-    let done = crate::sql::query(
-        "update offer set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
-                offer_type_id = $5, section_id = $6, season_id = $7, capacity = $8, waitlist_enabled = $9,
-                requires_approval = $10, enrollment_windows = $11, starts_on = $12, ends_on = $13, status = $14,
-                guardian_signature_rule = $15, waitlist_offer_hours = $16
-         where id = $1 and deleted_at is null",
-    )
-    .bind(id)
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(o.name.trim())
-    .bind(o.offer_type_id)
-    .bind(o.section_id)
-    .bind(o.season_id)
-    .bind(o.capacity)
-    .bind(o.waitlist_enabled)
-    .bind(o.requires_approval)
-    .bind(&o.enrollment_windows)
-    .bind(o.starts_on)
-    .bind(o.ends_on)
-    .bind(&o.status)
-    .bind(o.guardian_signature_rule.as_deref().filter(|r| !r.is_empty()))
-    .bind(o.waitlist_offer_hours).exec()
-    .await
-    .map_err(db_error)?;
+    let (locale, name) = (&current.tenant.default_locale, o.name.trim());
+    // il nome nella lingua si fonde con le altre lingue nella stessa istruzione
+    let done = models::Offer::query()
+        .filter(models::Offer::id.eq(id) & models::Offer::is_kept())
+        .update_values(values! {
+            code: code,
+            name_i18n: db::raw!("name_i18n || jsonb_build_object({locale}::text, {name}::text)"),
+            offer_type_id: o.offer_type_id,
+            section_id: o.section_id,
+            season_id: o.season_id,
+            capacity: o.capacity,
+            waitlist_enabled: o.waitlist_enabled,
+            requires_approval: o.requires_approval,
+            enrollment_windows: &o.enrollment_windows,
+            starts_on: o.starts_on.map(from_naive),
+            ends_on: o.ends_on.map(from_naive),
+            status: &o.status,
+            guardian_signature_rule: o.guardian_signature_rule.as_deref().filter(|r| !r.is_empty()),
+            waitlist_offer_hours: o.waitlist_offer_hours,
+        })
+        .await
+        .map_err(db_error)?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
@@ -340,6 +341,7 @@ pub struct OfferDetail {
 type OptionRow = (Uuid, String, String, i16, i16, Option<String>, bool);
 
 pub(crate) async fn options_of(locale: &str, offer: Uuid) -> Result<Vec<OfferOption>, AppError> {
+    // SQL: codice dell'opzione madre da una join della tabella con sé stessa, nome nella lingua
     let options: Vec<OptionRow> = crate::sql::query_built(&format!(
         "select o.id, o.code, {} as label, o.min_choices, o.max_choices, p.code, o.no_repeat
          from offer_option o left join offer_option p on p.tenant_id = o.tenant_id and p.id = o.per_choice_of_option_id
@@ -351,6 +353,7 @@ pub(crate) async fn options_of(locale: &str, offer: Uuid) -> Result<Vec<OfferOpt
     .await?;
     let mut out = Vec::with_capacity(options.len());
     for (id, code, label, min_choices, max_choices, per_choice_of, no_repeat) in options {
+        // SQL: come sopra, e posti occupati da una sottoquery con le iscrizioni vive
         let choices: Vec<Choice> = crate::sql::query_built(&format!(
             "select c.id, c.code, {} as label, c.price_cents, c.capacity, p.code as parent, c.min_consecutive, c.in_group_lessons,
                     (select count(*) from enrollment_option x join enrollment e on e.tenant_id = x.tenant_id and e.id = x.enrollment_id
@@ -383,6 +386,7 @@ pub(crate) async fn requirements_of(
     locale: &str,
     offer: Uuid,
 ) -> Result<Vec<Requirement>, AppError> {
+    // SQL: `distinct on` per il requisito dell'offerta al posto di quello del tipo
     let mut out: Vec<Requirement> = crate::sql::query_built(&format!(
         "select distinct on (r.code) r.code, {} as name, r.category, r.condition, r.script, r.severity, r.sort,
                 r.offer_id is null as from_type
@@ -406,7 +410,8 @@ pub async fn detail(
     Path(id): Path<Uuid>,
 ) -> Result<Json<OfferDetail>, AppError> {
     let locale = &current.tenant.default_locale;
-    current.require(PERSON_READ).await?;
+    current.authorize(OfferPolicy::view_any, ()).await?;
+    // SQL: come nell'elenco
     let offer = crate::sql::query_built(&format!(
         "{} where o.id = $2 and o.deleted_at is null",
         offer_select()
@@ -442,7 +447,7 @@ pub async fn set_options(
     Path(offer): Path<Uuid>,
     Json(input): Json<OptionsInput>,
 ) -> Result<StatusCode, AppError> {
-    current.require(OFFER_MANAGE).await?;
+    current.authorize(OfferPolicy::manage, ()).await?;
     save_options(&current.tenant.default_locale, offer, &input.options).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -469,6 +474,7 @@ pub(crate) async fn save_options(
     // opzioni prima, poi i rimandi fra opzioni, poi le scelte con i loro genitori
     let mut ids = std::collections::HashMap::new();
     for (sort, o) in options.iter().enumerate() {
+        // SQL: upsert che fonde l'etichetta nel jsonb delle lingue e restituisce l'id
         let id: Uuid = crate::sql::query(
             "insert into offer_option (offer_id, code, label_i18n, min_choices, max_choices, sort, no_repeat)
              values ($1, $2, jsonb_build_object($3::text, $4::text), $5, $6, $7, $8)
@@ -499,12 +505,12 @@ pub(crate) async fn save_options(
             })?),
             None => None,
         };
-        crate::sql::query("update offer_option set per_choice_of_option_id = $2 where id = $1")
-            .bind(id)
-            .bind(parent_option)
-            .exec()
-            .await?;
+        update!(models::OfferOption::query().filter(models::OfferOption::id.eq(id)) {
+            per_choice_of_option_id: parent_option,
+        })
+        .await?;
         for (sort, c) in o.choices.iter().enumerate() {
+            // SQL: come sopra
             let cid: Uuid = crate::sql::query(
                 "insert into offer_option_choice (offer_option_id, code, label_i18n, price_cents, capacity, sort, min_consecutive,
                                                   in_group_lessons)
@@ -541,43 +547,43 @@ pub(crate) async fn save_options(
                 .ok_or_else(|| {
                     AppError::OfferInvalid(format!("scelta {}: {parent} sconosciuta", c.code))
                 })?;
-            crate::sql::query("update offer_option_choice set parent_choice_id = $2 where id = $1")
-                .bind(choice_ids[&(o.code.clone(), c.code.clone())])
-                .bind(parent_id)
-                .exec()
-                .await?;
+            let choice = choice_ids[&(o.code.clone(), c.code.clone())];
+            update!(OfferOptionChoice::query().filter(OfferOptionChoice::id.eq(choice)) {
+                parent_choice_id: *parent_id,
+            })
+            .await?;
         }
     }
     // tolte dal modulo: via, se nessuna iscrizione le usa
     let kept: Vec<Uuid> = choice_ids.values().copied().collect();
-    let used: bool = crate::sql::query(
-        "select exists (select 1 from enrollment_option x join offer_option_choice c on c.tenant_id = x.tenant_id
-                          and c.id = x.offer_option_choice_id
-                        join offer_option o on o.tenant_id = c.tenant_id and o.id = c.offer_option_id
-                        where o.offer_id = $1 and c.id <> all($2))",
-    )
-    .bind(offer)
-    .bind(&kept).scalar_one()
-    .await?;
+    let options_of_offer = || {
+        models::OfferOption::query()
+            .filter(models::OfferOption::offer_id.eq(offer))
+            .select_column(models::OfferOption::id)
+    };
+    let dropped = OfferOptionChoice::query()
+        .filter(OfferOptionChoice::offer_option_id.is_in(options_of_offer()))
+        .filter(OfferOptionChoice::id.is_not_in(&kept));
+    let used = db::table("enrollment_option")
+        .filter(
+            col("offer_option_choice_id")
+                .is_in(dropped.clone().select_column(OfferOptionChoice::id)),
+        )
+        .exists()
+        .await?;
     if used {
         return Err(AppError::ChoiceInUse);
     }
-    crate::sql::query(
-        "delete from offer_option_choice c using offer_option o
-         where o.tenant_id = c.tenant_id and o.id = c.offer_option_id and o.offer_id = $1 and c.id <> all($2)",
-    )
-    .bind(offer)
-    .bind(&kept).exec()
-    .await?;
+    dropped.delete().await?;
     let kept_options: Vec<Uuid> = ids.values().copied().collect();
-    crate::sql::query("update offer_option set per_choice_of_option_id = null where offer_id = $1 and per_choice_of_option_id <> all($2)")
-        .bind(offer)
-        .bind(&kept_options).exec()
-        .await?;
-    crate::sql::query("delete from offer_option where offer_id = $1 and id <> all($2)")
-        .bind(offer)
-        .bind(&kept_options)
-        .exec()
+    let options = models::OfferOption::query().filter(models::OfferOption::offer_id.eq(offer));
+    update!(options.clone().filter(models::OfferOption::per_choice_of_option_id.is_not_in(&kept_options)) {
+        per_choice_of_option_id: None::<Uuid>,
+    })
+    .await?;
+    options
+        .filter(models::OfferOption::id.is_not_in(&kept_options))
+        .delete()
         .await?;
     Ok(())
 }
@@ -609,26 +615,28 @@ pub(crate) async fn save_requirements(
         }
     }
     let (column, id) = owner;
-    crate::sql::query_built(&format!("delete from requirement_rule where {column} = $1"))
-        .bind(id)
-        .exec()
-        .await?;
+    let of_offer = column == "offer_id";
+    let owned = if of_offer {
+        RequirementRule::offer_id.eq(id)
+    } else {
+        RequirementRule::offer_type_id.eq(id)
+    };
+    RequirementRule::query().filter(owned).delete().await?;
     for r in rules {
-        crate::sql::query_built(&format!(
-            "insert into requirement_rule ({column}, code, name_i18n, category, condition, severity, sort, script)
-             values ($1, $2, jsonb_build_object($3::text, $4::text), $5, $6, $7, $8, $9)"
-        ))
-        .bind(id)
-        .bind(&r.code)
-        .bind(&current.tenant.default_locale)
-        .bind(r.name.trim())
-        .bind(r.category.as_deref().filter(|c| !c.is_empty()))
-        .bind(&r.condition)
-        .bind(&r.severity)
-        .bind(r.sort)
-        .bind(r.script.as_deref().map(str::trim).filter(|s| !s.is_empty())).exec()
-        .await
-        .map_err(db_error)?;
+        let rule = RequirementRule::create()
+            .code(&r.code)
+            .name_i18n(serde_json::json!({ current.tenant.default_locale.as_str(): r.name.trim() }))
+            .category(r.category.as_deref().filter(|c| !c.is_empty()))
+            .condition(&r.condition)
+            .severity(&r.severity)
+            .sort(r.sort)
+            .script(r.script.as_deref().map(str::trim).filter(|s| !s.is_empty()));
+        let rule = if of_offer {
+            rule.offer_id(id)
+        } else {
+            rule.offer_type_id(id)
+        };
+        rule.await.map_err(db_error)?;
     }
     Ok(())
 }
@@ -643,7 +651,7 @@ pub async fn set_requirements(
     Path(id): Path<Uuid>,
     Json(input): Json<RequirementsInput>,
 ) -> Result<StatusCode, AppError> {
-    current.require(OFFER_MANAGE).await?;
+    current.authorize(OfferPolicy::manage, ()).await?;
     save_requirements(&current, ("offer_id", id), &input.requirements).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -657,7 +665,7 @@ pub async fn set_type_requirements(
     Path(id): Path<Uuid>,
     Json(input): Json<RequirementsInput>,
 ) -> Result<StatusCode, AppError> {
-    current.require(OFFER_MANAGE).await?;
+    current.authorize(OfferPolicy::manage, ()).await?;
     save_requirements(&current, ("offer_type_id", id), &input.requirements).await?;
     Ok(StatusCode::NO_CONTENT)
 }
