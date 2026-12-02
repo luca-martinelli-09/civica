@@ -17,10 +17,15 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, row};
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::LEDGER_MANAGE;
+use crate::models::{self, LedgerPolicy};
+use crate::support::time::{from_naive, to_naive};
 use crate::tabular::{Cell, FileFormat, Table};
 
 fn invalid(why: impl Into<String>) -> AppError {
@@ -181,6 +186,7 @@ pub struct MovementQuery {
 }
 
 async fn movements_of(locale: &str, q: &MovementQuery) -> laravel::Result<Vec<Movement>> {
+    // SQL: CTE di tutte le origini dei movimenti, coi filtri sugli array dei tag
     crate::sql::query_built(&format!(
         "{MOVEMENTS}
          where m.day >= coalesce($2, '-infinity'::date) and m.day <= coalesce($3, 'infinity'::date)
@@ -297,7 +303,7 @@ pub async fn movements(
     current: CurrentAccount,
     Query(q): Query<MovementQuery>,
 ) -> Result<Response, AppError> {
-    current.require(LEDGER_MANAGE).await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
     let Some(format) = q.format else {
         let rows = movements_of(&current.tenant.default_locale, &q).await?;
         return Ok(Json(rows).into_response());
@@ -366,7 +372,8 @@ pub async fn accounts(
     Query(q): Query<BalanceQuery>,
 ) -> Result<Json<CashAccounts>, AppError> {
     let on = q.on.unwrap_or_else(crate::tenancy::today_offline);
-    current.require(LEDGER_MANAGE).await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    // SQL: colonna `methods text[]` e apertura in vigore con un `lateral`
     let rows: Vec<AccountRow> =
         crate::sql::query(
             "select a.id, a.legal_entity_id, a.kind, a.name, a.methods, a.active, o.opening_on, o.opening_cents
@@ -452,7 +459,8 @@ pub async fn create_account(
     Json(a): Json<CashAccountInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
     check_account(&a)?;
-    current.require(LEDGER_MANAGE).await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    // SQL: colonna `methods text[]`, che il query builder non lega
     let id = crate::sql::query(
         "insert into cash_account (legal_entity_id, kind, name, methods, active) values ($1, $2, $3, $4, $5) returning id",
     )
@@ -475,7 +483,8 @@ pub async fn update_account(
     Json(a): Json<CashAccountInput>,
 ) -> Result<StatusCode, AppError> {
     check_account(&a)?;
-    current.require(LEDGER_MANAGE).await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    // SQL: come sopra
     let done = crate::sql::query(
         "update cash_account set kind = $2, name = $3, methods = $4, active = $5 where id = $1",
     )
@@ -507,18 +516,19 @@ pub async fn set_opening(
     Path(id): Path<Uuid>,
     Json(o): Json<OpeningInput>,
 ) -> Result<StatusCode, AppError> {
-    current.require(LEDGER_MANAGE).await?;
-    crate::sql::query(
-        "insert into cash_account_opening (cash_account_id, opening_on, opening_cents, set_by_account_id)
-         values ($1, $2, $3, $4)
-         on conflict (tenant_id, cash_account_id, opening_on)
-         do update set opening_cents = excluded.opening_cents, set_by_account_id = excluded.set_by_account_id",
-    )
-    .bind(id)
-    .bind(o.opening_on)
-    .bind(o.opening_cents)
-    .bind(current.id).exec()
-    .await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    db::table("cash_account_opening")
+        .upsert(
+            values! {
+                cash_account_id: id,
+                opening_on: from_naive(o.opening_on),
+                opening_cents: o.opening_cents,
+                set_by_account_id: current.id,
+            },
+            ["tenant_id", "cash_account_id", "opening_on"],
+            ["opening_cents", "set_by_account_id"],
+        )
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -541,18 +551,17 @@ pub async fn transfer(
     if t.amount_cents <= 0 || t.from_cash_account_id == t.to_cash_account_id {
         return Err(invalid("importo e conti"));
     }
-    current.require(LEDGER_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into cash_transfer (from_cash_account_id, to_cash_account_id, amount_cents, transferred_on, note, created_by_account_id)
-         values ($1, $2, $3, $4, $5, $6) returning id",
-    )
-    .bind(t.from_cash_account_id)
-    .bind(t.to_cash_account_id)
-    .bind(t.amount_cents)
-    .bind(t.transferred_on)
-    .bind(t.note.filter(|n| !n.trim().is_empty()))
-    .bind(current.id).scalar_one()
-    .await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    let id = create!(models::CashTransfer {
+        from_cash_account_id: t.from_cash_account_id,
+        to_cash_account_id: t.to_cash_account_id,
+        amount_cents: t.amount_cents,
+        transferred_on: from_naive(t.transferred_on),
+        note: t.note.filter(|n| !n.trim().is_empty()),
+        created_by_account_id: current.id,
+    })
+    .await?
+    .id;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -578,17 +587,16 @@ pub async fn entry(
     if e.amount_cents == 0 || e.description.trim().is_empty() {
         return Err(invalid("importo e descrizione"));
     }
-    current.require(LEDGER_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into cash_entry (cash_account_id, entry_date, amount_cents, description, created_by_account_id)
-         values ($1, $2, $3, $4, $5) returning id",
-    )
-    .bind(e.cash_account_id)
-    .bind(e.entry_date)
-    .bind(e.amount_cents)
-    .bind(e.description.trim())
-    .bind(current.id).scalar_one()
-    .await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    let id = create!(models::CashEntry {
+        cash_account_id: e.cash_account_id,
+        entry_date: from_naive(e.entry_date),
+        amount_cents: e.amount_cents,
+        description: e.description.trim(),
+        created_by_account_id: current.id,
+    })
+    .await?
+    .id;
     classify("cash_entry", id, e.cost_center_id, &e.tag_ids).await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
@@ -600,22 +608,17 @@ async fn classify(
     tags: &[Uuid],
 ) -> laravel::Result<()> {
     if let Some(cc) = cost_center {
-        crate::sql::query(
-            "insert into cost_center_link (source, source_id, cost_center_id) values ($1, $2, $3)",
-        )
-        .bind(source)
-        .bind(id)
-        .bind(cc)
-        .exec()
-        .await?;
+        db::table("cost_center_link")
+            .insert(values! { source: source, source_id: id, cost_center_id: cc })
+            .await?;
     }
-    crate::sql::query(
-        "insert into tag_link (tag_id, source, source_id) select unnest($1::uuid[]), $2, $3 on conflict do nothing",
-    )
-    .bind(tags)
-    .bind(source)
-    .bind(id).exec()
-    .await?;
+    let links: Vec<_> = tags
+        .iter()
+        .map(|tag| values! { tag_id: *tag, source: source, source_id: id })
+        .collect();
+    if !links.is_empty() {
+        db::table("tag_link").insert_or_ignore(links).await?;
+    }
     Ok(())
 }
 
@@ -643,19 +646,21 @@ pub async fn expense(
     if e.amount_cents <= 0 || e.description.trim().is_empty() {
         return Err(invalid("importo e descrizione"));
     }
-    current.require(LEDGER_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into expense (cash_account_id, organization_id, supplier, description, amount_cents, paid_on, created_by_account_id)
-         values ($1, $2, $3, $4, $5, $6, $7) returning id",
-    )
-    .bind(e.cash_account_id)
-    .bind(e.organization_id)
-    .bind(e.supplier.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()))
-    .bind(e.description.trim())
-    .bind(e.amount_cents)
-    .bind(e.paid_on)
-    .bind(current.id).scalar_one()
-    .await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    let id = create!(models::Expense {
+        cash_account_id: e.cash_account_id,
+        organization_id: e.organization_id,
+        supplier: e
+            .supplier
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty()),
+        description: e.description.trim(),
+        amount_cents: e.amount_cents,
+        paid_on: from_naive(e.paid_on),
+        created_by_account_id: current.id,
+    })
+    .await?
+    .id;
     classify("expense", id, e.cost_center_id, &e.tag_ids).await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
@@ -685,23 +690,26 @@ pub async fn attach(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("application/octet-stream")
         .to_owned();
-    current.require(LEDGER_MANAGE).await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
     let path = crate::files::put(current.tenant.id, "spese", &body).await?;
-    let replaced: Option<String> =
-        crate::sql::query("select path from expense_attachment where expense_id = $1")
-            .bind(id)
-            .scalar_optional()
-            .await?;
-    crate::sql::query(
-        "insert into expense_attachment (expense_id, file_name, content_type, path) values ($1, $2, $3, $4)
-         on conflict (tenant_id, expense_id)
-         do update set file_name = excluded.file_name, content_type = excluded.content_type, path = excluded.path",
+    let replaced = models::ExpenseAttachment::find(id).await?.map(|a| a.path);
+    models::ExpenseAttachment::upsert(
+        [row!(models::ExpenseAttachment {
+            expense_id: id,
+            file_name: q.name.trim(),
+            content_type: kind,
+            path,
+        })],
+        (
+            models::ExpenseAttachment::tenant_id,
+            models::ExpenseAttachment::expense_id,
+        ),
+        (
+            models::ExpenseAttachment::file_name,
+            models::ExpenseAttachment::content_type,
+            models::ExpenseAttachment::path,
+        ),
     )
-    .bind(id)
-    .bind(q.name.trim())
-    .bind(kind)
-    .bind(path)
-    .exec()
     .await?;
     if let Some(replaced) = replaced {
         crate::files::forget(replaced).await?;
@@ -716,19 +724,15 @@ pub async fn attachment(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
-    current.require(LEDGER_MANAGE).await?;
-    let (name, kind, path): (String, String, String) = crate::sql::query(
-        "select file_name, content_type, path from expense_attachment where expense_id = $1",
-    )
-    .bind(id)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let data = crate::files::get(current.tenant.id, "spese", &path).await?;
-    let name = name.replace(['"', '\\', '\r', '\n'], "_");
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    let file = models::ExpenseAttachment::find(id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let data = crate::files::get(current.tenant.id, "spese", &file.path).await?;
+    let name = file.file_name.replace(['"', '\\', '\r', '\n'], "_");
     Ok((
         [
-            (header::CONTENT_TYPE, kind),
+            (header::CONTENT_TYPE, file.content_type),
             (
                 header::CONTENT_DISPOSITION,
                 format!("attachment; filename=\"{name}\""),
@@ -749,13 +753,24 @@ pub struct Expense {
 #[utoipa::path(get, path = "/expenses", tag = "ledger", security(("session" = [])),
     responses((status = 200, body = Vec<Expense>)))]
 pub async fn expenses(current: CurrentAccount) -> Result<Json<Vec<Expense>>, AppError> {
-    current.require(LEDGER_MANAGE).await?;
-    let rows = crate::sql::query(
-        "select e.id, exists (select 1 from expense_attachment x where x.expense_id = e.id) as has_attachment
-         from expense e order by e.paid_on desc",
-    ).all()
-    .await?;
-    Ok(Json(rows))
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    let rows: Vec<(Uuid, bool)> = db::table("expense as e")
+        .left_join(
+            "expense_attachment as x",
+            col("x.tenant_id").eq(col("e.tenant_id")) & col("x.expense_id").eq(col("e.id")),
+        )
+        .select((
+            "e.id",
+            db::raw!("x.expense_id is not null").alias("has_attachment"),
+        ))
+        .order_by(col("e.paid_on").desc())
+        .get()
+        .await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|(id, has_attachment)| Expense { id, has_attachment })
+            .collect(),
+    ))
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -778,11 +793,20 @@ pub struct TagInput {
 #[utoipa::path(get, path = "/tags", tag = "ledger", security(("session" = [])),
     responses((status = 200, body = Vec<Tag>)))]
 pub async fn tags(current: CurrentAccount) -> Result<Json<Vec<Tag>>, AppError> {
-    current.require(LEDGER_MANAGE).await?;
-    let rows = crate::sql::query(
-        "select id, name, color, report_line from tag where archived_at is null order by lower(name)",
-    ).all()
-    .await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    let rows = models::Tag::query()
+        .filter(models::Tag::archived_at.is_null())
+        .order_by(db::raw!("lower(name)"))
+        .get()
+        .await?
+        .into_iter()
+        .map(|t| Tag {
+            id: t.id,
+            name: t.name,
+            color: t.color,
+            report_line: t.report_line,
+        })
+        .collect();
     Ok(Json(rows))
 }
 
@@ -796,7 +820,8 @@ pub async fn create_tag(
     if t.name.trim().is_empty() {
         return Err(invalid("nome del tag"));
     }
-    current.require(LEDGER_MANAGE).await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    // SQL: upsert sull'indice parziale `lower(name) where archived_at is null`, con l'id
     let id = crate::sql::query(
         "insert into tag (name, color, report_line) values ($1, $2, $3)
          on conflict (tenant_id, lower(name)) where archived_at is null do update set name = excluded.name
@@ -828,11 +853,20 @@ pub struct CostCenterInput {
 #[utoipa::path(get, path = "/cost-centers", tag = "ledger", security(("session" = [])),
     responses((status = 200, body = Vec<CostCenter>)))]
 pub async fn cost_centers(current: CurrentAccount) -> Result<Json<Vec<CostCenter>>, AppError> {
-    current.require(LEDGER_MANAGE).await?;
-    let rows = crate::sql::query(
-        "select id, kind, name, closed_on from cost_center order by closed_on is not null, lower(name)",
-    ).all()
-    .await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    let rows = models::CostCenter::query()
+        .order_by(db::raw!("closed_on is not null"))
+        .order_by(db::raw!("lower(name)"))
+        .get()
+        .await?
+        .into_iter()
+        .map(|c| CostCenter {
+            id: c.id,
+            kind: c.kind,
+            name: c.name,
+            closed_on: c.closed_on.map(to_naive),
+        })
+        .collect();
     Ok(Json(rows))
 }
 
@@ -848,12 +882,13 @@ pub async fn create_cost_center(
     {
         return Err(invalid("tipo e nome del centro di costo"));
     }
-    current.require(LEDGER_MANAGE).await?;
-    let id = crate::sql::query("insert into cost_center (kind, name) values ($1, $2) returning id")
-        .bind(&c.kind)
-        .bind(c.name.trim())
-        .scalar_one()
-        .await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    let id = create!(models::CostCenter {
+        kind: &c.kind,
+        name: c.name.trim(),
+    })
+    .await?
+    .id;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -904,7 +939,8 @@ pub async fn classify_many(
     }
     let sources: Vec<&str> = c.movements.iter().map(|m| m.source.as_str()).collect();
     let ids: Vec<Uuid> = c.movements.iter().map(|m| m.source_id).collect();
-    current.require(LEDGER_MANAGE).await?;
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    // SQL: tag per movimento in una sola istruzione da tre array (`unnest`)
     crate::sql::query(
         "insert into tag_link (tag_id, source, source_id)
          select t, m.source, m.source_id from unnest($1::uuid[]) t, unnest($2::text[], $3::uuid[]) m(source, source_id)
@@ -914,6 +950,7 @@ pub async fn classify_many(
     .bind(&sources)
     .bind(&ids).exec()
     .await?;
+    // SQL: come sopra
     crate::sql::query(
         "delete from tag_link l using unnest($2::text[], $3::uuid[]) m(source, source_id)
          where l.tag_id = any($1) and l.source = m.source and l.source_id = m.source_id",
@@ -924,6 +961,7 @@ pub async fn classify_many(
     .exec()
     .await?;
     if c.clear_cost_center || c.cost_center_id.is_some() {
+        // SQL: come sopra
         crate::sql::query(
             "delete from cost_center_link l using unnest($1::text[], $2::uuid[]) m(source, source_id)
              where l.source = m.source and l.source_id = m.source_id",
@@ -933,6 +971,7 @@ pub async fn classify_many(
         .await?;
     }
     if let Some(cc) = c.cost_center_id {
+        // SQL: come sopra
         crate::sql::query(
             "insert into cost_center_link (source, source_id, cost_center_id)
              select m.source, m.source_id, $3 from unnest($1::text[], $2::uuid[]) m(source, source_id)",
