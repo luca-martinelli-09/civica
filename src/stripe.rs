@@ -6,7 +6,6 @@
 //! dell'evento e l'esito passa per lo stesso percorso idempotente del provider finto.
 
 use crate::State;
-use crate::sql::Fetch as _;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::Path;
@@ -17,10 +16,13 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::STRUCTURE_MANAGE;
+use crate::models::LegalEntityPolicy;
 use crate::providers::{Event, WebhookOutcome, apply_event};
 
 const API: &str = "https://api.stripe.com/v1";
@@ -156,15 +158,12 @@ async fn fee_of(stripe: &StripeConfig, account: &str, payment_intent: &str) -> i
 
 /// L'account Stripe dell'entità, se può già incassare.
 pub(crate) async fn ready_account(tenant: Uuid, entity: Uuid) -> Result<String, AppError> {
-    crate::sql::query(
-        "select account_id from platform.stripe_account
-         where tenant_id = $1 and legal_entity_id = $2 and charges_enabled",
-    )
-    .bind(tenant)
-    .bind(entity)
-    .scalar_optional()
-    .await?
-    .ok_or_else(|| AppError::PaymentInvalid("l'entità non ha un account Stripe attivo".into()))
+    db::table("platform.stripe_account")
+        .filter(col("tenant_id").eq(tenant) & col("legal_entity_id").eq(entity))
+        .filter(col("charges_enabled").eq(true))
+        .value("account_id")
+        .await?
+        .ok_or_else(|| AppError::PaymentInvalid("l'entità non ha un account Stripe attivo".into()))
 }
 
 /// Scadenza più lontana di una Checkout Session: Stripe accetta da 30 minuti a 24 ore.
@@ -287,27 +286,30 @@ pub async fn onboarding(
         .stripe
         .as_deref()
         .ok_or_else(|| AppError::PaymentInvalid("Stripe non configurato".into()))?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let known: Option<Option<String>> = crate::sql::query(
-        "select (select account_id from platform.stripe_account s where s.tenant_id = e.tenant_id
-                                                               and s.legal_entity_id = e.id)
-         from legal_entity e where e.id = $1",
-    )
-    .bind(entity)
-    .scalar_optional()
-    .await?;
-    let account = match known.ok_or(AppError::NotFound)? {
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
+    if !db::table("legal_entity")
+        .filter(col("id").eq(entity))
+        .exists()
+        .await?
+    {
+        return Err(AppError::NotFound);
+    }
+    let known: Option<String> = db::table("platform.stripe_account")
+        .filter(col("tenant_id").eq(current.tenant.id) & col("legal_entity_id").eq(entity))
+        .value("account_id")
+        .await?;
+    let account = match known {
         Some(account) => account,
         None => {
             let created = post(stripe, "/accounts", None, &[("type", "standard".into())]).await?;
             let account = created["id"].as_str().unwrap_or_default().to_owned();
-            crate::sql::query(
-                "insert into platform.stripe_account (account_id, tenant_id, legal_entity_id) values ($1, $2, $3)",
-            )
-            .bind(&account)
-            .bind(current.tenant.id)
-            .bind(entity).exec()
-            .await?;
+            db::table("platform.stripe_account")
+                .insert(values! {
+                    account_id: account.as_str(),
+                    tenant_id: current.tenant.id,
+                    legal_entity_id: entity,
+                })
+                .await?;
             account
         }
     };
@@ -365,12 +367,13 @@ pub async fn webhook(
     let account = event["account"].as_str().unwrap_or_default();
     let object = &event["data"]["object"];
     if event["type"] == "account.updated" {
-        crate::sql::query(
-            "update platform.stripe_account set charges_enabled = $2, updated_at = now() where account_id = $1",
-        )
-        .bind(account)
-        .bind(object["charges_enabled"].as_bool().unwrap_or(false)).exec()
-        .await?;
+        db::table("platform.stripe_account")
+            .filter(col("account_id").eq(account))
+            .update(values! {
+                charges_enabled: object["charges_enabled"].as_bool().unwrap_or(false),
+                updated_at: laravel::now().timestamp(),
+            })
+            .await?;
         return Ok(Json(WebhookOutcome {
             result: "applied".into(),
         }));
