@@ -13,12 +13,17 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::create;
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::document_templates::{context_for, ensure_defaults};
 use crate::error::{AppError, ErrorBody};
+use crate::models::{self, PaymentPolicy};
 use crate::pdf;
-use crate::permissions::{PAYMENT_RECORD, PERSON_READ, REFUND_APPROVE};
+use crate::support::time::{from_naive, to_naive};
 
 /// Metodo di pagamento come si scrive sulla ricevuta, sempre in italiano.
 /// Indirizzo e QR della verifica pubblica di un documento.
@@ -62,6 +67,7 @@ type DeductionRow = (
 /// di offerta valida in quel giorno, beneficiario nell'età prevista, entità con la registrazione
 /// richiesta in corso. Un addebito senza voce di listino (a mano) non conta.
 async fn deductions(payment: Uuid, day: NaiveDate) -> Result<Vec<Value>, AppError> {
+    // SQL: nove join con la regola fiscale in vigore e le registrazioni richieste (`any` su un array)
     let rows: Vec<DeductionRow> = crate::sql::query(
         "select r.code, r.wording, r.min_age, r.max_age, p.first_name || ' ' || p.last_name, p.birth_date,
                 sum(pa.amount_cents)::bigint
@@ -125,11 +131,12 @@ pub(crate) async fn stamp_duty(entity: Uuid, untaxed: i64) -> Result<Value, AppE
     if untaxed <= STAMP_DUTY_THRESHOLD {
         return Ok(Value::Null);
     }
-    let (mode, text): (String, Option<String>) =
-        crate::sql::query("select stamp_duty, stamp_duty_text from legal_entity where id = $1")
-            .bind(entity)
-            .one()
-            .await?;
+    let (mode, text): (String, Option<String>) = db::table("legal_entity")
+        .select(["stamp_duty", "stamp_duty_text"])
+        .filter(col("id").eq(entity))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
     let wording = match mode.as_str() {
         "physical" => {
             Some(text.unwrap_or_else(|| "Marca da bollo da 2,00 € applicata sull'originale".into()))
@@ -160,31 +167,29 @@ async fn issue_replacing(
     origin: &str,
     replaces: Option<(Uuid, String)>,
 ) -> Result<Receipt, AppError> {
-    let (entity, payer, method, total, received_on): (
-        Uuid,
-        Option<Uuid>,
-        String,
-        i64,
-        Option<NaiveDate>,
-    ) = crate::sql::query(
-        "select legal_entity_id, payer_person_id, method, amount_cents, received_on
-             from payment where id = $1 and status = 'succeeded'",
-    )
-    .bind(payment)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let issued_on = received_on.ok_or(AppError::NotFound)?;
-    let already: bool = crate::sql::query(
-        "select exists (select 1 from fiscal_document where payment_id = $1 and kind = 'receipt')",
-    )
-    .bind(payment)
-    .scalar_one()
-    .await?;
+    let found = models::Payment::query()
+        .filter(models::Payment::id.eq(payment))
+        .filter(models::Payment::status.eq("succeeded"))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let (entity, payer, method, total) = (
+        found.legal_entity_id,
+        found.payer_person_id,
+        found.method,
+        found.amount_cents,
+    );
+    let issued_on = found.received_on.map(to_naive).ok_or(AppError::NotFound)?;
+    let already = models::FiscalDocument::query()
+        .filter(models::FiscalDocument::payment_id.eq(payment))
+        .filter(models::FiscalDocument::kind.eq("receipt"))
+        .exists()
+        .await?;
     if already && replaces.is_none() {
         return Err(AppError::ReceiptExists);
     }
     // righe: una per addebito coperto, con la natura dell'entrata, il suo trattamento e per chi è
+    // SQL: somme per addebito con la natura dalla voce o dal catalogo (join e `group by`)
     let lines: Vec<LineRow> = crate::sql::query(
         "select c.description, sum(pa.amount_cents)::bigint,
                 coalesce(rc.revenue_nature_code, c.revenue_nature_code), c.person_id, n.treatment
@@ -204,19 +209,17 @@ async fn issue_replacing(
     let mut people: Vec<Uuid> = lines.iter().map(|l| l.3).collect();
     people.dedup();
     let beneficiary: Option<Value> = match people.as_slice() {
-        [one] if Some(*one) != payer => crate::sql::query(
-            "select jsonb_build_object('full_name', first_name || ' ' || last_name, 'tax_code', tax_code,
-                    'birth_date', birth_date::text)
-             from person where id = $1",
-        )
-        .bind(one).scalar_optional()
-        .await?,
+        [one] if Some(*one) != payer => models::Person::find(*one).await?.map(|p| {
+            json!({"full_name": format!("{} {}", p.first_name, p.last_name), "tax_code": p.tax_code,
+                   "birth_date": p.birth_date.map(|d| to_naive(d).to_string())})
+        }),
         _ => None,
     };
 
     ensure_defaults().await?;
     let template = crate::layouts::latest("ricevuta").await?.id;
     let year = issued_on.year() as i16;
+    // SQL: il numero successivo della serie da `next_document_number`, un upsert atomico
     let number: i32 = crate::sql::query("select next_document_number($1, 'receipt', '', $2)")
         .bind(entity)
         .bind(year)
@@ -245,27 +248,26 @@ async fn issue_replacing(
     add_verification(&mut data, origin, &code)?;
     // si emette solo ciò che si compone
     crate::layouts::render_latest("ricevuta", &data).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into fiscal_document (legal_entity_id, kind, year, number, issued_on, payment_id, issuer, recipient,
-                                      beneficiary, lines, total_cents, document_template_id, data, verification_code,
-                                      related_document_id)
-         values ($1, 'receipt', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id",
-    )
-    .bind(entity)
-    .bind(year)
-    .bind(number)
-    .bind(issued_on)
-    .bind(payment)
-    .bind(&data["org"])
-    .bind(&data["person"])
-    .bind(beneficiary)
-    .bind(json!(items))
-    .bind(total)
-    .bind(template)
-    .bind(&data)
-    .bind(&code)
-    .bind(replaces.map(|r| r.0)).scalar_one()
-    .await?;
+    let lines = json!(items);
+    let id = create!(models::FiscalDocument {
+        legal_entity_id: entity,
+        kind: "receipt",
+        year,
+        number,
+        issued_on: from_naive(issued_on),
+        payment_id: payment,
+        issuer: &data["org"],
+        recipient: &data["person"],
+        beneficiary,
+        lines,
+        total_cents: total,
+        document_template_id: template,
+        data: &data,
+        verification_code: &code,
+        related_document_id: replaces.map(|r| r.0),
+    })
+    .await?
+    .id;
     Ok(Receipt { id, number: shown })
 }
 
@@ -290,8 +292,9 @@ pub async fn reissue(
     Path(id): Path<Uuid>,
     Json(r): Json<ReissueInput>,
 ) -> Result<(StatusCode, Json<Receipt>), AppError> {
-    current.require(PAYMENT_RECORD).await?;
-    current.require(REFUND_APPROVE).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
+    current.authorize(PaymentPolicy::refund, ()).await?;
+    // SQL: lucchetto sulla ricevuta in vigore e non stornata, in una sola lettura
     let (payment, shown, free): (Uuid, String, bool) = crate::sql::query_built(&format!(
         "select d.payment_id, d.year || '/' || lpad(d.number::text, 4, '0'),
                 {CURRENT} and not exists (select 1 from fiscal_document n
@@ -324,7 +327,7 @@ pub async fn create(
     headers: HeaderMap,
     Path(payment): Path<Uuid>,
 ) -> Result<(StatusCode, Json<Receipt>), AppError> {
-    current.require(PAYMENT_RECORD).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
     let receipt = issue(&current.tenant, payment, &origin).await?;
     Ok((StatusCode::CREATED, Json(receipt)))
@@ -341,7 +344,7 @@ pub async fn pdf(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PaymentPolicy::view_any, ()).await?;
     document_pdf(&state, id).await
 }
 
@@ -349,6 +352,7 @@ pub async fn pdf(
 pub(crate) async fn document_pdf(state: &AppState, id: Uuid) -> Result<Response, AppError> {
     // la nota di credito non ha un modello dell'ente: usa quello interno
     // la nota di credito e la ricevuta per erogazione liberale stanno sulla carta intestata
+    // SQL: il modello del documento con le scelte predefinite (join e `case`)
     #[allow(clippy::type_complexity)]
     let (html, own_paper, parent, data, year, number, created_at): (
         String,
@@ -415,6 +419,7 @@ pub async fn verify(
     _tenant: crate::tenancy::Tenant,
     Path(code): Path<String>,
 ) -> Result<Json<Verification>, AppError> {
+    // SQL: `union all` di documenti fiscali e documenti emessi
     let found: Option<(String, String, NaiveDate, String, Option<i64>)> = crate::sql::query(
         "select d.kind, case d.kind when 'credit_note' then 'Nota di credito n. '
                                     when 'donation_receipt' then 'Ricevuta di erogazione liberale n. '
@@ -452,7 +457,8 @@ pub struct TaxRule {
 #[utoipa::path(get, path = "/tax-rules", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<TaxRule>)))]
 pub async fn tax_rules(current: CurrentAccount) -> Result<Json<Vec<TaxRule>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PaymentPolicy::view_any, ()).await?;
+    // SQL: colonna `requires_registration text[]` del catalogo
     let rows = crate::sql::query(
         "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, legal_ref, requires_registration
          from platform.tax_rule
