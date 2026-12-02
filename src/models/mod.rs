@@ -20,6 +20,8 @@ mod person_relation;
 mod person_relationship;
 mod relation_type;
 mod relationship_type;
+mod standing_group;
+mod standing_group_membership;
 
 pub use account::Account;
 pub use consent::{Consent, ConsentPolicy};
@@ -40,6 +42,8 @@ pub use person_relation::{PersonRelation, PersonRelationPolicy};
 pub use person_relationship::{PersonRelationship, PersonRelationshipPolicy};
 pub use relation_type::{RelationTarget, RelationType, RelationTypePolicy};
 pub use relationship_type::{RelationshipType, RelationshipTypePolicy};
+pub use standing_group::{StandingGroup, StandingGroupPolicy};
+pub use standing_group_membership::{StandingGroupMembership, StandingGroupMembershipPolicy};
 
 /// Il testo di una colonna `…_i18n` nella lingua `locale`, altrimenti in italiano, altrimenti il
 /// primo che c'è (come `name_in`, ma in Rust: i jsonb arrivano con le chiavi nel loro ordine).

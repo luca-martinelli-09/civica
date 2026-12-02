@@ -7,16 +7,21 @@ use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use chrono::{Days, NaiveDate};
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::{create, update as save};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{PERSON_READ, PERSON_WRITE, STRUCTURE_MANAGE};
+use crate::models::{
+    self, StandingGroupMembership as Membership, StandingGroupMembershipPolicy, StandingGroupPolicy,
+};
+use crate::support::time::from_naive;
 
-const NAME: &str = "coalesce(g.name_i18n ->> $1, g.name_i18n ->> 'it', (select value from jsonb_each_text(g.name_i18n) limit 1))";
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct StandingGroup {
     pub id: Uuid,
     pub code: String,
@@ -75,16 +80,19 @@ fn db_error(e: laravel::Error) -> AppError {
 #[utoipa::path(get, path = "/standing-groups", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<StandingGroup>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<StandingGroup>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query_built(&format!(
-        "select g.id, g.code, {NAME} as name, g.section_id, g.position_list_id, g.active,
-                (select count(*) from standing_group_membership m where m.tenant_id = g.tenant_id
-                   and m.standing_group_id = g.id and m.valid_to is null) as members
-         from standing_group g order by not g.active, name"
-    ))
-    .bind(&current.tenant.default_locale)
-    .all()
-    .await?;
+    current.authorize(StandingGroupPolicy::view_any, ()).await?;
+    let members = db::table("standing_group_membership as m")
+        .select([col("*").count()])
+        .filter(col("m.standing_group_id").eq(col("g.id")) & col("m.valid_to").is_null());
+    let rows = db::table("standing_group as g")
+        .select(["g.id", "g.code"])
+        .add_select([models::name_in(&current.tenant.default_locale).alias("name")])
+        .add_select(["g.section_id", "g.position_list_id", "g.active"])
+        .add_select([members.alias("members")])
+        .order_by(db::raw!("not g.active").asc())
+        .order_by("name")
+        .get()
+        .await?;
     Ok(Json(rows))
 }
 
@@ -97,20 +105,17 @@ pub async fn create(
     Json(g): Json<GroupInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let code = check(&g)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into standing_group (code, name_i18n, section_id, position_list_id, active)
-         values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6) returning id",
-    )
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(g.name.trim())
-    .bind(g.section_id)
-    .bind(g.position_list_id)
-    .bind(g.active)
-    .scalar_one()
+    current.authorize(StandingGroupPolicy::create, ()).await?;
+    let id = create!(models::StandingGroup {
+        code,
+        name_i18n: json!({ current.tenant.default_locale.as_str(): g.name.trim() }),
+        section_id: g.section_id,
+        position_list_id: g.position_list_id,
+        active: g.active,
+    })
     .await
-    .map_err(db_error)?;
+    .map_err(db_error)?
+    .id;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
 
@@ -124,23 +129,23 @@ pub async fn update(
     Json(g): Json<GroupInput>,
 ) -> Result<StatusCode, AppError> {
     let code = check(&g)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let done = crate::sql::query(
-        "update standing_group set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
-                section_id = $5, position_list_id = $6, active = $7 where id = $1",
-    )
-    .bind(id)
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(g.name.trim())
-    .bind(g.section_id)
-    .bind(g.position_list_id)
-    .bind(g.active).exec()
+    let mut group = models::StandingGroup::find_or_fail(id).await?;
+    current
+        .authorize(StandingGroupPolicy::update, &group)
+        .await?;
+    let mut name_i18n = group.name_i18n.clone();
+    if let Value::Object(names) = &mut name_i18n {
+        names.insert(current.tenant.default_locale.clone(), g.name.trim().into());
+    }
+    save!(group {
+        code,
+        name_i18n,
+        section_id: g.section_id,
+        position_list_id: g.position_list_id,
+        active: g.active,
+    })
     .await
     .map_err(db_error)?;
-    if done == 0 {
-        return Err(AppError::NotFound);
-    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -185,7 +190,10 @@ pub async fn members(
     Path(id): Path<Uuid>,
     Query(q): Query<MembersQuery>,
 ) -> Result<Json<Vec<GroupMember>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current
+        .authorize(StandingGroupMembershipPolicy::view_any, ())
+        .await?;
+    // SQL: join con gruppo e persona, nomi ed etichetta della posizione dai jsonb i18n
     let rows = crate::sql::query_built(&format!(
         "{MEMBER_SELECT} where m.standing_group_id = $2 and ($3 or m.valid_to is null)
          order by m.valid_to is not null, m.position nulls last, p.last_name, p.first_name, m.valid_from desc"
@@ -204,7 +212,10 @@ pub async fn of_person(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<GroupMember>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current
+        .authorize(StandingGroupMembershipPolicy::view_any, ())
+        .await?;
+    // SQL: come sopra
     let rows = crate::sql::query_built(&format!(
         "{MEMBER_SELECT} where m.person_id = $2 order by m.valid_to is not null, m.valid_from desc"
     ))
@@ -225,15 +236,21 @@ pub struct JoinInput {
 
 /// La posizione, se c'è, deve stare nell'elenco del gruppo.
 async fn check_position(group: Uuid, position: Option<&str>) -> Result<(), AppError> {
-    let ok: bool = crate::sql::query(
-        "select case when $2::text is null then true
-                     else exists (select 1 from standing_group g join option_item i on i.tenant_id = g.tenant_id
-                                    and i.option_list_id = g.position_list_id
-                                  where g.id = $1 and i.code = $2 and i.active) end",
-    )
-    .bind(group)
-    .bind(position).scalar_one()
-    .await?;
+    let ok = match position {
+        None => true,
+        Some(position) => {
+            db::table("standing_group as g")
+                .join(
+                    "option_item as i",
+                    col("i.tenant_id").eq(col("g.tenant_id"))
+                        & col("i.option_list_id").eq(col("g.position_list_id")),
+                )
+                .filter(col("g.id").eq(group) & col("i.code").eq(position))
+                .filter(col("i.active").eq(true))
+                .exists()
+                .await?
+        }
+    };
     if ok {
         Ok(())
     } else {
@@ -253,7 +270,9 @@ pub async fn join(
     Json(j): Json<JoinInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let position = j.position.as_deref().filter(|p| !p.is_empty());
-    current.require(PERSON_WRITE).await?;
+    current
+        .authorize(StandingGroupMembershipPolicy::create, ())
+        .await?;
     check_position(group, position).await?;
     let from = j.valid_from.unwrap_or(crate::tenancy::today().await?);
     let id = insert(group, j.person_id, position, from).await?;
@@ -266,20 +285,18 @@ async fn insert(
     position: Option<&str>,
     from: NaiveDate,
 ) -> Result<Uuid, AppError> {
-    crate::sql::query(
-        "insert into standing_group_membership (standing_group_id, person_id, position, valid_from)
-         values ($1, $2, $3, $4) returning id",
-    )
-    .bind(group)
-    .bind(person)
-    .bind(position)
-    .bind(from)
-    .scalar_one()
-    .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => AppError::AlreadyInGroup,
-        _ => db_error(e),
+    Ok(create!(Membership {
+        standing_group_id: group,
+        person_id: person,
+        position,
+        valid_from: from_naive(from),
     })
+    .await
+    .map_err(|e| match crate::sql::is_unique_violation(&e) {
+        true => AppError::AlreadyInGroup,
+        false => db_error(e),
+    })?
+    .id)
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -304,26 +321,27 @@ pub async fn change(
     Json(c): Json<ChangeInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let position = c.position.as_deref().filter(|p| !p.is_empty());
-    current.require(PERSON_WRITE).await?;
-    let (person, from): (Uuid, NaiveDate) = crate::sql::query(
-        "select person_id, valid_from from standing_group_membership where id = $1 and valid_to is null for update",
-    )
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    if c.on <= from {
+    current
+        .authorize(StandingGroupMembershipPolicy::update, ())
+        .await?;
+    let mut membership = Membership::query()
+        .filter(Membership::id.eq(id) & Membership::valid_to.is_null())
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if from_naive(c.on) <= membership.valid_from {
         return Err(AppError::DatesInvalid);
     }
     check_position(c.standing_group_id, position).await?;
-    crate::sql::query("update standing_group_membership set valid_to = $2 where id = $1")
-        .bind(id)
-        .bind(
-            c.on.checked_sub_days(Days::new(1))
-                .ok_or(AppError::DatesInvalid)?,
-        )
-        .exec()
-        .await?;
-    let new = insert(c.standing_group_id, person, position, c.on).await?;
+    let valid_to =
+        c.on.checked_sub_days(Days::new(1))
+            .ok_or(AppError::DatesInvalid)?;
+    save!(membership {
+        valid_to: from_naive(valid_to),
+    })
+    .await?;
+    let new = insert(c.standing_group_id, membership.person_id, position, c.on).await?;
     Ok((StatusCode::CREATED, Json(Saved { id: new })))
 }
 
@@ -344,15 +362,17 @@ pub async fn leave(
     Path(id): Path<Uuid>,
     Json(l): Json<LeaveInput>,
 ) -> Result<StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
-    let done = crate::sql::query(
-        "update standing_group_membership set valid_to = $2 where id = $1 and valid_to is null and valid_from <= $2",
-    )
-    .bind(id)
-    .bind(l.valid_to).exec()
-    .await?;
-    if done == 0 {
-        return Err(AppError::NotFound);
-    }
+    current
+        .authorize(StandingGroupMembershipPolicy::update, ())
+        .await?;
+    let valid_to = from_naive(l.valid_to);
+    let mut membership = Membership::query()
+        .filter(Membership::id.eq(id) & Membership::valid_to.is_null())
+        .filter(Membership::valid_from.le(valid_to))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    save!(membership { valid_to }).await?;
     Ok(StatusCode::NO_CONTENT)
 }
