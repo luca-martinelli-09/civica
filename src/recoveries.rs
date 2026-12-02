@@ -8,6 +8,8 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
+use laravel::db::{self, col, values};
+use laravel::model::update;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -15,20 +17,18 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::levels::{self, Level, Origin};
+use crate::models::{Occurrence, RecoveryCredit};
 use crate::offer_types::OccurrencePolicy;
 use crate::permissions::{RECOVERY_GRANT, has};
+use crate::support::time::{from_naive, to_utc};
 
 /// La regola del registro dell'offerta: quella dell'offerta, del tipo, o la predefinita.
 pub(crate) async fn policy_of(offer: Uuid) -> Result<OccurrencePolicy, AppError> {
-    let (own, of_type): (Option<Value>, Option<Value>) = crate::sql::query(
-        "select o.occurrence_policy, t.occurrence_policy
-         from offer o left join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id
-         where o.id = $1",
-    )
-    .bind(offer)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let (own, of_type): (Option<Value>, Option<Value>) = crate::register::with_type(offer)
+        .select(["o.occurrence_policy", "t.occurrence_policy"])
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
     let at = |level| Origin {
         level,
         id: None,
@@ -58,12 +58,14 @@ async fn facts(
     let enrollment = crate::register::enrollment_in(occurrence, person)
         .await?
         .ok_or_else(|| AppError::OccurrenceInvalid("persona fuori dall'elenco".into()))?;
-    let (offer, starts_at, day): (Uuid, DateTime<Utc>, NaiveDate) = crate::sql::query(
-        "select offer_id, starts_at, (starts_at at time zone 'Europe/Rome')::date from occurrence where id = $1",
-    )
-    .bind(occurrence).one()
-    .await?;
-    Ok((offer, enrollment, starts_at, day))
+    let lesson = Occurrence::find_or_fail(occurrence).await?;
+    let starts_at = to_utc(lesson.starts_at);
+    Ok((
+        lesson.offer_id,
+        enrollment,
+        starts_at,
+        crate::booking_flow::day_of(starts_at),
+    ))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -94,15 +96,14 @@ pub(crate) async fn notify(
             "la lezione è già iniziata".into(),
         ));
     }
-    crate::sql::query(
-        "insert into absence_notice (occurrence_id, person_id, account_id, note) values ($1, $2, $3, $4)
-         on conflict do nothing",
-    )
-    .bind(a.occurrence_id)
-    .bind(person)
-    .bind(account)
-    .bind(a.note.as_deref().map(str::trim).filter(|n| !n.is_empty())).exec()
-    .await?;
+    db::table("absence_notice")
+        .insert_or_ignore(values! {
+            occurrence_id: a.occurrence_id,
+            person_id: person,
+            account_id: account,
+            note: a.note.as_deref().map(str::trim).filter(|n| !n.is_empty()),
+        })
+        .await?;
     let policy = policy_of(offer).await?;
     let in_time = starts_at - Duration::hours(policy.notice_hours.into()) >= now;
     if !policy.absence_recovery || !in_time {
@@ -112,15 +113,21 @@ pub(crate) async fn notify(
         });
     }
     let (from, to) = period(day, policy.period_months);
-    let used: i64 = crate::sql::query(
-        "select count(*) from recovery_credit r join occurrence o on o.tenant_id = r.tenant_id and o.id = r.source_occurrence_id
-         where r.enrollment_id = $1 and r.reason = 'absence_with_notice' and r.status <> 'void'
-           and (o.starts_at at time zone 'Europe/Rome')::date between $2 and $3",
-    )
-    .bind(enrollment)
-    .bind(from)
-    .bind(to).scalar_one()
-    .await?;
+    let (first, last) = (from_naive(from), from_naive(to));
+    let used = RecoveryCredit::query()
+        .join(
+            "occurrence",
+            Occurrence::id.eq(RecoveryCredit::source_occurrence_id),
+        )
+        .filter(RecoveryCredit::enrollment_id.eq(enrollment))
+        .filter(
+            RecoveryCredit::reason.eq("absence_with_notice") & RecoveryCredit::status.ne("void"),
+        )
+        .filter(db::raw!(
+            "(occurrence.starts_at at time zone 'Europe/Rome')::date between {first} and {last}"
+        ))
+        .count()
+        .await? as i64;
     if policy.max_per_period.is_some_and(|max| used >= max.into()) {
         return Ok(AbsenceNoticed {
             recovery: false,
@@ -128,15 +135,15 @@ pub(crate) async fn notify(
         });
     }
     let expires_on = policy.expires_at_period_end.then_some(to);
-    let made = crate::sql::query(
-        "insert into recovery_credit (enrollment_id, source_occurrence_id, reason, expires_on)
-         values ($1, $2, 'absence_with_notice', $3) on conflict do nothing",
-    )
-    .bind(enrollment)
-    .bind(a.occurrence_id)
-    .bind(expires_on)
-    .exec()
-    .await?;
+    // una sola per lezione e iscrizione (`on conflict do nothing`)
+    let made = db::table("recovery_credit")
+        .insert_or_ignore(values! {
+            enrollment_id: enrollment,
+            source_occurrence_id: a.occurrence_id,
+            reason: "absence_with_notice",
+            expires_on: expires_on.map(from_naive),
+        })
+        .await?;
     Ok(AbsenceNoticed {
         recovery: made > 0,
         expires_on,
@@ -168,6 +175,7 @@ pub async fn grant(
     let expires_on = policy
         .expires_at_period_end
         .then(|| period(day, policy.period_months).1);
+    // SQL: upsert con una `where`: si riapre solo un diritto annullato, e l'esito lo dice
     let made = crate::sql::query(
         "insert into recovery_credit (enrollment_id, source_occurrence_id, reason, granted_by_person_id, expires_on)
          values ($1, $2, 'granted', $3, $4)
@@ -204,6 +212,7 @@ pub struct OpenRecovery {
 
 /// Il contatore dei recuperi di una persona: i diritti ancora da usare, con origine e scadenza.
 pub(crate) async fn open_of(locale: &str, person: Uuid) -> Result<Vec<OpenRecovery>, AppError> {
+    // SQL: il contratto è in chrono (`starts_at`, `expires_on`), che il query builder non legge
     Ok(crate::sql::query(
         "select o.id as occurrence_id, coalesce(f.name_i18n ->> $2, f.name_i18n ->> 'it') as offer_name, o.starts_at,
                 r.reason, r.expires_on
@@ -221,18 +230,19 @@ pub(crate) async fn open_of(locale: &str, person: Uuid) -> Result<Vec<OpenRecove
 
 /// I diritti al recupero oltre la scadenza decadono (worker).
 pub async fn expire() -> Result<u64, AppError> {
-    let tenants: Vec<Uuid> =
-        crate::sql::query("select id from platform.tenant where status = 'active'")
-            .scalar_all()
-            .await?;
+    let tenants: Vec<Uuid> = db::table("platform.tenant")
+        .filter(col("status").eq("active"))
+        .pluck("id")
+        .await?;
     let mut expired = 0;
     for tenant in tenants {
         let one = crate::tenancy::run(tenant, async || {
-            expired += crate::sql::query(
-                "update recovery_credit set status = 'expired'
-                 where status = 'open' and expires_on < (now() at time zone 'Europe/Rome')::date",
-            )
-            .exec()
+            expired += update!(RecoveryCredit::query().filter(
+                RecoveryCredit::status.eq("open")
+                    & db::raw!("expires_on < (now() at time zone 'Europe/Rome')::date")
+            ) {
+                status: "expired",
+            })
             .await?;
             Ok::<_, AppError>(())
         })
