@@ -2,6 +2,7 @@
 //! Il segreto si salva cifrato con la chiave dell'ente; i codici di recupero solo come hash.
 
 use crate::sql::Fetch as _;
+use laravel::db::{self, col, values};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::State;
@@ -24,7 +25,7 @@ const CONTEXT: &str = "account.totp";
 const STEP_SECONDS: u64 = 30;
 const RECOVERY_CODES: usize = 10;
 const CHALLENGE_MINUTES: i32 = 5;
-const MAX_FAILURES: i64 = 5;
+const MAX_FAILURES: u64 = 5;
 
 fn totp(secret: Vec<u8>, issuer: &str, email: &str) -> Result<TOTP, AppError> {
     // l'emittente non può contenere ":" (separatore dell'etichetta otpauth)
@@ -71,24 +72,8 @@ fn new_recovery_code() -> String {
     format!("{}-{}", part(), part())
 }
 
-struct AccountTotp {
-    email: String,
-    secret_enc: Option<Vec<u8>>,
-    enabled: bool,
-}
-
-async fn load(account_id: Uuid) -> Result<AccountTotp, AppError> {
-    let (email, secret_enc, enabled): (String, Option<Vec<u8>>, bool) = crate::sql::query(
-        "select email, totp_secret_enc, totp_enabled_at is not null from account where id = $1",
-    )
-    .bind(account_id)
-    .one()
-    .await?;
-    Ok(AccountTotp {
-        email,
-        secret_enc,
-        enabled,
-    })
+async fn load(account_id: Uuid) -> laravel::Result<crate::models::Account> {
+    crate::models::Account::find_or_fail(account_id).await
 }
 
 /// Controlla un codice dell'app (6 cifre) o un codice di recupero, che poi non vale più.
@@ -101,7 +86,7 @@ async fn check_code(
     let code = code.trim();
     let account = load(account_id).await?;
     if code.len() == 6 && code.chars().all(|c| c.is_ascii_digit()) {
-        let Some(secret_enc) = account.secret_enc else {
+        let Some(secret_enc) = account.totp_secret_enc else {
             return Ok(false);
         };
         let secret = crypto::decrypt(&state.master_key, tenant.id, CONTEXT, &secret_enc).await?;
@@ -113,36 +98,44 @@ async fn check_code(
             return Ok(false);
         };
         // lo stesso codice (o uno più vecchio) non vale una seconda volta
-        let used = crate::sql::query(
-            "update account set totp_last_step = $2 where id = $1 and (totp_last_step is null or totp_last_step < $2)",
-        )
-        .bind(account_id)
-        .bind(step as i64).exec()
-        .await?;
+        let step = step as i64;
+        let used = db::table("account")
+            .filter(
+                col("id").eq(account_id)
+                    & (col("totp_last_step").is_null() | col("totp_last_step").lt(step)),
+            )
+            .update(values! { totp_last_step: step })
+            .await?;
         return Ok(used == 1);
     }
-    let used = crate::sql::query(
-        "update recovery_code set used_at = now()
-         where id = (select id from recovery_code where account_id = $1 and code_hash = $2 and used_at is null limit 1)",
-    )
-    .bind(account_id)
-    .bind(Sha256::digest(normalize_recovery(code).as_bytes()).to_vec()).exec()
-    .await?;
+    // un codice solo, consumato nella stessa istruzione che lo cerca
+    let unused = db::table("recovery_code")
+        .select(["id"])
+        .filter(
+            col("account_id").eq(account_id)
+                & col("code_hash").eq(Sha256::digest(normalize_recovery(code).as_bytes()).to_vec())
+                & col("used_at").is_null(),
+        )
+        .limit(1);
+    let used = db::table("recovery_code")
+        .filter(col("id").eq(unused))
+        .update(values! { used_at: db::raw!("now()") })
+        .await?;
     Ok(used == 1)
 }
 
 /// Dopo la password giusta: token di 5 minuti per il secondo passaggio.
 pub(crate) async fn start_challenge(account_id: Uuid) -> Result<String, AppError> {
     let token = new_token();
-    crate::sql::query(
-        "insert into auth_token (account_id, purpose, token_hash, expires_at)
-         values ($1, 'login_2fa', $2, now() + make_interval(mins => $3))",
-    )
-    .bind(account_id)
-    .bind(token_hash(&token))
-    .bind(CHALLENGE_MINUTES)
-    .exec()
-    .await?;
+    let minutes = CHALLENGE_MINUTES;
+    db::table("auth_token")
+        .insert(values! {
+            account_id: account_id,
+            purpose: "login_2fa",
+            token_hash: token_hash(&token),
+            expires_at: db::raw!("now() + make_interval(mins => {minutes}::int)"),
+        })
+        .await?;
     Ok(token)
 }
 
@@ -159,17 +152,15 @@ pub struct TwoFactorStatus {
     responses((status = 200, body = TwoFactorStatus)))]
 pub async fn status(current: CurrentAccount) -> Result<Json<TwoFactorStatus>, AppError> {
     let account = load(current.id).await?;
-    let left: i64 = crate::sql::query(
-        "select count(*) from recovery_code where account_id = $1 and used_at is null",
-    )
-    .bind(current.id)
-    .scalar_one()
-    .await?;
+    let left = db::table("recovery_code")
+        .filter(col("account_id").eq(current.id) & col("used_at").is_null())
+        .count()
+        .await?;
     let mandatory = is_mandatory(&current).await?;
     Ok(Json(TwoFactorStatus {
-        enabled: account.enabled,
+        enabled: account.totp_enabled_at.is_some(),
         mandatory,
-        recovery_codes_left: left,
+        recovery_codes_left: left as i64,
     }))
 }
 
@@ -177,12 +168,15 @@ async fn is_mandatory(current: &CurrentAccount) -> Result<bool, AppError> {
     if !current.tenant.require_staff_2fa {
         return Ok(false);
     }
-    Ok(crate::sql::query(
-        "select exists (select 1 from role_assignment where account_id = $1
-                        and current_date >= valid_from and (valid_to is null or current_date <= valid_to))",
-    )
-    .bind(current.id).scalar_one()
-    .await?)
+    Ok(crate::models::RoleAssignment::query()
+        .filter(
+            crate::models::RoleAssignment::account_id.eq(current.id)
+                & db::raw!(
+                    "current_date >= valid_from and (valid_to is null or current_date <= valid_to)"
+                ),
+        )
+        .exists()
+        .await?)
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -203,20 +197,17 @@ pub async fn setup(
     current: CurrentAccount,
 ) -> Result<Json<TwoFactorSetup>, AppError> {
     let account = load(current.id).await?;
-    if account.enabled {
+    if account.totp_enabled_at.is_some() {
         return Err(AppError::TwoFactorAlreadyEnabled);
     }
     let secret = Secret::generate_secret()
         .to_bytes()
         .map_err(|e| AppError::Internal(e.to_string()))?;
     let encrypted = crypto::encrypt(&state.master_key, current.tenant.id, CONTEXT, &secret).await?;
-    crate::sql::query(
-        "update account set totp_secret_enc = $2, totp_last_step = null where id = $1",
-    )
-    .bind(current.id)
-    .bind(encrypted)
-    .exec()
-    .await?;
+    db::table("account")
+        .filter(col("id").eq(current.id))
+        .update(values! { totp_secret_enc: encrypted, totp_last_step: None::<i64> })
+        .await?;
     let totp = totp(secret, &current.tenant.slug, &account.email)?;
     let otpauth_url = totp.get_url();
     let qr_svg = qrcode::QrCode::new(otpauth_url.as_bytes())
@@ -253,7 +244,7 @@ pub async fn enable(
     current: CurrentAccount,
     Json(req): Json<CodeRequest>,
 ) -> Result<Json<RecoveryCodes>, AppError> {
-    if load(current.id).await?.enabled {
+    if load(current.id).await?.totp_enabled_at.is_some() {
         return Err(AppError::TwoFactorAlreadyEnabled);
     }
     // solo un codice dell'app: i codici di recupero non esistono ancora
@@ -262,9 +253,9 @@ pub async fn enable(
     {
         return Err(AppError::InvalidCode);
     }
-    crate::sql::query("update account set totp_enabled_at = now() where id = $1")
-        .bind(current.id)
-        .exec()
+    db::table("account")
+        .filter(col("id").eq(current.id))
+        .update(values! { totp_enabled_at: db::raw!("now()") })
         .await?;
     let codes = replace_recovery_codes(current.id).await?;
     Ok(Json(RecoveryCodes {
@@ -273,18 +264,21 @@ pub async fn enable(
 }
 
 async fn replace_recovery_codes(account_id: Uuid) -> Result<Vec<String>, AppError> {
-    crate::sql::query("delete from recovery_code where account_id = $1")
-        .bind(account_id)
-        .exec()
+    db::table("recovery_code")
+        .filter(col("account_id").eq(account_id))
+        .delete()
         .await?;
     let codes: Vec<String> = (0..RECOVERY_CODES).map(|_| new_recovery_code()).collect();
-    for code in &codes {
-        crate::sql::query("insert into recovery_code (account_id, code_hash) values ($1, $2)")
-            .bind(account_id)
-            .bind(Sha256::digest(normalize_recovery(code).as_bytes()).to_vec())
-            .exec()
-            .await?;
-    }
+    let rows: Vec<_> = codes
+        .iter()
+        .map(|code| {
+            values! {
+                account_id: account_id,
+                code_hash: Sha256::digest(normalize_recovery(code).as_bytes()).to_vec(),
+            }
+        })
+        .collect();
+    db::table("recovery_code").insert(rows).await?;
     Ok(codes)
 }
 
@@ -297,7 +291,7 @@ pub async fn regenerate_recovery_codes(
     current: CurrentAccount,
     Json(req): Json<CodeRequest>,
 ) -> Result<Json<RecoveryCodes>, AppError> {
-    if !load(current.id).await?.enabled
+    if load(current.id).await?.totp_enabled_at.is_none()
         || !check_code(&state, &current.tenant, current.id, &req.code).await?
     {
         return Err(AppError::InvalidCode);
@@ -324,12 +318,17 @@ pub async fn disable(
     if !check_code(&state, &current.tenant, current.id, &req.code).await? {
         return Err(AppError::InvalidCode);
     }
-    crate::sql::query("update account set totp_secret_enc = null, totp_enabled_at = null, totp_last_step = null where id = $1")
-        .bind(current.id).exec()
+    db::table("account")
+        .filter(col("id").eq(current.id))
+        .update(values! {
+            totp_secret_enc: None::<Vec<u8>>,
+            totp_enabled_at: None::<laravel::time::Timestamp>,
+            totp_last_step: None::<i64>,
+        })
         .await?;
-    crate::sql::query("delete from recovery_code where account_id = $1")
-        .bind(current.id)
-        .exec()
+    db::table("recovery_code")
+        .filter(col("account_id").eq(current.id))
+        .delete()
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -354,6 +353,7 @@ pub async fn verify(
     jar: CookieJar,
     Json(req): Json<VerifyRequest>,
 ) -> Result<(CookieJar, StatusCode), AppError> {
+    // SQL: token valido col suo account attivo, scadenza confrontata con l'ora del database
     let (token_id, account_id, email): (Uuid, Uuid, String) = crate::sql::query(
         "select t.id, t.account_id, lower(a.email) from auth_token t
          join account a on a.tenant_id = t.tenant_id and a.id = t.account_id
@@ -363,28 +363,30 @@ pub async fn verify(
     .bind(token_hash(&req.challenge)).optional()
     .await?
     .ok_or(AppError::TokenInvalid)?;
-    let failures: i64 = crate::sql::query(
-        "select count(*) from login_attempt where email = $1 and at > now() - interval '15 minutes'",
-    )
-    .bind(&email).scalar_one()
-    .await?;
+    let failures = db::table("login_attempt")
+        .filter(col("email").eq(&email) & db::raw!("at > now() - interval '15 minutes'"))
+        .count()
+        .await?;
     if failures >= MAX_FAILURES {
         return Err(AppError::TooManyAttempts);
     }
     if !check_code(&state, &tenant, account_id, &req.code).await? {
-        crate::sql::query("insert into login_attempt (email) values ($1)")
-            .bind(&email)
-            .exec()
+        db::table("login_attempt")
+            .insert(values! { email: &email })
             .await?;
         return Err(AppError::InvalidCode);
     }
-    crate::sql::query("update auth_token set used_at = now() where id = $1")
-        .bind(token_id)
-        .exec()
+    // il token vale una volta sola: lo consuma chi lo segna per primo
+    let used = db::table("auth_token")
+        .filter(col("id").eq(token_id) & col("used_at").is_null())
+        .update(values! { used_at: db::raw!("now()") })
         .await?;
-    crate::sql::query("delete from login_attempt where email = $1")
-        .bind(&email)
-        .exec()
+    if used != 1 {
+        return Err(AppError::TokenInvalid);
+    }
+    db::table("login_attempt")
+        .filter(col("email").eq(&email))
+        .delete()
         .await?;
     crate::auth::log_in(&auth, account_id).await?;
     Ok((jar, StatusCode::NO_CONTENT))
@@ -397,7 +399,7 @@ pub async fn step_up(
     current: &crate::auth::CurrentAccount,
     code: Option<&str>,
 ) -> Result<(), AppError> {
-    if !load(current.id).await?.enabled {
+    if load(current.id).await?.totp_enabled_at.is_none() {
         return Err(AppError::TwoFactorSetupRequired);
     }
     let code = code.ok_or(AppError::InvalidCode)?;

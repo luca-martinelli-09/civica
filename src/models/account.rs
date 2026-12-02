@@ -25,6 +25,9 @@ pub struct Account {
     pub created_at: Timestamp,
     pub last_login_at: Option<Timestamp>,
     pub totp_enabled_at: Option<Timestamp>,
+    // il segreto TOTP cifrato con la chiave dell'ente (`crypto`)
+    #[serde(skip)]
+    pub totp_secret_enc: Option<Vec<u8>>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
 }
