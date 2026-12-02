@@ -82,6 +82,7 @@ pub async fn family(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Family>, AppError> {
     current.authorize(GuardianshipPolicy::view_any, ()).await?;
+    // SQL: join con la persona, `nulls last` e date chrono del contratto
     let links = |other: &str, this: &str| {
         format!(
             "select {LINK_COLUMNS} from guardianship g
