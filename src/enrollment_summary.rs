@@ -4,12 +4,15 @@
 
 use crate::sql::Fetch as _;
 use chrono::NaiveDate;
+use laravel::db::{self, col};
+use laravel::time::civil::Date;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::messages::{NewEmail, enqueue_email};
+use crate::support::time::to_naive;
 
 /// Importo come si scrive in una lettera: 1.234,50 €.
 fn euros(cents: i64) -> String {
@@ -42,17 +45,27 @@ fn lines(rates: &[(String, NaiveDate, i64)]) -> String {
 /// Accoda il riepilogo per i tutori che pagano (se è minore) o per la persona.
 pub(crate) async fn send(current: &CurrentAccount, enrollment: Uuid) -> Result<(), AppError> {
     let locale = &current.tenant.default_locale;
-    let rates: Vec<(String, NaiveDate, i64)> = crate::sql::query(
-        "select c.description, i.due_date, i.amount_cents from installment i
-         join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-         where c.enrollment_id = $1 and c.cancelled_at is null and i.cancelled_at is null and i.amount_cents > 0
-         order by i.due_date, c.created_at, i.seq",
-    )
-    .bind(enrollment).all()
-    .await?;
+    let rates: Vec<(String, NaiveDate, i64)> = db::table("installment as i")
+        .join(
+            "charge as c",
+            col("c.tenant_id").eq(col("i.tenant_id")) & col("c.id").eq(col("i.charge_id")),
+        )
+        .select(["c.description", "i.due_date", "i.amount_cents"])
+        .filter(col("c.enrollment_id").eq(enrollment))
+        .filter(col("c.cancelled_at").is_null() & col("i.cancelled_at").is_null())
+        .filter(col("i.amount_cents").gt(0))
+        .order_by("i.due_date")
+        .order_by("c.created_at")
+        .order_by("i.seq")
+        .get::<(String, Date, i64)>()
+        .await?
+        .into_iter()
+        .map(|(what, due, cents)| (what, to_naive(due), cents))
+        .collect();
     if rates.is_empty() {
         return Ok(());
     }
+    // SQL: istruzioni di pagamento dell'entità del primo addebito da una sottoquery correlata
     let (person, who, offer, how): (Uuid, String, String, Option<String>) = crate::sql::query(
         "select p.id, p.first_name || ' ' || p.last_name, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it'),
                 (select l.payment_instructions from charge c join legal_entity l on l.tenant_id = c.tenant_id
@@ -65,6 +78,7 @@ pub(crate) async fn send(current: &CurrentAccount, enrollment: Uuid) -> Result<(
     .bind(locale).one()
     .await?;
     // come nei solleciti: i tutori che pagano per un minore, altrimenti la persona
+    // SQL: `union` dei tutori che pagano e della persona maggiorenne, età con un `interval`
     let recipients: Vec<(Uuid, String, String)> = crate::sql::query(
         "select g.id, g.email, g.first_name
          from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
