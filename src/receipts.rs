@@ -95,7 +95,7 @@ async fn deductions(payment: Uuid, day: NaiveDate) -> Result<Vec<Value>, AppErro
         .into_iter()
         .filter_map(|(code, wording, min, max, name, birth, amount)| {
             // senza data di nascita l'età non si verifica: niente dicitura
-            let age = crate::conditions::age_on(birth?, day);
+            let age = crate::actions::conditions::age_on(birth?, day);
             let ok =
                 min.is_none_or(|m| age >= i64::from(m)) && max.is_none_or(|m| age <= i64::from(m));
             ok.then(|| {

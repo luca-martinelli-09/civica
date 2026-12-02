@@ -33,6 +33,7 @@ pub mod organizations;
 pub mod person_access;
 pub mod person_anonymizations;
 pub mod person_checks;
+pub mod person_conditions;
 pub mod person_consents;
 pub mod person_custom_values;
 pub mod person_data_exports;

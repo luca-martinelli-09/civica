@@ -4169,7 +4169,7 @@
           "structure"
         ],
         "summary": "Campi che le condizioni sulla persona possono usare, con il JSON Schema. Permesso `person.read`.",
-        "operationId": "conditions.person_catalog_api",
+        "operationId": "person_conditions.index",
         "responses": {
           "200": {
             "description": "",
@@ -4195,7 +4195,7 @@
           "structure"
         ],
         "summary": "Valida una condizione sulla persona e, se c'è una persona, ne mostra l'esito: l'anteprima\nche l'editor delle regole mostra prima di salvare. Permesso `person.read`.",
-        "operationId": "conditions.check_person",
+        "operationId": "person_conditions.check",
         "requestBody": {
           "content": {
             "application/json": {

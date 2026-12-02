@@ -153,7 +153,13 @@ pub(crate) async fn matching_rules(
     locale: &str,
     enrollment: Uuid,
     enrolled_on: NaiveDate,
-) -> Result<(Vec<crate::price_rules::Rule>, crate::conditions::Facts), AppError> {
+) -> Result<
+    (
+        Vec<crate::price_rules::Rule>,
+        crate::actions::conditions::Facts,
+    ),
+    AppError,
+> {
     let rules = crate::price_rules::applicable(locale, enrolled_on).await?;
     if rules.is_empty() {
         return Ok((rules, Default::default()));
@@ -161,7 +167,7 @@ pub(crate) async fn matching_rules(
     let facts = crate::price_rules::enrollment_facts(enrollment, enrolled_on).await?;
     let rules = rules
         .into_iter()
-        .filter(|r| crate::conditions::evaluate(&r.condition, &facts))
+        .filter(|r| crate::actions::conditions::evaluate(&r.condition, &facts))
         .collect();
     Ok((rules, facts))
 }
@@ -169,7 +175,7 @@ pub(crate) async fn matching_rules(
 /// Sconti e rincari delle regole su un importo scontabile: (codice, nome, importo).
 pub(crate) fn adjustments(
     rules: &[crate::price_rules::Rule],
-    facts: &crate::conditions::Facts,
+    facts: &crate::actions::conditions::Facts,
     amount: i64,
 ) -> Vec<(String, String, i64)> {
     let candidates: Vec<(String, String, i64, bool)> = rules

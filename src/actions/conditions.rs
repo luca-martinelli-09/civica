@@ -471,15 +471,12 @@ mod tests {
     }
 }
 
-// ───────────────────────── API: catalogo e prova su una persona ─────────────────────────
+// ───────────────────────── Catalogo dell'ente e fatti della persona ─────────────────────────
 
-use axum::Json;
 use uuid::Uuid;
 
 use crate::actions::custom_fields::{FieldType, PrivacyClass, defs};
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
-use crate::permissions::PERSON_READ;
+use crate::error::AppError;
 
 /// Catalogo della persona con i campi personalizzati normali dell'ente.
 pub(crate) async fn catalog(locale: &str) -> Result<Vec<CatalogField>, AppError> {
@@ -508,24 +505,6 @@ pub(crate) async fn catalog(locale: &str) -> Result<Vec<CatalogField>, AppError>
         }
     }
     Ok(fields)
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct Catalog {
-    pub fields: Vec<CatalogField>,
-    /// JSON Schema della grammatica con i campi di questo ente.
-    #[schema(value_type = Object)]
-    pub schema: Value,
-}
-
-/// Campi che le condizioni sulla persona possono usare, con il JSON Schema. Permesso `person.read`.
-#[utoipa::path(get, path = "/conditions/person", tag = "structure", security(("session" = [])),
-    responses((status = 200, body = Catalog)))]
-pub async fn person_catalog_api(current: CurrentAccount) -> Result<Json<Catalog>, AppError> {
-    current.require(PERSON_READ).await?;
-    let fields = catalog(&current.tenant.default_locale).await?;
-    let schema = json_schema(&fields);
-    Ok(Json(Catalog { fields, schema }))
 }
 
 /// Fatti di una persona per le condizioni, a un giorno (di solito oggi o l'inizio dell'offerta).
@@ -637,50 +616,4 @@ pub async fn person_facts(person: Uuid, day: NaiveDate) -> Result<Facts, AppErro
         }
     }
     Ok(facts)
-}
-
-#[derive(serde::Deserialize, utoipa::ToSchema)]
-pub struct ConditionCheck {
-    #[schema(value_type = Object)]
-    pub condition: Value,
-    /// Facoltativa: se c'è, la condizione si prova su questa persona (oggi).
-    pub person_id: Option<Uuid>,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct ConditionResult {
-    /// Primo errore della condizione; assente = valida.
-    pub error: Option<ConditionError>,
-    /// Esito sulla persona indicata.
-    pub result: Option<bool>,
-    /// Valori usati per l'esito, per capire perché.
-    #[schema(value_type = Object)]
-    pub facts: Value,
-}
-
-/// Valida una condizione sulla persona e, se c'è una persona, ne mostra l'esito: l'anteprima
-/// che l'editor delle regole mostra prima di salvare. Permesso `person.read`.
-#[utoipa::path(post, path = "/conditions/person/check", tag = "structure", request_body = ConditionCheck,
-    security(("session" = [])),
-    responses((status = 200, body = ConditionResult), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn check_person(
-    current: CurrentAccount,
-    Json(req): Json<ConditionCheck>,
-) -> Result<Json<ConditionResult>, AppError> {
-    current.require(PERSON_READ).await?;
-    let fields = catalog(&current.tenant.default_locale).await?;
-    let error = validate(&req.condition, &fields).err();
-    let (result, facts) = match (req.person_id, &error) {
-        (Some(person), None) => {
-            let today = crate::tenancy::today().await?;
-            let facts = person_facts(person, today).await?;
-            (Some(evaluate(&req.condition, &facts)), json!(facts))
-        }
-        _ => (None, json!({})),
-    };
-    Ok(Json(ConditionResult {
-        error,
-        result,
-        facts,
-    }))
 }

@@ -13,10 +13,10 @@ use crate::http::handlers::{
     document_files, document_requests, document_types, documents, domains, duplicates,
     family_signups, guardianships, handoffs, holidays, issued_document_signatures, legal_entities,
     merges, my_locale, national_holidays, not_duplicates, notes, notices, option_lists,
-    organizations, person_access, person_anonymizations, person_checks, person_consents,
-    person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
-    person_labels, person_relations, person_relationships, person_standing_groups, persons,
-    portal_document_files, portal_document_requests, profiles, public_widget_origins,
+    organizations, person_access, person_anonymizations, person_checks, person_conditions,
+    person_consents, person_custom_values, person_data_exports, person_documents, person_exports,
+    person_imports, person_labels, person_relations, person_relationships, person_standing_groups,
+    persons, portal_document_files, portal_document_requests, profiles, public_widget_origins,
     public_widgets, relation_types, relationship_types, resolved_terms, role_assignments, roles,
     search, seasons, site, standing_group_members, standing_groups, structure, tenant_exports,
     tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units,
@@ -290,8 +290,8 @@ fn routes_1() -> Api {
         .routes(routes!(notes::store))
         .routes(routes!(notes::update, notes::destroy))
         .routes(routes!(structure::show))
-        .routes(routes!(conditions::person_catalog_api))
-        .routes(routes!(conditions::check_person))
+        .routes(routes!(person_conditions::index))
+        .routes(routes!(person_conditions::check))
         .routes(routes!(terms::index, terms::update))
         .routes(routes!(resolved_terms::index))
         .routes(routes!(offer_types::list, offer_types::create))

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::conditions::{self, CatalogField, Facts, Kind};
+use crate::actions::conditions::{self, CatalogField, Facts, Kind};
 use crate::error::AppError;
 
 pub const DAYS: [&str; 7] = ["mo", "tu", "we", "th", "fr", "sa", "su"];

@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::actions::conditions;
 use crate::auth::CurrentAccount;
-use crate::conditions;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, OfferOptionChoice, OfferPolicy, RequirementRule};
 use crate::support::time::from_naive;
@@ -607,7 +607,8 @@ pub(crate) async fn save_requirements(
         }
         if let Some(script) = r.script.as_deref().filter(|s| !s.trim().is_empty()) {
             current.require(crate::permissions::RULE_SCRIPT).await?;
-            let catalog = crate::conditions::catalog(&current.tenant.default_locale).await?;
+            let catalog =
+                crate::actions::conditions::catalog(&current.tenant.default_locale).await?;
             crate::enrollment_rules::check(script, &catalog)
                 .map_err(|e| AppError::OfferInvalid(format!("{}: {e}", r.name)))?;
         } else {

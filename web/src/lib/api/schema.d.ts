@@ -1353,7 +1353,7 @@ export interface paths {
             cookie?: never;
         };
         /** Campi che le condizioni sulla persona possono usare, con il JSON Schema. Permesso `person.read`. */
-        get: operations["conditions.person_catalog_api"];
+        get: operations["person_conditions.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1375,7 +1375,7 @@ export interface paths {
          * Valida una condizione sulla persona e, se c'è una persona, ne mostra l'esito: l'anteprima
          *     che l'editor delle regole mostra prima di salvare. Permesso `person.read`.
          */
-        post: operations["conditions.check_person"];
+        post: operations["person_conditions.check"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17424,7 +17424,7 @@ export interface operations {
             };
         };
     };
-    "conditions.person_catalog_api": {
+    "person_conditions.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -17443,7 +17443,7 @@ export interface operations {
             };
         };
     };
-    "conditions.check_person": {
+    "person_conditions.check": {
         parameters: {
             query?: never;
             header?: never;

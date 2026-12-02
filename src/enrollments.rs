@@ -18,9 +18,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::actions::conditions::{self, Facts};
 use crate::actions::signatures;
 use crate::auth::CurrentAccount;
-use crate::conditions::{self, Facts};
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
 use crate::models::{self, EnrollmentPolicy, GuardianSignature, Offer, Person};

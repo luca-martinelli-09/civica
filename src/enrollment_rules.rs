@@ -18,8 +18,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::actions::conditions::{CatalogField, Facts, Kind};
 use crate::auth::CurrentAccount;
-use crate::conditions::{CatalogField, Facts, Kind};
 use crate::error::{AppError, ErrorBody};
 use crate::models::{Enrollment, OfferPolicy};
 use crate::offers::OfferOption;
@@ -208,7 +208,7 @@ pub async fn preview(
 ) -> Result<Json<Vec<RulePreviewRow>>, AppError> {
     let locale = &current.tenant.default_locale;
     current.authorize(OfferPolicy::manage, ()).await?;
-    let catalog = crate::conditions::catalog(locale).await?;
+    let catalog = crate::actions::conditions::catalog(locale).await?;
     check(&input.script, &catalog).map_err(AppError::OfferInvalid)?;
     let options = crate::offers::options_of(locale, offer).await?;
     let enrollments = Enrollment::query()
@@ -228,7 +228,7 @@ pub async fn preview(
         );
         let chosen = crate::enrollments::chosen_choices(enrollment.id).await?;
         let picked = picked(&options, &chosen);
-        let facts = crate::conditions::person_facts(person, today).await?;
+        let facts = crate::actions::conditions::person_facts(person, today).await?;
         let outcome = passes(&input.script, &facts, &picked);
         rows.push(RulePreviewRow {
             person_name,
@@ -290,7 +290,7 @@ mod tests {
 
     #[test]
     fn solo_campi_noti() {
-        let catalog = crate::conditions::person_catalog(&[]);
+        let catalog = crate::actions::conditions::person_catalog(&[]);
         assert!(check(r#"person.age > 6 and count("laboratorio") <= 3"#, &catalog).is_ok());
         assert!(
             check("person.colore == 1", &catalog)

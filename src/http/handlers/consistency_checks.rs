@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::actions::checks::{MESSAGE, NAME};
+use crate::actions::conditions::{self, ConditionError};
 use crate::auth::CurrentAccount;
-use crate::conditions::{self, ConditionError};
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
 use crate::sql::Fetch as _;
