@@ -74,7 +74,7 @@ pub(crate) async fn relationships_table(
     .bind(f.to.unwrap_or(today))
     .bind(f.volunteer_engagements).all()
     .await?;
-    let labels = crate::person_io::option_labels(locale).await?;
+    let labels = crate::actions::person_io::option_labels(locale).await?;
     let headers = [
         "Cognome",
         "Nome",
@@ -107,7 +107,12 @@ pub(crate) async fn relationships_table(
                 r.note.into(),
             ];
             let custom = fields.iter().map(|d| {
-                crate::person_io::custom_cell(locale, &labels, d, &r.custom[d.key.as_str()])
+                crate::actions::person_io::custom_cell(
+                    locale,
+                    &labels,
+                    d,
+                    &r.custom[d.key.as_str()],
+                )
             });
             base.into_iter().chain(custom).collect()
         })

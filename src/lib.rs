@@ -86,7 +86,6 @@ pub mod passkeys;
 pub mod payments;
 pub mod pdf;
 pub mod permissions;
-pub mod person_io;
 pub mod places;
 pub mod portal;
 pub mod practices;

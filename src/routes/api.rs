@@ -11,9 +11,10 @@ use crate::http::handlers::{
     children, co_guardians, custom_field_groups, custom_fields, deceased, document_files,
     document_requests, document_types, documents, duplicates, family_signups, guardianships,
     issued_document_signatures, merges, not_duplicates, notes, notices, option_lists,
-    organizations, person_consents, person_custom_values, person_documents, person_relations,
-    person_relationships, persons, portal_document_files, portal_document_requests, relation_types,
-    relationship_types, search, tenant_modules, timeline,
+    organizations, person_consents, person_custom_values, person_documents, person_exports,
+    person_imports, person_labels, person_relations, person_relationships, persons,
+    portal_document_files, portal_document_requests, relation_types, relationship_types, search,
+    tenant_modules, timeline,
 };
 use crate::*;
 
@@ -260,9 +261,9 @@ fn routes_1() -> Api {
         .routes(routes!(merges::index))
         .routes(routes!(merges::undo))
         .routes(routes!(deceased::store, deceased::destroy))
-        .routes(routes!(person_io::export))
-        .routes(routes!(person_io::labels))
-        .routes(routes!(person_io::import))
+        .routes(routes!(person_exports::show))
+        .routes(routes!(person_labels::index))
+        .routes(routes!(person_imports::store))
         .routes(routes!(imports::upload, imports::list))
         .routes(routes!(imports::run))
         .routes(routes!(imports::undo))

@@ -5,6 +5,7 @@ pub mod custom_fields;
 pub mod document_files;
 pub mod documents;
 pub mod families;
+pub mod person_io;
 pub mod persons;
 pub mod relationships;
 pub mod signatures;

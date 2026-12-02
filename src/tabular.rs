@@ -34,7 +34,15 @@ impl From<Option<NaiveDate>> for Cell {
     }
 }
 
-#[derive(Clone, Copy, Debug, serde::Deserialize, serde::Serialize, utoipa::ToSchema)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    serde::Deserialize,
+    serde::Serialize,
+    laravel::prelude::Enum,
+    utoipa::ToSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum FileFormat {
     Csv,

@@ -1,30 +1,24 @@
-//! Esportazione dell'elenco delle persone (CSV o Excel, colonne scelte) e import da file con
-//! anteprima degli errori riga per riga. Ogni esportazione lascia una riga nel registro.
+//! Persone da e verso i file: la tabella dell'esportazione (anche dagli elenchi e dal worker),
+//! le celle dei campi personalizzati, il riconoscimento delle intestazioni e il controllo delle
+//! righe dell'import (anche dall'import guidato). Ogni esportazione lascia una riga nel registro.
 
-use crate::State;
-use crate::sql::Fetch as _;
-use axum::Json;
-use axum::body::Bytes;
-use axum::extract::Query;
-use axum::response::Response;
-use laravel::auth::Authorizable as _;
+use std::collections::HashMap;
+
 use laravel::db::{self, values};
 use laravel::model::update;
-use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::HashMap;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::actions::custom_fields::{self, FieldDef, FieldType, PrivacyClass};
 use crate::actions::persons::{LIST_FILTER, order_by, search_words, validate};
 use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
+use crate::error::AppError;
 use crate::events;
 use crate::http::handlers::persons::{PersonInput, Sex};
 use crate::i18n;
-use crate::models::{OptionItem, Person, PersonPolicy};
-use crate::tabular::{Cell, FileFormat, Table, parse_date, read};
+use crate::models::{OptionItem, Person};
+use crate::sql::Fetch as _;
+use crate::tabular::{Cell, Table, parse_date};
 
 /// Colonne esportabili, nell'ordine predefinito.
 pub const COLUMNS: &[&str] = &[
@@ -48,38 +42,6 @@ pub const COLUMNS: &[&str] = &[
 enum Column<'a> {
     Base(&'static str),
     Custom(&'a FieldDef),
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct ExportQuery {
-    #[param(inline)]
-    pub format: FileFormat,
-    /// Colonne separate da virgola, fra quelle di `COLUMNS` e `custom.<chiave>` per i campi
-    /// personalizzati leggibili (mai i dati particolari); vuoto = tutte quelle di `COLUMNS`.
-    pub columns: Option<String>,
-    /// Stessa ricerca e ordine dell'elenco.
-    pub q: Option<String>,
-    pub sort: Option<String>,
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct LabelsQuery {
-    /// Stessa ricerca e ordine dell'elenco.
-    pub q: Option<String>,
-    pub sort: Option<String>,
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct AddressLabel {
-    pub id: Uuid,
-    pub name: String,
-    pub street: String,
-    /// CAP, comune e provincia.
-    pub place: String,
-    /// Solo fuori dall'Italia.
-    pub country: Option<String>,
 }
 
 /// Le etichette delle voci delle liste di valori, per lista e codice.
@@ -131,30 +93,6 @@ pub(crate) fn custom_cell(
         serde_json::Value::String(s) => Cell::Text(s.clone()),
         other => Cell::Text(other.to_string()),
     }
-}
-
-/// Le etichette degli indirizzi da stampare, con la ricerca e l'ordine dell'elenco: chi ha via e
-/// comune. Resta nel registro come un'esportazione. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/labels", tag = "persons", params(LabelsQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<AddressLabel>), (status = 403, body = ErrorBody)))]
-pub async fn labels(
-    current: CurrentAccount,
-    Query(query): Query<LabelsQuery>,
-) -> Result<Json<Vec<AddressLabel>>, AppError> {
-    current.authorize(PersonPolicy::view_any, ()).await?;
-    // SQL: lo stesso filtro e lo stesso ordine dell'elenco e dell'esportazione (`LIST_FILTER`, `order_by`)
-    let rows: Vec<AddressLabel> = crate::sql::query_built(&format!(
-        "select id, concat_ws(' ', first_name, last_name) as name, street,
-                concat_ws(' ', postal_code, city, '(' || province || ')') as place,
-                nullif(country, 'IT') as country
-         from person where {LIST_FILTER} and street is not null and city is not null order by {}",
-        order_by(query.sort.as_deref())
-    ))
-    .bind(search_words(query.q.as_deref()))
-    .all()
-    .await?;
-    export_logged(current.id, json!({"labels": rows.len(), "q": query.q})).await?;
-    Ok(Json(rows))
 }
 
 /// La tabella delle persone con le colonne, la ricerca e l'ordine dati, senza permessi né
@@ -258,47 +196,8 @@ pub(crate) async fn people_table(
     })
 }
 
-/// Elenco delle persone in CSV o Excel, con la ricerca dell'elenco. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/export", tag = "persons", params(ExportQuery), security(("session" = [])),
-    responses((status = 200, description = "File da scaricare", content_type = "application/octet-stream"),
-              (status = 400, body = ErrorBody, description = "`export.column_unknown`"),
-              (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
-pub async fn export(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Query(query): Query<ExportQuery>,
-) -> Result<Response, AppError> {
-    current.authorize(PersonPolicy::view_any, ()).await?;
-    let locale = current.tenant.default_locale.clone();
-    let table = people_table(
-        Some(&current),
-        &locale,
-        query.columns.as_deref(),
-        query.q.as_deref(),
-        query.sort.as_deref(),
-    )
-    .await?;
-    // gli stessi codici di colonna di people_table, che li ha già controllati
-    let names: Vec<String> = match query.columns.as_deref().map(str::trim) {
-        None | Some("") => COLUMNS.iter().map(|c| (*c).to_owned()).collect(),
-        Some(list) => list.split(',').map(|c| c.trim().to_owned()).collect(),
-    };
-    export_logged(
-        current.id,
-        json!({"columns": names, "rows": table.rows.len(), "q": query.q, "format": query.format}),
-    )
-    .await?;
-    table
-        .download(
-            query.format,
-            state.pdf_service.as_deref(),
-            &i18n::t(&locale, "export-persons-title", &[]),
-        )
-        .await
-}
-
 /// L'esportazione resta nel registro.
-async fn export_logged(account: Uuid, after: serde_json::Value) -> Result<(), AppError> {
+pub(crate) async fn export_logged(account: Uuid, after: serde_json::Value) -> Result<(), AppError> {
     db::table("audit_log")
         .insert(values! {
             account_id: account,
@@ -449,148 +348,6 @@ pub(crate) async fn insert_checked(
     }
     events::emit("person.created", "person", id, json!({"source": "import"})).await?;
     Ok(id)
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct ImportQuery {
-    /// `true`: solo anteprima, non salva nulla.
-    #[serde(default)]
-    pub dry_run: bool,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct ImportRow {
-    /// Riga del file (la prima riga dei dati è la 2).
-    pub line: usize,
-    pub first_name: String,
-    pub last_name: String,
-    pub tax_code: Option<String>,
-    /// Codice di errore (come quelli dell'API); assente = la riga si importa.
-    pub error: Option<String>,
-    /// La riga si importa ma va sistemata: `person.tax_code_to_verify`.
-    pub warning: Option<String>,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct ImportColumn {
-    /// Intestazione nel file.
-    pub header: String,
-    /// Campo della scheda, uno di quelli dell'esportazione.
-    pub field: String,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct ImportReport {
-    /// Colonne riconosciute.
-    pub columns: Vec<ImportColumn>,
-    /// Intestazioni non riconosciute: quelle colonne non si importano.
-    pub ignored_columns: Vec<String>,
-    pub rows: Vec<ImportRow>,
-    /// Righe senza errori (create, se non è un'anteprima).
-    pub valid: usize,
-    pub created: usize,
-}
-
-/// Importa persone da un file CSV o XLSX (prima riga: intestazioni). Prima un'anteprima con
-/// `dry_run=true`; poi lo stesso file crea le righe valide e salta le altre. Permesso `person.write`.
-#[utoipa::path(post, path = "/persons/import", tag = "persons", params(ImportQuery),
-    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
-    security(("session" = [])),
-    responses((status = 200, body = ImportReport),
-              (status = 400, body = ErrorBody, description = "`import.unreadable`, `import.no_name_columns`"),
-              (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
-pub async fn import(
-    current: CurrentAccount,
-    Query(query): Query<ImportQuery>,
-    body: Bytes,
-) -> Result<Json<ImportReport>, AppError> {
-    // il permesso prima di leggere il file: leggerlo costa
-    current.authorize(PersonPolicy::create, ()).await?;
-    let table = read(&body)?;
-    let Some((headers, data)) = table.split_first() else {
-        return Err(AppError::ImportUnreadable);
-    };
-    let headers: Vec<String> = headers
-        .iter()
-        .map(|h| text(h).unwrap_or_default())
-        .collect();
-    let fields: Vec<Option<&'static str>> = headers.iter().map(|h| field_for(h)).collect();
-    if !fields.contains(&Some("first_name")) || !fields.contains(&Some("last_name")) {
-        return Err(AppError::ImportNoNames);
-    }
-
-    let existing = Person::query()
-        .filter(Person::tax_code.is_not_null())
-        .pluck(Person::tax_code)
-        .await?;
-    let mut seen: std::collections::HashSet<String> = existing.into_iter().flatten().collect();
-    let today = crate::tenancy::today().await?;
-    let (mut rows, mut valid, mut created) = (vec![], 0, 0);
-    for (i, row) in data.iter().enumerate() {
-        if row.iter().all(|c| *c == Cell::Empty) {
-            continue;
-        }
-        let (checked, unverified) = match row_input(&fields, row).and_then(|p| checked(p, today)) {
-            Ok((p, unverified)) => (Ok(p), unverified),
-            Err(e) => (Err(e), None),
-        };
-        let (first, last) =
-            fields
-                .iter()
-                .zip(row)
-                .fold((String::new(), String::new()), |acc, (f, c)| match f {
-                    Some("first_name") => (text(c).unwrap_or_default(), acc.1),
-                    Some("last_name") => (acc.0, text(c).unwrap_or_default()),
-                    _ => acc,
-                });
-        let (tax_code, error) = match checked {
-            Ok(p) => {
-                let code = p.tax_code.clone().or_else(|| unverified.clone());
-                if code.as_ref().is_some_and(|c| !seen.insert(c.clone())) {
-                    (code, Some(AppError::TaxCodeTaken.code().to_owned()))
-                } else {
-                    valid += 1;
-                    if !query.dry_run {
-                        insert_checked(p, unverified.as_deref()).await?;
-                        created += 1;
-                    }
-                    (code, None)
-                }
-            }
-            Err(e) => (None, Some(e.code().to_owned())),
-        };
-        rows.push(ImportRow {
-            line: i + 2,
-            first_name: first,
-            last_name: last,
-            warning: (error.is_none() && unverified.is_some())
-                .then(|| "person.tax_code_to_verify".to_owned()),
-            tax_code,
-            error,
-        });
-    }
-    Ok(Json(ImportReport {
-        columns: headers
-            .iter()
-            .zip(&fields)
-            .filter_map(|(h, f)| {
-                f.map(|f| ImportColumn {
-                    header: h.clone(),
-                    field: f.to_owned(),
-                })
-            })
-            .collect(),
-        ignored_columns: headers
-            .iter()
-            .zip(&fields)
-            .filter(|(h, f)| f.is_none() && !h.is_empty())
-            .map(|(h, _)| h.clone())
-            .collect(),
-        rows,
-        valid,
-        created,
-    }))
 }
 
 #[cfg(test)]

@@ -5073,7 +5073,7 @@ export interface paths {
             cookie?: never;
         };
         /** Elenco delle persone in CSV o Excel, con la ricerca dell'elenco. Permesso `person.read`. */
-        get: operations["person_io.export"];
+        get: operations["person_exports.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5095,7 +5095,7 @@ export interface paths {
          * Importa persone da un file CSV o XLSX (prima riga: intestazioni). Prima un'anteprima con
          *     `dry_run=true`; poi lo stesso file crea le righe valide e salta le altre. Permesso `person.write`.
          */
-        post: operations["person_io.import"];
+        post: operations["person_imports.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5113,7 +5113,7 @@ export interface paths {
          * Le etichette degli indirizzi da stampare, con la ricerca e l'ordine dell'elenco: chi ha via e
          *     comune. Resta nel registro come un'esportazione. Permesso `person.read`.
          */
-        get: operations["person_io.labels"];
+        get: operations["person_labels.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -25339,7 +25339,7 @@ export interface operations {
             };
         };
     };
-    "person_io.export": {
+    "person_exports.show": {
         parameters: {
             query: {
                 format: "csv" | "xlsx" | "pdf";
@@ -25387,7 +25387,7 @@ export interface operations {
             };
         };
     };
-    "person_io.import": {
+    "person_imports.store": {
         parameters: {
             query?: {
                 /** @description `true`: solo anteprima, non salva nulla. */
@@ -25431,7 +25431,7 @@ export interface operations {
             };
         };
     };
-    "person_io.labels": {
+    "person_labels.index": {
         parameters: {
             query?: {
                 /** @description Stessa ricerca e ordine dell'elenco. */

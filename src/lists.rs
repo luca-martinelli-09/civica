@@ -182,7 +182,9 @@ pub(crate) async fn build(
     }
     let last_year = crate::tenancy::today().await?.year() - 1;
     match code {
-        "people" => crate::person_io::people_table(current, locale, Some("*"), None, None).await,
+        "people" => {
+            crate::actions::person_io::people_table(current, locale, Some("*"), None, None).await
+        }
         "members" | "enrolled" => scoped(code, p).await,
         "members_book" => {
             crate::admissions::members_book_table(locale, p.legal_entity_id.unwrap()).await

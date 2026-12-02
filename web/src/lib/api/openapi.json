@@ -16762,7 +16762,7 @@
           "persons"
         ],
         "summary": "Elenco delle persone in CSV o Excel, con la ricerca dell'elenco. Permesso `person.read`.",
-        "operationId": "person_io.export",
+        "operationId": "person_exports.show",
         "parameters": [
           {
             "name": "format",
@@ -16845,7 +16845,7 @@
           "persons"
         ],
         "summary": "Importa persone da un file CSV o XLSX (prima riga: intestazioni). Prima un'anteprima con\n`dry_run=true`; poi lo stesso file crea le righe valide e salta le altre. Permesso `person.write`.",
-        "operationId": "person_io.import",
+        "operationId": "person_imports.store",
         "parameters": [
           {
             "name": "dry_run",
@@ -16917,7 +16917,7 @@
           "persons"
         ],
         "summary": "Le etichette degli indirizzi da stampare, con la ricerca e l'ordine dell'elenco: chi ha via e\ncomune. Resta nel registro come un'esportazione. Permesso `person.read`.",
-        "operationId": "person_io.labels",
+        "operationId": "person_labels.index",
         "parameters": [
           {
             "name": "q",
