@@ -673,8 +673,8 @@ pub async fn pdf(
     .bind(&current.tenant.default_locale)
     .one()
     .await?;
-    crate::document_templates::ensure_defaults().await?;
-    let mut data = crate::document_templates::context_for(
+    crate::actions::document_templates::ensure_defaults().await?;
+    let mut data = crate::actions::document_templates::context_for(
         &current.tenant,
         "loan",
         loan.person_id,

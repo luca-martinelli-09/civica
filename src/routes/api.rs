@@ -11,11 +11,12 @@ use crate::http::handlers::{
     branding, branding_logos, branding_signatures, children, co_guardians, config_exports,
     config_imports, config_schema, consistency_check_people, consistency_checks,
     custom_field_groups, custom_fields, deceased, document_files, document_requests,
-    document_types, documents, domains, duplicates, email_notices, family_signups, guardianships,
-    handoffs, holidays, issued_document_signatures, legal_entities, merges, my_locale,
-    national_holidays, not_duplicates, notes, notices, option_lists, organizations, person_access,
-    person_anonymizations, person_checks, person_conditions, person_consents, person_custom_values,
-    person_data_exports, person_documents, person_exports, person_imports, person_labels,
+    document_template_versions, document_templates, document_types, documents, domains, duplicates,
+    email_notices, family_signups, guardianships, handoffs, holidays, issued_document_signatures,
+    issued_documents, legal_entities, merges, my_locale, national_holidays, not_duplicates, notes,
+    notices, option_lists, organizations, person_access, person_anonymizations, person_checks,
+    person_conditions, person_consents, person_custom_values, person_data_exports,
+    person_documents, person_exports, person_imports, person_issued_documents, person_labels,
     person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
     portal_document_requests, profiles, public_widget_origins, public_widgets, relation_types,
     relationship_types, resolved_terms, role_assignments, roles, search, seasons, site,
@@ -505,8 +506,8 @@ fn routes_4() -> Api {
         .routes(routes!(documents::verify))
         .routes(routes!(documents::destroy))
         .routes(routes!(
-            document_templates::list,
-            document_templates::create
+            document_templates::index,
+            document_templates::store
         ))
         .routes(routes!(
             consistency_checks::index,
@@ -526,17 +527,17 @@ fn routes_4() -> Api {
 
 fn routes_5() -> Api {
     Api::new()
-        .routes(routes!(document_templates::detail))
-        .routes(routes!(document_templates::new_version))
+        .routes(routes!(document_templates::show))
+        .routes(routes!(document_template_versions::store))
         .routes(routes!(document_templates::preview))
         .routes(routes!(
-            document_templates::of_person,
-            document_templates::issue
+            person_issued_documents::index,
+            person_issued_documents::store
         ))
-        .routes(routes!(document_templates::issue_preview))
+        .routes(routes!(person_issued_documents::preview))
         .routes(routes!(email_notices::index))
         .routes(routes!(email_notices::customize))
-        .routes(routes!(document_templates::pdf))
+        .routes(routes!(issued_documents::pdf))
         .routes(routes!(option_lists::index, option_lists::store))
         .routes(routes!(option_lists::update))
         .routes(routes!(custom_fields::index, custom_fields::store))

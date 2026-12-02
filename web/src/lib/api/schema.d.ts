@@ -1630,10 +1630,10 @@ export interface paths {
             cookie?: never;
         };
         /** Modelli dell'ente, ciascuno alla versione in uso. Permesso `person.read`. */
-        get: operations["document_templates.list"];
+        get: operations["document_templates.index"];
         put?: never;
         /** Nuovo modello, alla versione 1. Permesso `template.code`. */
-        post: operations["document_templates.create"];
+        post: operations["document_templates.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1671,7 +1671,7 @@ export interface paths {
          * Un modello a una versione (la più recente se non indicata), con l'elenco delle versioni.
          *     Permesso `person.read`.
          */
-        get: operations["document_templates.detail"];
+        get: operations["document_templates.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1713,7 +1713,7 @@ export interface paths {
          * Pubblica una nuova versione del modello; le precedenti e i documenti emessi non cambiano.
          *     Permesso `template.code`.
          */
-        post: operations["document_templates.new_version"];
+        post: operations["document_template_versions.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3109,7 +3109,7 @@ export interface paths {
          * PDF di un documento emesso, ricomposto dalla sua versione del modello e dai suoi dati.
          *     Permesso `person.read`.
          */
-        get: operations["document_templates.pdf"];
+        get: operations["issued_documents.pdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5480,13 +5480,13 @@ export interface paths {
             cookie?: never;
         };
         /** Documenti emessi a una persona. Permesso `person.read`. */
-        get: operations["document_templates.of_person"];
+        get: operations["person_issued_documents.index"];
         put?: never;
         /**
          * Emette a una persona un documento dalla versione in uso del modello: i dati si fissano adesso.
          *     Permesso `person.write`.
          */
-        post: operations["document_templates.issue"];
+        post: operations["person_issued_documents.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5507,7 +5507,7 @@ export interface paths {
          *     persona e i valori scritti fin qui; un campo ancora vuoto mostra la sua etichetta tra parentesi.
          *     Pagina HTML, non salva niente. Permesso `person.read`.
          */
-        post: operations["document_templates.issue_preview"];
+        post: operations["person_issued_documents.preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17969,7 +17969,7 @@ export interface operations {
             };
         };
     };
-    "document_templates.list": {
+    "document_templates.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -17988,7 +17988,7 @@ export interface operations {
             };
         };
     };
-    "document_templates.create": {
+    "document_templates.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -18071,7 +18071,7 @@ export interface operations {
             };
         };
     };
-    "document_templates.detail": {
+    "document_templates.show": {
         parameters: {
             query?: {
                 /** @description Versione da leggere; senza, la più recente. */
@@ -18146,7 +18146,7 @@ export interface operations {
             };
         };
     };
-    "document_templates.new_version": {
+    "document_template_versions.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -21076,7 +21076,7 @@ export interface operations {
             };
         };
     };
-    "document_templates.pdf": {
+    "issued_documents.pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -26267,7 +26267,7 @@ export interface operations {
             };
         };
     };
-    "document_templates.of_person": {
+    "person_issued_documents.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -26288,7 +26288,7 @@ export interface operations {
             };
         };
     };
-    "document_templates.issue": {
+    "person_issued_documents.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -26331,7 +26331,7 @@ export interface operations {
             };
         };
     };
-    "document_templates.issue_preview": {
+    "person_issued_documents.preview": {
         parameters: {
             query?: never;
             header?: never;

@@ -18,8 +18,8 @@ use laravel::db::{self, col};
 use laravel::model::create;
 
 use crate::AppState;
+use crate::actions::document_templates::{context_for, ensure_defaults};
 use crate::auth::CurrentAccount;
-use crate::document_templates::{context_for, ensure_defaults};
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, PaymentPolicy};
 use crate::pdf;

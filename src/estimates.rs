@@ -296,7 +296,7 @@ pub async fn pdf(
 ) -> Result<Response, AppError> {
     current.authorize(PaymentPolicy::view_any, ()).await?;
     let e = one(id).await?;
-    let mut data = crate::document_templates::context_for(
+    let mut data = crate::actions::document_templates::context_for(
         &current.tenant,
         "estimate",
         None,

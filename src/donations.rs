@@ -138,7 +138,7 @@ pub async fn record(
             .await?;
     let shown = format!("{year}/{number:04}");
     let code = Uuid::new_v4().simple().to_string()[..12].to_uppercase();
-    let mut data = crate::document_templates::context_for(
+    let mut data = crate::actions::document_templates::context_for(
         &current.tenant,
         "receipt",
         Some(d.donor_person_id),

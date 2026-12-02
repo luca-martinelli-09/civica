@@ -9,7 +9,7 @@ use laravel::db;
 use laravel::model::update;
 use serde_json::Value;
 
-use crate::document_templates::{paper, prepare, render_body, wrap};
+use crate::actions::document_templates::{paper, prepare, render_body, wrap};
 use crate::error::AppError;
 use crate::models::DocumentTemplate;
 use crate::pdf::Paper;

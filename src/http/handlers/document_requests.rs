@@ -153,8 +153,10 @@ pub async fn decide(
             ),
         };
         Some(
-            crate::document_templates::issue_verifiable(&current, template, person, extra, &origin)
-                .await?,
+            crate::actions::document_templates::issue_verifiable(
+                &current, template, person, extra, &origin,
+            )
+            .await?,
         )
     } else {
         None

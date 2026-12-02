@@ -2,30 +2,22 @@
 //! HTML con il motore ristretto di `templates`. Salvare un modello ne pubblica una nuova versione;
 //! un documento emesso conserva la versione e i dati con cui è nato, e il suo PDF si rifà identico.
 
-use crate::State;
-use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::{Path, Query};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::db;
 use laravel::model::{Relation as _, create};
 
-use crate::AppState;
 use crate::actions::branding;
-use crate::actions::signatures;
 use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
+use crate::error::AppError;
 use crate::layouts::{Layout, compose};
-use crate::models::{self, DocumentTemplate, DocumentTemplatePolicy, PersonPolicy};
-use crate::pdf::{self, Paper};
-use crate::permissions::{PERSON_READ, PERSON_WRITE, TEMPLATE_CODE};
+use crate::models::{self, DocumentTemplate};
+use crate::pdf::Paper;
 use crate::support::time::to_utc;
 use crate::templates;
 
@@ -36,56 +28,56 @@ const DEFAULTS: [(&str, &str, &str, &str, &str); 8] = [
         "receipt",
         "Ricevuta",
         "a4",
-        include_str!("../templates/receipt.html"),
+        include_str!("../../templates/receipt.html"),
     ),
     (
         "tessera",
         "membership_card",
         "Tessera",
         "cr80",
-        include_str!("../templates/membership_card.html"),
+        include_str!("../../templates/membership_card.html"),
     ),
     (
         "biglietto",
         "ticket",
         "Biglietto",
         "a6",
-        include_str!("../templates/ticket.html"),
+        include_str!("../../templates/ticket.html"),
     ),
     (
         "lettera",
         "letter",
         "Lettera",
         "a4",
-        include_str!("../templates/letter.html"),
+        include_str!("../../templates/letter.html"),
     ),
     (
         "riepilogo-730",
         "tax_summary",
         "Riepilogo per il 730",
         "a4",
-        include_str!("../templates/tax_summary.html"),
+        include_str!("../../templates/tax_summary.html"),
     ),
     (
         "verbale-consegna",
         "loan",
         "Verbale di consegna",
         "a4",
-        include_str!("../templates/loan.html"),
+        include_str!("../../templates/loan.html"),
     ),
     (
         "lettera-incarico",
         "letter",
         "Lettera d'incarico",
         "a4",
-        include_str!("../templates/engagement_letter.html"),
+        include_str!("../../templates/engagement_letter.html"),
     ),
     (
         "attestato-frequenza",
         "certificate",
         "Attestato di frequenza",
         "a4",
-        include_str!("../templates/certificate.html"),
+        include_str!("../../templates/certificate.html"),
     ),
 ];
 
@@ -103,13 +95,14 @@ const KINDS: [&str; 10] = [
 ];
 const PAPERS: [&str; 3] = ["a4", "a6", "cr80"];
 /// Ricevute, tessere, biglietti e verbali di consegna si emettono dalle loro funzioni (F4, F5, F8, F9).
-const ISSUABLE: [&str; 2] = ["letter", "certificate"];
+pub(crate) const ISSUABLE: [&str; 2] = ["letter", "certificate"];
 const FIELD_KINDS: [&str; 4] = ["text", "long_text", "date", "number"];
 const MAX_FIELDS: usize = 30;
-const MAX_VALUE: usize = 4000;
+pub(crate) const MAX_VALUE: usize = 4000;
 
 /// Un dato da scrivere quando si emette il documento: nel testo è `{{ fields.<key> }}`.
-#[derive(Clone, Serialize, Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[derive(Clone, Serialize, utoipa::ToSchema)]
 pub struct TemplateField {
     pub key: String,
     pub label: String,
@@ -148,7 +141,7 @@ pub(crate) fn check_fields(fields: &[TemplateField]) -> Result<(), AppError> {
 }
 
 /// Valori d'esempio dei campi, per l'anteprima e la prova del modello.
-fn sample_values(fields: &[TemplateField], today: &str) -> Value {
+pub(crate) fn sample_values(fields: &[TemplateField], today: &str) -> Value {
     Value::Object(
         fields
             .iter()
@@ -165,7 +158,7 @@ fn sample_values(fields: &[TemplateField], today: &str) -> Value {
 }
 
 /// I valori scritti all'emissione, controllati sui campi del modello.
-fn field_values(
+pub(crate) fn field_values(
     fields: &[TemplateField],
     given: &std::collections::HashMap<String, String>,
 ) -> Result<Value, AppError> {
@@ -203,35 +196,10 @@ fn field_values(
     Ok(Value::Object(out))
 }
 
-fn parse_fields(v: Value) -> Vec<TemplateField> {
+pub(crate) fn parse_fields(v: Value) -> Vec<TemplateField> {
     serde_json::from_value(v).unwrap_or_default()
 }
 const MAX_HTML: usize = 200_000;
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct TemplateSummary {
-    pub id: Uuid,
-    pub code: String,
-    /// `receipt`, `membership_card`, `ticket`, `letter`.
-    pub kind: String,
-    pub name: String,
-    /// `a4`, `a6`, `cr80` (tessera); assente = dal template che estende.
-    pub paper: Option<String>,
-    /// Il template (`kind = layout`) che estende.
-    pub parent_code: Option<String>,
-    /// L'oggetto, per i modelli email.
-    pub subject: Option<String>,
-    /// A cosa serve.
-    pub description: Option<String>,
-    /// Versione in uso, la più recente.
-    pub version: i32,
-    pub created_at: DateTime<Utc>,
-    /// Si può emettere a una persona dalla sua scheda.
-    pub issuable: bool,
-    /// Campi da scrivere all'emissione.
-    #[schema(value_type = Vec<TemplateField>)]
-    pub fields: Value,
-}
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct TemplateVersion {
@@ -256,121 +224,6 @@ pub struct TemplateVersion {
     pub fields: Value,
 }
 
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct VersionInfo {
-    pub version: i32,
-    pub created_at: DateTime<Utc>,
-    pub issued: i64,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct TemplateDetail {
-    pub template: TemplateVersion,
-    /// Tutte le versioni, dalla più recente.
-    pub versions: Vec<VersionInfo>,
-    /// Chi accede può modificare il codice (`template.code`), non solo i testi.
-    pub can_code: bool,
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-pub struct VersionQuery {
-    /// Versione da leggere; senza, la più recente.
-    pub version: Option<i32>,
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct NewTemplate {
-    pub code: String,
-    /// `layout` per un template, altrimenti il tipo del modello.
-    pub kind: String,
-    pub name: String,
-    /// Assente = dal template che estende.
-    #[serde(default)]
-    pub paper: Option<String>,
-    /// Il template che estende.
-    #[serde(default)]
-    pub parent_code: Option<String>,
-    /// L'oggetto, per i modelli email.
-    #[serde(default)]
-    pub subject: Option<String>,
-    /// A cosa serve, in breve.
-    #[serde(default)]
-    pub description: Option<String>,
-    pub html: String,
-    #[serde(default)]
-    pub guardian_signature_rule: Option<String>,
-    #[serde(default)]
-    pub fields: Vec<TemplateField>,
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct NewVersion {
-    pub name: String,
-    #[serde(default)]
-    pub paper: Option<String>,
-    #[serde(default)]
-    pub parent_code: Option<String>,
-    /// L'oggetto, per i modelli email.
-    #[serde(default)]
-    pub subject: Option<String>,
-    /// A cosa serve, in breve.
-    #[serde(default)]
-    pub description: Option<String>,
-    pub html: String,
-    #[serde(default)]
-    pub guardian_signature_rule: Option<String>,
-    #[serde(default)]
-    pub fields: Vec<TemplateField>,
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct PreviewRequest {
-    pub kind: String,
-    /// Il codice, se è un modello o template già salvato (per riconoscere un giro di estensioni).
-    #[serde(default)]
-    pub code: Option<String>,
-    #[serde(default)]
-    pub paper: Option<String>,
-    #[serde(default)]
-    pub parent_code: Option<String>,
-    /// L'oggetto, per i modelli email.
-    #[serde(default)]
-    pub subject: Option<String>,
-    pub html: String,
-    /// Persona vera per i dati; senza, una persona d'esempio.
-    pub person_id: Option<Uuid>,
-    /// `html` (veloce, per l'anteprima dal vivo) o `pdf` (come uscirà).
-    pub format: String,
-    /// Campi da scrivere all'emissione: nell'anteprima con valori d'esempio.
-    #[serde(default)]
-    pub fields: Vec<TemplateField>,
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct IssuedDocument {
-    pub id: Uuid,
-    pub template_name: String,
-    pub template_version: i32,
-    pub verification_code: String,
-    pub issued_at: DateTime<Utc>,
-    #[serde(skip)]
-    pub person_id: Option<Uuid>,
-    /// Regola delle firme, se il modello la chiede e la persona è minorenne.
-    #[serde(skip)]
-    pub signature_rule: Option<String>,
-    #[sqlx(skip)]
-    pub signatures: signatures::DocumentSignatures,
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct IssueRequest {
-    /// Codice del modello; si usa la sua versione più recente.
-    pub code: String,
-    /// I valori dei campi del modello, per chiave.
-    #[serde(default)]
-    pub values: std::collections::HashMap<String, String>,
-}
-
 pub(crate) fn paper(p: &str) -> Paper {
     match p {
         "a6" => Paper::A6,
@@ -379,7 +232,7 @@ pub(crate) fn paper(p: &str) -> Paper {
     }
 }
 
-const LETTERHEAD: &str = include_str!("../templates/letterhead.html");
+const LETTERHEAD: &str = include_str!("../../templates/letterhead.html");
 
 /// I dati pronti per comporre, con i blocchi HTML fatti qui e non dal modello: il logo e le firme
 /// dalla loro impronta, il QR di verifica, la vecchia carta intestata fissa delle versioni di prima
@@ -507,7 +360,7 @@ fn sample(kind: &str) -> Value {
 }
 
 /// Dati di un documento: ente, persona (vera o d'esempio), data, codice di verifica.
-async fn context(
+pub(crate) async fn context(
     current: &CurrentAccount,
     kind: &str,
     person: Option<Uuid>,
@@ -616,7 +469,7 @@ pub(crate) struct Draft<'a> {
 }
 
 /// Un codice vuoto vale come assente.
-fn given(v: &Option<String>) -> Option<&str> {
+pub(crate) fn given(v: &Option<String>) -> Option<&str> {
     v.as_deref().map(str::trim).filter(|v| !v.is_empty())
 }
 
@@ -779,7 +632,7 @@ pub(crate) async fn validate(
     compose(page, &data, None).await.map(|_| ())
 }
 
-fn file(
+pub(crate) fn file(
     bytes: Vec<u8>,
     mime: &'static str,
     disposition: Option<String>,
@@ -796,69 +649,7 @@ fn file(
     Ok(res)
 }
 
-/// Modelli dell'ente, ciascuno alla versione in uso. Permesso `person.read`.
-#[utoipa::path(get, path = "/document-templates", tag = "documents", security(("session" = [])),
-    responses((status = 200, body = Vec<TemplateSummary>)))]
-pub async fn list(current: CurrentAccount) -> Result<Json<Vec<TemplateSummary>>, AppError> {
-    current
-        .authorize(DocumentTemplatePolicy::view_any, ())
-        .await?;
-    ensure_defaults().await?;
-    // SQL: `distinct on` per l'ultima versione di ogni modello
-    let rows = crate::sql::query(
-        "select distinct on (code) id, code, kind, name, paper, parent_code, subject, description, version, created_at, kind = any($1) as issuable, fields
-         from document_template order by code, version desc",
-    )
-    .bind(ISSUABLE).all()
-    .await?;
-    Ok(Json(rows))
-}
-
-/// Nuovo modello, alla versione 1. Permesso `template.code`.
-#[utoipa::path(post, path = "/document-templates", tag = "documents", request_body = NewTemplate,
-    security(("session" = [])),
-    responses((status = 201, body = TemplateVersion),
-              (status = 400, body = ErrorBody, description = "`template.invalid` (con `detail`), `structure.code_invalid`, `structure.name_required`"),
-              (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
-pub async fn create(
-    current: CurrentAccount,
-    Json(t): Json<NewTemplate>,
-) -> Result<(StatusCode, Json<TemplateVersion>), AppError> {
-    let code = t.code.trim().to_lowercase();
-    if code.is_empty()
-        || !code
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
-    {
-        return Err(AppError::CodeInvalid);
-    }
-    let draft = Draft {
-        name: &t.name,
-        description: given(&t.description),
-        subject: given(&t.subject),
-        paper: given(&t.paper),
-        parent: given(&t.parent_code),
-        html: &t.html,
-        rule: t.guardian_signature_rule.as_deref(),
-        fields: &t.fields,
-    };
-    check(&t.kind, &draft)?;
-    check_fields(&t.fields)?;
-    current.authorize(DocumentTemplatePolicy::code, ()).await?;
-    ensure_defaults().await?;
-    validate(&current, &code, &t.kind, &draft).await?;
-    let taken = DocumentTemplate::query()
-        .filter(DocumentTemplate::code.eq(&code))
-        .exists()
-        .await?;
-    if taken {
-        return Err(AppError::CodeTaken);
-    }
-    let saved = insert(&current, &code, &t.kind, 1, &draft).await?;
-    Ok((StatusCode::CREATED, Json(saved)))
-}
-
-async fn insert(
+pub(crate) async fn insert(
     current: &CurrentAccount,
     code: &str,
     kind: &str,
@@ -884,7 +675,7 @@ async fn insert(
     Ok(template_version(saved, 0))
 }
 
-fn template_version(t: DocumentTemplate, issued: u64) -> TemplateVersion {
+pub(crate) fn template_version(t: DocumentTemplate, issued: u64) -> TemplateVersion {
     TemplateVersion {
         id: t.id,
         code: t.code,
@@ -903,345 +694,9 @@ fn template_version(t: DocumentTemplate, issued: u64) -> TemplateVersion {
     }
 }
 
-/// Un modello a una versione (la più recente se non indicata), con l'elenco delle versioni.
-/// Permesso `person.read`.
-#[utoipa::path(get, path = "/document-templates/{code}", tag = "documents",
-    params(("code" = String, Path), VersionQuery), security(("session" = [])),
-    responses((status = 200, body = TemplateDetail), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn detail(
-    current: CurrentAccount,
-    Path(code): Path<String>,
-    Query(q): Query<VersionQuery>,
-) -> Result<Json<TemplateDetail>, AppError> {
-    current
-        .authorize(DocumentTemplatePolicy::view_any, ())
-        .await?;
-    ensure_defaults().await?;
-    let versions = DocumentTemplate::query()
-        .filter(DocumentTemplate::code.eq(&code))
-        .with_count(DocumentTemplate::issued)
-        .order_by(DocumentTemplate::version.desc())
-        .get()
-        .await?;
-    let template = versions
-        .iter()
-        .find(|t| q.version.is_none_or(|v| t.version == v))
-        .map(|t| template_version(t.clone(), t.issued.count()))
-        .ok_or(AppError::NotFound)?;
-    let versions = versions
-        .into_iter()
-        .map(|t| VersionInfo {
-            version: t.version,
-            created_at: to_utc(t.created_at),
-            issued: t.issued.count().cast_signed(),
-        })
-        .collect();
-    let can_code = crate::permissions::has(current.id, TEMPLATE_CODE).await?;
-    Ok(Json(TemplateDetail {
-        template,
-        versions,
-        can_code,
-    }))
-}
-
-/// Pubblica una nuova versione del modello; le precedenti e i documenti emessi non cambiano.
-/// Permesso `template.code`.
-#[utoipa::path(post, path = "/document-templates/{code}/versions", tag = "documents",
-    params(("code" = String, Path)), request_body = NewVersion, security(("session" = [])),
-    responses((status = 201, body = TemplateVersion),
-              (status = 400, body = ErrorBody, description = "`template.invalid` (con `detail`), `structure.name_required`"),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn new_version(
-    current: CurrentAccount,
-    Path(code): Path<String>,
-    Json(v): Json<NewVersion>,
-) -> Result<(StatusCode, Json<TemplateVersion>), AppError> {
-    current.authorize(DocumentTemplatePolicy::code, ()).await?;
-    ensure_defaults().await?;
-    // il lucchetto sulla riga più recente mette in fila due salvataggi contemporanei
-    let DocumentTemplate {
-        kind,
-        version: last,
-        ..
-    } = DocumentTemplate::query()
-        .filter(DocumentTemplate::code.eq(&code))
-        .order_by(DocumentTemplate::version.desc())
-        .lock_for_update()
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let draft = Draft {
-        name: &v.name,
-        description: given(&v.description),
-        subject: given(&v.subject),
-        paper: given(&v.paper),
-        parent: given(&v.parent_code),
-        html: &v.html,
-        rule: v.guardian_signature_rule.as_deref(),
-        fields: &v.fields,
-    };
-    check(&kind, &draft)?;
-    check_fields(&v.fields)?;
-    validate(&current, &code, &kind, &draft).await?;
-    let saved = insert(&current, &code, &kind, last + 1, &draft).await?;
-    Ok((StatusCode::CREATED, Json(saved)))
-}
-
-/// Anteprima di un modello non ancora salvato, con dati d'esempio o di una persona: la pagina HTML
-/// per l'anteprima dal vivo o il PDF come uscirà. Permesso `template.code`.
-#[utoipa::path(post, path = "/document-templates/preview", tag = "documents", request_body = PreviewRequest,
-    security(("session" = [])),
-    responses((status = 200, description = "Pagina HTML o PDF", content_type = "application/octet-stream"),
-              (status = 400, body = ErrorBody, description = "`template.invalid` (con `detail`)"),
-              (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]
-pub async fn preview(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Json(p): Json<PreviewRequest>,
-) -> Result<Response, AppError> {
-    let draft = Draft {
-        name: "anteprima",
-        description: None,
-        subject: given(&p.subject),
-        paper: given(&p.paper),
-        parent: given(&p.parent_code),
-        html: &p.html,
-        rule: None,
-        fields: &p.fields,
-    };
-    if p.kind.starts_with("email") {
-        crate::template_texts::require_edit(&current).await?;
-        let code = p.code.as_deref().unwrap_or_default();
-        let html = crate::actions::emails::preview(
-            &current,
-            &p.kind,
-            code,
-            draft.subject,
-            &p.html,
-            draft.parent,
-        )
-        .await?;
-        return file(html.into_bytes(), "text/html; charset=utf-8", None);
-    }
-    // i campi di un template si controllano al salvataggio: l'anteprima mostra comunque la pagina
-    check(
-        if p.kind == "layout" {
-            "letter"
-        } else {
-            &p.kind
-        },
-        &draft,
-    )?;
-    crate::template_texts::require_edit(&current).await?;
-    if p.person_id.is_some() {
-        current.authorize(PersonPolicy::view_any, ()).await?;
-    }
-    check_fields(&p.fields)?;
-    let mut data = context(&current, &p.kind, p.person_id, "ANTEPRIMA").await?;
-    data["fields"] = sample_values(&p.fields, data["today"].as_str().unwrap_or_default());
-    let code = p.code.as_deref().unwrap_or_default();
-    let page_src = Layout {
-        code,
-        html: &p.html,
-        paper: draft.paper,
-        parent: draft.parent,
-    };
-    // un template si vede con un testo d'esempio al posto del contenuto
-    let sample = (p.kind == "layout").then(|| crate::layouts::SAMPLE_CONTENT.to_owned());
-    let (html, format) = crate::layouts::compose_with(page_src, &data, None, sample).await?;
-    if p.format == "pdf" {
-        let bytes = pdf::render(state.pdf_service.as_deref(), html, format, false).await?;
-        file(bytes, "application/pdf", None)
-    } else {
-        file(html.into_bytes(), "text/html; charset=utf-8", None)
-    }
-}
-
-const ISSUED_COLUMNS: &str = "d.id, t.name as template_name, t.version as template_version, d.verification_code, d.issued_at,
-    d.person_id, case when (select p.birth_date from person p where p.tenant_id = d.tenant_id and p.id = d.person_id)
-                           > current_date - interval '18 years' then t.guardian_signature_rule end as signature_rule";
-
-/// Documenti emessi a una persona. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{person}/issued-documents", tag = "documents", params(("person" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Vec<IssuedDocument>)))]
-pub async fn of_person(
-    current: CurrentAccount,
-    Path(person): Path<Uuid>,
-) -> Result<Json<Vec<IssuedDocument>>, AppError> {
-    current.authorize(PersonPolicy::view_any, ()).await?;
-    // SQL: join col modello, firme dei tutori solo per i minorenni (età dal database)
-    let rows = crate::sql::query_built(&format!(
-        "select {ISSUED_COLUMNS} from issued_document d
-         join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id
-         where d.person_id = $1 order by d.issued_at desc"
-    ))
-    .bind(person)
-    .all()
-    .await?;
-    let mut rows: Vec<IssuedDocument> = rows;
-    for d in &mut rows {
-        d.signatures = signatures::of_document(d.id, person, d.signature_rule.take()).await?;
-    }
-    Ok(Json(rows))
-}
-
-/// Emette a una persona un documento dalla versione in uso del modello: i dati si fissano adesso.
-/// Permesso `person.write`.
-#[utoipa::path(post, path = "/persons/{person}/issued-documents", tag = "documents", params(("person" = Uuid, Path)),
-    request_body = IssueRequest, security(("session" = [])),
-    responses((status = 201, body = IssuedDocument),
-              (status = 400, body = ErrorBody, description = "`template.not_issuable`, `template.invalid`"),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn issue(
-    current: CurrentAccount,
-    Path(person): Path<Uuid>,
-    Json(r): Json<IssueRequest>,
-) -> Result<(StatusCode, Json<IssuedDocument>), AppError> {
-    current.require(PERSON_WRITE).await?;
-    ensure_defaults().await?;
-    let DocumentTemplate { kind, fields, .. } = crate::layouts::latest(&r.code).await?;
-    if !ISSUABLE.contains(&kind.as_str()) {
-        return Err(AppError::TemplateNotIssuable);
-    }
-    let campi = field_values(&parse_fields(fields), &r.values)?;
-    let id = store(
-        &current,
-        &r.code,
-        person,
-        Some(json!({ "fields": campi })),
-        None,
-    )
-    .await?;
-    // SQL: come sopra
-    let doc = crate::sql::query_built(&format!(
-        "select {ISSUED_COLUMNS} from issued_document d
-         join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id where d.id = $1"
-    ))
-    .bind(id).one()
-    .await?;
-    Ok((StatusCode::CREATED, Json(doc)))
-}
-
-/// Anteprima di un documento prima di emetterlo: la versione in uso del modello con i dati della
-/// persona e i valori scritti fin qui; un campo ancora vuoto mostra la sua etichetta tra parentesi.
-/// Pagina HTML, non salva niente. Permesso `person.read`.
-#[utoipa::path(post, path = "/persons/{person}/issued-documents/preview", tag = "documents", params(("person" = Uuid, Path)),
-    request_body = IssueRequest, security(("session" = [])),
-    responses((status = 200, description = "Pagina HTML", content_type = "text/html"),
-              (status = 400, body = ErrorBody, description = "`template.not_issuable`, `template.invalid`"),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn issue_preview(
-    current: CurrentAccount,
-    Path(person): Path<Uuid>,
-    Json(r): Json<IssueRequest>,
-) -> Result<Response, AppError> {
-    current.authorize(PersonPolicy::view_any, ()).await?;
-    ensure_defaults().await?;
-    let DocumentTemplate {
-        kind,
-        html,
-        fields,
-        paper: own_paper,
-        parent_code: parent,
-        ..
-    } = crate::layouts::latest(&r.code).await?;
-    if !ISSUABLE.contains(&kind.as_str()) {
-        return Err(AppError::TemplateNotIssuable);
-    }
-    // la persona deve esserci (e il ruolo vederla): il contesto da solo non lo controlla
-    models::Person::find(person)
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let fields = parse_fields(fields);
-    let mut data = context(&current, &kind, Some(person), "ANTEPRIMA").await?;
-    let mut campi = sample_values(&fields, data["today"].as_str().unwrap_or_default());
-    for f in &fields {
-        if let Some(v) = r
-            .values
-            .get(&f.key)
-            .map(|v| v.trim())
-            .filter(|v| !v.is_empty())
-        {
-            campi[&f.key] = Value::String(v.chars().take(MAX_VALUE).collect());
-        }
-    }
-    data["fields"] = campi;
-    let source = Layout {
-        code: &r.code,
-        html: &html,
-        paper: own_paper.as_deref(),
-        parent: parent.as_deref(),
-    };
-    let (page, _) = compose(source, &data, None).await?;
-    file(page.into_bytes(), "text/html; charset=utf-8", None)
-}
-
-/// PDF di un documento emesso, ricomposto dalla sua versione del modello e dai suoi dati.
-/// Permesso `person.read`.
-#[utoipa::path(get, path = "/issued-documents/{issued_document}/pdf", tag = "documents", params(("issued_document" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 200, description = "PDF (la segreteria, o la persona intestataria e la sua famiglia)", content_type = "application/pdf"),
-              (status = 404, body = ErrorBody, description = "`not_found`"),
-              (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]
-pub async fn pdf(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<Response, AppError> {
-    // la segreteria, o la persona (e la sua famiglia) a cui il documento è intestato
-    if !crate::permissions::has(current.id, PERSON_READ).await? {
-        let family: Vec<Uuid> = crate::portal::family(current.person_id)
-            .await?
-            .into_iter()
-            .map(|p| p.id)
-            .collect();
-        let ours = models::IssuedDocument::query()
-            .filter(models::IssuedDocument::id.eq(id))
-            .filter(models::IssuedDocument::person_id.is_in(&family))
-            .exists()
-            .await?;
-        if !ours {
-            return Err(AppError::NotFound);
-        }
-    }
-    let doc = models::IssuedDocument::query()
-        .with(models::IssuedDocument::document_template)
-        .filter(models::IssuedDocument::id.eq(id))
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let (data, issued_at) = (doc.data, to_utc(doc.issued_at));
-    let template = &*doc.document_template;
-    let (html, own_paper, parent, code) = (
-        &template.html,
-        &template.paper,
-        &template.parent_code,
-        &template.code,
-    );
-    // i template com'erano quando il documento è stato emesso
-    let source = Layout {
-        code,
-        html,
-        paper: own_paper.as_deref(),
-        parent: parent.as_deref(),
-    };
-    let (page, format) = compose(source, &data, Some(issued_at)).await?;
-    let bytes = pdf::render(state.pdf_service.as_deref(), page, format, false).await?;
-    let verification = data["document"]["verification_code"]
-        .as_str()
-        .unwrap_or_default();
-    file(
-        bytes,
-        "application/pdf",
-        Some(format!(
-            "attachment; filename=\"{code}-{verification}.pdf\""
-        )),
-    )
-}
-
 /// Compone e salva un documento emesso per una persona dall'ultima versione del modello `code`;
 /// `extra` aggiunge i dati di chi lo emette (es. l'incarico nella lettera d'incarico).
-async fn store(
+pub(crate) async fn store(
     current: &CurrentAccount,
     code: &str,
     person: Uuid,

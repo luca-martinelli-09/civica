@@ -26,7 +26,6 @@ pub mod credit;
 pub mod crypto;
 pub mod delivery;
 pub mod dns;
-pub mod document_templates;
 pub mod donations;
 pub mod dunning;
 pub mod enrollment_bulk;

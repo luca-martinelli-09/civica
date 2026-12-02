@@ -252,9 +252,13 @@ pub async fn letter(
         "valid_from": e.valid_from.to_string(), "valid_to": e.valid_to.map(|d| d.to_string()),
         "rate": e.rate.as_ref().and_then(rate_label),
     }});
-    let doc =
-        crate::document_templates::issue_with(&current, "lettera-incarico", e.person_id, extra)
-            .await?;
+    let doc = crate::actions::document_templates::issue_with(
+        &current,
+        "lettera-incarico",
+        e.person_id,
+        extra,
+    )
+    .await?;
     update!(Assigned::query().filter(Assigned::id.eq(id)) {
         letter_document_id: doc,
         letter_acknowledged_at: None::<Timestamp>,

@@ -323,9 +323,14 @@ pub async fn tax_document(
     current.require(PERSON_WRITE).await?;
     let extra = tax_document_data(payer, t.year, &current.tenant.default_locale).await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let id =
-        crate::document_templates::issue_verifiable(&current, TAX_TEMPLATE, payer, extra, &origin)
-            .await?;
+    let id = crate::actions::document_templates::issue_verifiable(
+        &current,
+        TAX_TEMPLATE,
+        payer,
+        extra,
+        &origin,
+    )
+    .await?;
     Ok((
         StatusCode::CREATED,
         Json(crate::http::handlers::structure::Saved { id }),

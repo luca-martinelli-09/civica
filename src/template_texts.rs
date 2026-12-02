@@ -9,8 +9,8 @@ use axum::extract::Path;
 use axum::http::StatusCode;
 use serde::Deserialize;
 
+use crate::actions::document_templates::TemplateVersion;
 use crate::auth::CurrentAccount;
-use crate::document_templates::TemplateVersion;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::{TEMPLATE_CODE, TEMPLATE_EDIT, has};
 
@@ -159,7 +159,7 @@ pub struct TextsInput {
     pub texts: Vec<SectionText>,
     /// Campi da scrivere all'emissione; assenti = restano quelli della versione di prima.
     #[serde(default)]
-    pub fields: Option<Vec<crate::document_templates::TemplateField>>,
+    pub fields: Option<Vec<crate::actions::document_templates::TemplateField>>,
 }
 
 /// Pubblica una nuova versione cambiando solo i testi modificabili dell'ultima.
@@ -175,7 +175,7 @@ pub async fn texts(
     Json(t): Json<TextsInput>,
 ) -> Result<(StatusCode, Json<TemplateVersion>), AppError> {
     require_edit(&current).await?;
-    let saved = crate::document_templates::republish(&current, &code, t.fields, |html| {
+    let saved = crate::actions::document_templates::republish(&current, &code, t.fields, |html| {
         apply(html, &t.texts)
     })
     .await?;

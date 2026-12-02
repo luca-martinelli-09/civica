@@ -7,6 +7,7 @@ pub mod config;
 pub mod consents;
 pub mod custom_fields;
 pub mod document_files;
+pub mod document_templates;
 pub mod documents;
 pub mod domains;
 pub mod emails;
