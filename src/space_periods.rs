@@ -4,15 +4,19 @@
 //! dell'ente se lo spazio le segue. Le date valgono con l'anno o ogni anno (conta solo giorno e
 //! mese, anche a cavallo d'anno: dal 1/11 al 31/3). Fra più periodi vince il primo in elenco.
 
-use crate::sql::Fetch as _;
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime};
+use laravel::db::{self, col};
+use laravel::model::create;
+use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::error::AppError;
+use crate::models;
+use crate::support::time::{from_naive, to_naive};
 
-#[derive(Serialize, Deserialize, Clone, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, Clone, utoipa::ToSchema)]
 pub struct SpacePeriod {
     pub code: String,
     pub name: String,
@@ -96,8 +100,62 @@ pub(crate) fn covers(starts: NaiveDate, ends: NaiveDate, yearly: bool, day: Naiv
     }
 }
 
-type SpaceRow = (bool, Option<Value>, Option<i32>, bool, Option<String>);
-type PeriodRow = (String, NaiveDate, NaiveDate, bool, Value, Option<String>);
+/// Il codice del tariffario, se c'è.
+async fn list_code(list: Option<Uuid>) -> Result<Option<String>, AppError> {
+    Ok(match list {
+        Some(id) => {
+            db::table("price_list")
+                .filter(col("id").eq(id))
+                .value("code")
+                .await?
+        }
+        None => None,
+    })
+}
+
+/// I periodi dello spazio col codice del tariffario, nell'ordine in cui contano.
+async fn periods_of(space: Uuid) -> Result<Vec<SpacePeriod>, AppError> {
+    #[derive(db::FromRow)]
+    struct Row {
+        code: String,
+        name: String,
+        kind: String,
+        starts_on: Date,
+        ends_on: Date,
+        yearly: bool,
+        hours: Value,
+        price_list: Option<String>,
+    }
+    let rows: Vec<Row> = db::table("space_period as p")
+        .left_join("price_list as l", col("l.id").eq(col("p.price_list_id")))
+        .select([
+            "p.code",
+            "p.name",
+            "p.kind",
+            "p.starts_on",
+            "p.ends_on",
+            "p.yearly",
+        ])
+        .add_select(["p.hours", "l.code as price_list"])
+        .filter(col("p.space_id").eq(space))
+        .order_by("p.sort")
+        .order_by("p.code")
+        .get()
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| SpacePeriod {
+            code: r.code,
+            name: r.name,
+            kind: r.kind,
+            starts_on: to_naive(r.starts_on),
+            ends_on: to_naive(r.ends_on),
+            yearly: r.yearly,
+            hours: r.hours,
+            price_list: r.price_list,
+        })
+        .collect())
+}
 
 /// Le fasce del giorno: niente se lo spazio non si prenota, è chiuso per un periodo o per una
 /// festività; altrimenti quelle del primo periodo di apertura che lo copre, o l'orario normale.
@@ -106,49 +164,35 @@ pub(crate) async fn day_plan(
     day: NaiveDate,
     slot_minutes: i64,
 ) -> Result<Vec<Band>, AppError> {
-    let Some((bookable, normal, shared, holidays, space_list)): Option<SpaceRow> = crate::sql::query(
-        "select s.booking_status in ('published', 'hidden'), s.opening_hours, s.shared_capacity, s.closed_on_holidays,
-                (select l.code from price_list l where l.id = s.price_list_id)
-         from space s where s.id = $1",
-    )
-    .bind(space).optional()
-    .await?
-    else {
+    let Some(s) = models::Space::find(space).await? else {
         return Ok(vec![]);
     };
-    if !bookable {
+    if !["published", "hidden"].contains(&s.booking_status.as_str()) {
         return Ok(vec![]);
     }
-    if holidays {
-        let closed: bool = crate::sql::query(
-            "select exists (select 1 from holiday where $1 between starts_on and ends_on)",
-        )
-        .bind(day)
-        .scalar_one()
-        .await?;
+    if s.closed_on_holidays {
+        let day = from_naive(day);
+        let closed = db::table("holiday")
+            .filter(col("starts_on").le(day) & col("ends_on").ge(day))
+            .exists()
+            .await?;
         if closed {
             return Ok(vec![]);
         }
     }
-    let periods: Vec<PeriodRow> = crate::sql::query(
-        "select p.kind, p.starts_on, p.ends_on, p.yearly, p.hours,
-                (select l.code from price_list l where l.id = p.price_list_id)
-         from space_period p where p.space_id = $1 order by p.sort, p.code",
-    )
-    .bind(space)
-    .all()
-    .await?;
-    let covering: Vec<PeriodRow> = periods
+    let (shared, space_list) = (s.shared_capacity, list_code(s.price_list_id).await?);
+    let covering: Vec<SpacePeriod> = periods_of(space)
+        .await?
         .into_iter()
-        .filter(|p| covers(p.1, p.2, p.3, day))
+        .filter(|p| covers(p.starts_on, p.ends_on, p.yearly, day))
         .collect();
-    if covering.iter().any(|p| p.0 == "closed") {
+    if covering.iter().any(|p| p.kind == "closed") {
         return Ok(vec![]);
     }
     let key = DAYS[day.weekday().num_days_from_monday() as usize];
-    let (hours, period_list) = match covering.into_iter().find(|p| p.0 == "open") {
-        Some(p) => (p.4, p.5),
-        None => (normal.unwrap_or_default(), None),
+    let (hours, period_list) = match covering.into_iter().find(|p| p.kind == "open") {
+        Some(p) => (p.hours, p.price_list),
+        None => (s.opening_hours.unwrap_or_default(), None),
     };
     Ok(bands_of(&hours, key)
         .into_iter()
@@ -184,14 +228,7 @@ pub(crate) fn band_at(plan: &[Band], local: NaiveDateTime) -> Option<&Band> {
 
 /// I periodi dello spazio, nell'ordine in cui contano.
 pub(crate) async fn of_space(space: Uuid) -> Result<Vec<SpacePeriod>, AppError> {
-    Ok(crate::sql::query(
-        "select p.code, p.name, p.kind, p.starts_on, p.ends_on, p.yearly, p.hours,
-                (select l.code from price_list l where l.id = p.price_list_id) as price_list
-         from space_period p where p.space_id = $1 order by p.sort, p.code",
-    )
-    .bind(space)
-    .all()
-    .await?)
+    periods_of(space).await
 }
 
 /// Periodi validi: codici, date, fasce in ordine con durata, capienza e tariffari che esistono.
@@ -265,29 +302,36 @@ pub(crate) fn check(periods: &[SpacePeriod], lists: &[String]) -> Result<(), Str
 
 /// Sostituisce i periodi dello spazio con questi, in quest'ordine.
 pub(crate) async fn save(space: Uuid, periods: &[SpacePeriod]) -> Result<(), AppError> {
-    crate::sql::query("delete from space_period where space_id = $1")
-        .bind(space)
-        .exec()
+    models::SpacePeriod::query()
+        .filter(models::SpacePeriod::space_id.eq(space))
+        .delete()
         .await?;
     for (sort, p) in periods.iter().enumerate() {
-        crate::sql::query(
-            "insert into space_period (space_id, code, name, kind, starts_on, ends_on, yearly, hours, price_list_id, sort)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, (select id from price_list where code = $9), $10)",
-        )
-        .bind(space)
-        .bind(&p.code)
-        .bind(p.name.trim())
-        .bind(&p.kind)
-        .bind(p.starts_on)
-        .bind(p.ends_on)
-        .bind(p.yearly)
-        .bind(if p.kind == "open" {
-            p.hours.clone()
-        } else {
-            serde_json::json!({})
+        let price_list_id: Option<Uuid> = match &p.price_list {
+            Some(code) => {
+                db::table("price_list")
+                    .filter(col("code").eq(code))
+                    .value("id")
+                    .await?
+            }
+            None => None,
+        };
+        create!(models::SpacePeriod {
+            space_id: space,
+            code: &p.code,
+            name: p.name.trim(),
+            kind: &p.kind,
+            starts_on: from_naive(p.starts_on),
+            ends_on: from_naive(p.ends_on),
+            yearly: p.yearly,
+            hours: if p.kind == "open" {
+                p.hours.clone()
+            } else {
+                serde_json::json!({})
+            },
+            price_list_id,
+            sort: sort as i16,
         })
-        .bind(&p.price_list)
-        .bind(sort as i16).exec()
         .await?;
     }
     Ok(())
