@@ -15,11 +15,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, row};
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::custom_fields;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{INVENTORY_MANAGE, PERSON_READ};
+use crate::models::{self, InventoryPolicy, OptionItem};
+use crate::support::time::{from_naive, to_naive};
 
 const ENTITY: &str = "asset";
 
@@ -67,6 +72,7 @@ const LISTS: [(&str, &str, &[Item]); 3] = [
 
 pub(crate) async fn ensure_lists(locale: &str) -> Result<(), AppError> {
     for (code, name, items) in LISTS {
+        // SQL: `on conflict do nothing returning id`: le voci solo a chi crea l'elenco
         let list: Option<Uuid> = crate::sql::query(
             "insert into option_list (code, name_i18n) values ($1, jsonb_build_object($2::text, $3::text))
              on conflict (tenant_id, code) do nothing returning id",
@@ -83,17 +89,13 @@ pub(crate) async fn ensure_lists(locale: &str) -> Result<(), AppError> {
             } else {
                 json!({ "behavior": behavior })
             };
-            crate::sql::query(
-                "insert into option_item (option_list_id, code, label_i18n, sort, attrs)
-                 values ($1, $2, jsonb_build_object($3::text, $4::text), $5, $6)",
-            )
-            .bind(list)
-            .bind(item)
-            .bind(locale)
-            .bind(label)
-            .bind(sort as i32)
-            .bind(attrs)
-            .exec()
+            create!(OptionItem {
+                option_list_id: list,
+                code: *item,
+                label_i18n: json!({ locale: label }),
+                sort: sort as i32,
+                attrs,
+            })
             .await?;
         }
     }
@@ -102,16 +104,20 @@ pub(crate) async fn ensure_lists(locale: &str) -> Result<(), AppError> {
 
 /// La voce esiste ed è attiva nell'elenco.
 pub(crate) async fn in_list(list: &str, code: &str) -> Result<bool, AppError> {
-    Ok(crate::sql::query(
-        "select exists (select 1 from option_item i join option_list l on l.tenant_id = i.tenant_id and l.id = i.option_list_id
-                        where l.code = $1 and i.code = $2 and i.active)",
-    )
-    .bind(list)
-    .bind(code).scalar_one()
-    .await?)
+    Ok(items_of(list)
+        .filter(col("i.code").eq(code) & col("i.active").eq(true))
+        .exists()
+        .await?)
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+/// Le voci dell'elenco `list` (`i`, con l'elenco `l`).
+fn items_of(list: &str) -> db::Builder {
+    db::table("option_item as i")
+        .join("option_list as l", col("l.id").eq(col("i.option_list_id")))
+        .filter(col("l.code").eq(list))
+}
+
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct AssetOption {
     pub code: String,
     pub label: String,
@@ -129,19 +135,24 @@ pub struct AssetOptions {
 #[utoipa::path(get, path = "/asset-options", tag = "inventory", security(("session" = [])),
     responses((status = 200, body = AssetOptions)))]
 pub async fn options(current: CurrentAccount) -> Result<Json<AssetOptions>, AppError> {
-    current.require(PERSON_READ).await?;
-    ensure_lists(&current.tenant.default_locale).await?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
+    let locale = &current.tenant.default_locale;
+    ensure_lists(locale).await?;
     let mut lists = vec![];
     for (code, _, _) in LISTS {
         lists.push(
-            crate::sql::query(
-                "select i.code, coalesce(i.label_i18n ->> $2, i.label_i18n ->> 'it') as label, i.attrs ->> 'behavior' as behavior
-                 from option_item i join option_list l on l.tenant_id = i.tenant_id and l.id = i.option_list_id
-                 where l.code = $1 and i.active order by i.sort, i.code",
-            )
-            .bind(code)
-            .bind(&current.tenant.default_locale).all::<AssetOption>()
-            .await?,
+            items_of(code)
+                .select(["i.code"])
+                .add_select([
+                    db::raw!("coalesce(i.label_i18n ->> {locale}, i.label_i18n ->> 'it')")
+                        .alias("label"),
+                    db::raw!("i.attrs ->> 'behavior'").alias("behavior"),
+                ])
+                .filter(col("i.active").eq(true))
+                .order_by("i.sort")
+                .order_by("i.code")
+                .get::<AssetOption>()
+                .await?,
         );
     }
     let [statuses, conditions, loan_kinds]: [Vec<AssetOption>; 3] = lists
@@ -154,7 +165,7 @@ pub async fn options(current: CurrentAccount) -> Result<Json<AssetOptions>, AppE
     }))
 }
 
-#[derive(Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, db::FromRow, utoipa::ToSchema)]
 pub struct AssetCategory {
     pub code: String,
     pub name: String,
@@ -166,7 +177,6 @@ pub struct AssetCategory {
     #[serde(default = "yes")]
     pub active: bool,
     #[serde(default)]
-    #[sqlx(default)]
     pub id: Option<Uuid>,
 }
 
@@ -178,15 +188,22 @@ fn yes() -> bool {
 #[utoipa::path(get, path = "/asset-categories", tag = "inventory", security(("session" = [])),
     responses((status = 200, body = Vec<AssetCategory>)))]
 pub async fn categories(current: CurrentAccount) -> Result<Json<Vec<AssetCategory>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select c.id, c.code, coalesce(c.name_i18n ->> $1, c.name_i18n ->> 'it') as name, c.mode,
-                l.code as variant_list, c.active
-         from asset_category c left join option_list l on l.tenant_id = c.tenant_id and l.id = c.variant_option_list_id
-         order by c.active desc, name",
-    )
-    .bind(&current.tenant.default_locale).all()
-    .await?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
+    let locale = &current.tenant.default_locale;
+    let rows = db::table("asset_category as c")
+        .left_join(
+            "option_list as l",
+            col("l.id").eq(col("c.variant_option_list_id")),
+        )
+        .select(["c.id", "c.code"])
+        .add_select([
+            db::raw!("coalesce(c.name_i18n ->> {locale}, c.name_i18n ->> 'it')").alias("name"),
+        ])
+        .add_select(["c.mode", "l.code as variant_list", "c.active"])
+        .order_by(col("c.active").desc())
+        .order_by("name")
+        .get()
+        .await?;
     Ok(Json(rows))
 }
 
@@ -200,29 +217,34 @@ pub async fn save_category(
     if !["item", "stock"].contains(&c.mode.as_str()) || c.name.trim().is_empty() {
         return Err(invalid("categoria: nome e modo (singolo o a quantità)"));
     }
-    current.require(INVENTORY_MANAGE).await?;
+    current.authorize(InventoryPolicy::manage, ()).await?;
     let list: Option<Uuid> = match c.variant_list.as_deref().filter(|l| !l.is_empty()) {
         Some(code) => Some(
-            crate::sql::query("select id from option_list where code = $1")
-                .bind(code)
-                .scalar_optional()
+            models::OptionList::query()
+                .filter(models::OptionList::code.eq(code))
+                .value(models::OptionList::id)
                 .await?
                 .ok_or_else(|| invalid(format!("elenco {code} sconosciuto")))?,
         ),
         None => None,
     };
     let locale = &current.tenant.default_locale;
-    let used_as_other: bool = crate::sql::query(
-        "select exists (select 1 from asset_category c where c.code = $1 and c.mode <> $2
-                        and (exists (select 1 from asset a where a.asset_category_id = c.id)
-                             or exists (select 1 from asset_stock s where s.asset_category_id = c.id)))",
-    )
-    .bind(&c.code)
-    .bind(&c.mode).scalar_one()
-    .await?;
+    let assets = db::exists(
+        db::table("asset").filter(col("asset.asset_category_id").eq(col("asset_category.id"))),
+    );
+    let stocks = db::exists(
+        db::table("asset_stock")
+            .filter(col("asset_stock.asset_category_id").eq(col("asset_category.id"))),
+    );
+    let used_as_other = models::AssetCategory::query()
+        .filter(models::AssetCategory::code.eq(&c.code) & models::AssetCategory::mode.ne(&c.mode))
+        .filter(assets | stocks)
+        .exists()
+        .await?;
     if used_as_other {
         return Err(invalid("una categoria con beni non cambia modo"));
     }
+    // SQL: upsert che fonde il nome nella lingua con le altre lingue (jsonb)
     crate::sql::query(
         "insert into asset_category (code, name_i18n, mode, variant_option_list_id, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6)
@@ -305,7 +327,8 @@ pub async fn list(
     current: CurrentAccount,
     Query(q): Query<AssetQuery>,
 ) -> Result<Json<Vec<AssetRow>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
+    // SQL: la revisione dall'ultima manutenzione (sottoquery ordinata) e le date del contratto
     let rows = crate::sql::query_built(&format!(
         "{ASSETS} where ($2::text is null or a.code ilike '%' || $2 || '%' or a.name ilike '%' || $2 || '%'
                           or a.serial_number ilike '%' || $2 || '%')
@@ -339,14 +362,15 @@ pub async fn list(
 /// chi gestisce l'inventario della sezione del bene (o di tutto l'ente). Solo l'ultima revisione di
 /// ogni bene e solo i beni non dismessi (worker).
 pub async fn send_maintenance_reminders() -> Result<usize, AppError> {
-    let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
-        "select id, name, default_locale from platform.tenant where status = 'active'",
-    )
-    .all()
-    .await?;
+    let tenants: Vec<(Uuid, String, String)> = db::table("platform.tenant")
+        .select(["id", "name", "default_locale"])
+        .filter(col("status").eq("active"))
+        .get()
+        .await?;
     let mut sent = 0;
     for (tenant, tenant_name, locale) in tenants {
         let one = crate::tenancy::run(tenant, async || {
+            // SQL: solo l'ultima manutenzione di ogni bene (sottoquery ordinata), giorni dell'ente
             let due: Vec<(Uuid, Uuid, String, NaiveDate)> = crate::sql::query(
                 "select m.id, a.section_id, a.code || ' · ' || a.name, m.next_due
                  from asset_maintenance m join asset a on a.tenant_id = m.tenant_id and a.id = m.asset_id
@@ -359,6 +383,7 @@ pub async fn send_maintenance_reminders() -> Result<usize, AppError> {
             let mut lists: std::collections::BTreeMap<(Option<Uuid>, String), Vec<String>> =
                 Default::default();
             for (_, section, name, next_due) in &due {
+                // SQL: CTE di chi gestisce l'inventario, della sezione o di tutto l'ente
                 let managers: Vec<(Option<Uuid>, String)> = crate::sql::query(
                     "with holders as (
                          select a.person_id, a.email, ra.section_id
@@ -395,8 +420,9 @@ pub async fn send_maintenance_reminders() -> Result<usize, AppError> {
                 sent += 1;
             }
             let ids: Vec<Uuid> = due.iter().map(|d| d.0).collect();
-            crate::sql::query("update asset_maintenance set reminded_on = current_date where id = any($1)")
-                .bind(&ids).exec()
+            models::AssetMaintenance::query()
+                .filter(models::AssetMaintenance::id.is_in(ids))
+                .update_values(values! { reminded_on: db::raw!("current_date") })
                 .await?;
             Ok::<_, AppError>(())
         })
@@ -458,16 +484,13 @@ async fn check_asset(a: &AssetInput) -> Result<Uuid, AppError> {
     {
         return Err(invalid("stato o condizione fuori dagli elenchi"));
     }
-    let (id, mode): (Uuid, String) =
-        crate::sql::query("select id, mode from asset_category where code = $1")
-            .bind(&a.category)
-            .optional()
-            .await?
-            .ok_or_else(|| invalid(format!("categoria {} sconosciuta", a.category)))?;
-    if mode != "item" {
+    let category = models::AssetCategory::first_where(models::AssetCategory::code.eq(&a.category))
+        .await?
+        .ok_or_else(|| invalid(format!("categoria {} sconosciuta", a.category)))?;
+    if category.mode != "item" {
         return Err(invalid("una categoria a quantità non ha beni singoli"));
     }
-    Ok(id)
+    Ok(category.id)
 }
 
 /// I valori dei campi personalizzati, controllati come quelli dei rapporti; in più un campo di un
@@ -478,12 +501,11 @@ async fn checked_custom(
     values: &Map<String, Value>,
 ) -> Result<Value, AppError> {
     let custom = custom_fields::checked(current, ENTITY, values).await?;
-    let elsewhere: Vec<String> = crate::sql::query(
-        "select d.key from custom_field_def d join custom_field_group g on g.tenant_id = d.tenant_id and g.id = d.group_id
-         where g.entity = 'asset' and g.asset_category_id <> $1",
-    )
-    .bind(category).scalar_all()
-    .await?;
+    let elsewhere: Vec<String> = db::table("custom_field_def as d")
+        .join("custom_field_group as g", col("g.id").eq(col("d.group_id")))
+        .filter(col("g.entity").eq("asset") & col("g.asset_category_id").ne(category))
+        .pluck("d.key")
+        .await?;
     if custom
         .iter()
         .any(|(k, v)| !v.is_null() && elsewhere.contains(k))
@@ -523,6 +545,7 @@ async fn next_code(category: &str) -> Result<String, AppError> {
         .take(3)
         .collect::<String>()
         .to_uppercase();
+    // SQL: il numero dal codice con un'espressione regolare
     let last: Option<i32> = crate::sql::query(
         "select max(substring(code from '^' || $1 || '-([0-9]+)$')::int) from asset",
     )
@@ -530,6 +553,15 @@ async fn next_code(category: &str) -> Result<String, AppError> {
     .scalar_one()
     .await?;
     Ok(format!("{prefix}-{:04}", last.unwrap_or(0) + 1))
+}
+
+/// Il codice doppio o fuori forma, dai vincoli del database.
+fn code_error(e: laravel::Error, code: &str) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => invalid(format!("codice {code} già usato")),
+        Some(db) if db.is_check_violation() => invalid("codice: maiuscole, cifre e trattini"),
+        _ => e.into(),
+    }
 }
 
 fn clean(s: &Option<String>) -> Option<&str> {
@@ -543,42 +575,40 @@ pub async fn create(
     current: CurrentAccount,
     Json(a): Json<AssetInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    current.require(INVENTORY_MANAGE).await?;
+    current.authorize(InventoryPolicy::manage, ()).await?;
     ensure_lists(&current.tenant.default_locale).await?;
     let category = check_asset(&a).await?;
-    let custom = checked_custom(&current, category, &a.custom).await?;
+    let mut custom = checked_custom(&current, category, &a.custom).await?;
+    // come `jsonb_strip_nulls`: i valori dei campi non sono oggetti, basta il primo livello
+    if let Value::Object(fields) = &mut custom {
+        fields.retain(|_, v| !v.is_null());
+    }
     let code = match clean(&a.code) {
         Some(c) => c.to_uppercase(),
         None => next_code(&a.category).await?,
     };
-    let id: Uuid = crate::sql::query(
-        "insert into asset (asset_category_id, section_id, code, name, serial_number, location, status, condition,
-                            custom, accessories, acquisition, value_cents, disposed_on, disposal_reason)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, jsonb_strip_nulls($9), $10, $11, $12, $13, $14) returning id",
-    )
-    .bind(category)
-    .bind(a.section_id)
-    .bind(&code)
-    .bind(a.name.trim())
-    .bind(clean(&a.serial_number))
-    .bind(clean(&a.location))
-    .bind(&a.status)
-    .bind(&a.condition)
-    .bind(custom)
-    .bind(accessories(&a))
-    .bind(&a.acquisition)
-    .bind(a.value_cents)
-    .bind(a.disposed_on)
-    .bind(clean(&a.disposal_reason)).scalar_one()
+    let asset = create!(models::Asset {
+        asset_category_id: category,
+        section_id: a.section_id,
+        code: &code,
+        name: a.name.trim(),
+        serial_number: clean(&a.serial_number).map(str::to_owned),
+        location: clean(&a.location).map(str::to_owned),
+        status: &a.status,
+        condition: &a.condition,
+        custom,
+        accessories: accessories(&a),
+        acquisition: a.acquisition.clone(),
+        value_cents: a.value_cents,
+        disposed_on: a.disposed_on.map(from_naive),
+        disposal_reason: clean(&a.disposal_reason).map(str::to_owned),
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => invalid(format!("codice {code} già usato")),
-        Some(db) if db.is_check_violation() => {
-            invalid("codice: maiuscole, cifre e trattini")
-        }
-        _ => e.into(),
-    })?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    .map_err(|e| code_error(e, &code))?;
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::structure::Saved { id: asset.id }),
+    ))
 }
 
 /// Modifica un bene. Permesso `inventory.manage`.
@@ -589,48 +619,40 @@ pub async fn update(
     Path(id): Path<Uuid>,
     Json(a): Json<AssetInput>,
 ) -> Result<StatusCode, AppError> {
-    current.require(INVENTORY_MANAGE).await?;
+    current.authorize(InventoryPolicy::manage, ()).await?;
     let category = check_asset(&a).await?;
     let custom = checked_custom(&current, category, &a.custom).await?;
     let code = clean(&a.code)
         .map(str::to_uppercase)
         .ok_or_else(|| invalid("codice"))?;
-    let done = crate::sql::query(
-        "update asset set asset_category_id = $2, section_id = $3, code = $4, name = $5, serial_number = $6,
-                location = $7, status = $8, condition = $9, custom = jsonb_strip_nulls(custom || $10), accessories = $11,
-                acquisition = $12, value_cents = $13, disposed_on = $14, disposal_reason = $15
-         where id = $1",
-    )
-    .bind(id)
-    .bind(category)
-    .bind(a.section_id)
-    .bind(&code)
-    .bind(a.name.trim())
-    .bind(clean(&a.serial_number))
-    .bind(clean(&a.location))
-    .bind(&a.status)
-    .bind(&a.condition)
-    .bind(custom)
-    .bind(accessories(&a))
-    .bind(&a.acquisition)
-    .bind(a.value_cents)
-    .bind(a.disposed_on)
-    .bind(clean(&a.disposal_reason)).exec()
-    .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => invalid(format!("codice {code} già usato")),
-        Some(db) if db.is_check_violation() => {
-            invalid("codice: maiuscole, cifre e trattini")
-        }
-        _ => e.into(),
-    })?;
+    // i campi personalizzati si fondono con quelli che ci sono nella stessa istruzione
+    let done = models::Asset::query()
+        .filter(models::Asset::id.eq(id))
+        .update_values(values! {
+            asset_category_id: category,
+            section_id: a.section_id,
+            code: &code,
+            name: a.name.trim(),
+            serial_number: clean(&a.serial_number),
+            location: clean(&a.location),
+            status: &a.status,
+            condition: &a.condition,
+            custom: db::raw!("jsonb_strip_nulls(custom || {custom})"),
+            accessories: accessories(&a),
+            acquisition: a.acquisition.clone(),
+            value_cents: a.value_cents,
+            disposed_on: a.disposed_on.map(from_naive),
+            disposal_reason: clean(&a.disposal_reason),
+        })
+        .await
+        .map_err(|e| code_error(e, &code))?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct Maintenance {
     pub id: Uuid,
     pub done_on: NaiveDate,
@@ -695,8 +717,9 @@ pub async fn detail(
     headers: HeaderMap,
     Path(key): Path<String>,
 ) -> Result<Json<AssetDetail>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
     let by_id = key.parse::<Uuid>().ok();
+    // SQL: la stessa lettura dell'elenco (`ASSETS`)
     let asset: AssetRow =
         crate::sql::query_built(&format!("{ASSETS} where a.id = $2 or a.code = upper($3)"))
             .bind(&current.tenant.default_locale)
@@ -707,13 +730,22 @@ pub async fn detail(
             .ok_or(AppError::NotFound)?;
     let visible = custom_fields::visible_values(&current, ENTITY).await?;
     let asset = visible_custom(asset, &visible);
-    let maintenance = crate::sql::query(
-        "select id, done_on, provider, cost_cents, outcome, next_due from asset_maintenance
-         where asset_id = $1 order by done_on desc",
-    )
-    .bind(asset.id)
-    .all()
-    .await?;
+    let maintenance = models::AssetMaintenance::query()
+        .filter(models::AssetMaintenance::asset_id.eq(asset.id))
+        .order_by(models::AssetMaintenance::done_on.desc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|m| Maintenance {
+            id: m.id,
+            done_on: to_naive(m.done_on),
+            provider: m.provider,
+            cost_cents: m.cost_cents,
+            outcome: m.outcome,
+            next_due: m.next_due.map(to_naive),
+        })
+        .collect();
+    // SQL: chi l'ha avuto (persona o organizzazione) e le date del contratto
     let loans = crate::sql::query(
         "select l.id, coalesce(p.first_name || ' ' || p.last_name, o.name) as holder_name, l.person_id, l.kind,
                 l.starts_on, l.due_on, l.returned_on, l.condition_out, l.condition_in, l.signed_received_on,
@@ -757,12 +789,15 @@ pub async fn labels(
     headers: HeaderMap,
     Query(q): Query<LabelsQuery>,
 ) -> Result<Json<Vec<AssetLabel>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows: Vec<(String, String)> = crate::sql::query(
-        "select code, name from asset where disposed_on is null and ($1::text is null or location = $1) order by code",
-    )
-    .bind(q.location.as_deref().filter(|l| !l.is_empty())).all()
-    .await?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
+    let location = q.location.as_deref().filter(|l| !l.is_empty());
+    let rows: Vec<(String, String)> = db::table("asset")
+        .select(["code", "name"])
+        .filter(col("disposed_on").is_null())
+        .filter(location.map(|l| col("location").eq(l)))
+        .order_by("code")
+        .get()
+        .await?;
     rows.into_iter()
         .map(|(code, name)| {
             Ok(AssetLabel {
@@ -796,23 +831,23 @@ pub async fn add_maintenance(
     if m.cost_cents.is_some_and(|c| c < 0) || m.next_due.is_some_and(|d| d < m.done_on) {
         return Err(invalid("costo e prossima revisione"));
     }
-    current.require(INVENTORY_MANAGE).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into asset_maintenance (asset_id, done_on, provider, cost_cents, outcome, next_due)
-         values ($1, $2, $3, $4, $5, $6) returning id",
-    )
-    .bind(asset)
-    .bind(m.done_on)
-    .bind(clean(&m.provider))
-    .bind(m.cost_cents)
-    .bind(clean(&m.outcome))
-    .bind(m.next_due)
-    .scalar_one()
+    current.authorize(InventoryPolicy::manage, ()).await?;
+    let done = create!(models::AssetMaintenance {
+        asset_id: asset,
+        done_on: from_naive(m.done_on),
+        provider: clean(&m.provider).map(str::to_owned),
+        cost_cents: m.cost_cents,
+        outcome: clean(&m.outcome).map(str::to_owned),
+        next_due: m.next_due.map(from_naive),
+    })
     .await?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::structure::Saved { id: done.id }),
+    ))
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct StockRow {
     pub id: Uuid,
     pub category: String,
@@ -829,17 +864,32 @@ pub struct StockRow {
 #[utoipa::path(get, path = "/asset-stocks", tag = "inventory", security(("session" = [])),
     responses((status = 200, body = Vec<StockRow>)))]
 pub async fn stocks(current: CurrentAccount) -> Result<Json<Vec<StockRow>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select s.id, c.code as category, coalesce(c.name_i18n ->> $1, c.name_i18n ->> 'it') as category_name,
-                s.section_id, s.variant, s.location, s.quantity_total,
-                s.quantity_total - coalesce((select sum(l.quantity) from asset_loan l
-                                             where l.asset_stock_id = s.id and l.returned_on is null), 0) as quantity_available
-         from asset_stock s join asset_category c on c.tenant_id = s.tenant_id and c.id = s.asset_category_id
-         order by category_name, s.variant, s.location",
-    )
-    .bind(&current.tenant.default_locale).all()
-    .await?;
+    current.authorize(InventoryPolicy::view_any, ()).await?;
+    let locale = &current.tenant.default_locale;
+    let rows = db::table("asset_stock as s")
+        .join("asset_category as c", col("c.id").eq(col("s.asset_category_id")))
+        .select(["s.id", "c.code as category"])
+        .add_select([
+            db::raw!("coalesce(c.name_i18n ->> {locale}, c.name_i18n ->> 'it')")
+                .alias("category_name"),
+        ])
+        .add_select([
+            "s.section_id",
+            "s.variant",
+            "s.location",
+            "s.quantity_total",
+        ])
+        // il disponibile: il totale meno i pezzi delle consegne aperte
+        .add_select([db::raw!(
+            "s.quantity_total - coalesce((select sum(l.quantity) from asset_loan l
+                                          where l.asset_stock_id = s.id and l.returned_on is null), 0)"
+        )
+        .alias("quantity_available")])
+        .order_by("category_name")
+        .order_by("s.variant")
+        .order_by("s.location")
+        .get()
+        .await?;
     Ok(Json(rows))
 }
 
@@ -865,55 +915,58 @@ pub async fn save_stock(
     if s.quantity_total < 0 {
         return Err(invalid("quantità"));
     }
-    current.require(INVENTORY_MANAGE).await?;
-    let (category, mode, list): (Uuid, String, Option<Uuid>) = crate::sql::query(
-        "select id, mode, variant_option_list_id from asset_category where code = $1",
-    )
-    .bind(&s.category)
-    .optional()
-    .await?
-    .ok_or_else(|| invalid(format!("categoria {} sconosciuta", s.category)))?;
-    if mode != "stock" {
+    current.authorize(InventoryPolicy::manage, ()).await?;
+    let category = models::AssetCategory::first_where(models::AssetCategory::code.eq(&s.category))
+        .await?
+        .ok_or_else(|| invalid(format!("categoria {} sconosciuta", s.category)))?;
+    if category.mode != "stock" {
         return Err(invalid("una categoria a beni singoli non ha quantità"));
     }
-    let variant_ok: bool =
-        match list {
-            Some(list) => crate::sql::query(
-                "select exists (select 1 from option_item where option_list_id = $1 and code = $2)",
-            )
-            .bind(list)
-            .bind(&s.variant)
-            .scalar_one()
-            .await?,
-            None => s.variant.is_empty(),
-        };
+    let variant_ok = match category.variant_option_list_id {
+        Some(list) => {
+            OptionItem::query()
+                .filter(OptionItem::option_list_id.eq(list) & OptionItem::code.eq(&s.variant))
+                .exists()
+                .await?
+        }
+        None => s.variant.is_empty(),
+    };
     if !variant_ok {
         return Err(invalid(format!("variante {} fuori dall'elenco", s.variant)));
     }
-    let lent: i64 = crate::sql::query(
-        "select coalesce(sum(l.quantity), 0) from asset_loan l join asset_stock s on s.tenant_id = l.tenant_id and s.id = l.asset_stock_id
-         where s.asset_category_id = $1 and s.section_id = $2 and s.variant = $3 and s.location = $4 and l.returned_on is null",
-    )
-    .bind(category)
-    .bind(s.section_id)
-    .bind(&s.variant)
-    .bind(s.location.trim()).scalar_one()
-    .await?;
+    let location = s.location.trim();
+    let lent: i64 = db::table("asset_loan as l")
+        .join("asset_stock as s", col("s.id").eq(col("l.asset_stock_id")))
+        .filter(
+            col("s.asset_category_id").eq(category.id)
+                & col("s.section_id").eq(s.section_id)
+                & col("s.variant").eq(&s.variant)
+                & col("s.location").eq(location)
+                & col("l.returned_on").is_null(),
+        )
+        .sum("l.quantity")
+        .await?
+        .unwrap_or(0);
     if i64::from(s.quantity_total) < lent {
         return Err(invalid(format!("{lent} sono in consegna")));
     }
-    crate::sql::query(
-        "insert into asset_stock (asset_category_id, section_id, variant, location, quantity_total)
-         values ($1, $2, $3, $4, $5)
-         on conflict (tenant_id, asset_category_id, section_id, variant, location) do update
-         set quantity_total = excluded.quantity_total",
+    models::AssetStock::upsert(
+        [row!(models::AssetStock {
+            asset_category_id: category.id,
+            section_id: s.section_id,
+            variant: &s.variant,
+            location,
+            quantity_total: s.quantity_total,
+        })],
+        (
+            models::AssetStock::tenant_id,
+            models::AssetStock::asset_category_id,
+            models::AssetStock::section_id,
+            models::AssetStock::variant,
+            models::AssetStock::location,
+        ),
+        [models::AssetStock::quantity_total],
     )
-    .bind(category)
-    .bind(s.section_id)
-    .bind(&s.variant)
-    .bind(s.location.trim())
-    .bind(s.quantity_total)
-    .exec()
     .await?;
     Ok(StatusCode::NO_CONTENT)
 }
