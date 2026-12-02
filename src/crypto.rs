@@ -3,13 +3,13 @@
 //! sta solo nell'ambiente dell'applicazione. Il testo cifrato è legato a ente e uso (dati associati):
 //! copiato in un altro ente o in un'altra colonna non si decifra.
 
-use crate::sql::Fetch as _;
 use std::sync::Arc;
 
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use laravel::db::{self, col, values};
 use sha2::Digest;
 use uuid::Uuid;
 
@@ -122,14 +122,15 @@ async fn tenant_cipher(
     tenant_id: Uuid,
     version: Option<i32>,
 ) -> Result<(i32, Aes256Gcm), AppError> {
-    let row: Option<(i32, Vec<u8>)> = crate::sql::query(
-        "select version, wrapped_key from platform.tenant_key
-         where tenant_id = $1 and (version = $2 or ($2 is null and active))",
-    )
-    .bind(tenant_id)
-    .bind(version)
-    .optional()
-    .await?;
+    let which = match version {
+        Some(v) => col("version").eq(v),
+        None => col("active").eq(true),
+    };
+    let row: Option<(i32, Vec<u8>)> = db::table("platform.tenant_key")
+        .select(["version", "wrapped_key"])
+        .filter(col("tenant_id").eq(tenant_id) & which)
+        .first()
+        .await?;
     let (version, wrapped) = match (row, version) {
         (Some(row), _) => row,
         (None, Some(v)) => {
@@ -138,13 +139,13 @@ async fn tenant_cipher(
         (None, None) => {
             // prima cifratura dell'ente: si crea la chiave (se due richieste corrono, vince la prima)
             let key = Aes256Gcm::generate_key(&mut OsRng);
-            crate::sql::query(
-                "insert into platform.tenant_key (tenant_id, version, wrapped_key) values ($1, 1, $2)
-                 on conflict do nothing",
-            )
-            .bind(tenant_id)
-            .bind(seal(&master.0, &wrap_aad(tenant_id, 1), &key)).exec()
-            .await?;
+            db::table("platform.tenant_key")
+                .insert_or_ignore(values! {
+                    tenant_id: tenant_id,
+                    version: 1,
+                    wrapped_key: seal(&master.0, &wrap_aad(tenant_id, 1), &key),
+                })
+                .await?;
             return Box::pin(tenant_cipher(master, tenant_id, Some(1))).await;
         }
     };
