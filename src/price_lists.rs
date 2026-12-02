@@ -224,7 +224,7 @@ pub async fn create(
 
 /// Modifica un tariffario: le prenotazioni già fatte tengono il prezzo di allora. Permesso
 /// `structure.manage`.
-#[utoipa::path(put, path = "/price-lists/{id}", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/price-lists/{price_list}", tag = "bookings", params(("price_list" = Uuid, Path)),
     request_body = PriceListInput, security(("session" = [])),
     responses((status = 200, body = PriceList), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(
@@ -253,7 +253,7 @@ pub async fn update(
 }
 
 /// Toglie un tariffario che nessuno spazio usa. Permesso `structure.manage`.
-#[utoipa::path(delete, path = "/price-lists/{id}", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/price-lists/{price_list}", tag = "bookings", params(("price_list" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid`: usato da uno spazio"),
               (status = 404, body = ErrorBody)))]

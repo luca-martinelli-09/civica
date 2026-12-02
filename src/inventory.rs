@@ -612,7 +612,7 @@ pub async fn create(
 }
 
 /// Modifica un bene. Permesso `inventory.manage`.
-#[utoipa::path(put, path = "/assets/{id}", tag = "inventory", params(("id" = Uuid, Path)), request_body = AssetInput,
+#[utoipa::path(put, path = "/assets/{asset}", tag = "inventory", params(("asset" = Uuid, Path)), request_body = AssetInput,
     security(("session" = [])), responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(
     current: CurrentAccount,
@@ -709,7 +709,7 @@ fn asset_url(headers: &HeaderMap, secure: bool, code: &str) -> String {
 
 /// Il bene per id o per codice (dal QR), con manutenzioni e storico delle consegne. Permesso
 /// `person.read`.
-#[utoipa::path(get, path = "/assets/{id}", tag = "inventory", params(("id" = String, Path, description = "id o codice")),
+#[utoipa::path(get, path = "/assets/{asset}", tag = "inventory", params(("asset" = String, Path, description = "id o codice")),
     security(("session" = [])), responses((status = 200, body = AssetDetail), (status = 404, body = ErrorBody)))]
 pub async fn detail(
     State(state): State<AppState>,
@@ -820,7 +820,7 @@ pub struct MaintenanceInput {
 }
 
 /// Registra una manutenzione o una revisione. Permesso `inventory.manage`.
-#[utoipa::path(post, path = "/assets/{id}/maintenance", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/assets/{asset}/maintenance", tag = "inventory", params(("asset" = Uuid, Path)),
     request_body = MaintenanceInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn add_maintenance(

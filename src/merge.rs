@@ -289,7 +289,7 @@ pub async fn merge(
 }
 
 /// Fusioni ancora annullabili in cui la persona è la scheda che resta. Permesso `person.merge`.
-#[utoipa::path(get, path = "/persons/{id}/merges", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/merges", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = Vec<MergeInfo>)))]
 pub async fn merges(
@@ -322,7 +322,7 @@ pub async fn merges(
 }
 
 /// Annulla una fusione: le due schede tornano come prima. Permesso `person.merge`.
-#[utoipa::path(post, path = "/merges/{id}/undo", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/merges/{merge}/undo", tag = "persons", params(("merge" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Annullata"),
               (status = 404, body = ErrorBody, description = "`not_found`: inesistente, già annullata o scaduta")))]
@@ -369,7 +369,7 @@ pub struct Deceased {
 /// Registra il decesso: account disattivato, ruoli e tutele in cui è tutore chiusi, nessuna
 /// comunicazione; per ogni minore rimasto senza quel tutore una nota fissata alla segreteria.
 /// Annullabile. Permesso `person.set_deceased`.
-#[utoipa::path(post, path = "/persons/{id}/deceased", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/persons/{person}/deceased", tag = "persons", params(("person" = Uuid, Path)),
     request_body = Deceased, security(("session" = [])),
     responses((status = 204, description = "Registrato"),
               (status = 400, body = ErrorBody, description = "`structure.dates_invalid`: data futura"),
@@ -463,7 +463,7 @@ pub async fn set_deceased(
 
 /// Annulla la registrazione del decesso (errore di segreteria): tutto torna come prima.
 /// Permesso `person.set_deceased`.
-#[utoipa::path(delete, path = "/persons/{id}/deceased", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/persons/{person}/deceased", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Annullato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn undo_deceased(

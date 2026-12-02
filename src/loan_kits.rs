@@ -23,7 +23,7 @@ pub struct LoanKit {
 }
 
 /// Il kit dell'offerta. Permesso `person.read`.
-#[utoipa::path(get, path = "/offers/{id}/loan-kit", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/offers/{offer}/loan-kit", tag = "inventory", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = LoanKit), (status = 404, body = ErrorBody)))]
 pub async fn get(
     current: CurrentAccount,
@@ -38,7 +38,7 @@ pub async fn get(
 }
 
 /// Salva il kit dell'offerta: categorie esistenti, senza doppioni. Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offers/{id}/loan-kit", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/offers/{offer}/loan-kit", tag = "inventory", params(("offer" = Uuid, Path)),
     request_body = LoanKit, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn set(
@@ -79,7 +79,7 @@ pub struct KitPending {
 }
 
 /// Gli iscritti in corso a cui manca qualcosa del kit. Permesso `person.read`.
-#[utoipa::path(get, path = "/offers/{id}/loan-kit/pending", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/offers/{offer}/loan-kit/pending", tag = "inventory", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<KitPending>)))]
 pub async fn pending(
     current: CurrentAccount,

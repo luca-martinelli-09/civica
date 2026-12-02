@@ -434,7 +434,7 @@ pub async fn create(
 }
 
 /// Modifica un webhook (il segreto resta). Permesso `webhook.manage`.
-#[utoipa::path(put, path = "/webhooks/{id}", tag = "webhooks", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/webhooks/{webhook}", tag = "webhooks", params(("webhook" = Uuid, Path)),
     request_body = WebhookInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(
@@ -464,7 +464,7 @@ pub async fn update(
 }
 
 /// Una consegna di prova, subito. Permesso `webhook.manage`.
-#[utoipa::path(post, path = "/webhooks/{id}/test", tag = "webhooks", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/webhooks/{webhook}/test", tag = "webhooks", params(("webhook" = Uuid, Path)),
     security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 404, body = ErrorBody)))]
 pub async fn test(
     current: CurrentAccount,

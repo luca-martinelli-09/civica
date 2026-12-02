@@ -157,7 +157,7 @@ pub struct GrantInput {
 
 /// Il maestro concede il recupero di una lezione a una persona dell'elenco, anche fuori dalla
 /// regola. Permesso `recovery.grant`.
-#[utoipa::path(post, path = "/occurrences/{id}/recovery-grants", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/occurrences/{occurrence}/recovery-grants", tag = "register", params(("occurrence" = Uuid, Path)),
     request_body = GrantInput, security(("session" = [])),
     responses((status = 201, body = AbsenceNoticed),
               (status = 400, body = ErrorBody, description = "`occurrence.invalid` (con `detail`)"),

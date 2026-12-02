@@ -255,7 +255,7 @@ struct SettingsRow {
 }
 
 /// Prenotabilità, orari, regole, tariffe e modulo di uno spazio. Permesso `structure.manage`.
-#[utoipa::path(get, path = "/spaces/{id}/booking-settings", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/spaces/{space}/booking-settings", tag = "bookings", params(("space" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = BookingSettings), (status = 404, body = ErrorBody)))]
 pub async fn settings(
     current: CurrentAccount,
@@ -297,7 +297,7 @@ pub async fn settings(
 }
 
 /// Salva prenotabilità, orari, regole e tariffe dello spazio. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/spaces/{id}/booking-settings", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/spaces/{space}/booking-settings", tag = "bookings", params(("space" = Uuid, Path)),
     request_body = BookingSettings, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)")))]
 pub async fn save_settings(
@@ -548,7 +548,7 @@ pub struct DayQuery {
 }
 
 /// Orari di un giorno di uno spazio prenotabile, liberi o occupati, col prezzo. Basta l'accesso.
-#[utoipa::path(get, path = "/spaces/{id}/slots", tag = "bookings", params(("id" = Uuid, Path), DayQuery),
+#[utoipa::path(get, path = "/spaces/{space}/slots", tag = "bookings", params(("space" = Uuid, Path), DayQuery),
     security(("session" = [])), responses((status = 200, body = Vec<Slot>)))]
 pub async fn slots(
     current: CurrentAccount,
@@ -1008,7 +1008,7 @@ pub struct CancelInput {
 
 /// Annulla una prenotazione: chi l'ha fatta fino alle ore della regola prima dell'inizio, la
 /// segreteria sempre.
-#[utoipa::path(post, path = "/bookings/{id}/cancel", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/bookings/{booking}/cancel", tag = "bookings", params(("booking" = Uuid, Path)),
     request_body = CancelInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
@@ -1038,7 +1038,7 @@ pub async fn cancel(
 
 /// La segreteria conferma una prenotazione in attesa, o dà il posto a chi è in lista d'attesa
 /// (se l'orario è libero: resta da pagare). Permesso `payment.record`.
-#[utoipa::path(post, path = "/bookings/{id}/confirm", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/bookings/{booking}/confirm", tag = "bookings", params(("booking" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
               (status = 409, body = ErrorBody, description = "`space.busy`: l'orario non è libero")))]
@@ -1061,7 +1061,7 @@ pub async fn confirm(
 
 /// La segreteria rifiuta una prenotazione: libera lo spazio e annulla l'addebito, chi ha
 /// prenotato riceve il motivo. Permesso `payment.record`.
-#[utoipa::path(post, path = "/bookings/{id}/reject", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/bookings/{booking}/reject", tag = "bookings", params(("booking" = Uuid, Path)),
     request_body = CancelInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn reject(
@@ -1095,7 +1095,7 @@ pub struct BookingChange {
 
 /// La segreteria corregge orario, persone e dati di una prenotazione aperta; il prezzo non
 /// cambia. Permesso `payment.record`.
-#[utoipa::path(put, path = "/bookings/{id}", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/bookings/{booking}", tag = "bookings", params(("booking" = Uuid, Path)),
     request_body = BookingChange, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
               (status = 409, body = ErrorBody, description = "`space.busy`: il nuovo orario è preso")))]
@@ -1134,7 +1134,7 @@ pub struct StatusInput {
 }
 
 /// La segreteria cambia lo stato di una prenotazione. Permesso `payment.record`.
-#[utoipa::path(post, path = "/bookings/{id}/status", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/bookings/{booking}/status", tag = "bookings", params(("booking" = Uuid, Path)),
     request_body = StatusInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
               (status = 409, body = ErrorBody, description = "`space.busy`: l'orario non è libero")))]
@@ -1289,7 +1289,7 @@ pub(crate) async fn bookings_table(
 
 /// Le prenotazioni di uno spazio in un periodo come file, con le risposte al modulo: una riga per
 /// partecipante se lo spazio li chiede. Permesso `payment.record`.
-#[utoipa::path(get, path = "/spaces/{id}/bookings/export", tag = "bookings", params(("id" = Uuid, Path), BookingsExport),
+#[utoipa::path(get, path = "/spaces/{space}/bookings/export", tag = "bookings", params(("space" = Uuid, Path), BookingsExport),
     security(("session" = [])),
     responses((status = 200, description = "File", content_type = "application/octet-stream"), (status = 404, body = ErrorBody)))]
 pub async fn export(

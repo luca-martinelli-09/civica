@@ -107,7 +107,7 @@ const SCHEDULES: &str = "select c.id, c.dtstart, (extract(epoch from c.duration)
      left join person p on p.tenant_id = c.tenant_id and p.id = c.staff_person_id";
 
 /// Calendari di un'offerta. Permesso `person.read`.
-#[utoipa::path(get, path = "/offers/{id}/schedules", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/offers/{offer}/schedules", tag = "register", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Schedule>)))]
 pub async fn schedules(
     current: CurrentAccount,
@@ -126,7 +126,7 @@ pub async fn schedules(
 }
 
 /// Aggiunge un calendario all'offerta. Permesso `offer.manage`.
-#[utoipa::path(post, path = "/offers/{id}/schedules", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/offers/{offer}/schedules", tag = "register", params(("offer" = Uuid, Path)),
     request_body = ScheduleInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved),
               (status = 400, body = ErrorBody, description = "`occurrence.invalid` (con `detail`)")))]
@@ -163,7 +163,7 @@ pub async fn add_schedule(
 
 /// Toglie un calendario con le sue occorrenze future non registrate; quelle passate restano.
 /// Permesso `offer.manage`.
-#[utoipa::path(delete, path = "/offer-schedules/{id}", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/offer-schedules/{offer_schedule}", tag = "register", params(("offer_schedule" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn remove_schedule(
     current: CurrentAccount,
@@ -211,8 +211,8 @@ pub struct Generated {
 /// Genera le occorrenze dei calendari dall'inizio dell'offerta (o da oggi). Ripetibile: quelle
 /// che ci sono già restano; quelle con spazio o insegnante occupati si saltano e si elencano.
 /// Permesso `offer.manage`.
-#[utoipa::path(post, path = "/offers/{id}/occurrences/generate", tag = "register",
-    params(("id" = Uuid, Path)), request_body = GenerateInput, security(("session" = [])),
+#[utoipa::path(post, path = "/offers/{offer}/occurrences/generate", tag = "register",
+    params(("offer" = Uuid, Path)), request_body = GenerateInput, security(("session" = [])),
     responses((status = 200, body = Generated), (status = 404, body = ErrorBody)))]
 pub async fn generate(
     current: CurrentAccount,
@@ -478,7 +478,7 @@ async fn states_of(offer: Uuid) -> Result<(Vec<OccurrenceState>, Vec<AttendanceS
 
 /// Un'occorrenza con chi partecipa e le presenze. L'insegnante vede le sue; chi ha `person.read`
 /// tutte.
-#[utoipa::path(get, path = "/occurrences/{id}", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/occurrences/{occurrence}", tag = "register", params(("occurrence" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = OccurrenceDetail), (status = 404, body = ErrorBody)))]
 pub async fn detail(
     current: CurrentAccount,
@@ -651,7 +651,7 @@ async fn may_add(
 /// Una lezione fuori calendario: senza orario dell'offerta né assegnazione, per le lezioni
 /// estemporanee o per chi non lavora a orari fissi. Occupa insegnante e spazio come le altre.
 /// Permesso `occurrence.record`, o l'insegnante che insegna già nell'offerta, per sé.
-#[utoipa::path(post, path = "/offers/{id}/occurrences", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/offers/{offer}/occurrences", tag = "register", params(("offer" = Uuid, Path)),
     request_body = ExtraInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved),
               (status = 400, body = ErrorBody, description = "`occurrence.invalid` (con `detail`)"),
@@ -717,7 +717,7 @@ pub async fn add_extra(
 
 /// Toglie una lezione fuori calendario ancora da registrare (inserita per sbaglio). Le lezioni
 /// del calendario non si tolgono: si registrano come non svolte. Stessi permessi della creazione.
-#[utoipa::path(delete, path = "/occurrences/{id}", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/occurrences/{occurrence}", tag = "register", params(("occurrence" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`occurrence.invalid`"),
               (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
@@ -744,7 +744,7 @@ pub async fn remove_extra(
 
 /// Registra un'occorrenza: stato, presenze, contenuti. Uno stato che non conta come svolta libera
 /// spazio e insegnante; tornare a uno che conta li riprende, se sono ancora liberi.
-#[utoipa::path(put, path = "/occurrences/{id}/record", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/occurrences/{occurrence}/record", tag = "register", params(("occurrence" = Uuid, Path)),
     request_body = RecordInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`occurrence.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "`space.busy`, `occurrence.staff_busy`")))]
@@ -862,7 +862,7 @@ pub struct RecoveryInput {
 
 /// Programma il recupero di una lezione: consuma i diritti ancora aperti che quella lezione ha
 /// dato, e chi li aveva è l'elenco del recupero. Dall'insegnante o con `occurrence.record`.
-#[utoipa::path(post, path = "/occurrences/{id}/recovery", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/occurrences/{occurrence}/recovery", tag = "register", params(("occurrence" = Uuid, Path)),
     request_body = RecoveryInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved),
               (status = 400, body = ErrorBody, description = "`occurrence.invalid` (con `detail`)"),

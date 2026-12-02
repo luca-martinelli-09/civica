@@ -156,8 +156,8 @@ pub(crate) async fn pending(id: Uuid) -> Result<(MembershipApplication, Uuid, St
 
 /// Decide una domanda: approvata, il socio entra nel libro con la data e la delibera; respinta,
 /// resta con il motivo. Permesso `membership.admit`.
-#[utoipa::path(post, path = "/membership-applications/{id}/decision", tag = "members",
-    params(("id" = Uuid, Path)), request_body = Decision, security(("session" = [])),
+#[utoipa::path(post, path = "/membership-applications/{membership_application}/decision", tag = "members",
+    params(("membership_application" = Uuid, Path)), request_body = Decision, security(("session" = [])),
     responses((status = 200, body = Saved, description = "Socio creato (o domanda respinta: id della domanda)"),
               (status = 400, body = ErrorBody, description = "`membership.resolution_required`, `membership.invalid`"),
               (status = 404, body = ErrorBody, description = "`not_found`: domanda inesistente o già decisa")))]
@@ -221,8 +221,8 @@ pub struct Payment {
 /// Quota pagata su una domanda con ammissione al pagamento: il socio entra subito, con il periodo
 /// coperto, e compare fra quelli da ratificare. Gli incassi veri arrivano con F4 e chiameranno
 /// questo stesso passaggio. Permesso `membership.admit`.
-#[utoipa::path(post, path = "/membership-applications/{id}/payment", tag = "members",
-    params(("id" = Uuid, Path)), request_body = Payment, security(("session" = [])),
+#[utoipa::path(post, path = "/membership-applications/{membership_application}/payment", tag = "members",
+    params(("membership_application" = Uuid, Path)), request_body = Payment, security(("session" = [])),
     responses((status = 200, body = Saved, description = "Socio creato"),
               (status = 400, body = ErrorBody, description = "`membership.invalid`: il tipo non ammette al pagamento")))]
 pub async fn pay(
@@ -501,7 +501,7 @@ pub struct CategoryChange {
 }
 
 /// Cambia la categoria di un socio (es. da allievo a ordinario). Permesso `membership.admit`.
-#[utoipa::path(put, path = "/memberships/{id}/category", tag = "members", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/memberships/{membership}/category", tag = "members", params(("membership" = Uuid, Path)),
     request_body = CategoryChange, security(("session" = [])),
     responses((status = 204, description = "Cambiata"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn change_category(

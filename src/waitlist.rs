@@ -77,7 +77,7 @@ pub struct Accepted {
 
 /// Conferma il posto offerto, o assegna a mano il posto a chi è in lista d'attesa se c'è posto.
 /// Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/enrollments/{id}/acceptance", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/enrollments/{enrollment}/acceptance", tag = "offers", params(("enrollment" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = Accepted),
               (status = 409, body = ErrorBody, description = "`offer.full`: posto non più disponibile"),

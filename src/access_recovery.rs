@@ -70,7 +70,7 @@ pub struct AccessRecovery {
 }
 
 /// Apre la pratica di recupero e avvisa i vecchi amministratori.
-#[utoipa::path(post, path = "/platform/tenants/{id}/recovery", tag = "platform", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/platform/tenants/{tenant}/recovery", tag = "platform", params(("tenant" = Uuid, Path)),
     request_body = AccessRecoveryInput, responses((status = 201, body = AccessRecovery), (status = 400, body = ErrorBody)))]
 pub async fn open(
     State(state): State<AppState>,
@@ -187,7 +187,7 @@ pub async fn list(_operator: Operator) -> Result<Json<Vec<AccessRecovery>>, AppE
 }
 
 /// Conclude la pratica: dopo l'attesa e senza opposizioni il nuovo amministratore riceve l'invito.
-#[utoipa::path(post, path = "/platform/recoveries/{id}/complete", tag = "platform", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/platform/recoveries/{recovery}/complete", tag = "platform", params(("recovery" = Uuid, Path)),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn complete(
     State(state): State<AppState>,

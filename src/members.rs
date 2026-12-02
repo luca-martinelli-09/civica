@@ -226,7 +226,7 @@ pub async fn create_type(
 }
 
 /// Modifica un tipo di tessera. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/membership-types/{id}", tag = "members", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/membership-types/{membership_type}", tag = "members", params(("membership_type" = Uuid, Path)),
     request_body = MembershipTypeInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update_type(
@@ -409,8 +409,8 @@ async fn describe(changes: &[StatusChange]) -> Result<Vec<ChangedMember>, AppErr
 /// Sostituisce le regole di stato di un'entità. Con `preview` mostra chi cambierebbe stato e non
 /// salva nulla (l'anteprima è obbligatoria prima di salvare: è la stessa chiamata). I cambi si
 /// registrano con motivo "modifica della regola". Permesso `structure.manage`.
-#[utoipa::path(put, path = "/legal-entities/{id}/membership-status-rules", tag = "members",
-    params(("id" = Uuid, Path)), request_body = RulesInput, security(("session" = [])),
+#[utoipa::path(put, path = "/legal-entities/{legal_entity}/membership-status-rules", tag = "members",
+    params(("legal_entity" = Uuid, Path)), request_body = RulesInput, security(("session" = [])),
     responses((status = 200, body = Vec<ChangedMember>),
               (status = 400, body = ErrorBody, description = "`membership.invalid`")))]
 pub async fn set_rules(
@@ -708,7 +708,7 @@ pub struct MemberDetail {
 }
 
 /// Un socio con i periodi coperti e lo storico degli stati. Permesso `person.read`.
-#[utoipa::path(get, path = "/memberships/{id}", tag = "members", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/memberships/{membership}", tag = "members", params(("membership" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = MemberDetail), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn detail(
@@ -756,7 +756,7 @@ pub struct QuotaInput {
 
 /// Registra il pagamento della quota (finché gli incassi non arrivano con F4): crea il periodo
 /// coperto e ricalcola lo stato. Permesso `membership.admit`.
-#[utoipa::path(post, path = "/memberships/{id}/periods", tag = "members", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/memberships/{membership}/periods", tag = "members", params(("membership" = Uuid, Path)),
     request_body = QuotaInput, security(("session" = [])),
     responses((status = 201, body = Period), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn add_period(
@@ -805,7 +805,7 @@ pub struct NumberChange {
 /// Cambia il numero socio (es. per riprendere la numerazione delle tessere di prima). Il numero
 /// resta unico nell'entità; vale anche per i soci cessati, che restano nel libro. Il cambio finisce
 /// nella cronologia. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/memberships/{id}/number", tag = "members", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/memberships/{membership}/number", tag = "members", params(("membership" = Uuid, Path)),
     request_body = NumberChange, security(("session" = [])),
     responses((status = 204, description = "Cambiato"), (status = 400, body = ErrorBody, description = "`membership.invalid`"),
               (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "`membership.number_taken`")))]
@@ -859,7 +859,7 @@ pub struct FeeSaved {
 /// e l'incasso con la ricevuta, che finisce in prima nota. Con importo 0 solo il periodo. Vale anche
 /// per una tessera cessata, per i pagamenti fino alla cessazione (lo storico).
 /// Permessi `membership.admit` e, con un importo, `payment.record`.
-#[utoipa::path(post, path = "/memberships/{id}/fees", tag = "members", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/memberships/{membership}/fees", tag = "members", params(("membership" = Uuid, Path)),
     request_body = FeeInput, security(("session" = [])),
     responses((status = 201, body = FeeSaved),
               (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`), `membership.invalid`"),
@@ -1006,7 +1006,7 @@ pub struct ManualStatus {
 /// Fissa a mano lo stato di un socio, o lo riporta al calcolo. Uno stato che chiude il rapporto
 /// (recesso, esclusione, decadenza) scrive la cessazione con la sua causale.
 /// Permesso `membership.status_set`.
-#[utoipa::path(put, path = "/memberships/{id}/status", tag = "members", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/memberships/{membership}/status", tag = "members", params(("membership" = Uuid, Path)),
     request_body = ManualStatus, security(("session" = [])),
     responses((status = 204, description = "Salvato"),
               (status = 400, body = ErrorBody, description = "`membership.invalid`: stato manuale sconosciuto o motivo mancante")))]

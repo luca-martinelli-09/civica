@@ -239,7 +239,7 @@ pub struct LoanReturnInput {
 
 /// Restituzione: il bene torna disponibile con la condizione al rientro. La cauzione si rende
 /// come gli altri incassi (rimborso o credito). Permesso `loan.manage`.
-#[utoipa::path(post, path = "/asset-loans/{id}/return", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/asset-loans/{asset_loan}/return", tag = "inventory", params(("asset_loan" = Uuid, Path)),
     request_body = LoanReturnInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn give_back(
@@ -298,7 +298,7 @@ pub struct AccessoriesBack {
 
 /// Rientro di accessori mancanti di una consegna già restituita, con la data nella nota.
 /// Permesso `loan.manage`.
-#[utoipa::path(post, path = "/asset-loans/{id}/accessories", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/asset-loans/{asset_loan}/accessories", tag = "inventory", params(("asset_loan" = Uuid, Path)),
     request_body = AccessoriesBack, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn accessories_back(
@@ -352,7 +352,7 @@ pub struct LoanHandover {
 /// condizione vista e ne apre una nuova con gli stessi accessori, con i controlli di sempre. La
 /// cauzione di prima resta di chi l'ha versata e si rende come gli altri incassi.
 /// Permesso `loan.manage`.
-#[utoipa::path(post, path = "/asset-loans/{id}/handover", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/asset-loans/{asset_loan}/handover", tag = "inventory", params(("asset_loan" = Uuid, Path)),
     request_body = LoanHandover, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn handover(
@@ -433,7 +433,7 @@ pub struct LoanDamage {
 /// Addebito dei danni (o di un accessorio perso) a chi ha avuto il bene: un addebito con natura
 /// «rimborso spese» nella sezione del bene, dovuto subito, e la nota sulla consegna.
 /// [S] natura da far rivedere a un commercialista. Permesso `loan.manage`.
-#[utoipa::path(post, path = "/asset-loans/{id}/damage", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/asset-loans/{asset_loan}/damage", tag = "inventory", params(("asset_loan" = Uuid, Path)),
     request_body = LoanDamage, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn damage(
@@ -487,7 +487,7 @@ pub async fn damage(
 }
 
 /// Segna che la copia firmata del verbale è tornata in segreteria. Permesso `loan.manage`.
-#[utoipa::path(post, path = "/asset-loans/{id}/signed", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/asset-loans/{asset_loan}/signed", tag = "inventory", params(("asset_loan" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn signed(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.authorize(InventoryPolicy::lend, ()).await?;
@@ -637,7 +637,7 @@ pub async fn portal(current: CurrentAccount) -> Result<Json<Vec<Loan>>, AppError
 
 /// Il verbale di consegna in PDF, dal modello `verbale-consegna`; per un minore firma il tutore
 /// che lo ha in tutela. Permesso `person.read`.
-#[utoipa::path(get, path = "/asset-loans/{id}/pdf", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/asset-loans/{asset_loan}/pdf", tag = "inventory", params(("asset_loan" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, description = "PDF", content_type = "application/pdf"), (status = 404, body = ErrorBody)))]
 pub async fn pdf(

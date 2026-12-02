@@ -239,7 +239,7 @@ pub struct PersonPayment {
 }
 
 /// Incassi che riguardano la persona: pagati da lei o ripartiti sulle sue rate. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/payments", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/payments", tag = "money", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<PersonPayment>)))]
 pub async fn of_person(
     current: CurrentAccount,
@@ -319,7 +319,7 @@ pub struct Voided {
 /// e autore. Le rate tornano da pagare, la ricevuta si storna con una nota di credito, un pagamento
 /// col credito torna sul conto, un bonifico dell'estratto conto torna da abbinare. Permesso
 /// `payment.void`.
-#[utoipa::path(post, path = "/payments/{id}/void", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/payments/{payment}/void", tag = "money", params(("payment" = Uuid, Path)),
     request_body = VoidInput, security(("session" = [])),
     responses((status = 200, body = Voided), (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody, description = "incasso sconosciuto o non concluso")))]

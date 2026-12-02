@@ -149,7 +149,7 @@ pub async fn create(
 }
 
 /// Modifica righe, validità e note di un preventivo aperto. Permesso `payment.record`.
-#[utoipa::path(put, path = "/estimates/{id}", tag = "money", params(("id" = Uuid, Path)), request_body = EstimateInput,
+#[utoipa::path(put, path = "/estimates/{estimate}", tag = "money", params(("estimate" = Uuid, Path)), request_body = EstimateInput,
     security(("session" = [])),
     responses((status = 200, body = Estimate), (status = 400, body = ErrorBody, description = "`invoice.invalid`: non è aperto"),
               (status = 404, body = ErrorBody)))]
@@ -186,7 +186,7 @@ pub struct EstimateStatus {
 }
 
 /// Accetta, rifiuta o riapre un preventivo non ancora fatturato. Permesso `payment.record`.
-#[utoipa::path(post, path = "/estimates/{id}/status", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/estimates/{estimate}/status", tag = "money", params(("estimate" = Uuid, Path)),
     request_body = EstimateStatus, security(("session" = [])),
     responses((status = 200, body = Estimate), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn set_status(
@@ -212,7 +212,7 @@ pub async fn set_status(
 
 /// Trasforma il preventivo in fattura, con le stesse righe e la data di oggi; la fattura resta
 /// collegata e il preventivo non cambia più. Permesso `payment.record`.
-#[utoipa::path(post, path = "/estimates/{id}/invoice", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/estimates/{estimate}/invoice", tag = "money", params(("estimate" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 201, body = Invoice),
               (status = 400, body = ErrorBody, description = "`invoice.invalid` (con `detail`): rifiutato, già fatturato, o fattura non valida"),
@@ -265,7 +265,7 @@ pub async fn to_invoice(
 }
 
 /// Preventivi a un'organizzazione, dai più recenti. Permesso `person.read`.
-#[utoipa::path(get, path = "/organizations/{id}/estimates", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/organizations/{organization}/estimates", tag = "money", params(("organization" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Estimate>)))]
 pub async fn of_organization(
     current: CurrentAccount,
@@ -285,7 +285,7 @@ pub async fn of_organization(
 const ESTIMATE_HTML: &str = include_str!("../templates/estimate.html");
 
 /// Il preventivo in PDF, con la carta intestata dell'entità. Permesso `person.read`.
-#[utoipa::path(get, path = "/estimates/{id}/pdf", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/estimates/{estimate}/pdf", tag = "money", params(("estimate" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, description = "PDF", content_type = "application/pdf"),
               (status = 404, body = ErrorBody), (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]

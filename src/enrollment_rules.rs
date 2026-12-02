@@ -198,7 +198,7 @@ pub struct RulePreviewRow {
 
 /// Prova una regola scritta, senza salvarla, sulle ultime 30 iscrizioni vive dell'offerta: chi la
 /// rispetterebbe e chi no. Permesso `offer.manage`.
-#[utoipa::path(post, path = "/offers/{id}/rule-preview", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/offers/{offer}/rule-preview", tag = "offers", params(("offer" = Uuid, Path)),
     request_body = RulePreviewInput, security(("session" = [])),
     responses((status = 200, body = Vec<RulePreviewRow>), (status = 400, body = ErrorBody, description = "`offer.invalid` (con `detail`)")))]
 pub async fn preview(

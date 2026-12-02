@@ -37,7 +37,7 @@ pub struct StaffAssignment {
 
 /// Le assegnazioni di un'iscrizione, dalla più recente: la prima senza fine è quella in corso.
 /// Permesso `person.read`.
-#[utoipa::path(get, path = "/enrollments/{id}/assignments", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/enrollments/{enrollment}/assignments", tag = "register", params(("enrollment" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<StaffAssignment>)))]
 pub async fn list(
     current: CurrentAccount,
@@ -77,7 +77,7 @@ pub struct AssignmentInput {
 /// lezioni arrivano fino alla fine dell'offerta (o 90 giorni). Senza orario vale da oggi e non
 /// crea lezioni. Permesso `assignment.write`, o l'insegnante dell'assegnazione in corso che mette
 /// l'orario a sé stesso.
-#[utoipa::path(post, path = "/enrollments/{id}/assignments", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/enrollments/{enrollment}/assignments", tag = "register", params(("enrollment" = Uuid, Path)),
     request_body = AssignmentInput, security(("session" = [])),
     responses((status = 201, body = Generated),
               (status = 400, body = ErrorBody, description = "`assignment.staff_mismatch`, `occurrence.invalid` (con `detail`)"),

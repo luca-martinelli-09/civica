@@ -161,7 +161,7 @@ pub struct RoleDetail {
 }
 
 /// Un ruolo con chi lo ha. Permesso `role.manage`.
-#[utoipa::path(get, path = "/roles/{id}", tag = "roles", params(("id" = Uuid, Path)), security(("session" = [])),
+#[utoipa::path(get, path = "/roles/{role}", tag = "roles", params(("role" = Uuid, Path)), security(("session" = [])),
     responses((status = 200, body = RoleDetail), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn get(
     current: CurrentAccount,
@@ -290,7 +290,7 @@ pub async fn create(
 }
 
 /// Modifica nome e permessi di un ruolo (non il ruolo di sistema). Permesso `role.manage`.
-#[utoipa::path(put, path = "/roles/{id}", tag = "roles", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/roles/{role}", tag = "roles", params(("role" = Uuid, Path)),
     request_body = RoleInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"),
               (status = 400, body = ErrorBody, description = "Come nella creazione; `role.system` per il ruolo di sistema"),
@@ -365,7 +365,7 @@ pub struct Access {
 }
 
 /// Account e ruoli di una persona. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/access", tag = "roles", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/access", tag = "roles", params(("person" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = Access), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn access(
@@ -475,7 +475,7 @@ pub async fn assign(
 
 /// Toglie un ruolo da oggi: l'assegnazione resta nello storico con la data di fine (o sparisce se
 /// non era ancora cominciata). L'ultimo amministratore non si toglie. Permesso `role.manage`.
-#[utoipa::path(post, path = "/role-assignments/{id}/end", tag = "roles", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/role-assignments/{role_assignment}/end", tag = "roles", params(("role_assignment" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Tolto"),
               (status = 400, body = ErrorBody, description = "`role.last_admin`"),

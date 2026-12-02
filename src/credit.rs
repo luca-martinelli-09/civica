@@ -196,8 +196,8 @@ pub fn proposal(
 
 /// Proposta per un ritiro, senza farlo: cosa liberano le rate e quanto sarebbe il rimborso in
 /// proporzione ai giorni non goduti. Permesso `person.read`.
-#[utoipa::path(get, path = "/enrollments/{id}/withdrawal-preview", tag = "offers",
-    params(("id" = Uuid, Path), PreviewQuery), security(("session" = [])),
+#[utoipa::path(get, path = "/enrollments/{enrollment}/withdrawal-preview", tag = "offers",
+    params(("enrollment" = Uuid, Path), PreviewQuery), security(("session" = [])),
     responses((status = 200, body = WithdrawalPreview), (status = 404, body = ErrorBody)))]
 pub async fn withdrawal_preview(
     current: CurrentAccount,
@@ -318,7 +318,7 @@ pub struct Credit {
 }
 
 /// Credito della persona, per entità. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/credit", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/credit", tag = "money", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Credit>)))]
 pub async fn of_person(
     current: CurrentAccount,
@@ -355,7 +355,7 @@ pub struct RefundSaved {
 /// Rimborsa la parte libera di un incasso (non ripartita su rate), o la mette a credito di chi ha
 /// pagato. Il denaro restituito storna la ricevuta per lo stesso importo, con una nota di credito
 /// collegata; il credito no, perché resta all'ente e paga altre rate. Permesso `refund.approve`.
-#[utoipa::path(post, path = "/payments/{id}/refund", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/payments/{payment}/refund", tag = "money", params(("payment" = Uuid, Path)),
     request_body = RefundInput, security(("session" = [])),
     responses((status = 201, body = RefundSaved), (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)")))]
 pub async fn refund(

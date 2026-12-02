@@ -627,7 +627,7 @@ pub(crate) async fn chosen_choices(id: Uuid) -> laravel::Result<Vec<Uuid>> {
 }
 
 /// Iscrive una persona allo sportello. Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/offers/{id}/enrollments", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/offers/{offer}/enrollments", tag = "offers", params(("offer" = Uuid, Path)),
     request_body = EnrollInput, security(("session" = [])),
     responses((status = 201, body = EnrollOutcome),
               (status = 400, body = ErrorBody, description = "`enrollment.choices_invalid` (con `detail`), `enrollment.requirement_failed` (con `detail`), `enrollment.window_closed`"),
@@ -665,7 +665,7 @@ pub struct Enrollment {
 
 /// Iscrizioni di un'offerta: prima chi ha il posto, poi la lista d'attesa in ordine.
 /// Permesso `person.read`.
-#[utoipa::path(get, path = "/offers/{id}/enrollments", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/offers/{offer}/enrollments", tag = "offers", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Enrollment>)))]
 pub async fn list(
     current: CurrentAccount,
@@ -717,7 +717,7 @@ pub struct WithdrawOutcome {
 }
 
 /// Ritira un'iscrizione e ripesca dalla lista d'attesa. Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/enrollments/{id}/withdrawal", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/enrollments/{enrollment}/withdrawal", tag = "offers", params(("enrollment" = Uuid, Path)),
     request_body = Withdrawal, security(("session" = [])),
     responses((status = 200, body = WithdrawOutcome), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn withdraw(
@@ -749,7 +749,7 @@ pub async fn withdraw(
 }
 
 /// Approva un'iscrizione in attesa di approvazione. Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/enrollments/{id}/approval", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/enrollments/{enrollment}/approval", tag = "offers", params(("enrollment" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Approvata"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn approve(
@@ -778,7 +778,7 @@ pub struct SignOutcome {
 
 /// Registra la firma di un tutore su un'iscrizione e ne ricalcola lo stato: con l'ultima firma
 /// che serve, l'iscrizione esce da "manca una firma". Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/enrollments/{id}/signatures", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/enrollments/{enrollment}/signatures", tag = "offers", params(("enrollment" = Uuid, Path)),
     request_body = SignatureInput, security(("session" = [])),
     responses((status = 200, body = SignOutcome),
               (status = 400, body = ErrorBody, description = "`enrollment.signature_not_allowed`: non è un tutore che può firmare"),

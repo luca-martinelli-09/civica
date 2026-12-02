@@ -201,7 +201,7 @@ pub async fn create(
 }
 
 /// Modifica un controllo (anche il livello: da avviso a blocco e ritorno). Permesso `structure.manage`.
-#[utoipa::path(put, path = "/consistency-checks/{id}", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/consistency-checks/{consistency_check}", tag = "structure", params(("consistency_check" = Uuid, Path)),
     request_body = CheckInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"),
               (status = 422, body = CheckError, description = "Condizione non valida"),
@@ -322,7 +322,7 @@ pub async fn enforce(
 }
 
 /// Controlli che scattano oggi su una persona. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/checks", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/checks", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Finding>)))]
 pub async fn of_person(
     current: CurrentAccount,
@@ -334,7 +334,7 @@ pub async fn of_person(
 }
 
 /// Persone segnalate oggi da un controllo. Permesso `person.read`.
-#[utoipa::path(get, path = "/consistency-checks/{id}/people", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/consistency-checks/{consistency_check}/people", tag = "structure", params(("consistency_check" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = Vec<FlaggedPerson>), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn people(

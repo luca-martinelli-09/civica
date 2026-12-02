@@ -115,7 +115,7 @@ pub async fn create(
 
 /// Modifica uno spazio; uno spazio non può stare dentro sé stesso o un suo sottospazio. Permesso
 /// `structure.manage`.
-#[utoipa::path(put, path = "/spaces/{id}", tag = "structure", params(("id" = Uuid, Path)), request_body = SpaceInput,
+#[utoipa::path(put, path = "/spaces/{space}", tag = "structure", params(("space" = Uuid, Path)), request_body = SpaceInput,
     security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid`"), (status = 404, body = ErrorBody)))]
 pub async fn update(
@@ -277,7 +277,7 @@ pub struct ClosureInput {
 
 /// Chiude uno spazio (e i sottospazi) per un periodo: festività, manutenzione, uso del Comune.
 /// Permesso `structure.manage`.
-#[utoipa::path(post, path = "/spaces/{id}/closures", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/spaces/{space}/closures", tag = "structure", params(("space" = Uuid, Path)),
     request_body = ClosureInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 409, body = ErrorBody, description = "`space.busy`"),
               (status = 400, body = ErrorBody, description = "`space.invalid`")))]
@@ -314,7 +314,7 @@ pub async fn close(
 }
 
 /// Toglie una chiusura e libera lo spazio. Permesso `structure.manage`.
-#[utoipa::path(delete, path = "/space-closures/{id}", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/space-closures/{space_closure}", tag = "structure", params(("space_closure" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn reopen(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.authorize(SpacePolicy::manage, ()).await?;
@@ -350,7 +350,7 @@ pub struct Occupation {
 
 /// Occupazioni di uno spazio in un intervallo, comprese quelle dello spazio che lo contiene e
 /// delle sue parti. Permesso `person.read`.
-#[utoipa::path(get, path = "/spaces/{id}/occupations", tag = "structure", params(("id" = Uuid, Path), WindowQuery),
+#[utoipa::path(get, path = "/spaces/{space}/occupations", tag = "structure", params(("space" = Uuid, Path), WindowQuery),
     security(("session" = [])), responses((status = 200, body = Vec<Occupation>)))]
 pub async fn occupations(
     current: CurrentAccount,

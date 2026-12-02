@@ -81,7 +81,7 @@ pub struct PortalDetail {
 }
 
 /// Iscrizioni, rate e incassi di una persona della famiglia. Basta l'accesso.
-#[utoipa::path(get, path = "/portal/people/{id}", tag = "portal", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/portal/people/{person}", tag = "portal", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = PortalDetail), (status = 404, body = ErrorBody)))]
 pub async fn person(
     current: CurrentAccount,
@@ -119,8 +119,8 @@ pub struct YearQuery {
 }
 
 /// Il registro di una persona della famiglia: lezioni, presenze, argomenti e compiti.
-#[utoipa::path(get, path = "/portal/people/{id}/register", tag = "portal",
-    params(("id" = Uuid, Path), crate::register::PeriodQuery), security(("session" = [])),
+#[utoipa::path(get, path = "/portal/people/{person}/register", tag = "portal",
+    params(("person" = Uuid, Path), crate::register::PeriodQuery), security(("session" = [])),
     responses((status = 200, body = Vec<crate::register::FamilyLesson>), (status = 404, body = ErrorBody)))]
 pub async fn register(
     current: CurrentAccount,
@@ -135,7 +135,7 @@ pub async fn register(
 
 /// Avviso d'assenza per una lezione futura della persona; la regola del registro decide se dà
 /// diritto al recupero.
-#[utoipa::path(post, path = "/portal/people/{id}/absences", tag = "portal", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/portal/people/{person}/absences", tag = "portal", params(("person" = Uuid, Path)),
     request_body = crate::recoveries::AbsenceInput, security(("session" = [])),
     responses((status = 200, body = crate::recoveries::AbsenceNoticed),
               (status = 400, body = ErrorBody, description = "`occurrence.invalid` (con `detail`)"),
@@ -151,7 +151,7 @@ pub async fn absence(
 }
 
 /// I recuperi ancora da fare della persona, separati per origine e con la scadenza.
-#[utoipa::path(get, path = "/portal/people/{id}/recoveries", tag = "portal", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/portal/people/{person}/recoveries", tag = "portal", params(("person" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = Vec<crate::recoveries::OpenRecovery>), (status = 404, body = ErrorBody)))]
 pub async fn recoveries(
@@ -185,7 +185,7 @@ pub async fn tax_summary(
 
 /// PDF di una ricevuta o nota di credito della famiglia: pagata da chi accede o su rate della sua
 /// famiglia. Basta l'accesso.
-#[utoipa::path(get, path = "/portal/documents/{id}/pdf", tag = "portal", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/portal/documents/{document}/pdf", tag = "portal", params(("document" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, description = "PDF/A", content_type = "application/pdf"), (status = 404, body = ErrorBody)))]
 pub async fn document(
@@ -298,7 +298,7 @@ const CARD_SELECT: &str = "select e.name as entity_name, m.member_number,
                         order by r.membership_type_id is null limit 1) r on true";
 
 /// Tessere di una persona della famiglia, con il QR per la verifica allo sportello. Basta l'accesso.
-#[utoipa::path(get, path = "/portal/people/{id}/cards", tag = "portal", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/portal/people/{person}/cards", tag = "portal", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<PortalCard>), (status = 404, body = ErrorBody)))]
 pub async fn cards(
     State(state): State<AppState>,
@@ -553,7 +553,7 @@ async fn offer_notices(
 
 /// Informative da leggere per iscriversi a un'offerta: privacy e regolamento da accettare, le
 /// altre (immagini, comunicazioni) a scelta. Basta l'accesso.
-#[utoipa::path(get, path = "/portal/offers/{id}/notices", tag = "portal", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/portal/offers/{offer}/notices", tag = "portal", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<crate::consents::Notice>)))]
 pub async fn notices(
     current: CurrentAccount,
@@ -639,8 +639,8 @@ pub async fn enroll(
 
 /// La tessera in PDF dal modello "tessera" dell'ente (formato CR80, per la stampa su PVC), con il
 /// QR della verifica. Basta l'accesso.
-#[utoipa::path(get, path = "/portal/people/{id}/cards/{code}/pdf", tag = "portal",
-    params(("id" = Uuid, Path), ("code" = String, Path)), security(("session" = [])),
+#[utoipa::path(get, path = "/portal/people/{person}/cards/{code}/pdf", tag = "portal",
+    params(("person" = Uuid, Path), ("code" = String, Path)), security(("session" = [])),
     responses((status = 200, description = "PDF", content_type = "application/pdf"), (status = 404, body = ErrorBody),
               (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]
 pub async fn card_pdf(
@@ -732,7 +732,7 @@ pub struct PortalDocuments {
 
 /// Documenti a scadenza di una persona della famiglia (certificato medico…), col semaforo.
 /// Basta l'accesso.
-#[utoipa::path(get, path = "/portal/people/{id}/documents", tag = "portal", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/portal/people/{person}/documents", tag = "portal", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = PortalDocuments), (status = 404, body = ErrorBody)))]
 pub async fn documents(
     current: CurrentAccount,
@@ -756,7 +756,7 @@ pub async fn documents(
 
 /// La famiglia registra un documento (es. il nuovo certificato medico): resta da verificare per
 /// la segreteria. Basta l'accesso.
-#[utoipa::path(post, path = "/portal/people/{id}/documents", tag = "portal", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/portal/people/{person}/documents", tag = "portal", params(("person" = Uuid, Path)),
     request_body = crate::documents::DocumentInput, security(("session" = [])),
     responses((status = 201, body = crate::documents::DocumentSaved), (status = 404, body = ErrorBody),
               (status = 400, body = ErrorBody, description = "`document.expiry_required`, `structure.dates_invalid`")))]

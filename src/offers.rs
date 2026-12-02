@@ -221,7 +221,7 @@ pub async fn create(
 }
 
 /// Modifica un'offerta. Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offers/{id}", tag = "offers", params(("id" = Uuid, Path)), request_body = OfferInput,
+#[utoipa::path(put, path = "/offers/{offer}", tag = "offers", params(("offer" = Uuid, Path)), request_body = OfferInput,
     security(("session" = [])),
     responses((status = 204, description = "Salvata"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
@@ -403,7 +403,7 @@ pub(crate) async fn requirements_of(
 }
 
 /// Un'offerta con opzioni, scelte (e posti occupati) e requisiti. Permesso `person.read`.
-#[utoipa::path(get, path = "/offers/{id}", tag = "offers", params(("id" = Uuid, Path)), security(("session" = [])),
+#[utoipa::path(get, path = "/offers/{offer}", tag = "offers", params(("offer" = Uuid, Path)), security(("session" = [])),
     responses((status = 200, body = OfferDetail), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn detail(
     current: CurrentAccount,
@@ -437,7 +437,7 @@ pub struct OptionsInput {
 
 /// Opzioni e scelte dell'offerta, per codice: si aggiungono, si modificano, e quelle che non ci sono
 /// più si tolgono se nessuna iscrizione le usa. Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offers/{id}/options", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/offers/{offer}/options", tag = "offers", params(("offer" = Uuid, Path)),
     request_body = OptionsInput, security(("session" = [])),
     responses((status = 204, description = "Salvate"),
               (status = 400, body = ErrorBody, description = "`offer.invalid` (con `detail`)"),
@@ -643,7 +643,7 @@ pub(crate) async fn save_requirements(
 
 /// Requisiti propri dell'offerta (sostituiscono quelli del tipo con lo stesso codice).
 /// Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offers/{id}/requirements", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/offers/{offer}/requirements", tag = "offers", params(("offer" = Uuid, Path)),
     request_body = RequirementsInput, security(("session" = [])),
     responses((status = 204, description = "Salvati"), (status = 400, body = ErrorBody, description = "`offer.invalid`")))]
 pub async fn set_requirements(
@@ -657,7 +657,7 @@ pub async fn set_requirements(
 }
 
 /// Requisiti di un tipo di offerta, validi per tutte le sue offerte. Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offer-types/{id}/requirements", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/offer-types/{offer_type}/requirements", tag = "offers", params(("offer_type" = Uuid, Path)),
     request_body = RequirementsInput, security(("session" = [])),
     responses((status = 204, description = "Salvati"), (status = 400, body = ErrorBody, description = "`offer.invalid`")))]
 pub async fn set_type_requirements(

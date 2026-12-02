@@ -135,8 +135,8 @@ pub struct OfficerInput {
 
 /// Nomina il responsabile della protezione dell'entità: chi c'era finisce oggi.
 /// Permesso `safeguarding.manage`.
-#[utoipa::path(put, path = "/legal-entities/{id}/safeguarding-officer", tag = "safeguarding",
-    params(("id" = Uuid, Path)), request_body = OfficerInput, security(("session" = [])),
+#[utoipa::path(put, path = "/legal-entities/{legal_entity}/safeguarding-officer", tag = "safeguarding",
+    params(("legal_entity" = Uuid, Path)), request_body = OfficerInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody)))]
 pub async fn set_officer(
     current: CurrentAccount,
@@ -188,8 +188,8 @@ pub struct ConductCodeInput {
 
 /// Pubblica una nuova versione del codice di condotta: da quel momento va riaccettata.
 /// Permesso `safeguarding.manage`.
-#[utoipa::path(post, path = "/legal-entities/{id}/conduct-codes", tag = "safeguarding",
-    params(("id" = Uuid, Path)), request_body = ConductCodeInput, security(("session" = [])),
+#[utoipa::path(post, path = "/legal-entities/{legal_entity}/conduct-codes", tag = "safeguarding",
+    params(("legal_entity" = Uuid, Path)), request_body = ConductCodeInput, security(("session" = [])),
     responses((status = 201, body = ConductCode), (status = 400, body = ErrorBody)))]
 pub async fn publish_code(
     current: CurrentAccount,
@@ -280,8 +280,8 @@ pub struct AcceptanceInput {
 }
 
 /// Registra l'accettazione firmata su carta. Permesso `safeguarding.manage`.
-#[utoipa::path(post, path = "/persons/{id}/conduct-acceptance", tag = "safeguarding",
-    params(("id" = Uuid, Path)), request_body = AcceptanceInput, security(("session" = [])),
+#[utoipa::path(post, path = "/persons/{person}/conduct-acceptance", tag = "safeguarding",
+    params(("person" = Uuid, Path)), request_body = AcceptanceInput, security(("session" = [])),
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn record_acceptance(
     current: CurrentAccount,
@@ -500,7 +500,7 @@ pub async fn reports(current: CurrentAccount) -> Result<Json<Vec<Report>>, AppEr
 }
 
 /// Legge una segnalazione: la lettura va nell'audit. Solo il responsabile in carica.
-#[utoipa::path(get, path = "/safeguarding-reports/{id}", tag = "safeguarding", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/safeguarding-reports/{safeguarding_report}", tag = "safeguarding", params(("safeguarding_report" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = ReportDetail), (status = 404, body = ErrorBody)))]
 pub async fn read_report(
     State(state): State<AppState>,
@@ -541,7 +541,7 @@ pub struct ReportStatus {
 }
 
 /// Prende in carico o chiude una segnalazione. Solo il responsabile in carica.
-#[utoipa::path(post, path = "/safeguarding-reports/{id}/status", tag = "safeguarding", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/safeguarding-reports/{safeguarding_report}/status", tag = "safeguarding", params(("safeguarding_report" = Uuid, Path)),
     request_body = ReportStatus, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn report_status(

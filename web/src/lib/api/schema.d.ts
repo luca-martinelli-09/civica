@@ -60,7 +60,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api-keys/{id}/revoke": {
+    "/api-keys/{api_key}/revoke": {
         parameters: {
             query?: never;
             header?: never;
@@ -95,7 +95,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/asset-files/{id}": {
+    "/asset-files/{asset_file}": {
         parameters: {
             query?: never;
             header?: never;
@@ -151,7 +151,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/asset-loans/{id}/accessories": {
+    "/asset-loans/{asset_loan}/accessories": {
         parameters: {
             query?: never;
             header?: never;
@@ -171,7 +171,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/asset-loans/{id}/damage": {
+    "/asset-loans/{asset_loan}/damage": {
         parameters: {
             query?: never;
             header?: never;
@@ -192,7 +192,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/asset-loans/{id}/handover": {
+    "/asset-loans/{asset_loan}/handover": {
         parameters: {
             query?: never;
             header?: never;
@@ -214,7 +214,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/asset-loans/{id}/pdf": {
+    "/asset-loans/{asset_loan}/pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -234,7 +234,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/asset-loans/{id}/return": {
+    "/asset-loans/{asset_loan}/return": {
         parameters: {
             query?: never;
             header?: never;
@@ -254,7 +254,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/asset-loans/{id}/signed": {
+    "/asset-loans/{asset_loan}/signed": {
         parameters: {
             query?: never;
             header?: never;
@@ -327,7 +327,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/assets/{id}": {
+    "/assets/{asset}": {
         parameters: {
             query?: never;
             header?: never;
@@ -348,7 +348,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/assets/{id}/files": {
+    "/assets/{asset}/files": {
         parameters: {
             query?: never;
             header?: never;
@@ -366,7 +366,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/assets/{id}/maintenance": {
+    "/assets/{asset}/maintenance": {
         parameters: {
             query?: never;
             header?: never;
@@ -673,7 +673,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/passkeys/{id}": {
+    "/auth/passkeys/{passkey}": {
         parameters: {
             query?: never;
             header?: never;
@@ -835,7 +835,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bank/transactions/{id}/assign": {
+    "/bank/transactions/{transaction}/assign": {
         parameters: {
             query?: never;
             header?: never;
@@ -855,7 +855,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bank/transactions/{id}/match": {
+    "/bank/transactions/{transaction}/match": {
         parameters: {
             query?: never;
             header?: never;
@@ -893,7 +893,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bodies/{id}/published": {
+    "/bodies/{body}/published": {
         parameters: {
             query?: never;
             header?: never;
@@ -951,7 +951,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bookings/{id}": {
+    "/bookings/{booking}": {
         parameters: {
             query?: never;
             header?: never;
@@ -971,7 +971,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bookings/{id}/cancel": {
+    "/bookings/{booking}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -991,7 +991,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bookings/{id}/confirm": {
+    "/bookings/{booking}/confirm": {
         parameters: {
             query?: never;
             header?: never;
@@ -1011,7 +1011,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bookings/{id}/reject": {
+    "/bookings/{booking}/reject": {
         parameters: {
             query?: never;
             header?: never;
@@ -1031,7 +1031,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bookings/{id}/status": {
+    "/bookings/{booking}/status": {
         parameters: {
             query?: never;
             header?: never;
@@ -1109,7 +1109,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/cards/{id}/number": {
+    "/cards/{card}/number": {
         parameters: {
             query?: never;
             header?: never;
@@ -1147,7 +1147,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/cash-accounts/{id}": {
+    "/cash-accounts/{cash_account}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1164,7 +1164,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/cash-accounts/{id}/opening": {
+    "/cash-accounts/{cash_account}/opening": {
         parameters: {
             query?: never;
             header?: never;
@@ -1256,7 +1256,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/checkin-accesses/{id}/revoke": {
+    "/checkin-accesses/{checkin_access}/revoke": {
         parameters: {
             query?: never;
             header?: never;
@@ -1293,7 +1293,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/checkin-lists/{id}/accesses": {
+    "/checkin-lists/{checkin_list}/accesses": {
         parameters: {
             query?: never;
             header?: never;
@@ -1311,7 +1311,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/checkin-lists/{id}/scan": {
+    "/checkin-lists/{checkin_list}/scan": {
         parameters: {
             query?: never;
             header?: never;
@@ -1475,7 +1475,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/consistency-checks/{id}": {
+    "/consistency-checks/{consistency_check}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1492,7 +1492,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/consistency-checks/{id}/people": {
+    "/consistency-checks/{consistency_check}/people": {
         parameters: {
             query?: never;
             header?: never;
@@ -1565,7 +1565,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/custom-fields/{id}": {
+    "/custom-fields/{custom_field}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1602,7 +1602,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/document-requests/{id}/decision": {
+    "/document-requests/{document_request}/decision": {
         parameters: {
             query?: never;
             header?: never;
@@ -1738,7 +1738,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/document-types/{id}": {
+    "/document-types/{document_type}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1755,7 +1755,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/documents/{id}": {
+    "/documents/{document}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1772,7 +1772,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/documents/{id}/file": {
+    "/documents/{document}/file": {
         parameters: {
             query?: never;
             header?: never;
@@ -1793,7 +1793,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/documents/{id}/verify": {
+    "/documents/{document}/verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -1941,7 +1941,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/engagements/{id}": {
+    "/engagements/{engagement}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1958,7 +1958,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/engagements/{id}/compensation-preview": {
+    "/engagements/{engagement}/compensation-preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -1978,7 +1978,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/engagements/{id}/compensations": {
+    "/engagements/{engagement}/compensations": {
         parameters: {
             query?: never;
             header?: never;
@@ -1995,7 +1995,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/engagements/{id}/letter": {
+    "/engagements/{engagement}/letter": {
         parameters: {
             query?: never;
             header?: never;
@@ -2015,7 +2015,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/enrollments/{id}/acceptance": {
+    "/enrollments/{enrollment}/acceptance": {
         parameters: {
             query?: never;
             header?: never;
@@ -2035,7 +2035,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/enrollments/{id}/approval": {
+    "/enrollments/{enrollment}/approval": {
         parameters: {
             query?: never;
             header?: never;
@@ -2052,7 +2052,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/enrollments/{id}/assignments": {
+    "/enrollments/{enrollment}/assignments": {
         parameters: {
             query?: never;
             header?: never;
@@ -2079,7 +2079,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/enrollments/{id}/choices": {
+    "/enrollments/{enrollment}/choices": {
         parameters: {
             query?: never;
             header?: never;
@@ -2099,7 +2099,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/enrollments/{id}/resume": {
+    "/enrollments/{enrollment}/resume": {
         parameters: {
             query?: never;
             header?: never;
@@ -2116,7 +2116,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/enrollments/{id}/signatures": {
+    "/enrollments/{enrollment}/signatures": {
         parameters: {
             query?: never;
             header?: never;
@@ -2136,7 +2136,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/enrollments/{id}/suspension": {
+    "/enrollments/{enrollment}/suspension": {
         parameters: {
             query?: never;
             header?: never;
@@ -2153,7 +2153,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/enrollments/{id}/transfer": {
+    "/enrollments/{enrollment}/transfer": {
         parameters: {
             query?: never;
             header?: never;
@@ -2170,7 +2170,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/enrollments/{id}/withdrawal": {
+    "/enrollments/{enrollment}/withdrawal": {
         parameters: {
             query?: never;
             header?: never;
@@ -2187,7 +2187,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/enrollments/{id}/withdrawal-preview": {
+    "/enrollments/{enrollment}/withdrawal-preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -2224,7 +2224,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/estimates/{id}": {
+    "/estimates/{estimate}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2241,7 +2241,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/estimates/{id}/invoice": {
+    "/estimates/{estimate}/invoice": {
         parameters: {
             query?: never;
             header?: never;
@@ -2261,7 +2261,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/estimates/{id}/pdf": {
+    "/estimates/{estimate}/pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -2278,7 +2278,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/estimates/{id}/status": {
+    "/estimates/{estimate}/status": {
         parameters: {
             query?: never;
             header?: never;
@@ -2312,7 +2312,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/expense-claims/{id}/decision": {
+    "/expense-claims/{expense_claim}/decision": {
         parameters: {
             query?: never;
             header?: never;
@@ -2350,7 +2350,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/expenses/{id}/attachment": {
+    "/expenses/{expense}/attachment": {
         parameters: {
             query?: never;
             header?: never;
@@ -2371,7 +2371,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/export-runs/{id}/file": {
+    "/export-runs/{export_run}/file": {
         parameters: {
             query?: never;
             header?: never;
@@ -2405,7 +2405,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/export-templates/{id}": {
+    "/export-templates/{export_template}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2422,7 +2422,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/export-templates/{id}/file": {
+    "/export-templates/{export_template}/file": {
         parameters: {
             query?: never;
             header?: never;
@@ -2439,7 +2439,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/export-templates/{id}/runs": {
+    "/export-templates/{export_template}/runs": {
         parameters: {
             query?: never;
             header?: never;
@@ -2476,7 +2476,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/fiscal-documents/{id}/credit-note": {
+    "/fiscal-documents/{fiscal_document}/credit-note": {
         parameters: {
             query?: never;
             header?: never;
@@ -2496,7 +2496,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/fiscal-documents/{id}/pdf": {
+    "/fiscal-documents/{fiscal_document}/pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -2516,7 +2516,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/fiscal-documents/{id}/reissue": {
+    "/fiscal-documents/{fiscal_document}/reissue": {
         parameters: {
             query?: never;
             header?: never;
@@ -2646,7 +2646,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/guardianships/{id}": {
+    "/guardianships/{guardianship}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2663,7 +2663,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/guardianships/{id}/end": {
+    "/guardianships/{guardianship}/end": {
         parameters: {
             query?: never;
             header?: never;
@@ -2721,7 +2721,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/holidays/{id}": {
+    "/holidays/{holiday}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2835,7 +2835,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/imports/{id}/run": {
+    "/imports/{import}/run": {
         parameters: {
             query?: never;
             header?: never;
@@ -2855,7 +2855,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/imports/{id}/undo": {
+    "/imports/{import}/undo": {
         parameters: {
             query?: never;
             header?: never;
@@ -2894,7 +2894,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/inbound-hooks/{id}": {
+    "/inbound-hooks/{inbound_hook}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2989,7 +2989,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/inventory-sessions/{id}": {
+    "/inventory-sessions/{inventory_session}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3006,7 +3006,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/inventory-sessions/{id}/close": {
+    "/inventory-sessions/{inventory_session}/close": {
         parameters: {
             query?: never;
             header?: never;
@@ -3026,7 +3026,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/inventory-sessions/{id}/report": {
+    "/inventory-sessions/{inventory_session}/report": {
         parameters: {
             query?: never;
             header?: never;
@@ -3043,7 +3043,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/inventory-sessions/{id}/scan": {
+    "/inventory-sessions/{inventory_session}/scan": {
         parameters: {
             query?: never;
             header?: never;
@@ -3081,7 +3081,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/invoices/{id}/xml": {
+    "/invoices/{invoice}/xml": {
         parameters: {
             query?: never;
             header?: never;
@@ -3098,7 +3098,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/issued-documents/{id}/pdf": {
+    "/issued-documents/{issued_document}/pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -3118,7 +3118,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/issued-documents/{id}/signatures": {
+    "/issued-documents/{issued_document}/signatures": {
         parameters: {
             query?: never;
             header?: never;
@@ -3152,7 +3152,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/legal-entities/{id}": {
+    "/legal-entities/{legal_entity}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3169,7 +3169,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/legal-entities/{id}/branding": {
+    "/legal-entities/{legal_entity}/branding": {
         parameters: {
             query?: never;
             header?: never;
@@ -3189,7 +3189,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/legal-entities/{id}/branding/logo": {
+    "/legal-entities/{legal_entity}/branding/logo": {
         parameters: {
             query?: never;
             header?: never;
@@ -3210,7 +3210,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/legal-entities/{id}/branding/signatures/{role}": {
+    "/legal-entities/{legal_entity}/branding/signatures/{role}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3232,7 +3232,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/legal-entities/{id}/conduct-codes": {
+    "/legal-entities/{legal_entity}/conduct-codes": {
         parameters: {
             query?: never;
             header?: never;
@@ -3252,7 +3252,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/legal-entities/{id}/dunning-policy": {
+    "/legal-entities/{legal_entity}/dunning-policy": {
         parameters: {
             query?: never;
             header?: never;
@@ -3270,7 +3270,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/legal-entities/{id}/membership-status-rules": {
+    "/legal-entities/{legal_entity}/membership-status-rules": {
         parameters: {
             query?: never;
             header?: never;
@@ -3291,7 +3291,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/legal-entities/{id}/safeguarding-officer": {
+    "/legal-entities/{legal_entity}/safeguarding-officer": {
         parameters: {
             query?: never;
             header?: never;
@@ -3311,7 +3311,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/legal-entities/{id}/stripe-onboarding": {
+    "/legal-entities/{legal_entity}/stripe-onboarding": {
         parameters: {
             query?: never;
             header?: never;
@@ -3402,7 +3402,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/loan-requests/{id}/decision": {
+    "/loan-requests/{loan_request}/decision": {
         parameters: {
             query?: never;
             header?: never;
@@ -3474,7 +3474,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/membership-applications/{id}/decision": {
+    "/membership-applications/{membership_application}/decision": {
         parameters: {
             query?: never;
             header?: never;
@@ -3494,7 +3494,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/membership-applications/{id}/payment": {
+    "/membership-applications/{membership_application}/payment": {
         parameters: {
             query?: never;
             header?: never;
@@ -3550,7 +3550,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/membership-types/{id}": {
+    "/membership-types/{membership_type}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3700,7 +3700,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/memberships/{id}": {
+    "/memberships/{membership}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3717,7 +3717,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/memberships/{id}/category": {
+    "/memberships/{membership}/category": {
         parameters: {
             query?: never;
             header?: never;
@@ -3734,7 +3734,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/memberships/{id}/fees": {
+    "/memberships/{membership}/fees": {
         parameters: {
             query?: never;
             header?: never;
@@ -3756,7 +3756,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/memberships/{id}/number": {
+    "/memberships/{membership}/number": {
         parameters: {
             query?: never;
             header?: never;
@@ -3777,7 +3777,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/memberships/{id}/periods": {
+    "/memberships/{membership}/periods": {
         parameters: {
             query?: never;
             header?: never;
@@ -3797,7 +3797,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/memberships/{id}/status": {
+    "/memberships/{membership}/status": {
         parameters: {
             query?: never;
             header?: never;
@@ -3818,7 +3818,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/merges/{id}/undo": {
+    "/merges/{merge}/undo": {
         parameters: {
             query?: never;
             header?: never;
@@ -3907,7 +3907,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/network-memberships/{id}": {
+    "/network-memberships/{network_membership}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3945,7 +3945,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/notes/{id}": {
+    "/notes/{note}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3981,7 +3981,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/notices/{id}": {
+    "/notices/{notice}": {
         parameters: {
             query?: never;
             header?: never;
@@ -4001,7 +4001,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/notices/{id}/publish": {
+    "/notices/{notice}/publish": {
         parameters: {
             query?: never;
             header?: never;
@@ -4094,7 +4094,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/oauth/grants/{id}": {
+    "/oauth/grants/{grant}": {
         parameters: {
             query?: never;
             header?: never;
@@ -4131,7 +4131,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/occurrences/{id}": {
+    "/occurrences/{occurrence}": {
         parameters: {
             query?: never;
             header?: never;
@@ -4155,7 +4155,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/occurrences/{id}/record": {
+    "/occurrences/{occurrence}/record": {
         parameters: {
             query?: never;
             header?: never;
@@ -4175,7 +4175,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/occurrences/{id}/recovery": {
+    "/occurrences/{occurrence}/recovery": {
         parameters: {
             query?: never;
             header?: never;
@@ -4195,7 +4195,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/occurrences/{id}/recovery-grants": {
+    "/occurrences/{occurrence}/recovery-grants": {
         parameters: {
             query?: never;
             header?: never;
@@ -4215,7 +4215,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offer-schedules/{id}": {
+    "/offer-schedules/{offer_schedule}": {
         parameters: {
             query?: never;
             header?: never;
@@ -4273,7 +4273,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offer-types/{id}": {
+    "/offer-types/{offer_type}": {
         parameters: {
             query?: never;
             header?: never;
@@ -4290,7 +4290,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offer-types/{id}/requirements": {
+    "/offer-types/{offer_type}/requirements": {
         parameters: {
             query?: never;
             header?: never;
@@ -4325,7 +4325,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}": {
+    "/offers/{offer}": {
         parameters: {
             query?: never;
             header?: never;
@@ -4343,7 +4343,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/addons": {
+    "/offers/{offer}/addons": {
         parameters: {
             query?: never;
             header?: never;
@@ -4361,7 +4361,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/dunning-policy": {
+    "/offers/{offer}/dunning-policy": {
         parameters: {
             query?: never;
             header?: never;
@@ -4378,7 +4378,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/enrollments": {
+    "/offers/{offer}/enrollments": {
         parameters: {
             query?: never;
             header?: never;
@@ -4399,7 +4399,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/enrollments/bulk": {
+    "/offers/{offer}/enrollments/bulk": {
         parameters: {
             query?: never;
             header?: never;
@@ -4416,7 +4416,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/loan-kit": {
+    "/offers/{offer}/loan-kit": {
         parameters: {
             query?: never;
             header?: never;
@@ -4434,7 +4434,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/loan-kit/pending": {
+    "/offers/{offer}/loan-kit/pending": {
         parameters: {
             query?: never;
             header?: never;
@@ -4451,7 +4451,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/occurrences": {
+    "/offers/{offer}/occurrences": {
         parameters: {
             query?: never;
             header?: never;
@@ -4472,7 +4472,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/occurrences/generate": {
+    "/offers/{offer}/occurrences/generate": {
         parameters: {
             query?: never;
             header?: never;
@@ -4493,7 +4493,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/options": {
+    "/offers/{offer}/options": {
         parameters: {
             query?: never;
             header?: never;
@@ -4513,7 +4513,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/pass-rule": {
+    "/offers/{offer}/pass-rule": {
         parameters: {
             query?: never;
             header?: never;
@@ -4531,7 +4531,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/prices": {
+    "/offers/{offer}/prices": {
         parameters: {
             query?: never;
             header?: never;
@@ -4549,7 +4549,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/requirements": {
+    "/offers/{offer}/requirements": {
         parameters: {
             query?: never;
             header?: never;
@@ -4569,7 +4569,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/rule-preview": {
+    "/offers/{offer}/rule-preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -4589,7 +4589,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/schedules": {
+    "/offers/{offer}/schedules": {
         parameters: {
             query?: never;
             header?: never;
@@ -4607,7 +4607,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offers/{id}/teachers": {
+    "/offers/{offer}/teachers": {
         parameters: {
             query?: never;
             header?: never;
@@ -4645,7 +4645,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offices/{id}/end": {
+    "/offices/{office}/end": {
         parameters: {
             query?: never;
             header?: never;
@@ -4662,7 +4662,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offices/{id}/tasks": {
+    "/offices/{office}/tasks": {
         parameters: {
             query?: never;
             header?: never;
@@ -4697,7 +4697,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/option-lists/{id}": {
+    "/option-lists/{option_list}": {
         parameters: {
             query?: never;
             header?: never;
@@ -4732,7 +4732,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/organizations/{id}": {
+    "/organizations/{organization}": {
         parameters: {
             query?: never;
             header?: never;
@@ -4749,7 +4749,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/organizations/{id}/estimates": {
+    "/organizations/{organization}/estimates": {
         parameters: {
             query?: never;
             header?: never;
@@ -4766,7 +4766,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/organizations/{id}/invoices": {
+    "/organizations/{organization}/invoices": {
         parameters: {
             query?: never;
             header?: never;
@@ -4783,7 +4783,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/payee-accounts/{id}/verify": {
+    "/payee-accounts/{payee_account}/verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -4840,7 +4840,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/payments/{id}/receipt": {
+    "/payments/{payment}/receipt": {
         parameters: {
             query?: never;
             header?: never;
@@ -4857,7 +4857,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/payments/{id}/refund": {
+    "/payments/{payment}/refund": {
         parameters: {
             query?: never;
             header?: never;
@@ -4878,7 +4878,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/payments/{id}/void": {
+    "/payments/{payment}/void": {
         parameters: {
             query?: never;
             header?: never;
@@ -4922,7 +4922,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/payout-batches/{id}/xml": {
+    "/payout-batches/{payout_batch}/xml": {
         parameters: {
             query?: never;
             header?: never;
@@ -4959,7 +4959,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/person-relations/{id}/end": {
+    "/person-relations/{person_relation}/end": {
         parameters: {
             query?: never;
             header?: never;
@@ -4993,7 +4993,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/person-relationships/{id}/custom": {
+    "/person-relationships/{person_relationship}/custom": {
         parameters: {
             query?: never;
             header?: never;
@@ -5010,7 +5010,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/person-relationships/{id}/end": {
+    "/person-relationships/{person_relationship}/end": {
         parameters: {
             query?: never;
             header?: never;
@@ -5159,7 +5159,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}": {
+    "/persons/{person}": {
         parameters: {
             query?: never;
             header?: never;
@@ -5178,7 +5178,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/access": {
+    "/persons/{person}/access": {
         parameters: {
             query?: never;
             header?: never;
@@ -5195,7 +5195,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/anonymize": {
+    "/persons/{person}/anonymize": {
         parameters: {
             query?: never;
             header?: never;
@@ -5217,7 +5217,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/cards": {
+    "/persons/{person}/cards": {
         parameters: {
             query?: never;
             header?: never;
@@ -5234,7 +5234,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/charges": {
+    "/persons/{person}/charges": {
         parameters: {
             query?: never;
             header?: never;
@@ -5255,7 +5255,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/checks": {
+    "/persons/{person}/checks": {
         parameters: {
             query?: never;
             header?: never;
@@ -5272,7 +5272,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/compensation-declaration": {
+    "/persons/{person}/compensation-declaration": {
         parameters: {
             query?: never;
             header?: never;
@@ -5292,7 +5292,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/conduct-acceptance": {
+    "/persons/{person}/conduct-acceptance": {
         parameters: {
             query?: never;
             header?: never;
@@ -5309,7 +5309,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/consents": {
+    "/persons/{person}/consents": {
         parameters: {
             query?: never;
             header?: never;
@@ -5334,7 +5334,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/credit": {
+    "/persons/{person}/credit": {
         parameters: {
             query?: never;
             header?: never;
@@ -5351,7 +5351,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/custom": {
+    "/persons/{person}/custom": {
         parameters: {
             query?: never;
             header?: never;
@@ -5375,7 +5375,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/data-export": {
+    "/persons/{person}/data-export": {
         parameters: {
             query?: never;
             header?: never;
@@ -5395,7 +5395,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/deceased": {
+    "/persons/{person}/deceased": {
         parameters: {
             query?: never;
             header?: never;
@@ -5420,7 +5420,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/documents": {
+    "/persons/{person}/documents": {
         parameters: {
             query?: never;
             header?: never;
@@ -5438,7 +5438,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/expense-claims": {
+    "/persons/{person}/expense-claims": {
         parameters: {
             query?: never;
             header?: never;
@@ -5455,7 +5455,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/family": {
+    "/persons/{person}/family": {
         parameters: {
             query?: never;
             header?: never;
@@ -5472,7 +5472,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/issued-documents": {
+    "/persons/{person}/issued-documents": {
         parameters: {
             query?: never;
             header?: never;
@@ -5493,7 +5493,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/issued-documents/preview": {
+    "/persons/{person}/issued-documents/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -5514,7 +5514,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/merges": {
+    "/persons/{person}/merges": {
         parameters: {
             query?: never;
             header?: never;
@@ -5531,7 +5531,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/notes": {
+    "/persons/{person}/notes": {
         parameters: {
             query?: never;
             header?: never;
@@ -5548,7 +5548,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/passes": {
+    "/persons/{person}/passes": {
         parameters: {
             query?: never;
             header?: never;
@@ -5565,7 +5565,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/payee-account": {
+    "/persons/{person}/payee-account": {
         parameters: {
             query?: never;
             header?: never;
@@ -5586,7 +5586,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/payments": {
+    "/persons/{person}/payments": {
         parameters: {
             query?: never;
             header?: never;
@@ -5603,7 +5603,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/relations": {
+    "/persons/{person}/relations": {
         parameters: {
             query?: never;
             header?: never;
@@ -5620,7 +5620,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/relationships": {
+    "/persons/{person}/relationships": {
         parameters: {
             query?: never;
             header?: never;
@@ -5637,7 +5637,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/restore": {
+    "/persons/{person}/restore": {
         parameters: {
             query?: never;
             header?: never;
@@ -5654,7 +5654,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/standing-groups": {
+    "/persons/{person}/standing-groups": {
         parameters: {
             query?: never;
             header?: never;
@@ -5671,7 +5671,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/tax-summary": {
+    "/persons/{person}/tax-summary": {
         parameters: {
             query?: never;
             header?: never;
@@ -5688,7 +5688,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/tax-summary/document": {
+    "/persons/{person}/tax-summary/document": {
         parameters: {
             query?: never;
             header?: never;
@@ -5708,7 +5708,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/persons/{id}/timeline": {
+    "/persons/{person}/timeline": {
         parameters: {
             query?: never;
             header?: never;
@@ -5827,7 +5827,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/platform/recoveries/{id}/complete": {
+    "/platform/recoveries/{recovery}/complete": {
         parameters: {
             query?: never;
             header?: never;
@@ -5878,7 +5878,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/platform/tenants/{id}/accounts": {
+    "/platform/tenants/{tenant}/accounts": {
         parameters: {
             query?: never;
             header?: never;
@@ -5895,7 +5895,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/platform/tenants/{id}/recovery": {
+    "/platform/tenants/{tenant}/recovery": {
         parameters: {
             query?: never;
             header?: never;
@@ -5912,7 +5912,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/platform/tenants/{id}/status": {
+    "/platform/tenants/{tenant}/status": {
         parameters: {
             query?: never;
             header?: never;
@@ -5929,7 +5929,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/platform/tenants/{id}/support": {
+    "/platform/tenants/{tenant}/support": {
         parameters: {
             query?: never;
             header?: never;
@@ -6060,7 +6060,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/portal/documents/{id}/pdf": {
+    "/portal/documents/{document}/pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -6097,7 +6097,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/portal/engagements/{id}/acknowledge": {
+    "/portal/engagements/{engagement}/acknowledge": {
         parameters: {
             query?: never;
             header?: never;
@@ -6210,7 +6210,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/portal/offers/{id}/notices": {
+    "/portal/offers/{offer}/notices": {
         parameters: {
             query?: never;
             header?: never;
@@ -6250,7 +6250,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/portal/people/{id}": {
+    "/portal/people/{person}": {
         parameters: {
             query?: never;
             header?: never;
@@ -6267,7 +6267,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/portal/people/{id}/absences": {
+    "/portal/people/{person}/absences": {
         parameters: {
             query?: never;
             header?: never;
@@ -6287,7 +6287,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/portal/people/{id}/cards": {
+    "/portal/people/{person}/cards": {
         parameters: {
             query?: never;
             header?: never;
@@ -6304,7 +6304,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/portal/people/{id}/cards/{code}/pdf": {
+    "/portal/people/{person}/cards/{code}/pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -6324,7 +6324,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/portal/people/{id}/documents": {
+    "/portal/people/{person}/documents": {
         parameters: {
             query?: never;
             header?: never;
@@ -6348,7 +6348,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/portal/people/{id}/guardians": {
+    "/portal/people/{person}/documents/{document}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dal portale: il file di un documento proprio o di un figlio. */
+        get: operations["portal_download"];
+        /** Dal portale: carica il file di un documento proprio o di un figlio, finché non è verificato. */
+        put: operations["portal_upload"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/people/{person}/guardians": {
         parameters: {
             query?: never;
             header?: never;
@@ -6369,7 +6387,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/portal/people/{id}/recoveries": {
+    "/portal/people/{person}/recoveries": {
         parameters: {
             query?: never;
             header?: never;
@@ -6386,7 +6404,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/portal/people/{id}/register": {
+    "/portal/people/{person}/register": {
         parameters: {
             query?: never;
             header?: never;
@@ -6396,24 +6414,6 @@ export interface paths {
         /** Il registro di una persona della famiglia: lezioni, presenze, argomenti e compiti. */
         get: operations["register"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/portal/people/{person}/documents/{id}/file": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Dal portale: il file di un documento proprio o di un figlio. */
-        get: operations["portal_download"];
-        /** Dal portale: carica il file di un documento proprio o di un figlio, finché non è verificato. */
-        put: operations["portal_upload"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6510,7 +6510,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/practices/{id}": {
+    "/practices/{practice}": {
         parameters: {
             query?: never;
             header?: never;
@@ -6545,7 +6545,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/price-lists/{id}": {
+    "/price-lists/{price_list}": {
         parameters: {
             query?: never;
             header?: never;
@@ -7059,7 +7059,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/public/spaces/{id}/slots": {
+    "/public/spaces/{space}/slots": {
         parameters: {
             query?: never;
             header?: never;
@@ -7188,7 +7188,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/relationship-types/{id}": {
+    "/relationship-types/{relationship_type}": {
         parameters: {
             query?: never;
             header?: never;
@@ -7311,7 +7311,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/role-assignments/{id}/end": {
+    "/role-assignments/{role_assignment}/end": {
         parameters: {
             query?: never;
             header?: never;
@@ -7349,7 +7349,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/roles/{id}": {
+    "/roles/{role}": {
         parameters: {
             query?: never;
             header?: never;
@@ -7401,7 +7401,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/safeguarding-reports/{id}": {
+    "/safeguarding-reports/{safeguarding_report}": {
         parameters: {
             query?: never;
             header?: never;
@@ -7418,7 +7418,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/safeguarding-reports/{id}/status": {
+    "/safeguarding-reports/{safeguarding_report}/status": {
         parameters: {
             query?: never;
             header?: never;
@@ -7470,7 +7470,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/seasons/{id}": {
+    "/seasons/{season}": {
         parameters: {
             query?: never;
             header?: never;
@@ -7504,7 +7504,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/space-closures/{id}": {
+    "/space-closures/{space_closure}": {
         parameters: {
             query?: never;
             header?: never;
@@ -7539,7 +7539,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/spaces/{id}": {
+    "/spaces/{space}": {
         parameters: {
             query?: never;
             header?: never;
@@ -7559,7 +7559,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/spaces/{id}/booking-settings": {
+    "/spaces/{space}/booking-settings": {
         parameters: {
             query?: never;
             header?: never;
@@ -7577,7 +7577,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/spaces/{id}/bookings/export": {
+    "/spaces/{space}/bookings/export": {
         parameters: {
             query?: never;
             header?: never;
@@ -7597,7 +7597,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/spaces/{id}/checkin-lists": {
+    "/spaces/{space}/checkin-lists": {
         parameters: {
             query?: never;
             header?: never;
@@ -7618,7 +7618,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/spaces/{id}/closures": {
+    "/spaces/{space}/closures": {
         parameters: {
             query?: never;
             header?: never;
@@ -7638,7 +7638,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/spaces/{id}/occupations": {
+    "/spaces/{space}/occupations": {
         parameters: {
             query?: never;
             header?: never;
@@ -7658,7 +7658,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/spaces/{id}/slots": {
+    "/spaces/{space}/slots": {
         parameters: {
             query?: never;
             header?: never;
@@ -7773,7 +7773,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/standing-group-members/{id}/change": {
+    "/standing-group-members/{standing_group_member}/change": {
         parameters: {
             query?: never;
             header?: never;
@@ -7793,7 +7793,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/standing-group-members/{id}/end": {
+    "/standing-group-members/{standing_group_member}/end": {
         parameters: {
             query?: never;
             header?: never;
@@ -7828,7 +7828,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/standing-groups/{id}": {
+    "/standing-groups/{standing_group}": {
         parameters: {
             query?: never;
             header?: never;
@@ -7845,7 +7845,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/standing-groups/{id}/members": {
+    "/standing-groups/{standing_group}/members": {
         parameters: {
             query?: never;
             header?: never;
@@ -7915,7 +7915,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/tasks/{id}/done": {
+    "/tasks/{task}/done": {
         parameters: {
             query?: never;
             header?: never;
@@ -8170,7 +8170,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/units/{id}": {
+    "/units/{unit}": {
         parameters: {
             query?: never;
             header?: never;
@@ -8313,7 +8313,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/webhooks/{id}": {
+    "/webhooks/{webhook}": {
         parameters: {
             query?: never;
             header?: never;
@@ -8330,7 +8330,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/webhooks/{id}/test": {
+    "/webhooks/{webhook}/test": {
         parameters: {
             query?: never;
             header?: never;
@@ -8383,7 +8383,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/widgets/{id}": {
+    "/widgets/{widget}": {
         parameters: {
             query?: never;
             header?: never;
@@ -14876,7 +14876,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                api_key: string;
             };
             cookie?: never;
         };
@@ -14952,7 +14952,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                asset_file: string;
             };
             cookie?: never;
         };
@@ -14981,7 +14981,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                asset_file: string;
             };
             cookie?: never;
         };
@@ -15096,7 +15096,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                asset_loan: string;
             };
             cookie?: never;
         };
@@ -15135,7 +15135,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                asset_loan: string;
             };
             cookie?: never;
         };
@@ -15176,7 +15176,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                asset_loan: string;
             };
             cookie?: never;
         };
@@ -15217,7 +15217,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                asset_loan: string;
             };
             cookie?: never;
         };
@@ -15247,7 +15247,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                asset_loan: string;
             };
             cookie?: never;
         };
@@ -15286,7 +15286,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                asset_loan: string;
             };
             cookie?: never;
         };
@@ -15440,7 +15440,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description id o codice */
-                id: string;
+                asset: string;
             };
             cookie?: never;
         };
@@ -15469,7 +15469,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                asset: string;
             };
             cookie?: never;
         };
@@ -15508,7 +15508,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                asset: string;
             };
             cookie?: never;
         };
@@ -15532,7 +15532,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                asset: string;
             };
             cookie?: never;
         };
@@ -15574,7 +15574,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                asset: string;
             };
             cookie?: never;
         };
@@ -16203,7 +16203,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                passkey: string;
             };
             cookie?: never;
         };
@@ -16447,7 +16447,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                transaction: string;
             };
             cookie?: never;
         };
@@ -16489,7 +16489,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                transaction: string;
             };
             cookie?: never;
         };
@@ -16574,7 +16574,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                body: string;
             };
             cookie?: never;
         };
@@ -16699,7 +16699,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                booking: string;
             };
             cookie?: never;
         };
@@ -16740,7 +16740,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                booking: string;
             };
             cookie?: never;
         };
@@ -16780,7 +16780,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                booking: string;
             };
             cookie?: never;
         };
@@ -16817,7 +16817,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                booking: string;
             };
             cookie?: never;
         };
@@ -16856,7 +16856,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                booking: string;
             };
             cookie?: never;
         };
@@ -16997,7 +16997,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                card: string;
             };
             cookie?: never;
         };
@@ -17083,7 +17083,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                cash_account: string;
             };
             cookie?: never;
         };
@@ -17122,7 +17122,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                cash_account: string;
             };
             cookie?: never;
         };
@@ -17281,7 +17281,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                checkin_access: string;
             };
             cookie?: never;
         };
@@ -17327,7 +17327,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                checkin_list: string;
             };
             cookie?: never;
         };
@@ -17348,7 +17348,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                checkin_list: string;
             };
             cookie?: never;
         };
@@ -17381,7 +17381,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                checkin_list: string;
             };
             cookie?: never;
         };
@@ -17663,7 +17663,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                consistency_check: string;
             };
             cookie?: never;
         };
@@ -17705,7 +17705,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                consistency_check: string;
             };
             cookie?: never;
         };
@@ -17880,7 +17880,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                custom_field: string;
             };
             cookie?: never;
         };
@@ -17935,7 +17935,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                document_request: string;
             };
             cookie?: never;
         };
@@ -18254,7 +18254,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                document_type: string;
             };
             cookie?: never;
         };
@@ -18287,7 +18287,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                document: string;
             };
             cookie?: never;
         };
@@ -18316,7 +18316,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                document: string;
             };
             cookie?: never;
         };
@@ -18348,7 +18348,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                document: string;
             };
             cookie?: never;
         };
@@ -18388,7 +18388,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                document: string;
             };
             cookie?: never;
         };
@@ -18729,7 +18729,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                engagement: string;
             };
             cookie?: never;
         };
@@ -18771,7 +18771,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                engagement: string;
             };
             cookie?: never;
         };
@@ -18792,7 +18792,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                engagement: string;
             };
             cookie?: never;
         };
@@ -18825,7 +18825,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                engagement: string;
             };
             cookie?: never;
         };
@@ -18854,7 +18854,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                enrollment: string;
             };
             cookie?: never;
         };
@@ -18893,7 +18893,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                enrollment: string;
             };
             cookie?: never;
         };
@@ -18922,7 +18922,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                enrollment: string;
             };
             cookie?: never;
         };
@@ -18943,7 +18943,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                enrollment: string;
             };
             cookie?: never;
         };
@@ -18985,7 +18985,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                enrollment: string;
             };
             cookie?: never;
         };
@@ -19036,7 +19036,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                enrollment: string;
             };
             cookie?: never;
         };
@@ -19063,7 +19063,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                enrollment: string;
             };
             cookie?: never;
         };
@@ -19106,7 +19106,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                enrollment: string;
             };
             cookie?: never;
         };
@@ -19148,7 +19148,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                enrollment: string;
             };
             cookie?: never;
         };
@@ -19190,7 +19190,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                enrollment: string;
             };
             cookie?: never;
         };
@@ -19227,7 +19227,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                enrollment: string;
             };
             cookie?: never;
         };
@@ -19296,7 +19296,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                estimate: string;
             };
             cookie?: never;
         };
@@ -19338,7 +19338,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                estimate: string;
             };
             cookie?: never;
         };
@@ -19376,7 +19376,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                estimate: string;
             };
             cookie?: never;
         };
@@ -19415,7 +19415,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                estimate: string;
             };
             cookie?: never;
         };
@@ -19478,7 +19478,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                expense_claim: string;
             };
             cookie?: never;
         };
@@ -19567,7 +19567,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                expense: string;
             };
             cookie?: never;
         };
@@ -19598,7 +19598,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                expense: string;
             };
             cookie?: never;
         };
@@ -19629,7 +19629,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                export_run: string;
             };
             cookie?: never;
         };
@@ -19689,7 +19689,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                export_template: string;
             };
             cookie?: never;
         };
@@ -19728,7 +19728,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                export_template: string;
             };
             cookie?: never;
         };
@@ -19757,7 +19757,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                export_template: string;
             };
             cookie?: never;
         };
@@ -19805,7 +19805,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                fiscal_document: string;
             };
             cookie?: never;
         };
@@ -19856,7 +19856,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                fiscal_document: string;
             };
             cookie?: never;
         };
@@ -19895,7 +19895,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                fiscal_document: string;
             };
             cookie?: never;
         };
@@ -20117,7 +20117,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                guardianship: string;
             };
             cookie?: never;
         };
@@ -20150,7 +20150,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                guardianship: string;
             };
             cookie?: never;
         };
@@ -20259,7 +20259,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                holiday: string;
             };
             cookie?: never;
         };
@@ -20532,7 +20532,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                import: string;
             };
             cookie?: never;
         };
@@ -20575,7 +20575,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                import: string;
             };
             cookie?: never;
         };
@@ -20654,7 +20654,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                inbound_hook: string;
             };
             cookie?: never;
         };
@@ -20685,7 +20685,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                inbound_hook: string;
             };
             cookie?: never;
         };
@@ -20883,7 +20883,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                inventory_session: string;
             };
             cookie?: never;
         };
@@ -20912,7 +20912,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                inventory_session: string;
             };
             cookie?: never;
         };
@@ -20948,7 +20948,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                inventory_session: string;
             };
             cookie?: never;
         };
@@ -20970,7 +20970,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                inventory_session: string;
             };
             cookie?: never;
         };
@@ -21051,7 +21051,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                invoice: string;
             };
             cookie?: never;
         };
@@ -21081,7 +21081,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                issued_document: string;
             };
             cookie?: never;
         };
@@ -21121,7 +21121,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                issued_document: string;
             };
             cookie?: never;
         };
@@ -21212,7 +21212,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                legal_entity: string;
             };
             cookie?: never;
         };
@@ -21263,7 +21263,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                legal_entity: string;
             };
             cookie?: never;
         };
@@ -21305,7 +21305,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                legal_entity: string;
             };
             cookie?: never;
         };
@@ -21347,7 +21347,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                legal_entity: string;
             };
             cookie?: never;
         };
@@ -21367,7 +21367,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                legal_entity: string;
                 /** @description `president` o `secretary` */
                 role: string;
             };
@@ -21411,7 +21411,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                legal_entity: string;
                 role: string;
             };
             cookie?: never;
@@ -21440,7 +21440,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                legal_entity: string;
             };
             cookie?: never;
         };
@@ -21473,7 +21473,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                legal_entity: string;
             };
             cookie?: never;
         };
@@ -21494,7 +21494,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                legal_entity: string;
             };
             cookie?: never;
         };
@@ -21526,7 +21526,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                legal_entity: string;
             };
             cookie?: never;
         };
@@ -21560,7 +21560,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                legal_entity: string;
             };
             cookie?: never;
         };
@@ -21591,7 +21591,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                legal_entity: string;
             };
             cookie?: never;
         };
@@ -21776,7 +21776,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                loan_request: string;
             };
             cookie?: never;
         };
@@ -21936,7 +21936,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                membership_application: string;
             };
             cookie?: never;
         };
@@ -21980,7 +21980,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                membership_application: string;
             };
             cookie?: never;
         };
@@ -22096,7 +22096,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                membership_type: string;
             };
             cookie?: never;
         };
@@ -22343,7 +22343,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                membership: string;
             };
             cookie?: never;
         };
@@ -22373,7 +22373,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                membership: string;
             };
             cookie?: never;
         };
@@ -22406,7 +22406,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                membership: string;
             };
             cookie?: never;
         };
@@ -22449,7 +22449,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                membership: string;
             };
             cookie?: never;
         };
@@ -22499,7 +22499,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                membership: string;
             };
             cookie?: never;
         };
@@ -22533,7 +22533,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                membership: string;
             };
             cookie?: never;
         };
@@ -22566,7 +22566,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                merge: string;
             };
             cookie?: never;
         };
@@ -22726,7 +22726,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                network_membership: string;
             };
             cookie?: never;
         };
@@ -22765,7 +22765,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                network_membership: string;
             };
             cookie?: never;
         };
@@ -22822,7 +22822,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                note: string;
             };
             cookie?: never;
         };
@@ -22855,7 +22855,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                note: string;
             };
             cookie?: never;
         };
@@ -22946,7 +22946,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                notice: string;
             };
             cookie?: never;
         };
@@ -22987,7 +22987,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                notice: string;
             };
             cookie?: never;
         };
@@ -23167,7 +23167,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                grant: string;
             };
             cookie?: never;
         };
@@ -23219,7 +23219,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                occurrence: string;
             };
             cookie?: never;
         };
@@ -23248,7 +23248,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                occurrence: string;
             };
             cookie?: never;
         };
@@ -23292,7 +23292,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                occurrence: string;
             };
             cookie?: never;
         };
@@ -23341,7 +23341,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                occurrence: string;
             };
             cookie?: never;
         };
@@ -23392,7 +23392,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                occurrence: string;
             };
             cookie?: never;
         };
@@ -23442,7 +23442,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer_schedule: string;
             };
             cookie?: never;
         };
@@ -23548,7 +23548,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer_type: string;
             };
             cookie?: never;
         };
@@ -23581,7 +23581,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer_type: string;
             };
             cookie?: never;
         };
@@ -23674,7 +23674,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -23704,7 +23704,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -23737,7 +23737,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -23758,7 +23758,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -23790,7 +23790,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -23822,7 +23822,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -23843,7 +23843,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -23886,7 +23886,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -23920,7 +23920,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -23949,7 +23949,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -23988,7 +23988,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24009,7 +24009,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24068,7 +24068,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24101,7 +24101,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24143,7 +24143,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24172,7 +24172,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24212,7 +24212,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24233,7 +24233,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24274,7 +24274,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24307,7 +24307,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24341,7 +24341,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24362,7 +24362,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24396,7 +24396,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24417,7 +24417,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -24479,7 +24479,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                office: string;
             };
             cookie?: never;
         };
@@ -24510,7 +24510,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                office: string;
             };
             cookie?: never;
         };
@@ -24591,7 +24591,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                option_list: string;
             };
             cookie?: never;
         };
@@ -24677,7 +24677,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                organization: string;
             };
             cookie?: never;
         };
@@ -24710,7 +24710,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                organization: string;
             };
             cookie?: never;
         };
@@ -24731,7 +24731,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                organization: string;
             };
             cookie?: never;
         };
@@ -24752,7 +24752,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                payee_account: string;
             };
             cookie?: never;
         };
@@ -24852,7 +24852,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                payment: string;
             };
             cookie?: never;
         };
@@ -24890,7 +24890,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                payment: string;
             };
             cookie?: never;
         };
@@ -24924,7 +24924,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                payment: string;
             };
             cookie?: never;
         };
@@ -25017,7 +25017,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                payout_batch: string;
             };
             cookie?: never;
         };
@@ -25088,7 +25088,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person_relation: string;
             };
             cookie?: never;
         };
@@ -25158,7 +25158,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person_relationship: string;
             };
             cookie?: never;
         };
@@ -25200,7 +25200,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person_relationship: string;
             };
             cookie?: never;
         };
@@ -25539,7 +25539,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25578,7 +25578,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25630,7 +25630,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25668,7 +25668,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25698,7 +25698,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25739,7 +25739,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25760,7 +25760,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25781,7 +25781,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25815,7 +25815,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25836,7 +25836,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25867,7 +25867,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25898,7 +25898,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25919,7 +25919,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25951,7 +25951,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -25972,7 +25972,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26002,7 +26002,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26044,7 +26044,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26074,7 +26074,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26116,7 +26116,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26145,7 +26145,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26166,7 +26166,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26209,7 +26209,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26242,7 +26242,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26272,7 +26272,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26293,7 +26293,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26336,7 +26336,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26380,7 +26380,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26401,7 +26401,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26444,7 +26444,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26473,7 +26473,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26494,7 +26494,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26527,7 +26527,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26548,7 +26548,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26569,7 +26569,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26590,7 +26590,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26619,7 +26619,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26643,7 +26643,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26664,7 +26664,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26698,7 +26698,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -26873,7 +26873,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                recovery: string;
             };
             cookie?: never;
         };
@@ -26977,7 +26977,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                tenant: string;
             };
             cookie?: never;
         };
@@ -26998,7 +26998,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                tenant: string;
             };
             cookie?: never;
         };
@@ -27031,7 +27031,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                tenant: string;
             };
             cookie?: never;
         };
@@ -27062,7 +27062,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                tenant: string;
             };
             cookie?: never;
         };
@@ -27280,7 +27280,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                document: string;
             };
             cookie?: never;
         };
@@ -27329,7 +27329,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                engagement: string;
             };
             cookie?: never;
         };
@@ -27549,7 +27549,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                offer: string;
             };
             cookie?: never;
         };
@@ -27610,7 +27610,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -27639,7 +27639,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -27681,7 +27681,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -27710,7 +27710,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
                 code: string;
             };
             cookie?: never;
@@ -27750,7 +27750,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -27779,7 +27779,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -27816,12 +27816,86 @@ export interface operations {
             };
         };
     };
+    portal_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    portal_upload: {
+        parameters: {
+            query: {
+                /** @description Nome del file, come l'ha scelto chi carica. */
+                name: string;
+            };
+            header?: never;
+            path: {
+                person: string;
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `document.file_invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     invite_guardian: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -27882,7 +27956,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -27914,7 +27988,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                person: string;
             };
             cookie?: never;
         };
@@ -27926,80 +28000,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FamilyLesson"][];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    portal_download: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                person: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/octet-stream": number[];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    portal_upload: {
-        parameters: {
-            query: {
-                /** @description Nome del file, come l'ha scelto chi carica. */
-                name: string;
-            };
-            header?: never;
-            path: {
-                person: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/octet-stream": number[];
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description `document.file_invalid` (con `detail`) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {
@@ -28159,7 +28159,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                practice: string;
             };
             cookie?: never;
         };
@@ -28258,7 +28258,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                price_list: string;
             };
             cookie?: never;
         };
@@ -28299,7 +28299,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                price_list: string;
             };
             cookie?: never;
         };
@@ -29183,7 +29183,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                space: string;
             };
             cookie?: never;
         };
@@ -29458,7 +29458,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                relationship_type: string;
             };
             cookie?: never;
         };
@@ -29678,7 +29678,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                role_assignment: string;
             };
             cookie?: never;
         };
@@ -29785,7 +29785,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                role: string;
             };
             cookie?: never;
         };
@@ -29815,7 +29815,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                role: string;
             };
             cookie?: never;
         };
@@ -29895,7 +29895,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                safeguarding_report: string;
             };
             cookie?: never;
         };
@@ -29924,7 +29924,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                safeguarding_report: string;
             };
             cookie?: never;
         };
@@ -30045,7 +30045,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                season: string;
             };
             cookie?: never;
         };
@@ -30115,7 +30115,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                space_closure: string;
             };
             cookie?: never;
         };
@@ -30202,7 +30202,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                space: string;
             };
             cookie?: never;
         };
@@ -30242,7 +30242,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                space: string;
             };
             cookie?: never;
         };
@@ -30271,7 +30271,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                space: string;
             };
             cookie?: never;
         };
@@ -30308,7 +30308,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                space: string;
             };
             cookie?: never;
         };
@@ -30338,7 +30338,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                space: string;
             };
             cookie?: never;
         };
@@ -30359,7 +30359,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                space: string;
             };
             cookie?: never;
         };
@@ -30391,7 +30391,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                space: string;
             };
             cookie?: never;
         };
@@ -30437,7 +30437,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                space: string;
             };
             cookie?: never;
         };
@@ -30462,7 +30462,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                space: string;
             };
             cookie?: never;
         };
@@ -30597,7 +30597,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                standing_group_member: string;
             };
             cookie?: never;
         };
@@ -30640,7 +30640,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                standing_group_member: string;
             };
             cookie?: never;
         };
@@ -30733,7 +30733,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                standing_group: string;
             };
             cookie?: never;
         };
@@ -30769,7 +30769,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: string;
+                standing_group: string;
             };
             cookie?: never;
         };
@@ -30790,7 +30790,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                standing_group: string;
             };
             cookie?: never;
         };
@@ -30930,7 +30930,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                task: string;
             };
             cookie?: never;
         };
@@ -31413,7 +31413,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                unit: string;
             };
             cookie?: never;
         };
@@ -31714,7 +31714,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                webhook: string;
             };
             cookie?: never;
         };
@@ -31753,7 +31753,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                webhook: string;
             };
             cookie?: never;
         };
@@ -31882,7 +31882,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                widget: string;
             };
             cookie?: never;
         };
@@ -31923,7 +31923,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                widget: string;
             };
             cookie?: never;
         };

@@ -183,7 +183,7 @@ pub async fn create(
 }
 
 /// Modifica un incarico. Permesso `staff.manage`.
-#[utoipa::path(put, path = "/engagements/{id}", tag = "staff", params(("id" = Uuid, Path)), request_body = EngagementInput,
+#[utoipa::path(put, path = "/engagements/{engagement}", tag = "staff", params(("engagement" = Uuid, Path)), request_body = EngagementInput,
     security(("session" = [])), responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(
     current: CurrentAccount,
@@ -230,7 +230,7 @@ fn rate_label(rate: &Value) -> Option<String> {
 
 /// Emette la lettera d'incarico dal modello `lettera-incarico`: la presa visione si rifà da capo.
 /// Permesso `staff.manage`.
-#[utoipa::path(post, path = "/engagements/{id}/letter", tag = "staff", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/engagements/{engagement}/letter", tag = "staff", params(("engagement" = Uuid, Path)),
     security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 404, body = ErrorBody)))]
 pub async fn letter(
     current: CurrentAccount,
@@ -278,7 +278,7 @@ pub async fn portal(current: CurrentAccount) -> Result<Json<Vec<Engagement>>, Ap
 }
 
 /// Presa visione della lettera d'incarico, dal portale di chi ha l'incarico. Basta l'accesso.
-#[utoipa::path(post, path = "/portal/engagements/{id}/acknowledge", tag = "portal", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/portal/engagements/{engagement}/acknowledge", tag = "portal", params(("engagement" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn acknowledge(
     current: CurrentAccount,
@@ -355,7 +355,7 @@ async fn preview_of(
 
 /// Il compenso di un periodo calcolato dal registro, da controllare prima di salvarlo.
 /// Permesso `staff.manage`.
-#[utoipa::path(get, path = "/engagements/{id}/compensation-preview", tag = "staff", params(("id" = Uuid, Path), Period),
+#[utoipa::path(get, path = "/engagements/{engagement}/compensation-preview", tag = "staff", params(("engagement" = Uuid, Path), Period),
     security(("session" = [])), responses((status = 200, body = CompensationPreview)))]
 pub async fn preview(
     current: CurrentAccount,
@@ -376,7 +376,7 @@ pub struct CompensationInput {
 }
 
 /// Registra il compenso di un periodo (una volta per periodo). Permesso `staff.manage`.
-#[utoipa::path(post, path = "/engagements/{id}/compensations", tag = "staff", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/engagements/{engagement}/compensations", tag = "staff", params(("engagement" = Uuid, Path)),
     request_body = CompensationInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn compensate(
@@ -470,7 +470,7 @@ pub struct PayeeAccount {
 }
 
 /// Il conto valido del collaboratore (solo le ultime cifre). Lo staff o la persona stessa.
-#[utoipa::path(get, path = "/persons/{id}/payee-account", tag = "staff", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/payee-account", tag = "staff", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Option<PayeeAccount>)))]
 pub async fn payee_account(
     current: CurrentAccount,
@@ -500,7 +500,7 @@ pub struct PayeeInput {
 
 /// Nuovo IBAN del collaboratore: sostituisce il precedente e non vale per i bonifici finché il
 /// tesoriere non lo verifica. Lo staff o la persona stessa.
-#[utoipa::path(post, path = "/persons/{id}/payee-account", tag = "staff", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/persons/{person}/payee-account", tag = "staff", params(("person" = Uuid, Path)),
     request_body = PayeeInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn set_payee_account(
@@ -539,7 +539,7 @@ pub async fn set_payee_account(
 
 /// Il tesoriere verifica l'IBAN (con chi l'ha comunicato, fuori dal gestionale): da qui vale per
 /// i bonifici. Chi l'ha inserito non lo verifica. Permesso `payout.manage`.
-#[utoipa::path(post, path = "/payee-accounts/{id}/verify", tag = "staff", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/payee-accounts/{payee_account}/verify", tag = "staff", params(("payee_account" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`staff.invalid`: chi verifica non è chi ha inserito"),
               (status = 404, body = ErrorBody)))]
@@ -743,7 +743,7 @@ type Transfer = (Uuid, String, Vec<u8>, String, i64);
 
 /// Il file pain.001.001.09 della distinta, da caricare nell'home banking dell'entità.
 /// Permesso `payout.manage`.
-#[utoipa::path(get, path = "/payout-batches/{id}/xml", tag = "staff", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/payout-batches/{payout_batch}/xml", tag = "staff", params(("payout_batch" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, description = "pain.001", content_type = "application/xml"), (status = 404, body = ErrorBody)))]
 pub async fn xml(

@@ -36,7 +36,7 @@ pub struct Modified {
 
 /// Cambia le scelte di un'iscrizione, anche pagata, ricalcolando i supplementi. Permesso
 /// `enrollment.write`.
-#[utoipa::path(put, path = "/enrollments/{id}/choices", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/enrollments/{enrollment}/choices", tag = "offers", params(("enrollment" = Uuid, Path)),
     request_body = ChoicesInput, security(("session" = [])),
     responses((status = 200, body = Modified), (status = 404, body = ErrorBody),
               (status = 400, body = ErrorBody, description = "`enrollment.choices_invalid` (con `detail`)"),

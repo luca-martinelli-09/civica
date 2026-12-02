@@ -41,7 +41,7 @@ pub struct Suspended {
 }
 
 /// Sospende un'iscrizione che ha il posto. Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/enrollments/{id}/suspension", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/enrollments/{enrollment}/suspension", tag = "offers", params(("enrollment" = Uuid, Path)),
     request_body = SuspensionInput, security(("session" = [])),
     responses((status = 200, body = Suspended), (status = 400, body = ErrorBody, description = "`enrollment.suspension_invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
@@ -221,7 +221,7 @@ async fn resume_in(enrollment: Uuid) -> Result<bool, AppError> {
 }
 
 /// Riprende a mano un'iscrizione sospesa. Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/enrollments/{id}/resume", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/enrollments/{enrollment}/resume", tag = "offers", params(("enrollment" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn resume(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.authorize(EnrollmentPolicy::write, ()).await?;

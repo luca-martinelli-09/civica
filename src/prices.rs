@@ -360,7 +360,7 @@ async fn check_split(split: &serde_json::Value) -> Result<(), String> {
 }
 
 /// Listino dell'offerta. Permesso `person.read`.
-#[utoipa::path(get, path = "/offers/{id}/prices", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/offers/{offer}/prices", tag = "money", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<OfferPrice>)))]
 pub async fn list(
     current: CurrentAccount,
@@ -372,7 +372,7 @@ pub async fn list(
 }
 
 /// Sostituisce il listino dell'offerta. Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offers/{id}/prices", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/offers/{offer}/prices", tag = "money", params(("offer" = Uuid, Path)),
     request_body = Vec<OfferPrice>, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`price.invalid` (con `detail`)"),
               (status = 409, body = ErrorBody, description = "`price.in_use`: voce già addebitata")))]

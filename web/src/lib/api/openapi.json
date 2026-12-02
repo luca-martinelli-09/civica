@@ -236,7 +236,7 @@
         ]
       }
     },
-    "/api-keys/{id}/revoke": {
+    "/api-keys/{api_key}/revoke": {
       "post": {
         "tags": [
           "public-api"
@@ -245,7 +245,7 @@
         "operationId": "revoke",
         "parameters": [
           {
-            "name": "id",
+            "name": "api_key",
             "in": "path",
             "required": true,
             "schema": {
@@ -342,7 +342,7 @@
         ]
       }
     },
-    "/asset-files/{id}": {
+    "/asset-files/{asset_file}": {
       "get": {
         "tags": [
           "inventory"
@@ -351,7 +351,7 @@
         "operationId": "download",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset_file",
             "in": "path",
             "required": true,
             "schema": {
@@ -401,7 +401,7 @@
         "operationId": "remove",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset_file",
             "in": "path",
             "required": true,
             "schema": {
@@ -590,7 +590,7 @@
         ]
       }
     },
-    "/asset-loans/{id}/accessories": {
+    "/asset-loans/{asset_loan}/accessories": {
       "post": {
         "tags": [
           "inventory"
@@ -599,7 +599,7 @@
         "operationId": "accessories_back",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset_loan",
             "in": "path",
             "required": true,
             "schema": {
@@ -650,7 +650,7 @@
         ]
       }
     },
-    "/asset-loans/{id}/damage": {
+    "/asset-loans/{asset_loan}/damage": {
       "post": {
         "tags": [
           "inventory"
@@ -659,7 +659,7 @@
         "operationId": "damage",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset_loan",
             "in": "path",
             "required": true,
             "schema": {
@@ -717,7 +717,7 @@
         ]
       }
     },
-    "/asset-loans/{id}/handover": {
+    "/asset-loans/{asset_loan}/handover": {
       "post": {
         "tags": [
           "inventory"
@@ -726,7 +726,7 @@
         "operationId": "handover",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset_loan",
             "in": "path",
             "required": true,
             "schema": {
@@ -784,7 +784,7 @@
         ]
       }
     },
-    "/asset-loans/{id}/pdf": {
+    "/asset-loans/{asset_loan}/pdf": {
       "get": {
         "tags": [
           "inventory"
@@ -793,7 +793,7 @@
         "operationId": "pdf",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset_loan",
             "in": "path",
             "required": true,
             "schema": {
@@ -827,7 +827,7 @@
         ]
       }
     },
-    "/asset-loans/{id}/return": {
+    "/asset-loans/{asset_loan}/return": {
       "post": {
         "tags": [
           "inventory"
@@ -836,7 +836,7 @@
         "operationId": "give_back",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset_loan",
             "in": "path",
             "required": true,
             "schema": {
@@ -887,7 +887,7 @@
         ]
       }
     },
-    "/asset-loans/{id}/signed": {
+    "/asset-loans/{asset_loan}/signed": {
       "post": {
         "tags": [
           "inventory"
@@ -896,7 +896,7 @@
         "operationId": "signed",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset_loan",
             "in": "path",
             "required": true,
             "schema": {
@@ -1148,7 +1148,7 @@
         ]
       }
     },
-    "/assets/{id}": {
+    "/assets/{asset}": {
       "get": {
         "tags": [
           "inventory"
@@ -1157,7 +1157,7 @@
         "operationId": "detail",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset",
             "in": "path",
             "description": "id o codice",
             "required": true,
@@ -1202,7 +1202,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset",
             "in": "path",
             "required": true,
             "schema": {
@@ -1253,7 +1253,7 @@
         ]
       }
     },
-    "/assets/{id}/files": {
+    "/assets/{asset}/files": {
       "get": {
         "tags": [
           "inventory"
@@ -1262,7 +1262,7 @@
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset",
             "in": "path",
             "required": true,
             "schema": {
@@ -1300,7 +1300,7 @@
         "operationId": "upload",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset",
             "in": "path",
             "required": true,
             "schema": {
@@ -1372,7 +1372,7 @@
         ]
       }
     },
-    "/assets/{id}/maintenance": {
+    "/assets/{asset}/maintenance": {
       "post": {
         "tags": [
           "inventory"
@@ -1381,7 +1381,7 @@
         "operationId": "add_maintenance",
         "parameters": [
           {
-            "name": "id",
+            "name": "asset",
             "in": "path",
             "required": true,
             "schema": {
@@ -2163,7 +2163,7 @@
         ]
       }
     },
-    "/auth/passkeys/{id}": {
+    "/auth/passkeys/{passkey}": {
       "delete": {
         "tags": [
           "auth"
@@ -2172,7 +2172,7 @@
         "operationId": "remove",
         "parameters": [
           {
-            "name": "id",
+            "name": "passkey",
             "in": "path",
             "required": true,
             "schema": {
@@ -2504,7 +2504,7 @@
         ]
       }
     },
-    "/bank/transactions/{id}/assign": {
+    "/bank/transactions/{transaction}/assign": {
       "post": {
         "tags": [
           "money"
@@ -2513,7 +2513,7 @@
         "operationId": "assign",
         "parameters": [
           {
-            "name": "id",
+            "name": "transaction",
             "in": "path",
             "required": true,
             "schema": {
@@ -2571,7 +2571,7 @@
         ]
       }
     },
-    "/bank/transactions/{id}/match": {
+    "/bank/transactions/{transaction}/match": {
       "post": {
         "tags": [
           "money"
@@ -2580,7 +2580,7 @@
         "operationId": "confirm",
         "parameters": [
           {
-            "name": "id",
+            "name": "transaction",
             "in": "path",
             "required": true,
             "schema": {
@@ -2701,7 +2701,7 @@
         ]
       }
     },
-    "/bodies/{id}/published": {
+    "/bodies/{body}/published": {
       "put": {
         "tags": [
           "governance"
@@ -2710,7 +2710,7 @@
         "operationId": "set_published",
         "parameters": [
           {
-            "name": "id",
+            "name": "body",
             "in": "path",
             "required": true,
             "schema": {
@@ -2955,7 +2955,7 @@
         ]
       }
     },
-    "/bookings/{id}": {
+    "/bookings/{booking}": {
       "put": {
         "tags": [
           "bookings"
@@ -2964,7 +2964,7 @@
         "operationId": "change",
         "parameters": [
           {
-            "name": "id",
+            "name": "booking",
             "in": "path",
             "required": true,
             "schema": {
@@ -3015,7 +3015,7 @@
         ]
       }
     },
-    "/bookings/{id}/cancel": {
+    "/bookings/{booking}/cancel": {
       "post": {
         "tags": [
           "bookings"
@@ -3024,7 +3024,7 @@
         "operationId": "cancel",
         "parameters": [
           {
-            "name": "id",
+            "name": "booking",
             "in": "path",
             "required": true,
             "schema": {
@@ -3075,7 +3075,7 @@
         ]
       }
     },
-    "/bookings/{id}/confirm": {
+    "/bookings/{booking}/confirm": {
       "post": {
         "tags": [
           "bookings"
@@ -3084,7 +3084,7 @@
         "operationId": "confirm",
         "parameters": [
           {
-            "name": "id",
+            "name": "booking",
             "in": "path",
             "required": true,
             "schema": {
@@ -3125,7 +3125,7 @@
         ]
       }
     },
-    "/bookings/{id}/reject": {
+    "/bookings/{booking}/reject": {
       "post": {
         "tags": [
           "bookings"
@@ -3134,7 +3134,7 @@
         "operationId": "reject",
         "parameters": [
           {
-            "name": "id",
+            "name": "booking",
             "in": "path",
             "required": true,
             "schema": {
@@ -3185,7 +3185,7 @@
         ]
       }
     },
-    "/bookings/{id}/status": {
+    "/bookings/{booking}/status": {
       "post": {
         "tags": [
           "bookings"
@@ -3194,7 +3194,7 @@
         "operationId": "set_status",
         "parameters": [
           {
-            "name": "id",
+            "name": "booking",
             "in": "path",
             "required": true,
             "schema": {
@@ -3452,7 +3452,7 @@
         ]
       }
     },
-    "/cards/{id}/number": {
+    "/cards/{card}/number": {
       "put": {
         "tags": [
           "persons"
@@ -3461,7 +3461,7 @@
         "operationId": "set_number",
         "parameters": [
           {
-            "name": "id",
+            "name": "card",
             "in": "path",
             "required": true,
             "schema": {
@@ -3587,7 +3587,7 @@
         ]
       }
     },
-    "/cash-accounts/{id}": {
+    "/cash-accounts/{cash_account}": {
       "put": {
         "tags": [
           "ledger"
@@ -3596,7 +3596,7 @@
         "operationId": "update_account",
         "parameters": [
           {
-            "name": "id",
+            "name": "cash_account",
             "in": "path",
             "required": true,
             "schema": {
@@ -3647,7 +3647,7 @@
         ]
       }
     },
-    "/cash-accounts/{id}/opening": {
+    "/cash-accounts/{cash_account}/opening": {
       "put": {
         "tags": [
           "ledger"
@@ -3656,7 +3656,7 @@
         "operationId": "set_opening",
         "parameters": [
           {
-            "name": "id",
+            "name": "cash_account",
             "in": "path",
             "required": true,
             "schema": {
@@ -3900,7 +3900,7 @@
         ]
       }
     },
-    "/checkin-accesses/{id}/revoke": {
+    "/checkin-accesses/{checkin_access}/revoke": {
       "post": {
         "tags": [
           "bookings"
@@ -3909,7 +3909,7 @@
         "operationId": "revoke",
         "parameters": [
           {
-            "name": "id",
+            "name": "checkin_access",
             "in": "path",
             "required": true,
             "schema": {
@@ -3969,7 +3969,7 @@
         ]
       }
     },
-    "/checkin-lists/{id}/accesses": {
+    "/checkin-lists/{checkin_list}/accesses": {
       "get": {
         "tags": [
           "bookings"
@@ -3978,7 +3978,7 @@
         "operationId": "accesses",
         "parameters": [
           {
-            "name": "id",
+            "name": "checkin_list",
             "in": "path",
             "required": true,
             "schema": {
@@ -4016,7 +4016,7 @@
         "operationId": "add_access",
         "parameters": [
           {
-            "name": "id",
+            "name": "checkin_list",
             "in": "path",
             "required": true,
             "schema": {
@@ -4064,7 +4064,7 @@
         ]
       }
     },
-    "/checkin-lists/{id}/scan": {
+    "/checkin-lists/{checkin_list}/scan": {
       "post": {
         "tags": [
           "bookings"
@@ -4073,7 +4073,7 @@
         "operationId": "scan_staff",
         "parameters": [
           {
-            "name": "id",
+            "name": "checkin_list",
             "in": "path",
             "required": true,
             "schema": {
@@ -4491,7 +4491,7 @@
         ]
       }
     },
-    "/consistency-checks/{id}": {
+    "/consistency-checks/{consistency_check}": {
       "put": {
         "tags": [
           "structure"
@@ -4500,7 +4500,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "consistency_check",
             "in": "path",
             "required": true,
             "schema": {
@@ -4551,7 +4551,7 @@
         ]
       }
     },
-    "/consistency-checks/{id}/people": {
+    "/consistency-checks/{consistency_check}/people": {
       "get": {
         "tags": [
           "structure"
@@ -4560,7 +4560,7 @@
         "operationId": "people",
         "parameters": [
           {
-            "name": "id",
+            "name": "consistency_check",
             "in": "path",
             "required": true,
             "schema": {
@@ -4817,7 +4817,7 @@
         ]
       }
     },
-    "/custom-fields/{id}": {
+    "/custom-fields/{custom_field}": {
       "put": {
         "tags": [
           "structure"
@@ -4826,7 +4826,7 @@
         "operationId": "update_field",
         "parameters": [
           {
-            "name": "id",
+            "name": "custom_field",
             "in": "path",
             "required": true,
             "schema": {
@@ -4910,7 +4910,7 @@
         ]
       }
     },
-    "/document-requests/{id}/decision": {
+    "/document-requests/{document_request}/decision": {
       "post": {
         "tags": [
           "documents"
@@ -4919,7 +4919,7 @@
         "operationId": "decide",
         "parameters": [
           {
-            "name": "id",
+            "name": "document_request",
             "in": "path",
             "required": true,
             "schema": {
@@ -5379,7 +5379,7 @@
         ]
       }
     },
-    "/document-types/{id}": {
+    "/document-types/{document_type}": {
       "put": {
         "tags": [
           "persons"
@@ -5388,7 +5388,7 @@
         "operationId": "update_type",
         "parameters": [
           {
-            "name": "id",
+            "name": "document_type",
             "in": "path",
             "required": true,
             "schema": {
@@ -5429,7 +5429,7 @@
         ]
       }
     },
-    "/documents/{id}": {
+    "/documents/{document}": {
       "delete": {
         "tags": [
           "persons"
@@ -5438,7 +5438,7 @@
         "operationId": "remove",
         "parameters": [
           {
-            "name": "id",
+            "name": "document",
             "in": "path",
             "required": true,
             "schema": {
@@ -5469,7 +5469,7 @@
         ]
       }
     },
-    "/documents/{id}/file": {
+    "/documents/{document}/file": {
       "get": {
         "tags": [
           "persons"
@@ -5478,7 +5478,7 @@
         "operationId": "download",
         "parameters": [
           {
-            "name": "id",
+            "name": "document",
             "in": "path",
             "required": true,
             "schema": {
@@ -5528,7 +5528,7 @@
         "operationId": "upload",
         "parameters": [
           {
-            "name": "id",
+            "name": "document",
             "in": "path",
             "required": true,
             "schema": {
@@ -5593,7 +5593,7 @@
         ]
       }
     },
-    "/documents/{id}/verify": {
+    "/documents/{document}/verify": {
       "post": {
         "tags": [
           "persons"
@@ -5602,7 +5602,7 @@
         "operationId": "verify",
         "parameters": [
           {
-            "name": "id",
+            "name": "document",
             "in": "path",
             "required": true,
             "schema": {
@@ -6083,7 +6083,7 @@
         ]
       }
     },
-    "/engagements/{id}": {
+    "/engagements/{engagement}": {
       "put": {
         "tags": [
           "staff"
@@ -6092,7 +6092,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "engagement",
             "in": "path",
             "required": true,
             "schema": {
@@ -6143,7 +6143,7 @@
         ]
       }
     },
-    "/engagements/{id}/compensation-preview": {
+    "/engagements/{engagement}/compensation-preview": {
       "get": {
         "tags": [
           "staff"
@@ -6152,7 +6152,7 @@
         "operationId": "preview",
         "parameters": [
           {
-            "name": "id",
+            "name": "engagement",
             "in": "path",
             "required": true,
             "schema": {
@@ -6198,7 +6198,7 @@
         ]
       }
     },
-    "/engagements/{id}/compensations": {
+    "/engagements/{engagement}/compensations": {
       "post": {
         "tags": [
           "staff"
@@ -6207,7 +6207,7 @@
         "operationId": "compensate",
         "parameters": [
           {
-            "name": "id",
+            "name": "engagement",
             "in": "path",
             "required": true,
             "schema": {
@@ -6255,7 +6255,7 @@
         ]
       }
     },
-    "/engagements/{id}/letter": {
+    "/engagements/{engagement}/letter": {
       "post": {
         "tags": [
           "staff"
@@ -6264,7 +6264,7 @@
         "operationId": "letter",
         "parameters": [
           {
-            "name": "id",
+            "name": "engagement",
             "in": "path",
             "required": true,
             "schema": {
@@ -6302,7 +6302,7 @@
         ]
       }
     },
-    "/enrollments/{id}/acceptance": {
+    "/enrollments/{enrollment}/acceptance": {
       "post": {
         "tags": [
           "offers"
@@ -6311,7 +6311,7 @@
         "operationId": "accept",
         "parameters": [
           {
-            "name": "id",
+            "name": "enrollment",
             "in": "path",
             "required": true,
             "schema": {
@@ -6359,7 +6359,7 @@
         ]
       }
     },
-    "/enrollments/{id}/approval": {
+    "/enrollments/{enrollment}/approval": {
       "post": {
         "tags": [
           "offers"
@@ -6368,7 +6368,7 @@
         "operationId": "approve",
         "parameters": [
           {
-            "name": "id",
+            "name": "enrollment",
             "in": "path",
             "required": true,
             "schema": {
@@ -6399,7 +6399,7 @@
         ]
       }
     },
-    "/enrollments/{id}/assignments": {
+    "/enrollments/{enrollment}/assignments": {
       "get": {
         "tags": [
           "register"
@@ -6408,7 +6408,7 @@
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "enrollment",
             "in": "path",
             "required": true,
             "schema": {
@@ -6446,7 +6446,7 @@
         "operationId": "assign",
         "parameters": [
           {
-            "name": "id",
+            "name": "enrollment",
             "in": "path",
             "required": true,
             "schema": {
@@ -6504,7 +6504,7 @@
         ]
       }
     },
-    "/enrollments/{id}/choices": {
+    "/enrollments/{enrollment}/choices": {
       "put": {
         "tags": [
           "offers"
@@ -6513,7 +6513,7 @@
         "operationId": "change",
         "parameters": [
           {
-            "name": "id",
+            "name": "enrollment",
             "in": "path",
             "required": true,
             "schema": {
@@ -6581,7 +6581,7 @@
         ]
       }
     },
-    "/enrollments/{id}/resume": {
+    "/enrollments/{enrollment}/resume": {
       "post": {
         "tags": [
           "offers"
@@ -6590,7 +6590,7 @@
         "operationId": "resume",
         "parameters": [
           {
-            "name": "id",
+            "name": "enrollment",
             "in": "path",
             "required": true,
             "schema": {
@@ -6621,7 +6621,7 @@
         ]
       }
     },
-    "/enrollments/{id}/signatures": {
+    "/enrollments/{enrollment}/signatures": {
       "post": {
         "tags": [
           "offers"
@@ -6630,7 +6630,7 @@
         "operationId": "sign",
         "parameters": [
           {
-            "name": "id",
+            "name": "enrollment",
             "in": "path",
             "required": true,
             "schema": {
@@ -6688,7 +6688,7 @@
         ]
       }
     },
-    "/enrollments/{id}/suspension": {
+    "/enrollments/{enrollment}/suspension": {
       "post": {
         "tags": [
           "offers"
@@ -6697,7 +6697,7 @@
         "operationId": "suspend",
         "parameters": [
           {
-            "name": "id",
+            "name": "enrollment",
             "in": "path",
             "required": true,
             "schema": {
@@ -6755,7 +6755,7 @@
         ]
       }
     },
-    "/enrollments/{id}/transfer": {
+    "/enrollments/{enrollment}/transfer": {
       "post": {
         "tags": [
           "offers"
@@ -6764,7 +6764,7 @@
         "operationId": "transfer",
         "parameters": [
           {
-            "name": "id",
+            "name": "enrollment",
             "in": "path",
             "required": true,
             "schema": {
@@ -6822,7 +6822,7 @@
         ]
       }
     },
-    "/enrollments/{id}/withdrawal": {
+    "/enrollments/{enrollment}/withdrawal": {
       "post": {
         "tags": [
           "offers"
@@ -6831,7 +6831,7 @@
         "operationId": "withdraw",
         "parameters": [
           {
-            "name": "id",
+            "name": "enrollment",
             "in": "path",
             "required": true,
             "schema": {
@@ -6879,7 +6879,7 @@
         ]
       }
     },
-    "/enrollments/{id}/withdrawal-preview": {
+    "/enrollments/{enrollment}/withdrawal-preview": {
       "get": {
         "tags": [
           "offers"
@@ -6888,7 +6888,7 @@
         "operationId": "withdrawal_preview",
         "parameters": [
           {
-            "name": "id",
+            "name": "enrollment",
             "in": "path",
             "required": true,
             "schema": {
@@ -6995,7 +6995,7 @@
         ]
       }
     },
-    "/estimates/{id}": {
+    "/estimates/{estimate}": {
       "put": {
         "tags": [
           "money"
@@ -7004,7 +7004,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "estimate",
             "in": "path",
             "required": true,
             "schema": {
@@ -7062,7 +7062,7 @@
         ]
       }
     },
-    "/estimates/{id}/invoice": {
+    "/estimates/{estimate}/invoice": {
       "post": {
         "tags": [
           "money"
@@ -7071,7 +7071,7 @@
         "operationId": "to_invoice",
         "parameters": [
           {
-            "name": "id",
+            "name": "estimate",
             "in": "path",
             "required": true,
             "schema": {
@@ -7119,7 +7119,7 @@
         ]
       }
     },
-    "/estimates/{id}/pdf": {
+    "/estimates/{estimate}/pdf": {
       "get": {
         "tags": [
           "money"
@@ -7128,7 +7128,7 @@
         "operationId": "pdf",
         "parameters": [
           {
-            "name": "id",
+            "name": "estimate",
             "in": "path",
             "required": true,
             "schema": {
@@ -7172,7 +7172,7 @@
         ]
       }
     },
-    "/estimates/{id}/status": {
+    "/estimates/{estimate}/status": {
       "post": {
         "tags": [
           "money"
@@ -7181,7 +7181,7 @@
         "operationId": "set_status",
         "parameters": [
           {
-            "name": "id",
+            "name": "estimate",
             "in": "path",
             "required": true,
             "schema": {
@@ -7293,7 +7293,7 @@
         ]
       }
     },
-    "/expense-claims/{id}/decision": {
+    "/expense-claims/{expense_claim}/decision": {
       "post": {
         "tags": [
           "staff"
@@ -7302,7 +7302,7 @@
         "operationId": "decide",
         "parameters": [
           {
-            "name": "id",
+            "name": "expense_claim",
             "in": "path",
             "required": true,
             "schema": {
@@ -7426,7 +7426,7 @@
         ]
       }
     },
-    "/expenses/{id}/attachment": {
+    "/expenses/{expense}/attachment": {
       "get": {
         "tags": [
           "ledger"
@@ -7435,7 +7435,7 @@
         "operationId": "attachment",
         "parameters": [
           {
-            "name": "id",
+            "name": "expense",
             "in": "path",
             "required": true,
             "schema": {
@@ -7485,7 +7485,7 @@
         "operationId": "attach",
         "parameters": [
           {
-            "name": "id",
+            "name": "expense",
             "in": "path",
             "required": true,
             "schema": {
@@ -7539,7 +7539,7 @@
         ]
       }
     },
-    "/export-runs/{id}/file": {
+    "/export-runs/{export_run}/file": {
       "get": {
         "tags": [
           "exports"
@@ -7548,7 +7548,7 @@
         "operationId": "run_file",
         "parameters": [
           {
-            "name": "id",
+            "name": "export_run",
             "in": "path",
             "required": true,
             "schema": {
@@ -7637,7 +7637,7 @@
         ]
       }
     },
-    "/export-templates/{id}": {
+    "/export-templates/{export_template}": {
       "put": {
         "tags": [
           "exports"
@@ -7646,7 +7646,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "export_template",
             "in": "path",
             "required": true,
             "schema": {
@@ -7697,7 +7697,7 @@
         ]
       }
     },
-    "/export-templates/{id}/file": {
+    "/export-templates/{export_template}/file": {
       "get": {
         "tags": [
           "exports"
@@ -7706,7 +7706,7 @@
         "operationId": "download",
         "parameters": [
           {
-            "name": "id",
+            "name": "export_template",
             "in": "path",
             "required": true,
             "schema": {
@@ -7749,7 +7749,7 @@
         ]
       }
     },
-    "/export-templates/{id}/runs": {
+    "/export-templates/{export_template}/runs": {
       "post": {
         "tags": [
           "exports"
@@ -7758,7 +7758,7 @@
         "operationId": "queue",
         "parameters": [
           {
-            "name": "id",
+            "name": "export_template",
             "in": "path",
             "required": true,
             "schema": {
@@ -7822,7 +7822,7 @@
         ]
       }
     },
-    "/fiscal-documents/{id}/credit-note": {
+    "/fiscal-documents/{fiscal_document}/credit-note": {
       "post": {
         "tags": [
           "money"
@@ -7831,7 +7831,7 @@
         "operationId": "credit_note",
         "parameters": [
           {
-            "name": "id",
+            "name": "fiscal_document",
             "in": "path",
             "required": true,
             "schema": {
@@ -7899,7 +7899,7 @@
         ]
       }
     },
-    "/fiscal-documents/{id}/pdf": {
+    "/fiscal-documents/{fiscal_document}/pdf": {
       "get": {
         "tags": [
           "money"
@@ -7908,7 +7908,7 @@
         "operationId": "pdf",
         "parameters": [
           {
-            "name": "id",
+            "name": "fiscal_document",
             "in": "path",
             "required": true,
             "schema": {
@@ -7952,7 +7952,7 @@
         ]
       }
     },
-    "/fiscal-documents/{id}/reissue": {
+    "/fiscal-documents/{fiscal_document}/reissue": {
       "post": {
         "tags": [
           "money"
@@ -7961,7 +7961,7 @@
         "operationId": "reissue",
         "parameters": [
           {
-            "name": "id",
+            "name": "fiscal_document",
             "in": "path",
             "required": true,
             "schema": {
@@ -8345,7 +8345,7 @@
         ]
       }
     },
-    "/guardianships/{id}": {
+    "/guardianships/{guardianship}": {
       "put": {
         "tags": [
           "persons"
@@ -8354,7 +8354,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "guardianship",
             "in": "path",
             "required": true,
             "schema": {
@@ -8395,7 +8395,7 @@
         ]
       }
     },
-    "/guardianships/{id}/end": {
+    "/guardianships/{guardianship}/end": {
       "post": {
         "tags": [
           "persons"
@@ -8404,7 +8404,7 @@
         "operationId": "end",
         "parameters": [
           {
-            "name": "id",
+            "name": "guardianship",
             "in": "path",
             "required": true,
             "schema": {
@@ -8566,7 +8566,7 @@
         ]
       }
     },
-    "/holidays/{id}": {
+    "/holidays/{holiday}": {
       "delete": {
         "tags": [
           "register"
@@ -8575,7 +8575,7 @@
         "operationId": "remove",
         "parameters": [
           {
-            "name": "id",
+            "name": "holiday",
             "in": "path",
             "required": true,
             "schema": {
@@ -8974,7 +8974,7 @@
         ]
       }
     },
-    "/imports/{id}/run": {
+    "/imports/{import}/run": {
       "post": {
         "tags": [
           "imports"
@@ -8983,7 +8983,7 @@
         "operationId": "run",
         "parameters": [
           {
-            "name": "id",
+            "name": "import",
             "in": "path",
             "required": true,
             "schema": {
@@ -9041,7 +9041,7 @@
         ]
       }
     },
-    "/imports/{id}/undo": {
+    "/imports/{import}/undo": {
       "post": {
         "tags": [
           "imports"
@@ -9050,7 +9050,7 @@
         "operationId": "undo",
         "parameters": [
           {
-            "name": "id",
+            "name": "import",
             "in": "path",
             "required": true,
             "schema": {
@@ -9154,7 +9154,7 @@
         ]
       }
     },
-    "/inbound-hooks/{id}": {
+    "/inbound-hooks/{inbound_hook}": {
       "put": {
         "tags": [
           "webhooks"
@@ -9163,7 +9163,7 @@
         "operationId": "set_active",
         "parameters": [
           {
-            "name": "id",
+            "name": "inbound_hook",
             "in": "path",
             "required": true,
             "schema": {
@@ -9211,7 +9211,7 @@
         "operationId": "remove",
         "parameters": [
           {
-            "name": "id",
+            "name": "inbound_hook",
             "in": "path",
             "required": true,
             "schema": {
@@ -9498,7 +9498,7 @@
         ]
       }
     },
-    "/inventory-sessions/{id}": {
+    "/inventory-sessions/{inventory_session}": {
       "get": {
         "tags": [
           "inventory"
@@ -9507,7 +9507,7 @@
         "operationId": "detail",
         "parameters": [
           {
-            "name": "id",
+            "name": "inventory_session",
             "in": "path",
             "required": true,
             "schema": {
@@ -9545,7 +9545,7 @@
         ]
       }
     },
-    "/inventory-sessions/{id}/close": {
+    "/inventory-sessions/{inventory_session}/close": {
       "post": {
         "tags": [
           "inventory"
@@ -9554,7 +9554,7 @@
         "operationId": "close",
         "parameters": [
           {
-            "name": "id",
+            "name": "inventory_session",
             "in": "path",
             "required": true,
             "schema": {
@@ -9602,7 +9602,7 @@
         ]
       }
     },
-    "/inventory-sessions/{id}/report": {
+    "/inventory-sessions/{inventory_session}/report": {
       "get": {
         "tags": [
           "inventory"
@@ -9611,7 +9611,7 @@
         "operationId": "report",
         "parameters": [
           {
-            "name": "id",
+            "name": "inventory_session",
             "in": "path",
             "required": true,
             "schema": {
@@ -9656,7 +9656,7 @@
         ]
       }
     },
-    "/inventory-sessions/{id}/scan": {
+    "/inventory-sessions/{inventory_session}/scan": {
       "post": {
         "tags": [
           "inventory"
@@ -9665,7 +9665,7 @@
         "operationId": "scan",
         "parameters": [
           {
-            "name": "id",
+            "name": "inventory_session",
             "in": "path",
             "required": true,
             "schema": {
@@ -9779,7 +9779,7 @@
         ]
       }
     },
-    "/invoices/{id}/xml": {
+    "/invoices/{invoice}/xml": {
       "get": {
         "tags": [
           "money"
@@ -9788,7 +9788,7 @@
         "operationId": "xml",
         "parameters": [
           {
-            "name": "id",
+            "name": "invoice",
             "in": "path",
             "required": true,
             "schema": {
@@ -9822,7 +9822,7 @@
         ]
       }
     },
-    "/issued-documents/{id}/pdf": {
+    "/issued-documents/{issued_document}/pdf": {
       "get": {
         "tags": [
           "documents"
@@ -9831,7 +9831,7 @@
         "operationId": "pdf",
         "parameters": [
           {
-            "name": "id",
+            "name": "issued_document",
             "in": "path",
             "required": true,
             "schema": {
@@ -9875,7 +9875,7 @@
         ]
       }
     },
-    "/issued-documents/{id}/signatures": {
+    "/issued-documents/{issued_document}/signatures": {
       "post": {
         "tags": [
           "documents"
@@ -9884,7 +9884,7 @@
         "operationId": "sign_document",
         "parameters": [
           {
-            "name": "id",
+            "name": "issued_document",
             "in": "path",
             "required": true,
             "schema": {
@@ -10001,7 +10001,7 @@
         ]
       }
     },
-    "/legal-entities/{id}": {
+    "/legal-entities/{legal_entity}": {
       "put": {
         "tags": [
           "structure"
@@ -10010,7 +10010,7 @@
         "operationId": "update_entity",
         "parameters": [
           {
-            "name": "id",
+            "name": "legal_entity",
             "in": "path",
             "required": true,
             "schema": {
@@ -10071,7 +10071,7 @@
         ]
       }
     },
-    "/legal-entities/{id}/branding": {
+    "/legal-entities/{legal_entity}/branding": {
       "put": {
         "tags": [
           "structure"
@@ -10080,7 +10080,7 @@
         "operationId": "set_colors",
         "parameters": [
           {
-            "name": "id",
+            "name": "legal_entity",
             "in": "path",
             "required": true,
             "schema": {
@@ -10131,7 +10131,7 @@
         ]
       }
     },
-    "/legal-entities/{id}/branding/logo": {
+    "/legal-entities/{legal_entity}/branding/logo": {
       "put": {
         "tags": [
           "structure"
@@ -10140,7 +10140,7 @@
         "operationId": "set_logo",
         "parameters": [
           {
-            "name": "id",
+            "name": "legal_entity",
             "in": "path",
             "required": true,
             "schema": {
@@ -10203,7 +10203,7 @@
         "operationId": "remove_logo",
         "parameters": [
           {
-            "name": "id",
+            "name": "legal_entity",
             "in": "path",
             "required": true,
             "schema": {
@@ -10224,7 +10224,7 @@
         ]
       }
     },
-    "/legal-entities/{id}/branding/signatures/{role}": {
+    "/legal-entities/{legal_entity}/branding/signatures/{role}": {
       "put": {
         "tags": [
           "structure"
@@ -10233,7 +10233,7 @@
         "operationId": "set_signature",
         "parameters": [
           {
-            "name": "id",
+            "name": "legal_entity",
             "in": "path",
             "required": true,
             "schema": {
@@ -10305,7 +10305,7 @@
         "operationId": "remove_signature",
         "parameters": [
           {
-            "name": "id",
+            "name": "legal_entity",
             "in": "path",
             "required": true,
             "schema": {
@@ -10344,7 +10344,7 @@
         ]
       }
     },
-    "/legal-entities/{id}/conduct-codes": {
+    "/legal-entities/{legal_entity}/conduct-codes": {
       "post": {
         "tags": [
           "safeguarding"
@@ -10353,7 +10353,7 @@
         "operationId": "publish_code",
         "parameters": [
           {
-            "name": "id",
+            "name": "legal_entity",
             "in": "path",
             "required": true,
             "schema": {
@@ -10401,7 +10401,7 @@
         ]
       }
     },
-    "/legal-entities/{id}/dunning-policy": {
+    "/legal-entities/{legal_entity}/dunning-policy": {
       "get": {
         "tags": [
           "money"
@@ -10410,7 +10410,7 @@
         "operationId": "entity_policy",
         "parameters": [
           {
-            "name": "id",
+            "name": "legal_entity",
             "in": "path",
             "required": true,
             "schema": {
@@ -10445,7 +10445,7 @@
         "operationId": "set_entity",
         "parameters": [
           {
-            "name": "id",
+            "name": "legal_entity",
             "in": "path",
             "required": true,
             "schema": {
@@ -10486,7 +10486,7 @@
         ]
       }
     },
-    "/legal-entities/{id}/membership-status-rules": {
+    "/legal-entities/{legal_entity}/membership-status-rules": {
       "put": {
         "tags": [
           "members"
@@ -10495,7 +10495,7 @@
         "operationId": "set_rules",
         "parameters": [
           {
-            "name": "id",
+            "name": "legal_entity",
             "in": "path",
             "required": true,
             "schema": {
@@ -10546,7 +10546,7 @@
         ]
       }
     },
-    "/legal-entities/{id}/safeguarding-officer": {
+    "/legal-entities/{legal_entity}/safeguarding-officer": {
       "put": {
         "tags": [
           "safeguarding"
@@ -10555,7 +10555,7 @@
         "operationId": "set_officer",
         "parameters": [
           {
-            "name": "id",
+            "name": "legal_entity",
             "in": "path",
             "required": true,
             "schema": {
@@ -10596,7 +10596,7 @@
         ]
       }
     },
-    "/legal-entities/{id}/stripe-onboarding": {
+    "/legal-entities/{legal_entity}/stripe-onboarding": {
       "post": {
         "tags": [
           "money"
@@ -10605,7 +10605,7 @@
         "operationId": "onboarding",
         "parameters": [
           {
-            "name": "id",
+            "name": "legal_entity",
             "in": "path",
             "required": true,
             "schema": {
@@ -11117,7 +11117,7 @@
         ]
       }
     },
-    "/loan-requests/{id}/decision": {
+    "/loan-requests/{loan_request}/decision": {
       "post": {
         "tags": [
           "inventory"
@@ -11126,7 +11126,7 @@
         "operationId": "decide",
         "parameters": [
           {
-            "name": "id",
+            "name": "loan_request",
             "in": "path",
             "required": true,
             "schema": {
@@ -11349,7 +11349,7 @@
         ]
       }
     },
-    "/membership-applications/{id}/decision": {
+    "/membership-applications/{membership_application}/decision": {
       "post": {
         "tags": [
           "members"
@@ -11358,7 +11358,7 @@
         "operationId": "decide",
         "parameters": [
           {
-            "name": "id",
+            "name": "membership_application",
             "in": "path",
             "required": true,
             "schema": {
@@ -11416,7 +11416,7 @@
         ]
       }
     },
-    "/membership-applications/{id}/payment": {
+    "/membership-applications/{membership_application}/payment": {
       "post": {
         "tags": [
           "members"
@@ -11425,7 +11425,7 @@
         "operationId": "pay",
         "parameters": [
           {
-            "name": "id",
+            "name": "membership_application",
             "in": "path",
             "required": true,
             "schema": {
@@ -11596,7 +11596,7 @@
         ]
       }
     },
-    "/membership-types/{id}": {
+    "/membership-types/{membership_type}": {
       "put": {
         "tags": [
           "members"
@@ -11605,7 +11605,7 @@
         "operationId": "update_type",
         "parameters": [
           {
-            "name": "id",
+            "name": "membership_type",
             "in": "path",
             "required": true,
             "schema": {
@@ -12020,7 +12020,7 @@
         ]
       }
     },
-    "/memberships/{id}": {
+    "/memberships/{membership}": {
       "get": {
         "tags": [
           "members"
@@ -12029,7 +12029,7 @@
         "operationId": "detail",
         "parameters": [
           {
-            "name": "id",
+            "name": "membership",
             "in": "path",
             "required": true,
             "schema": {
@@ -12067,7 +12067,7 @@
         ]
       }
     },
-    "/memberships/{id}/category": {
+    "/memberships/{membership}/category": {
       "put": {
         "tags": [
           "members"
@@ -12076,7 +12076,7 @@
         "operationId": "change_category",
         "parameters": [
           {
-            "name": "id",
+            "name": "membership",
             "in": "path",
             "required": true,
             "schema": {
@@ -12117,7 +12117,7 @@
         ]
       }
     },
-    "/memberships/{id}/fees": {
+    "/memberships/{membership}/fees": {
       "post": {
         "tags": [
           "members"
@@ -12126,7 +12126,7 @@
         "operationId": "add_fee",
         "parameters": [
           {
-            "name": "id",
+            "name": "membership",
             "in": "path",
             "required": true,
             "schema": {
@@ -12184,7 +12184,7 @@
         ]
       }
     },
-    "/memberships/{id}/number": {
+    "/memberships/{membership}/number": {
       "put": {
         "tags": [
           "members"
@@ -12193,7 +12193,7 @@
         "operationId": "change_number",
         "parameters": [
           {
-            "name": "id",
+            "name": "membership",
             "in": "path",
             "required": true,
             "schema": {
@@ -12254,7 +12254,7 @@
         ]
       }
     },
-    "/memberships/{id}/periods": {
+    "/memberships/{membership}/periods": {
       "post": {
         "tags": [
           "members"
@@ -12263,7 +12263,7 @@
         "operationId": "add_period",
         "parameters": [
           {
-            "name": "id",
+            "name": "membership",
             "in": "path",
             "required": true,
             "schema": {
@@ -12311,7 +12311,7 @@
         ]
       }
     },
-    "/memberships/{id}/status": {
+    "/memberships/{membership}/status": {
       "put": {
         "tags": [
           "members"
@@ -12320,7 +12320,7 @@
         "operationId": "set_status",
         "parameters": [
           {
-            "name": "id",
+            "name": "membership",
             "in": "path",
             "required": true,
             "schema": {
@@ -12361,7 +12361,7 @@
         ]
       }
     },
-    "/merges/{id}/undo": {
+    "/merges/{merge}/undo": {
       "post": {
         "tags": [
           "persons"
@@ -12370,7 +12370,7 @@
         "operationId": "undo_merge",
         "parameters": [
           {
-            "name": "id",
+            "name": "merge",
             "in": "path",
             "required": true,
             "schema": {
@@ -12690,7 +12690,7 @@
         ]
       }
     },
-    "/network-memberships/{id}": {
+    "/network-memberships/{network_membership}": {
       "put": {
         "tags": [
           "network"
@@ -12699,7 +12699,7 @@
         "operationId": "consent",
         "parameters": [
           {
-            "name": "id",
+            "name": "network_membership",
             "in": "path",
             "required": true,
             "schema": {
@@ -12757,7 +12757,7 @@
         "operationId": "leave",
         "parameters": [
           {
-            "name": "id",
+            "name": "network_membership",
             "in": "path",
             "required": true,
             "schema": {
@@ -12827,7 +12827,7 @@
         ]
       }
     },
-    "/notes/{id}": {
+    "/notes/{note}": {
       "put": {
         "tags": [
           "persons"
@@ -12836,7 +12836,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "note",
             "in": "path",
             "required": true,
             "schema": {
@@ -12884,7 +12884,7 @@
         "operationId": "remove",
         "parameters": [
           {
-            "name": "id",
+            "name": "note",
             "in": "path",
             "required": true,
             "schema": {
@@ -13012,7 +13012,7 @@
         ]
       }
     },
-    "/notices/{id}": {
+    "/notices/{notice}": {
       "put": {
         "tags": [
           "persons"
@@ -13021,7 +13021,7 @@
         "operationId": "update_notice",
         "parameters": [
           {
-            "name": "id",
+            "name": "notice",
             "in": "path",
             "required": true,
             "schema": {
@@ -13072,7 +13072,7 @@
         ]
       }
     },
-    "/notices/{id}/publish": {
+    "/notices/{notice}/publish": {
       "post": {
         "tags": [
           "persons"
@@ -13081,7 +13081,7 @@
         "operationId": "publish_notice",
         "parameters": [
           {
-            "name": "id",
+            "name": "notice",
             "in": "path",
             "required": true,
             "schema": {
@@ -13375,7 +13375,7 @@
         ]
       }
     },
-    "/oauth/grants/{id}": {
+    "/oauth/grants/{grant}": {
       "delete": {
         "tags": [
           "auth"
@@ -13384,7 +13384,7 @@
         "operationId": "revoke_app",
         "parameters": [
           {
-            "name": "id",
+            "name": "grant",
             "in": "path",
             "required": true,
             "schema": {
@@ -13485,7 +13485,7 @@
         ]
       }
     },
-    "/occurrences/{id}": {
+    "/occurrences/{occurrence}": {
       "get": {
         "tags": [
           "register"
@@ -13494,7 +13494,7 @@
         "operationId": "detail",
         "parameters": [
           {
-            "name": "id",
+            "name": "occurrence",
             "in": "path",
             "required": true,
             "schema": {
@@ -13539,7 +13539,7 @@
         "operationId": "remove_extra",
         "parameters": [
           {
-            "name": "id",
+            "name": "occurrence",
             "in": "path",
             "required": true,
             "schema": {
@@ -13590,7 +13590,7 @@
         ]
       }
     },
-    "/occurrences/{id}/record": {
+    "/occurrences/{occurrence}/record": {
       "put": {
         "tags": [
           "register"
@@ -13599,7 +13599,7 @@
         "operationId": "record",
         "parameters": [
           {
-            "name": "id",
+            "name": "occurrence",
             "in": "path",
             "required": true,
             "schema": {
@@ -13660,7 +13660,7 @@
         ]
       }
     },
-    "/occurrences/{id}/recovery": {
+    "/occurrences/{occurrence}/recovery": {
       "post": {
         "tags": [
           "register"
@@ -13669,7 +13669,7 @@
         "operationId": "recover",
         "parameters": [
           {
-            "name": "id",
+            "name": "occurrence",
             "in": "path",
             "required": true,
             "schema": {
@@ -13737,7 +13737,7 @@
         ]
       }
     },
-    "/occurrences/{id}/recovery-grants": {
+    "/occurrences/{occurrence}/recovery-grants": {
       "post": {
         "tags": [
           "register"
@@ -13746,7 +13746,7 @@
         "operationId": "grant",
         "parameters": [
           {
-            "name": "id",
+            "name": "occurrence",
             "in": "path",
             "required": true,
             "schema": {
@@ -13814,7 +13814,7 @@
         ]
       }
     },
-    "/offer-schedules/{id}": {
+    "/offer-schedules/{offer_schedule}": {
       "delete": {
         "tags": [
           "register"
@@ -13823,7 +13823,7 @@
         "operationId": "remove_schedule",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer_schedule",
             "in": "path",
             "required": true,
             "schema": {
@@ -13963,7 +13963,7 @@
         ]
       }
     },
-    "/offer-types/{id}": {
+    "/offer-types/{offer_type}": {
       "put": {
         "tags": [
           "structure"
@@ -13972,7 +13972,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer_type",
             "in": "path",
             "required": true,
             "schema": {
@@ -14013,7 +14013,7 @@
         ]
       }
     },
-    "/offer-types/{id}/requirements": {
+    "/offer-types/{offer_type}/requirements": {
       "put": {
         "tags": [
           "offers"
@@ -14022,7 +14022,7 @@
         "operationId": "set_type_requirements",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer_type",
             "in": "path",
             "required": true,
             "schema": {
@@ -14146,7 +14146,7 @@
         ]
       }
     },
-    "/offers/{id}": {
+    "/offers/{offer}": {
       "get": {
         "tags": [
           "offers"
@@ -14155,7 +14155,7 @@
         "operationId": "detail",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14200,7 +14200,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14241,7 +14241,7 @@
         ]
       }
     },
-    "/offers/{id}/addons": {
+    "/offers/{offer}/addons": {
       "get": {
         "tags": [
           "offers"
@@ -14250,7 +14250,7 @@
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14288,7 +14288,7 @@
         "operationId": "put",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14329,7 +14329,7 @@
         ]
       }
     },
-    "/offers/{id}/dunning-policy": {
+    "/offers/{offer}/dunning-policy": {
       "put": {
         "tags": [
           "money"
@@ -14338,7 +14338,7 @@
         "operationId": "set_offer",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14379,7 +14379,7 @@
         ]
       }
     },
-    "/offers/{id}/enrollments": {
+    "/offers/{offer}/enrollments": {
       "get": {
         "tags": [
           "offers"
@@ -14388,7 +14388,7 @@
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14426,7 +14426,7 @@
         "operationId": "create",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14484,7 +14484,7 @@
         ]
       }
     },
-    "/offers/{id}/enrollments/bulk": {
+    "/offers/{offer}/enrollments/bulk": {
       "post": {
         "tags": [
           "offers"
@@ -14493,7 +14493,7 @@
         "operationId": "bulk",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14541,7 +14541,7 @@
         ]
       }
     },
-    "/offers/{id}/loan-kit": {
+    "/offers/{offer}/loan-kit": {
       "get": {
         "tags": [
           "inventory"
@@ -14550,7 +14550,7 @@
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14595,7 +14595,7 @@
         "operationId": "set",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14646,7 +14646,7 @@
         ]
       }
     },
-    "/offers/{id}/loan-kit/pending": {
+    "/offers/{offer}/loan-kit/pending": {
       "get": {
         "tags": [
           "inventory"
@@ -14655,7 +14655,7 @@
         "operationId": "pending",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14686,7 +14686,7 @@
         ]
       }
     },
-    "/offers/{id}/occurrences": {
+    "/offers/{offer}/occurrences": {
       "post": {
         "tags": [
           "register"
@@ -14695,7 +14695,7 @@
         "operationId": "add_extra",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14773,7 +14773,7 @@
         ]
       }
     },
-    "/offers/{id}/occurrences/generate": {
+    "/offers/{offer}/occurrences/generate": {
       "post": {
         "tags": [
           "register"
@@ -14782,7 +14782,7 @@
         "operationId": "generate",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14830,7 +14830,7 @@
         ]
       }
     },
-    "/offers/{id}/options": {
+    "/offers/{offer}/options": {
       "put": {
         "tags": [
           "offers"
@@ -14839,7 +14839,7 @@
         "operationId": "set_options",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14890,7 +14890,7 @@
         ]
       }
     },
-    "/offers/{id}/pass-rule": {
+    "/offers/{offer}/pass-rule": {
       "get": {
         "tags": [
           "bookings"
@@ -14899,7 +14899,7 @@
         "operationId": "rule",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -14951,7 +14951,7 @@
         "operationId": "set_rule",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -15008,7 +15008,7 @@
         ]
       }
     },
-    "/offers/{id}/prices": {
+    "/offers/{offer}/prices": {
       "get": {
         "tags": [
           "money"
@@ -15017,7 +15017,7 @@
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -15055,7 +15055,7 @@
         "operationId": "put",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -15109,7 +15109,7 @@
         ]
       }
     },
-    "/offers/{id}/requirements": {
+    "/offers/{offer}/requirements": {
       "put": {
         "tags": [
           "offers"
@@ -15118,7 +15118,7 @@
         "operationId": "set_requirements",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -15159,7 +15159,7 @@
         ]
       }
     },
-    "/offers/{id}/rule-preview": {
+    "/offers/{offer}/rule-preview": {
       "post": {
         "tags": [
           "offers"
@@ -15168,7 +15168,7 @@
         "operationId": "preview",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -15219,7 +15219,7 @@
         ]
       }
     },
-    "/offers/{id}/schedules": {
+    "/offers/{offer}/schedules": {
       "get": {
         "tags": [
           "register"
@@ -15228,7 +15228,7 @@
         "operationId": "schedules",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -15266,7 +15266,7 @@
         "operationId": "add_schedule",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -15314,7 +15314,7 @@
         ]
       }
     },
-    "/offers/{id}/teachers": {
+    "/offers/{offer}/teachers": {
       "get": {
         "tags": [
           "register"
@@ -15323,7 +15323,7 @@
         "operationId": "teachers",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -15361,7 +15361,7 @@
         "operationId": "set_teachers",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -15448,7 +15448,7 @@
         ]
       }
     },
-    "/offices/{id}/end": {
+    "/offices/{office}/end": {
       "post": {
         "tags": [
           "governance"
@@ -15457,7 +15457,7 @@
         "operationId": "end_office",
         "parameters": [
           {
-            "name": "id",
+            "name": "office",
             "in": "path",
             "required": true,
             "schema": {
@@ -15498,7 +15498,7 @@
         ]
       }
     },
-    "/offices/{id}/tasks": {
+    "/offices/{office}/tasks": {
       "get": {
         "tags": [
           "governance"
@@ -15507,7 +15507,7 @@
         "operationId": "office_tasks",
         "parameters": [
           {
-            "name": "id",
+            "name": "office",
             "in": "path",
             "required": true,
             "schema": {
@@ -15621,7 +15621,7 @@
         ]
       }
     },
-    "/option-lists/{id}": {
+    "/option-lists/{option_list}": {
       "put": {
         "tags": [
           "structure"
@@ -15630,7 +15630,7 @@
         "operationId": "update_option_list",
         "parameters": [
           {
-            "name": "id",
+            "name": "option_list",
             "in": "path",
             "required": true,
             "schema": {
@@ -15754,7 +15754,7 @@
         ]
       }
     },
-    "/organizations/{id}": {
+    "/organizations/{organization}": {
       "put": {
         "tags": [
           "persons"
@@ -15763,7 +15763,7 @@
         "operationId": "update_organization",
         "parameters": [
           {
-            "name": "id",
+            "name": "organization",
             "in": "path",
             "required": true,
             "schema": {
@@ -15804,7 +15804,7 @@
         ]
       }
     },
-    "/organizations/{id}/estimates": {
+    "/organizations/{organization}/estimates": {
       "get": {
         "tags": [
           "money"
@@ -15813,7 +15813,7 @@
         "operationId": "of_organization",
         "parameters": [
           {
-            "name": "id",
+            "name": "organization",
             "in": "path",
             "required": true,
             "schema": {
@@ -15844,7 +15844,7 @@
         ]
       }
     },
-    "/organizations/{id}/invoices": {
+    "/organizations/{organization}/invoices": {
       "get": {
         "tags": [
           "money"
@@ -15853,7 +15853,7 @@
         "operationId": "of_organization",
         "parameters": [
           {
-            "name": "id",
+            "name": "organization",
             "in": "path",
             "required": true,
             "schema": {
@@ -15884,7 +15884,7 @@
         ]
       }
     },
-    "/payee-accounts/{id}/verify": {
+    "/payee-accounts/{payee_account}/verify": {
       "post": {
         "tags": [
           "staff"
@@ -15893,7 +15893,7 @@
         "operationId": "verify",
         "parameters": [
           {
-            "name": "id",
+            "name": "payee_account",
             "in": "path",
             "required": true,
             "schema": {
@@ -16026,7 +16026,7 @@
         ]
       }
     },
-    "/payments/{id}/receipt": {
+    "/payments/{payment}/receipt": {
       "post": {
         "tags": [
           "money"
@@ -16035,7 +16035,7 @@
         "operationId": "create",
         "parameters": [
           {
-            "name": "id",
+            "name": "payment",
             "in": "path",
             "required": true,
             "schema": {
@@ -16083,7 +16083,7 @@
         ]
       }
     },
-    "/payments/{id}/refund": {
+    "/payments/{payment}/refund": {
       "post": {
         "tags": [
           "money"
@@ -16092,7 +16092,7 @@
         "operationId": "refund",
         "parameters": [
           {
-            "name": "id",
+            "name": "payment",
             "in": "path",
             "required": true,
             "schema": {
@@ -16140,7 +16140,7 @@
         ]
       }
     },
-    "/payments/{id}/void": {
+    "/payments/{payment}/void": {
       "post": {
         "tags": [
           "money"
@@ -16149,7 +16149,7 @@
         "operationId": "void",
         "parameters": [
           {
-            "name": "id",
+            "name": "payment",
             "in": "path",
             "required": true,
             "schema": {
@@ -16280,7 +16280,7 @@
         ]
       }
     },
-    "/payout-batches/{id}/xml": {
+    "/payout-batches/{payout_batch}/xml": {
       "get": {
         "tags": [
           "staff"
@@ -16289,7 +16289,7 @@
         "operationId": "xml",
         "parameters": [
           {
-            "name": "id",
+            "name": "payout_batch",
             "in": "path",
             "required": true,
             "schema": {
@@ -16379,7 +16379,7 @@
         ]
       }
     },
-    "/person-relations/{id}/end": {
+    "/person-relations/{person_relation}/end": {
       "post": {
         "tags": [
           "persons"
@@ -16388,7 +16388,7 @@
         "operationId": "end",
         "parameters": [
           {
-            "name": "id",
+            "name": "person_relation",
             "in": "path",
             "required": true,
             "schema": {
@@ -16475,7 +16475,7 @@
         ]
       }
     },
-    "/person-relationships/{id}/custom": {
+    "/person-relationships/{person_relationship}/custom": {
       "put": {
         "tags": [
           "persons"
@@ -16484,7 +16484,7 @@
         "operationId": "set_custom",
         "parameters": [
           {
-            "name": "id",
+            "name": "person_relationship",
             "in": "path",
             "required": true,
             "schema": {
@@ -16535,7 +16535,7 @@
         ]
       }
     },
-    "/person-relationships/{id}/end": {
+    "/person-relationships/{person_relationship}/end": {
       "post": {
         "tags": [
           "persons"
@@ -16544,7 +16544,7 @@
         "operationId": "end",
         "parameters": [
           {
-            "name": "id",
+            "name": "person_relationship",
             "in": "path",
             "required": true,
             "schema": {
@@ -17064,7 +17064,7 @@
         ]
       }
     },
-    "/persons/{id}": {
+    "/persons/{person}": {
       "get": {
         "tags": [
           "persons"
@@ -17073,7 +17073,7 @@
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17128,7 +17128,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17203,7 +17203,7 @@
         "operationId": "delete",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17244,7 +17244,7 @@
         ]
       }
     },
-    "/persons/{id}/access": {
+    "/persons/{person}/access": {
       "get": {
         "tags": [
           "roles"
@@ -17253,7 +17253,7 @@
         "operationId": "access",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17291,7 +17291,7 @@
         ]
       }
     },
-    "/persons/{id}/anonymize": {
+    "/persons/{person}/anonymize": {
       "post": {
         "tags": [
           "persons"
@@ -17300,7 +17300,7 @@
         "operationId": "anonymize_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17358,7 +17358,7 @@
         ]
       }
     },
-    "/persons/{id}/cards": {
+    "/persons/{person}/cards": {
       "get": {
         "tags": [
           "persons"
@@ -17367,7 +17367,7 @@
         "operationId": "of_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17398,7 +17398,7 @@
         ]
       }
     },
-    "/persons/{id}/charges": {
+    "/persons/{person}/charges": {
       "get": {
         "tags": [
           "money"
@@ -17407,7 +17407,7 @@
         "operationId": "of_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17445,7 +17445,7 @@
         "operationId": "create_manual",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17493,7 +17493,7 @@
         ]
       }
     },
-    "/persons/{id}/checks": {
+    "/persons/{person}/checks": {
       "get": {
         "tags": [
           "persons"
@@ -17502,7 +17502,7 @@
         "operationId": "of_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17533,7 +17533,7 @@
         ]
       }
     },
-    "/persons/{id}/compensation-declaration": {
+    "/persons/{person}/compensation-declaration": {
       "put": {
         "tags": [
           "staff"
@@ -17542,7 +17542,7 @@
         "operationId": "declare",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17583,7 +17583,7 @@
         ]
       }
     },
-    "/persons/{id}/conduct-acceptance": {
+    "/persons/{person}/conduct-acceptance": {
       "post": {
         "tags": [
           "safeguarding"
@@ -17592,7 +17592,7 @@
         "operationId": "record_acceptance",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17633,7 +17633,7 @@
         ]
       }
     },
-    "/persons/{id}/consents": {
+    "/persons/{person}/consents": {
       "get": {
         "tags": [
           "persons"
@@ -17642,7 +17642,7 @@
         "operationId": "of_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17680,7 +17680,7 @@
         "operationId": "record",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17721,7 +17721,7 @@
         ]
       }
     },
-    "/persons/{id}/credit": {
+    "/persons/{person}/credit": {
       "get": {
         "tags": [
           "money"
@@ -17730,7 +17730,7 @@
         "operationId": "of_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17761,7 +17761,7 @@
         ]
       }
     },
-    "/persons/{id}/custom": {
+    "/persons/{person}/custom": {
       "get": {
         "tags": [
           "persons"
@@ -17770,7 +17770,7 @@
         "operationId": "person_values",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17815,7 +17815,7 @@
         "operationId": "update_person_values",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17866,7 +17866,7 @@
         ]
       }
     },
-    "/persons/{id}/data-export": {
+    "/persons/{person}/data-export": {
       "get": {
         "tags": [
           "persons"
@@ -17875,7 +17875,7 @@
         "operationId": "export_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17909,7 +17909,7 @@
         ]
       }
     },
-    "/persons/{id}/deceased": {
+    "/persons/{person}/deceased": {
       "post": {
         "tags": [
           "persons"
@@ -17918,7 +17918,7 @@
         "operationId": "set_deceased",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -17976,7 +17976,7 @@
         "operationId": "undo_deceased",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18007,7 +18007,7 @@
         ]
       }
     },
-    "/persons/{id}/documents": {
+    "/persons/{person}/documents": {
       "get": {
         "tags": [
           "persons"
@@ -18016,7 +18016,7 @@
         "operationId": "of_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18054,7 +18054,7 @@
         "operationId": "create",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18112,7 +18112,7 @@
         ]
       }
     },
-    "/persons/{id}/expense-claims": {
+    "/persons/{person}/expense-claims": {
       "post": {
         "tags": [
           "staff"
@@ -18121,7 +18121,7 @@
         "operationId": "submit",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18169,7 +18169,7 @@
         ]
       }
     },
-    "/persons/{id}/family": {
+    "/persons/{person}/family": {
       "get": {
         "tags": [
           "persons"
@@ -18178,7 +18178,7 @@
         "operationId": "family",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18216,7 +18216,7 @@
         ]
       }
     },
-    "/persons/{id}/issued-documents": {
+    "/persons/{person}/issued-documents": {
       "get": {
         "tags": [
           "documents"
@@ -18225,7 +18225,7 @@
         "operationId": "of_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18263,7 +18263,7 @@
         "operationId": "issue",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18321,7 +18321,7 @@
         ]
       }
     },
-    "/persons/{id}/issued-documents/preview": {
+    "/persons/{person}/issued-documents/preview": {
       "post": {
         "tags": [
           "documents"
@@ -18330,7 +18330,7 @@
         "operationId": "issue_preview",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18384,7 +18384,7 @@
         ]
       }
     },
-    "/persons/{id}/merges": {
+    "/persons/{person}/merges": {
       "get": {
         "tags": [
           "persons"
@@ -18393,7 +18393,7 @@
         "operationId": "merges",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18424,7 +18424,7 @@
         ]
       }
     },
-    "/persons/{id}/notes": {
+    "/persons/{person}/notes": {
       "post": {
         "tags": [
           "persons"
@@ -18433,7 +18433,7 @@
         "operationId": "create",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18491,7 +18491,7 @@
         ]
       }
     },
-    "/persons/{id}/passes": {
+    "/persons/{person}/passes": {
       "get": {
         "tags": [
           "bookings"
@@ -18500,7 +18500,7 @@
         "operationId": "of_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18541,7 +18541,7 @@
         ]
       }
     },
-    "/persons/{id}/payee-account": {
+    "/persons/{person}/payee-account": {
       "get": {
         "tags": [
           "staff"
@@ -18550,7 +18550,7 @@
         "operationId": "payee_account",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18592,7 +18592,7 @@
         "operationId": "set_payee_account",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18640,7 +18640,7 @@
         ]
       }
     },
-    "/persons/{id}/payments": {
+    "/persons/{person}/payments": {
       "get": {
         "tags": [
           "money"
@@ -18649,7 +18649,7 @@
         "operationId": "of_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18680,7 +18680,7 @@
         ]
       }
     },
-    "/persons/{id}/relations": {
+    "/persons/{person}/relations": {
       "get": {
         "tags": [
           "persons"
@@ -18689,7 +18689,7 @@
         "operationId": "of_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18720,7 +18720,7 @@
         ]
       }
     },
-    "/persons/{id}/relationships": {
+    "/persons/{person}/relationships": {
       "get": {
         "tags": [
           "persons"
@@ -18729,7 +18729,7 @@
         "operationId": "of_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18760,7 +18760,7 @@
         ]
       }
     },
-    "/persons/{id}/restore": {
+    "/persons/{person}/restore": {
       "post": {
         "tags": [
           "persons"
@@ -18769,7 +18769,7 @@
         "operationId": "restore",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18800,7 +18800,7 @@
         ]
       }
     },
-    "/persons/{id}/standing-groups": {
+    "/persons/{person}/standing-groups": {
       "get": {
         "tags": [
           "persons"
@@ -18809,7 +18809,7 @@
         "operationId": "of_person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18840,7 +18840,7 @@
         ]
       }
     },
-    "/persons/{id}/tax-summary": {
+    "/persons/{person}/tax-summary": {
       "get": {
         "tags": [
           "money"
@@ -18849,7 +18849,7 @@
         "operationId": "tax_summary",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18893,7 +18893,7 @@
         ]
       }
     },
-    "/persons/{id}/tax-summary/document": {
+    "/persons/{person}/tax-summary/document": {
       "post": {
         "tags": [
           "money"
@@ -18902,7 +18902,7 @@
         "operationId": "tax_document",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -18950,7 +18950,7 @@
         ]
       }
     },
-    "/persons/{id}/timeline": {
+    "/persons/{person}/timeline": {
       "get": {
         "tags": [
           "persons"
@@ -18959,7 +18959,7 @@
         "operationId": "timeline",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -19192,7 +19192,7 @@
         }
       }
     },
-    "/platform/recoveries/{id}/complete": {
+    "/platform/recoveries/{recovery}/complete": {
       "post": {
         "tags": [
           "platform"
@@ -19201,7 +19201,7 @@
         "operationId": "complete",
         "parameters": [
           {
-            "name": "id",
+            "name": "recovery",
             "in": "path",
             "required": true,
             "schema": {
@@ -19336,7 +19336,7 @@
         }
       }
     },
-    "/platform/tenants/{id}/accounts": {
+    "/platform/tenants/{tenant}/accounts": {
       "get": {
         "tags": [
           "platform"
@@ -19345,7 +19345,7 @@
         "operationId": "accounts",
         "parameters": [
           {
-            "name": "id",
+            "name": "tenant",
             "in": "path",
             "required": true,
             "schema": {
@@ -19371,7 +19371,7 @@
         }
       }
     },
-    "/platform/tenants/{id}/recovery": {
+    "/platform/tenants/{tenant}/recovery": {
       "post": {
         "tags": [
           "platform"
@@ -19380,7 +19380,7 @@
         "operationId": "open",
         "parameters": [
           {
-            "name": "id",
+            "name": "tenant",
             "in": "path",
             "required": true,
             "schema": {
@@ -19423,7 +19423,7 @@
         }
       }
     },
-    "/platform/tenants/{id}/status": {
+    "/platform/tenants/{tenant}/status": {
       "post": {
         "tags": [
           "platform"
@@ -19432,7 +19432,7 @@
         "operationId": "set_status",
         "parameters": [
           {
-            "name": "id",
+            "name": "tenant",
             "in": "path",
             "required": true,
             "schema": {
@@ -19468,7 +19468,7 @@
         }
       }
     },
-    "/platform/tenants/{id}/support": {
+    "/platform/tenants/{tenant}/support": {
       "post": {
         "tags": [
           "platform"
@@ -19477,7 +19477,7 @@
         "operationId": "support",
         "parameters": [
           {
-            "name": "id",
+            "name": "tenant",
             "in": "path",
             "required": true,
             "schema": {
@@ -19782,7 +19782,7 @@
         ]
       }
     },
-    "/portal/documents/{id}/pdf": {
+    "/portal/documents/{document}/pdf": {
       "get": {
         "tags": [
           "portal"
@@ -19791,7 +19791,7 @@
         "operationId": "document",
         "parameters": [
           {
-            "name": "id",
+            "name": "document",
             "in": "path",
             "required": true,
             "schema": {
@@ -19854,7 +19854,7 @@
         ]
       }
     },
-    "/portal/engagements/{id}/acknowledge": {
+    "/portal/engagements/{engagement}/acknowledge": {
       "post": {
         "tags": [
           "portal"
@@ -19863,7 +19863,7 @@
         "operationId": "acknowledge",
         "parameters": [
           {
-            "name": "id",
+            "name": "engagement",
             "in": "path",
             "required": true,
             "schema": {
@@ -20167,7 +20167,7 @@
         ]
       }
     },
-    "/portal/offers/{id}/notices": {
+    "/portal/offers/{offer}/notices": {
       "get": {
         "tags": [
           "portal"
@@ -20176,7 +20176,7 @@
         "operationId": "notices",
         "parameters": [
           {
-            "name": "id",
+            "name": "offer",
             "in": "path",
             "required": true,
             "schema": {
@@ -20263,7 +20263,7 @@
         ]
       }
     },
-    "/portal/people/{id}": {
+    "/portal/people/{person}": {
       "get": {
         "tags": [
           "portal"
@@ -20272,7 +20272,7 @@
         "operationId": "person",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -20310,7 +20310,7 @@
         ]
       }
     },
-    "/portal/people/{id}/absences": {
+    "/portal/people/{person}/absences": {
       "post": {
         "tags": [
           "portal"
@@ -20319,7 +20319,7 @@
         "operationId": "absence",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -20377,7 +20377,7 @@
         ]
       }
     },
-    "/portal/people/{id}/cards": {
+    "/portal/people/{person}/cards": {
       "get": {
         "tags": [
           "portal"
@@ -20386,7 +20386,7 @@
         "operationId": "cards",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -20427,7 +20427,7 @@
         ]
       }
     },
-    "/portal/people/{id}/cards/{code}/pdf": {
+    "/portal/people/{person}/cards/{code}/pdf": {
       "get": {
         "tags": [
           "portal"
@@ -20436,7 +20436,7 @@
         "operationId": "card_pdf",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -20488,7 +20488,7 @@
         ]
       }
     },
-    "/portal/people/{id}/documents": {
+    "/portal/people/{person}/documents": {
       "get": {
         "tags": [
           "portal"
@@ -20497,7 +20497,7 @@
         "operationId": "documents",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -20542,7 +20542,7 @@
         "operationId": "add_document",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -20600,7 +20600,149 @@
         ]
       }
     },
-    "/portal/people/{id}/guardians": {
+    "/portal/people/{person}/documents/{document}/file": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Dal portale: il file di un documento proprio o di un figlio.",
+        "operationId": "portal_download",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "document",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Dal portale: carica il file di un documento proprio o di un figlio, finché non è verificato.",
+        "operationId": "portal_upload",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "document",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Nome del file, come l'ha scelto chi carica.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`document.file_invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/portal/people/{person}/guardians": {
       "post": {
         "tags": [
           "portal"
@@ -20609,7 +20751,7 @@
         "operationId": "invite_guardian",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -20687,7 +20829,7 @@
         ]
       }
     },
-    "/portal/people/{id}/recoveries": {
+    "/portal/people/{person}/recoveries": {
       "get": {
         "tags": [
           "portal"
@@ -20696,7 +20838,7 @@
         "operationId": "recoveries",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -20737,7 +20879,7 @@
         ]
       }
     },
-    "/portal/people/{id}/register": {
+    "/portal/people/{person}/register": {
       "get": {
         "tags": [
           "portal"
@@ -20746,7 +20888,7 @@
         "operationId": "register",
         "parameters": [
           {
-            "name": "id",
+            "name": "person",
             "in": "path",
             "required": true,
             "schema": {
@@ -20783,148 +20925,6 @@
                   "items": {
                     "$ref": "#/components/schemas/FamilyLesson"
                   }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
-    "/portal/people/{person}/documents/{id}/file": {
-      "get": {
-        "tags": [
-          "portal"
-        ],
-        "summary": "Dal portale: il file di un documento proprio o di un figlio.",
-        "operationId": "portal_download",
-        "parameters": [
-          {
-            "name": "person",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/octet-stream": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "integer",
-                    "format": "int32",
-                    "minimum": 0
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      },
-      "put": {
-        "tags": [
-          "portal"
-        ],
-        "summary": "Dal portale: carica il file di un documento proprio o di un figlio, finché non è verificato.",
-        "operationId": "portal_upload",
-        "parameters": [
-          {
-            "name": "person",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "name",
-            "in": "query",
-            "description": "Nome del file, come l'ha scelto chi carica.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/octet-stream": {
-              "schema": {
-                "type": "array",
-                "items": {
-                  "type": "integer",
-                  "format": "int32",
-                  "minimum": 0
-                }
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "400": {
-            "description": "`document.file_invalid` (con `detail`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -21176,7 +21176,7 @@
         ]
       }
     },
-    "/practices/{id}": {
+    "/practices/{practice}": {
       "put": {
         "tags": [
           "practices"
@@ -21185,7 +21185,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "practice",
             "in": "path",
             "required": true,
             "schema": {
@@ -21319,7 +21319,7 @@
         ]
       }
     },
-    "/price-lists/{id}": {
+    "/price-lists/{price_list}": {
       "put": {
         "tags": [
           "bookings"
@@ -21328,7 +21328,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "price_list",
             "in": "path",
             "required": true,
             "schema": {
@@ -21393,7 +21393,7 @@
         "operationId": "remove",
         "parameters": [
           {
-            "name": "id",
+            "name": "price_list",
             "in": "path",
             "required": true,
             "schema": {
@@ -22629,7 +22629,7 @@
         }
       }
     },
-    "/public/spaces/{id}/slots": {
+    "/public/spaces/{space}/slots": {
       "get": {
         "tags": [
           "bookings"
@@ -22638,7 +22638,7 @@
         "operationId": "slots",
         "parameters": [
           {
-            "name": "id",
+            "name": "space",
             "in": "path",
             "required": true,
             "schema": {
@@ -23033,7 +23033,7 @@
         ]
       }
     },
-    "/relationship-types/{id}": {
+    "/relationship-types/{relationship_type}": {
       "put": {
         "tags": [
           "persons"
@@ -23042,7 +23042,7 @@
         "operationId": "update_type",
         "parameters": [
           {
-            "name": "id",
+            "name": "relationship_type",
             "in": "path",
             "required": true,
             "schema": {
@@ -23444,7 +23444,7 @@
         ]
       }
     },
-    "/role-assignments/{id}/end": {
+    "/role-assignments/{role_assignment}/end": {
       "post": {
         "tags": [
           "roles"
@@ -23453,7 +23453,7 @@
         "operationId": "end",
         "parameters": [
           {
-            "name": "id",
+            "name": "role_assignment",
             "in": "path",
             "required": true,
             "schema": {
@@ -23584,7 +23584,7 @@
         ]
       }
     },
-    "/roles/{id}": {
+    "/roles/{role}": {
       "get": {
         "tags": [
           "roles"
@@ -23593,7 +23593,7 @@
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "role",
             "in": "path",
             "required": true,
             "schema": {
@@ -23638,7 +23638,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "role",
             "in": "path",
             "required": true,
             "schema": {
@@ -23747,7 +23747,7 @@
         ]
       }
     },
-    "/safeguarding-reports/{id}": {
+    "/safeguarding-reports/{safeguarding_report}": {
       "get": {
         "tags": [
           "safeguarding"
@@ -23756,7 +23756,7 @@
         "operationId": "read_report",
         "parameters": [
           {
-            "name": "id",
+            "name": "safeguarding_report",
             "in": "path",
             "required": true,
             "schema": {
@@ -23794,7 +23794,7 @@
         ]
       }
     },
-    "/safeguarding-reports/{id}/status": {
+    "/safeguarding-reports/{safeguarding_report}/status": {
       "post": {
         "tags": [
           "safeguarding"
@@ -23803,7 +23803,7 @@
         "operationId": "report_status",
         "parameters": [
           {
-            "name": "id",
+            "name": "safeguarding_report",
             "in": "path",
             "required": true,
             "schema": {
@@ -23977,7 +23977,7 @@
         ]
       }
     },
-    "/seasons/{id}": {
+    "/seasons/{season}": {
       "put": {
         "tags": [
           "structure"
@@ -23986,7 +23986,7 @@
         "operationId": "update_season",
         "parameters": [
           {
-            "name": "id",
+            "name": "season",
             "in": "path",
             "required": true,
             "schema": {
@@ -24068,7 +24068,7 @@
         }
       }
     },
-    "/space-closures/{id}": {
+    "/space-closures/{space_closure}": {
       "delete": {
         "tags": [
           "structure"
@@ -24077,7 +24077,7 @@
         "operationId": "reopen",
         "parameters": [
           {
-            "name": "id",
+            "name": "space_closure",
             "in": "path",
             "required": true,
             "schema": {
@@ -24191,7 +24191,7 @@
         ]
       }
     },
-    "/spaces/{id}": {
+    "/spaces/{space}": {
       "put": {
         "tags": [
           "structure"
@@ -24200,7 +24200,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "space",
             "in": "path",
             "required": true,
             "schema": {
@@ -24251,7 +24251,7 @@
         ]
       }
     },
-    "/spaces/{id}/booking-settings": {
+    "/spaces/{space}/booking-settings": {
       "get": {
         "tags": [
           "bookings"
@@ -24260,7 +24260,7 @@
         "operationId": "settings",
         "parameters": [
           {
-            "name": "id",
+            "name": "space",
             "in": "path",
             "required": true,
             "schema": {
@@ -24305,7 +24305,7 @@
         "operationId": "save_settings",
         "parameters": [
           {
-            "name": "id",
+            "name": "space",
             "in": "path",
             "required": true,
             "schema": {
@@ -24346,7 +24346,7 @@
         ]
       }
     },
-    "/spaces/{id}/bookings/export": {
+    "/spaces/{space}/bookings/export": {
       "get": {
         "tags": [
           "bookings"
@@ -24355,7 +24355,7 @@
         "operationId": "export",
         "parameters": [
           {
-            "name": "id",
+            "name": "space",
             "in": "path",
             "required": true,
             "schema": {
@@ -24428,7 +24428,7 @@
         ]
       }
     },
-    "/spaces/{id}/checkin-lists": {
+    "/spaces/{space}/checkin-lists": {
       "get": {
         "tags": [
           "bookings"
@@ -24437,7 +24437,7 @@
         "operationId": "lists",
         "parameters": [
           {
-            "name": "id",
+            "name": "space",
             "in": "path",
             "required": true,
             "schema": {
@@ -24475,7 +24475,7 @@
         "operationId": "save_lists",
         "parameters": [
           {
-            "name": "id",
+            "name": "space",
             "in": "path",
             "required": true,
             "schema": {
@@ -24519,7 +24519,7 @@
         ]
       }
     },
-    "/spaces/{id}/closures": {
+    "/spaces/{space}/closures": {
       "post": {
         "tags": [
           "structure"
@@ -24528,7 +24528,7 @@
         "operationId": "close",
         "parameters": [
           {
-            "name": "id",
+            "name": "space",
             "in": "path",
             "required": true,
             "schema": {
@@ -24586,7 +24586,7 @@
         ]
       }
     },
-    "/spaces/{id}/occupations": {
+    "/spaces/{space}/occupations": {
       "get": {
         "tags": [
           "structure"
@@ -24595,7 +24595,7 @@
         "operationId": "occupations",
         "parameters": [
           {
-            "name": "id",
+            "name": "space",
             "in": "path",
             "required": true,
             "schema": {
@@ -24644,7 +24644,7 @@
         ]
       }
     },
-    "/spaces/{id}/slots": {
+    "/spaces/{space}/slots": {
       "get": {
         "tags": [
           "bookings"
@@ -24653,7 +24653,7 @@
         "operationId": "slots",
         "parameters": [
           {
-            "name": "id",
+            "name": "space",
             "in": "path",
             "required": true,
             "schema": {
@@ -24908,7 +24908,7 @@
         ]
       }
     },
-    "/standing-group-members/{id}/change": {
+    "/standing-group-members/{standing_group_member}/change": {
       "post": {
         "tags": [
           "structure"
@@ -24917,7 +24917,7 @@
         "operationId": "change",
         "parameters": [
           {
-            "name": "id",
+            "name": "standing_group_member",
             "in": "path",
             "required": true,
             "schema": {
@@ -24975,7 +24975,7 @@
         ]
       }
     },
-    "/standing-group-members/{id}/end": {
+    "/standing-group-members/{standing_group_member}/end": {
       "post": {
         "tags": [
           "structure"
@@ -24984,7 +24984,7 @@
         "operationId": "leave",
         "parameters": [
           {
-            "name": "id",
+            "name": "standing_group_member",
             "in": "path",
             "required": true,
             "schema": {
@@ -25108,7 +25108,7 @@
         ]
       }
     },
-    "/standing-groups/{id}": {
+    "/standing-groups/{standing_group}": {
       "put": {
         "tags": [
           "structure"
@@ -25117,7 +25117,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "standing_group",
             "in": "path",
             "required": true,
             "schema": {
@@ -25158,7 +25158,7 @@
         ]
       }
     },
-    "/standing-groups/{id}/members": {
+    "/standing-groups/{standing_group}/members": {
       "get": {
         "tags": [
           "structure"
@@ -25167,7 +25167,7 @@
         "operationId": "members",
         "parameters": [
           {
-            "name": "id",
+            "name": "standing_group",
             "in": "path",
             "required": true,
             "schema": {
@@ -25214,7 +25214,7 @@
         "operationId": "join",
         "parameters": [
           {
-            "name": "id",
+            "name": "standing_group",
             "in": "path",
             "required": true,
             "schema": {
@@ -25410,7 +25410,7 @@
         ]
       }
     },
-    "/tasks/{id}/done": {
+    "/tasks/{task}/done": {
       "post": {
         "tags": [
           "governance"
@@ -25419,7 +25419,7 @@
         "operationId": "task_done",
         "parameters": [
           {
-            "name": "id",
+            "name": "task",
             "in": "path",
             "required": true,
             "schema": {
@@ -26068,7 +26068,7 @@
         ]
       }
     },
-    "/units/{id}": {
+    "/units/{unit}": {
       "put": {
         "tags": [
           "structure"
@@ -26077,7 +26077,7 @@
         "operationId": "update_unit",
         "parameters": [
           {
-            "name": "id",
+            "name": "unit",
             "in": "path",
             "required": true,
             "schema": {
@@ -26522,7 +26522,7 @@
         }
       }
     },
-    "/webhooks/{id}": {
+    "/webhooks/{webhook}": {
       "put": {
         "tags": [
           "webhooks"
@@ -26531,7 +26531,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "webhook",
             "in": "path",
             "required": true,
             "schema": {
@@ -26582,7 +26582,7 @@
         ]
       }
     },
-    "/webhooks/{id}/test": {
+    "/webhooks/{webhook}/test": {
       "post": {
         "tags": [
           "webhooks"
@@ -26591,7 +26591,7 @@
         "operationId": "test",
         "parameters": [
           {
-            "name": "id",
+            "name": "webhook",
             "in": "path",
             "required": true,
             "schema": {
@@ -26765,7 +26765,7 @@
         ]
       }
     },
-    "/widgets/{id}": {
+    "/widgets/{widget}": {
       "put": {
         "tags": [
           "structure"
@@ -26774,7 +26774,7 @@
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "widget",
             "in": "path",
             "required": true,
             "schema": {
@@ -26839,7 +26839,7 @@
         "operationId": "remove",
         "parameters": [
           {
-            "name": "id",
+            "name": "widget",
             "in": "path",
             "required": true,
             "schema": {

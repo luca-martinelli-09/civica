@@ -139,7 +139,7 @@ pub async fn create_organization(
 }
 
 /// Modifica un'organizzazione. Permesso `person.write`.
-#[utoipa::path(put, path = "/organizations/{id}", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/organizations/{organization}", tag = "persons", params(("organization" = Uuid, Path)),
     request_body = Organization, security(("session" = [])),
     responses((status = 204, description = "Salvata"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update_organization(
@@ -267,7 +267,7 @@ pub struct PersonRelation {
 }
 
 /// Relazioni di una persona, nei due versi. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/relations", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/relations", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<PersonRelation>)))]
 pub async fn of_person(
     current: CurrentAccount,
@@ -369,7 +369,7 @@ pub async fn create(
 }
 
 /// Chiude oggi una relazione in corso. Permesso `person.write`.
-#[utoipa::path(post, path = "/person-relations/{id}/end", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/person-relations/{person_relation}/end", tag = "persons", params(("person_relation" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Chiusa"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn end(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {

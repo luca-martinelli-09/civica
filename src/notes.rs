@@ -61,7 +61,7 @@ pub struct TimelineItem {
 }
 
 /// Cronologia di una persona. Le note "solo l'autore" degli altri non compaiono. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/timeline", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/timeline", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = Vec<TimelineItem>), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn timeline(
@@ -160,7 +160,7 @@ pub struct NoteSaved {
 }
 
 /// Nuova nota sulla persona. Permesso `person.write`.
-#[utoipa::path(post, path = "/persons/{id}/notes", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/persons/{person}/notes", tag = "persons", params(("person" = Uuid, Path)),
     request_body = NoteInput, security(("session" = [])),
     responses((status = 201, body = NoteSaved),
               (status = 400, body = ErrorBody, description = "`note.empty`"),
@@ -190,7 +190,7 @@ pub async fn create(
 }
 
 /// Modifica una propria nota. Permesso `person.write`.
-#[utoipa::path(put, path = "/notes/{id}", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/notes/{note}", tag = "persons", params(("note" = Uuid, Path)),
     request_body = NoteInput, security(("session" = [])),
     responses((status = 204, description = "Salvata"),
               (status = 404, body = ErrorBody, description = "`not_found`: inesistente o di un altro autore")))]
@@ -215,7 +215,7 @@ pub async fn update(
 }
 
 /// Toglie una propria nota. Permesso `person.write`.
-#[utoipa::path(delete, path = "/notes/{id}", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/notes/{note}", tag = "persons", params(("note" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Tolta"),
               (status = 404, body = ErrorBody, description = "`not_found`: inesistente o di un altro autore")))]

@@ -264,7 +264,7 @@ pub struct NetworkConsent {
 
 /// Aderisce alla rete (o cambia gli aggregati concessi). Senza aggregati l'ente resta nella rete
 /// ma la capofila non vede nulla.
-#[utoipa::path(put, path = "/network-memberships/{id}", tag = "network", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/network-memberships/{network_membership}", tag = "network", params(("network_membership" = Uuid, Path)),
     request_body = NetworkConsent, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn consent(
@@ -296,7 +296,7 @@ pub async fn consent(
 }
 
 /// Esce dalla rete (o rifiuta l'invito): la capofila non vede più nulla.
-#[utoipa::path(delete, path = "/network-memberships/{id}", tag = "network", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/network-memberships/{network_membership}", tag = "network", params(("network_membership" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn leave(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.require(NETWORK_MANAGE).await?;

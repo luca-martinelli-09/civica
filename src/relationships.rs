@@ -121,7 +121,7 @@ pub async fn create_type(
 }
 
 /// Modifica un tipo di rapporto. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/relationship-types/{id}", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/relationship-types/{relationship_type}", tag = "persons", params(("relationship_type" = Uuid, Path)),
     request_body = RelationshipTypeInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update_type(
@@ -174,7 +174,7 @@ pub struct PersonRelationship {
 }
 
 /// Rapporti di una persona con l'ente. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/relationships", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/relationships", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = Vec<PersonRelationship>)))]
 pub async fn of_person(
@@ -327,7 +327,7 @@ pub async fn open(
 }
 
 /// Cambia i campi personalizzati di un rapporto (`null` toglie un valore). Permesso `person.write`.
-#[utoipa::path(put, path = "/person-relationships/{id}/custom", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/person-relationships/{person_relationship}/custom", tag = "persons", params(("person_relationship" = Uuid, Path)),
     request_body = Object, security(("session" = [])),
     responses((status = 204, description = "Salvato"),
               (status = 400, body = ErrorBody, description = "`custom.value_invalid`"),
@@ -352,7 +352,7 @@ pub async fn set_custom(
 }
 
 /// Chiude oggi un rapporto in corso. Permesso `person.write`.
-#[utoipa::path(post, path = "/person-relationships/{id}/end", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/person-relationships/{person_relationship}/end", tag = "persons", params(("person_relationship" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Chiuso"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn end(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {

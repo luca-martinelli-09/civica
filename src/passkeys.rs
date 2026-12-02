@@ -199,8 +199,8 @@ pub async fn register_finish(
 }
 
 /// Rimuove una passkey dell'account.
-#[utoipa::path(delete, path = "/auth/passkeys/{id}", tag = "auth", security(("session" = [])),
-    params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/auth/passkeys/{passkey}", tag = "auth", security(("session" = [])),
+    params(("passkey" = Uuid, Path)),
     responses((status = 204, description = "Passkey rimossa"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn remove(account: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {

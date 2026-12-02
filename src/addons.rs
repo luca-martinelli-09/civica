@@ -63,7 +63,7 @@ pub struct Addon {
 }
 
 /// Add-on di un'offerta. Permesso `person.read`.
-#[utoipa::path(get, path = "/offers/{id}/addons", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/offers/{offer}/addons", tag = "offers", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Addon>)))]
 pub async fn list(
     current: CurrentAccount,
@@ -94,7 +94,7 @@ pub struct AddonsInput {
 }
 
 /// Sostituisce gli add-on dell'offerta. Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offers/{id}/addons", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/offers/{offer}/addons", tag = "offers", params(("offer" = Uuid, Path)),
     request_body = AddonsInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`enrollment.addon_invalid`")))]
 pub async fn put(

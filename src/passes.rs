@@ -32,7 +32,7 @@ pub struct PassRule {
 }
 
 /// La regola del titolo d'ingresso dell'offerta, se ne vende uno. Permesso `person.read`.
-#[utoipa::path(get, path = "/offers/{id}/pass-rule", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/offers/{offer}/pass-rule", tag = "bookings", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Option<PassRule>), (status = 404, body = ErrorBody)))]
 pub async fn rule(
     current: CurrentAccount,
@@ -47,7 +47,7 @@ pub async fn rule(
 }
 
 /// Imposta o toglie (`null`) la regola del titolo dell'offerta. Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offers/{id}/pass-rule", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/offers/{offer}/pass-rule", tag = "bookings", params(("offer" = Uuid, Path)),
     request_body = Option<PassRule>, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
@@ -127,7 +127,7 @@ const PASSES: &str = "select t.id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 
      join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id";
 
 /// I titoli d'ingresso della persona: la segreteria di tutti, gli altri propri e dei figli.
-#[utoipa::path(get, path = "/persons/{id}/passes", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/passes", tag = "bookings", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Pass>), (status = 404, body = ErrorBody)))]
 pub async fn of_person(
     current: CurrentAccount,

@@ -160,7 +160,7 @@ pub async fn cards(
 }
 
 /// Tessere di una persona, dalla più recente. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/cards", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/cards", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Card>)))]
 pub async fn of_person(
     current: CurrentAccount,
@@ -261,7 +261,7 @@ pub struct CardNumber {
 
 /// Assegna o corregge il numero di una tessera (di solito arriva dal portale dopo il caricamento).
 /// Permesso `person.write`.
-#[utoipa::path(put, path = "/cards/{id}/number", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/cards/{card}/number", tag = "persons", params(("card" = Uuid, Path)),
     request_body = CardNumber, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn set_number(

@@ -162,7 +162,7 @@ pub struct LoanRequestDecision {
 }
 
 /// Segna la richiesta come evasa o rifiutata, con una nota per la famiglia. Permesso `loan.manage`.
-#[utoipa::path(post, path = "/loan-requests/{id}/decision", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/loan-requests/{loan_request}/decision", tag = "inventory", params(("loan_request" = Uuid, Path)),
     request_body = LoanRequestDecision, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn decide(

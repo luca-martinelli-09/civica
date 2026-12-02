@@ -376,7 +376,7 @@ pub async fn create(
 }
 
 /// Modifica un tipo di offerta; stati assenti = tornano quelli ereditati. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/offer-types/{id}", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/offer-types/{offer_type}", tag = "structure", params(("offer_type" = Uuid, Path)),
     request_body = OfferTypeInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(

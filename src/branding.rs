@@ -167,7 +167,7 @@ async fn upsert(row: impl IntoRow<Saved>, columns: impl Columns<Saved>) -> Resul
 
 /// Colori dell'entità. Il principale deve avere contrasto almeno 3 sulla carta bianca.
 /// Permesso `structure.manage`.
-#[utoipa::path(put, path = "/legal-entities/{id}/branding", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/legal-entities/{legal_entity}/branding", tag = "structure", params(("legal_entity" = Uuid, Path)),
     request_body = ColorsInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"),
               (status = 400, body = ErrorBody, description = "`branding.color_invalid`, `branding.contrast_low`"),
@@ -219,7 +219,7 @@ fn image_type(bytes: &[u8]) -> Option<&'static str> {
 
 /// Carica il logo dell'entità (PNG, JPEG, WebP o SVG, al massimo 512 KB): il corpo è il file.
 /// Permesso `structure.manage`.
-#[utoipa::path(put, path = "/legal-entities/{id}/branding/logo", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/legal-entities/{legal_entity}/branding/logo", tag = "structure", params(("legal_entity" = Uuid, Path)),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
     responses((status = 204, description = "Salvato"),
               (status = 400, body = ErrorBody, description = "`branding.logo_invalid`"),
@@ -277,8 +277,8 @@ fn signature_column(role: &str) -> Result<Column<Saved, Option<String>>, AppErro
 /// Carica la firma del presidente o del segretario dell'entità (un'immagine come il logo, meglio un
 /// PNG trasparente): nei modelli è `{{ president_signature }}` o `{{ secretary_signature }}`.
 /// Permesso `structure.manage`.
-#[utoipa::path(put, path = "/legal-entities/{id}/branding/signatures/{role}", tag = "structure",
-    params(("id" = Uuid, Path), ("role" = String, Path, description = "`president` o `secretary`")),
+#[utoipa::path(put, path = "/legal-entities/{legal_entity}/branding/signatures/{role}", tag = "structure",
+    params(("legal_entity" = Uuid, Path), ("role" = String, Path, description = "`president` o `secretary`")),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
     responses((status = 204, description = "Salvata"),
               (status = 400, body = ErrorBody, description = "`branding.logo_invalid`"),
@@ -306,8 +306,8 @@ pub async fn set_signature(
 }
 
 /// Toglie una firma; i documenti già emessi la conservano. Permesso `structure.manage`.
-#[utoipa::path(delete, path = "/legal-entities/{id}/branding/signatures/{role}", tag = "structure",
-    params(("id" = Uuid, Path), ("role" = String, Path)), security(("session" = [])),
+#[utoipa::path(delete, path = "/legal-entities/{legal_entity}/branding/signatures/{role}", tag = "structure",
+    params(("legal_entity" = Uuid, Path), ("role" = String, Path)), security(("session" = [])),
     responses((status = 204, description = "Tolta"), (status = 404, body = ErrorBody)))]
 pub async fn remove_signature(
     current: CurrentAccount,
@@ -331,7 +331,7 @@ pub async fn remove_signature(
 }
 
 /// Toglie il logo dall'entità; i documenti già emessi lo conservano. Permesso `structure.manage`.
-#[utoipa::path(delete, path = "/legal-entities/{id}/branding/logo", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/legal-entities/{legal_entity}/branding/logo", tag = "structure", params(("legal_entity" = Uuid, Path)),
     security(("session" = [])), responses((status = 204, description = "Tolto")))]
 pub async fn remove_logo(
     current: CurrentAccount,

@@ -244,7 +244,7 @@ pub async fn create_key(
 }
 
 /// Revoca una chiave: da subito non apre più nulla. Permesso `api_key.manage`.
-#[utoipa::path(post, path = "/api-keys/{id}/revoke", tag = "public-api", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/api-keys/{api_key}/revoke", tag = "public-api", params(("api_key" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn revoke(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.require(API_KEY_MANAGE).await?;

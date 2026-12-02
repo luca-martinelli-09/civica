@@ -34,7 +34,7 @@ pub struct AssetFile {
 }
 
 /// I file del bene, dai più recenti. Permesso `person.read`.
-#[utoipa::path(get, path = "/assets/{id}/files", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/assets/{asset}/files", tag = "inventory", params(("asset" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<AssetFile>)))]
 pub async fn list(
     current: CurrentAccount,
@@ -59,7 +59,7 @@ pub async fn list(
 }
 
 /// Aggiunge una foto o un allegato al bene (il file nel corpo). Permesso `inventory.manage`.
-#[utoipa::path(post, path = "/assets/{id}/files", tag = "inventory", params(("id" = Uuid, Path), FileQuery),
+#[utoipa::path(post, path = "/assets/{asset}/files", tag = "inventory", params(("asset" = Uuid, Path), FileQuery),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
     responses((status = 201, body = Saved), (status = 400, body = ErrorBody, description = "`document.file_invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
@@ -107,7 +107,7 @@ pub async fn upload(
 }
 
 /// Il file, da vedere nel browser. Permesso `person.read`.
-#[utoipa::path(get, path = "/asset-files/{id}", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/asset-files/{asset_file}", tag = "inventory", params(("asset_file" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn download(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
@@ -145,7 +145,7 @@ pub async fn download(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<R
 }
 
 /// Toglie un file del bene. Permesso `inventory.manage`.
-#[utoipa::path(delete, path = "/asset-files/{id}", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/asset-files/{asset_file}", tag = "inventory", params(("asset_file" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.authorize(InventoryPolicy::manage, ()).await?;

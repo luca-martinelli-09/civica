@@ -74,7 +74,7 @@ const LINK_COLUMNS: &str = "g.id, p.id as person_id, p.first_name, p.last_name, 
     g.restriction_note, g.valid_from, g.valid_to, g.end_reason";
 
 /// Tutori e minori di una persona, prima le tutele in corso. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/family", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/family", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = Family), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn family(
@@ -161,7 +161,7 @@ pub async fn create(
 }
 
 /// Cambia tipo e permessi di una tutela in corso (anche limitazioni). Permesso `person.write`.
-#[utoipa::path(put, path = "/guardianships/{id}", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/guardianships/{guardianship}", tag = "persons", params(("guardianship" = Uuid, Path)),
     request_body = GuardianRights, security(("session" = [])),
     responses((status = 204, description = "Aggiornata"),
               (status = 404, body = ErrorBody, description = "`not_found`: inesistente o già chiusa")))]
@@ -192,7 +192,7 @@ pub struct EndGuardianship {
 }
 
 /// Chiude oggi una tutela in corso. Permesso `person.write`.
-#[utoipa::path(post, path = "/guardianships/{id}/end", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/guardianships/{guardianship}/end", tag = "persons", params(("guardianship" = Uuid, Path)),
     request_body = EndGuardianship, security(("session" = [])),
     responses((status = 204, description = "Chiusa"),
               (status = 404, body = ErrorBody, description = "`not_found`: inesistente o già chiusa")))]

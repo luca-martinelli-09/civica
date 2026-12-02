@@ -685,7 +685,7 @@ fn line_amount(kind: ImportKind, fields: &[Option<&'static str>], cells: &[Cell]
 
 /// Prova a vuoto o import vero con l'abbinamento dato: il report di quadratura. La prova fa
 /// le stesse scritture dell'import e poi le annulla. Permesso `data.import`.
-#[utoipa::path(post, path = "/imports/{id}/run", tag = "imports", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/imports/{import}/run", tag = "imports", params(("import" = Uuid, Path)),
     request_body = ImportRunInput, security(("session" = [])),
     responses((status = 200, body = GuidedImportReport),
               (status = 400, body = ErrorBody, description = "`import.invalid` (abbinamento)"),
@@ -857,7 +857,7 @@ pub async fn run(
 /// Annulla un import entro `UNDO_DAYS` giorni: cancella le righe create, dall'ultima. Se una è
 /// servita ad altro (un pagamento sulla rata, un'iscrizione della persona) non tocca nulla.
 /// Permesso `data.import`.
-#[utoipa::path(post, path = "/imports/{id}/undo", tag = "imports", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/imports/{import}/undo", tag = "imports", params(("import" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204), (status = 409, body = ErrorBody, description = "`import.undo_blocked`")))]
 pub async fn undo(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {

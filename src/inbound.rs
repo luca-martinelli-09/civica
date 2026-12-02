@@ -162,7 +162,7 @@ pub struct InboundHookActive {
 
 /// Attiva o disattiva un webhook in entrata: disattivato, il link non fa più nulla. Permesso
 /// `webhook.manage`.
-#[utoipa::path(put, path = "/inbound-hooks/{id}", tag = "webhooks", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/inbound-hooks/{inbound_hook}", tag = "webhooks", params(("inbound_hook" = Uuid, Path)),
     request_body = InboundHookActive, security(("session" = [])),
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn set_active(
@@ -182,7 +182,7 @@ pub async fn set_active(
 }
 
 /// Toglie un webhook in entrata. Permesso `webhook.manage`.
-#[utoipa::path(delete, path = "/inbound-hooks/{id}", tag = "webhooks", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/inbound-hooks/{inbound_hook}", tag = "webhooks", params(("inbound_hook" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.authorize(InboundHookPolicy::manage, ()).await?;

@@ -44,7 +44,7 @@ pub struct Teacher {
 }
 
 /// Gli insegnanti del corso. Permesso `person.read`.
-#[utoipa::path(get, path = "/offers/{id}/teachers", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/offers/{offer}/teachers", tag = "register", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Teacher>)))]
 pub async fn teachers(
     current: CurrentAccount,
@@ -70,7 +70,7 @@ pub struct TeachersInput {
 
 /// Sostituisce gli insegnanti del corso: tengono le lezioni del corso (tutti gli iscritti fra
 /// presenti e assenti) e ne possono mettere l'orario. Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offers/{id}/teachers", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/offers/{offer}/teachers", tag = "register", params(("offer" = Uuid, Path)),
     request_body = TeachersInput, security(("session" = [])),
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn set_teachers(

@@ -422,7 +422,7 @@ pub struct PolicyInput {
 }
 
 /// Politica dei solleciti dell'entità giuridica. Permesso `person.read`.
-#[utoipa::path(get, path = "/legal-entities/{id}/dunning-policy", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/legal-entities/{legal_entity}/dunning-policy", tag = "money", params(("legal_entity" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Object)))]
 pub async fn entity_policy(
     current: CurrentAccount,
@@ -459,7 +459,7 @@ async fn set(
 }
 
 /// Imposta la politica dei solleciti dell'entità giuridica. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/legal-entities/{id}/dunning-policy", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/legal-entities/{legal_entity}/dunning-policy", tag = "money", params(("legal_entity" = Uuid, Path)),
     request_body = PolicyInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`price.invalid`")))]
 pub async fn set_entity(
@@ -480,7 +480,7 @@ pub async fn set_entity(
 }
 
 /// Politica dei solleciti dell'offerta (null = eredita). Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offers/{id}/dunning-policy", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/offers/{offer}/dunning-policy", tag = "money", params(("offer" = Uuid, Path)),
     request_body = PolicyInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`price.invalid`")))]
 pub async fn set_offer(

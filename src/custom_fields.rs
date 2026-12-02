@@ -196,7 +196,7 @@ pub async fn create_option_list(
 }
 
 /// Modifica nome e voci di un elenco. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/option-lists/{id}", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/option-lists/{option_list}", tag = "structure", params(("option_list" = Uuid, Path)),
     request_body = OptionListInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update_option_list(
@@ -549,7 +549,7 @@ pub async fn create_field(
 
 /// Modifica un campo (la chiave e il tipo restano: i valori già salvati non cambiano forma).
 /// Permesso `structure.manage`.
-#[utoipa::path(put, path = "/custom-fields/{id}", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/custom-fields/{custom_field}", tag = "structure", params(("custom_field" = Uuid, Path)),
     request_body = FieldInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update_field(
@@ -658,7 +658,7 @@ async fn special_values(
 
 /// Valori dei campi personalizzati di una persona. La lettura di dati particolari resta
 /// nell'audit. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/custom", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/custom", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = CustomValues), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn person_values(
@@ -756,7 +756,7 @@ pub struct CustomUpdate {
 
 /// Salva valori dei campi personalizzati. Si scrivono solo i campi che l'account può leggere.
 /// Permesso `person.write`.
-#[utoipa::path(put, path = "/persons/{id}/custom", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/persons/{person}/custom", tag = "persons", params(("person" = Uuid, Path)),
     request_body = CustomUpdate, security(("session" = [])),
     responses((status = 204, description = "Salvati"),
               (status = 400, body = ErrorBody, description = "`custom.value_invalid`"),

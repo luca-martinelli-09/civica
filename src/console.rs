@@ -201,7 +201,7 @@ pub struct TenantStatusInput {
 }
 
 /// Attiva o disattiva un ente: disattivo, resta consultabile in sola lettura.
-#[utoipa::path(post, path = "/platform/tenants/{id}/status", tag = "platform", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/platform/tenants/{tenant}/status", tag = "platform", params(("tenant" = Uuid, Path)),
     request_body = TenantStatusInput, responses((status = 204), (status = 400, body = ErrorBody)))]
 pub async fn set_status(
     operator: Operator,
@@ -231,7 +231,7 @@ pub struct TenantAccount {
 }
 
 /// Gli account con un ruolo di un ente: quelli con cui si può entrare per assistenza.
-#[utoipa::path(get, path = "/platform/tenants/{id}/accounts", tag = "platform", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/platform/tenants/{tenant}/accounts", tag = "platform", params(("tenant" = Uuid, Path)),
     responses((status = 200, body = Vec<TenantAccount>)))]
 pub async fn accounts(
     _operator: Operator,
@@ -275,7 +275,7 @@ pub struct SupportLink {
 
 /// Apre un accesso di supporto: una sessione a tempo come quell'account, registrata e visibile
 /// all'ente.
-#[utoipa::path(post, path = "/platform/tenants/{id}/support", tag = "platform", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/platform/tenants/{tenant}/support", tag = "platform", params(("tenant" = Uuid, Path)),
     request_body = SupportInput, responses((status = 201, body = SupportLink), (status = 400, body = ErrorBody)))]
 pub async fn support(
     State(state): State<AppState>,

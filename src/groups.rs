@@ -120,7 +120,7 @@ pub async fn create(
 }
 
 /// Modifica un gruppo stabile. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/standing-groups/{id}", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/standing-groups/{standing_group}", tag = "structure", params(("standing_group" = Uuid, Path)),
     request_body = GroupInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
@@ -183,7 +183,7 @@ pub struct MembersQuery {
 }
 
 /// Chi fa parte del gruppo (o tutto lo storico), per posizione e cognome. Permesso `person.read`.
-#[utoipa::path(get, path = "/standing-groups/{id}/members", tag = "structure", params(("id" = Uuid, Path), MembersQuery),
+#[utoipa::path(get, path = "/standing-groups/{standing_group}/members", tag = "structure", params(("standing_group" = Uuid, Path), MembersQuery),
     security(("session" = [])), responses((status = 200, body = Vec<GroupMember>)))]
 pub async fn members(
     current: CurrentAccount,
@@ -206,7 +206,7 @@ pub async fn members(
 }
 
 /// Gruppi di una persona, con lo storico. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/standing-groups", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/standing-groups", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<GroupMember>)))]
 pub async fn of_person(
     current: CurrentAccount,
@@ -259,7 +259,7 @@ async fn check_position(group: Uuid, position: Option<&str>) -> Result<(), AppEr
 }
 
 /// Aggiunge una persona al gruppo. Permesso `person.write`.
-#[utoipa::path(post, path = "/standing-groups/{id}/members", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/standing-groups/{standing_group}/members", tag = "structure", params(("standing_group" = Uuid, Path)),
     request_body = JoinInput, security(("session" = [])),
     responses((status = 201, body = Saved),
               (status = 400, body = ErrorBody, description = "`group.position_invalid`"),
@@ -310,7 +310,7 @@ pub struct ChangeInput {
 
 /// Passaggio di gruppo o di posizione: chiude il periodo in corso e ne apre uno nuovo, così lo
 /// storico resta. Permesso `person.write`.
-#[utoipa::path(post, path = "/standing-group-members/{id}/change", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/standing-group-members/{standing_group_member}/change", tag = "structure", params(("standing_group_member" = Uuid, Path)),
     request_body = ChangeInput, security(("session" = [])),
     responses((status = 201, body = Saved),
               (status = 400, body = ErrorBody, description = "`group.position_invalid`, `structure.dates_invalid`"),
@@ -352,7 +352,7 @@ pub struct LeaveInput {
 }
 
 /// Esce dal gruppo: il periodo si chiude e resta nello storico. Permesso `person.write`.
-#[utoipa::path(post, path = "/standing-group-members/{id}/end", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/standing-group-members/{standing_group_member}/end", tag = "structure", params(("standing_group_member" = Uuid, Path)),
     request_body = LeaveInput, security(("session" = [])),
     responses((status = 204, description = "Chiuso"),
               (status = 400, body = ErrorBody, description = "`structure.dates_invalid`"),

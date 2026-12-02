@@ -91,7 +91,7 @@ fn lists_sql() -> String {
 }
 
 /// Le liste d'ingresso dello spazio, con passati e attesi di oggi. Permesso `person.read`.
-#[utoipa::path(get, path = "/spaces/{id}/checkin-lists", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/spaces/{space}/checkin-lists", tag = "bookings", params(("space" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<CheckinList>)))]
 pub async fn lists(
     current: CurrentAccount,
@@ -141,7 +141,7 @@ fn yes() -> bool {
 
 /// Sostituisce le liste dello spazio, per codice: una lista con passaggi non si toglie. Permesso
 /// `structure.manage`.
-#[utoipa::path(put, path = "/spaces/{id}/checkin-lists", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/spaces/{space}/checkin-lists", tag = "bookings", params(("space" = Uuid, Path)),
     request_body = Vec<CheckinListInput>, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)")))]
 pub async fn save_lists(
@@ -200,7 +200,7 @@ pub struct CheckinAccess {
 }
 
 /// Gli accessi temporanei di una lista. Permesso `structure.manage`.
-#[utoipa::path(get, path = "/checkin-lists/{id}/accesses", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/checkin-lists/{checkin_list}/accesses", tag = "bookings", params(("checkin_list" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<CheckinAccess>)))]
 pub async fn accesses(
     current: CurrentAccount,
@@ -243,7 +243,7 @@ fn access_hash(code: &str) -> Vec<u8> {
 }
 
 /// Nuovo codice d'accesso per i volontari della lista. Permesso `structure.manage`.
-#[utoipa::path(post, path = "/checkin-lists/{id}/accesses", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/checkin-lists/{checkin_list}/accesses", tag = "bookings", params(("checkin_list" = Uuid, Path)),
     request_body = AccessInput, security(("session" = [])),
     responses((status = 201, body = NewAccess), (status = 400, body = ErrorBody)))]
 pub async fn add_access(
@@ -277,7 +277,7 @@ pub async fn add_access(
 }
 
 /// Revoca un codice d'accesso. Permesso `structure.manage`.
-#[utoipa::path(post, path = "/checkin-accesses/{id}/revoke", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/checkin-accesses/{checkin_access}/revoke", tag = "bookings", params(("checkin_access" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn revoke(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.authorize(SpacePolicy::manage, ()).await?;
@@ -496,7 +496,7 @@ pub(crate) async fn scan(
 }
 
 /// Passaggio dalla segreteria. Permesso `payment.record` o `ticket.sell`.
-#[utoipa::path(post, path = "/checkin-lists/{id}/scan", tag = "bookings", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/checkin-lists/{checkin_list}/scan", tag = "bookings", params(("checkin_list" = Uuid, Path)),
     request_body = ScanInput, security(("session" = [])), responses((status = 200, body = ScanResult)))]
 pub async fn scan_staff(
     current: CurrentAccount,

@@ -97,7 +97,7 @@ pub struct ClaimInput {
 }
 
 /// Chiede un rimborso spese. Lo staff o la persona stessa.
-#[utoipa::path(post, path = "/persons/{id}/expense-claims", tag = "staff", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/persons/{person}/expense-claims", tag = "staff", params(("person" = Uuid, Path)),
     request_body = ClaimInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn submit(
@@ -136,7 +136,7 @@ pub struct ClaimDecision {
 
 /// Approva o respinge un rimborso; approvato, entra nella prossima distinta. Permesso
 /// `payout.manage`.
-#[utoipa::path(post, path = "/expense-claims/{id}/decision", tag = "staff", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/expense-claims/{expense_claim}/decision", tag = "staff", params(("expense_claim" = Uuid, Path)),
     request_body = ClaimDecision, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn decide(
@@ -350,7 +350,7 @@ pub struct DeclarationInput {
 
 /// Il collaboratore dichiara i compensi di lavoro sportivo ricevuti da altri enti nell'anno.
 /// Lo staff o la persona stessa.
-#[utoipa::path(put, path = "/persons/{id}/compensation-declaration", tag = "staff", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/persons/{person}/compensation-declaration", tag = "staff", params(("person" = Uuid, Path)),
     request_body = DeclarationInput, security(("session" = [])), responses((status = 204), (status = 400, body = ErrorBody)))]
 pub async fn declare(
     current: CurrentAccount,

@@ -63,7 +63,7 @@ pub struct CreditNote {
 
 /// Storna una ricevuta, per intero o in parte, con una nota di credito. Il denaro non si muove qui:
 /// il rimborso o il credito si registrano a parte. Permesso `refund.approve`.
-#[utoipa::path(post, path = "/fiscal-documents/{id}/credit-note", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/fiscal-documents/{fiscal_document}/credit-note", tag = "money", params(("fiscal_document" = Uuid, Path)),
     request_body = CreditNoteInput, security(("session" = [])),
     responses((status = 201, body = CreditNote), (status = 404, body = ErrorBody),
               (status = 400, body = ErrorBody, description = "`payment.invalid`: importo oltre il resto"),
@@ -256,7 +256,7 @@ fn year_or_last(year: Option<i16>) -> i16 {
 }
 
 /// Riepilogo delle detrazioni di chi paga, per anno: per i 730. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/tax-summary", tag = "money", params(("id" = Uuid, Path), SummaryQuery),
+#[utoipa::path(get, path = "/persons/{person}/tax-summary", tag = "money", params(("person" = Uuid, Path), SummaryQuery),
     security(("session" = [])), responses((status = 200, body = Vec<DeductionSummary>)))]
 pub async fn tax_summary(
     current: CurrentAccount,
@@ -309,7 +309,7 @@ pub struct TaxDocumentInput {
 
 /// Emette il riepilogo per il 730 di chi paga come documento, dal modello `riepilogo-730`, con
 /// il QR della verifica: resta fra i documenti emessi della persona. Permesso `person.write`.
-#[utoipa::path(post, path = "/persons/{id}/tax-summary/document", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/persons/{person}/tax-summary/document", tag = "money", params(("person" = Uuid, Path)),
     request_body = TaxDocumentInput, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved),
               (status = 400, body = ErrorBody, description = "`request.invalid`: niente da riepilogare")))]

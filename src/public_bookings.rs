@@ -50,7 +50,7 @@ async fn open_to_all(space: Uuid) -> Result<(), AppError> {
 }
 
 /// Orari di un giorno di uno spazio aperto a tutti, col prezzo di chi non è socio. Senza accesso.
-#[utoipa::path(get, path = "/public/spaces/{id}/slots", tag = "bookings", params(("id" = Uuid, Path), DayQuery),
+#[utoipa::path(get, path = "/public/spaces/{space}/slots", tag = "bookings", params(("space" = Uuid, Path), DayQuery),
     responses((status = 200, body = Vec<Slot>), (status = 404, body = ErrorBody)))]
 pub async fn slots(
     _tenant: Tenant,

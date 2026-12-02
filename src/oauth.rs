@@ -580,7 +580,7 @@ pub async fn grants(current: CurrentAccount) -> Result<Json<Vec<ConnectedApp>>, 
 }
 
 /// Revoca un client autorizzato: i suoi token smettono subito di valere.
-#[utoipa::path(delete, path = "/oauth/grants/{id}", tag = "auth", params(("id" = Uuid, Path)), security(("session" = [])),
+#[utoipa::path(delete, path = "/oauth/grants/{grant}", tag = "auth", params(("grant" = Uuid, Path)), security(("session" = [])),
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn revoke_app(
     current: CurrentAccount,

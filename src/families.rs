@@ -282,7 +282,7 @@ pub struct CoGuardianInput {
 /// Invita l'altro genitore di un figlio: diventa suo tutore con tutti i permessi e riceve il link per
 /// scegliere la password (se ha già un account, ritrova il figlio al prossimo accesso). Lo può fare
 /// chi ne è tutore; la segreteria vede e può cambiare la tutela come tutte le altre.
-#[utoipa::path(post, path = "/portal/people/{id}/guardians", tag = "portal", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/portal/people/{person}/guardians", tag = "portal", params(("person" = Uuid, Path)),
     request_body = CoGuardianInput, security(("session" = [])),
     responses((status = 201, body = Created),
               (status = 400, body = ErrorBody, description = "`person.name_required`, `person.email_invalid`, `guardianship.self`"),

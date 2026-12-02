@@ -272,8 +272,8 @@ pub struct StripeLink {
 
 /// Collega l'entità a Stripe: crea l'account (Standard) la prima volta e restituisce il link
 /// all'onboarding di Stripe. Permesso `structure.manage`.
-#[utoipa::path(post, path = "/legal-entities/{id}/stripe-onboarding", tag = "money",
-    params(("id" = Uuid, Path)), security(("session" = [])),
+#[utoipa::path(post, path = "/legal-entities/{legal_entity}/stripe-onboarding", tag = "money",
+    params(("legal_entity" = Uuid, Path)), security(("session" = [])),
     responses((status = 200, body = StripeLink), (status = 400, body = ErrorBody, description = "`payment.invalid`: Stripe non configurato"),
               (status = 404, body = ErrorBody)))]
 pub async fn onboarding(

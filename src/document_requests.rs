@@ -237,7 +237,7 @@ pub struct DocumentRequestDecision {
 
 /// Approva (nasce l'attestato) o respinge una richiesta; chi l'ha fatta riceve un'email.
 /// Permesso `person.write`.
-#[utoipa::path(post, path = "/document-requests/{id}/decision", tag = "documents", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/document-requests/{document_request}/decision", tag = "documents", params(("document_request" = Uuid, Path)),
     request_body = DocumentRequestDecision, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn decide(

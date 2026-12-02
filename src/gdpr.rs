@@ -175,7 +175,7 @@ async fn person_links() -> Result<Vec<(String, String)>, AppError> {
 
 /// Tutti i dati di una persona in un file JSON (diritto di accesso e portabilità): la scheda e ogni
 /// riga che la nomina, tabella per tabella, senza segreti e dati cifrati. Permesso `data.export`.
-#[utoipa::path(get, path = "/persons/{id}/data-export", tag = "persons", params(("id" = uuid::Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/data-export", tag = "persons", params(("person" = uuid::Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, description = "JSON", content_type = "application/json"), (status = 404, body = crate::error::ErrorBody)))]
 pub async fn export_person(
@@ -262,7 +262,7 @@ const ERASE: &[(&str, &str)] = &[
 /// la scheda perde nome, codice fiscale, nascita, recapiti, indirizzo e campi personalizzati;
 /// documenti, note, messaggi e preferenze si cancellano; l'account si disattiva. Non si torna
 /// indietro. Permesso `person.erase`.
-#[utoipa::path(post, path = "/persons/{id}/anonymize", tag = "persons", params(("id" = uuid::Uuid, Path)),
+#[utoipa::path(post, path = "/persons/{person}/anonymize", tag = "persons", params(("person" = uuid::Uuid, Path)),
     request_body = AnonymizeInput, security(("session" = [])),
     responses((status = 200, body = AnonymizeReport), (status = 400, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
 pub async fn anonymize_person(

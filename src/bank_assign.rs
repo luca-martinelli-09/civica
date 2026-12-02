@@ -80,7 +80,7 @@ fn text(value: &Option<String>, what: &str) -> Result<String, AppError> {
 
 /// Assegna una riga dell'estratto conto. Permessi: `payment.record` per le quote (anche
 /// `membership.admit` per i soci), `ledger.manage` per movimenti, spese e giroconti.
-#[utoipa::path(post, path = "/bank/transactions/{id}/assign", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/bank/transactions/{transaction}/assign", tag = "money", params(("transaction" = Uuid, Path)),
     request_body = AssignInput, security(("session" = [])),
     responses((status = 201, body = Assigned),
               (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)"),

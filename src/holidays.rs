@@ -202,7 +202,7 @@ pub async fn add_national(
 
 /// Toglie una festività: le lezioni che aveva segnato e nessuno ha cambiato tornano da registrare.
 /// Permesso `structure.manage`.
-#[utoipa::path(delete, path = "/holidays/{id}", tag = "register", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/holidays/{holiday}", tag = "register", params(("holiday" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.authorize(HolidayPolicy::manage, ()).await?;

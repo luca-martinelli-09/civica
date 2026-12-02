@@ -487,7 +487,7 @@ pub struct ManualCharge {
 
 /// Addebito a mano, fuori da un'offerta (un libro di spartiti, un rimborso spese): una rata sola,
 /// che poi si incassa e si riceve come le altre. Permesso `payment.record`.
-#[utoipa::path(post, path = "/persons/{id}/charges", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/persons/{person}/charges", tag = "money", params(("person" = Uuid, Path)),
     request_body = ManualCharge, security(("session" = [])),
     responses((status = 201, body = crate::structure::Saved),
               (status = 400, body = ErrorBody, description = "`payment.invalid`")))]
@@ -552,7 +552,7 @@ pub async fn create_manual(
 }
 
 /// Addebiti della persona con le loro rate. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/charges", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/charges", tag = "money", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Charge>)))]
 pub async fn of_person(
     current: CurrentAccount,

@@ -172,7 +172,7 @@ pub async fn create(
 }
 
 /// Modifica un modello di esportazione. Permesso `export.manage`.
-#[utoipa::path(put, path = "/export-templates/{id}", tag = "exports", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/export-templates/{export_template}", tag = "exports", params(("export_template" = Uuid, Path)),
     request_body = ExportTemplateInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(
@@ -208,7 +208,7 @@ pub async fn update(
 }
 
 /// Il file del modello, generato ora. Permesso `export.manage`.
-#[utoipa::path(get, path = "/export-templates/{id}/file", tag = "exports", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/export-templates/{export_template}/file", tag = "exports", params(("export_template" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn download(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
     current.authorize(ExportPolicy::manage, ()).await?;
@@ -292,7 +292,7 @@ async fn build(id: Uuid) -> Result<(String, String, Vec<u8>, i32), AppError> {
 
 /// Prepara il file in background: compare fra le esportazioni quando è pronto.
 /// Permesso `export.manage`.
-#[utoipa::path(post, path = "/export-templates/{id}/runs", tag = "exports", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/export-templates/{export_template}/runs", tag = "exports", params(("export_template" = Uuid, Path)),
     security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 404, body = ErrorBody)))]
 pub async fn queue(
     current: CurrentAccount,
@@ -363,7 +363,7 @@ pub async fn build_run(run: Uuid) -> laravel::Result<()> {
 }
 
 /// Il file di un'esportazione pronta. Permesso `export.manage`.
-#[utoipa::path(get, path = "/export-runs/{id}/file", tag = "exports", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/export-runs/{export_run}/file", tag = "exports", params(("export_run" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn run_file(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
     current.authorize(ExportPolicy::manage, ()).await?;

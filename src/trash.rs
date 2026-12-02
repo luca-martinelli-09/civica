@@ -22,7 +22,7 @@ use crate::permissions::{PERSON_WRITE, TRASH_RESTORE};
 const RETENTION_DAYS: i32 = 30;
 
 /// Sposta una persona nel cestino. Chi ha un account attivo si disattiva prima. Permesso `person.write`.
-#[utoipa::path(delete, path = "/persons/{id}", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/persons/{person}", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Nel cestino"),
               (status = 400, body = ErrorBody, description = "`person.has_account`: ha un account attivo"),
@@ -85,7 +85,7 @@ pub async fn list(current: CurrentAccount) -> Result<Json<Vec<TrashedPerson>>, A
 }
 
 /// Ripristina una persona dal cestino, con tutti i collegamenti. Permesso `trash.restore`.
-#[utoipa::path(post, path = "/persons/{id}/restore", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/persons/{person}/restore", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Ripristinata"),
               (status = 404, body = ErrorBody, description = "`not_found`: non è nel cestino o il termine è passato")))]

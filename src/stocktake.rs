@@ -145,7 +145,7 @@ async fn detail_of(id: Uuid) -> Result<StocktakeDetail, AppError> {
 }
 
 /// Il giro: attesi, letti e differenze. Permesso `person.read`.
-#[utoipa::path(get, path = "/inventory-sessions/{id}", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/inventory-sessions/{inventory_session}", tag = "inventory", params(("inventory_session" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = StocktakeDetail), (status = 404, body = ErrorBody)))]
 pub async fn detail(
     current: CurrentAccount,
@@ -177,7 +177,7 @@ fn code_of(read: &str) -> String {
 /// Registra un bene letto nel giro: trovato, cambiato (registrato altrove o in altra
 /// condizione) o non registrato. Leggerlo di nuovo aggiorna la riga. Permesso
 /// `inventory.manage`.
-#[utoipa::path(post, path = "/inventory-sessions/{id}/scan", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/inventory-sessions/{inventory_session}/scan", tag = "inventory", params(("inventory_session" = Uuid, Path)),
     request_body = StocktakeScan, security(("session" = [])),
     responses((status = 200, body = StocktakeLine), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn scan(
@@ -263,7 +263,7 @@ pub struct CloseInput {
 
 /// Chiude il giro: i beni attesi e non letti (e non in consegna) restano scritti come mancanti.
 /// Permesso `inventory.manage`.
-#[utoipa::path(post, path = "/inventory-sessions/{id}/close", tag = "inventory", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/inventory-sessions/{inventory_session}/close", tag = "inventory", params(("inventory_session" = Uuid, Path)),
     request_body = CloseInput, security(("session" = [])),
     responses((status = 200, body = StocktakeDetail), (status = 404, body = ErrorBody)))]
 pub async fn close(
@@ -317,7 +317,7 @@ pub struct ReportQuery {
 }
 
 /// Il verbale del giro: ogni bene atteso o letto col suo esito. Permesso `person.read`.
-#[utoipa::path(get, path = "/inventory-sessions/{id}/report", tag = "inventory", params(("id" = Uuid, Path), ReportQuery),
+#[utoipa::path(get, path = "/inventory-sessions/{inventory_session}/report", tag = "inventory", params(("inventory_session" = Uuid, Path), ReportQuery),
     security(("session" = [])),
     responses((status = 200, description = "File", content_type = "application/octet-stream")))]
 pub async fn report(

@@ -149,7 +149,7 @@ pub async fn create_type(
 }
 
 /// Modifica un tipo di documento. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/document-types/{id}", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/document-types/{document_type}", tag = "persons", params(("document_type" = Uuid, Path)),
     request_body = DocumentTypeInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update_type(
@@ -207,7 +207,7 @@ pub struct PersonDocument {
 }
 
 /// Documenti di una persona, i più recenti per primi. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/documents", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/documents", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<PersonDocument>)))]
 pub async fn of_person(
     current: CurrentAccount,
@@ -277,7 +277,7 @@ async fn check_document(d: &DocumentInput) -> Result<Value, AppError> {
 }
 
 /// Registra un documento della persona. Permesso `person.write`.
-#[utoipa::path(post, path = "/persons/{id}/documents", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/persons/{person}/documents", tag = "persons", params(("person" = Uuid, Path)),
     request_body = DocumentInput, security(("session" = [])),
     responses((status = 201, body = DocumentSaved),
               (status = 400, body = ErrorBody, description = "`document.expiry_required`, `structure.dates_invalid`"),
@@ -324,7 +324,7 @@ pub(crate) async fn insert(
 }
 
 /// Segna un documento come verificato dalla segreteria. Permesso `person.write`.
-#[utoipa::path(post, path = "/documents/{id}/verify", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/documents/{document}/verify", tag = "persons", params(("document" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Verificato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn verify(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
@@ -343,7 +343,7 @@ pub async fn verify(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Sta
 }
 
 /// Toglie un documento registrato per errore. Permesso `person.write`.
-#[utoipa::path(delete, path = "/documents/{id}", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/documents/{document}", tag = "persons", params(("document" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Tolto"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {

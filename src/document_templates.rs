@@ -1062,7 +1062,7 @@ const ISSUED_COLUMNS: &str = "d.id, t.name as template_name, t.version as templa
                            > current_date - interval '18 years' then t.guardian_signature_rule end as signature_rule";
 
 /// Documenti emessi a una persona. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/issued-documents", tag = "documents", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/issued-documents", tag = "documents", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<IssuedDocument>)))]
 pub async fn of_person(
     current: CurrentAccount,
@@ -1087,7 +1087,7 @@ pub async fn of_person(
 
 /// Emette a una persona un documento dalla versione in uso del modello: i dati si fissano adesso.
 /// Permesso `person.write`.
-#[utoipa::path(post, path = "/persons/{id}/issued-documents", tag = "documents", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/persons/{person}/issued-documents", tag = "documents", params(("person" = Uuid, Path)),
     request_body = IssueRequest, security(("session" = [])),
     responses((status = 201, body = IssuedDocument),
               (status = 400, body = ErrorBody, description = "`template.not_issuable`, `template.invalid`"),
@@ -1125,7 +1125,7 @@ pub async fn issue(
 /// Anteprima di un documento prima di emetterlo: la versione in uso del modello con i dati della
 /// persona e i valori scritti fin qui; un campo ancora vuoto mostra la sua etichetta tra parentesi.
 /// Pagina HTML, non salva niente. Permesso `person.read`.
-#[utoipa::path(post, path = "/persons/{id}/issued-documents/preview", tag = "documents", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/persons/{person}/issued-documents/preview", tag = "documents", params(("person" = Uuid, Path)),
     request_body = IssueRequest, security(("session" = [])),
     responses((status = 200, description = "Pagina HTML", content_type = "text/html"),
               (status = 400, body = ErrorBody, description = "`template.not_issuable`, `template.invalid`"),
@@ -1178,7 +1178,7 @@ pub async fn issue_preview(
 
 /// PDF di un documento emesso, ricomposto dalla sua versione del modello e dai suoi dati.
 /// Permesso `person.read`.
-#[utoipa::path(get, path = "/issued-documents/{id}/pdf", tag = "documents", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/issued-documents/{issued_document}/pdf", tag = "documents", params(("issued_document" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, description = "PDF (la segreteria, o la persona intestataria e la sua famiglia)", content_type = "application/pdf"),
               (status = 404, body = ErrorBody, description = "`not_found`"),

@@ -474,7 +474,7 @@ pub async fn create_account(
 }
 
 /// Modifica un conto. Permesso `ledger.manage`.
-#[utoipa::path(put, path = "/cash-accounts/{id}", tag = "ledger", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/cash-accounts/{cash_account}", tag = "ledger", params(("cash_account" = Uuid, Path)),
     request_body = CashAccountInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update_account(
@@ -509,7 +509,7 @@ pub struct OpeningInput {
 
 /// Il saldo d'apertura di un conto a un giorno (di solito il primo dell'esercizio).
 /// Permesso `ledger.manage`.
-#[utoipa::path(put, path = "/cash-accounts/{id}/opening", tag = "ledger", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/cash-accounts/{cash_account}/opening", tag = "ledger", params(("cash_account" = Uuid, Path)),
     request_body = OpeningInput, security(("session" = [])), responses((status = 204)))]
 pub async fn set_opening(
     current: CurrentAccount,
@@ -672,7 +672,7 @@ pub struct AttachmentQuery {
 
 /// Allega il giustificativo di una spesa (il file nel corpo, il tipo nell'intestazione).
 /// Permesso `ledger.manage`.
-#[utoipa::path(put, path = "/expenses/{id}/attachment", tag = "ledger", params(("id" = Uuid, Path), AttachmentQuery),
+#[utoipa::path(put, path = "/expenses/{expense}/attachment", tag = "ledger", params(("expense" = Uuid, Path), AttachmentQuery),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody)))]
 pub async fn attach(
@@ -718,7 +718,7 @@ pub async fn attach(
 }
 
 /// Il giustificativo di una spesa. Permesso `ledger.manage`.
-#[utoipa::path(get, path = "/expenses/{id}/attachment", tag = "ledger", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/expenses/{expense}/attachment", tag = "ledger", params(("expense" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn attachment(
     current: CurrentAccount,

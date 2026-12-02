@@ -242,7 +242,7 @@ async fn reduce_paid(
 }
 
 /// Trasferisce un'iscrizione a un'altra offerta. Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/enrollments/{id}/transfer", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/enrollments/{enrollment}/transfer", tag = "offers", params(("enrollment" = Uuid, Path)),
     request_body = TransferInput, security(("session" = [])),
     responses((status = 200, body = TransferOutcome), (status = 404, body = ErrorBody),
               (status = 409, body = ErrorBody, description = "`offer.full`: nessun posto nell'offerta di arrivo")))]

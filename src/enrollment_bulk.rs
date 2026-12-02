@@ -33,7 +33,7 @@ pub struct BulkOutcome {
 }
 
 /// Approva o ritira in blocco iscrizioni dell'offerta. Permesso `enrollment.write`.
-#[utoipa::path(post, path = "/offers/{id}/enrollments/bulk", tag = "offers", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/offers/{offer}/enrollments/bulk", tag = "offers", params(("offer" = Uuid, Path)),
     request_body = BulkInput, security(("session" = [])),
     responses((status = 200, body = BulkOutcome), (status = 400, body = ErrorBody, description = "`enrollment.bulk_invalid`")))]
 pub async fn bulk(

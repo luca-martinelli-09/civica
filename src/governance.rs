@@ -236,7 +236,7 @@ pub struct BodyPublished {
 
 /// Mostra o toglie l'organo, con le sue cariche e i compensi, nella pagina trasparenza.
 /// Permesso `governance.manage`.
-#[utoipa::path(put, path = "/bodies/{id}/published", tag = "governance", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/bodies/{body}/published", tag = "governance", params(("body" = Uuid, Path)),
     request_body = BodyPublished, security(("session" = [])),
     responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn set_published(
@@ -362,7 +362,7 @@ pub struct OfficeEnd {
 }
 
 /// Chiude una carica (dimissioni, fine mandato). Permesso `governance.manage`.
-#[utoipa::path(post, path = "/offices/{id}/end", tag = "governance", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/offices/{office}/end", tag = "governance", params(("office" = Uuid, Path)),
     request_body = OfficeEnd, security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn end_office(
     current: CurrentAccount,
@@ -408,7 +408,7 @@ pub struct Task {
 }
 
 /// La lista delle consegne (e gli incarichi) di una carica. Permesso `person.read`.
-#[utoipa::path(get, path = "/offices/{id}/tasks", tag = "governance", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/offices/{office}/tasks", tag = "governance", params(("office" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Task>)))]
 pub async fn office_tasks(
     current: CurrentAccount,
@@ -446,7 +446,7 @@ pub struct TaskDone {
 }
 
 /// Segna fatta una voce. Permesso `governance.manage`.
-#[utoipa::path(post, path = "/tasks/{id}/done", tag = "governance", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/tasks/{task}/done", tag = "governance", params(("task" = Uuid, Path)),
     request_body = TaskDone, security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn task_done(
     current: CurrentAccount,

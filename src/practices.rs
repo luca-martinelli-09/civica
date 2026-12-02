@@ -224,7 +224,7 @@ pub async fn create(
 }
 
 /// Modifica una pratica (stato, incasso, pubblicazione). Permesso `practice.manage`.
-#[utoipa::path(put, path = "/practices/{id}", tag = "practices", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/practices/{practice}", tag = "practices", params(("practice" = Uuid, Path)),
     request_body = PracticeInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(

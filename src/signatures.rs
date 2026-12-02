@@ -152,8 +152,8 @@ pub(crate) async fn of_document(
 }
 
 /// Firma di un tutore su un documento emesso a un minore. Permesso `person.write`.
-#[utoipa::path(post, path = "/issued-documents/{id}/signatures", tag = "documents",
-    params(("id" = Uuid, Path)), request_body = SignatureInput, security(("session" = [])),
+#[utoipa::path(post, path = "/issued-documents/{issued_document}/signatures", tag = "documents",
+    params(("issued_document" = Uuid, Path)), request_body = SignatureInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`enrollment.signature_not_allowed`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn sign_document(

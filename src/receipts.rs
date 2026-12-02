@@ -281,7 +281,7 @@ pub struct ReissueInput {
 /// storna per intero con una nota di credito e ne emette una nuova per lo stesso incasso, che dice
 /// quale sostituisce. Solo una ricevuta in vigore e non già stornata, nemmeno in parte. Permessi
 /// `payment.record` e `refund.approve`.
-#[utoipa::path(post, path = "/fiscal-documents/{id}/reissue", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/fiscal-documents/{fiscal_document}/reissue", tag = "money", params(("fiscal_document" = Uuid, Path)),
     request_body = ReissueInput, security(("session" = [])),
     responses((status = 201, body = Receipt), (status = 404, body = ErrorBody),
               (status = 400, body = ErrorBody, description = "`payment.invalid`: già sostituita o stornata")))]
@@ -317,7 +317,7 @@ pub async fn reissue(
 }
 
 /// Emette la ricevuta di un incasso che non l'ha ancora. Permesso `payment.record`.
-#[utoipa::path(post, path = "/payments/{id}/receipt", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/payments/{payment}/receipt", tag = "money", params(("payment" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 201, body = Receipt), (status = 404, body = ErrorBody),
               (status = 409, body = ErrorBody, description = "`receipt.exists`")))]
@@ -335,7 +335,7 @@ pub async fn create(
 
 /// PDF/A di un documento fiscale, ricomposto dalla sua versione del modello e dai suoi dati.
 /// Permesso `person.read`.
-#[utoipa::path(get, path = "/fiscal-documents/{id}/pdf", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/fiscal-documents/{fiscal_document}/pdf", tag = "money", params(("fiscal_document" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, description = "PDF/A", content_type = "application/pdf"),
               (status = 404, body = ErrorBody), (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]

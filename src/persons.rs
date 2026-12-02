@@ -410,7 +410,7 @@ async fn card(p: models::Person) -> laravel::Result<Person> {
 }
 
 /// Scheda di una persona. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = Person),
               (status = 403, body = ErrorBody, description = "`auth.forbidden`"),
@@ -497,7 +497,7 @@ pub async fn create(
 }
 
 /// Modifica della scheda: si mandano tutti i campi. Permesso `person.write`.
-#[utoipa::path(put, path = "/persons/{id}", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/persons/{person}", tag = "persons", params(("person" = Uuid, Path)),
     request_body = PersonInput, security(("session" = [])),
     responses((status = 200, body = Person),
               (status = 400, body = ErrorBody, description = "Come nella creazione"),

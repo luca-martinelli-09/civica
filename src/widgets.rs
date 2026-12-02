@@ -247,7 +247,7 @@ pub async fn create(
 
 /// Modifica un widget: il codice resta, perché è nel codice incollato nei siti. Permesso
 /// `domain.manage`.
-#[utoipa::path(put, path = "/widgets/{id}", tag = "structure", params(("id" = Uuid, Path)), request_body = WidgetInput,
+#[utoipa::path(put, path = "/widgets/{widget}", tag = "structure", params(("widget" = Uuid, Path)), request_body = WidgetInput,
     security(("session" = [])),
     responses((status = 200, body = Widget), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(
@@ -269,7 +269,7 @@ pub async fn update(
 }
 
 /// Toglie un widget: nei siti che lo incollano non si apre più. Permesso `domain.manage`.
-#[utoipa::path(delete, path = "/widgets/{id}", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(delete, path = "/widgets/{widget}", tag = "structure", params(("widget" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.authorize(WidgetPolicy::manage, ()).await?;

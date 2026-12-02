@@ -413,7 +413,7 @@ pub async fn create_entity(
 }
 
 /// Modifica di un'entità giuridica. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/legal-entities/{id}", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/legal-entities/{legal_entity}", tag = "structure", params(("legal_entity" = Uuid, Path)),
     request_body = LegalEntityInput, security(("session" = [])),
     responses((status = 204, description = "Salvata"),
               (status = 400, body = ErrorBody, description = "Come nella creazione"),
@@ -536,7 +536,7 @@ pub async fn create_unit(
 }
 
 /// Modifica di un'unità (anche disattivarla). Permesso `structure.manage`.
-#[utoipa::path(put, path = "/units/{id}", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/units/{unit}", tag = "structure", params(("unit" = Uuid, Path)),
     request_body = UnitInput, security(("session" = [])),
     responses((status = 204, description = "Salvata"),
               (status = 404, body = ErrorBody, description = "`not_found`"),
@@ -631,7 +631,7 @@ pub async fn create_season(
 }
 
 /// Modifica di una stagione (anche apertura e chiusura). Permesso `structure.manage`.
-#[utoipa::path(put, path = "/seasons/{id}", tag = "structure", params(("id" = Uuid, Path)),
+#[utoipa::path(put, path = "/seasons/{season}", tag = "structure", params(("season" = Uuid, Path)),
     request_body = SeasonInput, security(("session" = [])),
     responses((status = 204, description = "Salvata"),
               (status = 404, body = ErrorBody, description = "`not_found`"),

@@ -363,7 +363,7 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
 }
 
 /// Fatture emesse a un'organizzazione, dalle più recenti. Permesso `person.read`.
-#[utoipa::path(get, path = "/organizations/{id}/invoices", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/organizations/{organization}/invoices", tag = "money", params(("organization" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<Invoice>)))]
 pub async fn of_organization(
     current: CurrentAccount,
@@ -391,7 +391,7 @@ pub async fn of_organization(
 }
 
 /// L'XML FatturaPA della fattura, col nome che vuole lo SdI. Permesso `person.read`.
-#[utoipa::path(get, path = "/invoices/{id}/xml", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/invoices/{invoice}/xml", tag = "money", params(("invoice" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, description = "XML FatturaPA", content_type = "application/xml"), (status = 404, body = ErrorBody)))]
 pub async fn xml(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {

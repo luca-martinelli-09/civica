@@ -231,7 +231,7 @@ async fn load(
 }
 
 /// Carica il file di un documento (il file nel corpo). Permesso `person.write`.
-#[utoipa::path(put, path = "/documents/{id}/file", tag = "persons", params(("id" = Uuid, Path), FileQuery),
+#[utoipa::path(put, path = "/documents/{document}/file", tag = "persons", params(("document" = Uuid, Path), FileQuery),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`document.file_invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
@@ -250,7 +250,7 @@ pub async fn upload(
 
 /// Il file di un documento, da vedere nel browser. Permesso `person.read` (e `health_data.read`
 /// per i documenti particolari, con la lettura nell'audit).
-#[utoipa::path(get, path = "/documents/{id}/file", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/documents/{document}/file", tag = "persons", params(("document" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn download(
     State(state): State<AppState>,
@@ -283,8 +283,8 @@ async fn family_document(
 }
 
 /// Dal portale: carica il file di un documento proprio o di un figlio, finché non è verificato.
-#[utoipa::path(put, path = "/portal/people/{person}/documents/{id}/file", tag = "portal",
-    params(("person" = Uuid, Path), ("id" = Uuid, Path), FileQuery),
+#[utoipa::path(put, path = "/portal/people/{person}/documents/{document}/file", tag = "portal",
+    params(("person" = Uuid, Path), ("document" = Uuid, Path), FileQuery),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`document.file_invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
@@ -307,8 +307,8 @@ pub async fn portal_upload(
 }
 
 /// Dal portale: il file di un documento proprio o di un figlio.
-#[utoipa::path(get, path = "/portal/people/{person}/documents/{id}/file", tag = "portal",
-    params(("person" = Uuid, Path), ("id" = Uuid, Path)), security(("session" = [])),
+#[utoipa::path(get, path = "/portal/people/{person}/documents/{document}/file", tag = "portal",
+    params(("person" = Uuid, Path), ("document" = Uuid, Path)), security(("session" = [])),
     responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn portal_download(
     State(state): State<AppState>,

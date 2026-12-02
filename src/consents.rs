@@ -160,8 +160,8 @@ async fn insert(n: &NoticeInput) -> laravel::Result<Uuid> {
 
 /// Modifica di un'informativa ancora in bozza: una pubblicata non cambia più, se ne fa una nuova
 /// versione. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/notices/{id}", tag = "persons", request_body = NoticeInput,
-    params(("id" = Uuid, Path)), security(("session" = [])),
+#[utoipa::path(put, path = "/notices/{notice}", tag = "persons", request_body = NoticeInput,
+    params(("notice" = Uuid, Path)), security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`notice.invalid`"),
               (status = 409, body = ErrorBody, description = "`notice.published`, `notice.version_taken`")))]
 pub async fn update_notice(
@@ -213,7 +213,7 @@ fn same_version(entity: Uuid, kind: &str, version: &str, locale: &str) -> db::Co
 /// Pubblica l'informativa e ritira la versione precedente dello stesso tipo nella stessa lingua.
 /// I consensi dati alla versione ritirata restano, segnati come "versione precedente".
 /// Permesso `structure.manage`.
-#[utoipa::path(post, path = "/notices/{id}/publish", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/notices/{notice}/publish", tag = "persons", params(("notice" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204), (status = 409, body = ErrorBody, description = "`notice.published`")))]
 pub async fn publish_notice(
@@ -416,7 +416,7 @@ async fn age_of(person: Uuid) -> Result<Option<i32>, AppError> {
 
 /// Consensi della persona per ogni informativa in vigore, con lo stato e lo storico.
 /// Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{id}/consents", tag = "persons", params(("id" = Uuid, Path)),
+#[utoipa::path(get, path = "/persons/{person}/consents", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<PersonConsent>)))]
 pub async fn of_person(
     current: CurrentAccount,
@@ -517,8 +517,8 @@ pub struct ConsentInput {
 /// Registra un consenso o una revoca allo sportello. Finché la persona non ha l'età per decidere da
 /// sé lo dà un tutore che può firmare; con la regola `one_with_declaration` e più tutori serve la
 /// dichiarazione. Permesso `person.write`.
-#[utoipa::path(post, path = "/persons/{id}/consents", tag = "persons", request_body = ConsentInput,
-    params(("id" = Uuid, Path)), security(("session" = [])),
+#[utoipa::path(post, path = "/persons/{person}/consents", tag = "persons", request_body = ConsentInput,
+    params(("person" = Uuid, Path)), security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody,
         description = "`consent.guardian_required`, `consent.declaration_required`, `enrollment.signature_not_allowed`, `notice.not_published`")))]
 pub async fn record(

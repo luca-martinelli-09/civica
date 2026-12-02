@@ -449,7 +449,7 @@ pub struct Matched {
 
 /// Abbina un'entrata alle rate scelte: nasce l'incasso col bonifico, ripartito e con la ricevuta.
 /// Permesso `payment.record`.
-#[utoipa::path(post, path = "/bank/transactions/{id}/match", tag = "money", params(("id" = Uuid, Path)),
+#[utoipa::path(post, path = "/bank/transactions/{transaction}/match", tag = "money", params(("transaction" = Uuid, Path)),
     request_body = MatchInput, security(("session" = [])),
     responses((status = 201, body = Matched), (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)")))]
 pub async fn confirm(
