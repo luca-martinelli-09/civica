@@ -2688,13 +2688,13 @@ export interface paths {
             cookie?: never;
         };
         /** Le festività che toccano un anno. Permesso `person.read`. */
-        get: operations["holidays.list"];
+        get: operations["holidays.index"];
         put?: never;
         /**
          * Nuova festività o chiusura (es. vacanze di Natale): le lezioni già nel registro in quei giorni
          *     diventano «Festività». Permesso `structure.manage`.
          */
-        post: operations["holidays.create"];
+        post: operations["holidays.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2714,7 +2714,7 @@ export interface paths {
          * Aggiunge le festività nazionali di un anno, saltando i giorni che hanno già una festività.
          *     Restituisce quante ne ha aggiunte. Permesso `structure.manage`.
          */
-        post: operations["holidays.add_national"];
+        post: operations["national_holidays.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2735,7 +2735,7 @@ export interface paths {
          * Toglie una festività: le lezioni che aveva segnato e nessuno ha cambiato tornano da registrare.
          *     Permesso `structure.manage`.
          */
-        delete: operations["holidays.remove"];
+        delete: operations["holidays.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -20178,7 +20178,7 @@ export interface operations {
             };
         };
     };
-    "holidays.list": {
+    "holidays.index": {
         parameters: {
             query: {
                 year: number;
@@ -20199,7 +20199,7 @@ export interface operations {
             };
         };
     };
-    "holidays.create": {
+    "holidays.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -20231,7 +20231,7 @@ export interface operations {
             };
         };
     };
-    "holidays.add_national": {
+    "national_holidays.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -20254,7 +20254,7 @@ export interface operations {
             };
         };
     };
-    "holidays.remove": {
+    "holidays.destroy": {
         parameters: {
             query?: never;
             header?: never;

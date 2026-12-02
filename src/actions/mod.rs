@@ -6,6 +6,7 @@ pub mod document_files;
 pub mod documents;
 pub mod families;
 pub mod gdpr;
+pub mod holidays;
 pub mod person_io;
 pub mod persons;
 pub mod relationships;

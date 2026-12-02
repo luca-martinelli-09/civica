@@ -8451,7 +8451,7 @@
           "register"
         ],
         "summary": "Le festività che toccano un anno. Permesso `person.read`.",
-        "operationId": "holidays.list",
+        "operationId": "holidays.index",
         "parameters": [
           {
             "name": "year",
@@ -8489,7 +8489,7 @@
           "register"
         ],
         "summary": "Nuova festività o chiusura (es. vacanze di Natale): le lezioni già nel registro in quei giorni\ndiventano «Festività». Permesso `structure.manage`.",
-        "operationId": "holidays.create",
+        "operationId": "holidays.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8535,7 +8535,7 @@
           "register"
         ],
         "summary": "Aggiunge le festività nazionali di un anno, saltando i giorni che hanno già una festività.\nRestituisce quante ne ha aggiunte. Permesso `structure.manage`.",
-        "operationId": "holidays.add_national",
+        "operationId": "national_holidays.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8572,7 +8572,7 @@
           "register"
         ],
         "summary": "Toglie una festività: le lezioni che aveva segnato e nessuno ha cambiato tornano da registrare.\nPermesso `structure.manage`.",
-        "operationId": "holidays.remove",
+        "operationId": "holidays.destroy",
         "parameters": [
           {
             "name": "holiday",

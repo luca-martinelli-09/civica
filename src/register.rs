@@ -261,7 +261,7 @@ pub async fn generate(
             }
         }
     }
-    crate::holidays::apply(Some(offer)).await?;
+    crate::actions::holidays::apply(Some(offer)).await?;
     Ok(Json(out))
 }
 

@@ -10,13 +10,14 @@ use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
     children, co_guardians, custom_field_groups, custom_fields, deceased, document_files,
     document_requests, document_types, documents, duplicates, family_signups, guardianships,
-    issued_document_signatures, legal_entities, merges, my_locale, not_duplicates, notes, notices,
-    option_lists, organizations, person_anonymizations, person_consents, person_custom_values,
-    person_data_exports, person_documents, person_exports, person_imports, person_labels,
-    person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
-    portal_document_requests, relation_types, relationship_types, resolved_terms, search, seasons,
-    standing_group_members, standing_groups, structure, tenant_exports, tenant_language,
-    tenant_modules, terms, timeline, trashed_persons, unit_types, units,
+    holidays, issued_document_signatures, legal_entities, merges, my_locale, national_holidays,
+    not_duplicates, notes, notices, option_lists, organizations, person_anonymizations,
+    person_consents, person_custom_values, person_data_exports, person_documents, person_exports,
+    person_imports, person_labels, person_relations, person_relationships, person_standing_groups,
+    persons, portal_document_files, portal_document_requests, relation_types, relationship_types,
+    resolved_terms, search, seasons, standing_group_members, standing_groups, structure,
+    tenant_exports, tenant_language, tenant_modules, terms, timeline, trashed_persons, unit_types,
+    units,
 };
 use crate::*;
 
@@ -395,9 +396,9 @@ fn routes_3() -> Api {
         .routes(routes!(register::add_extra))
         .routes(routes!(teaching::teachers, teaching::set_teachers))
         .routes(routes!(teaching::mine))
-        .routes(routes!(holidays::list, holidays::create))
-        .routes(routes!(holidays::add_national))
-        .routes(routes!(holidays::remove))
+        .routes(routes!(holidays::index, holidays::store))
+        .routes(routes!(national_holidays::store))
+        .routes(routes!(holidays::destroy))
         .routes(routes!(register::record))
         .routes(routes!(register::recover))
         .routes(routes!(register::staff_hours))

@@ -49,7 +49,6 @@ pub mod fiscal;
 pub mod forms;
 pub mod governance;
 pub mod guard;
-pub mod holidays;
 pub mod home;
 pub mod http;
 pub mod i18n;

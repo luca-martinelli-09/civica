@@ -200,6 +200,6 @@ pub async fn assign(
             Err(e) => return Err(e),
         }
     }
-    crate::holidays::apply(Some(offer)).await?;
+    crate::actions::holidays::apply(Some(offer)).await?;
     Ok((StatusCode::CREATED, Json(out)))
 }
