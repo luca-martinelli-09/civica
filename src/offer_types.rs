@@ -3,10 +3,12 @@
 //! recupero, un allenamento saltato per infortunio non conta né come presenza né come assenza.
 //! Un tipo senza stati propri eredita quelli predefiniti, con il risolutore dei livelli.
 
-use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, values};
+use laravel::model::create;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -14,9 +16,7 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::levels::{self, Level, Origin};
-use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
-
-const NAME: &str = "coalesce(name_i18n ->> $1, name_i18n ->> 'it', (select value from jsonb_each_text(name_i18n) limit 1))";
+use crate::models::{self, OfferTypePolicy};
 const DELIVERIES: [&str; 4] = ["group", "individual", "shifts", "membership"];
 
 #[derive(Serialize, Deserialize, Clone, utoipa::ToSchema)]
@@ -269,77 +269,50 @@ fn check(t: &OfferTypeInput) -> Result<String, AppError> {
     Ok(code)
 }
 
-#[derive(sqlx::FromRow)]
-struct Row {
-    id: Uuid,
-    code: String,
-    name: String,
-    delivery: String,
-    active: bool,
-    attendance_states: Option<Value>,
-    occurrence_states: Option<Value>,
-    guardian_signature_rule: Option<String>,
-    deduction_rule_code: Option<String>,
-    suspension_effect: Option<String>,
-    refund_policy: Option<Value>,
-    occurrence_policy: Option<Value>,
-}
-
 /// Tipi di offerta dell'ente, con gli stati validi e da dove vengono. Permesso `person.read`.
 #[utoipa::path(get, path = "/offer-types", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<OfferType>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<OfferType>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows: Vec<Row> = crate::sql::query_built(&format!(
-        "select id, code, {NAME} as name, delivery, active, attendance_states, occurrence_states, guardian_signature_rule,
-                deduction_rule_code, suspension_policy ->> 'effect' as suspension_effect, refund_policy,
-                occurrence_policy
-             from offer_type order by not active, 3"
-    ))
-    .bind(&current.tenant.default_locale).all()
-    .await?;
+    current.authorize(OfferTypePolicy::view_any, ()).await?;
+    let locale = &current.tenant.default_locale;
+    let types = models::OfferType::query()
+        .order_by(models::OfferType::active.desc())
+        .order_by(models::name_in(locale))
+        .get()
+        .await?;
     Ok(Json(
-        rows.into_iter()
-            .map(
-                |Row {
-                     id,
-                     code,
-                     name,
-                     delivery,
-                     active,
-                     attendance_states,
-                     occurrence_states,
-                     guardian_signature_rule,
-                     deduction_rule_code,
-                     suspension_effect,
-                     refund_policy,
-                     occurrence_policy,
-                 }| {
-                    let (a, a_from) = resolve(id, &name, attendance_states, default_attendance());
-                    let (o, o_from) = resolve(id, &name, occurrence_states, default_occurrence());
-                    OfferType {
-                        id,
-                        code,
-                        name,
-                        delivery,
-                        active,
-                        guardian_signature_rule,
-                        deduction_rule_code,
-                        suspension_effect,
-                        refund_policy,
-                        occurrence_policy: occurrence_policy
-                            .and_then(|p| serde_json::from_value(p).ok()),
-                        attendance: AttendanceSetting {
-                            states: a,
-                            origin: a_from,
-                        },
-                        occurrence: OccurrenceSetting {
-                            states: o,
-                            origin: o_from,
-                        },
-                    }
-                },
-            )
+        types
+            .into_iter()
+            .map(|t| {
+                let name = models::localized(&t.name_i18n, locale).unwrap_or_default();
+                let (a, a_from) = resolve(t.id, &name, t.attendance_states, default_attendance());
+                let (o, o_from) = resolve(t.id, &name, t.occurrence_states, default_occurrence());
+                OfferType {
+                    id: t.id,
+                    code: t.code,
+                    name,
+                    delivery: t.delivery,
+                    active: t.active,
+                    guardian_signature_rule: t.guardian_signature_rule,
+                    deduction_rule_code: t.deduction_rule_code,
+                    suspension_effect: t
+                        .suspension_policy
+                        .as_ref()
+                        .and_then(|p| p.get("effect")?.as_str().map(str::to_owned)),
+                    refund_policy: t.refund_policy,
+                    occurrence_policy: t
+                        .occurrence_policy
+                        .and_then(|p| serde_json::from_value(p).ok()),
+                    attendance: AttendanceSetting {
+                        states: a,
+                        origin: a_from,
+                    },
+                    occurrence: OccurrenceSetting {
+                        states: o,
+                        origin: o_from,
+                    },
+                }
+            })
             .collect(),
     ))
 }
@@ -355,6 +328,19 @@ fn json_states<T: Serialize>(states: &Option<Vec<T>>) -> Option<Value> {
     states.as_ref().and_then(|s| serde_json::to_value(s).ok())
 }
 
+fn occurrence_policy(t: &OfferTypeInput) -> Option<Value> {
+    t.occurrence_policy
+        .as_ref()
+        .map(|p| serde_json::to_value(p).expect("json"))
+}
+
+fn code_taken(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
+        _ => e.into(),
+    }
+}
+
 /// Nuovo tipo di offerta. Permesso `structure.manage`.
 #[utoipa::path(post, path = "/offer-types", tag = "structure", request_body = OfferTypeInput,
     security(("session" = [])),
@@ -366,31 +352,27 @@ pub async fn create(
     Json(t): Json<OfferTypeInput>,
 ) -> Result<(StatusCode, Json<OfferTypeSaved>), AppError> {
     let code = check(&t)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into offer_type (code, name_i18n, delivery, active, attendance_states, occurrence_states,
-                                 guardian_signature_rule, deduction_rule_code, suspension_policy, refund_policy,
-                                 occurrence_policy)
-         values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id",
-    )
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(t.name.trim())
-    .bind(&t.delivery)
-    .bind(t.active)
-    .bind(json_states(&t.attendance_states))
-    .bind(json_states(&t.occurrence_states))
-    .bind(t.guardian_signature_rule.as_deref().filter(|r| !r.is_empty()))
-    .bind(t.deduction_rule_code.as_deref().filter(|r| !r.is_empty()))
-    .bind(suspension_policy(&t))
-    .bind(t.refund_policy.as_ref().filter(|p| !p.is_null()))
-    .bind(t.occurrence_policy.as_ref().map(|p| serde_json::to_value(p).expect("json"))).scalar_one()
+    current.authorize(OfferTypePolicy::manage, ()).await?;
+    let name_i18n = serde_json::json!({ current.tenant.default_locale.as_str(): t.name.trim() });
+    let created = create!(models::OfferType {
+        code,
+        name_i18n,
+        delivery: &t.delivery,
+        active: t.active,
+        attendance_states: json_states(&t.attendance_states),
+        occurrence_states: json_states(&t.occurrence_states),
+        guardian_signature_rule: t
+            .guardian_signature_rule
+            .as_deref()
+            .filter(|r| !r.is_empty()),
+        deduction_rule_code: t.deduction_rule_code.as_deref().filter(|r| !r.is_empty()),
+        suspension_policy: suspension_policy(&t),
+        refund_policy: t.refund_policy.clone().filter(|p| !p.is_null()),
+        occurrence_policy: occurrence_policy(&t),
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
-        _ => e.into(),
-    })?;
-    Ok((StatusCode::CREATED, Json(OfferTypeSaved { id })))
+    .map_err(code_taken)?;
+    Ok((StatusCode::CREATED, Json(OfferTypeSaved { id: created.id })))
 }
 
 /// Modifica un tipo di offerta; stati assenti = tornano quelli ereditati. Permesso `structure.manage`.
@@ -403,32 +385,26 @@ pub async fn update(
     Json(t): Json<OfferTypeInput>,
 ) -> Result<StatusCode, AppError> {
     let code = check(&t)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let done = crate::sql::query(
-        "update offer_type set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
-                delivery = $5, active = $6, attendance_states = $7, occurrence_states = $8,
-                guardian_signature_rule = $9, deduction_rule_code = $10, suspension_policy = $11,
-                refund_policy = $12, occurrence_policy = $13
-         where id = $1",
-    )
-    .bind(id)
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(t.name.trim())
-    .bind(&t.delivery)
-    .bind(t.active)
-    .bind(json_states(&t.attendance_states))
-    .bind(json_states(&t.occurrence_states))
-    .bind(t.guardian_signature_rule.as_deref().filter(|r| !r.is_empty()))
-    .bind(t.deduction_rule_code.as_deref().filter(|r| !r.is_empty()))
-    .bind(suspension_policy(&t))
-    .bind(t.refund_policy.as_ref().filter(|p| !p.is_null()))
-    .bind(t.occurrence_policy.as_ref().map(|p| serde_json::to_value(p).expect("json"))).exec()
-    .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
-        _ => e.into(),
-    })?;
+    current.authorize(OfferTypePolicy::manage, ()).await?;
+    let (locale, name) = (&current.tenant.default_locale, t.name.trim());
+    // il nome nella lingua si fonde con le altre lingue nella stessa istruzione
+    let done = models::OfferType::query()
+        .filter(models::OfferType::id.eq(id))
+        .update_values(values! {
+            code: code,
+            name_i18n: db::raw!("name_i18n || jsonb_build_object({locale}::text, {name}::text)"),
+            delivery: &t.delivery,
+            active: t.active,
+            attendance_states: json_states(&t.attendance_states),
+            occurrence_states: json_states(&t.occurrence_states),
+            guardian_signature_rule: t.guardian_signature_rule.as_deref().filter(|r| !r.is_empty()),
+            deduction_rule_code: t.deduction_rule_code.as_deref().filter(|r| !r.is_empty()),
+            suspension_policy: suspension_policy(&t),
+            refund_policy: t.refund_policy.clone().filter(|p| !p.is_null()),
+            occurrence_policy: occurrence_policy(&t),
+        })
+        .await
+        .map_err(code_taken)?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
@@ -446,7 +422,7 @@ pub struct InheritedStates {
 #[utoipa::path(get, path = "/offer-types/inherited", tag = "structure", security(("session" = [])),
     responses((status = 200, body = InheritedStates)))]
 pub async fn inherited(current: CurrentAccount) -> Result<Json<InheritedStates>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(OfferTypePolicy::view_any, ()).await?;
     Ok(Json(InheritedStates {
         attendance: AttendanceSetting {
             states: default_attendance(),
