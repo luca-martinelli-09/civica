@@ -11,21 +11,22 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update as save};
+use serde_json::Value;
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
-use crate::permissions::{CATALOG, LIMITED, PERSON_READ, ROLE_MANAGE};
+use crate::models::{self, RoleAssignment, RolePolicy};
+use crate::permissions::{CATALOG, LIMITED};
+use crate::support::time::from_naive;
 
 const NAME: &str = "coalesce(name_i18n ->> $1, name_i18n ->> 'it', (select value from jsonb_each_text(name_i18n) limit 1))";
-const ROLE: &str = "select r.id, r.key, coalesce(r.name_i18n ->> $1, r.name_i18n ->> 'it') as name, r.is_system, r.reach,
-        array(select permission from role_permission p where p.tenant_id = r.tenant_id and p.role_id = r.id
-              order by permission) as permissions,
-        (select count(*) from role_assignment a where a.tenant_id = r.tenant_id and a.role_id = r.id
-           and current_date >= a.valid_from and (a.valid_to is null or current_date <= a.valid_to)) as holders
-     from role r";
 const REACHES: [&str; 4] = ["all", "section", "group", "own"];
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct Role {
     pub id: Uuid,
     pub key: String,
@@ -40,7 +41,7 @@ pub struct Role {
 }
 
 /// Ambito possibile di un'assegnazione: una sezione o un gruppo.
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct Scope {
     /// `section` o `group`.
     pub kind: String,
@@ -58,24 +59,79 @@ pub struct Roles {
     pub scopes: Vec<Scope>,
 }
 
+#[derive(db::FromRow)]
+struct RoleRow {
+    id: Uuid,
+    key: String,
+    name: String,
+    is_system: bool,
+    reach: String,
+    holders: i64,
+}
+
+/// I ruoli (tutti o uno), di sistema prima, con i permessi e quante assegnazioni sono in corso.
+async fn roles(locale: &str, only: Option<Uuid>) -> Result<Vec<Role>, AppError> {
+    let holders = db::table("role_assignment as a")
+        .select([col("*").count()])
+        .filter(col("a.role_id").eq(col("r.id")))
+        .filter(db::raw!(
+            "current_date >= a.valid_from and (a.valid_to is null or current_date <= a.valid_to)"
+        ));
+    let rows: Vec<RoleRow> = db::table("role as r")
+        .select(["r.id", "r.key"])
+        .add_select([models::name_in(locale).alias("name")])
+        .add_select(["r.is_system", "r.reach"])
+        .add_select([holders.alias("holders")])
+        .when_some(only, |q, id| q.filter(col("r.id").eq(id)))
+        .order_by(db::raw!("not r.is_system"))
+        .order_by("name")
+        .get()
+        .await?;
+    let permissions: Vec<(Uuid, String)> = db::table("role_permission")
+        .select(["role_id", "permission"])
+        .when_some(only, |q, id| q.filter(col("role_id").eq(id)))
+        .order_by("permission")
+        .get()
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| Role {
+            permissions: permissions
+                .iter()
+                .filter(|(role, _)| *role == r.id)
+                .map(|(_, p)| p.clone())
+                .collect(),
+            id: r.id,
+            key: r.key,
+            name: r.name,
+            is_system: r.is_system,
+            reach: r.reach,
+            holders: r.holders,
+        })
+        .collect())
+}
+
 /// Ruoli dell'ente, permessi disponibili e ambiti. Permesso `role.manage`.
 #[utoipa::path(get, path = "/roles", tag = "roles", security(("session" = [])),
     responses((status = 200, body = Roles), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Roles>, AppError> {
-    current.require(ROLE_MANAGE).await?;
+    current.authorize(RolePolicy::manage, ()).await?;
     let locale = &current.tenant.default_locale;
-    let roles = crate::sql::query_built(&format!("{ROLE} order by not r.is_system, 3"))
-        .bind(locale)
-        .all()
-        .await?;
-    let scopes = crate::sql::query_built(&format!(
-        "select 'section' as kind, id, {NAME} as name from section where active
-         union all
-         select 'group', id, {NAME} from standing_group where active
-         order by 1 desc, 3"
-    ))
-    .bind(locale)
-    .all()
+    let roles = roles(locale, None).await?;
+    let scope = |kind: &str, table: &str| {
+        db::table(table)
+            .select([db::raw!("{kind}::text").alias("kind")])
+            .add_select(["id"])
+            .add_select([models::name_in(locale).alias("name")])
+            .filter(col("active").eq(true))
+    };
+    let scopes = db::union_all([
+        scope("section", "section"),
+        scope("group", "standing_group"),
+    ])
+    .order_by(col("kind").desc())
+    .order_by("name")
+    .get()
     .await?;
     Ok(Json(Roles {
         permissions: CATALOG.iter().map(|p| (*p).to_owned()).collect(),
@@ -111,14 +167,14 @@ pub async fn get(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<RoleDetail>, AppError> {
-    current.require(ROLE_MANAGE).await?;
+    current.authorize(RolePolicy::manage, ()).await?;
     let locale = &current.tenant.default_locale;
-    let role = crate::sql::query_built(&format!("{ROLE} where r.id = $2"))
-        .bind(locale)
-        .bind(id)
-        .optional()
+    let role = roles(locale, Some(id))
         .await?
+        .into_iter()
+        .next()
         .ok_or(AppError::NotFound)?;
+    // SQL: join con account e persona, nome dell'ambito dai jsonb i18n, date nel contratto
     let holders = crate::sql::query_built(&format!(
         "select ra.id, p.id as person_id, p.last_name || ' ' || p.first_name as person_name,
                 {SCOPE_NAME} as scope_name, ra.valid_from, ra.valid_to, ra.note
@@ -177,15 +233,25 @@ fn validate_role(r: &RoleInput) -> Result<(String, String), AppError> {
 }
 
 async fn set_permissions(role: Uuid, permissions: &[String]) -> Result<(), AppError> {
-    crate::sql::query("delete from role_permission where role_id = $1")
-        .bind(role)
-        .exec()
+    db::table("role_permission")
+        .filter(col("role_id").eq(role))
+        .delete()
         .await?;
-    crate::sql::query("insert into role_permission (role_id, permission) select $1, unnest($2::text[]) on conflict do nothing")
-        .bind(role)
-        .bind(permissions).exec()
-        .await?;
+    if !permissions.is_empty() {
+        let rows: Vec<_> = permissions
+            .iter()
+            .map(|p| values! { role_id: role, permission: p.as_str() })
+            .collect();
+        db::table("role_permission").insert_or_ignore(rows).await?;
+    }
     Ok(())
+}
+
+fn code_taken(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
+        _ => e.into(),
+    }
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -203,19 +269,15 @@ pub async fn create(
     Json(input): Json<RoleInput>,
 ) -> Result<(StatusCode, Json<RoleSaved>), AppError> {
     let (key, name) = validate_role(&input)?;
-    current.require(ROLE_MANAGE).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into role (key, name_i18n, reach) values ($1, jsonb_build_object($2::text, $3::text), $4) returning id",
-    )
-    .bind(key)
-    .bind(&current.tenant.default_locale)
-    .bind(name)
-    .bind(&input.reach).scalar_one()
+    current.authorize(RolePolicy::manage, ()).await?;
+    let id = create!(models::Role {
+        key,
+        name_i18n: json!({ current.tenant.default_locale.as_str(): name }),
+        reach: &input.reach,
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
-        _ => e.into(),
-    })?;
+    .map_err(code_taken)?
+    .id;
     set_permissions(id, &input.permissions).await?;
     events::emit(
         "role.created",
@@ -239,26 +301,22 @@ pub async fn update(
     Json(input): Json<RoleInput>,
 ) -> Result<StatusCode, AppError> {
     let (key, name) = validate_role(&input)?;
-    current.require(ROLE_MANAGE).await?;
-    let system: bool = crate::sql::query("select is_system from role where id = $1")
-        .bind(id)
-        .scalar_optional()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    if system {
+    current.authorize(RolePolicy::manage, ()).await?;
+    let mut role = models::Role::find(id).await?.ok_or(AppError::NotFound)?;
+    if role.is_system {
         return Err(AppError::RoleSystem);
     }
-    crate::sql::query("update role set key = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text), reach = $5 where id = $1")
-        .bind(id)
-        .bind(key)
-        .bind(&current.tenant.default_locale)
-        .bind(name)
-        .bind(&input.reach).exec()
-        .await
-        .map_err(|e| match crate::sql::db_error(&e) {
-            Some(db) if db.is_unique_violation() => AppError::CodeTaken,
-            _ => e.into(),
-        })?;
+    let mut name_i18n = role.name_i18n.clone();
+    if let Value::Object(names) = &mut name_i18n {
+        names.insert(current.tenant.default_locale.clone(), name.into());
+    }
+    save!(role {
+        key,
+        name_i18n,
+        reach: &input.reach,
+    })
+    .await
+    .map_err(code_taken)?;
     set_permissions(id, &input.permissions).await?;
     events::emit(
         "role.updated",
@@ -278,7 +336,7 @@ const SCOPE_NAME: &str = "coalesce(
         (select coalesce(g.name_i18n ->> $1, g.name_i18n ->> 'it') from standing_group g
          where g.tenant_id = ra.tenant_id and g.id = ra.standing_group_id))";
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct AccountInfo {
     pub id: Uuid,
     pub email: String,
@@ -314,12 +372,19 @@ pub async fn access(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Access>, AppError> {
-    current.require(PERSON_READ).await?;
-    let account: Option<AccountInfo> =
-        crate::sql::query("select id, email, status from account where person_id = $1")
-            .bind(person)
-            .optional()
-            .await?;
+    current
+        .authorize(models::PersonPolicy::view_any, ())
+        .await?;
+    let account = models::Account::query()
+        .filter(models::Account::person_id.eq(person))
+        .first()
+        .await?
+        .map(|a| AccountInfo {
+            id: a.id,
+            email: a.email,
+            status: a.status,
+        });
+    // SQL: nomi del ruolo e dell'ambito dai jsonb i18n, date nel contratto
     let assignments = match &account {
         Some(a) => crate::sql::query_built(&format!(
             "select ra.id, ra.role_id,
@@ -369,12 +434,11 @@ pub async fn assign(
     if a.valid_to.is_some_and(|to| to < from) {
         return Err(AppError::DatesInvalid);
     }
-    current.require(ROLE_MANAGE).await?;
-    let reach: String = crate::sql::query("select reach from role where id = $1")
-        .bind(a.role_id)
-        .scalar_optional()
+    current.authorize(RolePolicy::manage, ()).await?;
+    let reach = models::Role::find(a.role_id)
         .await?
-        .ok_or(AppError::NotFound)?;
+        .ok_or(AppError::NotFound)?
+        .reach;
     let scope_ok = match reach.as_str() {
         "section" => a.section_id.is_some() && a.standing_group_id.is_none(),
         "group" => a.standing_group_id.is_some() && a.section_id.is_none(),
@@ -384,22 +448,21 @@ pub async fn assign(
         return Err(AppError::ScopeInvalid);
     }
     let note = a.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
-    let id: Uuid = crate::sql::query(
-        "insert into role_assignment (account_id, role_id, section_id, standing_group_id, valid_from, valid_to, note)
-         values ($1, $2, $3, $4, $5, $6, $7) returning id",
-    )
-    .bind(a.account_id)
-    .bind(a.role_id)
-    .bind(a.section_id)
-    .bind(a.standing_group_id)
-    .bind(from)
-    .bind(a.valid_to)
-    .bind(note).scalar_one()
+    let id = create!(RoleAssignment {
+        account_id: a.account_id,
+        role_id: a.role_id,
+        section_id: a.section_id,
+        standing_group_id: a.standing_group_id,
+        valid_from: from_naive(from),
+        valid_to: a.valid_to.map(from_naive),
+        note,
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
-        _ => e.into(),
-    })?;
+    .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+        true => AppError::NotFound,
+        false => e.into(),
+    })?
+    .id;
     events::emit(
         "role.assigned",
         "role_assignment",
@@ -418,7 +481,8 @@ pub async fn assign(
               (status = 400, body = ErrorBody, description = "`role.last_admin`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn end(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(ROLE_MANAGE).await?;
+    current.authorize(RolePolicy::manage, ()).await?;
+    // SQL: CTE con `for update` sulle assegnazioni dell'admin
     // le assegnazioni del ruolo admin si contano bloccandole: due rimozioni insieme non lasciano l'ente senza
     let last_admin: bool = crate::sql::query(
         "with admins as (
@@ -433,29 +497,20 @@ pub async fn end(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Status
     if last_admin {
         return Err(AppError::LastAdmin);
     }
-    let started: Option<bool> = crate::sql::query(
-        "select valid_from < current_date from role_assignment
-         where id = $1 and (valid_to is null or valid_to >= current_date)",
-    )
-    .bind(id)
-    .scalar_optional()
-    .await?;
-    match started {
-        None => return Err(AppError::NotFound),
-        Some(true) => {
-            crate::sql::query(
-                "update role_assignment set valid_to = current_date - 1 where id = $1",
-            )
-            .bind(id)
-            .exec()
-            .await?;
-        }
-        Some(false) => {
-            crate::sql::query("delete from role_assignment where id = $1")
-                .bind(id)
-                .exec()
-                .await?;
-        }
+    let assignment = RoleAssignment::query()
+        .filter(RoleAssignment::id.eq(id))
+        .filter(db::raw!("valid_to is null or valid_to >= current_date"))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    // cominciata: resta nello storico, finita ieri; non ancora cominciata: sparisce
+    let ended = RoleAssignment::query()
+        .filter(RoleAssignment::id.eq(id))
+        .filter(db::raw!("valid_from < current_date"))
+        .update_values(values! { valid_to: db::raw!("current_date - 1") })
+        .await?;
+    if ended == 0 {
+        assignment.delete().await?;
     }
     events::emit("role.unassigned", "role_assignment", id, json!({})).await?;
     Ok(StatusCode::NO_CONTENT)
