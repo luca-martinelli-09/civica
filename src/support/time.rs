@@ -24,6 +24,11 @@ pub fn from_naive(date: NaiveDate) -> Date {
     .expect("una data valida resta valida")
 }
 
+pub fn from_utc(at: DateTime<Utc>) -> Timestamp {
+    Timestamp::new(at.timestamp(), at.timestamp_subsec_nanos().cast_signed())
+        .expect("un istante valido resta valido")
+}
+
 pub fn to_utc(at: Timestamp) -> DateTime<Utc> {
     DateTime::from_timestamp(at.as_second(), at.subsec_nanosecond().unsigned_abs())
         .expect("un istante valido resta valido")
@@ -39,5 +44,6 @@ mod tests {
         assert_eq!(to_naive(from_naive(day)), day);
         let at = Timestamp::from_second(1_800_000_000).unwrap();
         assert_eq!(to_utc(at).timestamp(), 1_800_000_000);
+        assert_eq!(from_utc(to_utc(at)), at);
     }
 }

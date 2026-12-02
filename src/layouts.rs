@@ -5,12 +5,15 @@
 
 use crate::sql::Fetch as _;
 use chrono::{DateTime, Utc};
+use laravel::db;
+use laravel::model::{create, update};
 use serde_json::Value;
-use uuid::Uuid;
 
 use crate::document_templates::{paper, prepare, render_body, wrap};
 use crate::error::AppError;
+use crate::models::DocumentTemplate;
 use crate::pdf::Paper;
+use crate::support::time::from_utc;
 
 /// Il template di base, che ogni ente ha: la carta intestata con i dati dell'ente.
 pub const LETTERHEAD: &str = "carta-intestata";
@@ -30,23 +33,13 @@ pub(crate) struct Layout<'a> {
 }
 
 /// La versione in uso di un modello o template.
-#[derive(sqlx::FromRow)]
-pub(crate) struct Version {
-    pub id: Uuid,
-    pub html: String,
-    pub paper: Option<String>,
-    pub parent_code: Option<String>,
-}
-
-pub(crate) async fn latest(code: &str) -> Result<Version, AppError> {
-    crate::sql::query(
-        "select id, html, paper, parent_code from document_template where code = $1
-         order by version desc limit 1",
-    )
-    .bind(code)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)
+pub(crate) async fn latest(code: &str) -> Result<DocumentTemplate, AppError> {
+    DocumentTemplate::query()
+        .filter(DocumentTemplate::code.eq(code))
+        .order_by(DocumentTemplate::version.desc())
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)
 }
 
 /// HTML e formato dei template sopra una pagina, dal più vicino. Per una data passata vale la
@@ -65,15 +58,17 @@ pub(crate) async fn ancestors(
                 "i template si estendono in cerchio o troppo a fondo («{c}»)"
             )));
         }
-        let row: Option<(String, Option<String>, Option<String>)> = crate::sql::query(
-            "select html, paper, parent_code from document_template
-             where code = $1 and kind in ('layout', 'email_layout')
-             order by case when created_at <= coalesce($2, now()) then version else -version end desc
-             limit 1",
-        )
-        .bind(&c)
-        .bind(as_of).optional()
-        .await?;
+        // la versione di allora: le versioni nate dopo `as_of` vengono per ultime, dalla prima
+        let as_of = as_of.map_or_else(|| laravel::now().timestamp(), from_utc);
+        let row = DocumentTemplate::query()
+            .filter(DocumentTemplate::code.eq(&c))
+            .filter(DocumentTemplate::kind.is_in(["layout", "email_layout"]))
+            .order_by(
+                db::raw!("case when created_at <= {as_of} then version else -version end").desc(),
+            )
+            .first()
+            .await?
+            .map(|t| (t.html, t.paper, t.parent_code));
         let (html, paper, parent) = match row {
             Some(r) => r,
             // la carta intestata c'è sempre, anche prima che l'ente apra i modelli
@@ -159,24 +154,39 @@ pub(crate) async fn on_letterhead(
 /// (`{{ letterhead }}`) ripubblicate sul template: la stessa pagina, ma la carta intestata si
 /// modifica nel template. I documenti già emessi restano con la loro versione.
 pub(crate) async fn ensure() -> Result<(), AppError> {
-    crate::sql::query(
-        "insert into document_template (code, kind, version, name, paper, html)
-         select $1, 'layout', 1, 'Carta intestata', 'a4', $2
-         where not exists (select 1 from document_template where code = $1)",
-    )
-    .bind(LETTERHEAD)
-    .bind(LETTERHEAD_HTML)
-    .exec()
-    .await?;
-    crate::sql::query(
-        "insert into document_template (code, kind, version, name, html)
-         select $1, 'email_layout', 1, 'Email', $2
-         where not exists (select 1 from document_template where code = $1)",
-    )
-    .bind(crate::emails::EMAIL_LAYOUT)
-    .bind(crate::emails::EMAIL_LAYOUT_HTML)
-    .exec()
-    .await?;
+    for (code, kind, name, paper, html) in [
+        (
+            LETTERHEAD,
+            "layout",
+            "Carta intestata",
+            Some("a4"),
+            LETTERHEAD_HTML,
+        ),
+        (
+            crate::emails::EMAIL_LAYOUT,
+            "email_layout",
+            "Email",
+            None,
+            crate::emails::EMAIL_LAYOUT_HTML,
+        ),
+    ] {
+        let missing = !DocumentTemplate::query()
+            .filter(DocumentTemplate::code.eq(code))
+            .exists()
+            .await?;
+        if missing {
+            create!(DocumentTemplate {
+                code,
+                kind,
+                version: 1,
+                name,
+                paper,
+                html,
+            })
+            .await?;
+        }
+    }
+    // SQL: `distinct on` per l'ultima versione di ogni modello, copiata con l'HTML cambiato
     crate::sql::query(
         "insert into document_template (code, kind, version, locale, name, paper, html, parent_code,
                                         guardian_signature_rule, fields)
@@ -188,6 +198,7 @@ pub(crate) async fn ensure() -> Result<(), AppError> {
     .bind(LETTERHEAD).exec()
     .await?;
     // i segnaposto in inglese come gli altri dati: `content`, `subject`, `fields` (prima in italiano)
+    // SQL: come sopra, con le espressioni regolari del database
     crate::sql::query(
         r"insert into document_template (code, kind, version, locale, name, paper, html, parent_code,
                                          guardian_signature_rule, fields, subject, description)
@@ -199,16 +210,15 @@ pub(crate) async fn ensure() -> Result<(), AppError> {
           where html ~ '[{][{] (contenuto|oggetto) [}][}]' or html ~ '[{][{%][^}]*\mcampi\.'",
     ).exec()
     .await?;
-    let (codes, texts): (Vec<&str>, Vec<&str>) = DESCRIPTIONS.iter().copied().unzip();
-    crate::sql::query(
-        "update document_template t set description = d.text
-         from unnest($1::text[], $2::text[]) d(code, text)
-         where t.code = d.code and t.description is null",
-    )
-    .bind(&codes)
-    .bind(&texts)
-    .exec()
-    .await?;
+    for (code, description) in DESCRIPTIONS {
+        update!(DocumentTemplate::query()
+            .filter(DocumentTemplate::code.eq(code))
+            .filter(DocumentTemplate::description.is_null())
+        {
+            description,
+        })
+        .await?;
+    }
     Ok(())
 }
 
