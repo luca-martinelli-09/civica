@@ -261,6 +261,14 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     assert_eq!(res.status, StatusCode::ACCEPTED, "{:?}", res.body);
     crate::common::assert_guest(&ctx, &ctx.a, res.session_cookie.as_deref()).await;
     assert!(res.body["challenge"].is_string());
+
+    // i codici sbagliati restano contati anche se la risposta è un errore: poi stop
+    let wrong = json!({ "challenge": res.body["challenge"], "code": "sbagliato" });
+    for _ in 0..5 {
+        post(&ctx, &ctx.a, "/api/auth/2fa/verify", None, wrong.clone()).await;
+    }
+    let res = post(&ctx, &ctx.a, "/api/auth/2fa/verify", None, wrong).await;
+    assert_eq!(res.body["error"]["code"], "auth.too_many_attempts");
 }
 
 #[laravel::test]

@@ -371,9 +371,13 @@ pub async fn verify(
         return Err(AppError::TooManyAttempts);
     }
     if !check_code(&state, &tenant, account_id, &req.code).await? {
-        db::table("login_attempt")
-            .insert(values! { email: &email })
-            .await?;
+        // il tentativo fallito resta anche se la risposta è un errore: fuori dalla richiesta
+        crate::tenancy::run(tenant.id, async || {
+            db::table("login_attempt")
+                .insert(values! { email: &email })
+                .await
+        })
+        .await?;
         return Err(AppError::InvalidCode);
     }
     // il token vale una volta sola: lo consuma chi lo segna per primo
