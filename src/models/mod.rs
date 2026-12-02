@@ -27,6 +27,7 @@ mod season;
 mod section;
 mod standing_group;
 mod standing_group_membership;
+mod term_label;
 mod unit_type;
 
 pub use account::Account;
@@ -55,6 +56,7 @@ pub use season::{Season, SeasonPolicy};
 pub use section::{Section, SectionPolicy};
 pub use standing_group::{StandingGroup, StandingGroupPolicy};
 pub use standing_group_membership::{StandingGroupMembership, StandingGroupMembershipPolicy};
+pub use term_label::{TermLabel, TermLabelPolicy};
 pub use unit_type::UnitType;
 
 /// Il testo di una colonna `…_i18n` nella lingua `locale`, altrimenti in italiano, altrimenti il

@@ -5,13 +5,17 @@ use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Query;
 use axum::http::StatusCode;
+use laravel::auth::Authorizable as _;
+use laravel::db;
+use laravel::model::update as save;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::levels::{self, Level, Origin};
-use crate::permissions::STRUCTURE_MANAGE;
+use crate::models::{self, TermLabelPolicy};
 
 pub const TERMS: &[&str] = &[
     "section",
@@ -23,7 +27,7 @@ pub const TERMS: &[&str] = &[
     "space",
 ];
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct TermLabel {
     /// Assente = tutto l'ente.
     pub section_id: Option<Uuid>,
@@ -37,14 +41,26 @@ pub struct TermLabel {
 #[utoipa::path(get, path = "/terms", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<TermLabel>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<TermLabel>>, AppError> {
-    let rows = crate::sql::query(
-        "select section_id, term, labels -> $1 ->> 0 as singular, labels -> $1 ->> 1 as plural
-         from term_label where labels ? $1 order by section_id nulls first, term",
-    )
-    .bind(&current.tenant.default_locale)
-    .all()
-    .await?;
-    Ok(Json(rows))
+    let locale = current.tenant.default_locale.as_str();
+    let rows = models::TermLabel::query()
+        .order_by(db::raw!("section_id is not null"))
+        .order_by(models::TermLabel::section_id)
+        .order_by(models::TermLabel::term)
+        .get()
+        .await?;
+    let labels = rows
+        .into_iter()
+        .filter_map(|row| {
+            let label = |i: usize| row.labels.get(locale)?.get(i)?.as_str().map(str::to_owned);
+            Some(TermLabel {
+                singular: label(0)?,
+                plural: label(1)?,
+                section_id: row.section_id,
+                term: row.term,
+            })
+        })
+        .collect();
+    Ok(Json(labels))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -75,26 +91,31 @@ pub async fn set(
     };
     levels::allowed("vocabulary", level)?;
     let (singular, plural) = (t.singular.trim(), t.plural.trim());
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(TermLabelPolicy::manage, ()).await?;
     let locale = &current.tenant.default_locale;
     if singular.is_empty() && plural.is_empty() {
         // le altre lingue restano; se non ne restano, la riga sparisce
-        crate::sql::query(
-            "update term_label set labels = labels - $3
-             where section_id is not distinct from $1 and term = $2",
-        )
-        .bind(t.section_id)
-        .bind(&t.term)
-        .bind(locale)
-        .exec()
-        .await?;
-        crate::sql::query("delete from term_label where labels = '{}'")
-            .exec()
+        let row = models::TermLabel::query()
+            .filter(models::TermLabel::section_id.eq(t.section_id))
+            .filter(models::TermLabel::term.eq(&t.term))
+            .first()
             .await?;
+        if let Some(mut row) = row {
+            let mut labels = row.labels.clone();
+            if let Value::Object(by_locale) = &mut labels {
+                by_locale.remove(locale);
+            }
+            if labels.as_object().is_some_and(|l| l.is_empty()) {
+                row.delete().await?;
+            } else {
+                save!(row { labels }).await?;
+            }
+        }
     } else {
         if singular.is_empty() || plural.is_empty() {
             return Err(AppError::NameRequired);
         }
+        // SQL: upsert che fonde le lingue nel jsonb (`labels || excluded.labels`)
         crate::sql::query(
             "insert into term_label (section_id, term, labels) values ($1, $2, jsonb_build_object($3::text, jsonb_build_array($4::text, $5::text)))
              on conflict (tenant_id, section_id, term)
@@ -140,27 +161,23 @@ pub async fn resolved(
     current: CurrentAccount,
     Query(q): Query<ResolvedQuery>,
 ) -> Result<Json<Vec<ResolvedTerm>>, AppError> {
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(TermLabelPolicy::manage, ()).await?;
     let locale = &current.tenant.default_locale;
-    let rows: Vec<(Option<Uuid>, String, serde_json::Value)> = crate::sql::query(
-        "select section_id, term, labels -> $1 from term_label
-         where labels ? $1 and (section_id is null or section_id = $2)",
-    )
-    .bind(locale)
-    .bind(q.section_id)
-    .all()
-    .await?;
-    let unit_name: Option<String> = match q.section_id {
-        Some(id) => Some(
-            crate::sql::query(
-                "select coalesce(name_i18n ->> $2, name_i18n ->> 'it') from section where id = $1",
-            )
-            .bind(id)
-            .bind(locale)
-            .scalar_optional()
-            .await?
-            .ok_or(AppError::NotFound)?,
-        ),
+    let rows: Vec<(Option<Uuid>, String, Value)> = models::TermLabel::query()
+        .filter(
+            models::TermLabel::section_id.is_null()
+                | models::TermLabel::section_id.eq(q.section_id),
+        )
+        .get()
+        .await?
+        .into_iter()
+        .filter_map(|row| Some((row.section_id, row.term, row.labels.get(locale)?.clone())))
+        .collect();
+    let unit_name = match q.section_id {
+        Some(id) => {
+            let unit = models::Section::find(id).await?.ok_or(AppError::NotFound)?;
+            models::localized(&unit.name_i18n, locale)
+        }
         None => None,
     };
     let value = |section: Option<Uuid>, term: &str| {
