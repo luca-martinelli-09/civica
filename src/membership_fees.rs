@@ -5,6 +5,8 @@
 use crate::sql::Fetch as _;
 use uuid::Uuid;
 
+use crate::models::Membership;
+
 use crate::error::AppError;
 use crate::members::{NewMembership, insert_membership};
 use crate::membership::{self, Duration};
@@ -21,6 +23,7 @@ pub(crate) async fn confirm_paid(payment: Uuid) -> Result<(), AppError> {
         chrono::NaiveDate,
     );
     // le quote che questo incasso ha finito di pagare e che non hanno ancora dato il loro anno
+    // SQL: catena di join fino al tipo di tessera, col filtro condiviso delle rate pagate e `not exists`
     let due: Vec<Due> = crate::sql::query_built(&format!(
         "select distinct c.id, c.person_id, t.legal_entity_id, t.id, op.membership_category, t.categories, y.received_on
          from payment y
@@ -36,12 +39,11 @@ pub(crate) async fn confirm_paid(payment: Uuid) -> Result<(), AppError> {
     .bind(payment).all()
     .await?;
     for (charge, person, entity, type_id, category, categories, paid_on) in due {
-        let member: Option<Uuid> = crate::sql::query(
-            "select id from membership where legal_entity_id = $1 and person_id = $2 and ended_on is null",
-        )
-        .bind(entity)
-        .bind(person).scalar_optional()
-        .await?;
+        let member = Membership::query()
+            .filter(Membership::legal_entity_id.eq(entity) & Membership::person_id.eq(person))
+            .filter(Membership::is_active())
+            .value(Membership::id)
+            .await?;
         let member = match member {
             Some(m) => m,
             None => {
@@ -61,6 +63,7 @@ pub(crate) async fn confirm_paid(payment: Uuid) -> Result<(), AppError> {
                 .await?
             }
         };
+        // SQL: durata del tipo di tessera da un `interval`
         let (kind, months, days, fixed_start, rollover): (String, i32, i32, Option<String>, Option<String>) =
             crate::sql::query(
                 "select t.period_kind, (extract(year from t.duration) * 12 + extract(month from t.duration))::int,
@@ -79,6 +82,7 @@ pub(crate) async fn confirm_paid(payment: Uuid) -> Result<(), AppError> {
         )
         .ok_or(AppError::MembershipInvalid)?;
         // l'anno già coperto (una quota registrata a mano) non si raddoppia
+        // SQL: `insert … where not exists` in una sola istruzione (niente doppioni con due richieste)
         crate::sql::query(
             "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, source, charge_id)
              select $1, m.membership_type_id, $2, $3, 'payment', $4 from membership m where m.id = $1
