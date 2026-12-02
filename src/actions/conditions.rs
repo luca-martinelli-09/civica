@@ -9,6 +9,10 @@ use chrono::{Datelike, NaiveDate};
 use laravel::db::{self, col, sqlx::AssertSqlSafe};
 use serde::Serialize;
 use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::actions::custom_fields::{FieldType, PrivacyClass, defs};
+use crate::error::AppError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -343,140 +347,7 @@ pub fn json_schema(catalog: &[CatalogField]) -> Value {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn catalog() -> Vec<CatalogField> {
-        person_catalog(&[("isee_band".into(), Kind::Text)])
-    }
-
-    #[test]
-    fn parametri_sostituiti() {
-        let cond = json!({"all": [{"field": "person.age", "op": "lt", "value": {"param": "eta"}}]});
-        let bound = bind_params(&cond, &json!({"eta": 18})).unwrap();
-        assert_eq!(bound["all"][0]["value"], 18);
-        let missing = bind_params(&cond, &json!({})).unwrap_err();
-        assert_eq!(
-            (missing.path.as_str(), missing.code.as_str()),
-            ("all.0.value", "param_unknown")
-        );
-    }
-
-    #[test]
-    fn validazione() {
-        let c = catalog();
-        assert_eq!(validate(&Value::Null, &c), Ok(()));
-        assert_eq!(
-            validate(
-                &json!({"all": [{"field": "person.age", "op": "gte", "value": 18}]}),
-                &c
-            ),
-            Ok(())
-        );
-        assert_eq!(
-            validate(
-                &json!({"field": "person.eta", "op": "gte", "value": 18}),
-                &c
-            )
-            .unwrap_err()
-            .code,
-            "field_unknown"
-        );
-        assert_eq!(
-            validate(
-                &json!({"field": "person.is_minor", "op": "gt", "value": true}),
-                &c
-            )
-            .unwrap_err()
-            .code,
-            "op_not_allowed"
-        );
-        assert_eq!(
-            validate(
-                &json!({"field": "person.age", "op": "gte", "value": "18"}),
-                &c
-            )
-            .unwrap_err()
-            .code,
-            "value_type"
-        );
-        assert_eq!(
-            validate(
-                &json!({"field": "person.has_valid_document", "op": "eq", "value": true}),
-                &c
-            )
-            .unwrap_err()
-            .code,
-            "param_missing"
-        );
-        let e = validate(&json!({"any": [{"field": "person.age", "op": "gte", "value": 1}, {"field": "x", "op": "eq", "value": 1}]}), &c).unwrap_err();
-        assert_eq!(
-            (e.path.as_str(), e.code.as_str()),
-            ("any.1.field", "field_unknown")
-        );
-        assert_eq!(validate(&json!({"all": []}), &c).unwrap_err().code, "shape");
-        assert_eq!(
-            validate(
-                &json!({"field": "custom.isee_band", "op": "in", "value": ["a", "b"]}),
-                &c
-            ),
-            Ok(())
-        );
-    }
-
-    #[test]
-    fn valutazione() {
-        let facts: Facts = [
-            ("person.age".to_owned(), json!(15)),
-            ("person.is_minor".to_owned(), json!(true)),
-            ("person.birth_date".to_owned(), json!("2011-03-10")),
-            ("person.relationships".to_owned(), json!(["animatore"])),
-            (
-                "person.has_valid_document:certificato-medico".to_owned(),
-                json!(true),
-            ),
-        ]
-        .into();
-        let yes = |c: Value| assert!(evaluate(&c, &facts), "{c}");
-        let no = |c: Value| assert!(!evaluate(&c, &facts), "{c}");
-        yes(json!({"field": "person.age", "op": "between", "value": [14, 17]}));
-        no(json!({"field": "person.age", "op": "between", "value": [14]}));
-        no(json!({"field": "person.age", "op": "gte", "value": 18}));
-        yes(json!({"not": {"field": "person.age", "op": "gte", "value": 18}}));
-        yes(json!({"field": "person.birth_date", "op": "lt", "value": "2012-01-01"}));
-        yes(json!({"field": "person.relationships", "op": "contains", "value": "animatore"}));
-        yes(
-            json!({"field": "person.has_valid_document", "op": "eq", "value": true, "params": {"document_type": "certificato-medico"}}),
-        );
-        no(
-            json!({"field": "person.has_valid_document", "op": "eq", "value": true, "params": {"document_type": "casellario"}}),
-        );
-        yes(
-            json!({"any": [{"field": "person.age", "op": "gte", "value": 18}, {"field": "person.is_minor", "op": "eq", "value": true}]}),
-        );
-        yes(json!({"field": "custom.isee_band", "op": "is_empty"}));
-        no(json!({"field": "custom.isee_band", "op": "ne", "value": "a"}));
-        assert!(
-            evaluate(&Value::Null, &facts),
-            "senza condizioni è sempre vera"
-        );
-    }
-
-    #[test]
-    fn eta() {
-        let d = |y, m, g| NaiveDate::from_ymd_opt(y, m, g).unwrap();
-        assert_eq!(age_on(d(2011, 3, 10), d(2026, 3, 9)), 14);
-        assert_eq!(age_on(d(2011, 3, 10), d(2026, 3, 10)), 15);
-    }
-}
-
 // ───────────────────────── Catalogo dell'ente e fatti della persona ─────────────────────────
-
-use uuid::Uuid;
-
-use crate::actions::custom_fields::{FieldType, PrivacyClass, defs};
-use crate::error::AppError;
 
 /// Catalogo della persona con i campi personalizzati normali dell'ente.
 pub(crate) async fn catalog(locale: &str) -> Result<Vec<CatalogField>, AppError> {
@@ -616,4 +487,132 @@ pub async fn person_facts(person: Uuid, day: NaiveDate) -> Result<Facts, AppErro
         }
     }
     Ok(facts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn catalog() -> Vec<CatalogField> {
+        person_catalog(&[("isee_band".into(), Kind::Text)])
+    }
+
+    #[test]
+    fn parametri_sostituiti() {
+        let cond = json!({"all": [{"field": "person.age", "op": "lt", "value": {"param": "eta"}}]});
+        let bound = bind_params(&cond, &json!({"eta": 18})).unwrap();
+        assert_eq!(bound["all"][0]["value"], 18);
+        let missing = bind_params(&cond, &json!({})).unwrap_err();
+        assert_eq!(
+            (missing.path.as_str(), missing.code.as_str()),
+            ("all.0.value", "param_unknown")
+        );
+    }
+
+    #[test]
+    fn validazione() {
+        let c = catalog();
+        assert_eq!(validate(&Value::Null, &c), Ok(()));
+        assert_eq!(
+            validate(
+                &json!({"all": [{"field": "person.age", "op": "gte", "value": 18}]}),
+                &c
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            validate(
+                &json!({"field": "person.eta", "op": "gte", "value": 18}),
+                &c
+            )
+            .unwrap_err()
+            .code,
+            "field_unknown"
+        );
+        assert_eq!(
+            validate(
+                &json!({"field": "person.is_minor", "op": "gt", "value": true}),
+                &c
+            )
+            .unwrap_err()
+            .code,
+            "op_not_allowed"
+        );
+        assert_eq!(
+            validate(
+                &json!({"field": "person.age", "op": "gte", "value": "18"}),
+                &c
+            )
+            .unwrap_err()
+            .code,
+            "value_type"
+        );
+        assert_eq!(
+            validate(
+                &json!({"field": "person.has_valid_document", "op": "eq", "value": true}),
+                &c
+            )
+            .unwrap_err()
+            .code,
+            "param_missing"
+        );
+        let e = validate(&json!({"any": [{"field": "person.age", "op": "gte", "value": 1}, {"field": "x", "op": "eq", "value": 1}]}), &c).unwrap_err();
+        assert_eq!(
+            (e.path.as_str(), e.code.as_str()),
+            ("any.1.field", "field_unknown")
+        );
+        assert_eq!(validate(&json!({"all": []}), &c).unwrap_err().code, "shape");
+        assert_eq!(
+            validate(
+                &json!({"field": "custom.isee_band", "op": "in", "value": ["a", "b"]}),
+                &c
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn valutazione() {
+        let facts: Facts = [
+            ("person.age".to_owned(), json!(15)),
+            ("person.is_minor".to_owned(), json!(true)),
+            ("person.birth_date".to_owned(), json!("2011-03-10")),
+            ("person.relationships".to_owned(), json!(["animatore"])),
+            (
+                "person.has_valid_document:certificato-medico".to_owned(),
+                json!(true),
+            ),
+        ]
+        .into();
+        let yes = |c: Value| assert!(evaluate(&c, &facts), "{c}");
+        let no = |c: Value| assert!(!evaluate(&c, &facts), "{c}");
+        yes(json!({"field": "person.age", "op": "between", "value": [14, 17]}));
+        no(json!({"field": "person.age", "op": "between", "value": [14]}));
+        no(json!({"field": "person.age", "op": "gte", "value": 18}));
+        yes(json!({"not": {"field": "person.age", "op": "gte", "value": 18}}));
+        yes(json!({"field": "person.birth_date", "op": "lt", "value": "2012-01-01"}));
+        yes(json!({"field": "person.relationships", "op": "contains", "value": "animatore"}));
+        yes(
+            json!({"field": "person.has_valid_document", "op": "eq", "value": true, "params": {"document_type": "certificato-medico"}}),
+        );
+        no(
+            json!({"field": "person.has_valid_document", "op": "eq", "value": true, "params": {"document_type": "casellario"}}),
+        );
+        yes(
+            json!({"any": [{"field": "person.age", "op": "gte", "value": 18}, {"field": "person.is_minor", "op": "eq", "value": true}]}),
+        );
+        yes(json!({"field": "custom.isee_band", "op": "is_empty"}));
+        no(json!({"field": "custom.isee_band", "op": "ne", "value": "a"}));
+        assert!(
+            evaluate(&Value::Null, &facts),
+            "senza condizioni è sempre vera"
+        );
+    }
+
+    #[test]
+    fn eta() {
+        let d = |y, m, g| NaiveDate::from_ymd_opt(y, m, g).unwrap();
+        assert_eq!(age_on(d(2011, 3, 10), d(2026, 3, 9)), 14);
+        assert_eq!(age_on(d(2011, 3, 10), d(2026, 3, 10)), 15);
+    }
 }
