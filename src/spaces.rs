@@ -9,14 +9,19 @@ use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::create;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
+use crate::models::{self, SpacePolicy};
+use crate::support::time::from_utc;
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct Space {
     pub id: Uuid,
     pub section_id: Uuid,
@@ -28,6 +33,7 @@ pub struct Space {
     /// Tipologia, stato di prenotazione e tag (si cambiano nelle impostazioni di prenotazione).
     pub kind: String,
     pub booking_status: String,
+    #[db(json)]
     pub tags: Vec<String>,
 }
 
@@ -50,14 +56,16 @@ fn yes() -> bool {
 #[utoipa::path(get, path = "/spaces", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<Space>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Space>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select id, section_id, parent_space_id, code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name,
-                capacity, active, kind, booking_status, tags
-         from space order by 5",
-    )
-    .bind(&current.tenant.default_locale).all()
-    .await?;
+    current.authorize(SpacePolicy::view_any, ()).await?;
+    // i tag (text[]) arrivano come jsonb, che il query builder legge
+    let rows = db::table("space")
+        .select(["id", "section_id", "parent_space_id", "code"])
+        .add_select([models::name_in(&current.tenant.default_locale).alias("name")])
+        .add_select(["capacity", "active", "kind", "booking_status"])
+        .add_select([db::raw!("to_jsonb(tags)").alias("tags")])
+        .order_by("name")
+        .get()
+        .await?;
     Ok(Json(rows))
 }
 
@@ -90,21 +98,18 @@ pub async fn create(
     Json(s): Json<SpaceInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
     let code = check(&s)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into space (section_id, parent_space_id, code, name_i18n, capacity, active)
-         values ($1, $2, $3, jsonb_build_object($4::text, $5::text), $6, $7) returning id",
-    )
-    .bind(s.section_id)
-    .bind(s.parent_space_id)
-    .bind(&code)
-    .bind(&current.tenant.default_locale)
-    .bind(s.name.trim())
-    .bind(s.capacity)
-    .bind(s.active)
-    .scalar_one()
+    current.authorize(SpacePolicy::manage, ()).await?;
+    let id = create!(models::Space {
+        section_id: s.section_id,
+        parent_space_id: s.parent_space_id,
+        code,
+        name_i18n: json!({ current.tenant.default_locale.as_str(): s.name.trim() }),
+        capacity: s.capacity,
+        active: s.active,
+    })
     .await
-    .map_err(map_db)?;
+    .map_err(map_db)?
+    .id;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -119,7 +124,7 @@ pub async fn update(
     Json(s): Json<SpaceInput>,
 ) -> Result<StatusCode, AppError> {
     let code = check(&s)?;
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(SpacePolicy::manage, ()).await?;
     if let Some(parent) = s.parent_space_id
         && within(id).await?.contains(&parent)
     {
@@ -127,21 +132,20 @@ pub async fn update(
             "uno spazio non sta dentro sé stesso".into(),
         ));
     }
-    let done = crate::sql::query(
-        "update space set section_id = $2, parent_space_id = $3, code = $4,
-                name_i18n = name_i18n || jsonb_build_object($5::text, $6::text), capacity = $7, active = $8
-         where id = $1",
-    )
-    .bind(id)
-    .bind(s.section_id)
-    .bind(s.parent_space_id)
-    .bind(&code)
-    .bind(&current.tenant.default_locale)
-    .bind(s.name.trim())
-    .bind(s.capacity)
-    .bind(s.active).exec()
-    .await
-    .map_err(map_db)?;
+    let (locale, name) = (&current.tenant.default_locale, s.name.trim());
+    // il nome nella lingua si fonde con le altre lingue nella stessa istruzione
+    let done = models::Space::query()
+        .filter(models::Space::id.eq(id))
+        .update_values(values! {
+            section_id: s.section_id,
+            parent_space_id: s.parent_space_id,
+            code: code,
+            name_i18n: db::raw!("name_i18n || jsonb_build_object({locale}::text, {name}::text)"),
+            capacity: s.capacity,
+            active: s.active,
+        })
+        .await
+        .map_err(map_db)?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
@@ -150,6 +154,7 @@ pub async fn update(
 
 /// Lo spazio e tutti i suoi sottospazi.
 async fn within(space: Uuid) -> Result<Vec<Uuid>, AppError> {
+    // SQL: CTE ricorsiva sui sottospazi
     Ok(crate::sql::query(
         "with recursive d(id) as (select $1::uuid union select s.id from space s join d on s.parent_space_id = d.id)
          select id from d",
@@ -170,6 +175,8 @@ pub(crate) async fn occupy(
         return Err(AppError::SpaceInvalid("la fine viene dopo l'inizio".into()));
     }
     let spaces = within(space).await?;
+    // SQL: una riga per sottospazio da un array (`unnest`) col periodo `tstzrange`, in una sola
+    // istruzione che il vincolo di esclusione ferma
     crate::sql::query(
         "insert into space_occupation (space_id, period, source, source_id, origin_space_id)
          select unnest($1::uuid[]), tstzrange($2, $3), $4, $5, $6",
@@ -200,6 +207,7 @@ pub(crate) async fn share(
 ) -> Result<(), AppError> {
     let spaces = within(space).await?;
     // il vincolo di esclusione con `do nothing` salta le righe già presenti, nostre o di altri
+    // SQL: `unnest` di un array e `tstzrange`, con `on conflict do nothing` sul vincolo di esclusione
     crate::sql::query(
         "insert into space_occupation (space_id, period, source, source_id, origin_space_id)
          select unnest($1::uuid[]), tstzrange($2, $3), 'shared', $4, $4
@@ -211,16 +219,14 @@ pub(crate) async fn share(
     .bind(space)
     .exec()
     .await?;
-    let ours: i64 = crate::sql::query(
-        "select count(*) from space_occupation
-         where space_id = any($1) and source = 'shared' and source_id = $2 and period = tstzrange($3, $4)",
-    )
-    .bind(&spaces)
-    .bind(space)
-    .bind(from)
-    .bind(to).scalar_one()
-    .await?;
-    if ours < spaces.len() as i64 {
+    let (from, to) = (from_utc(from), from_utc(to));
+    let ours = db::table("space_occupation")
+        .filter(col("space_id").is_in(&spaces))
+        .filter(col("source").eq("shared") & col("source_id").eq(space))
+        .filter(db::raw!("period = tstzrange({from}, {to})"))
+        .count()
+        .await?;
+    if ours < spaces.len() as u64 {
         return Err(AppError::SpaceBusy);
     }
     Ok(())
@@ -234,10 +240,12 @@ pub(crate) async fn unshare(
 ) -> Result<(), AppError> {
     // lo stesso lucchetto di chi prenota (booking_flow::place): una prenotazione che nasce insieme
     // trova la riga condivisa già presente e non la rifà; senza lucchetto qui la si toglierebbe
-    crate::sql::query("select 1 from space where id = $1 for update")
-        .bind(space)
-        .exec()
+    models::Space::query()
+        .filter(models::Space::id.eq(space))
+        .lock_for_update()
+        .first()
         .await?;
+    // SQL: sovrapposizione di periodi `tstzrange` con le prenotazioni attive
     crate::sql::query(
         "delete from space_occupation o
          where o.source = 'shared' and o.source_id = $1 and o.period && tstzrange($2, $3)
@@ -253,10 +261,9 @@ pub(crate) async fn unshare(
 
 /// Libera ciò che un'origine occupava (lezione spostata, prenotazione annullata, chiusura tolta).
 pub(crate) async fn release(source: &str, source_id: Uuid) -> Result<(), AppError> {
-    crate::sql::query("delete from space_occupation where source = $1 and source_id = $2")
-        .bind(source)
-        .bind(source_id)
-        .exec()
+    db::table("space_occupation")
+        .filter(col("source").eq(source) & col("source_id").eq(source_id))
+        .delete()
         .await?;
     Ok(())
 }
@@ -282,7 +289,8 @@ pub async fn close(
     if c.reason.trim().is_empty() {
         return Err(AppError::SpaceInvalid("motivo della chiusura".into()));
     }
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(SpacePolicy::manage, ()).await?;
+    // SQL: il periodo è un `tstzrange`, che i modelli non hanno
     let id: Uuid = crate::sql::query(
         "insert into space_closure (space_id, period, reason, created_by_account_id)
          values ($1, tstzrange($2, $3), $4, $5) returning id",
@@ -309,11 +317,11 @@ pub async fn close(
 #[utoipa::path(delete, path = "/space-closures/{id}", tag = "structure", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn reopen(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(SpacePolicy::manage, ()).await?;
     release("closure", id).await?;
-    let done = crate::sql::query("delete from space_closure where id = $1")
-        .bind(id)
-        .exec()
+    let done = db::table("space_closure")
+        .filter(col("id").eq(id))
+        .delete()
         .await?;
     if done == 0 {
         return Err(AppError::NotFound);
@@ -349,9 +357,10 @@ pub async fn occupations(
     Path(space): Path<Uuid>,
     Query(q): Query<WindowQuery>,
 ) -> Result<Json<Vec<Occupation>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(SpacePolicy::view_any, ()).await?;
     let spaces = within(space).await?;
     // una sola riga per occupazione: quella della palestra intera c'è su ognuna delle sue metà
+    // SQL: `distinct on`, periodi `tstzrange` e nome dai jsonb i18n
     let rows = crate::sql::query(
         "select * from (
            select distinct on (o.source, o.source_id, o.period) o.source, o.source_id, lower(o.period) as starts_at,
