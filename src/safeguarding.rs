@@ -489,6 +489,7 @@ const MINE: &str = "select r.id, r.legal_entity_id, e.name as legal_entity_name,
 #[utoipa::path(get, path = "/safeguarding-reports", tag = "safeguarding", security(("session" = [])),
     responses((status = 200, body = Vec<Report>)))]
 pub async fn reports(current: CurrentAccount) -> Result<Json<Vec<Report>>, AppError> {
+    // SQL: `MINE`, vedi sopra
     let rows = crate::sql::query_built(&format!(
         "{MINE} order by r.status = 'closed', r.submitted_at desc"
     ))
@@ -506,6 +507,7 @@ pub async fn read_report(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ReportDetail>, AppError> {
+    // SQL: `MINE`, vedi sopra
     let report: Report = crate::sql::query_built(&format!("{MINE} where r.id = $2"))
         .bind(current.person_id)
         .bind(id)

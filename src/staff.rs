@@ -110,6 +110,7 @@ pub async fn list(
     Query(q): Query<EngagementQuery>,
 ) -> Result<Json<Vec<Engagement>>, AppError> {
     current.authorize(StaffPolicy::view_any, ()).await?;
+    // SQL: `ENGAGEMENTS`, vedi sopra
     let rows = crate::sql::query_built(&format!(
         "{ENGAGEMENTS} where $2::uuid is null or g.person_id = $2
          order by g.valid_to is not null and g.valid_to < current_date, p.last_name, p.first_name"
@@ -236,6 +237,7 @@ pub async fn letter(
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
     current.authorize(StaffPolicy::manage, ()).await?;
+    // SQL: `ENGAGEMENTS`, vedi sopra
     let e: Engagement = crate::sql::query_built(&format!("{ENGAGEMENTS} where g.id = $2"))
         .bind(&current.tenant.default_locale)
         .bind(id)
@@ -265,6 +267,7 @@ pub async fn letter(
 #[utoipa::path(get, path = "/portal/engagements", tag = "portal", security(("session" = [])),
     responses((status = 200, body = Vec<Engagement>)))]
 pub async fn portal(current: CurrentAccount) -> Result<Json<Vec<Engagement>>, AppError> {
+    // SQL: `ENGAGEMENTS`, vedi sopra
     let rows = crate::sql::query_built(&format!(
         "{ENGAGEMENTS} where g.person_id = $2 and (g.valid_to is null or g.valid_to >= current_date) order by g.valid_from"
     ))

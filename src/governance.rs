@@ -545,6 +545,7 @@ pub async fn warnings(current: CurrentAccount) -> Result<Json<GovernanceWarnings
            and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)",
     ).scalar_one()
     .await?;
+    // SQL: `OFFICES`, vedi sopra
     let terms_ending = crate::sql::query_built(&format!(
         "{OFFICES} where o.ended_on is null and o.term_ends_on between current_date and current_date + 60 order by o.term_ends_on"
     ))
@@ -554,6 +555,7 @@ pub async fn warnings(current: CurrentAccount) -> Result<Json<GovernanceWarnings
         .filter(models::Task::office_id.is_not_null() & models::Task::status.eq("open"))
         .count()
         .await? as i64;
+    // SQL: `OFFICES`, vedi sopra
     let offices: Vec<Office> = crate::sql::query_built(&format!(
         "{OFFICES} where exists (select 1 from task t where t.office_id = o.id and t.status = 'open')
          order by o.ended_on desc nulls first, o.starts_on desc"
