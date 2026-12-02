@@ -9,12 +9,16 @@ use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use chrono::{DateTime, Utc};
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{PERSON_READ, PERSON_WRITE, STRUCTURE_MANAGE};
+use crate::models::{self, ConsentPolicy, NoticePolicy};
+use crate::support::time::to_utc;
 
 const KINDS: [&str; 5] = [
     "privacy",
@@ -56,17 +60,35 @@ pub async fn notices(
     current: CurrentAccount,
     Query(q): Query<NoticesQuery>,
 ) -> Result<Json<Vec<Notice>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select id, legal_entity_id, kind, version, locale, title, body, self_consent_age,
-                guardian_signature_rule, published_at, retired_at
-         from notice where $1::uuid is null or legal_entity_id = $1
-         order by kind, created_at desc",
-    )
-    .bind(q.legal_entity_id)
-    .all()
-    .await?;
-    Ok(Json(rows))
+    current.authorize(NoticePolicy::view_any, ()).await?;
+    let rows = models::Notice::query()
+        .filter(
+            q.legal_entity_id
+                .map(|entity| models::Notice::legal_entity_id.eq(entity)),
+        )
+        .order_by(models::Notice::kind)
+        .order_by(models::Notice::created_at.desc())
+        .get()
+        .await?;
+    Ok(Json(rows.into_iter().map(Notice::from).collect()))
+}
+
+impl From<models::Notice> for Notice {
+    fn from(n: models::Notice) -> Self {
+        Self {
+            id: n.id,
+            legal_entity_id: n.legal_entity_id,
+            kind: n.kind,
+            version: n.version,
+            locale: n.locale,
+            title: n.title,
+            body: n.body,
+            self_consent_age: n.self_consent_age,
+            guardian_signature_rule: n.guardian_signature_rule,
+            published_at: n.published_at.map(to_utc),
+            retired_at: n.retired_at.map(to_utc),
+        }
+    }
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -110,23 +132,30 @@ pub async fn create_notice(
     Json(n): Json<NoticeInput>,
 ) -> Result<Json<NoticeSaved>, AppError> {
     check_notice(&n)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into notice (legal_entity_id, kind, version, locale, title, body, self_consent_age, guardian_signature_rule)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)
-         on conflict (tenant_id, legal_entity_id, kind, version, locale) do nothing returning id",
-    )
-    .bind(n.legal_entity_id)
-    .bind(&n.kind)
-    .bind(n.version.trim())
-    .bind(n.locale.trim())
-    .bind(n.title.trim())
-    .bind(&n.body)
-    .bind(n.self_consent_age)
-    .bind(&n.guardian_signature_rule).scalar_optional()
-    .await?
-    .ok_or(AppError::NoticeVersionTaken)?;
+    current.authorize(NoticePolicy::create, ()).await?;
+    let id = insert(&n)
+        .await
+        .map_err(|e| match crate::sql::is_unique_violation(&e) {
+            true => AppError::NoticeVersionTaken,
+            false => e.into(),
+        })?;
     Ok(Json(NoticeSaved { id }))
+}
+
+/// Una nuova informativa in bozza.
+async fn insert(n: &NoticeInput) -> laravel::Result<Uuid> {
+    Ok(create!(models::Notice {
+        legal_entity_id: n.legal_entity_id,
+        kind: &n.kind,
+        version: n.version.trim(),
+        locale: n.locale.trim(),
+        title: n.title.trim(),
+        body: &n.body,
+        self_consent_age: n.self_consent_age,
+        guardian_signature_rule: &n.guardian_signature_rule,
+    })
+    .await?
+    .id)
 }
 
 /// Modifica di un'informativa ancora in bozza: una pubblicata non cambia più, se ne fa una nuova
@@ -141,47 +170,44 @@ pub async fn update_notice(
     Json(n): Json<NoticeInput>,
 ) -> Result<axum::http::StatusCode, AppError> {
     check_notice(&n)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let published: Option<bool> =
-        crate::sql::query("select published_at is not null from notice where id = $1")
-            .bind(id)
-            .scalar_optional()
-            .await?;
-    match published {
-        None => return Err(AppError::NotFound),
-        Some(true) => return Err(AppError::NoticePublished),
-        Some(false) => {}
+    let mut notice = models::Notice::find_or_fail(id).await?;
+    current.authorize(NoticePolicy::update, &notice).await?;
+    if notice.published_at.is_some() {
+        return Err(AppError::NoticePublished);
     }
-    let taken: bool = crate::sql::query(
-        "select exists (select 1 from notice where id <> $1 and legal_entity_id = $2 and kind = $3
-                         and version = $4 and locale = $5)",
-    )
-    .bind(id)
-    .bind(n.legal_entity_id)
-    .bind(&n.kind)
-    .bind(n.version.trim())
-    .bind(n.locale.trim())
-    .scalar_one()
-    .await?;
+    let taken = models::Notice::query()
+        .filter(models::Notice::id.ne(id))
+        .filter(same_version(
+            n.legal_entity_id,
+            &n.kind,
+            &n.version,
+            &n.locale,
+        ))
+        .exists()
+        .await?;
     if taken {
         return Err(AppError::NoticeVersionTaken);
     }
-    crate::sql::query(
-        "update notice set legal_entity_id = $2, kind = $3, version = $4, locale = $5, title = $6, body = $7,
-                self_consent_age = $8, guardian_signature_rule = $9
-         where id = $1",
-    )
-    .bind(id)
-    .bind(n.legal_entity_id)
-    .bind(&n.kind)
-    .bind(n.version.trim())
-    .bind(n.locale.trim())
-    .bind(n.title.trim())
-    .bind(&n.body)
-    .bind(n.self_consent_age)
-    .bind(&n.guardian_signature_rule).exec()
+    update!(notice {
+        legal_entity_id: n.legal_entity_id,
+        kind: &n.kind,
+        version: n.version.trim(),
+        locale: n.locale.trim(),
+        title: n.title.trim(),
+        body: &n.body,
+        self_consent_age: n.self_consent_age,
+        guardian_signature_rule: &n.guardian_signature_rule,
+    })
     .await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+/// La stessa versione di un'informativa: ente, tipo, versione e lingua.
+fn same_version(entity: Uuid, kind: &str, version: &str, locale: &str) -> db::Condition {
+    models::Notice::legal_entity_id.eq(entity)
+        & models::Notice::kind.eq(kind)
+        & models::Notice::version.eq(version.trim())
+        & models::Notice::locale.eq(locale.trim())
 }
 
 /// Pubblica l'informativa e ritira la versione precedente dello stesso tipo nella stessa lingua.
@@ -194,16 +220,15 @@ pub async fn publish_notice(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<axum::http::StatusCode, AppError> {
-    current.require(STRUCTURE_MANAGE).await?;
-    let published: Option<bool> =
-        crate::sql::query("select published_at is not null from notice where id = $1 for update")
-            .bind(id)
-            .scalar_optional()
-            .await?;
-    match published {
-        None => return Err(AppError::NotFound),
-        Some(true) => return Err(AppError::NoticePublished),
-        Some(false) => {}
+    let notice = models::Notice::query()
+        .filter(models::Notice::id.eq(id))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    current.authorize(NoticePolicy::update, &notice).await?;
+    if notice.published_at.is_some() {
+        return Err(AppError::NoticePublished);
     }
     publish(id).await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
@@ -211,18 +236,17 @@ pub async fn publish_notice(
 
 /// Pubblica l'informativa e ritira la versione in vigore dello stesso tipo nella stessa lingua.
 pub(crate) async fn publish(id: Uuid) -> Result<(), AppError> {
-    crate::sql::query(
-        "update notice o set retired_at = now()
-         from notice n
-         where n.id = $1 and o.id <> n.id and o.legal_entity_id = n.legal_entity_id and o.kind = n.kind
-           and o.locale = n.locale and o.published_at is not null and o.retired_at is null",
-    )
-    .bind(id).exec()
+    let mut notice = models::Notice::find_or_fail(id).await?;
+    let now = laravel::now().timestamp();
+    update!(models::Notice::query()
+        .filter(models::Notice::id.ne(id))
+        .filter(models::Notice::legal_entity_id.eq(notice.legal_entity_id))
+        .filter(models::Notice::kind.eq(&notice.kind) & models::Notice::locale.eq(&notice.locale))
+        .filter(models::Notice::published_at.is_not_null() & models::Notice::retired_at.is_null()) {
+        retired_at: now,
+    })
     .await?;
-    crate::sql::query("update notice set published_at = now() where id = $1")
-        .bind(id)
-        .exec()
-        .await?;
+    update!(notice { published_at: now }).await?;
     Ok(())
 }
 
@@ -230,53 +254,50 @@ pub(crate) async fn publish(id: Uuid) -> Result<(), AppError> {
 /// pubblicare. Una versione già pubblicata non cambia: per un testo diverso serve una versione nuova.
 pub(crate) async fn import(n: &NoticeInput, published: bool) -> Result<(), String> {
     check_notice(n).map_err(|e| e.to_string())?;
-    let existing: Option<(Uuid, bool, String, String, Option<i16>, String)> = crate::sql::query(
-        "select id, published_at is not null, title, body, self_consent_age, guardian_signature_rule
-         from notice where legal_entity_id = $1 and kind = $2 and version = $3 and locale = $4",
-    )
-    .bind(n.legal_entity_id)
-    .bind(&n.kind)
-    .bind(n.version.trim())
-    .bind(n.locale.trim()).optional()
-    .await
-    .map_err(|e| e.to_string())?;
+    let existing = models::Notice::query()
+        .filter(same_version(
+            n.legal_entity_id,
+            &n.kind,
+            &n.version,
+            &n.locale,
+        ))
+        .first()
+        .await
+        .map_err(|e| e.to_string())?;
     let id = match existing {
-        Some((_, true, title, body, age, rule)) => {
-            let same = (title.as_str(), body.as_str(), age, rule.as_str())
-                == (n.title.trim(), n.body.as_str(), n.self_consent_age, n.guardian_signature_rule.as_str());
+        Some(old) if old.published_at.is_some() => {
+            let same = (
+                old.title.as_str(),
+                old.body.as_str(),
+                old.self_consent_age,
+                old.guardian_signature_rule.as_str(),
+            ) == (
+                n.title.trim(),
+                n.body.as_str(),
+                n.self_consent_age,
+                n.guardian_signature_rule.as_str(),
+            );
             return if same {
                 Ok(())
             } else {
-                Err(format!("la versione {} è già pubblicata: per un testo diverso serve una versione nuova", n.version))
+                Err(format!(
+                    "la versione {} è già pubblicata: per un testo diverso serve una versione nuova",
+                    n.version
+                ))
             };
         }
-        Some((id, false, ..)) => {
-            crate::sql::query(
-                "update notice set title = $2, body = $3, self_consent_age = $4, guardian_signature_rule = $5 where id = $1",
-            )
-            .bind(id)
-            .bind(n.title.trim())
-            .bind(&n.body)
-            .bind(n.self_consent_age)
-            .bind(&n.guardian_signature_rule).exec()
+        Some(mut draft) => {
+            update!(draft {
+                title: n.title.trim(),
+                body: &n.body,
+                self_consent_age: n.self_consent_age,
+                guardian_signature_rule: &n.guardian_signature_rule,
+            })
             .await
             .map_err(|e| e.to_string())?;
-            id
+            draft.id
         }
-        None => crate::sql::query(
-            "insert into notice (legal_entity_id, kind, version, locale, title, body, self_consent_age, guardian_signature_rule)
-             values ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
-        )
-        .bind(n.legal_entity_id)
-        .bind(&n.kind)
-        .bind(n.version.trim())
-        .bind(n.locale.trim())
-        .bind(n.title.trim())
-        .bind(&n.body)
-        .bind(n.self_consent_age)
-        .bind(&n.guardian_signature_rule).scalar_one()
-        .await
-        .map_err(|e| e.to_string())?,
+        None => insert(n).await.map_err(|e| e.to_string())?,
     };
     if published {
         publish(id).await.map_err(|e| e.to_string())?;
@@ -385,13 +406,12 @@ fn decides(age: Option<i32>, self_consent_age: Option<i16>) -> bool {
 }
 
 async fn age_of(person: Uuid) -> Result<Option<i32>, AppError> {
-    let row: Option<(Option<i32>,)> = crate::sql::query(
-        "select extract(year from age(current_date, birth_date))::int from person where id = $1",
-    )
-    .bind(person)
-    .optional()
-    .await?;
-    row.map(|(a,)| a).ok_or(AppError::NotFound)
+    let age: Option<Option<i32>> = db::table("person")
+        .select([db::raw!("extract(year from age(current_date, birth_date))::int").alias("age")])
+        .filter(col("id").eq(person))
+        .first()
+        .await?;
+    age.ok_or(AppError::NotFound)
 }
 
 /// Consensi della persona per ogni informativa in vigore, con lo stato e lo storico.
@@ -402,8 +422,9 @@ pub async fn of_person(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<PersonConsent>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(ConsentPolicy::view_any, ()).await?;
     let age = age_of(id).await?;
+    // SQL: `distinct on` per l'informativa in vigore di ogni tipo, nella lingua della persona se c'è
     let current_notices: Vec<CurrentNotice> = crate::sql::query(
         "select distinct on (n.legal_entity_id, n.kind)
                 n.id, n.legal_entity_id, n.kind, n.version, n.title, n.self_consent_age, n.guardian_signature_rule
@@ -413,6 +434,7 @@ pub async fn of_person(
     )
     .bind(id).all()
     .await?;
+    // SQL: letta nella struttura del contratto, con le date di chrono che il query builder non decodifica
     let acts: Vec<ConsentAct> = crate::sql::query(
         "select c.id, c.notice_id, n.legal_entity_id, n.kind, n.version, c.granted, c.given_by_person_id,
                 g.first_name || ' ' || g.last_name as given_by_name, c.declaration, c.channel, c.recorded_at
@@ -423,16 +445,21 @@ pub async fn of_person(
     )
     .bind(id).all()
     .await?;
-    let guardians: Vec<(Uuid, String)> = crate::sql::query(
-        "select g.id, g.first_name || ' ' || g.last_name
-         from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
-         where t.ward_id = $1 and t.can_sign
-           and t.valid_from <= current_date and (t.valid_to is null or t.valid_to >= current_date)
-         order by g.last_name, g.first_name",
-    )
-    .bind(id)
-    .all()
-    .await?;
+    let guardians: Vec<(Uuid, String)> = db::table("guardianship as t")
+        .join(
+            "person as g",
+            col("g.tenant_id").eq(col("t.tenant_id")) & col("g.id").eq(col("t.guardian_id")),
+        )
+        .select(["g.id"])
+        .add_select([db::raw!("g.first_name || ' ' || g.last_name").alias("name")])
+        .filter(col("t.ward_id").eq(id) & col("t.can_sign").eq(true))
+        .filter(db::raw!(
+            "t.valid_from <= current_date and (t.valid_to is null or t.valid_to >= current_date)"
+        ))
+        .order_by("g.last_name")
+        .order_by("g.first_name")
+        .get()
+        .await?;
     let mut acts = acts;
     let out = current_notices
         .into_iter()
@@ -499,7 +526,7 @@ pub async fn record(
     Path(id): Path<Uuid>,
     Json(c): Json<ConsentInput>,
 ) -> Result<axum::http::StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
+    current.authorize(ConsentPolicy::create, ()).await?;
     record_act(id, &c, "desk", None).await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
@@ -511,13 +538,11 @@ pub(crate) async fn record_act(
     channel: &str,
     account: Option<Uuid>,
 ) -> Result<(), AppError> {
-    let notice: Option<(Option<i16>, String, bool)> = crate::sql::query(
-        "select self_consent_age, guardian_signature_rule, published_at is not null from notice where id = $1",
-    )
-    .bind(c.notice_id).optional()
-    .await?;
-    let (self_age, rule, published) = notice.ok_or(AppError::NotFound)?;
-    if !published {
+    let notice = models::Notice::find(c.notice_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let (self_age, rule) = (notice.self_consent_age, notice.guardian_signature_rule);
+    if notice.published_at.is_none() {
         return Err(AppError::NoticeNotPublished);
     }
     let age = age_of(id).await?;
@@ -535,17 +560,15 @@ pub(crate) async fn record_act(
         }
         _ => {}
     }
-    crate::sql::query(
-        "insert into consent (person_id, notice_id, granted, given_by_person_id, declaration, channel, given_by_account_id)
-         values ($1, $2, $3, $4, $5, $6, $7)",
-    )
-    .bind(id)
-    .bind(c.notice_id)
-    .bind(c.granted)
-    .bind(c.given_by_person_id)
-    .bind(c.declaration)
-    .bind(channel)
-    .bind(account).exec()
+    create!(models::Consent {
+        person_id: id,
+        notice_id: c.notice_id,
+        granted: c.granted,
+        given_by_person_id: c.given_by_person_id,
+        declaration: c.declaration,
+        channel,
+        given_by_account_id: account,
+    })
     .await?;
     Ok(())
 }

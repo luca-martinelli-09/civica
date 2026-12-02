@@ -2,9 +2,11 @@
 //! (`tenancy`), quindi la RLS vede solo le sue righe: nessun filtro su `tenant_id` a mano.
 
 mod account;
+mod consent;
 mod custom_field_group;
 mod document_request;
 mod guardianship;
+mod notice;
 mod option_item;
 mod option_list;
 mod organization;
@@ -18,9 +20,11 @@ mod relation_type;
 mod relationship_type;
 
 pub use account::Account;
+pub use consent::{Consent, ConsentPolicy};
 pub use custom_field_group::{CustomFieldGroup, CustomFieldGroupPolicy};
 pub use document_request::{DocumentRequest, DocumentRequestPolicy, RequestKind, RequestStatus};
 pub use guardianship::{EndReason, GuardianKind, Guardianship, GuardianshipPolicy};
+pub use notice::{Notice, NoticePolicy};
 pub use option_item::OptionItem;
 pub use option_list::{OptionList, OptionListPolicy};
 pub use organization::{Organization, OrganizationPolicy};
