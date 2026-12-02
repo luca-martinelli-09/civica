@@ -9,9 +9,12 @@ use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::model::update;
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{OFFER_MANAGE, PERSON_READ};
+use crate::models::{AssetCategory, Enrollment, Offer, OfferPolicy};
 
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct LoanKit {
@@ -26,15 +29,11 @@ pub async fn get(
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<LoanKit>, AppError> {
-    current.require(PERSON_READ).await?;
-    let categories: sqlx::types::Json<Vec<String>> =
-        crate::sql::query("select loan_kit from offer where id = $1")
-            .bind(offer)
-            .scalar_optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+    current.authorize(OfferPolicy::view_any, ()).await?;
+    let offer = Offer::find(offer).await?.ok_or(AppError::NotFound)?;
     Ok(Json(LoanKit {
-        categories: categories.0,
+        categories: serde_json::from_value(offer.loan_kit)
+            .map_err(|e| AppError::Internal(e.to_string()))?,
     }))
 }
 
@@ -50,21 +49,20 @@ pub async fn set(
     let mut codes = k.categories.clone();
     codes.sort();
     codes.dedup();
-    current.require(OFFER_MANAGE).await?;
-    let known: i64 = crate::sql::query("select count(*) from asset_category where code = any($1)")
-        .bind(&codes)
-        .scalar_one()
+    current.authorize(OfferPolicy::manage, ()).await?;
+    let known = AssetCategory::query()
+        .filter(AssetCategory::code.is_in(codes.clone()))
+        .count()
         .await?;
-    if known != codes.len() as i64 {
+    if known != codes.len() as u64 {
         return Err(AppError::OfferInvalid(
             "categoria di beni sconosciuta".into(),
         ));
     }
-    let done = crate::sql::query("update offer set loan_kit = $2 where id = $1")
-        .bind(offer)
-        .bind(serde_json::json!(codes))
-        .exec()
-        .await?;
+    let done = update!(Offer::query().filter(Offer::id.eq(offer)) {
+        loan_kit: serde_json::json!(codes),
+    })
+    .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
@@ -87,7 +85,8 @@ pub async fn pending(
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Vec<KitPending>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(OfferPolicy::view_any, ()).await?;
+    // SQL: le categorie del kit (operatore jsonb `?`) raccolte in un array per iscrizione
     let rows = crate::sql::query(
         "select e.id as enrollment_id, p.id as person_id, p.first_name || ' ' || p.last_name as person_name,
                 array_agg(coalesce(c.name_i18n ->> $2, c.name_i18n ->> 'it') order by c.code) as missing
@@ -95,7 +94,7 @@ pub async fn pending(
          join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
          join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
          join asset_category c on c.tenant_id = o.tenant_id and o.loan_kit ? c.code
-         where o.id = $1 and e.status in ('active', 'trial', 'suspended')
+         where o.id = $1 and e.status = any($3)
            and not exists (
                select 1 from asset_loan l
                left join asset a on a.tenant_id = l.tenant_id and a.id = l.asset_id
@@ -106,7 +105,9 @@ pub async fn pending(
          order by p.last_name, p.first_name",
     )
     .bind(offer)
-    .bind(&current.tenant.default_locale).all()
+    .bind(&current.tenant.default_locale)
+    .bind(Enrollment::ATTENDING.to_vec())
+    .all()
     .await?;
     Ok(Json(rows))
 }
