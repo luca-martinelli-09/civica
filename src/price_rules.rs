@@ -9,6 +9,7 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
+use laravel::auth::Authorizable as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -16,7 +17,9 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::conditions::{self, CatalogField, Facts, Kind};
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{OFFER_MANAGE, PERSON_READ, RATE_FORMULA};
+use crate::models::{self, PricePolicy};
+use crate::permissions::RATE_FORMULA;
+use crate::support::time::{from_naive, to_naive};
 
 /// Fatti dell'iscrizione, oltre a quelli della persona.
 pub fn enrollment_fields() -> Vec<CatalogField> {
@@ -47,6 +50,7 @@ async fn full_catalog(locale: &str) -> Result<Vec<CatalogField>, AppError> {
     let mut fields = conditions::catalog(locale).await?;
     fields.extend(enrollment_fields());
     // quante scelte ha fatto in ogni opzione (es. le settimane del grest), per codice d'opzione
+    // SQL: `distinct on` per un'etichetta per codice d'opzione
     let options: Vec<(String, String)> = crate::sql::query(
         "select distinct on (code) code,
                 coalesce(label_i18n ->> $1, label_i18n ->> 'it', (select value from jsonb_each_text(label_i18n) limit 1))
@@ -273,7 +277,6 @@ pub fn combine(
     out
 }
 
-#[derive(sqlx::FromRow)]
 pub(crate) struct Rule {
     pub code: String,
     pub name: String,
@@ -284,15 +287,21 @@ pub(crate) struct Rule {
 
 /// Regole attive e valide in un giorno, nell'ordine di priorità.
 pub(crate) async fn applicable(locale: &str, day: NaiveDate) -> Result<Vec<Rule>, AppError> {
-    Ok(crate::sql::query(
-        "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, condition, effect, combinable
-         from price_rule
-         where active and (valid_from is null or valid_from <= $2) and (valid_to is null or valid_to >= $2)
-         order by priority, code",
-    )
-    .bind(locale)
-    .bind(day).all()
-    .await?)
+    Ok(models::PriceRule::query()
+        .filter(models::PriceRule::valid_on(from_naive(day)))
+        .order_by(models::PriceRule::priority)
+        .order_by(models::PriceRule::code)
+        .get()
+        .await?
+        .into_iter()
+        .map(|r| Rule {
+            name: models::localized(&r.name_i18n, locale).unwrap_or_default(),
+            code: r.code,
+            condition: r.condition,
+            effect: r.effect,
+            combinable: r.combinable,
+        })
+        .collect())
 }
 
 /// Persona, offerta, tipo, unità, categoria, fratelli, altre iscrizioni, codice promo.
@@ -309,6 +318,7 @@ type EnrollmentFactsRow = (
 
 /// Fatti per le regole di prezzo: la persona più l'iscrizione.
 pub(crate) async fn enrollment_facts(enrollment: Uuid, day: NaiveDate) -> Result<Facts, AppError> {
+    // SQL: fratelli e altre iscrizioni nella stessa entità da sottoquery correlate con più join
     let (person, offer, offer_type, unit, category, siblings, others, promo): EnrollmentFactsRow = crate::sql::query(
         "select e.person_id, o.code, t.code, s.code, e.participant_category,
                 (select count(distinct w.ward_id) from guardianship g
@@ -344,6 +354,7 @@ pub(crate) async fn enrollment_facts(enrollment: Uuid, day: NaiveDate) -> Result
     facts.insert("enrollment.siblings".into(), json!(siblings));
     facts.insert("enrollment.person_enrollments".into(), json!(others));
     facts.insert("enrollment.promo_code".into(), json!(promo));
+    // SQL: scelte per opzione con `left join` filtrati nella condizione e `group by`
     let counts: Vec<(String, i64)> = crate::sql::query(
         "select oo.code, count(x.enrollment_id)
          from enrollment e
@@ -362,7 +373,7 @@ pub(crate) async fn enrollment_facts(enrollment: Uuid, day: NaiveDate) -> Result
     Ok(facts)
 }
 
-#[derive(Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct PriceRule {
     pub code: String,
     pub name: String,
@@ -390,14 +401,26 @@ fn yes() -> bool {
 #[utoipa::path(get, path = "/price-rules", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<PriceRule>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<PriceRule>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, condition, effect, combinable,
-                priority, valid_from, valid_to, active
-         from price_rule order by priority, code",
-    )
-    .bind(&current.tenant.default_locale).all()
-    .await?;
+    current.authorize(PricePolicy::view_any, ()).await?;
+    let locale = &current.tenant.default_locale;
+    let rows = models::PriceRule::query()
+        .order_by(models::PriceRule::priority)
+        .order_by(models::PriceRule::code)
+        .get()
+        .await?
+        .into_iter()
+        .map(|r| PriceRule {
+            name: models::localized(&r.name_i18n, locale).unwrap_or_default(),
+            code: r.code,
+            condition: r.condition,
+            effect: r.effect,
+            combinable: r.combinable,
+            priority: r.priority,
+            valid_from: r.valid_from.map(to_naive),
+            valid_to: r.valid_to.map(to_naive),
+            active: r.active,
+        })
+        .collect();
     Ok(Json(rows))
 }
 
@@ -406,7 +429,7 @@ pub async fn list(current: CurrentAccount) -> Result<Json<Vec<PriceRule>>, AppEr
 #[utoipa::path(get, path = "/price-rules/catalog", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<CatalogField>)))]
 pub async fn catalog(current: CurrentAccount) -> Result<Json<Vec<CatalogField>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PricePolicy::view_any, ()).await?;
     let fields = full_catalog(&current.tenant.default_locale).await?;
     Ok(Json(fields))
 }
@@ -437,6 +460,7 @@ async fn validate(locale: &str, r: &PriceRule) -> Result<(), AppError> {
 /// Salva una regola (nuova o con lo stesso codice), dopo averne controllato condizione ed effetto.
 pub(crate) async fn save(locale: &str, r: &PriceRule) -> Result<(), AppError> {
     validate(locale, r).await?;
+    // SQL: upsert che fonde il nome nel jsonb delle lingue
     crate::sql::query(
         "insert into price_rule (code, name_i18n, condition, effect, combinable, priority, valid_from, valid_to, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6, $7, $8, $9, $10)
@@ -484,8 +508,9 @@ pub async fn preview(
     Json(r): Json<PriceRule>,
 ) -> Result<Json<Vec<RulePreview>>, AppError> {
     let locale = &current.tenant.default_locale;
-    current.require(OFFER_MANAGE).await?;
+    current.authorize(PricePolicy::manage, ()).await?;
     validate(locale, &r).await?;
+    // SQL: righe di listino e scelte a pagamento come array (`array` di una `union all`)
     let rows: Vec<(Uuid, String, String, NaiveDate, Vec<i64>)> = crate::sql::query(
         "select e.id, p.first_name || ' ' || p.last_name, coalesce(o.name_i18n ->> $1, o.name_i18n ->> 'it'),
                 e.created_at::date,
@@ -535,7 +560,7 @@ pub async fn put(
     current: CurrentAccount,
     Json(r): Json<PriceRule>,
 ) -> Result<StatusCode, AppError> {
-    current.require(OFFER_MANAGE).await?;
+    current.authorize(PricePolicy::manage, ()).await?;
     if r.effect.get("formula").is_some() {
         current.require(RATE_FORMULA).await?;
     }
@@ -550,10 +575,10 @@ pub async fn delete(
     current: CurrentAccount,
     Path(code): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    current.require(OFFER_MANAGE).await?;
-    let done = crate::sql::query("delete from price_rule where code = $1")
-        .bind(&code)
-        .exec()
+    current.authorize(PricePolicy::manage, ()).await?;
+    let done = models::PriceRule::query()
+        .filter(models::PriceRule::code.eq(&code))
+        .delete()
         .await?;
     if done == 0 {
         return Err(AppError::NotFound);
