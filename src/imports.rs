@@ -19,10 +19,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update};
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::DATA_IMPORT;
+use crate::models::{self, ImportPolicy, ImportRun as Upload};
 use crate::person_io::{self, text};
+use crate::support::time::{from_naive, to_utc};
 use crate::tabular::{Cell, parse_date, read};
 
 /// Giorni entro cui un import si annulla.
@@ -213,17 +218,17 @@ pub async fn upload(
     body: Bytes,
 ) -> Result<(StatusCode, Json<ImportUpload>), AppError> {
     // il permesso prima di leggere il file: leggerlo costa
-    current.require(DATA_IMPORT).await?;
+    current.authorize(ImportPolicy::import, ()).await?;
     let (headers, data) = table(&body)?;
     let path = crate::files::put(current.tenant.id, "import", &body).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into import_run (kind, file_name, path, created_by_account_id) values ($1, $2, $3, $4) returning id",
-    )
-    .bind(q.kind.code())
-    .bind(q.file_name.trim())
-    .bind(path)
-    .bind(current.id).scalar_one()
-    .await?;
+    let id = create!(Upload {
+        kind: q.kind.code(),
+        file_name: q.file_name.trim(),
+        path,
+        created_by_account_id: current.id,
+    })
+    .await?
+    .id;
     let mut mapping = HashMap::new();
     for h in &headers {
         if let Some(f) = guess(q.kind, h)
@@ -367,21 +372,20 @@ async fn record(
     id: Uuid,
     external_ref: Option<&str>,
 ) -> Result<(), AppError> {
-    crate::sql::query(
-        "insert into import_row (run_id, line, entity, entity_id, external_ref) values ($1, $2, $3, $4, $5)",
-    )
-    .bind(run)
-    .bind(line as i32)
-    .bind(entity)
-    .bind(id)
-    .bind(external_ref).exec()
-    .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => {
-            invalid("riferimento esterno già importato")
-        }
-        _ => e.into(),
-    })?;
+    // la chiave (uuidv7) la dà il database: l'annullo cancella in ordine inverso di creazione
+    db::table("import_row")
+        .insert(values! {
+            run_id: run,
+            line: line as i32,
+            entity: entity,
+            entity_id: id,
+            external_ref: external_ref,
+        })
+        .await
+        .map_err(|e| match crate::sql::db_error(&e) {
+            Some(db) if db.is_unique_violation() => invalid("riferimento esterno già importato"),
+            _ => e.into(),
+        })?;
     Ok(())
 }
 
@@ -407,18 +411,27 @@ async fn person(
     }
     let existing: Vec<Uuid> = match (&code, p.birth_date) {
         (Some(code), _) => {
-            crate::sql::query("select id from person where tax_code = $1 and deleted_at is null")
-                .bind(code).scalar_all()
+            models::Person::query()
+                .filter(models::Person::tax_code.eq(code) & models::Person::deleted_at.is_null())
+                .pluck(models::Person::id)
                 .await?
         }
-        (None, Some(born)) => crate::sql::query(
-            "select id from person where lower(first_name) = lower($1) and lower(last_name) = lower($2)
-               and birth_date = $3 and deleted_at is null and merged_into_person_id is null limit 2",
-        )
-        .bind(&p.first_name)
-        .bind(&p.last_name)
-        .bind(crate::support::time::to_naive(born)).scalar_all()
-        .await?,
+        (None, Some(born)) => {
+            let (first, last) = (&p.first_name, &p.last_name);
+            models::Person::query()
+                .filter(
+                    db::raw!("lower(first_name) = lower({first})")
+                        & db::raw!("lower(last_name) = lower({last})"),
+                )
+                .filter(
+                    models::Person::birth_date.eq(born)
+                        & models::Person::deleted_at.is_null()
+                        & models::Person::merged_into_person_id.is_null(),
+                )
+                .limit(2)
+                .pluck(models::Person::id)
+                .await?
+        }
         (None, None) => vec![],
     };
     if let [id] = existing[..] {
@@ -435,6 +448,7 @@ async fn member(
     person: Uuid,
 ) -> Result<(&'static str, Uuid, i64), AppError> {
     let kind = row.required("membership_type")?;
+    // SQL: le categorie del tipo di tessera sono un array di testo
     let (type_id, legal_entity, categories): (Uuid, Uuid, Vec<String>) = crate::sql::query(
         "select id, legal_entity_id, categories from membership_type
          where code = lower($1) or lower(name_i18n ->> 'it') = lower($1) or lower(name_i18n ->> 'en') = lower($1)
@@ -472,29 +486,27 @@ async fn member(
             .ok()
             .filter(|n| *n > 0)
             .ok_or_else(|| invalid("numero socio illeggibile"))?;
-        crate::sql::query("update membership set member_number = $2 where id = $1")
-            .bind(id)
-            .bind(number)
-            .exec()
-            .await
-            .map_err(|e| match crate::sql::db_error(&e) {
-                Some(db) if db.is_unique_violation() => {
-                    invalid(format!("numero socio {number} già usato"))
-                }
-                _ => e.into(),
-            })?;
+        update!(models::Membership::query().filter(models::Membership::id.eq(id)) {
+            member_number: number,
+        })
+        .await
+        .map_err(|e| match crate::sql::db_error(&e) {
+            Some(db) if db.is_unique_violation() => {
+                invalid(format!("numero socio {number} già usato"))
+            }
+            _ => e.into(),
+        })?;
     }
     match (row.date("period_start")?, row.date("period_end")?) {
         (None, None) => {}
         (Some(start), Some(end)) if end >= start => {
-            crate::sql::query(
-                "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, source)
-                 values ($1, $2, $3, $4, 'import')",
-            )
-            .bind(id)
-            .bind(type_id)
-            .bind(start)
-            .bind(end).exec()
+            create!(models::MembershipPeriod {
+                membership_id: id,
+                membership_type_id: type_id,
+                starts_on: from_naive(start),
+                ends_on: from_naive(end),
+                source: "import",
+            })
             .await?;
             crate::membership::recompute(Some(id), run.today, "import").await?;
         }
@@ -517,15 +529,22 @@ async fn installment(
         .date("due_date")?
         .ok_or_else(|| invalid("due_date mancante"))?;
     let (legal_entity, section): (Uuid, Option<Uuid>) = match row.text("section") {
-        Some(s) => crate::sql::query(
-            "select legal_entity_id, id from section
-             where code = $1 or lower(name_i18n ->> 'it') = lower($1) or lower(name_i18n ->> 'en') = lower($1) limit 1",
-        )
-        .bind(&s).optional()
-        .await?
-        .ok_or_else(|| invalid(format!("sezione sconosciuta: {s}")))?,
+        Some(s) => {
+            let section = models::Section::query()
+                .filter(
+                    models::Section::code.eq(&s)
+                        | db::raw!("lower(name_i18n ->> 'it') = lower({s})")
+                        | db::raw!("lower(name_i18n ->> 'en') = lower({s})"),
+                )
+                .first()
+                .await?
+                .ok_or_else(|| invalid(format!("sezione sconosciuta: {s}")))?;
+            (section.legal_entity_id, Some(section.id))
+        }
         None => {
-            let entities: Vec<Uuid> = crate::sql::query("select id from legal_entity limit 2").scalar_all()
+            let entities: Vec<Uuid> = models::LegalEntity::query()
+                .limit(2)
+                .pluck(models::LegalEntity::id)
                 .await?;
             match entities[..] {
                 [one] => (one, None),
@@ -536,29 +555,33 @@ async fn installment(
     let nature = row
         .text("nature")
         .unwrap_or_else(|| "specific_consideration".to_owned());
-    let charge: Uuid = crate::sql::query(
-        "insert into charge (legal_entity_id, section_id, person_id, source, description, fiscal_year,
-                             list_amount_cents, revenue_nature_code, created_by_account_id)
-         select $1, $2, $3, 'import', $4, $5, $6, code, $8 from platform.revenue_nature where code = $7
-         returning id",
-    )
-    .bind(legal_entity)
-    .bind(section)
-    .bind(person)
-    .bind(&description)
-    .bind(due.year() as i16)
-    .bind(amount)
-    .bind(&nature)
-    .bind(run.account).scalar_optional()
+    // le nature sono della piattaforma: non cambiano fra il controllo e l'addebito
+    let known = db::table("platform.revenue_nature")
+        .filter(col("code").eq(&nature))
+        .exists()
+        .await?;
+    if !known {
+        return Err(invalid(format!("natura sconosciuta: {nature}")));
+    }
+    let charge = create!(models::Charge {
+        legal_entity_id: legal_entity,
+        section_id: section,
+        person_id: person,
+        source: "import",
+        description: &description,
+        fiscal_year: due.year() as i16,
+        list_amount_cents: amount,
+        revenue_nature_code: &nature,
+        created_by_account_id: run.account,
+    })
     .await?
-    .ok_or_else(|| invalid(format!("natura sconosciuta: {nature}")))?;
-    crate::sql::query(
-        "insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, $2, $3)",
-    )
-    .bind(charge)
-    .bind(due)
-    .bind(amount)
-    .exec()
+    .id;
+    create!(models::Installment {
+        charge_id: charge,
+        seq: 1_i16,
+        due_date: from_naive(due),
+        amount_cents: amount,
+    })
     .await?;
     Ok(("charge", charge, amount))
 }
@@ -569,19 +592,20 @@ async fn loan(
     person: Uuid,
 ) -> Result<(&'static str, Uuid, i64), AppError> {
     let code = row.required("asset")?.to_uppercase();
-    let asset: Uuid = crate::sql::query("select id from asset where code = $1")
-        .bind(&code)
-        .scalar_optional()
+    let asset = models::Asset::query()
+        .filter(models::Asset::code.eq(&code))
+        .value(models::Asset::id)
         .await?
         .ok_or_else(|| invalid(format!("bene sconosciuto: {code}")))?;
     let kind = match row.text("kind") {
         Some(k) => k,
-        None => crate::sql::query(
-            "select i.code from option_item i join option_list o on o.tenant_id = i.tenant_id and o.id = i.option_list_id
-             where o.code = 'loan_kinds' and i.active order by i.sort limit 1",
-        ).scalar_optional()
-        .await?
-        .ok_or_else(|| invalid("nessun tipo di consegna"))?,
+        None => crate::inventory::items_of("loan_kinds")
+            .select(["i.code"])
+            .filter(col("i.active").eq(true))
+            .order_by("i.sort")
+            .first()
+            .await?
+            .ok_or_else(|| invalid("nessun tipo di consegna"))?,
     };
     let deposit = row.cents("deposit")?.filter(|d| *d > 0);
     let id = crate::loans::insert(
@@ -671,13 +695,15 @@ pub async fn run(
     Path(id): Path<Uuid>,
     Json(input): Json<ImportRunInput>,
 ) -> Result<Json<GuidedImportReport>, AppError> {
-    current.require(DATA_IMPORT).await?;
-    let (kind, status, path): (String, String, String) =
-        crate::sql::query("select kind, status, path from import_run where id = $1 for update")
-            .bind(id)
-            .optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+    current.authorize(ImportPolicy::import, ()).await?;
+    let Upload {
+        kind, status, path, ..
+    } = Upload::query()
+        .filter(Upload::id.eq(id))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
     let data = crate::files::get(current.tenant.id, "import", &path).await?;
     if status != "ready" {
         return Err(invalid("file già importato"));
@@ -779,6 +805,7 @@ pub async fn run(
                 }
             }
         }
+        // SQL: i totali letti dal database, con le sottoquery per tipo di riga
         let (count, total): (i64, i64) = crate::sql::query(
             "select count(*), coalesce(sum(case r.entity
                         when 'charge' then (select sum(i.amount_cents) from installment i where i.charge_id = r.entity_id)
@@ -808,20 +835,20 @@ pub async fn run(
     let mapping =
         serde_json::to_value(&input.mapping).map_err(|e| AppError::Internal(e.to_string()))?;
     let saved = serde_json::to_value(&report).map_err(|e| AppError::Internal(e.to_string()))?;
+    let this = Upload::query().filter(Upload::id.eq(id));
     if input.dry_run {
-        crate::sql::query("update import_run set mapping = $2, report = $3 where id = $1")
-            .bind(id)
-            .bind(&mapping)
-            .bind(&saved)
-            .exec()
-            .await?;
+        update!(this {
+            mapping,
+            report: saved,
+        })
+        .await?;
     } else {
-        crate::sql::query(
-            "update import_run set mapping = $2, report = $3, status = 'done', imported_at = now() where id = $1",
-        )
-        .bind(id)
-        .bind(&mapping)
-        .bind(&saved).exec()
+        update!(this {
+            mapping,
+            report: saved,
+            status: "done",
+            imported_at: laravel::now(),
+        })
         .await?;
     }
     Ok(Json(report))
@@ -834,13 +861,14 @@ pub async fn run(
     security(("session" = [])),
     responses((status = 204), (status = 409, body = ErrorBody, description = "`import.undo_blocked`")))]
 pub async fn undo(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(DATA_IMPORT).await?;
-    let (status, imported_at): (String, Option<DateTime<Utc>>) =
-        crate::sql::query("select status, imported_at from import_run where id = $1 for update")
-            .bind(id)
-            .optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+    current.authorize(ImportPolicy::import, ()).await?;
+    let upload = Upload::query()
+        .filter(Upload::id.eq(id))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let (status, imported_at) = (upload.status, upload.imported_at.map(to_utc));
     if status != "done" {
         return Err(AppError::ImportUndoBlocked("l'import non è attivo".into()));
     }
@@ -849,11 +877,12 @@ pub async fn undo(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Statu
             "passati {UNDO_DAYS} giorni"
         )));
     }
-    let rows: Vec<(i32, String, Uuid)> = crate::sql::query(
-        "select line, entity, entity_id from import_row where run_id = $1 and created order by id desc",
-    )
-    .bind(id).all()
-    .await?;
+    let rows: Vec<(i32, String, Uuid)> = db::table("import_row")
+        .select(["line", "entity", "entity_id"])
+        .filter(col("run_id").eq(id) & col("created").eq(true))
+        .order_by(col("id").desc())
+        .get()
+        .await?;
     for (line, entity, entity_id) in rows {
         remove(&entity, entity_id)
             .await
@@ -865,14 +894,15 @@ pub async fn undo(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Statu
                 _ => e.into(),
             })?;
     }
-    crate::sql::query("delete from import_row where run_id = $1")
-        .bind(id)
-        .exec()
+    db::table("import_row")
+        .filter(col("run_id").eq(id))
+        .delete()
         .await?;
-    crate::sql::query("update import_run set status = 'undone', undone_at = now() where id = $1")
-        .bind(id)
-        .exec()
-        .await?;
+    update!(Upload::query().filter(Upload::id.eq(id)) {
+        status: "undone",
+        undone_at: laravel::now(),
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -880,6 +910,7 @@ pub async fn undo(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Statu
 async fn remove(entity: &str, id: Uuid) -> laravel::Result<()> {
     match entity {
         "asset_loan" => {
+            // SQL: `delete … returning` del bene e della cauzione da togliere poi
             let (asset, deposit): (Option<Uuid>, Option<Uuid>) = crate::sql::query(
                 "delete from asset_loan where id = $1 returning asset_id, deposit_charge_id",
             )
@@ -896,25 +927,25 @@ async fn remove(entity: &str, id: Uuid) -> laravel::Result<()> {
             }
         }
         "charge" => {
-            crate::sql::query("delete from installment where charge_id = $1")
-                .bind(id)
-                .exec()
+            models::Installment::query()
+                .filter(models::Installment::charge_id.eq(id))
+                .delete()
                 .await?;
-            crate::sql::query("delete from charge where id = $1")
-                .bind(id)
-                .exec()
+            models::Charge::query()
+                .filter(models::Charge::id.eq(id))
+                .delete()
                 .await?;
         }
         "membership" => {
-            crate::sql::query("delete from membership where id = $1")
-                .bind(id)
-                .exec()
+            models::Membership::query()
+                .filter(models::Membership::id.eq(id))
+                .delete()
                 .await?;
         }
         _ => {
-            crate::sql::query("delete from person where id = $1")
-                .bind(id)
-                .exec()
+            models::Person::query()
+                .filter(models::Person::id.eq(id))
+                .delete()
                 .await?;
         }
     }
@@ -941,7 +972,8 @@ pub struct ImportRunSummary {
 #[utoipa::path(get, path = "/imports", tag = "imports", security(("session" = [])),
     responses((status = 200, body = Vec<ImportRunSummary>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<ImportRunSummary>>, AppError> {
-    current.require(DATA_IMPORT).await?;
+    current.authorize(ImportPolicy::import, ()).await?;
+    // SQL: la scadenza dell'annullo con `make_interval`, date del contratto
     let rows = crate::sql::query(
         "select id, kind, file_name, status, created_at, imported_at, undone_at,
                 case when status = 'done' then imported_at + make_interval(days => $1) end as undo_until, report
@@ -952,13 +984,14 @@ pub async fn list(current: CurrentAccount) -> Result<Json<Vec<ImportRunSummary>>
     Ok(Json(rows))
 }
 
-#[derive(Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, db::FromRow, utoipa::ToSchema)]
 pub struct ImportMapping {
     /// `members`, `installments`, `loans`.
     pub kind: String,
     pub name: String,
     #[schema(value_type = HashMap<String, String>)]
-    pub mapping: sqlx::types::Json<HashMap<String, String>>,
+    #[db(json)]
+    pub mapping: HashMap<String, String>,
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]
@@ -974,13 +1007,13 @@ pub async fn mappings(
     current: CurrentAccount,
     Query(q): Query<MappingQuery>,
 ) -> Result<Json<Vec<ImportMapping>>, AppError> {
-    current.require(DATA_IMPORT).await?;
-    let rows = crate::sql::query(
-        "select kind, name, mapping from import_mapping where kind = $1 order by name",
-    )
-    .bind(q.kind.code())
-    .all()
-    .await?;
+    current.authorize(ImportPolicy::import, ()).await?;
+    let rows = db::table("import_mapping")
+        .select(["kind", "name", "mapping"])
+        .filter(col("kind").eq(q.kind.code()))
+        .order_by("name")
+        .get()
+        .await?;
     Ok(Json(rows))
 }
 
@@ -1001,16 +1034,16 @@ pub async fn save_mapping(
     {
         return Err(invalid("campo sconosciuto nell'abbinamento"));
     }
-    current.require(DATA_IMPORT).await?;
-    crate::sql::query(
-        "insert into import_mapping (kind, name, mapping) values ($1, $2, $3)
-         on conflict (tenant_id, kind, name) do update set mapping = excluded.mapping",
-    )
-    .bind(kind.code())
-    .bind(m.name.trim())
-    .bind(&m.mapping)
-    .exec()
-    .await?;
+    current.authorize(ImportPolicy::import, ()).await?;
+    let mapping =
+        serde_json::to_value(&m.mapping).map_err(|e| AppError::Internal(e.to_string()))?;
+    db::table("import_mapping")
+        .upsert(
+            values! { kind: kind.code(), name: m.name.trim(), mapping: mapping },
+            ["tenant_id", "kind", "name"],
+            ["mapping"],
+        )
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
