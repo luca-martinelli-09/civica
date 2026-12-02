@@ -6,15 +6,9 @@
 //! permessi della persona; dal portale la famiglia carica e legge i documenti propri e dei figli,
 //! ma non sostituisce un documento già verificato.
 
-use crate::State;
-use crate::sql::Fetch as _;
-use axum::body::Bytes;
-use axum::extract::{Path, Query};
-use axum::http::{StatusCode, header};
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col, values};
-use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -22,10 +16,10 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::crypto;
-use crate::error::{AppError, ErrorBody};
+use crate::error::AppError;
 use crate::events;
-use crate::models::{PersonDocumentFile as File, PersonDocumentPolicy};
-use crate::permissions::{HEALTH_DATA_READ, PERSON_WRITE};
+use crate::models::PersonDocumentFile as File;
+use crate::sql::Fetch as _;
 
 /// Dimensione massima di un file.
 pub const MAX_BYTES: usize = 10 << 20;
@@ -86,18 +80,12 @@ pub(crate) fn sniff(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn invalid(why: &str) -> AppError {
+pub(crate) fn invalid(why: &str) -> AppError {
     AppError::FileInvalid(why.into())
 }
 
-#[derive(Deserialize, utoipa::IntoParams)]
-pub struct FileQuery {
-    /// Nome del file, come l'ha scelto chi carica.
-    pub name: String,
-}
-
 /// Persona e classe di riservatezza del documento.
-async fn document(id: Uuid) -> Result<(Uuid, String, String), AppError> {
+pub(crate) async fn document(id: Uuid) -> Result<(Uuid, String, String), AppError> {
     db::table("person_document as d")
         .join(
             "document_type as t",
@@ -111,7 +99,7 @@ async fn document(id: Uuid) -> Result<(Uuid, String, String), AppError> {
 }
 
 /// Salva (o sostituisce) il file del documento.
-async fn store(
+pub(crate) async fn store(
     state: &AppState,
     current: &CurrentAccount,
     id: Uuid,
@@ -173,7 +161,7 @@ async fn store(
 }
 
 /// Il file da mostrare: decifrato se serve, con la lettura dei particolari nell'audit.
-async fn load(
+pub(crate) async fn load(
     state: &AppState,
     current: &CurrentAccount,
     id: Uuid,
@@ -228,105 +216,6 @@ async fn load(
         data,
     )
         .into_response())
-}
-
-/// Carica il file di un documento (il file nel corpo). Permesso `person.write`.
-#[utoipa::path(put, path = "/documents/{document}/file", tag = "persons", params(("document" = Uuid, Path), FileQuery),
-    request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`document.file_invalid` (con `detail`)"),
-              (status = 404, body = ErrorBody)))]
-pub async fn upload(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Query(q): Query<FileQuery>,
-    body: Bytes,
-) -> Result<StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
-    let (_, class, _) = document(id).await?;
-    store(&state, &current, id, class == "special", &q.name, &body).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Il file di un documento, da vedere nel browser. Permesso `person.read` (e `health_data.read`
-/// per i documenti particolari, con la lettura nell'audit).
-#[utoipa::path(get, path = "/documents/{document}/file", tag = "persons", params(("document" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
-pub async fn download(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<Response, AppError> {
-    current
-        .authorize(PersonDocumentPolicy::view_any, ())
-        .await?;
-    let (person, class, _) = document(id).await?;
-    if class == "special" {
-        current.require(HEALTH_DATA_READ).await?;
-    }
-    let res = load(&state, &current, id, person).await?;
-    Ok(res)
-}
-
-/// Il documento è di una persona della famiglia di chi accede.
-async fn family_document(
-    current: &CurrentAccount,
-    person: Uuid,
-    id: Uuid,
-) -> Result<String, AppError> {
-    crate::portal::visible(current.person_id, person).await?;
-    let (owner, _, status) = document(id).await?;
-    if owner != person {
-        return Err(AppError::NotFound);
-    }
-    Ok(status)
-}
-
-/// Dal portale: carica il file di un documento proprio o di un figlio, finché non è verificato.
-#[utoipa::path(put, path = "/portal/people/{person}/documents/{document}/file", tag = "portal",
-    params(("person" = Uuid, Path), ("document" = Uuid, Path), FileQuery),
-    request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`document.file_invalid` (con `detail`)"),
-              (status = 404, body = ErrorBody)))]
-pub async fn portal_upload(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path((person, id)): Path<(Uuid, Uuid)>,
-    Query(q): Query<FileQuery>,
-    body: Bytes,
-) -> Result<StatusCode, AppError> {
-    let status = family_document(&current, person, id).await?;
-    if status == "verified" {
-        return Err(invalid(
-            "documento già verificato: per cambiarlo registrane uno nuovo",
-        ));
-    }
-    let (_, class, _) = document(id).await?;
-    store(&state, &current, id, class == "special", &q.name, &body).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Dal portale: il file di un documento proprio o di un figlio.
-#[utoipa::path(get, path = "/portal/people/{person}/documents/{document}/file", tag = "portal",
-    params(("person" = Uuid, Path), ("document" = Uuid, Path)), security(("session" = [])),
-    responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
-pub async fn portal_download(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path((person, id)): Path<(Uuid, Uuid)>,
-) -> Result<Response, AppError> {
-    family_document(&current, person, id).await?;
-    let res = load(&state, &current, id, person).await?;
-    Ok(res)
-}
-
-/// Le rotte dei file, col limite del corpo alzato per loro sole.
-pub fn routes() -> crate::routes::Api {
-    use crate::routes::routes;
-    crate::routes::Api::new()
-        .routes(routes!(self::upload, self::download))
-        .routes(routes!(self::portal_upload, self::portal_download))
-        .body_limit(MAX_BYTES + (64 << 10))
 }
 
 #[cfg(test)]

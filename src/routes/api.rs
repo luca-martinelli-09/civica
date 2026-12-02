@@ -8,10 +8,10 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    children, co_guardians, custom_field_groups, custom_fields, document_types, documents,
-    family_signups, guardianships, notes, option_lists, organizations, person_custom_values,
-    person_documents, person_relations, person_relationships, persons, relation_types,
-    relationship_types, search, tenant_modules, timeline,
+    children, co_guardians, custom_field_groups, custom_fields, document_files, document_types,
+    documents, family_signups, guardianships, notes, option_lists, organizations,
+    person_custom_values, person_documents, person_relations, person_relationships, persons,
+    portal_document_files, relation_types, relationship_types, search, tenant_modules, timeline,
 };
 use crate::*;
 
@@ -206,6 +206,17 @@ fn event_routes() -> Api {
         .routes(routes!(checkin::all_lists))
         .routes(routes!(inbound::call_get, inbound::call_post))
         .routes(routes!(checkin::sync))
+}
+
+/// I file dei documenti della persona, col limite del corpo alzato per loro sole.
+fn document_file_routes() -> Api {
+    Api::new()
+        .routes(routes!(document_files::update, document_files::show))
+        .routes(routes!(
+            portal_document_files::update,
+            portal_document_files::show
+        ))
+        .body_limit(crate::actions::document_files::MAX_BYTES + (64 << 10))
 }
 
 fn routes_1() -> Api {
@@ -585,7 +596,7 @@ fn api_router() -> Api {
         .merge(routes_3())
         .merge(routes_4())
         .merge(routes_5())
-        .merge(document_files::routes())
+        .merge(document_file_routes())
         .merge(asset_files::routes())
 }
 

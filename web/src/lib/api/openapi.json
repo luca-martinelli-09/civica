@@ -5475,7 +5475,7 @@
           "persons"
         ],
         "summary": "Il file di un documento, da vedere nel browser. Permesso `person.read` (e `health_data.read`\nper i documenti particolari, con la lettura nell'audit).",
-        "operationId": "document_files.download",
+        "operationId": "document_files.show",
         "parameters": [
           {
             "name": "document",
@@ -5525,7 +5525,7 @@
           "persons"
         ],
         "summary": "Carica il file di un documento (il file nel corpo). Permesso `person.write`.",
-        "operationId": "document_files.upload",
+        "operationId": "document_files.update",
         "parameters": [
           {
             "name": "document",
@@ -20606,7 +20606,7 @@
           "portal"
         ],
         "summary": "Dal portale: il file di un documento proprio o di un figlio.",
-        "operationId": "document_files.portal_download",
+        "operationId": "portal_document_files.show",
         "parameters": [
           {
             "name": "person",
@@ -20665,7 +20665,7 @@
           "portal"
         ],
         "summary": "Dal portale: carica il file di un documento proprio o di un figlio, finché non è verificato.",
-        "operationId": "document_files.portal_upload",
+        "operationId": "portal_document_files.update",
         "parameters": [
           {
             "name": "person",

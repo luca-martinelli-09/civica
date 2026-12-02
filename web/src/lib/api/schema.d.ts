@@ -1783,9 +1783,9 @@ export interface paths {
          * Il file di un documento, da vedere nel browser. Permesso `person.read` (e `health_data.read`
          *     per i documenti particolari, con la lettura nell'audit).
          */
-        get: operations["document_files.download"];
+        get: operations["document_files.show"];
         /** Carica il file di un documento (il file nel corpo). Permesso `person.write`. */
-        put: operations["document_files.upload"];
+        put: operations["document_files.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6356,9 +6356,9 @@ export interface paths {
             cookie?: never;
         };
         /** Dal portale: il file di un documento proprio o di un figlio. */
-        get: operations["document_files.portal_download"];
+        get: operations["portal_document_files.show"];
         /** Dal portale: carica il file di un documento proprio o di un figlio, finché non è verificato. */
-        put: operations["document_files.portal_upload"];
+        put: operations["portal_document_files.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -18311,7 +18311,7 @@ export interface operations {
             };
         };
     };
-    "document_files.download": {
+    "document_files.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -18340,7 +18340,7 @@ export interface operations {
             };
         };
     };
-    "document_files.upload": {
+    "document_files.update": {
         parameters: {
             query: {
                 /** @description Nome del file, come l'ha scelto chi carica. */
@@ -27816,7 +27816,7 @@ export interface operations {
             };
         };
     };
-    "document_files.portal_download": {
+    "portal_document_files.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -27846,7 +27846,7 @@ export interface operations {
             };
         };
     };
-    "document_files.portal_upload": {
+    "portal_document_files.update": {
         parameters: {
             query: {
                 /** @description Nome del file, come l'ha scelto chi carica. */

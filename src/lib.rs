@@ -31,7 +31,6 @@ pub mod credit;
 pub mod crypto;
 pub mod delivery;
 pub mod dns;
-pub mod document_files;
 pub mod document_requests;
 pub mod document_templates;
 pub mod domains;

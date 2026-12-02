@@ -15,9 +15,10 @@ use uuid::Uuid;
 use laravel::auth::Authorizable as _;
 use laravel::model::create;
 
+use crate::actions::document_files::{MAX_BYTES, sniff};
 use crate::auth::CurrentAccount;
-use crate::document_files::{FileQuery, MAX_BYTES, sniff};
 use crate::error::{AppError, ErrorBody};
+use crate::http::handlers::document_files::FileQuery;
 use crate::models::{self, InventoryPolicy};
 use crate::structure::Saved;
 use crate::support::time::to_utc;
