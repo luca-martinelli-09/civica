@@ -6,7 +6,6 @@
 //! Il token vale solo qui: l'estrattore di `CurrentAccount` riconosce le richieste interne dal
 //! task-local `CALL`, che una richiesta da fuori non può impostare.
 
-use crate::sql::Fetch as _;
 use std::net::SocketAddr;
 use std::sync::LazyLock;
 
@@ -17,6 +16,7 @@ use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
 use axum::{Json, Router};
+use laravel::db::{self, values};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -228,15 +228,16 @@ async fn record(
     detail["tool"] = json!(tool);
     // resta anche se la risposta è un errore: fuori dalla transazione della richiesta
     crate::tenancy::run(tenant.id, async || {
-        crate::sql::query(
-            "insert into audit_log (account_id, ip, action, entity, entity_id, after)
-             values ($1, nullif(current_setting('app.ip', true), '')::inet, 'mcp', 'oauth_grant', $2, $3)",
-        )
-        .bind(grant.account_id)
-        .bind(grant.id)
-        .bind(detail)
-        .exec()
-        .await
+        db::table("audit_log")
+            .insert(values! {
+                account_id: grant.account_id,
+                ip: db::raw!("nullif(current_setting('app.ip', true), '')::inet"),
+                action: "mcp",
+                entity: "oauth_grant",
+                entity_id: grant.id,
+                after: detail,
+            })
+            .await
     })
     .await?;
     Ok(())
