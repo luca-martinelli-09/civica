@@ -4281,7 +4281,7 @@
           "structure"
         ],
         "summary": "Configurazione dell'ente in YAML: riferimenti per codice, niente dati delle persone né segreti.\nPermesso `config.export`.",
-        "operationId": "config_api.export",
+        "operationId": "config_exports.show",
         "parameters": [
           {
             "name": "sections",
@@ -4327,7 +4327,7 @@
           "structure"
         ],
         "summary": "Importa la configurazione: a vuoto mostra le differenze; applicata scrive tutto o niente, e\nvuole un codice della verifica in due passaggi. Le rimozioni restano proposte.\nPermesso `config.import`.",
-        "operationId": "config_api.import",
+        "operationId": "config_imports.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4383,7 +4383,7 @@
           "structure"
         ],
         "summary": "JSON Schema del formato YAML, per validare un file anche fuori dalla piattaforma.",
-        "operationId": "config_api.schema",
+        "operationId": "config_schema.show",
         "responses": {
           "200": {
             "description": "JSON Schema",

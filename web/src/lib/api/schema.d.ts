@@ -1410,7 +1410,7 @@ export interface paths {
          * Configurazione dell'ente in YAML: riferimenti per codice, niente dati delle persone né segreti.
          *     Permesso `config.export`.
          */
-        get: operations["config_api.export"];
+        get: operations["config_exports.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1433,7 +1433,7 @@ export interface paths {
          *     vuole un codice della verifica in due passaggi. Le rimozioni restano proposte.
          *     Permesso `config.import`.
          */
-        post: operations["config_api.import"];
+        post: operations["config_imports.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1448,7 +1448,7 @@ export interface paths {
             cookie?: never;
         };
         /** JSON Schema del formato YAML, per validare un file anche fuori dalla piattaforma. */
-        get: operations["config_api.schema"];
+        get: operations["config_schema.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -17496,7 +17496,7 @@ export interface operations {
             };
         };
     };
-    "config_api.export": {
+    "config_exports.show": {
         parameters: {
             query?: {
                 /** @description Sezioni separate da virgola; assente = tutte. */
@@ -17528,7 +17528,7 @@ export interface operations {
             };
         };
     };
-    "config_api.import": {
+    "config_imports.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -17569,7 +17569,7 @@ export interface operations {
             };
         };
     };
-    "config_api.schema": {
+    "config_schema.show": {
         parameters: {
             query?: never;
             header?: never;

@@ -3,6 +3,7 @@
 pub mod branding;
 pub mod checks;
 pub mod conditions;
+pub mod config;
 pub mod consents;
 pub mod custom_fields;
 pub mod document_files;

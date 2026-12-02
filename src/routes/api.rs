@@ -8,15 +8,15 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    branding, branding_logos, branding_signatures, children, co_guardians,
-    consistency_check_people, consistency_checks, custom_field_groups, custom_fields, deceased,
-    document_files, document_requests, document_types, documents, domains, duplicates,
-    email_notices, family_signups, guardianships, handoffs, holidays, issued_document_signatures,
-    legal_entities, merges, my_locale, national_holidays, not_duplicates, notes, notices,
-    option_lists, organizations, person_access, person_anonymizations, person_checks,
-    person_conditions, person_consents, person_custom_values, person_data_exports,
-    person_documents, person_exports, person_imports, person_labels, person_relations,
-    person_relationships, person_standing_groups, persons, portal_document_files,
+    branding, branding_logos, branding_signatures, children, co_guardians, config_exports,
+    config_imports, config_schema, consistency_check_people, consistency_checks,
+    custom_field_groups, custom_fields, deceased, document_files, document_requests,
+    document_types, documents, domains, duplicates, email_notices, family_signups, guardianships,
+    handoffs, holidays, issued_document_signatures, legal_entities, merges, my_locale,
+    national_holidays, not_duplicates, notes, notices, option_lists, organizations, person_access,
+    person_anonymizations, person_checks, person_conditions, person_consents, person_custom_values,
+    person_data_exports, person_documents, person_exports, person_imports, person_labels,
+    person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
     portal_document_requests, profiles, public_widget_origins, public_widgets, relation_types,
     relationship_types, resolved_terms, role_assignments, roles, search, seasons, site,
     standing_group_members, standing_groups, structure, tenant_exports, tenant_language,
@@ -298,9 +298,9 @@ fn routes_1() -> Api {
         .routes(routes!(offer_types::list, offer_types::create))
         .routes(routes!(offer_types::update))
         .routes(routes!(offer_types::inherited))
-        .routes(routes!(config_api::export))
-        .routes(routes!(config_api::import))
-        .routes(routes!(config_api::schema))
+        .routes(routes!(config_exports::show))
+        .routes(routes!(config_imports::store))
+        .routes(routes!(config_schema::show))
         .routes(routes!(profiles::index))
         .routes(routes!(profiles::apply))
         .routes(routes!(members::types, members::create_type))

@@ -6,9 +6,9 @@ use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
 use serde::Serialize;
 
 use crate::AppState;
+use crate::actions::config::{StepUp, run_import};
 use crate::actions::profiles::PROFILES;
 use crate::auth::CurrentAccount;
-use crate::config_api::{StepUp, run_import};
 use crate::config_io::ConfigImportReport;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{PersonPolicy, TenantProfile};

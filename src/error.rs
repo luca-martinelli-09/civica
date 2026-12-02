@@ -699,10 +699,14 @@ pub fn laravel_response(
     error: &laravel::Error,
     _request: &laravel::http::Request,
 ) -> laravel::http::Response {
-    let _ = response;
     if let Some(e) = error.downcast_ref::<AppError>() {
+        // un errore di Laravel passato da un `AppError` (es. da `detached`) risponde per sé
+        if let AppError::Laravel(inner) = e {
+            return laravel_response(response, inner, _request);
+        }
         return laravel::http::Response::new(body(e.status(), e.code().to_owned(), e.detail()));
     }
+    let _ = response;
     laravel::http::Response::new(laravel_body(error))
 }
 
