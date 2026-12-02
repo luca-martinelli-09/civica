@@ -8,6 +8,7 @@ use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode, header};
 use chrono::{DateTime, NaiveDate, Utc};
+use laravel::db::{self, col, values};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -36,6 +37,7 @@ async fn authorize(
         .and_then(|h| h.strip_prefix("Bearer "))
         .ok_or(AppError::Unauthenticated)?;
     // la finestra si conta solo per le richieste accettate: oltre il limite la transazione si annulla
+    // SQL: `update … returning` della finestra di un minuto, con gli `scopes` (`text[]`)
     let row: Option<(Vec<String>, i32)> = crate::sql::query(
         "update api_key set last_used_at = now(),
                 window_count = case when window_started_at > now() - interval '1 minute' then window_count + 1 else 1 end,
@@ -107,6 +109,7 @@ pub async fn enrollments(
 ) -> Result<Json<EnrollmentPage>, AppError> {
     authorize(&state, &tenant, &headers, "enrollments.read").await?;
     let limit = q.limit.unwrap_or(PAGE).clamp(1, PAGE);
+    // SQL: filtri facoltativi, cursore, nome nella lingua e date chrono del contratto
     let mut data: Vec<ApiEnrollment> = crate::sql::query(
         "select e.id, e.status, e.created_at, p.id as person_id, p.first_name, p.last_name, p.birth_date,
                 f.id as offer_id, f.code as offer_code, coalesce(f.name_i18n ->> $6, f.name_i18n ->> 'it') as offer_name
@@ -160,6 +163,7 @@ pub async fn offers(
     headers: HeaderMap,
 ) -> Result<Json<OfferList>, AppError> {
     authorize(&state, &tenant, &headers, "offers.read").await?;
+    // SQL: date chrono del contratto, `nulls last`
     let data = crate::sql::query(
         "select id, code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, status, starts_on, ends_on
          from offer order by starts_on nulls last, code",
@@ -186,6 +190,7 @@ pub struct ApiKey {
     responses((status = 200, body = Vec<ApiKey>)))]
 pub async fn keys(current: CurrentAccount) -> Result<Json<Vec<ApiKey>>, AppError> {
     current.require(API_KEY_MANAGE).await?;
+    // SQL: gli `scopes` sono un `text[]`, che il query builder non legge
     let rows = crate::sql::query(
         "select id, name, prefix, scopes, created_at, last_used_at, revoked_at from api_key
          order by revoked_at is not null, created_at desc",
@@ -224,6 +229,7 @@ pub async fn create_key(
     }
     let token = format!("gak_{}", new_token());
     current.require(API_KEY_MANAGE).await?;
+    // SQL: gli `scopes` sono un `text[]`, che il query builder non lega
     let id = crate::sql::query(
         "insert into api_key (name, prefix, token_hash, scopes, created_by_account_id) values ($1, $2, $3, $4, $5)
          returning id",
@@ -242,12 +248,10 @@ pub async fn create_key(
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn revoke(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.require(API_KEY_MANAGE).await?;
-    let done = crate::sql::query(
-        "update api_key set revoked_at = now() where id = $1 and revoked_at is null",
-    )
-    .bind(id)
-    .exec()
-    .await?;
+    let done = db::table("api_key")
+        .filter(col("id").eq(id) & col("revoked_at").is_null())
+        .update(values! { revoked_at: db::raw!("now()") })
+        .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
