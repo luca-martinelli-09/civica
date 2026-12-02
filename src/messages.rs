@@ -1,11 +1,13 @@
 //! Comunicazioni in uscita: ogni messaggio si scrive in `message` (storico della persona) e
 //! si accoda un job; il worker lo compone nella lingua del destinatario e lo invia.
 
-use crate::sql::Fetch as _;
+use laravel::db::{self, col, values};
+use laravel::model::create;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::i18n;
+use crate::models::Message;
 
 /// Chiavi del payload che contengono segreti (link con token): tolte dopo l'invio.
 pub const SECRET_PREFIX: &str = "secret_";
@@ -21,48 +23,52 @@ pub struct NewEmail<'a> {
 
 /// Accoda un'email. A una persona deceduta non parte nulla (`None`).
 pub async fn enqueue_email(email: NewEmail<'_>) -> laravel::Result<Option<Uuid>> {
-    let deceased: bool = crate::sql::query(
-        "select exists (select 1 from person where id = $1 and deceased_on is not null)",
-    )
-    .bind(email.person_id)
-    .scalar_one()
-    .await?;
-    if deceased {
-        return Ok(None);
+    if let Some(person) = email.person_id {
+        let deceased = db::table("person")
+            .filter(col("id").eq(person) & col("deceased_on").is_not_null())
+            .exists()
+            .await?;
+        if deceased {
+            return Ok(None);
+        }
     }
     // un indirizzo che rimbalza non riceve nulla; le email facoltative rispettano la scelta
-    let skip: bool = crate::sql::query(
-        "select exists (select 1 from platform.email_suppression where email = lower($1) and suppressed)
-             or exists (select 1 from notification_preference where person_id = $2 and category = $3 and not enabled)",
-    )
-    .bind(email.recipient)
-    .bind(email.person_id)
-    .bind(category(email.template)).scalar_one()
-    .await?;
+    let recipient = email.recipient;
+    let mut skip = db::table("platform.email_suppression")
+        .filter(db::raw!("email = lower({recipient})") & col("suppressed").eq(true))
+        .exists()
+        .await?;
+    if let (false, Some(person), Some(category)) = (skip, email.person_id, category(email.template))
+    {
+        skip = db::table("notification_preference")
+            .filter(
+                col("person_id").eq(person)
+                    & col("category").eq(category)
+                    & col("enabled").eq(false),
+            )
+            .exists()
+            .await?;
+    }
     if skip {
         return Ok(None);
     }
-    let message_id: Uuid = crate::sql::query(
-        "insert into message (person_id, channel, recipient, template, locale, payload)
-         values ($1, 'email', $2, $3, $4, $5) returning id",
-    )
-    .bind(email.person_id)
-    .bind(email.recipient)
-    .bind(email.template)
-    .bind(email.locale)
-    .bind(&email.payload)
-    .scalar_one()
+    let message = create!(Message {
+        person_id: email.person_id,
+        channel: "email",
+        recipient: email.recipient,
+        template: email.template,
+        locale: email.locale,
+        payload: email.payload,
+    })
     .await?;
     // parte dopo la conferma della transazione; annullata questa, il job non parte
     crate::jobs::SendMessage {
-        tenant: crate::sql::query("select app_tenant()")
-            .scalar_one()
-            .await?,
-        message_id,
+        tenant: message.tenant_id,
+        message_id: message.id,
     }
     .dispatch()
     .await?;
-    Ok(Some(message_id))
+    Ok(Some(message.id))
 }
 
 /// La categoria facoltativa di un modello: `None` per le comunicazioni di servizio.
@@ -82,14 +88,13 @@ pub async fn enqueue_optional(
         return enqueue_email(email).await;
     };
     let token = crate::auth::new_token();
-    crate::sql::query(
-        "insert into unsubscribe_token (token_hash, person_id, category) values ($1, $2, $3)",
-    )
-    .bind(crate::auth::token_hash(&token))
-    .bind(person)
-    .bind(category)
-    .exec()
-    .await?;
+    db::table("unsubscribe_token")
+        .insert(values! {
+            token_hash: crate::auth::token_hash(&token),
+            person_id: person,
+            category: category,
+        })
+        .await?;
     email.payload["secret_unsubscribe"] = json!(format!("{origin}/disiscrizione/{token}"));
     enqueue_email(email).await
 }
