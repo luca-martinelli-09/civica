@@ -9,13 +9,17 @@ use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
+use laravel::db;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::bookings::{BookableSpace, BookingInput, DayQuery, Slot};
 use crate::error::{AppError, ErrorBody};
 use crate::forms::{Answers, Attendee};
+use crate::models::{self, Booking};
+use crate::support::time::to_utc;
 use crate::tenancy::Tenant;
 
 /// Gli spazi che si prenotano senza accesso; un nascosto solo chiesto per codice. Senza accesso.
@@ -33,12 +37,12 @@ pub async fn spaces(
 
 /// Lo spazio è aperto a tutti, altrimenti per chi non accede non esiste.
 async fn open_to_all(space: Uuid) -> Result<(), AppError> {
-    let public: Option<bool> = crate::sql::query(
-        "select booking_access = 'public' from space where id = $1 and booking_status in ('published', 'hidden') and active",
-    )
-    .bind(space).scalar_optional()
-    .await?;
-    if public == Some(true) {
+    let public = models::Space::find(space).await?.is_some_and(|s| {
+        s.booking_access == "public"
+            && ["published", "hidden"].contains(&s.booking_status.as_str())
+            && s.active
+    });
+    if public {
         Ok(())
     } else {
         Err(AppError::NotFound)
@@ -89,7 +93,7 @@ fn one() -> i32 {
     1
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct PublicBooking {
     /// Da conservare: serve per pagare.
     pub code: String,
@@ -141,15 +145,18 @@ pub async fn book(
         origin: &origin,
     };
     let booking = crate::booking_flow::create(&sp, &input, &[], &via).await?;
-    let mut made: PublicBooking = crate::sql::query(
-        "select b.code, $2::text as space_name, b.starts_at, b.ends_at, b.status, b.hold_expires_at,
-                coalesce((b.rate_applied ->> 'total_cents')::bigint, 0) as amount_cents, '' as signature
-         from booking b where b.id = $1",
-    )
-    .bind(booking)
-    .bind(&sp.name).one()
-    .await?;
-    made.signature = crate::crypto::sign_link(tenant.id, crate::booking_flow::LINK, &made.code);
+    let b = Booking::find_or_fail(booking).await?;
+    let code = b.code.clone().unwrap_or_default();
+    let made = PublicBooking {
+        signature: crate::crypto::sign_link(tenant.id, crate::booking_flow::LINK, &code),
+        code,
+        space_name: sp.name,
+        starts_at: to_utc(b.starts_at),
+        ends_at: to_utc(b.ends_at),
+        amount_cents: b.total_cents(),
+        hold_expires_at: b.hold_expires_at.map(to_utc),
+        status: b.status,
+    };
     Ok((StatusCode::CREATED, Json(made)))
 }
 
@@ -170,6 +177,7 @@ pub async fn pay(
     Json(p): Json<BookingPaymentInput>,
 ) -> Result<(StatusCode, Json<crate::providers::Checkout>), AppError> {
     // la prenotazione si blocca: il worker non la fa scadere mentre il pagamento parte
+    // SQL: join con addebito e rata, `for update of b` e la scadenza sull'ora del database
     let (installment, payer, hold): (Uuid, Uuid, DateTime<Utc>) = crate::sql::query(
         "select i.id, c.person_id, b.hold_expires_at from booking b
          join charge c on c.tenant_id = b.tenant_id and c.id = b.charge_id
@@ -208,11 +216,13 @@ async fn signed(tenant: Uuid, code: &str, signature: &str) -> Result<Uuid, AppEr
     if !crate::crypto::link_ok(tenant, crate::booking_flow::LINK, &code, signature) {
         return Err(AppError::NotFound);
     }
-    crate::sql::query("select id from booking where code = $1 for update")
-        .bind(&code)
-        .scalar_optional()
+    Ok(Booking::query()
+        .filter(Booking::code.eq(code))
+        .lock_for_update()
+        .first()
         .await?
-        .ok_or(AppError::NotFound)
+        .ok_or(AppError::NotFound)?
+        .id)
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -264,9 +274,6 @@ fn qr(code: &str) -> Option<String> {
     })
 }
 
-/// Le ultime informazioni della prenotazione, oltre a quelle della riga principale.
-type Extra = (i32, i32, Option<DateTime<Utc>>);
-
 async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError> {
     type Row = (
         String,
@@ -281,6 +288,7 @@ async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError
         Option<String>,
         bool,
     );
+    // SQL: pagato e posto libero da sottoquery su quote, incassi e periodi `tstzrange`
     let (code, space_name, space, starts_at, ends_at, status, hold_expires_at, amount_cents, paid, reason, free): Row =
         crate::sql::query_built(&format!(
             "select b.code, coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it'), b.space_id, b.starts_at, b.ends_at,
@@ -303,11 +311,14 @@ async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError
         .bind(booking)
         .bind(locale).one()
         .await?;
-    let (party_size, slots, checked_in_at): Extra = crate::sql::query(
-        "select party_size, coalesce((rate_applied ->> 'slots')::int, 1), checked_in_at from booking where id = $1",
-    )
-    .bind(booking).one()
-    .await?;
+    let b = Booking::find_or_fail(booking).await?;
+    let slots = b
+        .rate_applied
+        .as_ref()
+        .and_then(|r| r.get("slots"))
+        .and_then(Value::as_i64)
+        .map_or(1, |n| n as i32);
+    let (party_size, checked_in_at) = (b.party_size, b.checked_in_at.map(to_utc));
     let rules = crate::bookings::rules_of(space).await?;
     let cancel_until = starts_at - chrono::Duration::hours(rules.cancel_hours);
     let open = ["held", "pending", "confirmed", "waitlist"].contains(&status.as_str());
@@ -317,12 +328,16 @@ async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError
     let valid = ["pending", "confirmed"].contains(&status.as_str());
     let qr_svg = valid.then(|| qr(&code)).flatten();
     let rows: Vec<(String, String, bool)> = if valid {
-        crate::sql::query(
-            "select p.holder, p.code, exists (select 1 from checkin c where c.booking_pass_id = p.id and c.conflict is null)
-             from booking_pass p where p.booking_id = $1 order by p.seq",
-        )
-        .bind(booking).all()
-        .await?
+        db::table("booking_pass as p")
+            .select(["p.holder", "p.code"])
+            .add_select([db::raw!(
+                "exists (select 1 from checkin c where c.booking_pass_id = p.id and c.conflict is null)"
+            )
+            .alias("entered")])
+            .filter(db::col("p.booking_id").eq(booking))
+            .order_by("p.seq")
+            .get()
+            .await?
     } else {
         vec![]
     };
@@ -432,11 +447,8 @@ pub async fn reschedule_slots(
     Query(q): Query<SignedDay>,
 ) -> Result<Json<Vec<Slot>>, AppError> {
     let booking = signed(tenant.id, &code, &q.f).await?;
-    let (space, party): (Uuid, i32) =
-        crate::sql::query("select space_id, party_size from booking where id = $1")
-            .bind(booking)
-            .one()
-            .await?;
+    let b = Booking::find_or_fail(booking).await?;
+    let (space, party) = (b.space_id, b.party_size);
     let day = DayQuery {
         day: q.day,
         party: Some(party),
@@ -467,18 +479,10 @@ pub async fn reschedule(
     if !now.can_reschedule {
         return Err(crate::bookings::invalid("la data non si cambia più"));
     }
-    type Current = (
-        Uuid,
-        i32,
-        serde_json::Value,
-        sqlx::types::Json<Vec<Attendee>>,
-    );
-    let (space, party, answers, attendees): Current = crate::sql::query(
-        "select space_id, party_size, answers, attendees from booking where id = $1",
-    )
-    .bind(booking)
-    .one()
-    .await?;
+    let b = Booking::find_or_fail(booking).await?;
+    let (space, party, answers) = (b.space_id, b.party_size, b.answers);
+    let attendees: Vec<Attendee> =
+        serde_json::from_value(b.attendees).map_err(|e| AppError::Internal(e.to_string()))?;
     let rules = crate::bookings::rules_of(space).await?;
     let ends = r.starts_at + chrono::Duration::minutes(1);
     if !rules.bookable_at(r.starts_at, ends, false) {
@@ -492,7 +496,7 @@ pub async fn reschedule(
         slots: Some(now.slots),
         party_size: party,
         answers: &answers,
-        attendees: &attendees.0,
+        attendees: &attendees,
     };
     crate::booking_flow::change(booking, &change).await?;
     let out = managed(booking, &tenant.default_locale).await?;
