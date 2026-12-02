@@ -8,6 +8,8 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode};
 use axum_extra::extract::CookieJar;
+use laravel::db::{self, col, values};
+use laravel::model::create;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use webauthn_rs::prelude::{
@@ -18,7 +20,9 @@ use webauthn_rs::prelude::{
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
+use crate::models::{AccountPasskey, WebauthnChallenge};
 use crate::recovery::origin;
+use crate::support::time::to_utc;
 use crate::tenancy::{Tenant, host_name};
 
 /// Relying party del dominio della richiesta: ogni ente (e ogni suo dominio) ha le sue passkey.
@@ -41,17 +45,18 @@ async fn save_challenge(
     purpose: &str,
     state: impl Serialize,
 ) -> Result<Uuid, AppError> {
-    crate::sql::query("delete from webauthn_challenge where expires_at < now()")
-        .exec()
+    WebauthnChallenge::query()
+        .filter(db::raw!("expires_at < now()"))
+        .delete()
         .await?;
     let state = serde_json::to_value(state).map_err(|e| AppError::Internal(e.to_string()))?;
-    Ok(crate::sql::query(
-        "insert into webauthn_challenge (account_id, purpose, state) values ($1, $2, $3) returning id",
-    )
-    .bind(account_id)
-    .bind(purpose)
-    .bind(state).scalar_one()
-    .await?)
+    Ok(create!(WebauthnChallenge {
+        account_id: account_id,
+        purpose: purpose,
+        state: state,
+    })
+    .await?
+    .id)
 }
 
 /// Lo stato della cerimonia, che si consuma: la stessa sfida non vale due volte.
@@ -60,6 +65,7 @@ async fn take_challenge<T: serde::de::DeserializeOwned>(
     account_id: Option<Uuid>,
     purpose: &str,
 ) -> Result<T, AppError> {
+    // SQL: `delete … returning`: la sfida si consuma nella stessa istruzione che la legge
     let state: serde_json::Value = crate::sql::query(
         "delete from webauthn_challenge
          where id = $1 and purpose = $2 and account_id is not distinct from $3 and expires_at > now()
@@ -86,14 +92,21 @@ pub struct PasskeyInfo {
     responses((status = 200, body = Vec<PasskeyInfo>),
               (status = 401, body = ErrorBody, description = "`auth.unauthenticated`")))]
 pub async fn list(account: CurrentAccount) -> Result<Json<Vec<PasskeyInfo>>, AppError> {
-    let rows = crate::sql::query(
-        "select id, name, created_at, last_used_at from account_passkey
-         where account_id = $1 order by created_at",
-    )
-    .bind(account.id)
-    .all()
-    .await?;
-    Ok(Json(rows))
+    let rows = AccountPasskey::query()
+        .filter(AccountPasskey::account_id.eq(account.id))
+        .order_by("created_at")
+        .get()
+        .await?;
+    Ok(Json(rows.into_iter().map(info).collect()))
+}
+
+fn info(p: AccountPasskey) -> PasskeyInfo {
+    PasskeyInfo {
+        id: p.id,
+        name: p.name,
+        created_at: to_utc(p.created_at),
+        last_used_at: p.last_used_at.map(to_utc),
+    }
 }
 
 /// Opzioni per `navigator.credentials.create()` / `.get()`, con l'identificativo della cerimonia.
@@ -114,13 +127,13 @@ pub async fn register_start(
     headers: HeaderMap,
 ) -> Result<Json<Ceremony>, AppError> {
     let webauthn = webauthn(&headers, &state, &account.tenant)?;
-    let (email, existing): (String, Vec<Vec<u8>>) = crate::sql::query(
-        "select a.email, coalesce(array_agg(p.credential_id) filter (where p.id is not null), '{}')
-         from account a left join account_passkey p on p.tenant_id = a.tenant_id and p.account_id = a.id
-         where a.id = $1 group by a.email",
-    )
-    .bind(account.id).one()
-    .await?;
+    let email = crate::models::Account::find_or_fail(account.id)
+        .await?
+        .email;
+    let existing: Vec<Vec<u8>> = db::table("account_passkey")
+        .filter(col("account_id").eq(account.id))
+        .pluck("credential_id")
+        .await?;
     let (options, registration) = webauthn
         .start_passkey_registration(account.id, &email, &email, Some(existing))
         .map_err(|e| AppError::Internal(format!("WebAuthn: {e}")))?;
@@ -170,6 +183,7 @@ pub async fn register_finish(
     } else {
         name
     };
+    // SQL: `on conflict do nothing returning`: una credenziale già registrata non si aggiunge due volte
     let info = crate::sql::query(
         "insert into account_passkey (account_id, credential_id, credential, name) values ($1, $2, $3, $4)
          on conflict (tenant_id, credential_id) do nothing
@@ -190,12 +204,10 @@ pub async fn register_finish(
     responses((status = 204, description = "Passkey rimossa"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn remove(account: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    let removed =
-        crate::sql::query("delete from account_passkey where id = $1 and account_id = $2")
-            .bind(id)
-            .bind(account.id)
-            .exec()
-            .await?;
+    let removed = AccountPasskey::query()
+        .filter(AccountPasskey::id.eq(id) & AccountPasskey::account_id.eq(account.id))
+        .delete()
+        .await?;
     if removed == 0 {
         return Err(AppError::NotFound);
     }
@@ -248,29 +260,33 @@ pub async fn login_finish(
     let (account_id, credential_id) = webauthn
         .identify_discoverable_authentication(&req.credential)
         .map_err(failed)?;
-    let (passkey_id, credential): (Uuid, serde_json::Value) = crate::sql::query(
-        "select p.id, p.credential from account_passkey p
-         join account a on a.tenant_id = p.tenant_id and a.id = p.account_id
-         where p.credential_id = $1 and p.account_id = $2 and a.status = 'active'",
-    )
-    .bind(credential_id)
-    .bind(account_id)
-    .optional()
-    .await?
-    .ok_or(AppError::PasskeyFailed)?;
+    let (passkey_id, credential): (Uuid, serde_json::Value) = db::table("account_passkey as p")
+        .join(
+            "account as a",
+            col("a.tenant_id").eq(col("p.tenant_id")) & col("a.id").eq(col("p.account_id")),
+        )
+        .select(["p.id", "p.credential"])
+        .filter(
+            col("p.credential_id").eq(credential_id)
+                & col("p.account_id").eq(account_id)
+                & col("a.status").eq("active"),
+        )
+        .first()
+        .await?
+        .ok_or(AppError::PasskeyFailed)?;
     let mut passkey: Passkey =
         serde_json::from_value(credential).map_err(|e| AppError::Internal(e.to_string()))?;
     let result = webauthn
         .finish_discoverable_authentication_v2(&req.credential, authentication, &passkey)
         .map_err(failed)?;
     passkey.update_credential(&result);
-    crate::sql::query(
-        "update account_passkey set credential = $2, last_used_at = now() where id = $1",
-    )
-    .bind(passkey_id)
-    .bind(serde_json::to_value(&passkey).map_err(|e| AppError::Internal(e.to_string()))?)
-    .exec()
-    .await?;
+    AccountPasskey::query()
+        .filter(AccountPasskey::id.eq(passkey_id))
+        .update_values(values! {
+            credential: serde_json::to_value(&passkey).map_err(|e| AppError::Internal(e.to_string()))?,
+            last_used_at: db::raw!("now()"),
+        })
+        .await?;
     crate::auth::log_in(&auth, account_id).await?;
     Ok((jar, StatusCode::NO_CONTENT))
 }
