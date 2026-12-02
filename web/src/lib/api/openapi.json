@@ -17297,7 +17297,7 @@
           "persons"
         ],
         "summary": "Anonimizza una persona (diritto alla cancellazione compatibile con gli obblighi contabili):\nla scheda perde nome, codice fiscale, nascita, recapiti, indirizzo e campi personalizzati;\ndocumenti, note, messaggi e preferenze si cancellano; l'account si disattiva. Non si torna\nindietro. Permesso `person.erase`.",
-        "operationId": "gdpr.anonymize_person",
+        "operationId": "person_anonymizations.store",
         "parameters": [
           {
             "name": "person",
@@ -17872,7 +17872,7 @@
           "persons"
         ],
         "summary": "Tutti i dati di una persona in un file JSON (diritto di accesso e portabilità): la scheda e ogni\nriga che la nomina, tabella per tabella, senza segreti e dati cifrati. Permesso `data.export`.",
-        "operationId": "gdpr.export_person",
+        "operationId": "person_data_exports.show",
         "parameters": [
           {
             "name": "person",
@@ -25567,7 +25567,7 @@
           "structure"
         ],
         "summary": "Tutti i dati dell'ente in un ZIP di file JSON Lines. Permesso `data.export`.",
-        "operationId": "gdpr.export",
+        "operationId": "tenant_exports.show",
         "responses": {
           "200": {
             "description": "ZIP",

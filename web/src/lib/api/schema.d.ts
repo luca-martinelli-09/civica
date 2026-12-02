@@ -5210,7 +5210,7 @@ export interface paths {
          *     documenti, note, messaggi e preferenze si cancellano; l'account si disattiva. Non si torna
          *     indietro. Permesso `person.erase`.
          */
-        post: operations["gdpr.anonymize_person"];
+        post: operations["person_anonymizations.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5386,7 +5386,7 @@ export interface paths {
          * Tutti i dati di una persona in un file JSON (diritto di accesso e portabilità): la scheda e ogni
          *     riga che la nomina, tabella per tabella, senza segreti e dati cifrati. Permesso `data.export`.
          */
-        get: operations["gdpr.export_person"];
+        get: operations["person_data_exports.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7994,7 +7994,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tutti i dati dell'ente in un ZIP di file JSON Lines. Permesso `data.export`. */
-        get: operations["gdpr.export"];
+        get: operations["tenant_exports.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -25693,7 +25693,7 @@ export interface operations {
             };
         };
     };
-    "gdpr.anonymize_person": {
+    "person_anonymizations.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -26039,7 +26039,7 @@ export interface operations {
             };
         };
     };
-    "gdpr.export_person": {
+    "person_data_exports.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -31026,7 +31026,7 @@ export interface operations {
             };
         };
     };
-    "gdpr.export": {
+    "tenant_exports.show": {
         parameters: {
             query?: never;
             header?: never;

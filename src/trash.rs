@@ -139,7 +139,7 @@ pub async fn purge() -> Result<u64, AppError> {
                 .pluck(Person::id)
                 .await?;
             for id in due {
-                crate::gdpr::anonymize(id, None).await?;
+                crate::actions::gdpr::anonymize(id, None).await?;
                 purged += 1;
             }
             Ok::<_, AppError>(())

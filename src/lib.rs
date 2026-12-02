@@ -47,7 +47,6 @@ pub mod exports;
 pub mod files;
 pub mod fiscal;
 pub mod forms;
-pub mod gdpr;
 pub mod governance;
 pub mod groups;
 pub mod guard;

@@ -11,9 +11,10 @@ use crate::http::handlers::{
     children, co_guardians, custom_field_groups, custom_fields, deceased, document_files,
     document_requests, document_types, documents, duplicates, family_signups, guardianships,
     issued_document_signatures, merges, not_duplicates, notes, notices, option_lists,
-    organizations, person_consents, person_custom_values, person_documents, person_exports,
-    person_imports, person_labels, person_relations, person_relationships, persons,
-    portal_document_files, portal_document_requests, relation_types, relationship_types, search,
+    organizations, person_anonymizations, person_consents, person_custom_values,
+    person_data_exports, person_documents, person_exports, person_imports, person_labels,
+    person_relations, person_relationships, persons, portal_document_files,
+    portal_document_requests, relation_types, relationship_types, search, tenant_exports,
     tenant_modules, timeline,
 };
 use crate::*;
@@ -273,8 +274,8 @@ fn routes_1() -> Api {
         .routes(routes!(networks::memberships))
         .routes(routes!(networks::consent, networks::leave))
         .routes(routes!(languages::set_mine))
-        .routes(routes!(gdpr::export_person))
-        .routes(routes!(gdpr::anonymize_person))
+        .routes(routes!(person_data_exports::show))
+        .routes(routes!(person_anonymizations::store))
         .routes(routes!(languages::tenant, languages::set_tenant))
         .routes(routes!(family_signups::set_enabled))
         .routes(routes!(tenant_modules::update))
@@ -416,7 +417,7 @@ fn routes_3() -> Api {
         .routes(routes!(api_v1::revoke))
         .routes(routes!(console::handoff))
         .routes(routes!(console::accesses))
-        .routes(routes!(gdpr::export))
+        .routes(routes!(tenant_exports::show))
         .routes(routes!(bookings::settings, bookings::save_settings))
         .routes(routes!(bookings::slots))
         .routes(routes!(bookings::bookable))
