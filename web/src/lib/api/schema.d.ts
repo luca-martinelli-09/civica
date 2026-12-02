@@ -7126,7 +7126,7 @@ export interface paths {
             cookie?: never;
         };
         /** Siti autorizzati dell'ente del dominio, per l'intestazione delle pagine /widget. Nessun accesso. */
-        get: operations["widgets.public_list"];
+        get: operations["public_widget_origins.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7143,7 +7143,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il widget per la pagina /widget/w/<codice>: cosa mostra e con che stile. Nessun accesso. */
-        get: operations["widgets.public_widget"];
+        get: operations["public_widgets.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8355,9 +8355,9 @@ export interface paths {
             cookie?: never;
         };
         /** Siti che possono mostrare i widget. Permesso `domain.manage`. */
-        get: operations["widgets.list"];
+        get: operations["widget_origins.index"];
         /** Sostituisce i siti autorizzati. Permesso `domain.manage`. */
-        put: operations["widgets.put"];
+        put: operations["widget_origins.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8373,10 +8373,10 @@ export interface paths {
             cookie?: never;
         };
         /** I widget dell'ente. Permesso `domain.manage`. */
-        get: operations["widgets.widgets"];
+        get: operations["widgets.index"];
         put?: never;
         /** Crea un widget. Permesso `domain.manage`. */
-        post: operations["widgets.create"];
+        post: operations["widgets.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8398,7 +8398,7 @@ export interface paths {
         put: operations["widgets.update"];
         post?: never;
         /** Toglie un widget: nei siti che lo incollano non si apre più. Permesso `domain.manage`. */
-        delete: operations["widgets.remove"];
+        delete: operations["widgets.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -29285,7 +29285,7 @@ export interface operations {
             };
         };
     };
-    "widgets.public_list": {
+    "public_widget_origins.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -29304,7 +29304,7 @@ export interface operations {
             };
         };
     };
-    "widgets.public_widget": {
+    "public_widgets.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -31777,7 +31777,7 @@ export interface operations {
             };
         };
     };
-    "widgets.list": {
+    "widget_origins.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -31796,7 +31796,7 @@ export interface operations {
             };
         };
     };
-    "widgets.put": {
+    "widget_origins.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -31826,7 +31826,7 @@ export interface operations {
             };
         };
     };
-    "widgets.widgets": {
+    "widgets.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -31845,7 +31845,7 @@ export interface operations {
             };
         };
     };
-    "widgets.create": {
+    "widgets.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -31918,7 +31918,7 @@ export interface operations {
             };
         };
     };
-    "widgets.remove": {
+    "widgets.destroy": {
         parameters: {
             query?: never;
             header?: never;

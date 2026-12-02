@@ -121,7 +121,6 @@ pub mod transfers;
 pub mod twofa;
 pub mod waitlist;
 pub mod webhooks;
-pub mod widgets;
 
 pub use app::configure;
 pub use routes::openapi;

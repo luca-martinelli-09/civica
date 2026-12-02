@@ -170,7 +170,7 @@ pub use tenant_profile::TenantProfile;
 pub use term_label::{TermLabel, TermLabelPolicy};
 pub use unit_type::UnitType;
 pub use webhook::{WebhookDelivery, WebhookPolicy, WebhookSubscription};
-pub use widget::{Widget, WidgetOrigin, WidgetPolicy};
+pub use widget::{Widget, WidgetOrigin, WidgetPolicy, WidgetStyle};
 
 /// Il testo di una colonna `…_i18n` nella lingua `locale`, altrimenti in italiano, altrimenti il
 /// primo che c'è (come `name_in`, ma in Rust: i jsonb arrivano con le chiavi nel loro ordine).

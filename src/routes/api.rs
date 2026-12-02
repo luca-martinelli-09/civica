@@ -15,10 +15,11 @@ use crate::http::handlers::{
     option_lists, organizations, person_access, person_anonymizations, person_consents,
     person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
     person_labels, person_relations, person_relationships, person_standing_groups, persons,
-    portal_document_files, portal_document_requests, profiles, relation_types, relationship_types,
-    resolved_terms, role_assignments, roles, search, seasons, site, standing_group_members,
-    standing_groups, structure, tenant_exports, tenant_language, tenant_modules, terms, timeline,
-    tls_ask, trashed_persons, unit_types, units,
+    portal_document_files, portal_document_requests, profiles, public_widget_origins,
+    public_widgets, relation_types, relationship_types, resolved_terms, role_assignments, roles,
+    search, seasons, site, standing_group_members, standing_groups, structure, tenant_exports,
+    tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units,
+    widget_origins, widgets,
 };
 use crate::*;
 
@@ -379,11 +380,11 @@ fn routes_3() -> Api {
         .routes(routes!(portal::notices))
         .routes(routes!(portal::public_offers))
         .routes(routes!(portal::public_calendar))
-        .routes(routes!(widgets::list, widgets::put))
-        .routes(routes!(widgets::public_list))
-        .routes(routes!(widgets::widgets, widgets::create))
-        .routes(routes!(widgets::update, widgets::remove))
-        .routes(routes!(widgets::public_widget))
+        .routes(routes!(widget_origins::index, widget_origins::update))
+        .routes(routes!(public_widget_origins::index))
+        .routes(routes!(widgets::index, widgets::store))
+        .routes(routes!(widgets::update, widgets::destroy))
+        .routes(routes!(public_widgets::show))
         .routes(routes!(spaces::list, spaces::create))
         .routes(routes!(spaces::update))
         .routes(routes!(spaces::close))

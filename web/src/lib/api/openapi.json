@@ -22811,7 +22811,7 @@
           "public"
         ],
         "summary": "Siti autorizzati dell'ente del dominio, per l'intestazione delle pagine /widget. Nessun accesso.",
-        "operationId": "widgets.public_list",
+        "operationId": "public_widget_origins.index",
         "responses": {
           "200": {
             "description": "",
@@ -22832,7 +22832,7 @@
           "public"
         ],
         "summary": "Il widget per la pagina /widget/w/<codice>: cosa mostra e con che stile. Nessun accesso.",
-        "operationId": "widgets.public_widget",
+        "operationId": "public_widgets.show",
         "parameters": [
           {
             "name": "code",
@@ -26635,7 +26635,7 @@
           "structure"
         ],
         "summary": "Siti che possono mostrare i widget. Permesso `domain.manage`.",
-        "operationId": "widgets.list",
+        "operationId": "widget_origins.index",
         "responses": {
           "200": {
             "description": "",
@@ -26659,7 +26659,7 @@
           "structure"
         ],
         "summary": "Sostituisce i siti autorizzati. Permesso `domain.manage`.",
-        "operationId": "widgets.put",
+        "operationId": "widget_origins.update",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26698,7 +26698,7 @@
           "structure"
         ],
         "summary": "I widget dell'ente. Permesso `domain.manage`.",
-        "operationId": "widgets.widgets",
+        "operationId": "widgets.index",
         "responses": {
           "200": {
             "description": "",
@@ -26725,7 +26725,7 @@
           "structure"
         ],
         "summary": "Crea un widget. Permesso `domain.manage`.",
-        "operationId": "widgets.create",
+        "operationId": "widgets.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26836,7 +26836,7 @@
           "structure"
         ],
         "summary": "Toglie un widget: nei siti che lo incollano non si apre più. Permesso `domain.manage`.",
-        "operationId": "widgets.remove",
+        "operationId": "widgets.destroy",
         "parameters": [
           {
             "name": "widget",
