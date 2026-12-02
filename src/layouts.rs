@@ -6,7 +6,7 @@
 use crate::sql::Fetch as _;
 use chrono::{DateTime, Utc};
 use laravel::db;
-use laravel::model::{create, update};
+use laravel::model::update;
 use serde_json::Value;
 
 use crate::document_templates::{paper, prepare, render_body, wrap};
@@ -154,38 +154,26 @@ pub(crate) async fn on_letterhead(
 /// (`{{ letterhead }}`) ripubblicate sul template: la stessa pagina, ma la carta intestata si
 /// modifica nel template. I documenti già emessi restano con la loro versione.
 pub(crate) async fn ensure() -> Result<(), AppError> {
-    for (code, kind, name, paper, html) in [
-        (
-            LETTERHEAD,
-            "layout",
-            "Carta intestata",
-            Some("a4"),
-            LETTERHEAD_HTML,
-        ),
-        (
-            crate::emails::EMAIL_LAYOUT,
-            "email_layout",
-            "Email",
-            None,
-            crate::emails::EMAIL_LAYOUT_HTML,
-        ),
-    ] {
-        let missing = !DocumentTemplate::query()
-            .filter(DocumentTemplate::code.eq(code))
-            .exists()
-            .await?;
-        if missing {
-            create!(DocumentTemplate {
-                code,
-                kind,
-                version: 1,
-                name,
-                paper,
-                html,
-            })
-            .await?;
-        }
-    }
+    // SQL: `insert … where not exists` in una sola istruzione (leggere e poi scrivere darebbe doppioni)
+    crate::sql::query(
+        "insert into document_template (code, kind, version, name, paper, html)
+         select $1, 'layout', 1, 'Carta intestata', 'a4', $2
+         where not exists (select 1 from document_template where code = $1)",
+    )
+    .bind(LETTERHEAD)
+    .bind(LETTERHEAD_HTML)
+    .exec()
+    .await?;
+    // SQL: come sopra
+    crate::sql::query(
+        "insert into document_template (code, kind, version, name, html)
+         select $1, 'email_layout', 1, 'Email', $2
+         where not exists (select 1 from document_template where code = $1)",
+    )
+    .bind(crate::emails::EMAIL_LAYOUT)
+    .bind(crate::emails::EMAIL_LAYOUT_HTML)
+    .exec()
+    .await?;
     // SQL: `distinct on` per l'ultima versione di ogni modello, copiata con l'HTML cambiato
     crate::sql::query(
         "insert into document_template (code, kind, version, locale, name, paper, html, parent_code,
