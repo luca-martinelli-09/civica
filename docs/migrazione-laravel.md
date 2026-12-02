@@ -161,8 +161,8 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | File sul filesystem di Laravel, cifrati, nei backup | fatta; browser: esportazione in background su `esempio-sport` (job `exports.build`, file cifrato sul disco, scaricato decifrato) |
 | Tutele (`Guardianship`), note (`PersonNote`, `Valid<NoteInput>`), organizzazioni (`Organization`), con le loro policy | fatta; browser su `esempio-sport`: organizzazione "Comune di Lago Blu" creata e cercata (codice SDI in maiuscolo), nota nella cronologia di Luca Bassi |
 | Persone (elenco, scheda, creazione, modifica, ricerca) | fatta: modello `Person` con policy e factory, `PersonInput` con `Valid<T>`, query builder (anche la ricerca per similarità con `db::raw!`), test in stile Laravel (client di test, factory, `tenancy::run`); browser su `esempio-sport` |
-
 | Relazioni, rapporti, famiglie, campi personalizzati, documenti (e file e richieste), consensi, firme, fusione e decesso, import/export delle persone, GDPR, gruppi stabili, cestino | fatta: un modello per tabella con la sua policy (`RelationType`, `PersonRelationship`, `OptionList`/`OptionItem`, `CustomFieldGroup`, `PersonDocument`, `DocumentRequest`, `Notice`, `Consent`, `GuardianSignature`, `PersonMerge`, `StandingGroup`…), query builder per join e conteggi; restano in `sql::query`, ognuna con `// SQL: perché`, CTE, funzioni di finestra, `distinct on`, `to_jsonb`, catalogo, upsert che fondono jsonb, funzioni del database; test, clippy e contratto verdi, browser da fare |
+| Struttura (entità, registri, tipi di unità, unità, stagioni), vocabolario, lingue, festività, ruoli e assegnazioni, identità visiva, domini propri e passaggio fra domini, template e modelli di documento ed email, documenti emessi, profili, widget, controlli, condizioni, import/export della configurazione | fatta: modelli `LegalEntity` (con `registrations` e `branding`), `LegalEntityRegistration`, `LegalForm` (`platform.legal_form`), `UnitType`, `Section`, `Season`, `TermLabel`, `Holiday`, `Role`, `RoleAssignment`, `Branding`, `BrandAsset` (chiave `sha256`), `TenantDomain` (`platform.tenant_domain`, chiave `host`), `AuthToken`, `DocumentTemplate` (con `issued`), `IssuedDocument`, `TenantProfile`, `Widget`, `WidgetOrigin`; policy `LegalEntityPolicy`, `SectionPolicy`, `SeasonPolicy`, `TermLabelPolicy`, `HolidayPolicy`, `RolePolicy`, `TenantDomainPolicy`, `DocumentTemplatePolicy`, `WidgetPolicy`; restano 21 `sql::query`, ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
 su `colonna is null`. Le funzioni `persons::insert`/`overwrite`/`validate` restano in sqlx per
@@ -268,6 +268,26 @@ Note delle aree convertite il 2/12/2026:
 - le date "oggi" e gli intervalli in giorni di calendario restano del database (`current_date`,
   `make_interval`), che ha il fuso dell'ente; il query builder non legge i tipi chrono del
   contratto, quindi le strutture con `DateTime<Utc>` si riempiono dai modelli (`support::time`).
+
+Note delle aree della configurazione (2/12/2026):
+- tabelle senza `id` (`role_permission`, `widget_origin`, `brand_asset`, `tenant_profile`): modello
+  con `#[key]` sulla colonna che identifica la riga nell'ente (la RLS fa il resto), o query builder
+  (`role_permission`, che è solo una lista);
+- `upsert` dei modelli per gli upsert semplici (`branding`, `tenant_profile`, `term_label`
+  dall'import): le colonne del conflitto comprendono `tenant_id`, che prende il predefinito;
+  restano in SQL quelli che fondono jsonb (`term_label` dalla pagina) o con una `where`
+  (`tenant_domain`);
+- restano senza modello le tabelle con colonne `text[]`: `consistency_check` (`enforce_on`),
+  `config_snapshot` (`sections`), `platform.tenant` (`locales`, `hidden_modules`); le letture senza
+  array passano dal query builder;
+- l'import/export della configurazione resta SQL generico per tabella (`jsonb_populate_record`,
+  oggetti jsonb per riga); le sezioni con un modello (registri, identità, vocabolario, ruoli,
+  modelli di documento) scrivono coi modelli;
+- `#[has_many]`/`#[has_one]` ed eager loading dove la risposta mette insieme più tabelle
+  (registri e identità delle entità, conteggi dei documenti emessi con `with_count`);
+- `laravel::now()` è uno `Zoned`: per le colonne `Timestamp` serve `.timestamp()`; `plus` vuole
+  `laravel::time::Dates` in scope; `support::time::from_utc` porta un istante chrono del contratto
+  nel query builder.
 
 Restano su `sql::query` (connessione e transazione di Laravel, ma SQL scritto a mano) le aree non
 ancora passate da qui: `grep -c 'crate::sql::query' src/*.rs` dà la mappa.
