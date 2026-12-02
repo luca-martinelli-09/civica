@@ -7,6 +7,10 @@
 use crate::sql::Fetch as _;
 use std::collections::HashMap;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::{create, row, update};
+
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
@@ -18,7 +22,7 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::conditions::{self, Facts};
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::STRUCTURE_MANAGE;
+use crate::models::{self, PriceListItem, PricePolicy};
 
 fn invalid(why: impl Into<String>) -> AppError {
     AppError::SpaceInvalid(why.into())
@@ -100,6 +104,7 @@ const LISTS: &str = "select l.id, l.code, l.name, l.revenue_nature_code,
 #[utoipa::path(get, path = "/price-lists", tag = "bookings", security(("session" = [])),
     responses((status = 200, body = Vec<PriceList>)))]
 pub async fn list(_current: CurrentAccount) -> Result<Json<Vec<PriceList>>, AppError> {
+    // SQL: voci come `jsonb_agg` e spazi che lo usano con `jsonb_path_exists` sulle fasce orarie
     let rows = crate::sql::query_built(&format!("{LISTS} order by l.name"))
         .all()
         .await?;
@@ -145,26 +150,35 @@ async fn check(locale: &str, p: &PriceListInput) -> Result<(), AppError> {
 
 async fn save(id: Uuid, p: &PriceListInput) -> Result<(), AppError> {
     let codes: Vec<&str> = p.items.iter().map(|i| i.code.as_str()).collect();
-    crate::sql::query("delete from price_list_item where price_list_id = $1 and code <> all($2)")
-        .bind(id)
-        .bind(&codes)
-        .exec()
+    PriceListItem::query()
+        .filter(PriceListItem::price_list_id.eq(id))
+        .filter(PriceListItem::code.is_not_in(codes.clone()))
+        .delete()
         .await?;
     for (sort, i) in p.items.iter().enumerate() {
-        crate::sql::query(
-            "insert into price_list_item (price_list_id, code, label, amount_cents, condition, sort, capacity)
-             values ($1, $2, $3, $4, $5, $6, $7)
-             on conflict (tenant_id, price_list_id, code) do update
-             set label = excluded.label, amount_cents = excluded.amount_cents, condition = excluded.condition,
-                 sort = excluded.sort, capacity = excluded.capacity",
+        PriceListItem::upsert(
+            [row!(PriceListItem {
+                price_list_id: id,
+                code: &i.code,
+                label: i.label.trim(),
+                amount_cents: i.amount_cents,
+                condition: i.condition.clone(),
+                sort: sort as i16,
+                capacity: i.capacity,
+            })],
+            (
+                PriceListItem::tenant_id,
+                PriceListItem::price_list_id,
+                PriceListItem::code,
+            ),
+            (
+                PriceListItem::label,
+                PriceListItem::amount_cents,
+                PriceListItem::condition,
+                PriceListItem::sort,
+                PriceListItem::capacity,
+            ),
         )
-        .bind(id)
-        .bind(&i.code)
-        .bind(i.label.trim())
-        .bind(i.amount_cents)
-        .bind(&i.condition)
-        .bind(sort as i16)
-        .bind(i.capacity).exec()
         .await?;
     }
     Ok(())
@@ -189,18 +203,18 @@ pub async fn create(
     current: CurrentAccount,
     Json(p): Json<PriceListInput>,
 ) -> Result<(StatusCode, Json<PriceList>), AppError> {
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(PricePolicy::configure, ()).await?;
     check(&current.tenant.default_locale, &p).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into price_list (code, name, revenue_nature_code) values ($1, $2, $3) returning id",
-    )
-    .bind(&p.code)
-    .bind(p.name.trim())
-    .bind(&p.revenue_nature_code)
-    .scalar_one()
+    let id = create!(models::PriceList {
+        code: &p.code,
+        name: p.name.trim(),
+        revenue_nature_code: &p.revenue_nature_code,
+    })
     .await
-    .map_err(db_error)?;
+    .map_err(db_error)?
+    .id;
     save(id, &p).await?;
+    // SQL: come nell'elenco
     let made = crate::sql::query_built(&format!("{LISTS} where l.id = $1"))
         .bind(id)
         .one()
@@ -218,21 +232,19 @@ pub async fn update(
     Path(id): Path<Uuid>,
     Json(p): Json<PriceListInput>,
 ) -> Result<Json<PriceList>, AppError> {
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(PricePolicy::configure, ()).await?;
     check(&current.tenant.default_locale, &p).await?;
-    let done = crate::sql::query(
-        "update price_list set name = $2, revenue_nature_code = $3 where id = $1",
-    )
-    .bind(id)
-    .bind(p.name.trim())
-    .bind(&p.revenue_nature_code)
-    .exec()
+    let done = update!(models::PriceList::query().filter(models::PriceList::id.eq(id)) {
+        name: p.name.trim(),
+        revenue_nature_code: &p.revenue_nature_code,
+    })
     .await
     .map_err(db_error)?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
     save(id, &p).await?;
+    // SQL: come nell'elenco
     let made = crate::sql::query_built(&format!("{LISTS} where l.id = $1"))
         .bind(id)
         .one()
@@ -246,7 +258,8 @@ pub async fn update(
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid`: usato da uno spazio"),
               (status = 404, body = ErrorBody)))]
 pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(PricePolicy::configure, ()).await?;
+    // SQL: periodi degli spazi che lo usano, anche nelle fasce orarie (`jsonb_path_exists`)
     let used: bool = crate::sql::query(
         "select exists (select 1 from space_period p join price_list l on l.id = $1
                         where p.price_list_id = l.id
@@ -257,9 +270,9 @@ pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Sta
     if used {
         return Err(invalid("il tariffario è usato da un periodo di uno spazio"));
     }
-    let done = crate::sql::query("delete from price_list where id = $1")
-        .bind(id)
-        .exec()
+    let done = models::PriceList::query()
+        .filter(models::PriceList::id.eq(id))
+        .delete()
         .await
         .map_err(|e| match crate::sql::db_error(&e) {
             Some(db) if db.is_foreign_key_violation() => {
@@ -273,32 +286,50 @@ pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Sta
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Le voci di un tariffario, nell'ordine.
+async fn items(list: &models::PriceList) -> Result<Vec<PriceItem>, AppError> {
+    Ok(list
+        .items()
+        .order_by(PriceListItem::sort)
+        .order_by(PriceListItem::code)
+        .get()
+        .await?
+        .into_iter()
+        .map(|i| PriceItem {
+            code: i.code,
+            label: i.label,
+            amount_cents: i.amount_cents,
+            condition: i.condition,
+            capacity: i.capacity,
+        })
+        .collect())
+}
+
 /// Il tariffario dello spazio, se ne ha uno: codice e tariffe.
 pub(crate) async fn of_space(space: Uuid) -> Result<Option<(String, Vec<PriceItem>)>, AppError> {
-    let row: Option<(String, sqlx::types::Json<Vec<PriceItem>>)> = crate::sql::query(
-        "select l.code,
-                coalesce((select jsonb_agg(jsonb_build_object('code', i.code, 'label', i.label, 'amount_cents', i.amount_cents,
-                                                              'condition', i.condition, 'capacity', i.capacity) order by i.sort, i.code)
-                          from price_list_item i where i.price_list_id = l.id), '[]')
-         from space s join price_list l on l.tenant_id = s.tenant_id and l.id = s.price_list_id
-         where s.id = $1",
-    )
-    .bind(space).optional()
-    .await?;
-    Ok(row.map(|(code, items)| (code, items.0)))
+    let list: Option<Uuid> = db::table("space")
+        .filter(col("id").eq(space))
+        .value::<Option<Uuid>>("price_list_id")
+        .await?
+        .flatten();
+    let Some(list) = list else { return Ok(None) };
+    let Some(list) = models::PriceList::find(list).await? else {
+        return Ok(None);
+    };
+    let items = items(&list).await?;
+    Ok(Some((list.code, items)))
 }
 
 /// Le tariffe del tariffario con questo codice (vuoto se non c'è più).
 pub(crate) async fn items_of(code: &str) -> Result<Vec<PriceItem>, AppError> {
-    let items: Option<sqlx::types::Json<Vec<PriceItem>>> = crate::sql::query(
-        "select coalesce((select jsonb_agg(jsonb_build_object('code', i.code, 'label', i.label, 'amount_cents', i.amount_cents,
-                                                              'condition', i.condition, 'capacity', i.capacity) order by i.sort, i.code)
-                          from price_list_item i where i.price_list_id = l.id), '[]')
-         from price_list l where l.code = $1",
-    )
-    .bind(code).scalar_optional()
-    .await?;
-    Ok(items.map(|i| i.0).unwrap_or_default())
+    let list = models::PriceList::query()
+        .filter(models::PriceList::code.eq(code))
+        .first()
+        .await?;
+    match list {
+        Some(list) => items(&list).await,
+        None => Ok(vec![]),
+    }
 }
 
 /// Il tariffario del turno che inizia a `local`: della fascia, del periodo o dello spazio.
@@ -346,6 +377,7 @@ pub(crate) async fn taken(
     to: DateTime<Utc>,
     except: Option<Uuid>,
 ) -> Result<HashMap<String, i64>, AppError> {
+    // SQL: righe delle tariffe applicate con `jsonb_array_elements` e intervalli che si sovrappongono
     let rows: Vec<(String, i64)> = crate::sql::query_built(&format!(
         "select l ->> 'code', sum((l ->> 'quantity')::int)::bigint
          from booking b, jsonb_array_elements(coalesce(b.rate_applied -> 'lines', '[]')) l
