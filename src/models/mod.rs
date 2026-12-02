@@ -15,6 +15,7 @@ mod document_request;
 mod document_template;
 mod enrollment;
 mod enrollment_suspension;
+mod estimate;
 mod fiscal_document;
 mod guardian_signature;
 mod guardianship;
@@ -78,6 +79,7 @@ pub use document_request::{DocumentRequest, DocumentRequestPolicy, RequestKind, 
 pub use document_template::{DocumentTemplate, DocumentTemplatePolicy};
 pub use enrollment::{Enrollment, EnrollmentPolicy};
 pub use enrollment_suspension::EnrollmentSuspension;
+pub use estimate::Estimate;
 pub use fiscal_document::FiscalDocument;
 pub use guardian_signature::GuardianSignature;
 pub use guardianship::{EndReason, GuardianKind, Guardianship, GuardianshipPolicy};
