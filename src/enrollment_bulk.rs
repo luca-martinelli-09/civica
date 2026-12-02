@@ -5,12 +5,13 @@
 use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
+use laravel::auth::Authorizable as _;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::ENROLLMENT_WRITE;
+use crate::models::EnrollmentPolicy;
 
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct BulkInput {
@@ -53,7 +54,8 @@ pub async fn bulk(
         }
         _ => return Err(AppError::BulkInvalid),
     };
-    current.require(ENROLLMENT_WRITE).await?;
+    current.authorize(EnrollmentPolicy::write, ()).await?;
+    // SQL: `update … returning` degli id toccati, in una sola istruzione
     let done: Vec<Uuid> = crate::sql::query_built(sql)
         .bind(offer)
         .bind(&b.enrollment_ids)
