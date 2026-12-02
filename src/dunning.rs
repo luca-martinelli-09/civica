@@ -15,12 +15,17 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::create;
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::levels::{self, Level, Origin};
 use crate::messages::{NewEmail, enqueue_email};
-use crate::permissions::{OFFER_MANAGE, PERSON_READ, STRUCTURE_MANAGE};
+use crate::models::{self, PaymentPolicy};
+use crate::permissions::{OFFER_MANAGE, STRUCTURE_MANAGE};
 
 /// Giorni di una lista `[ { <campo>: n } ]` della politica, in ordine.
 fn days(policy: &Value, list: &str, field: &str) -> Vec<i64> {
@@ -166,27 +171,28 @@ fn policy_of(o: &Open) -> Value {
 
 /// Manda promemoria e solleciti del giorno, ente per ente. Restituisce quanti avvisi sono partiti.
 pub async fn send_notices() -> Result<usize, AppError> {
-    let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
-        "select id, name, default_locale from platform.tenant where status = 'active'",
-    )
-    .all()
-    .await?;
+    let tenants: Vec<(Uuid, String, String)> = db::table("platform.tenant")
+        .select(["id", "name", "default_locale"])
+        .filter(col("status").eq("active"))
+        .get()
+        .await?;
     let mut sent_count = 0;
     for (tenant, tenant_name, locale) in tenants {
         let one = crate::tenancy::run(tenant, async || {
             let today = crate::tenancy::today().await?;
             // solo le rate con un residuo, e gli avvisi già partiti in una lettura sola: le rate
             // pagate di tutti gli anni non passano più da qui una per una
+            // SQL: rate aperte col residuo e le politiche di entità, tipo e offerta (sette join)
             let open: Vec<Open> = crate::sql::query_built(&format!(
                 "select * from ({OPEN}) x where x.left_cents > 0 order by x.due_date"
             )).all()
             .await?;
             let ids: Vec<Uuid> = open.iter().map(|o| o.id).collect();
-            let logged: Vec<(Uuid, String, i64)> = crate::sql::query(
-                "select installment_id, kind, days::bigint from dunning_log where installment_id = any($1)",
-            )
-            .bind(&ids).all()
-            .await?;
+            let logged: Vec<(Uuid, String, i64)> = db::table("dunning_log")
+                .select(["installment_id", "kind", "days"])
+                .filter(col("installment_id").is_in(&ids))
+                .get()
+                .await?;
             let mut sent_of: std::collections::HashMap<Uuid, Vec<(String, i64)>> = Default::default();
             for (installment, kind, days) in logged {
                 sent_of.entry(installment).or_default().push((kind, days));
@@ -222,6 +228,7 @@ pub async fn send_notices() -> Result<usize, AppError> {
                     continue;
                 }
                 // a chi scrivere: i tutori che pagano per un minore, altrimenti la persona
+                // SQL: `union` di tutori e persona, con l'età dalla data di oggi del database
                 let recipients: Vec<(Uuid, String, String)> = crate::sql::query(
                     "select g.id, g.email, g.first_name
                      from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
@@ -268,11 +275,8 @@ pub async fn send_notices() -> Result<usize, AppError> {
 }
 
 async fn log(installment: Uuid, kind: &str, days: i64) -> Result<(), AppError> {
-    crate::sql::query("insert into dunning_log (installment_id, kind, days) values ($1, $2, $3)")
-        .bind(installment)
-        .bind(kind)
-        .bind(days as i32)
-        .exec()
+    db::table("dunning_log")
+        .insert(values! { installment_id: installment, kind: kind, days: days as i32 })
         .await?;
     Ok(())
 }
@@ -281,14 +285,14 @@ async fn log(installment: Uuid, kind: &str, days: i64) -> Result<(), AppError> {
 /// dovuta subito.
 async fn charge_late_fee(o: &Open, after: i64, amount: i64) -> Result<(), AppError> {
     // rettifica e rata in più tengono somma delle rate = listino + rettifiche; la rata in ritardo resta com'è
-    crate::sql::query(
-        "insert into charge_adjustment (charge_id, kind, amount_cents, reason)
-         values ($1, 'late_fee', $2, 'Mora per ritardo')",
-    )
-    .bind(o.charge_id)
-    .bind(amount)
-    .exec()
+    create!(models::ChargeAdjustment {
+        charge_id: o.charge_id,
+        kind: "late_fee",
+        amount_cents: amount,
+        reason: "Mora per ritardo",
+    })
     .await?;
+    // SQL: `insert … select` col numero di rata successivo, in una sola istruzione
     crate::sql::query(
         "insert into installment (charge_id, seq, due_date, amount_cents, late_fee_for_installment_id)
          select $1, (coalesce(max(seq), 0) + 1)::smallint, current_date, $2, $3 from installment where charge_id = $1",
@@ -310,6 +314,7 @@ async fn send_escalations(
     let mut lists: std::collections::BTreeMap<(Option<Uuid>, String), Vec<String>> =
         Default::default();
     for o in escalated {
+        // SQL: CTE di chi ha il permesso degli incassi sulla sezione o su tutto l'ente
         let managers: Vec<(Option<Uuid>, String)> = crate::sql::query(
             "with holders as (
                  select a.person_id, a.email, ra.section_id
@@ -378,7 +383,8 @@ pub async fn due(
     current: CurrentAccount,
     Query(q): Query<DueQuery>,
 ) -> Result<Json<Vec<DueInstallment>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PaymentPolicy::view_any, ()).await?;
+    // SQL: come le rate aperte dei solleciti, entro un intervallo di giorni
     let open: Vec<Open> = crate::sql::query_built(&format!(
         "{OPEN} and i.due_date <= current_date + make_interval(days => $1) order by i.due_date, person_name"
     ))
@@ -422,15 +428,14 @@ pub async fn entity_policy(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
-    current.require(PERSON_READ).await?;
-    let policy: Option<Option<Value>> =
-        crate::sql::query("select dunning_policy from legal_entity where id = $1")
-            .bind(id)
-            .scalar_optional()
-            .await?;
-    Ok(Json(
-        policy.ok_or(AppError::NotFound)?.unwrap_or(Value::Null),
-    ))
+    current.authorize(PaymentPolicy::view_any, ()).await?;
+    let (policy,): (Option<Value>,) = db::table("legal_entity")
+        .select(["dunning_policy"])
+        .filter(col("id").eq(id))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok(Json(policy.unwrap_or(Value::Null)))
 }
 
 async fn set(
@@ -443,13 +448,10 @@ async fn set(
 ) -> Result<StatusCode, AppError> {
     check(policy).map_err(AppError::PriceInvalid)?;
     current.require(permission).await?;
-    let done = crate::sql::query_built(&format!(
-        "update {table} set dunning_policy = $2 where id = $1"
-    ))
-    .bind(id)
-    .bind(Some(policy).filter(|p| !p.is_null()))
-    .exec()
-    .await?;
+    let done = db::table(table)
+        .filter(col("id").eq(id))
+        .update(values! { dunning_policy: Some(policy.clone()).filter(|p| !p.is_null()) })
+        .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
