@@ -165,6 +165,7 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | Struttura (entità, registri, tipi di unità, unità, stagioni), vocabolario, lingue, festività, ruoli e assegnazioni, identità visiva, domini propri e passaggio fra domini, template e modelli di documento ed email, documenti emessi, profili, widget, controlli, condizioni, import/export della configurazione | fatta: modelli `LegalEntity` (con `registrations` e `branding`), `LegalEntityRegistration`, `LegalForm` (`platform.legal_form`), `UnitType`, `Section`, `Season`, `TermLabel`, `Holiday`, `Role`, `RoleAssignment`, `Branding`, `BrandAsset` (chiave `sha256`), `TenantDomain` (`platform.tenant_domain`, chiave `host`), `AuthToken`, `DocumentTemplate` (con `issued`), `IssuedDocument`, `TenantProfile`, `Widget`, `WidgetOrigin`; policy `LegalEntityPolicy`, `SectionPolicy`, `SeasonPolicy`, `TermLabelPolicy`, `HolidayPolicy`, `RolePolicy`, `TenantDomainPolicy`, `DocumentTemplatePolicy`, `WidgetPolicy`; restano 21 `sql::query`, ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 | Soci (tipi di tessera, regole di stato, libro soci, quote, stati manuali), stato dei soci, tessera inclusa nell'iscrizione, ammissioni e strumenti del consiglio, affiliazioni e tessere, tipi di offerta, offerte (opzioni, scelte, requisiti), iscrizioni (anche in blocco, regole scritte, riepilogo), add-on, lista d'attesa, sospensioni, trasferimenti, listini, tariffari, regole di prezzo | fatta: modelli `Membership` (con `person`, `periods`, `status_changes`), `MembershipPeriod`, `MembershipStatusChange`, `MembershipApplication`, `AffiliationBody`, `Card`, `OfferType`, `Offer`, `OfferOption`, `OfferOptionChoice`, `RequirementRule`, `Enrollment` (con `person`), `EnrollmentSuspension`, `OfferAddon`, `OfferPrice`, `PriceList` (con `items`), `PriceListItem`, `PriceRule`; policy `MembershipPolicy`, `AffiliationBodyPolicy`, `CardPolicy`, `OfferTypePolicy`, `OfferPolicy`, `EnrollmentPolicy`, `PricePolicy`; restano 62 `sql::query` (erano 181), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 | Economia: addebiti e piani rate, incassi e annulli, cassa, prima nota (conti, giroconti, movimenti, spese, tag, centri di costo), estratto conto e righe assegnate a mano, ritiri, rimborsi e credito, solleciti, ricevute, note di credito e riepilogo per il 730, fatture, preventivi, erogazioni liberali, incassi per sezione, incassi online e Stripe | fatta: modelli `Charge`, `ChargeAdjustment`, `Installment`, `InstallmentPlan`, `Payment`, `Refund`, `CashClosing`, `PrepaidAccount`, `PrepaidEntry`, `FiscalDocument`, `BankTransaction`, `CashEntry`, `CashTransfer`, `Expense`, `ExpenseAttachment`, `Tag`, `CostCenter`, `Estimate`; policy `PaymentPolicy` (lettura, incassi, annulli, rimborsi, credito) e `LedgerPolicy`; anche la quota registrata come incasso (soci) scrive coi modelli; restano 68 `sql::query` (erano 180), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
+| Prenotazioni: spazi e chiusure, periodi di apertura, tariffe degli spazi, impostazioni e orari, percorso della prenotazione (trattenuta, attesa, lista d'attesa, conferma, annullo, cambi), quote divise, prenotazioni senza accesso e link firmati, carnet e abbonamenti, liste d'ingresso e passaggi (anche senza rete), webhook in entrata | fatta: modelli `Space`, `SpacePeriod`, `Booking`, `BookingParticipant`, `BookingPass`, `PassUse`, `CheckinList`, `CheckinAccess`, `Checkin`, `InboundHook`; policy `SpacePolicy` (lettura, configurazione), `BookingPolicy` (segreteria), `InboundHookPolicy`; gli addebiti delle prenotazioni e dei prestiti con `Charge` e `Installment`; restano 35 `sql::query` (erano 123), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
 su `colonna is null`. Le funzioni `persons::insert`/`overwrite`/`validate` restano in sqlx per
@@ -333,6 +334,26 @@ Note delle aree dell'economia (2/12/2026):
 - `now()` del database nelle scritture è diventato `laravel::now()` (`voided_at`, `matched_at`,
   `cancelled_at` delle rate, `processed_at` dei webhook): l'ora del server invece dell'inizio della
   transazione.
+
+Note delle aree delle prenotazioni (2/12/2026):
+- `space.tags` e `booking.tags` (text[]) non sono nei modelli (il modello legge `*` e ignora le
+  colonne in più): si scrivono in SQL; l'elenco degli spazi li legge col query builder come
+  `to_jsonb(tags)` in un campo `#[db(json)]`. `pass` (`space_ids uuid[]`), `space_rate` (`days
+  text[]`), `space_closure` e `space_occupation` (`period tstzrange`) restano senza modello;
+- le scritture concorrenti restano com'erano: le occupazioni (vincolo di esclusione, `unnest`,
+  `on conflict do nothing`) in SQL; i posti contati sotto il lucchetto dello spazio
+  (`lock_for_update` del modello, poi la somma dei posti col query builder); i passaggi d'ingresso
+  (`on conflict … do nothing returning` sugli indici parziali) in SQL; l'ingresso del carnet
+  sotto il lucchetto del titolo (`for update of t`, SQL). Annullo, rifiuto, cambio di stato e
+  modifica bloccano prima la prenotazione (`booking_flow::locked`) e poi scrivono con `update!`:
+  quello che prima tornava da `update … returning` si legge dalla riga bloccata;
+- `now()` del database resta dove conta l'ora: trattenute (`now() + make_interval`), limite
+  delle prenotazioni aperte, finestra dei codici d'accesso, scadenza dei pagamenti, giorno
+  dell'ingresso; `laravel::now()` solo per `synced_at` dei passaggi doppi caricati dopo;
+- l'ora e il giorno locali di un istante (`at time zone 'Europe/Rome'`) si calcolano in Rust con
+  `chrono_tz` (`booking_flow::day_of`), senza andare al database;
+- `Booking::ACTIVE` sono gli stati di `booking_flow::ACTIVE` (ancora usato dall'SQL): vanno
+  tenuti uguali; `Booking::total_cents()` legge `rate_applied.total_cents`.
 
 Restano su `sql::query` (connessione e transazione di Laravel, ma SQL scritto a mano) le aree non
 ancora passate da qui: `grep -c 'crate::sql::query' src/*.rs` dà la mappa.
