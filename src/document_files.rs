@@ -12,6 +12,8 @@ use axum::body::Bytes;
 use axum::extract::{Path, Query};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -22,7 +24,8 @@ use crate::auth::CurrentAccount;
 use crate::crypto;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
-use crate::permissions::{HEALTH_DATA_READ, PERSON_READ, PERSON_WRITE};
+use crate::models::{PersonDocumentFile as File, PersonDocumentPolicy};
+use crate::permissions::{HEALTH_DATA_READ, PERSON_WRITE};
 
 /// Dimensione massima di un file.
 pub const MAX_BYTES: usize = 10 << 20;
@@ -95,15 +98,16 @@ pub struct FileQuery {
 
 /// Persona e classe di riservatezza del documento.
 async fn document(id: Uuid) -> Result<(Uuid, String, String), AppError> {
-    crate::sql::query(
-        "select d.person_id, t.privacy_class, d.status from person_document d
-         join document_type t on t.tenant_id = d.tenant_id and t.id = d.document_type_id
-         where d.id = $1",
-    )
-    .bind(id)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)
+    db::table("person_document as d")
+        .join(
+            "document_type as t",
+            col("t.tenant_id").eq(col("d.tenant_id")) & col("t.id").eq(col("d.document_type_id")),
+        )
+        .select(["d.person_id", "t.privacy_class", "d.status"])
+        .filter(col("d.id").eq(id))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)
 }
 
 /// Salva (o sostituisce) il file del documento.
@@ -133,11 +137,11 @@ async fn store(
         body.to_vec()
     };
     let path = crate::files::put(current.tenant.id, "documenti", &data).await?;
-    let replaced: Option<String> =
-        crate::sql::query("select path from person_document_file where person_document_id = $1")
-            .bind(id)
-            .scalar_optional()
-            .await?;
+    let replaced = File::query()
+        .filter(File::person_document_id.eq(id))
+        .value(File::path)
+        .await?;
+    // SQL: upsert sul documento (`on conflict`), che riscrive anche la data del caricamento
     crate::sql::query(
         "insert into person_document_file (person_document_id, file_name, content_type, size_bytes, sha256, encrypted, path, uploaded_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -175,21 +179,28 @@ async fn load(
     id: Uuid,
     person: Uuid,
 ) -> Result<Response, AppError> {
-    let (name, kind, encrypted, path): (String, String, bool, String) = crate::sql::query(
-        "select file_name, content_type, encrypted, path from person_document_file where person_document_id = $1",
-    )
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let File {
+        file_name: name,
+        content_type: kind,
+        encrypted,
+        path,
+        ..
+    } = File::query()
+        .filter(File::person_document_id.eq(id))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
     let data = crate::files::get(current.tenant.id, "documenti", &path).await?;
     let data = if encrypted {
-        crate::sql::query(
-            "insert into audit_log (account_id, action, entity, entity_id, after) values ($1, 'read', 'person', $2, $3)",
-        )
-        .bind(current.id)
-        .bind(person)
-        .bind(json!({"person_document_file": id})).exec()
-        .await?;
+        db::table("audit_log")
+            .insert(values! {
+                account_id: current.id,
+                action: "read",
+                entity: "person",
+                entity_id: person,
+                after: json!({"person_document_file": id}),
+            })
+            .await?;
         crypto::decrypt(&state.master_key, current.tenant.id, CONTEXT, &data).await?
     } else {
         data
@@ -246,7 +257,9 @@ pub async fn download(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
-    current.require(PERSON_READ).await?;
+    current
+        .authorize(PersonDocumentPolicy::view_any, ())
+        .await?;
     let (person, class, _) = document(id).await?;
     if class == "special" {
         current.require(HEALTH_DATA_READ).await?;
