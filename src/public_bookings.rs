@@ -86,7 +86,7 @@ pub struct PublicBookingInput {
     pub waitlist: bool,
     /// Le tariffe scelte, se lo spazio ha un tariffario (solo quelle per tutti).
     #[serde(default)]
-    pub tickets: Vec<crate::price_lists::TicketLine>,
+    pub tickets: Vec<crate::actions::price_lists::TicketLine>,
 }
 
 fn one() -> i32 {

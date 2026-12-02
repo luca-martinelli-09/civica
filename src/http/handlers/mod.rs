@@ -86,6 +86,7 @@ pub mod person_standing_groups;
 pub mod persons;
 pub mod portal_document_files;
 pub mod portal_document_requests;
+pub mod price_lists;
 pub mod profiles;
 pub mod public_widget_origins;
 pub mod public_widgets;

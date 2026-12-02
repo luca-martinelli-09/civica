@@ -85,19 +85,20 @@ pub(crate) async fn create(
     let rules = rules_of(b.space_id).await?;
     // col tariffario chi prenota sceglie le tariffe, e le persone sono la loro somma
     let local = rome(b.starts_at);
-    let list = match crate::price_lists::at(b.space_id, local, rules.slot_minutes).await? {
+    let list = match crate::actions::price_lists::at(b.space_id, local, rules.slot_minutes).await? {
         Some((code, items)) => {
             let facts;
             let who = if via.office {
-                crate::price_lists::Who::Office
+                crate::actions::price_lists::Who::Office
             } else if via.account.is_some() {
                 let today = crate::tenancy::today().await?;
                 facts = crate::actions::conditions::person_facts(b.person_id, today).await?;
-                crate::price_lists::Who::Person(&facts)
+                crate::actions::price_lists::Who::Person(&facts)
             } else {
-                crate::price_lists::Who::Anonymous
+                crate::actions::price_lists::Who::Anonymous
             };
-            let lines = crate::price_lists::priced(&items, &b.tickets, &who).map_err(invalid)?;
+            let lines =
+                crate::actions::price_lists::priced(&items, &b.tickets, &who).map_err(invalid)?;
             if let Some(full) = lines.iter().find(|l| {
                 items
                     .iter()
@@ -335,7 +336,7 @@ pub(crate) fn window(rules: &crate::bookings::BookingRules, office: bool) -> Str
 /// valgono le regole di più turni (somma, una volta sola, o la formula sulla somma).
 fn list_price(
     run: &[crate::bookings::DaySlot],
-    lines: &[crate::price_lists::TicketLine],
+    lines: &[crate::actions::price_lists::TicketLine],
     rules: &crate::bookings::BookingRules,
     party: i32,
     member: bool,
@@ -426,7 +427,7 @@ async fn tariff_room(
     if mine.is_empty() {
         return Ok(());
     }
-    let taken = crate::price_lists::taken(space, from, to, Some(booking)).await?;
+    let taken = crate::actions::price_lists::taken(space, from, to, Some(booking)).await?;
     for (code, label, quantity, capacity) in mine {
         if taken.get(&code).copied().unwrap_or(0) + quantity > i64::from(capacity) {
             return Err(invalid(format!("non ci sono più posti per «{label}»")));

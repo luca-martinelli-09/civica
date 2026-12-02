@@ -21242,7 +21242,7 @@
           "bookings"
         ],
         "summary": "I tariffari dell'ente. Basta l'accesso: servono anche allo sportello.",
-        "operationId": "price_lists.list",
+        "operationId": "price_lists.index",
         "responses": {
           "200": {
             "description": "",
@@ -21269,7 +21269,7 @@
           "bookings"
         ],
         "summary": "Nuovo tariffario. Permesso `structure.manage`.",
-        "operationId": "price_lists.create",
+        "operationId": "price_lists.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21390,7 +21390,7 @@
           "bookings"
         ],
         "summary": "Toglie un tariffario che nessuno spazio usa. Permesso `structure.manage`.",
-        "operationId": "price_lists.remove",
+        "operationId": "price_lists.destroy",
         "parameters": [
           {
             "name": "price_list",

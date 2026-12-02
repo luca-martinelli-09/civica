@@ -476,7 +476,7 @@ pub struct Slot {
     pub run_cents: Vec<i64>,
     /// Le tariffe a scelta del tariffario di questo turno (della fascia, del periodo o dello
     /// spazio); vuoto = tariffa automatica.
-    pub prices: Vec<crate::price_lists::PriceChoice>,
+    pub prices: Vec<crate::actions::price_lists::PriceChoice>,
 }
 
 /// Un orario: inizio in ora locale, inizio e fine, libero da altro, posti rimasti se condiviso.
@@ -575,11 +575,11 @@ pub(crate) async fn slots_of(
     let rows = day_slots(space, q.day, rules.slot_minutes).await?;
     let plan = crate::space_periods::day_plan(space, q.day, rules.slot_minutes).await?;
     // i tariffari dei turni, letti una volta
-    let mut lists: std::collections::HashMap<String, Vec<crate::price_lists::PriceItem>> =
+    let mut lists: std::collections::HashMap<String, Vec<crate::actions::price_lists::PriceItem>> =
         Default::default();
     for code in plan.iter().filter_map(|b| b.price_list.clone()) {
         if let std::collections::hash_map::Entry::Vacant(e) = lists.entry(code) {
-            let items = crate::price_lists::items_of(e.key()).await?;
+            let items = crate::actions::price_lists::items_of(e.key()).await?;
             e.insert(items);
         }
     }
@@ -606,7 +606,7 @@ pub(crate) async fn slots_of(
         let counted =
             list_at(slot.0).is_some_and(|items| items.iter().any(|i| i.capacity.is_some()));
         takens.push(if counted {
-            crate::price_lists::taken(space, slot.1, slot.2, None).await?
+            crate::actions::price_lists::taken(space, slot.1, slot.2, None).await?
         } else {
             Default::default()
         });
@@ -636,7 +636,7 @@ pub(crate) async fn slots_of(
                 places_left,
                 run_cents,
                 prices: items
-                    .map(|items| crate::price_lists::choices(items, public, &taken))
+                    .map(|items| crate::actions::price_lists::choices(items, public, &taken))
                     .unwrap_or_default(),
             }
         })
@@ -670,7 +670,7 @@ pub struct BookableSpace {
     pub waitlist: bool,
     /// Le tariffe a scelta del tariffario dello spazio; vuoto = una tariffa automatica.
     #[sqlx(skip)]
-    pub prices: Vec<crate::price_lists::PriceChoice>,
+    pub prices: Vec<crate::actions::price_lists::PriceChoice>,
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]
@@ -724,8 +724,8 @@ pub(crate) async fn bookable_spaces(
         r.max_slots = rules.max_slots;
         r.payment_methods = rules.payment_methods;
         r.waitlist = rules.waitlist;
-        if let Some((_, items)) = crate::price_lists::of_space(r.id).await? {
-            r.prices = crate::price_lists::choices(&items, public, &Default::default());
+        if let Some((_, items)) = crate::actions::price_lists::of_space(r.id).await? {
+            r.prices = crate::actions::price_lists::choices(&items, public, &Default::default());
         }
     }
     Ok(rows)
@@ -738,7 +738,7 @@ pub struct BookingInput {
     pub starts_at: DateTime<Utc>,
     /// Le tariffe scelte, se lo spazio ha un tariffario: le persone sono la loro somma.
     #[serde(default)]
-    pub tickets: Vec<crate::price_lists::TicketLine>,
+    pub tickets: Vec<crate::actions::price_lists::TicketLine>,
     #[serde(default = "one")]
     pub party_size: i32,
     /// Gli altri giocatori.
@@ -802,7 +802,7 @@ pub struct Booking {
     pub attendees: Vec<Attendee>,
     /// Le tariffe scelte, se lo spazio ha un tariffario.
     #[sqlx(json)]
-    pub tickets: Vec<crate::price_lists::TicketLine>,
+    pub tickets: Vec<crate::actions::price_lists::TicketLine>,
     /// Quando è entrata col codice.
     pub checked_in_at: Option<DateTime<Utc>>,
     /// Il codice per l'ingresso e il link (le prenotazioni di prima non ce l'hanno).

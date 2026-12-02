@@ -25,11 +25,11 @@ use crate::http::handlers::{
     person_conditions, person_consents, person_custom_values, person_data_exports,
     person_documents, person_exports, person_imports, person_issued_documents, person_labels,
     person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
-    portal_document_requests, profiles, public_widget_origins, public_widgets, relation_types,
-    relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
-    roles, search, seasons, site, standing_group_members, standing_groups, structure,
-    tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons,
-    unit_types, units, widget_origins, widgets,
+    portal_document_requests, price_lists, profiles, public_widget_origins, public_widgets,
+    relation_types, relationship_types, resolved_terms, revenue_categories, revenue_natures,
+    role_assignments, roles, search, seasons, site, standing_group_members, standing_groups,
+    structure, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
+    trashed_persons, unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -451,10 +451,10 @@ fn routes_3() -> Api {
         .routes(routes!(bookings::change))
         .routes(routes!(bookings::set_status))
         .routes(routes!(bookings::export))
-        .routes(routes!(price_lists::list, price_lists::create))
+        .routes(routes!(price_lists::index, price_lists::store))
         .routes(routes!(inbound::list, inbound::create))
         .routes(routes!(inbound::set_active, inbound::remove))
-        .routes(routes!(price_lists::update, price_lists::remove))
+        .routes(routes!(price_lists::update, price_lists::destroy))
         .routes(routes!(passes::rule, passes::set_rule))
         .routes(routes!(passes::of_person))
 }

@@ -6535,10 +6535,10 @@ export interface paths {
             cookie?: never;
         };
         /** I tariffari dell'ente. Basta l'accesso: servono anche allo sportello. */
-        get: operations["price_lists.list"];
+        get: operations["price_lists.index"];
         put?: never;
         /** Nuovo tariffario. Permesso `structure.manage`. */
-        post: operations["price_lists.create"];
+        post: operations["price_lists.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6560,7 +6560,7 @@ export interface paths {
         put: operations["price_lists.update"];
         post?: never;
         /** Toglie un tariffario che nessuno spazio usa. Permesso `structure.manage`. */
-        delete: operations["price_lists.remove"];
+        delete: operations["price_lists.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -28193,7 +28193,7 @@ export interface operations {
             };
         };
     };
-    "price_lists.list": {
+    "price_lists.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -28212,7 +28212,7 @@ export interface operations {
             };
         };
     };
-    "price_lists.create": {
+    "price_lists.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -28294,7 +28294,7 @@ export interface operations {
             };
         };
     };
-    "price_lists.remove": {
+    "price_lists.destroy": {
         parameters: {
             query?: never;
             header?: never;
