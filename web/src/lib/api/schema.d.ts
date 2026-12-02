@@ -3828,7 +3828,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Annulla una fusione: le due schede tornano come prima. Permesso `person.merge`. */
-        post: operations["merge.undo_merge"];
+        post: operations["merges.undo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5056,7 +5056,7 @@ export interface paths {
          * Possibili doppioni: stessa email, stesso telefono, nome simile con la stessa data di nascita
          *     (o senza date). Esclusi quelli segnalati come persone diverse. Permesso `person.merge`.
          */
-        get: operations["merge.duplicates"];
+        get: operations["duplicates.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5135,7 +5135,7 @@ export interface paths {
          * Unisce due schede della stessa persona, campo per campo. Annullabile per 30 giorni.
          *     Permesso `person.merge`.
          */
-        post: operations["merge.merge"];
+        post: operations["merges.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5152,7 +5152,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Segna due schede come persone diverse: non si propongono più come doppioni. Permesso `person.merge`. */
-        post: operations["merge.not_duplicate"];
+        post: operations["not_duplicates.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5409,12 +5409,12 @@ export interface paths {
          *     comunicazione; per ogni minore rimasto senza quel tutore una nota fissata alla segreteria.
          *     Annullabile. Permesso `person.set_deceased`.
          */
-        post: operations["merge.set_deceased"];
+        post: operations["deceased.store"];
         /**
          * Annulla la registrazione del decesso (errore di segreteria): tutto torna come prima.
          *     Permesso `person.set_deceased`.
          */
-        delete: operations["merge.undo_deceased"];
+        delete: operations["deceased.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5522,7 +5522,7 @@ export interface paths {
             cookie?: never;
         };
         /** Fusioni ancora annullabili in cui la persona è la scheda che resta. Permesso `person.merge`. */
-        get: operations["merge.merges"];
+        get: operations["merges.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -22561,7 +22561,7 @@ export interface operations {
             };
         };
     };
-    "merge.undo_merge": {
+    "merges.undo": {
         parameters: {
             query?: never;
             header?: never;
@@ -25311,7 +25311,7 @@ export interface operations {
             };
         };
     };
-    "merge.duplicates": {
+    "duplicates.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -25462,7 +25462,7 @@ export interface operations {
             };
         };
     };
-    "merge.merge": {
+    "merges.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -25503,7 +25503,7 @@ export interface operations {
             };
         };
     };
-    "merge.not_duplicate": {
+    "not_duplicates.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -26069,7 +26069,7 @@ export interface operations {
             };
         };
     };
-    "merge.set_deceased": {
+    "deceased.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -26111,7 +26111,7 @@ export interface operations {
             };
         };
     };
-    "merge.undo_deceased": {
+    "deceased.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -26375,7 +26375,7 @@ export interface operations {
             };
         };
     };
-    "merge.merges": {
+    "merges.index": {
         parameters: {
             query?: never;
             header?: never;

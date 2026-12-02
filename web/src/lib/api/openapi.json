@@ -12367,7 +12367,7 @@
           "persons"
         ],
         "summary": "Annulla una fusione: le due schede tornano come prima. Permesso `person.merge`.",
-        "operationId": "merge.undo_merge",
+        "operationId": "merges.undo",
         "parameters": [
           {
             "name": "merge",
@@ -16723,7 +16723,7 @@
           "persons"
         ],
         "summary": "Possibili doppioni: stessa email, stesso telefono, nome simile con la stessa data di nascita\n(o senza date). Esclusi quelli segnalati come persone diverse. Permesso `person.merge`.",
-        "operationId": "merge.duplicates",
+        "operationId": "duplicates.index",
         "responses": {
           "200": {
             "description": "",
@@ -16975,7 +16975,7 @@
           "persons"
         ],
         "summary": "Unisce due schede della stessa persona, campo per campo. Annullabile per 30 giorni.\nPermesso `person.merge`.",
-        "operationId": "merge.merge",
+        "operationId": "merges.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -17031,7 +17031,7 @@
           "persons"
         ],
         "summary": "Segna due schede come persone diverse: non si propongono più come doppioni. Permesso `person.merge`.",
-        "operationId": "merge.not_duplicate",
+        "operationId": "not_duplicates.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -17915,7 +17915,7 @@
           "persons"
         ],
         "summary": "Registra il decesso: account disattivato, ruoli e tutele in cui è tutore chiusi, nessuna\ncomunicazione; per ogni minore rimasto senza quel tutore una nota fissata alla segreteria.\nAnnullabile. Permesso `person.set_deceased`.",
-        "operationId": "merge.set_deceased",
+        "operationId": "deceased.store",
         "parameters": [
           {
             "name": "person",
@@ -17973,7 +17973,7 @@
           "persons"
         ],
         "summary": "Annulla la registrazione del decesso (errore di segreteria): tutto torna come prima.\nPermesso `person.set_deceased`.",
-        "operationId": "merge.undo_deceased",
+        "operationId": "deceased.destroy",
         "parameters": [
           {
             "name": "person",
@@ -18390,7 +18390,7 @@
           "persons"
         ],
         "summary": "Fusioni ancora annullabili in cui la persona è la scheda che resta. Permesso `person.merge`.",
-        "operationId": "merge.merges",
+        "operationId": "merges.index",
         "parameters": [
           {
             "name": "person",

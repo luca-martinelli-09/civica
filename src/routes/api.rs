@@ -8,11 +8,12 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    children, co_guardians, custom_field_groups, custom_fields, document_files, document_requests,
-    document_types, documents, family_signups, guardianships, issued_document_signatures, notes,
-    notices, option_lists, organizations, person_consents, person_custom_values, person_documents,
-    person_relations, person_relationships, persons, portal_document_files,
-    portal_document_requests, relation_types, relationship_types, search, tenant_modules, timeline,
+    children, co_guardians, custom_field_groups, custom_fields, deceased, document_files,
+    document_requests, document_types, documents, duplicates, family_signups, guardianships,
+    issued_document_signatures, merges, not_duplicates, notes, notices, option_lists,
+    organizations, person_consents, person_custom_values, person_documents, person_relations,
+    person_relationships, persons, portal_document_files, portal_document_requests, relation_types,
+    relationship_types, search, tenant_modules, timeline,
 };
 use crate::*;
 
@@ -253,12 +254,12 @@ fn routes_1() -> Api {
         .routes(routes!(search::index))
         .routes(routes!(places::places))
         .routes(routes!(places::compute))
-        .routes(routes!(merge::duplicates))
-        .routes(routes!(merge::not_duplicate))
-        .routes(routes!(merge::merge))
-        .routes(routes!(merge::merges))
-        .routes(routes!(merge::undo_merge))
-        .routes(routes!(merge::set_deceased, merge::undo_deceased))
+        .routes(routes!(duplicates::index))
+        .routes(routes!(not_duplicates::store))
+        .routes(routes!(merges::store))
+        .routes(routes!(merges::index))
+        .routes(routes!(merges::undo))
+        .routes(routes!(deceased::store, deceased::destroy))
         .routes(routes!(person_io::export))
         .routes(routes!(person_io::labels))
         .routes(routes!(person_io::import))
