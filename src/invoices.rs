@@ -281,6 +281,7 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
     .bind(i.legal_entity_id).scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
+    // SQL: come sopra
     let recipient: Value = crate::sql::query(
         "select jsonb_build_object('name', name, 'tax_code', nullif(tax_code, ''), 'vat_number', nullif(vat_number, ''),
                                    'sdi_code', nullif(upper(sdi_code), ''), 'pec', nullif(pec, ''), 'address', address)
