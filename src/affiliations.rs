@@ -9,18 +9,21 @@ use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use axum::response::Response;
 use chrono::NaiveDate;
+use laravel::auth::Authorizable as _;
+use laravel::model::{create, row, update};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{PERSON_READ, PERSON_WRITE, STRUCTURE_MANAGE};
+use crate::models::{self, AffiliationBodyPolicy, CardPolicy};
+use crate::support::time::from_naive;
 use crate::tabular::{Cell, FileFormat, Table};
 
 const KINDS: [&str; 5] = ["fsn", "dsa", "eps", "national_network", "other"];
 
-#[derive(Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct AffiliationBody {
     /// Assente in ingresso.
     #[serde(default)]
@@ -40,10 +43,21 @@ pub struct Saved {
 #[utoipa::path(get, path = "/affiliation-bodies", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<AffiliationBody>)))]
 pub async fn bodies(current: CurrentAccount) -> Result<Json<Vec<AffiliationBody>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query("select id, code, name, kind from affiliation_body order by name")
-        .all()
+    current
+        .authorize(AffiliationBodyPolicy::view_any, ())
         .await?;
+    let rows = models::AffiliationBody::query()
+        .order_by(models::AffiliationBody::name)
+        .get()
+        .await?
+        .into_iter()
+        .map(|b| AffiliationBody {
+            id: Some(b.id),
+            code: b.code,
+            name: b.name,
+            kind: b.kind,
+        })
+        .collect();
     Ok(Json(rows))
 }
 
@@ -71,15 +85,25 @@ pub async fn save_body(
     Json(b): Json<AffiliationBody>,
 ) -> Result<Json<Saved>, AppError> {
     let code = check_body(&b)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into affiliation_body (code, name, kind) values ($1, $2, $3)
-         on conflict (tenant_id, code) do update set name = excluded.name, kind = excluded.kind returning id",
+    current.authorize(AffiliationBodyPolicy::manage, ()).await?;
+    models::AffiliationBody::upsert(
+        [row!(models::AffiliationBody {
+            code: &code,
+            name: b.name.trim(),
+            kind: &b.kind,
+        })],
+        (
+            models::AffiliationBody::tenant_id,
+            models::AffiliationBody::code,
+        ),
+        [models::AffiliationBody::name, models::AffiliationBody::kind],
     )
-    .bind(code)
-    .bind(b.name.trim())
-    .bind(&b.kind).scalar_one()
     .await?;
+    let id = models::AffiliationBody::query()
+        .filter(models::AffiliationBody::code.eq(&code))
+        .value(models::AffiliationBody::id)
+        .await?
+        .ok_or(AppError::NotFound)?;
     Ok(Json(Saved { id }))
 }
 
@@ -121,7 +145,8 @@ pub async fn cards(
     current: CurrentAccount,
     Query(q): Query<CardsQuery>,
 ) -> Result<Json<Vec<Card>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(CardPolicy::view_any, ()).await?;
+    // SQL: join con persona ed ente, ordinate per i loro nomi
     let rows = crate::sql::query_built(&format!(
         "{CARD_SELECT} where ($1::uuid is null or c.affiliation_body_id = $1) and ($2::uuid is null or c.season_id = $2)
            and ($3::date is null or $3 between c.valid_from and c.valid_to)
@@ -141,7 +166,8 @@ pub async fn of_person(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<Card>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(CardPolicy::view_any, ()).await?;
+    // SQL: come sopra
     let rows = crate::sql::query_built(&format!(
         "{CARD_SELECT} where c.person_id = $1 order by c.valid_from desc"
     ))
@@ -190,40 +216,34 @@ pub async fn create(
     if c.valid_to < c.valid_from || (number.is_some() && c.person_ids.len() != 1) {
         return Err(AppError::DatesInvalid);
     }
-    current.require(PERSON_WRITE).await?;
+    current.authorize(CardPolicy::write, ()).await?;
+    let (valid_from, valid_to) = (from_naive(c.valid_from), from_naive(c.valid_to));
     let mut out = CardsCreated {
         created: 0,
         skipped: vec![],
     };
     for person in &c.person_ids {
-        let overlap: bool = crate::sql::query(
-            "select exists (select 1 from card where person_id = $1 and affiliation_body_id = $2
-                              and valid_from <= $4 and valid_to >= $3)",
-        )
-        .bind(person)
-        .bind(c.affiliation_body_id)
-        .bind(c.valid_from)
-        .bind(c.valid_to)
-        .scalar_one()
-        .await?;
+        let overlap = models::Card::query()
+            .filter(models::Card::person_id.eq(person))
+            .filter(models::Card::affiliation_body_id.eq(c.affiliation_body_id))
+            .filter(models::Card::valid_from.le(valid_to) & models::Card::valid_to.ge(valid_from))
+            .exists()
+            .await?;
         if overlap {
             out.skipped.push(*person);
             continue;
         }
-        crate::sql::query(
-            "insert into card (person_id, affiliation_body_id, section_id, season_id, card_number, card_type,
-                               valid_from, valid_to, insurance)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-        )
-        .bind(person)
-        .bind(c.affiliation_body_id)
-        .bind(c.section_id)
-        .bind(c.season_id)
-        .bind(number)
-        .bind(c.card_type.as_deref().filter(|t| !t.is_empty()))
-        .bind(c.valid_from)
-        .bind(c.valid_to)
-        .bind(c.insurance.as_deref().filter(|i| !i.is_empty())).exec()
+        create!(models::Card {
+            person_id: person,
+            affiliation_body_id: c.affiliation_body_id,
+            section_id: c.section_id,
+            season_id: c.season_id,
+            card_number: number,
+            card_type: c.card_type.as_deref().filter(|t| !t.is_empty()),
+            valid_from,
+            valid_to,
+            insurance: c.insurance.as_deref().filter(|i| !i.is_empty()),
+        })
         .await
         .map_err(|e| match crate::sql::db_error(&e) {
             Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
@@ -249,17 +269,14 @@ pub async fn set_number(
     Path(id): Path<Uuid>,
     Json(n): Json<CardNumber>,
 ) -> Result<StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
-    let done = crate::sql::query("update card set card_number = $2 where id = $1")
-        .bind(id)
-        .bind(
-            n.card_number
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty()),
-        )
-        .exec()
-        .await?;
+    current.authorize(CardPolicy::write, ()).await?;
+    let card_number = n
+        .card_number
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let done =
+        update!(models::Card::query().filter(models::Card::id.eq(id)) { card_number }).await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
@@ -281,11 +298,10 @@ pub(crate) async fn cards_table(
     affiliation_body_id: Uuid,
     season_id: Option<Uuid>,
 ) -> Result<Table, AppError> {
-    let body: String = crate::sql::query("select code from affiliation_body where id = $1")
-        .bind(affiliation_body_id)
-        .scalar_optional()
+    let body = models::AffiliationBody::find(affiliation_body_id)
         .await?
-        .ok_or(AppError::NotFound)?;
+        .ok_or(AppError::NotFound)?
+        .code;
     type Row = (
         String,
         String,
@@ -304,6 +320,7 @@ pub(crate) async fn cards_table(
         NaiveDate,
         NaiveDate,
     );
+    // SQL: anagrafica dalla join con la persona, ordinate per cognome e nome
     let rows: Vec<Row> = crate::sql::query(
         "select p.last_name, p.first_name, p.tax_code, p.sex, p.birth_date, p.birth_place, p.citizenship, p.street,
                 p.postal_code, p.city, p.province, p.email, c.card_number, c.card_type, c.valid_from, c.valid_to
@@ -373,7 +390,7 @@ pub async fn export(
     current: CurrentAccount,
     Query(q): Query<ExportQuery>,
 ) -> Result<Response, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(CardPolicy::view_any, ()).await?;
     let table = cards_table(
         &current.tenant.default_locale,
         q.affiliation_body_id,
