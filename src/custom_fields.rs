@@ -338,16 +338,15 @@ pub(crate) async fn visible_values(
 }
 
 async fn list_items() -> Result<HashMap<Uuid, Vec<String>>, AppError> {
-    Ok(
-        crate::sql::query("select option_list_id, code from option_item where active")
-            .all::<(Uuid, String)>()
-            .await?
-            .into_iter()
-            .fold(HashMap::new(), |mut acc, (l, c)| {
-                acc.entry(l).or_default().push(c);
-                acc
-            }),
-    )
+    Ok(models::OptionItem::query()
+        .filter(models::OptionItem::active.eq(true))
+        .get()
+        .await?
+        .into_iter()
+        .fold(HashMap::new(), |mut acc, i| {
+            acc.entry(i.option_list_id).or_default().push(i.code);
+            acc
+        }))
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]
