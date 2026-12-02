@@ -5,6 +5,7 @@
 
 use crate::sql::Fetch as _;
 use chrono::{Datelike, NaiveDateTime, NaiveTime, Timelike};
+use laravel::db::{self, col, values};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -83,18 +84,24 @@ pub fn facts(local: NaiveDateTime, minutes: i64, people: i32, member: bool) -> F
 
 /// La persona è socia, oggi, dell'entità dello spazio.
 pub(crate) async fn is_member(space: Uuid, person: Uuid) -> Result<bool, AppError> {
-    Ok(crate::sql::query(
-        "select exists (select 1 from membership m
-                        join section u on u.tenant_id = m.tenant_id and u.legal_entity_id = m.legal_entity_id
-                        join space s on s.tenant_id = u.tenant_id and s.section_id = u.id
-                        where s.id = $1 and m.person_id = $2 and m.ended_on is null)",
-    )
-    .bind(space)
-    .bind(person).scalar_one()
-    .await?)
+    Ok(db::table("membership as m")
+        .join(
+            "section as u",
+            col("u.tenant_id").eq(col("m.tenant_id"))
+                & col("u.legal_entity_id").eq(col("m.legal_entity_id")),
+        )
+        .join(
+            "space as s",
+            col("s.tenant_id").eq(col("u.tenant_id")) & col("s.section_id").eq(col("u.id")),
+        )
+        .filter(col("s.id").eq(space) & col("m.person_id").eq(person))
+        .filter(col("m.ended_on").is_null())
+        .exists()
+        .await?)
 }
 
 pub(crate) async fn rates_of(space: Uuid) -> Result<Vec<Rate>, AppError> {
+    // SQL: `days` è un text[], che il query builder non legge
     Ok(crate::sql::query(
         "select code, label, pricing_mode, amount_cents, days, from_time, to_time, condition, formula,
                 max_amount_cents, version
@@ -138,18 +145,17 @@ pub fn check(rates: &[Rate], may_formula: bool) -> Result<(), String> {
 
 /// Ritira le tariffe in vigore e salva le nuove come versione successiva.
 pub(crate) async fn save(space: Uuid, rates: &[Rate]) -> Result<(), AppError> {
-    let previous: i32 =
-        crate::sql::query("select coalesce(max(version), 0) from space_rate where space_id = $1")
-            .bind(space)
-            .scalar_one()
-            .await?;
-    crate::sql::query(
-        "update space_rate set retired_at = now() where space_id = $1 and retired_at is null",
-    )
-    .bind(space)
-    .exec()
-    .await?;
+    let previous: i32 = db::table("space_rate")
+        .filter(col("space_id").eq(space))
+        .max("version")
+        .await?
+        .unwrap_or(0);
+    db::table("space_rate")
+        .filter(col("space_id").eq(space) & col("retired_at").is_null())
+        .update(values! { retired_at: db::raw!("now()") })
+        .await?;
     for (sort, r) in rates.iter().enumerate() {
+        // SQL: `days` è un text[], che il query builder non lega
         crate::sql::query(
             "insert into space_rate (space_id, code, label, pricing_mode, amount_cents, days, from_time, to_time, sort,
                                      condition, formula, max_amount_cents, version)
