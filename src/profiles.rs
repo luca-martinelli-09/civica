@@ -14,7 +14,8 @@ use crate::auth::CurrentAccount;
 use crate::config_api::{StepUp, run_import};
 use crate::config_io::ConfigImportReport;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::PERSON_READ;
+use crate::models::{PersonPolicy, TenantProfile};
+use laravel::auth::Authorizable as _;
 
 struct Profile {
     code: &'static str,
@@ -77,11 +78,8 @@ pub struct ProfileInfo {
 #[utoipa::path(get, path = "/profiles", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<ProfileInfo>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<ProfileInfo>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let applied: Vec<(String, i32)> =
-        crate::sql::query("select profile_code, profile_version from tenant_profile")
-            .all()
-            .await?;
+    current.authorize(PersonPolicy::view_any, ()).await?;
+    let applied = TenantProfile::all().await?;
     Ok(Json(
         PROFILES
             .iter()
@@ -90,7 +88,10 @@ pub async fn list(current: CurrentAccount) -> Result<Json<Vec<ProfileInfo>>, App
                 name: p.name.into(),
                 description: p.description.into(),
                 version: p.version,
-                applied_version: applied.iter().find(|(c, _)| c == p.code).map(|(_, v)| *v),
+                applied_version: applied
+                    .iter()
+                    .find(|a| a.profile_code == p.code)
+                    .map(|a| a.profile_version),
             })
             .collect(),
     ))
@@ -163,6 +164,7 @@ pub(crate) async fn install(
         Some((p.code, p.version)),
     )
     .await?;
+    // SQL: platform.tenant non ha un modello, e `hidden_modules` è un array `text[]`
     crate::sql::query("update platform.tenant set hidden_modules = $2 where id = $1")
         .bind(current.tenant.id)
         .bind(p.hidden_modules)

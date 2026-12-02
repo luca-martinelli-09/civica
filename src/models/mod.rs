@@ -35,6 +35,7 @@ mod section;
 mod standing_group;
 mod standing_group_membership;
 mod tenant_domain;
+mod tenant_profile;
 mod term_label;
 mod unit_type;
 
@@ -72,6 +73,7 @@ pub use section::{Section, SectionPolicy};
 pub use standing_group::{StandingGroup, StandingGroupPolicy};
 pub use standing_group_membership::{StandingGroupMembership, StandingGroupMembershipPolicy};
 pub use tenant_domain::{TenantDomain, TenantDomainPolicy};
+pub use tenant_profile::TenantProfile;
 pub use term_label::{TermLabel, TermLabelPolicy};
 pub use unit_type::UnitType;
 
