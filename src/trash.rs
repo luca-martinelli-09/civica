@@ -6,6 +6,8 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
+use laravel::db::{self, col};
+use laravel::model::update;
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
@@ -13,6 +15,7 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
+use crate::models::{Account, Person};
 use crate::permissions::{PERSON_WRITE, TRASH_RESTORE};
 
 // shortcut: 30 giorni fissi; diventa un'impostazione dell'ente (7–90) con platform.tenant.settings.
@@ -26,24 +29,22 @@ const RETENTION_DAYS: i32 = 30;
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn delete(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.require(PERSON_WRITE).await?;
-    let has_account: Option<bool> = crate::sql::query(
-        "select exists (select 1 from account a where a.tenant_id = p.tenant_id and a.person_id = p.id
-                         and a.status = 'active')
-         from person p where p.id = $1 and p.deleted_at is null",
-    )
-    .bind(id).scalar_optional()
-    .await?;
-    match has_account {
-        None => return Err(AppError::NotFound),
-        Some(true) => return Err(AppError::PersonHasAccount),
-        Some(false) => {}
+    let mut person = Person::query()
+        .filter(Person::id.eq(id) & Person::deleted_at.is_null())
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let has_account = Account::query()
+        .filter(Account::person_id.eq(id) & Account::status.eq("active"))
+        .exists()
+        .await?;
+    if has_account {
+        return Err(AppError::PersonHasAccount);
     }
-    crate::sql::query(
-        "update person set deleted_at = now(), deleted_by_account_id = $2 where id = $1",
-    )
-    .bind(id)
-    .bind(current.id)
-    .exec()
+    update!(person {
+        deleted_at: laravel::now().timestamp(),
+        deleted_by_account_id: current.id,
+    })
     .await?;
     events::emit("person.deleted", "person", id, json!({})).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -65,6 +66,8 @@ pub struct TrashedPerson {
     responses((status = 200, body = Vec<TrashedPerson>), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<TrashedPerson>>, AppError> {
     current.require(TRASH_RESTORE).await?;
+    // SQL: termine in giorni di calendario nel fuso dell'ente (`make_interval`) e nome di chi ha
+    // eliminato, da account e persona
     let rows = crate::sql::query(
         "select p.id, p.first_name, p.last_name, p.deleted_at,
                 (select d.first_name || ' ' || d.last_name from account a
@@ -91,13 +94,12 @@ pub async fn restore(
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     current.require(TRASH_RESTORE).await?;
-    let restored = crate::sql::query(
-        "update person set deleted_at = null, deleted_by_account_id = null
-         where id = $1 and deleted_at > now() - make_interval(days => $2)",
-    )
-    .bind(id)
-    .bind(RETENTION_DAYS)
-    .exec()
+    let restored = update!(Person::query()
+        .filter(Person::id.eq(id))
+        .filter(within_retention()) {
+        deleted_at: None::<laravel::time::Timestamp>,
+        deleted_by_account_id: None::<Uuid>,
+    })
     .await?;
     if restored == 0 {
         return Err(AppError::NotFound);
@@ -108,22 +110,34 @@ pub async fn restore(
 
 /// Le persone nel cestino da più di `RETENTION_DAYS` giorni non si ripristinano più: si
 /// anonimizzano come per il diritto alla cancellazione, perché i loro dati non restino (worker).
+/// Nel cestino da meno di `RETENTION_DAYS` giorni (di calendario, nel fuso dell'ente).
+fn within_retention() -> db::Condition {
+    let days = RETENTION_DAYS;
+    db::raw!("deleted_at > now() - make_interval(days => {days}::int)").into()
+}
+
 pub async fn purge() -> Result<u64, AppError> {
-    let tenants: Vec<Uuid> =
-        crate::sql::query("select id from platform.tenant where status = 'active'")
-            .scalar_all()
-            .await?;
+    let tenants: Vec<Uuid> = db::table("platform.tenant")
+        .filter(col("status").eq("active"))
+        .pluck("id")
+        .await?;
     let mut purged = 0;
     for tenant in tenants {
         let one = crate::tenancy::run(tenant, async || {
-            let due: Vec<Uuid> = crate::sql::query(
-                "select id from person
-                 where deleted_at < now() - make_interval(days => $1) and merged_into_person_id is null
-                   and not (first_name = 'Persona' and last_name like 'anonima %')
-                 for update skip locked",
-            )
-            .bind(RETENTION_DAYS).scalar_all()
-            .await?;
+            let days = RETENTION_DAYS;
+            let due = Person::query()
+                .filter(db::raw!(
+                    "deleted_at < now() - make_interval(days => {days}::int)"
+                ))
+                .filter(Person::merged_into_person_id.is_null())
+                .filter(
+                    !(Person::first_name.eq("Persona")
+                        & Person::last_name.like_case_sensitive("anonima %")),
+                )
+                .lock_for_update()
+                .skip_locked()
+                .pluck(Person::id)
+                .await?;
             for id in due {
                 crate::gdpr::anonymize(id, None).await?;
                 purged += 1;
