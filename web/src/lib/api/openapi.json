@@ -11258,7 +11258,7 @@
           "members"
         ],
         "summary": "Domande di ammissione, dalla più vecchia. Permesso `person.read`.",
-        "operationId": "admissions.list",
+        "operationId": "membership_applications.index",
         "parameters": [
           {
             "name": "status",
@@ -11299,7 +11299,7 @@
           "members"
         ],
         "summary": "Registra una domanda di ammissione (dallo sportello; dal portale arriva con F5).\nPermesso `person.write`.",
-        "operationId": "admissions.create",
+        "operationId": "membership_applications.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11355,7 +11355,7 @@
           "members"
         ],
         "summary": "Decide una domanda: approvata, il socio entra nel libro con la data e la delibera; respinta,\nresta con il motivo. Permesso `membership.admit`.",
-        "operationId": "admissions.decide",
+        "operationId": "membership_applications.decide",
         "parameters": [
           {
             "name": "membership_application",
@@ -11422,7 +11422,7 @@
           "members"
         ],
         "summary": "Quota pagata su una domanda con ammissione al pagamento: il socio entra subito, con il periodo\ncoperto, e compare fra quelli da ratificare. Gli incassi veri arrivano con F4 e chiameranno\nquesto stesso passaggio. Permesso `membership.admit`.",
-        "operationId": "admissions.pay",
+        "operationId": "membership_applications.pay",
         "parameters": [
           {
             "name": "membership_application",
@@ -11758,7 +11758,7 @@
           "members"
         ],
         "summary": "Libro soci da stampare o conservare: tutti i soci dell'entità, anche cessati, per numero.\nPermesso `person.read`.",
-        "operationId": "admissions.book",
+        "operationId": "membership_book.show",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -11822,7 +11822,7 @@
           "members"
         ],
         "summary": "Soci maggiorenni ancora in una categoria da minorenne: la proposta di cambio categoria\n(con il voto e la quota dal periodo successivo, secondo le regole). Permesso `person.read`.",
-        "operationId": "admissions.coming_of_age",
+        "operationId": "coming_of_age.index",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -11865,7 +11865,7 @@
           "members"
         ],
         "summary": "Soci scaduti oltre la tolleranza: lo stato calcolato non vale più come socio in regola. È\nl'elenco proposto al consiglio; la decadenza è uno stato manuale con la delibera.\nPermesso `person.read`.",
-        "operationId": "admissions.lapsing",
+        "operationId": "lapsing_memberships.index",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -11908,7 +11908,7 @@
           "members"
         ],
         "summary": "Ratifica in blocco le ammissioni al pagamento con la delibera. Permesso `membership.admit`.",
-        "operationId": "admissions.ratify",
+        "operationId": "membership_ratifications.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11947,7 +11947,7 @@
           "members"
         ],
         "summary": "Rinnovo in blocco: registra la quota pagata lo stesso giorno per più soci e ne ricalcola lo\nstato. Chi è già coperto in quella data viene saltato. Permesso `membership.admit`.",
-        "operationId": "admissions.renew",
+        "operationId": "membership_renewals.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -11983,7 +11983,7 @@
           "members"
         ],
         "summary": "Soci entrati al pagamento e non ancora ratificati dal consiglio. Permesso `person.read`.",
-        "operationId": "admissions.to_ratify",
+        "operationId": "membership_ratifications.index",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -12073,7 +12073,7 @@
           "members"
         ],
         "summary": "Cambia la categoria di un socio (es. da allievo a ordinario). Permesso `membership.admit`.",
-        "operationId": "admissions.change_category",
+        "operationId": "membership_categories.update",
         "parameters": [
           {
             "name": "membership",

@@ -187,7 +187,8 @@ pub(crate) async fn build(
         }
         "members" | "enrolled" => scoped(code, p).await,
         "members_book" => {
-            crate::admissions::members_book_table(locale, p.legal_entity_id.unwrap()).await
+            crate::actions::memberships::members_book_table(locale, p.legal_entity_id.unwrap())
+                .await
         }
         "cards" => {
             crate::affiliations::cards_table(locale, p.affiliation_body_id.unwrap(), p.season_id)

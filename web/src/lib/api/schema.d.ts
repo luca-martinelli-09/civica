@@ -3461,13 +3461,13 @@ export interface paths {
             cookie?: never;
         };
         /** Domande di ammissione, dalla più vecchia. Permesso `person.read`. */
-        get: operations["admissions.list"];
+        get: operations["membership_applications.index"];
         put?: never;
         /**
          * Registra una domanda di ammissione (dallo sportello; dal portale arriva con F5).
          *     Permesso `person.write`.
          */
-        post: operations["admissions.create"];
+        post: operations["membership_applications.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3487,7 +3487,7 @@ export interface paths {
          * Decide una domanda: approvata, il socio entra nel libro con la data e la delibera; respinta,
          *     resta con il motivo. Permesso `membership.admit`.
          */
-        post: operations["admissions.decide"];
+        post: operations["membership_applications.decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3508,7 +3508,7 @@ export interface paths {
          *     coperto, e compare fra quelli da ratificare. Gli incassi veri arrivano con F4 e chiameranno
          *     questo stesso passaggio. Permesso `membership.admit`.
          */
-        post: operations["admissions.pay"];
+        post: operations["membership_applications.pay"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3596,7 +3596,7 @@ export interface paths {
          * Libro soci da stampare o conservare: tutti i soci dell'entità, anche cessati, per numero.
          *     Permesso `person.read`.
          */
-        get: operations["admissions.book"];
+        get: operations["membership_book.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3616,7 +3616,7 @@ export interface paths {
          * Soci maggiorenni ancora in una categoria da minorenne: la proposta di cambio categoria
          *     (con il voto e la quota dal periodo successivo, secondo le regole). Permesso `person.read`.
          */
-        get: operations["admissions.coming_of_age"];
+        get: operations["coming_of_age.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3637,7 +3637,7 @@ export interface paths {
          *     l'elenco proposto al consiglio; la decadenza è uno stato manuale con la delibera.
          *     Permesso `person.read`.
          */
-        get: operations["admissions.lapsing"];
+        get: operations["lapsing_memberships.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3656,7 +3656,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Ratifica in blocco le ammissioni al pagamento con la delibera. Permesso `membership.admit`. */
-        post: operations["admissions.ratify"];
+        post: operations["membership_ratifications.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3676,7 +3676,7 @@ export interface paths {
          * Rinnovo in blocco: registra la quota pagata lo stesso giorno per più soci e ne ricalcola lo
          *     stato. Chi è già coperto in quella data viene saltato. Permesso `membership.admit`.
          */
-        post: operations["admissions.renew"];
+        post: operations["membership_renewals.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3691,7 +3691,7 @@ export interface paths {
             cookie?: never;
         };
         /** Soci entrati al pagamento e non ancora ratificati dal consiglio. Permesso `person.read`. */
-        get: operations["admissions.to_ratify"];
+        get: operations["membership_ratifications.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3726,7 +3726,7 @@ export interface paths {
         };
         get?: never;
         /** Cambia la categoria di un socio (es. da allievo a ordinario). Permesso `membership.admit`. */
-        put: operations["admissions.change_category"];
+        put: operations["membership_categories.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -21868,7 +21868,7 @@ export interface operations {
             };
         };
     };
-    "admissions.list": {
+    "membership_applications.index": {
         parameters: {
             query?: {
                 /** @description Assente = solo quelle in attesa. */
@@ -21890,7 +21890,7 @@ export interface operations {
             };
         };
     };
-    "admissions.create": {
+    "membership_applications.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -21931,7 +21931,7 @@ export interface operations {
             };
         };
     };
-    "admissions.decide": {
+    "membership_applications.decide": {
         parameters: {
             query?: never;
             header?: never;
@@ -21975,7 +21975,7 @@ export interface operations {
             };
         };
     };
-    "admissions.pay": {
+    "membership_applications.pay": {
         parameters: {
             query?: never;
             header?: never;
@@ -22188,7 +22188,7 @@ export interface operations {
             };
         };
     };
-    "admissions.book": {
+    "membership_book.show": {
         parameters: {
             query: {
                 legal_entity_id: string;
@@ -22221,7 +22221,7 @@ export interface operations {
             };
         };
     };
-    "admissions.coming_of_age": {
+    "coming_of_age.index": {
         parameters: {
             query?: {
                 legal_entity_id?: string | null;
@@ -22242,7 +22242,7 @@ export interface operations {
             };
         };
     };
-    "admissions.lapsing": {
+    "lapsing_memberships.index": {
         parameters: {
             query?: {
                 legal_entity_id?: string | null;
@@ -22263,7 +22263,7 @@ export interface operations {
             };
         };
     };
-    "admissions.ratify": {
+    "membership_ratifications.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -22294,7 +22294,7 @@ export interface operations {
             };
         };
     };
-    "admissions.renew": {
+    "membership_renewals.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -22317,7 +22317,7 @@ export interface operations {
             };
         };
     };
-    "admissions.to_ratify": {
+    "membership_ratifications.index": {
         parameters: {
             query?: {
                 legal_entity_id?: string | null;
@@ -22368,7 +22368,7 @@ export interface operations {
             };
         };
     };
-    "admissions.change_category": {
+    "membership_categories.update": {
         parameters: {
             query?: never;
             header?: never;

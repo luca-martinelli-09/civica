@@ -1,0 +1,283 @@
+//! Domande di ammissione con la modalità del tipo di tessera (analisi M3): delibera del consiglio,
+//! ammissione al pagamento con ratifica successiva, o delegata a chi ha `membership.admit`.
+
+use crate::sql::Fetch as _;
+use chrono::{DateTime, NaiveDate, Utc};
+use laravel::db::{self, col};
+use laravel::http::{Created, Json};
+use laravel::model::{create, update};
+use laravel::prelude::{Authorizable as _, Params, Query, Valid};
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::actions::memberships::{NewMembership, insert_membership};
+use crate::auth::CurrentAccount;
+use crate::error::{AppError, ErrorBody};
+use crate::http::handlers::memberships::Saved;
+use crate::membership::{self, Duration};
+use crate::models::{Membership, MembershipApplication, MembershipPeriod, MembershipPolicy};
+use crate::permissions::PERSON_WRITE;
+use crate::support::time::{from_naive, to_naive};
+
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct Application {
+    pub id: Uuid,
+    pub legal_entity_id: Uuid,
+    pub person_id: Uuid,
+    pub first_name: String,
+    pub last_name: String,
+    pub membership_type_id: Option<Uuid>,
+    pub type_name: Option<String>,
+    /// `board_resolution`, `on_payment_with_ratification`, `delegated`.
+    pub admission_mode: Option<String>,
+    pub category: Option<String>,
+    pub submitted_at: DateTime<Utc>,
+    /// `pending`, `approved`, `rejected`, `withdrawn`.
+    pub status: String,
+    pub decided_on: Option<NaiveDate>,
+    pub decision_ref: Option<String>,
+    pub rejection_reason: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct ApplicationInput {
+    pub person_id: Uuid,
+    pub membership_type_id: Uuid,
+    pub category: String,
+}
+
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ApplicationsQuery {
+    /// Assente = solo quelle in attesa.
+    #[param(nullable)]
+    pub status: Option<String>,
+}
+
+const APPLICATION_SELECT: &str = "select a.id, a.legal_entity_id, a.person_id, p.first_name, p.last_name,
+        a.membership_type_id, coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
+        t.admission_mode, a.category, a.submitted_at, a.status, a.decided_on, a.decision_ref, a.rejection_reason
+     from membership_application a
+     join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
+     left join membership_type t on t.tenant_id = a.tenant_id and t.id = a.membership_type_id";
+
+/// Domande di ammissione, dalla più vecchia. Permesso `person.read`.
+#[utoipa::path(get, path = "/membership-applications", tag = "members", params(ApplicationsQuery),
+    security(("session" = [])), responses((status = 200, body = Vec<Application>)))]
+pub async fn index(
+    current: CurrentAccount,
+    Query(q): Query<ApplicationsQuery>,
+) -> laravel::Result<Json<Vec<Application>>> {
+    current.authorize(MembershipPolicy::view_any, ()).await?;
+    // SQL: join con persona e tipo (nome nella lingua), righe coi tipi chrono del contratto
+    let rows = crate::sql::query_built(&format!(
+        "{APPLICATION_SELECT} where a.status = coalesce($2, 'pending') order by a.submitted_at"
+    ))
+    .bind(&current.tenant.default_locale)
+    .bind(q.status)
+    .all()
+    .await?;
+    Ok(Json(rows))
+}
+
+/// Registra una domanda di ammissione (dallo sportello; dal portale arriva con F5).
+/// Permesso `person.write`.
+#[utoipa::path(post, path = "/membership-applications", tag = "members", request_body = ApplicationInput,
+    security(("session" = [])),
+    responses((status = 201, body = Saved),
+              (status = 400, body = ErrorBody, description = "`membership.invalid`"),
+              (status = 409, body = ErrorBody, description = "`membership.already_member`")))]
+pub async fn store(
+    current: CurrentAccount,
+    Valid(a): Valid<ApplicationInput>,
+) -> laravel::Result<Created<Saved>> {
+    if a.category.trim().is_empty() {
+        return Err(AppError::MembershipInvalid.into());
+    }
+    current.require(PERSON_WRITE).await?;
+    let entity: Uuid = db::table("membership_type")
+        .filter(col("id").eq(a.membership_type_id) & col("active").eq(true))
+        .value("legal_entity_id")
+        .await?
+        .ok_or(AppError::MembershipInvalid)?;
+    let member = Membership::query()
+        .filter(Membership::legal_entity_id.eq(entity) & Membership::person_id.eq(a.person_id))
+        .filter(Membership::is_active())
+        .exists()
+        .await?;
+    if member {
+        return Err(AppError::AlreadyMember.into());
+    }
+    let application = create!(MembershipApplication {
+        legal_entity_id: entity,
+        person_id: a.person_id,
+        membership_type_id: a.membership_type_id,
+        category: a.category.trim(),
+        submitted_by_account_id: current.id,
+    })
+    .await?;
+    Ok(Created(Saved { id: application.id }))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct Decision {
+    pub approve: bool,
+    #[schema(value_type = NaiveDate)]
+    pub decided_on: laravel::time::civil::Date,
+    /// Delibera: obbligatoria per approvare con la modalità `board_resolution`.
+    pub decision_ref: Option<String>,
+    /// Obbligatorio per respingere.
+    pub rejection_reason: Option<String>,
+}
+
+/// La domanda in attesa, bloccata fino alla fine della transazione, con la modalità d'ammissione
+/// del suo tipo di tessera.
+pub(crate) async fn pending(id: Uuid) -> Result<(MembershipApplication, Uuid, String), AppError> {
+    let application = MembershipApplication::query()
+        .filter(MembershipApplication::id.eq(id) & MembershipApplication::is_pending())
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let type_id = application.membership_type_id.ok_or(AppError::NotFound)?;
+    let mode: String = db::table("membership_type")
+        .filter(col("id").eq(type_id))
+        .value("admission_mode")
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok((application, type_id, mode))
+}
+
+/// Decide una domanda: approvata, il socio entra nel libro con la data e la delibera; respinta,
+/// resta con il motivo. Permesso `membership.admit`.
+#[utoipa::path(post, path = "/membership-applications/{membership_application}/decision", tag = "members",
+    params(("membership_application" = Uuid, Path)), request_body = Decision, security(("session" = [])),
+    responses((status = 200, body = Saved, description = "Socio creato (o domanda respinta: id della domanda)"),
+              (status = 400, body = ErrorBody, description = "`membership.resolution_required`, `membership.invalid`"),
+              (status = 404, body = ErrorBody, description = "`not_found`: domanda inesistente o già decisa")))]
+pub async fn decide(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+    Valid(d): Valid<Decision>,
+) -> laravel::Result<Json<Saved>> {
+    let reference = d
+        .decision_ref
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    current.authorize(MembershipPolicy::admit, ()).await?;
+    let (mut application, type_id, mode) = pending(id).await?;
+    if !d.approve {
+        let reason = d
+            .rejection_reason
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or(AppError::MembershipInvalid)?;
+        update!(application {
+            status: "rejected",
+            decided_on: d.decided_on,
+            decision_ref: reference,
+            rejection_reason: reason,
+        })
+        .await?;
+        return Ok(Json(Saved { id }));
+    }
+    if mode == "board_resolution" && reference.is_none() {
+        return Err(AppError::ResolutionRequired.into());
+    }
+    update!(application {
+        status: "approved",
+        decided_on: d.decided_on,
+        decision_ref: reference,
+    })
+    .await?;
+    let category = application.category.clone().unwrap_or_default();
+    let member = insert_membership(&NewMembership {
+        legal_entity_id: application.legal_entity_id,
+        person_id: application.person_id,
+        membership_type_id: type_id,
+        category: &category,
+        admitted_on: to_naive(d.decided_on),
+        admission_ref: reference,
+        ratified_on: Some(to_naive(d.decided_on)),
+        application_id: Some(id),
+    })
+    .await?;
+    Ok(Json(Saved { id: member }))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct Payment {
+    #[schema(value_type = NaiveDate)]
+    pub paid_on: laravel::time::civil::Date,
+}
+
+/// Quota pagata su una domanda con ammissione al pagamento: il socio entra subito, con il periodo
+/// coperto, e compare fra quelli da ratificare. Gli incassi veri arrivano con F4 e chiameranno
+/// questo stesso passaggio. Permesso `membership.admit`.
+#[utoipa::path(post, path = "/membership-applications/{membership_application}/payment", tag = "members",
+    params(("membership_application" = Uuid, Path)), request_body = Payment, security(("session" = [])),
+    responses((status = 200, body = Saved, description = "Socio creato"),
+              (status = 400, body = ErrorBody, description = "`membership.invalid`: il tipo non ammette al pagamento")))]
+pub async fn pay(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+    Valid(p): Valid<Payment>,
+) -> laravel::Result<Json<Saved>> {
+    current.authorize(MembershipPolicy::admit, ()).await?;
+    let (mut application, type_id, mode) = pending(id).await?;
+    if mode != "on_payment_with_ratification" {
+        return Err(AppError::MembershipInvalid.into());
+    }
+    update!(application {
+        status: "approved",
+        decided_on: p.paid_on,
+    })
+    .await?;
+    let category = application.category.clone().unwrap_or_default();
+    let member = insert_membership(&NewMembership {
+        legal_entity_id: application.legal_entity_id,
+        person_id: application.person_id,
+        membership_type_id: type_id,
+        category: &category,
+        admitted_on: to_naive(p.paid_on),
+        admission_ref: None,
+        ratified_on: None,
+        application_id: Some(id),
+    })
+    .await?;
+    // SQL: durata del tipo di tessera da un `interval`
+    let (kind, months, days, fixed_start, rollover): (String, i32, i32, Option<String>, Option<String>) = crate::sql::query(
+        "select period_kind, (extract(year from duration) * 12 + extract(month from duration))::int,
+                extract(day from duration)::int, fixed_start, rollover_day from membership_type where id = $1",
+    )
+    .bind(type_id).one()
+    .await?;
+    let (starts_on, ends_on) = membership::period_for(
+        kind == "rolling",
+        Duration { months, days },
+        fixed_start.as_deref(),
+        rollover.as_deref(),
+        to_naive(p.paid_on),
+    )
+    .ok_or(AppError::MembershipInvalid)?;
+    create!(MembershipPeriod {
+        membership_id: member,
+        membership_type_id: type_id,
+        starts_on: from_naive(starts_on),
+        ends_on: from_naive(ends_on),
+        source: "payment",
+    })
+    .await?;
+    let today = crate::tenancy::today().await?;
+    membership::recompute(Some(member), today, "pagamento della quota").await?;
+    Ok(Json(Saved { id: member }))
+}

@@ -7,6 +7,9 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::membership;
+use crate::models::{LegalEntity, Membership};
+use crate::support::time::to_naive;
+use crate::tabular::{Cell, Table};
 
 pub(crate) fn slug_ok(code: &str) -> bool {
     !code.is_empty()
@@ -71,4 +74,62 @@ pub(crate) async fn insert_membership(m: &NewMembership<'_>) -> Result<Uuid, App
     let today = crate::tenancy::today().await?;
     membership::recompute(Some(id), today, "ammissione").await?;
     Ok(id)
+}
+
+/// La tabella del libro soci dell'entità, senza permessi né transazione.
+pub(crate) async fn members_book_table(
+    _locale: &str,
+    legal_entity_id: Uuid,
+) -> Result<Table, AppError> {
+    LegalEntity::find(legal_entity_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let members = Membership::query()
+        .filter(Membership::legal_entity_id.eq(legal_entity_id))
+        .order_by(Membership::member_number)
+        .with(Membership::person)
+        .get()
+        .await?;
+    let text = |v: Option<String>| v.map_or(Cell::Empty, Cell::Text);
+    let date =
+        |d: Option<laravel::time::civil::Date>| d.map_or(Cell::Empty, |d| Cell::Date(to_naive(d)));
+    Ok(Table {
+        name: format!("libro-soci-{}", crate::tenancy::today_offline()),
+        headers: [
+            "N.",
+            "Cognome",
+            "Nome",
+            "Codice fiscale",
+            "Nascita",
+            "Ammissione",
+            "Delibera",
+            "Categoria",
+            "Cessazione",
+            "Causale",
+        ]
+        .map(String::from)
+        .to_vec(),
+        rows: members
+            .into_iter()
+            .map(|m| {
+                let person = &*m.person;
+                vec![
+                    Cell::Text(m.member_number.to_string()),
+                    Cell::Text(person.last_name.clone()),
+                    Cell::Text(person.first_name.clone()),
+                    text(person.tax_code.clone()),
+                    date(person.birth_date),
+                    match m.admitted_on {
+                        Some(on) => Cell::Date(to_naive(on)),
+                        None => text(m.admitted_year.map(|y| y.to_string())),
+                    },
+                    text(m.admission_ref),
+                    Cell::Text(m.category),
+                    date(m.ended_on),
+                    text(m.end_reason),
+                ]
+            })
+            .collect(),
+        archival: true,
+    })
 }

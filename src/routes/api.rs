@@ -8,14 +8,16 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    branding, branding_logos, branding_signatures, children, co_guardians, config_exports,
-    config_imports, config_schema, consistency_check_people, consistency_checks,
+    branding, branding_logos, branding_signatures, children, co_guardians, coming_of_age,
+    config_exports, config_imports, config_schema, consistency_check_people, consistency_checks,
     custom_field_groups, custom_fields, deceased, document_files, document_requests,
     document_template_versions, document_templates, document_types, documents, domains, duplicates,
     email_notices, family_signups, guardianships, handoffs, holidays, issued_document_signatures,
-    issued_documents, legal_entities, membership_fees, membership_periods, membership_status_rules,
-    membership_types, memberships, merges, my_locale, national_holidays, not_duplicates, notes,
-    notices, option_lists, organizations, person_access, person_anonymizations, person_checks,
+    issued_documents, lapsing_memberships, legal_entities, membership_applications,
+    membership_book, membership_categories, membership_fees, membership_periods,
+    membership_ratifications, membership_renewals, membership_status_rules, membership_types,
+    memberships, merges, my_locale, national_holidays, not_duplicates, notes, notices,
+    option_lists, organizations, person_access, person_anonymizations, person_checks,
     person_conditions, person_consents, person_custom_values, person_data_exports,
     person_documents, person_exports, person_imports, person_issued_documents, person_labels,
     person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
@@ -319,16 +321,19 @@ fn routes_2() -> Api {
         .routes(routes!(membership_fees::store))
         .routes(routes!(memberships::change_number))
         .routes(routes!(memberships::set_status))
-        .routes(routes!(admissions::list, admissions::create))
-        .routes(routes!(admissions::decide))
-        .routes(routes!(admissions::pay))
-        .routes(routes!(admissions::to_ratify))
-        .routes(routes!(admissions::lapsing))
-        .routes(routes!(admissions::ratify))
-        .routes(routes!(admissions::book))
-        .routes(routes!(admissions::coming_of_age))
-        .routes(routes!(admissions::change_category))
-        .routes(routes!(admissions::renew))
+        .routes(routes!(
+            membership_applications::index,
+            membership_applications::store
+        ))
+        .routes(routes!(membership_applications::decide))
+        .routes(routes!(membership_applications::pay))
+        .routes(routes!(membership_ratifications::index))
+        .routes(routes!(lapsing_memberships::index))
+        .routes(routes!(membership_ratifications::store))
+        .routes(routes!(membership_book::show))
+        .routes(routes!(coming_of_age::index))
+        .routes(routes!(membership_categories::update))
+        .routes(routes!(membership_renewals::store))
         .routes(routes!(affiliations::bodies, affiliations::save_body))
         .routes(routes!(affiliations::cards, affiliations::create))
         .routes(routes!(affiliations::of_person))
