@@ -18,10 +18,11 @@ use crate::AppState;
 use crate::error::{AppError, ErrorBody};
 use crate::tenancy::Tenant;
 use laravel::auth::Auth;
+use laravel::db::{self, col, values};
 
 pub const SESSION_COOKIE: &str = "sid";
 /// Dopo `MAX_FAILURES` accessi falliti per la stessa email, stop per `LOCKOUT_MINUTES`.
-const MAX_FAILURES: i64 = 5;
+const MAX_FAILURES: u64 = 5;
 const LOCKOUT_MINUTES: i32 = 15;
 
 /// L'hash di una password nuova: bcrypt, con l'hashing di Laravel (`BCRYPT_ROUNDS`).
@@ -126,9 +127,6 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
         let crate::State(state) = crate::State::<AppState>::from_request_parts(parts, s).await?;
         let state = &state;
         let tenant = Tenant::from_request_parts(parts, state).await?;
-        const COLUMNS: &str = "select a.id, a.person_id, a.totp_enabled_at is not null,
-                    exists (select 1 from role_assignment ra where ra.account_id = a.id
-                            and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to))";
         // richiesta interna di un tool MCP: l'account del token, senza cookie
         let mcp = crate::mcp::current();
         if mcp.is_some_and(|call| !call.write && !parts.method.is_safe()) {
@@ -157,12 +155,20 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
                 (account, support.map(|s| s.operator))
             }
         };
-        let row = crate::sql::query_built(&format!(
-            "{COLUMNS} from account a where a.id = $1 and a.status = 'active'"
-        ))
-        .bind(account)
-        .optional::<(Uuid, Uuid, bool, bool)>()
-        .await?;
+        let row = db::table("account as a")
+            .select((
+                "a.id",
+                "a.person_id",
+                db::raw!("a.totp_enabled_at is not null").alias("two_factor_enabled"),
+                db::raw!(
+                    "exists (select 1 from role_assignment ra where ra.account_id = a.id
+                             and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to))"
+                )
+                .alias("has_roles"),
+            ))
+            .filter(col("a.id").eq(account) & col("a.status").eq("active"))
+            .first::<(Uuid, Uuid, bool, bool)>()
+            .await?;
         let (id, person_id, two_factor_enabled, has_roles) =
             row.ok_or(AppError::Unauthenticated)?;
         crate::tenancy::act_as(id, operator_id).await?;
@@ -209,21 +215,23 @@ pub async fn login(
     Json(req): Json<LoginRequest>,
 ) -> Result<LoginOutcome, AppError> {
     let email = req.email.trim().to_lowercase();
-    let failures: i64 = crate::sql::query(
-        "select count(*) from login_attempt where email = $1 and at > now() - make_interval(mins => $2)",
-    )
-    .bind(&email)
-    .bind(LOCKOUT_MINUTES).scalar_one()
-    .await?;
+    let minutes = LOCKOUT_MINUTES;
+    let failures = db::table("login_attempt")
+        .filter(
+            col("email").eq(&email)
+                & db::raw!("at > now() - make_interval(mins => {minutes}::int)"),
+        )
+        .count()
+        .await?;
     if failures >= MAX_FAILURES {
         return Err(AppError::TooManyAttempts);
     }
 
-    let account: Option<(Uuid, Option<String>, String)> =
-        crate::sql::query("select id, password_hash, status from account where lower(email) = $1")
-            .bind(&email)
-            .optional()
-            .await?;
+    let account: Option<(Uuid, Option<String>, String)> = db::table("account")
+        .select(["id", "password_hash", "status"])
+        .filter(db::raw!("lower(email) = {email}"))
+        .first()
+        .await?;
 
     let hash = account.as_ref().and_then(|(_, hash, _)| hash.as_deref());
     let checked = check_password(&req.password, hash).await;
@@ -233,9 +241,8 @@ pub async fn login(
         _ => {
             // il tentativo fallito resta anche se la risposta è un errore: fuori dalla richiesta
             crate::tenancy::run(tenant.id, async || {
-                crate::sql::query("insert into login_attempt (email) values ($1)")
-                    .bind(&email)
-                    .exec()
+                db::table("login_attempt")
+                    .insert(values! { email: &email })
                     .await
             })
             .await?;
@@ -243,25 +250,23 @@ pub async fn login(
         }
     };
     if checked == Checked::Rehash {
-        crate::sql::query("update account set password_hash = $2 where id = $1")
-            .bind(account_id)
-            .bind(hash_password(&req.password).await?)
-            .exec()
+        db::table("account")
+            .filter(col("id").eq(account_id))
+            .update(values! { password_hash: hash_password(&req.password).await? })
             .await?;
     }
-    let two_factor: bool =
-        crate::sql::query("select totp_enabled_at is not null from account where id = $1")
-            .bind(account_id)
-            .scalar_one()
-            .await?;
+    let two_factor = crate::models::Account::find_or_fail(account_id)
+        .await?
+        .totp_enabled_at
+        .is_some();
     if two_factor {
         // password giusta: i tentativi falliti restano finché non arriva anche il codice
         let challenge = crate::twofa::start_challenge(account_id).await?;
         return Ok(LoginOutcome::SecondStep(Json(SecondStep { challenge })));
     }
-    crate::sql::query("delete from login_attempt where email = $1")
-        .bind(&email)
-        .exec()
+    db::table("login_attempt")
+        .filter(col("email").eq(&email))
+        .delete()
         .await?;
     crate::auth::log_in(&auth, account_id).await?;
     Ok(LoginOutcome::Session(jar))
@@ -295,18 +300,20 @@ pub(crate) async fn log_in(
 ) -> Result<(), AppError> {
     let account = crate::models::Account::find_or_fail(account_id).await?;
     auth.login(&account).await?;
-    crate::sql::query("update account set last_login_at = now() where id = $1")
-        .bind(account_id)
-        .exec()
+    db::table("account")
+        .filter(col("id").eq(account_id))
+        .update(values! { last_login_at: db::raw!("now()") })
         .await?;
     // con l'IP del client (dietro un proxy fidato, quello di `X-Forwarded-For`)
-    crate::sql::query(
-        "insert into audit_log (account_id, ip, action, entity, entity_id)
-         values ($1, nullif(current_setting('app.ip', true), '')::inet, 'login', 'account', $1)",
-    )
-    .bind(account_id)
-    .exec()
-    .await?;
+    db::table("audit_log")
+        .insert(values! {
+            account_id: account_id,
+            ip: db::raw!("nullif(current_setting('app.ip', true), '')::inet"),
+            action: "login",
+            entity: "account",
+            entity_id: account_id,
+        })
+        .await?;
     Ok(())
 }
 
@@ -366,6 +373,7 @@ pub struct MyRole {
     responses((status = 200, body = Me),
               (status = 401, body = ErrorBody, description = "`auth.unauthenticated`")))]
 pub async fn me(account: CurrentAccount) -> Result<Json<Me>, AppError> {
+    // SQL: ruoli di oggi in un `jsonb_agg` e campi da tabelle della piattaforma
     let me = crate::sql::query(
         "select a.id as account_id, a.email, a.locale, p.first_name, p.last_name, $2 as tenant_slug,
                 (select o.name from platform.operator o where o.id = $4) as support_operator,
