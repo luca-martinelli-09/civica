@@ -166,6 +166,8 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | Soci (tipi di tessera, regole di stato, libro soci, quote, stati manuali), stato dei soci, tessera inclusa nell'iscrizione, ammissioni e strumenti del consiglio, affiliazioni e tessere, tipi di offerta, offerte (opzioni, scelte, requisiti), iscrizioni (anche in blocco, regole scritte, riepilogo), add-on, lista d'attesa, sospensioni, trasferimenti, listini, tariffari, regole di prezzo | fatta: modelli `Membership` (con `person`, `periods`, `status_changes`), `MembershipPeriod`, `MembershipStatusChange`, `MembershipApplication`, `AffiliationBody`, `Card`, `OfferType`, `Offer`, `OfferOption`, `OfferOptionChoice`, `RequirementRule`, `Enrollment` (con `person`), `EnrollmentSuspension`, `OfferAddon`, `OfferPrice`, `PriceList` (con `items`), `PriceListItem`, `PriceRule`; policy `MembershipPolicy`, `AffiliationBodyPolicy`, `CardPolicy`, `OfferTypePolicy`, `OfferPolicy`, `EnrollmentPolicy`, `PricePolicy`; restano 62 `sql::query` (erano 181), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 | Economia: addebiti e piani rate, incassi e annulli, cassa, prima nota (conti, giroconti, movimenti, spese, tag, centri di costo), estratto conto e righe assegnate a mano, ritiri, rimborsi e credito, solleciti, ricevute, note di credito e riepilogo per il 730, fatture, preventivi, erogazioni liberali, incassi per sezione, incassi online e Stripe | fatta: modelli `Charge`, `ChargeAdjustment`, `Installment`, `InstallmentPlan`, `Payment`, `Refund`, `CashClosing`, `PrepaidAccount`, `PrepaidEntry`, `FiscalDocument`, `BankTransaction`, `CashEntry`, `CashTransfer`, `Expense`, `ExpenseAttachment`, `Tag`, `CostCenter`, `Estimate`; policy `PaymentPolicy` (lettura, incassi, annulli, rimborsi, credito) e `LedgerPolicy`; anche la quota registrata come incasso (soci) scrive coi modelli; restano 68 `sql::query` (erano 180), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 | Prenotazioni: spazi e chiusure, periodi di apertura, tariffe degli spazi, impostazioni e orari, percorso della prenotazione (trattenuta, attesa, lista d'attesa, conferma, annullo, cambi), quote divise, prenotazioni senza accesso e link firmati, carnet e abbonamenti, liste d'ingresso e passaggi (anche senza rete), webhook in entrata | fatta: modelli `Space`, `SpacePeriod`, `Booking`, `BookingParticipant`, `BookingPass`, `PassUse`, `CheckinList`, `CheckinAccess`, `Checkin`, `InboundHook`; policy `SpacePolicy` (lettura, configurazione), `BookingPolicy` (segreteria), `InboundHookPolicy`; gli addebiti delle prenotazioni e dei prestiti con `Charge` e `Installment`; restano 35 `sql::query` (erano 123), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
+| Registro: calendari delle offerte e generazione delle lezioni, lezioni fuori calendario, registrazione con presenze e contenuti, recuperi (programmati, per assenza avvisata, concessi), assegnazioni delle lezioni individuali, insegnanti dei corsi e "i miei allievi", modifica delle scelte di un'iscrizione pagata | fatta: modelli `Occurrence`, `RecoveryCredit`, `Assignment`; policy `OccurrencePolicy` (l'insegnante della lezione, o `occurrence.record` / `person.read`; per gli altri 404), `OfferPolicy` ed `EnrollmentPolicy` dove bastava un permesso; `Enrollment::ATTENDING` (attiva, in prova, sospesa) è l'elenco che anche l'SQL del registro lega come array; restano 21 `sql::query` (erano 64), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
+| Staff (incarichi, lettere, compensi, IBAN, distinte SEPA), rimborsi spese, polizze e soglie, organi e cariche con le consegne, pratiche e trasparenza, safeguarding (responsabili, codice di condotta, segnalazioni), home | fatta: modelli `Engagement`, `Compensation`, `PayeeBankAccount`, `PayoutBatch`, `ExpenseClaim` (con `person`), `Body`, `Office`, `Task`, `Practice`, `SafeguardingOfficer` (con `person`), `ConductCode`, `ConductAcceptance`, `SafeguardingReport`; policy `StaffPolicy` (con `edit_person`: lo staff o la persona stessa), `GovernancePolicy`, `PracticePolicy`, `SafeguardingPolicy` (solo `safeguarding.manage`, come prima: le segnalazioni restano filtrate sul responsabile in carica nella query); restano 39 `sql::query` (erano 97), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
 su `colonna is null`. Le funzioni `persons::insert`/`overwrite`/`validate` restano in sqlx per
@@ -354,6 +356,33 @@ Note delle aree delle prenotazioni (2/12/2026):
   `chrono_tz` (`booking_flow::day_of`), senza andare al database;
 - `Booking::ACTIVE` sono gli stati di `booking_flow::ACTIVE` (ancora usato dall'SQL): vanno
   tenuti uguali; `Booking::total_cents()` legge `rate_applied.total_cents`.
+
+Note delle aree del registro e dello staff (2/12/2026):
+- restano senza modello le tabelle con colonne `interval` o array: `offer_schedule` (`duration`,
+  `exdates timestamp[]`), `insurance_policy` (`covers text[]`), `practice_type` (`states text[]`),
+  `account.home_widgets`; `assignment` ha il modello senza `duration`, che si scrive in SQL
+  (`make_interval`); `offer_teacher`, `attendance`, `absence_notice`, `enrollment_option`,
+  `body_type`, `compensation_declaration` (chiavi composte o solo liste) passano dal query builder;
+- le liste che finiscono in tipi chrono del contratto con nomi da altre tabelle (righe del registro,
+  incarichi, cariche, compensi, segnalazioni) restano SQL; dove bastava una tabella con la persona,
+  modello con `#[belongs_to] person` ed eager loading (`ExpenseClaim`, `SafeguardingOfficer`);
+- la mezzanotte locale di un giorno (inizio e fine della generazione delle lezioni) si calcola in
+  Rust (`register::midnight`, `chrono_tz`); l'inizio e la fine di una lezione fuori calendario
+  dall'ora locale restano del database (`at time zone`), anche la notte del cambio d'ora;
+- restano SQL perché atomici: le occorrenze generate (`on conflict … do nothing returning id`),
+  i `delete … returning` delle lezioni tolte (liberano poi lo spazio), i diritti al recupero che si
+  riaprono solo se annullati (upsert con `where`), la versione successiva del codice di condotta,
+  l'organo per codice (upsert da `insert … select`), gli elenchi `staff_roles`/`office_roles`
+  creati una volta (`on conflict do nothing returning id`); i `select … for update of c` della
+  distinta; le altre scritture condizionate sono `update!` su una query filtrata (anche lo stato di
+  una segnalazione, con la sottoquery del responsabile in carica nella stessa istruzione);
+- `now()` del database resta nelle finestre (lezioni da registrare negli ultimi 30 giorni, chi
+  insegna in ±60 giorni, scadenza dei recuperi, tolte le lezioni future di un calendario); è
+  diventato `laravel::now()` solo dove è un'ora scritta: `removed_at` delle scelte tolte,
+  `recorded_at` del registro, `decided_at` dei rimborsi, `letter_acknowledged_at`, `verified_at`
+  degli IBAN, `done_at` delle consegne;
+- l'accettazione del codice di condotta è un `create!`: un codice (o una persona) che non c'è lo
+  rifiuta la chiave esterna e la risposta resta `not_found` (prima un `insert … where exists`).
 
 Restano su `sql::query` (connessione e transazione di Laravel, ma SQL scritto a mano) le aree non
 ancora passate da qui: `grep -c 'crate::sql::query' src/*.rs` dà la mappa.
