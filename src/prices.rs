@@ -6,12 +6,14 @@ use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{OFFER_MANAGE, PERSON_READ, STRUCTURE_MANAGE};
+use crate::models::{self, PricePolicy, Section};
 
 fn slug_ok(code: &str) -> bool {
     !code.is_empty()
@@ -20,7 +22,7 @@ fn slug_ok(code: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct RevenueNature {
     pub code: String,
     pub name: String,
@@ -32,18 +34,20 @@ pub struct RevenueNature {
 #[utoipa::path(get, path = "/revenue-natures", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<RevenueNature>)))]
 pub async fn natures(current: CurrentAccount) -> Result<Json<Vec<RevenueNature>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, treatment
-         from platform.revenue_nature order by sort",
-    )
-    .bind(&current.tenant.default_locale)
-    .all()
-    .await?;
+    current.authorize(PricePolicy::view_any, ()).await?;
+    let locale = &current.tenant.default_locale;
+    let rows = db::table("platform.revenue_nature")
+        .select(["code", "treatment"])
+        .add_select([
+            db::raw!("coalesce(name_i18n ->> {locale}, name_i18n ->> 'it')").alias("name"),
+        ])
+        .order_by("sort")
+        .get()
+        .await?;
     Ok(Json(rows))
 }
 
-#[derive(Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, db::FromRow, utoipa::ToSchema)]
 pub struct RevenueCategory {
     pub code: String,
     pub name: String,
@@ -61,13 +65,16 @@ fn yes() -> bool {
 #[utoipa::path(get, path = "/revenue-categories", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<RevenueCategory>)))]
 pub async fn categories(current: CurrentAccount) -> Result<Json<Vec<RevenueCategory>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, revenue_nature_code, active
-         from revenue_category order by name",
-    )
-    .bind(&current.tenant.default_locale).all()
-    .await?;
+    current.authorize(PricePolicy::view_any, ()).await?;
+    let locale = &current.tenant.default_locale;
+    let rows = db::table("revenue_category")
+        .select(["code", "revenue_nature_code", "active"])
+        .add_select([
+            db::raw!("coalesce(name_i18n ->> {locale}, name_i18n ->> 'it')").alias("name"),
+        ])
+        .order_by("name")
+        .get()
+        .await?;
     Ok(Json(rows))
 }
 
@@ -82,7 +89,8 @@ pub async fn save_category(
     if !slug_ok(&c.code) || c.name.trim().is_empty() {
         return Err(AppError::PriceInvalid("codice o nome".into()));
     }
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(PricePolicy::configure, ()).await?;
+    // SQL: upsert che fonde il nome nel jsonb delle lingue
     crate::sql::query(
         "insert into revenue_category (code, name_i18n, revenue_nature_code, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5)
@@ -104,7 +112,7 @@ pub async fn save_category(
 }
 
 /// Voce di listino di un'offerta.
-#[derive(Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, db::FromRow, utoipa::ToSchema)]
 pub struct OfferPrice {
     pub code: String,
     pub label: String,
@@ -154,19 +162,39 @@ pub struct SectionShare {
 }
 
 pub(crate) async fn prices_of(locale: &str, offer: Uuid) -> Result<Vec<OfferPrice>, AppError> {
-    Ok(crate::sql::query(
-        "select p.code, coalesce(p.label_i18n ->> $2, p.label_i18n ->> 'it') as label, p.amount_cents,
-                c.code as revenue_category, p.revenue_nature_code as revenue_nature, p.mandatory,
-                p.discountable, p.refundable, p.deductible, p.pay_what_you_want_min_cents, p.participant_category,
-                ip.code as installment_plan, p.section_split, mt.code as membership_type, p.membership_category
-         from offer_price p left join revenue_category c on c.tenant_id = p.tenant_id and c.id = p.revenue_category_id
-         left join installment_plan ip on ip.tenant_id = p.tenant_id and ip.id = p.installment_plan_id
-         left join membership_type mt on mt.tenant_id = p.tenant_id and mt.id = p.membership_type_id
-         where p.offer_id = $1 order by p.sort, p.code",
-    )
-    .bind(offer)
-    .bind(locale).all()
-    .await?)
+    let joined = |table: &str, key: &str| {
+        col(format!("{table}.tenant_id")).eq(col("p.tenant_id"))
+            & col(format!("{table}.id")).eq(col(format!("p.{key}")))
+    };
+    Ok(db::table("offer_price as p")
+        .left_join("revenue_category as c", joined("c", "revenue_category_id"))
+        .left_join(
+            "installment_plan as ip",
+            joined("ip", "installment_plan_id"),
+        )
+        .left_join("membership_type as mt", joined("mt", "membership_type_id"))
+        .select(["p.code", "p.amount_cents", "c.code as revenue_category"])
+        .add_select([
+            db::raw!("coalesce(p.label_i18n ->> {locale}, p.label_i18n ->> 'it')").alias("label"),
+        ])
+        .add_select([
+            "p.revenue_nature_code as revenue_nature",
+            "p.mandatory",
+            "p.discountable",
+            "p.refundable",
+            "p.deductible",
+            "p.pay_what_you_want_min_cents",
+            "p.participant_category",
+            "ip.code as installment_plan",
+            "p.section_split",
+            "mt.code as membership_type",
+            "p.membership_category",
+        ])
+        .filter(col("p.offer_id").eq(offer))
+        .order_by("p.sort")
+        .order_by("p.code")
+        .get()
+        .await?)
 }
 
 /// Sostituisce il listino dell'offerta: voci per codice; una voce già addebitata non si toglie.
@@ -194,10 +222,10 @@ pub(crate) async fn save_prices(
         }
     }
     let codes: Vec<&str> = prices.iter().map(|p| p.code.as_str()).collect();
-    crate::sql::query("delete from offer_price where offer_id = $1 and code <> all($2)")
-        .bind(offer)
-        .bind(&codes)
-        .exec()
+    models::OfferPrice::query()
+        .filter(models::OfferPrice::offer_id.eq(offer))
+        .filter(models::OfferPrice::code.is_not_in(codes.clone()))
+        .delete()
         .await
         .map_err(|e| match crate::sql::db_error(&e) {
             Some(db) if db.is_foreign_key_violation() => AppError::PriceInUse,
@@ -206,9 +234,9 @@ pub(crate) async fn save_prices(
     for (sort, p) in prices.iter().enumerate() {
         let category: Option<Uuid> = match &p.revenue_category {
             Some(code) => Some(
-                crate::sql::query("select id from revenue_category where code = $1")
-                    .bind(code)
-                    .scalar_optional()
+                db::table("revenue_category")
+                    .filter(col("code").eq(code))
+                    .value::<Uuid>("id")
                     .await?
                     .ok_or_else(|| {
                         AppError::PriceInvalid(format!("voce d'entrata sconosciuta: {code}"))
@@ -218,9 +246,9 @@ pub(crate) async fn save_prices(
         };
         let plan: Option<Uuid> = match &p.installment_plan {
             Some(code) => Some(
-                crate::sql::query("select id from installment_plan where code = $1")
-                    .bind(code)
-                    .scalar_optional()
+                db::table("installment_plan")
+                    .filter(col("code").eq(code))
+                    .value::<Uuid>("id")
                     .await?
                     .ok_or_else(|| {
                         AppError::PriceInvalid(format!("piano rate sconosciuto: {code}"))
@@ -231,6 +259,7 @@ pub(crate) async fn save_prices(
         // il tipo di tessera dell'entità dell'offerta, e una sua categoria
         let membership_type: Option<Uuid> = match &p.membership_type {
             Some(code) => {
+                // SQL: categorie in un `text[]` del tipo di tessera
                 let (id, categories): (Uuid, Vec<String>) = crate::sql::query(
                     "select t.id, t.categories from membership_type t
                      join offer o on o.id = $2 join section s on s.tenant_id = o.tenant_id and s.id = o.section_id
@@ -253,6 +282,7 @@ pub(crate) async fn save_prices(
             }
             None => None,
         };
+        // SQL: upsert che fonde l'etichetta nel jsonb delle lingue
         crate::sql::query(
             "insert into offer_price (offer_id, code, label_i18n, amount_cents, revenue_category_id, revenue_nature_code,
                                       mandatory, discountable, refundable, pay_what_you_want_min_cents,
@@ -316,13 +346,14 @@ async fn check_split(split: &serde_json::Value) -> Result<(), String> {
         return Err("ripartizione: le quote fanno il 100%".into());
     }
     let codes: Vec<&str> = shares.iter().map(|s| s.0.as_str()).collect();
-    let known: i64 =
-        crate::sql::query("select count(distinct code) from section where code = any($1)")
-            .bind(&codes)
-            .scalar_one()
-            .await
-            .map_err(|e| e.to_string())?;
-    if known as usize != codes.len() {
+    let known: std::collections::HashSet<String> = Section::query()
+        .filter(Section::code.is_in(codes.clone()))
+        .pluck(Section::code)
+        .await
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .collect();
+    if known.len() != codes.len() {
         return Err("ripartizione: sezioni sconosciute o ripetute".into());
     }
     Ok(())
@@ -335,7 +366,7 @@ pub async fn list(
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Vec<OfferPrice>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PricePolicy::view_any, ()).await?;
     let rows = prices_of(&current.tenant.default_locale, offer).await?;
     Ok(Json(rows))
 }
@@ -350,7 +381,7 @@ pub async fn put(
     Path(offer): Path<Uuid>,
     Json(prices): Json<Vec<OfferPrice>>,
 ) -> Result<StatusCode, AppError> {
-    current.require(OFFER_MANAGE).await?;
+    current.authorize(PricePolicy::manage, ()).await?;
     save_prices(&current.tenant.default_locale, offer, &prices).await?;
     Ok(StatusCode::NO_CONTENT)
 }
