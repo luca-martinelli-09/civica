@@ -9,6 +9,7 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, Datelike, Utc};
+use laravel::db::{self, col, values};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -43,29 +44,27 @@ async fn aggregates(tenant: Uuid, shares: &[String]) -> Result<NetworkAggregates
         let mut out = NetworkAggregates::default();
         if has("members") {
             out.members = Some(
-                crate::sql::query("select count(*) from membership where ended_on is null")
-                    .scalar_one()
-                    .await?,
+                crate::models::Membership::query()
+                    .filter(crate::models::Membership::ended_on.is_null())
+                    .count()
+                    .await? as i64,
             );
         }
         if has("enrollments") {
             out.enrollments = Some(
-                crate::sql::query(
-                    "select count(*) from enrollment where status in ('active', 'trial')",
-                )
-                .scalar_one()
-                .await?,
+                crate::models::Enrollment::query()
+                    .filter(crate::models::Enrollment::status.is_in(["active", "trial"]))
+                    .count()
+                    .await? as i64,
             );
         }
         if has("revenue") {
             out.revenue_cents = Some(
-                crate::sql::query(
-                    "select coalesce(sum(amount_cents), 0)::bigint from payment
-                 where status = 'succeeded' and extract(year from received_on) = $1",
-                )
-                .bind(year)
-                .scalar_one()
-                .await?,
+                db::table("payment")
+                    .filter(col("status").eq("succeeded") & col("received_on").year().eq(year))
+                    .sum::<i64>("amount_cents")
+                    .await?
+                    .unwrap_or(0),
             );
         }
         Ok(out)
@@ -111,14 +110,15 @@ pub async fn network(
     current: CurrentAccount,
 ) -> Result<Json<Option<Network>>, AppError> {
     current.require(NETWORK_MANAGE).await?;
-    let Some((id, name)): Option<(Uuid, String)> =
-        crate::sql::query("select id, name from platform.network where owner_tenant_id = $1")
-            .bind(current.tenant.id)
-            .optional()
-            .await?
+    let Some((id, name)): Option<(Uuid, String)> = db::table("platform.network")
+        .select(["id", "name"])
+        .filter(col("owner_tenant_id").eq(current.tenant.id))
+        .first()
+        .await?
     else {
         return Ok(Json(None));
     };
+    // SQL: gli aggregati concessi sono un `text[]`, con date chrono del contratto
     let rows: Vec<MemberRow> = crate::sql::query(
         "select t.id, t.name, t.slug, m.status, m.shares, m.joined_at
          from platform.network_member m join platform.tenant t on t.id = m.tenant_id
@@ -177,12 +177,9 @@ pub async fn create(
         return Err(invalid("nome della rete"));
     }
     current.require(NETWORK_MANAGE).await?;
-    let done = crate::sql::query(
-        "insert into platform.network (owner_tenant_id, name) values ($1, $2) on conflict (owner_tenant_id) do nothing",
-    )
-    .bind(current.tenant.id)
-    .bind(n.name.trim()).exec()
-    .await?;
+    let done = db::table("platform.network")
+        .insert_or_ignore(values! { owner_tenant_id: current.tenant.id, name: n.name.trim() })
+        .await?;
     if done == 0 {
         return Err(invalid("l'ente ha già una rete"));
     }
@@ -203,22 +200,21 @@ pub async fn invite(
     Json(i): Json<NetworkInvite>,
 ) -> Result<StatusCode, AppError> {
     current.require(NETWORK_MANAGE).await?;
-    let network: Uuid =
-        crate::sql::query("select id from platform.network where owner_tenant_id = $1")
-            .bind(current.tenant.id)
-            .scalar_optional()
-            .await?
-            .ok_or_else(|| invalid("prima si apre la rete"))?;
-    let tenant: Uuid = crate::sql::query(
-        "select id from platform.tenant where slug = lower(trim($1)) and status = 'active'",
-    )
-    .bind(&i.slug)
-    .scalar_optional()
-    .await?
-    .ok_or_else(|| invalid("ente sconosciuto"))?;
+    let network: Uuid = db::table("platform.network")
+        .filter(col("owner_tenant_id").eq(current.tenant.id))
+        .value("id")
+        .await?
+        .ok_or_else(|| invalid("prima si apre la rete"))?;
+    let slug = &i.slug;
+    let tenant: Uuid = db::table("platform.tenant")
+        .filter(db::raw!("slug = lower(trim({slug}))") & col("status").eq("active"))
+        .value("id")
+        .await?
+        .ok_or_else(|| invalid("ente sconosciuto"))?;
     if tenant == current.tenant.id {
         return Err(invalid("la capofila non si invita"));
     }
+    // SQL: upsert con la `where`: si reinvita solo un ente uscito
     crate::sql::query(
         "insert into platform.network_member (network_id, tenant_id) values ($1, $2)
          on conflict (network_id, tenant_id) do update set status = 'invited', changed_at = now()
@@ -248,6 +244,7 @@ pub async fn memberships(
     current: CurrentAccount,
 ) -> Result<Json<Vec<NetworkMembership>>, AppError> {
     current.require(NETWORK_MANAGE).await?;
+    // SQL: gli aggregati concessi sono un `text[]`
     let rows = crate::sql::query(
         "select n.id as network_id, n.name as network_name, t.name as owner_name, m.status, m.shares
          from platform.network_member m join platform.network n on n.id = m.network_id
@@ -282,6 +279,7 @@ pub async fn consent(
     shares.sort();
     shares.dedup();
     current.require(NETWORK_MANAGE).await?;
+    // SQL: gli aggregati concessi sono un `text[]`, che il query builder non lega
     let done = crate::sql::query(
         "update platform.network_member set status = 'active', shares = $3, joined_at = coalesce(joined_at, now()),
                 changed_at = now()
@@ -302,14 +300,18 @@ pub async fn consent(
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn leave(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
     current.require(NETWORK_MANAGE).await?;
-    let done = crate::sql::query(
-        "update platform.network_member set status = 'left', shares = '{}', changed_at = now()
-         where network_id = $1 and tenant_id = $2 and status <> 'left'",
-    )
-    .bind(id)
-    .bind(current.tenant.id)
-    .exec()
-    .await?;
+    let done = db::table("platform.network_member")
+        .filter(
+            col("network_id").eq(id)
+                & col("tenant_id").eq(current.tenant.id)
+                & col("status").ne("left"),
+        )
+        .update(values! {
+            status: "left",
+            shares: db::raw!("'{{}}'"),
+            changed_at: db::raw!("now()"),
+        })
+        .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
