@@ -1,6 +1,11 @@
-use laravel::model::model;
+use laravel::auth::{Access, policy};
+use laravel::model::{HasMany, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+
+use crate::auth::CurrentAccount;
+use crate::models::IssuedDocument;
+use crate::permissions::{PERSON_READ, TEMPLATE_CODE};
 
 /// Una versione di un modello di documento o email, o di un template (`layout`, `email_layout`):
 /// HTML MiniJinja. Una modifica è una versione nuova; i documenti emessi ricordano la loro.
@@ -26,4 +31,22 @@ pub struct DocumentTemplate {
     pub parent_code: Option<String>,
     pub subject: Option<String>,
     pub description: Option<String>,
+
+    /// I documenti emessi con questa versione.
+    #[has_many]
+    pub issued: HasMany<IssuedDocument>,
+}
+
+pub struct DocumentTemplatePolicy;
+
+#[policy]
+impl DocumentTemplatePolicy {
+    pub async fn view_any(account: &CurrentAccount) -> laravel::Result<Access> {
+        account.permits(PERSON_READ).await
+    }
+
+    /// Nuovi modelli e versioni, col codice HTML.
+    pub async fn code(account: &CurrentAccount) -> laravel::Result<Access> {
+        account.permits(TEMPLATE_CODE).await
+    }
 }

@@ -1,6 +1,7 @@
 use laravel::auth::{Access, policy};
 use laravel::model::{HasMany, HasOne, model};
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 
 use crate::auth::CurrentAccount;
 use crate::models::{Branding, LegalEntityRegistration};
@@ -28,6 +29,8 @@ pub struct LegalEntity {
     pub credit_validity_months: Option<i16>,
     pub sepa_iban: Option<String>,
     pub payment_instructions: Option<String>,
+    #[default]
+    pub created_at: Timestamp,
 
     #[has_many]
     pub registrations: HasMany<LegalEntityRegistration>,

@@ -13,14 +13,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db;
+use laravel::model::{Relation as _, create};
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::branding;
 use crate::error::{AppError, ErrorBody};
 use crate::layouts::{Layout, compose};
+use crate::models::{self, DocumentTemplate, DocumentTemplatePolicy, PersonPolicy};
 use crate::pdf::{self, Paper};
 use crate::permissions::{PERSON_READ, PERSON_WRITE, TEMPLATE_CODE};
 use crate::signatures;
+use crate::support::time::to_utc;
 use crate::templates;
 
 /// Modelli predefiniti: ogni ente li trova alla versione 1 e li modifica da lì.
@@ -227,7 +233,7 @@ pub struct TemplateSummary {
     pub fields: Value,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct TemplateVersion {
     pub id: Uuid,
     pub code: String,
@@ -250,7 +256,7 @@ pub struct TemplateVersion {
     pub fields: Value,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct VersionInfo {
     pub version: i32,
     pub created_at: DateTime<Utc>,
@@ -444,22 +450,27 @@ pub(crate) fn wrap(body: &str) -> String {
 
 pub(crate) async fn ensure_defaults() -> Result<(), AppError> {
     crate::layouts::ensure().await?;
+    let codes = DEFAULTS.map(|(code, ..)| code);
+    let present = DocumentTemplate::query()
+        .filter(DocumentTemplate::code.is_in(codes))
+        .pluck(DocumentTemplate::code)
+        .await?;
     for (code, kind, name, paper, html) in DEFAULTS {
+        if present.iter().any(|p| p == code) {
+            continue;
+        }
         // tessere e biglietti sono pagine piccole tutte loro; gli altri stanno sulla carta intestata
         let parent =
             (!["membership_card", "ticket"].contains(&kind)).then_some(crate::layouts::LETTERHEAD);
-        crate::sql::query(
-            "insert into document_template (code, kind, version, name, paper, html, parent_code)
-             select $1, $2, 1, $3, $4, $5, $6
-             where not exists (select 1 from document_template where code = $1)",
-        )
-        .bind(code)
-        .bind(kind)
-        .bind(name)
-        .bind(paper)
-        .bind(html)
-        .bind(parent)
-        .exec()
+        create!(DocumentTemplate {
+            code,
+            kind,
+            version: 1,
+            name,
+            paper,
+            html,
+            parent_code: parent,
+        })
         .await?;
     }
     Ok(())
@@ -514,40 +525,65 @@ pub(crate) async fn context_for(
     entity: Option<Uuid>,
     verification_code: &str,
 ) -> Result<Value, AppError> {
-    let org: Option<Value> = crate::sql::query(
-        "select jsonb_build_object('name', e.name, 'tax_code', e.tax_code, 'vat_number', e.vat_number,
-                'address', e.address, 'logo_sha256', b.logo_sha256,
-                'president_signature_sha256', b.president_signature_sha256,
-                'secretary_signature_sha256', b.secretary_signature_sha256,
-                'primary_color', coalesce(b.primary_color, '#1f1d1a'),
-                'secondary_color', coalesce(b.secondary_color, '#6b655c'),
-                'registrations', coalesce((
-                    select jsonb_agg(jsonb_build_object('number', r.number, 'label',
-                               case r.registry when 'runts' then 'RUNTS' when 'sport_registry' then 'RASD'
-                                    when 'regional_music_schools' then 'Albo regionale scuole di musica'
-                                    when 'pa_recognition' then 'Riconoscimento PA'
-                                    else upper(r.registry) end) order by r.registry)
-                    from legal_entity_registration r
-                    where r.legal_entity_id = e.id and (r.until is null or r.until >= current_date)), '[]'))
-         from legal_entity e
-         left join branding b on b.tenant_id = e.tenant_id and b.legal_entity_id = e.id
-         where $1::uuid is null or e.id = $1
-         order by e.created_at limit 1",
-    )
-    .bind(entity).scalar_optional()
-    .await?;
+    let entity = models::LegalEntity::query()
+        .with(models::LegalEntity::branding)
+        .with(models::LegalEntity::registrations.query(|r| {
+            r.filter(db::raw!("until is null or until >= current_date"))
+                .order_by(models::LegalEntityRegistration::registry)
+        }))
+        .when_some(entity, |q, id| q.filter(models::LegalEntity::id.eq(id)))
+        .order_by(models::LegalEntity::created_at)
+        .first()
+        .await?;
+    let org = entity.map(|e| {
+        let b = e.branding.as_ref();
+        let registrations: Vec<Value> = e
+            .registrations
+            .iter()
+            .map(|r| {
+                let label = match r.registry.as_str() {
+                    "runts" => "RUNTS".to_owned(),
+                    "sport_registry" => "RASD".to_owned(),
+                    "regional_music_schools" => "Albo regionale scuole di musica".to_owned(),
+                    "pa_recognition" => "Riconoscimento PA".to_owned(),
+                    other => other.to_uppercase(),
+                };
+                json!({"number": r.number, "label": label})
+            })
+            .collect();
+        json!({
+            "name": e.name,
+            "tax_code": e.tax_code,
+            "vat_number": e.vat_number,
+            "address": e.address,
+            "logo_sha256": b.and_then(|b| b.logo_sha256.as_deref()),
+            "president_signature_sha256": b.and_then(|b| b.president_signature_sha256.as_deref()),
+            "secretary_signature_sha256": b.and_then(|b| b.secretary_signature_sha256.as_deref()),
+            "primary_color": b.map_or("#1f1d1a", |b| b.primary_color.as_str()),
+            "secondary_color": b.map_or("#6b655c", |b| b.secondary_color.as_str()),
+            "registrations": registrations,
+        })
+    });
     let person = match person {
-        Some(id) => crate::sql::query(
-            "select jsonb_build_object('first_name', first_name, 'last_name', last_name,
-                    'full_name', first_name || ' ' || last_name, 'tax_code', tax_code,
-                    'birth_date', birth_date::text, 'street', street, 'postal_code', postal_code,
-                    'city', city, 'province', province, 'email', email)
-             from person where id = $1 and deleted_at is null",
-        )
-        .bind(id)
-        .scalar_optional::<Value>()
-        .await?
-        .ok_or(AppError::NotFound)?,
+        Some(id) => {
+            let p = models::Person::query()
+                .filter(models::Person::id.eq(id) & models::Person::deleted_at.is_null())
+                .first()
+                .await?
+                .ok_or(AppError::NotFound)?;
+            json!({
+                "first_name": p.first_name,
+                "last_name": p.last_name,
+                "full_name": format!("{} {}", p.first_name, p.last_name),
+                "tax_code": p.tax_code,
+                "birth_date": p.birth_date.map(|d| d.to_string()),
+                "street": p.street,
+                "postal_code": p.postal_code,
+                "city": p.city,
+                "province": p.province,
+                "email": p.email,
+            })
+        }
         None => json!({"first_name": "Giulia", "last_name": "Rossi", "full_name": "Giulia Rossi",
                        "tax_code": "RSSGLI12P45L781X", "birth_date": "2012-09-05", "street": "Via Roma 1",
                        "postal_code": "37060", "city": "Sona", "province": "VR", "email": null}),
@@ -649,25 +685,26 @@ pub(crate) async fn republish(
     change: impl FnOnce(&str) -> Result<String, AppError>,
 ) -> Result<TemplateVersion, AppError> {
     ensure_defaults().await?;
-    #[allow(clippy::type_complexity)]
-    let (kind, last, name, paper, parent, subject, description, html, rule, old): (
-        String,
-        i32,
-        String,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        String,
-        Option<String>,
-        Value,
-    ) = crate::sql::query(
-        "select kind, version, name, paper, parent_code, subject, description, html, guardian_signature_rule, fields from document_template
-             where code = $1 order by version desc limit 1 for update",
-    )
-    .bind(code).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let last = DocumentTemplate::query()
+        .filter(DocumentTemplate::code.eq(code))
+        .order_by(DocumentTemplate::version.desc())
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let DocumentTemplate {
+        kind,
+        version: last,
+        name,
+        paper,
+        parent_code: parent,
+        subject,
+        description,
+        html,
+        guardian_signature_rule: rule,
+        fields: old,
+        ..
+    } = last;
     let html = change(&html)?;
     let fields = fields.unwrap_or_else(|| parse_fields(old));
     let draft = Draft {
@@ -699,13 +736,10 @@ pub(crate) async fn validate(
         } else {
             "layout"
         };
-        let ok: bool = crate::sql::query(
-            "select exists (select 1 from document_template where code = $1 and kind = $2)",
-        )
-        .bind(parent)
-        .bind(family)
-        .scalar_one()
-        .await?;
+        let ok = DocumentTemplate::query()
+            .filter(DocumentTemplate::code.eq(parent) & DocumentTemplate::kind.eq(family))
+            .exists()
+            .await?;
         let builtin = parent == crate::layouts::LETTERHEAD && family == "layout"
             || parent == crate::emails::EMAIL_LAYOUT && family == "email_layout";
         if !ok && !builtin {
@@ -762,17 +796,15 @@ fn file(
     Ok(res)
 }
 
-const VERSION_COLUMNS: &str =
-    "t.id, t.code, t.kind, t.name, t.paper, t.parent_code, t.subject, t.description, t.version, t.html, t.created_at,
-    (select count(*) from issued_document d where d.document_template_id = t.id) as issued,
-    t.guardian_signature_rule, t.fields";
-
 /// Modelli dell'ente, ciascuno alla versione in uso. Permesso `person.read`.
 #[utoipa::path(get, path = "/document-templates", tag = "documents", security(("session" = [])),
     responses((status = 200, body = Vec<TemplateSummary>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<TemplateSummary>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current
+        .authorize(DocumentTemplatePolicy::view_any, ())
+        .await?;
     ensure_defaults().await?;
+    // SQL: `distinct on` per l'ultima versione di ogni modello
     let rows = crate::sql::query(
         "select distinct on (code) id, code, kind, name, paper, parent_code, subject, description, version, created_at, kind = any($1) as issuable, fields
          from document_template order by code, version desc",
@@ -812,14 +844,13 @@ pub async fn create(
     };
     check(&t.kind, &draft)?;
     check_fields(&t.fields)?;
-    current.require(TEMPLATE_CODE).await?;
+    current.authorize(DocumentTemplatePolicy::code, ()).await?;
     ensure_defaults().await?;
     validate(&current, &code, &t.kind, &draft).await?;
-    let taken: bool =
-        crate::sql::query("select exists (select 1 from document_template where code = $1)")
-            .bind(&code)
-            .scalar_one()
-            .await?;
+    let taken = DocumentTemplate::query()
+        .filter(DocumentTemplate::code.eq(&code))
+        .exists()
+        .await?;
     if taken {
         return Err(AppError::CodeTaken);
     }
@@ -834,30 +865,42 @@ async fn insert(
     version: i32,
     d: &Draft<'_>,
 ) -> Result<TemplateVersion, AppError> {
-    let id: Uuid = crate::sql::query(
-        "insert into document_template (code, kind, version, name, paper, parent_code, html, created_by_account_id,
-                                        guardian_signature_rule, fields, subject, description)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id",
-    )
-    .bind(code)
-    .bind(kind)
-    .bind(version)
-    .bind(d.name.trim())
-    .bind(d.paper)
-    .bind(d.parent)
-    .bind(d.html)
-    .bind(current.id)
-    .bind(d.rule)
-    .bind(serde_json::to_value(d.fields).map_err(|e| AppError::Internal(e.to_string()))?)
-    .bind(d.subject.map(str::trim))
-    .bind(d.description.map(str::trim)).scalar_one()
+    let saved = create!(DocumentTemplate {
+        code,
+        kind,
+        version,
+        name: d.name.trim(),
+        paper: d.paper,
+        parent_code: d.parent,
+        html: d.html,
+        created_by_account_id: current.id,
+        guardian_signature_rule: d.rule,
+        fields: serde_json::to_value(d.fields).map_err(|e| AppError::Internal(e.to_string()))?,
+        subject: d.subject.map(str::trim),
+        description: d.description.map(str::trim),
+    })
     .await?;
-    Ok(crate::sql::query_built(&format!(
-        "select {VERSION_COLUMNS} from document_template t where t.id = $1"
-    ))
-    .bind(id)
-    .one()
-    .await?)
+    // una versione appena nata non ha documenti emessi
+    Ok(template_version(saved, 0))
+}
+
+fn template_version(t: DocumentTemplate, issued: u64) -> TemplateVersion {
+    TemplateVersion {
+        id: t.id,
+        code: t.code,
+        kind: t.kind,
+        name: t.name,
+        paper: t.paper,
+        parent_code: t.parent_code,
+        subject: t.subject,
+        description: t.description,
+        version: t.version,
+        html: t.html,
+        created_at: to_utc(t.created_at),
+        issued: issued.cast_signed(),
+        guardian_signature_rule: t.guardian_signature_rule,
+        fields: t.fields,
+    }
 }
 
 /// Un modello a una versione (la più recente se non indicata), con l'elenco delle versioni.
@@ -870,24 +913,29 @@ pub async fn detail(
     Path(code): Path<String>,
     Query(q): Query<VersionQuery>,
 ) -> Result<Json<TemplateDetail>, AppError> {
-    current.require(PERSON_READ).await?;
+    current
+        .authorize(DocumentTemplatePolicy::view_any, ())
+        .await?;
     ensure_defaults().await?;
-    let template: TemplateVersion = crate::sql::query_built(&format!(
-        "select {VERSION_COLUMNS} from document_template t
-         where t.code = $1 and ($2::int is null or t.version = $2) order by t.version desc limit 1"
-    ))
-    .bind(&code)
-    .bind(q.version)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let versions = crate::sql::query(
-        "select t.version, t.created_at,
-                (select count(*) from issued_document d where d.document_template_id = t.id) as issued
-         from document_template t where t.code = $1 order by t.version desc",
-    )
-    .bind(&code).all()
-    .await?;
+    let versions = DocumentTemplate::query()
+        .filter(DocumentTemplate::code.eq(&code))
+        .with_count(DocumentTemplate::issued)
+        .order_by(DocumentTemplate::version.desc())
+        .get()
+        .await?;
+    let template = versions
+        .iter()
+        .find(|t| q.version.is_none_or(|v| t.version == v))
+        .map(|t| template_version(t.clone(), t.issued.count()))
+        .ok_or(AppError::NotFound)?;
+    let versions = versions
+        .into_iter()
+        .map(|t| VersionInfo {
+            version: t.version,
+            created_at: to_utc(t.created_at),
+            issued: t.issued.count().cast_signed(),
+        })
+        .collect();
     let can_code = crate::permissions::has(current.id, TEMPLATE_CODE).await?;
     Ok(Json(TemplateDetail {
         template,
@@ -908,15 +956,20 @@ pub async fn new_version(
     Path(code): Path<String>,
     Json(v): Json<NewVersion>,
 ) -> Result<(StatusCode, Json<TemplateVersion>), AppError> {
-    current.require(TEMPLATE_CODE).await?;
+    current.authorize(DocumentTemplatePolicy::code, ()).await?;
     ensure_defaults().await?;
     // il lucchetto sulla riga più recente mette in fila due salvataggi contemporanei
-    let (kind, last): (String, i32) = crate::sql::query(
-        "select kind, version from document_template where code = $1 order by version desc limit 1 for update",
-    )
-    .bind(&code).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let DocumentTemplate {
+        kind,
+        version: last,
+        ..
+    } = DocumentTemplate::query()
+        .filter(DocumentTemplate::code.eq(&code))
+        .order_by(DocumentTemplate::version.desc())
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
     let draft = Draft {
         name: &v.name,
         description: given(&v.description),
@@ -981,7 +1034,7 @@ pub async fn preview(
     )?;
     crate::template_texts::require_edit(&current).await?;
     if p.person_id.is_some() {
-        current.require(PERSON_READ).await?;
+        current.authorize(PersonPolicy::view_any, ()).await?;
     }
     check_fields(&p.fields)?;
     let mut data = context(&current, &p.kind, p.person_id, "ANTEPRIMA").await?;
@@ -1015,7 +1068,8 @@ pub async fn of_person(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<IssuedDocument>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PersonPolicy::view_any, ()).await?;
+    // SQL: join col modello, firme dei tutori solo per i minorenni (età dal database)
     let rows = crate::sql::query_built(&format!(
         "select {ISSUED_COLUMNS} from issued_document d
          join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id
@@ -1045,13 +1099,7 @@ pub async fn issue(
 ) -> Result<(StatusCode, Json<IssuedDocument>), AppError> {
     current.require(PERSON_WRITE).await?;
     ensure_defaults().await?;
-    let (kind, fields): (String, Value) = crate::sql::query(
-        "select kind, fields from document_template where code = $1 order by version desc limit 1",
-    )
-    .bind(&r.code)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let DocumentTemplate { kind, fields, .. } = crate::layouts::latest(&r.code).await?;
     if !ISSUABLE.contains(&kind.as_str()) {
         return Err(AppError::TemplateNotIssuable);
     }
@@ -1064,6 +1112,7 @@ pub async fn issue(
         None,
     )
     .await?;
+    // SQL: come sopra
     let doc = crate::sql::query_built(&format!(
         "select {ISSUED_COLUMNS} from issued_document d
          join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id where d.id = $1"
@@ -1086,21 +1135,21 @@ pub async fn issue_preview(
     Path(person): Path<Uuid>,
     Json(r): Json<IssueRequest>,
 ) -> Result<Response, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PersonPolicy::view_any, ()).await?;
     ensure_defaults().await?;
-    let (kind, html, fields, own_paper, parent): (String, String, Value, Option<String>, Option<String>) = crate::sql::query(
-        "select kind, html, fields, paper, parent_code from document_template where code = $1 order by version desc limit 1",
-    )
-    .bind(&r.code).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let DocumentTemplate {
+        kind,
+        html,
+        fields,
+        paper: own_paper,
+        parent_code: parent,
+        ..
+    } = crate::layouts::latest(&r.code).await?;
     if !ISSUABLE.contains(&kind.as_str()) {
         return Err(AppError::TemplateNotIssuable);
     }
     // la persona deve esserci (e il ruolo vederla): il contesto da solo non lo controlla
-    crate::sql::query("select id from person where id = $1")
-        .bind(person)
-        .scalar_optional::<Uuid>()
+    models::Person::find(person)
         .await?
         .ok_or(AppError::NotFound)?;
     let fields = parse_fields(fields);
@@ -1146,36 +1195,33 @@ pub async fn pdf(
             .into_iter()
             .map(|p| p.id)
             .collect();
-        let ours: bool = crate::sql::query(
-            "select exists (select 1 from issued_document where id = $1 and person_id = any($2))",
-        )
-        .bind(id)
-        .bind(&family)
-        .scalar_one()
-        .await?;
+        let ours = models::IssuedDocument::query()
+            .filter(models::IssuedDocument::id.eq(id))
+            .filter(models::IssuedDocument::person_id.is_in(&family))
+            .exists()
+            .await?;
         if !ours {
             return Err(AppError::NotFound);
         }
     }
-    #[allow(clippy::type_complexity)]
-    let (html, own_paper, parent, data, code, issued_at): (
-        String,
-        Option<String>,
-        Option<String>,
-        Value,
-        String,
-        DateTime<Utc>,
-    ) = crate::sql::query(
-        "select t.html, t.paper, t.parent_code, d.data, t.code, d.issued_at from issued_document d
-         join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id where d.id = $1",
-    )
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let doc = models::IssuedDocument::query()
+        .with(models::IssuedDocument::document_template)
+        .filter(models::IssuedDocument::id.eq(id))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let (data, issued_at) = (doc.data, to_utc(doc.issued_at));
+    let template = &*doc.document_template;
+    let (html, own_paper, parent, code) = (
+        &template.html,
+        &template.paper,
+        &template.parent_code,
+        &template.code,
+    );
     // i template com'erano quando il documento è stato emesso
     let source = Layout {
-        code: &code,
-        html: &html,
+        code,
+        html,
         paper: own_paper.as_deref(),
         parent: parent.as_deref(),
     };
@@ -1202,16 +1248,10 @@ async fn store(
     extra: Option<Value>,
     origin: Option<&str>,
 ) -> Result<Uuid, AppError> {
-    let (template_id, kind): (Uuid, String) = crate::sql::query(
-        "select id, kind from document_template where code = $1 order by version desc limit 1",
-    )
-    .bind(code)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
     let version = crate::layouts::latest(code).await?;
+    let (template_id, kind) = (version.id, version.kind.as_str());
     let verification = Uuid::new_v4().simple().to_string()[..12].to_uppercase();
-    let mut data = context(current, &kind, Some(person), &verification).await?;
+    let mut data = context(current, kind, Some(person), &verification).await?;
     if let (Some(Value::Object(add)), Some(target)) = (extra, data.as_object_mut()) {
         target.extend(add);
     }
@@ -1225,16 +1265,15 @@ async fn store(
         parent: version.parent_code.as_deref(),
     };
     compose(source, &data, None).await?;
-    Ok(crate::sql::query(
-        "insert into issued_document (document_template_id, person_id, data, verification_code, issued_by_account_id)
-         values ($1, $2, $3, $4, $5) returning id",
-    )
-    .bind(template_id)
-    .bind(person)
-    .bind(&data)
-    .bind(&verification)
-    .bind(current.id).scalar_one()
-    .await?)
+    Ok(create!(models::IssuedDocument {
+        document_template_id: template_id,
+        person_id: person,
+        data,
+        verification_code: verification,
+        issued_by_account_id: current.id,
+    })
+    .await?
+    .id)
 }
 
 /// Come `issue_with`, con l'indirizzo e il QR della verifica pubblica (attestati).
