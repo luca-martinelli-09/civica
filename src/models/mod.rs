@@ -76,6 +76,7 @@ mod tenant_domain;
 mod tenant_profile;
 mod term_label;
 mod unit_type;
+mod webhook;
 mod widget;
 
 pub use account::Account;
@@ -162,6 +163,7 @@ pub use tenant_domain::{TenantDomain, TenantDomainPolicy};
 pub use tenant_profile::TenantProfile;
 pub use term_label::{TermLabel, TermLabelPolicy};
 pub use unit_type::UnitType;
+pub use webhook::{WebhookDelivery, WebhookPolicy, WebhookSubscription};
 pub use widget::{Widget, WidgetOrigin, WidgetPolicy};
 
 /// Il testo di una colonna `…_i18n` nella lingua `locale`, altrimenti in italiano, altrimenti il
