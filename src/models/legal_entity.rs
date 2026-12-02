@@ -1,9 +1,9 @@
 use laravel::auth::{Access, policy};
-use laravel::model::{HasMany, model};
+use laravel::model::{HasMany, HasOne, model};
 use laravel::str::Uuid;
 
 use crate::auth::CurrentAccount;
-use crate::models::LegalEntityRegistration;
+use crate::models::{Branding, LegalEntityRegistration};
 use crate::permissions::STRUCTURE_MANAGE;
 
 /// Entità giuridica dell'ente (associazione, ramo ETS…), con forma e dati fiscali.
@@ -31,6 +31,8 @@ pub struct LegalEntity {
 
     #[has_many]
     pub registrations: HasMany<LegalEntityRegistration>,
+    #[has_one]
+    pub branding: HasOne<Option<Branding>>,
 }
 
 pub struct LegalEntityPolicy;

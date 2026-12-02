@@ -2,6 +2,8 @@
 //! (`tenancy`), quindi la RLS vede solo le sue righe: nessun filtro su `tenant_id` a mano.
 
 mod account;
+mod brand_asset;
+mod branding;
 mod consent;
 mod custom_field_group;
 mod document_request;
@@ -34,6 +36,8 @@ mod term_label;
 mod unit_type;
 
 pub use account::Account;
+pub use brand_asset::BrandAsset;
+pub use branding::Branding;
 pub use consent::{Consent, ConsentPolicy};
 pub use custom_field_group::{CustomFieldGroup, CustomFieldGroupPolicy};
 pub use document_request::{DocumentRequest, DocumentRequestPolicy, RequestKind, RequestStatus};

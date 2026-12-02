@@ -2,7 +2,6 @@
 //! I colori passano un controllo di contrasto sulla carta bianca; il logo si salva per impronta,
 //! così un documento emesso ritrova sempre quello con cui è nato.
 
-use crate::sql::Fetch as _;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::Path;
@@ -13,16 +12,20 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::model::{Column, Columns, IntoRow, create, row, update};
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
+use crate::models::Branding as Saved;
+use crate::models::{self, BrandAsset, LegalEntity, LegalEntityPolicy};
 
 const MAX_LOGO: usize = 512 * 1024;
 /// Contrasto minimo sul bianco per filetti e titoli (WCAG 2.1, elementi grafici e testo grande).
 const MIN_CONTRAST: f64 = 3.0;
 const INK: &str = "#1f1d1a";
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct Branding {
     pub legal_entity_id: Uuid,
     pub name: String,
@@ -34,10 +37,8 @@ pub struct Branding {
     pub primary_color: String,
     pub secondary_color: String,
     /// Contrasto del colore principale sulla carta bianca (almeno 3).
-    #[sqlx(skip)]
     pub primary_contrast: f64,
     /// Colore del testo scritto sopra il colore principale: bianco o inchiostro, il più leggibile.
-    #[sqlx(skip)]
     pub text_on_primary: String,
 }
 
@@ -98,12 +99,12 @@ fn with_contrast(mut b: Branding) -> Branding {
 
 /// Il logo di un'impronta come `data:` URL, per incorporarlo nella pagina del PDF.
 pub async fn logo_url(sha256: &str) -> Result<Option<String>, AppError> {
-    let row: Option<(String, String)> =
-        crate::sql::query("select content_type, path from brand_asset where sha256 = $1")
-            .bind(sha256)
-            .optional()
-            .await?;
-    let Some((kind, path)) = row else {
+    let Some(BrandAsset {
+        content_type: kind,
+        path,
+        ..
+    }) = BrandAsset::find(sha256).await?
+    else {
         return Ok(None);
     };
     let bytes = crate::files::get(crate::tenancy::current().await?, "immagini", &path).await?;
@@ -125,35 +126,27 @@ async fn image_url(sha256: Option<String>) -> Result<Option<String>, AppError> {
 #[utoipa::path(get, path = "/branding", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<Branding>)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Branding>>, AppError> {
-    current.require(PERSON_READ).await?;
-    type Row = (
-        Uuid,
-        String,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        String,
-        String,
-    );
-    let rows: Vec<Row> = crate::sql::query(
-        "select e.id, e.name, b.logo_sha256, b.president_signature_sha256, b.secretary_signature_sha256,
-                coalesce(b.primary_color, '#1f1d1a'), coalesce(b.secondary_color, '#6b655c')
-         from legal_entity e
-         left join branding b on b.tenant_id = e.tenant_id and b.legal_entity_id = e.id
-         order by e.name",
-    )
-    .all()
-    .await?;
-    let mut out = Vec::with_capacity(rows.len());
-    for (id, name, logo, president, secretary, primary, secondary) in rows {
+    current
+        .authorize(models::PersonPolicy::view_any, ())
+        .await?;
+    let entities = LegalEntity::query()
+        .with(LegalEntity::branding)
+        .order_by(LegalEntity::name)
+        .get()
+        .await?;
+    let mut out = Vec::with_capacity(entities.len());
+    for e in entities {
+        let b = e.branding.as_ref();
         out.push(with_contrast(Branding {
-            legal_entity_id: id,
-            name,
-            logo: image_url(logo).await?,
-            president_signature: image_url(president).await?,
-            secretary_signature: image_url(secretary).await?,
-            primary_color: primary,
-            secondary_color: secondary,
+            legal_entity_id: e.id,
+            logo: image_url(b.and_then(|b| b.logo_sha256.clone())).await?,
+            president_signature: image_url(b.and_then(|b| b.president_signature_sha256.clone()))
+                .await?,
+            secretary_signature: image_url(b.and_then(|b| b.secretary_signature_sha256.clone()))
+                .await?,
+            primary_color: b.map_or(INK.into(), |b| b.primary_color.clone()),
+            secondary_color: b.map_or("#6b655c".into(), |b| b.secondary_color.clone()),
+            name: e.name,
             primary_contrast: 0.0,
             text_on_primary: String::new(),
         }));
@@ -162,11 +155,14 @@ pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Branding>>, AppErr
 }
 
 async fn entity_exists(id: Uuid) -> Result<(), AppError> {
-    let found: bool = crate::sql::query("select exists (select 1 from legal_entity where id = $1)")
-        .bind(id)
-        .scalar_one()
-        .await?;
-    found.then_some(()).ok_or(AppError::NotFound)
+    LegalEntity::find(id).await?.ok_or(AppError::NotFound)?;
+    Ok(())
+}
+
+/// Scrive la riga dell'entità, nuova o esistente, cambiando solo le colonne `columns`.
+async fn upsert(row: impl IntoRow<Saved>, columns: impl Columns<Saved>) -> Result<(), AppError> {
+    Saved::upsert([row], [Saved::tenant_id, Saved::legal_entity_id], columns).await?;
+    Ok(())
 }
 
 /// Colori dell'entità. Il principale deve avere contrasto almeno 3 sulla carta bianca.
@@ -189,16 +185,16 @@ pub async fn set_colors(
     if contrast(&primary, "#ffffff") < MIN_CONTRAST {
         return Err(AppError::ContrastLow);
     }
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
     entity_exists(id).await?;
-    crate::sql::query(
-        "insert into branding (legal_entity_id, primary_color, secondary_color) values ($1, $2, $3)
-         on conflict (tenant_id, legal_entity_id)
-         do update set primary_color = excluded.primary_color, secondary_color = excluded.secondary_color, updated_at = now()",
+    upsert(
+        row!(Saved {
+            legal_entity_id: id,
+            primary_color: primary,
+            secondary_color: secondary,
+        }),
+        [Saved::primary_color, Saved::secondary_color],
     )
-    .bind(id)
-    .bind(primary)
-    .bind(secondary).exec()
     .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -233,15 +229,16 @@ pub async fn set_logo(
     Path(id): Path<Uuid>,
     body: Bytes,
 ) -> Result<StatusCode, AppError> {
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
     entity_exists(id).await?;
     let sha = store_image(&body).await?;
-    crate::sql::query(
-        "insert into branding (legal_entity_id, logo_sha256) values ($1, $2)
-         on conflict (tenant_id, legal_entity_id) do update set logo_sha256 = excluded.logo_sha256, updated_at = now()",
+    upsert(
+        row!(Saved {
+            legal_entity_id: id,
+            logo_sha256: sha,
+        }),
+        [Saved::logo_sha256],
     )
-    .bind(id)
-    .bind(&sha).exec()
     .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -256,30 +253,23 @@ async fn store_image(body: &[u8]) -> Result<String, AppError> {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    let known: bool =
-        crate::sql::query("select exists (select 1 from brand_asset where sha256 = $1)")
-            .bind(&sha)
-            .scalar_one()
-            .await?;
-    if !known {
+    if BrandAsset::find(&sha).await?.is_none() {
         let path = crate::files::put(crate::tenancy::current().await?, "immagini", body).await?;
-        crate::sql::query(
-            "insert into brand_asset (sha256, content_type, path) values ($1, $2, $3)",
-        )
-        .bind(&sha)
-        .bind(kind)
-        .bind(path)
-        .exec()
+        create!(BrandAsset {
+            sha256: &sha,
+            content_type: kind,
+            path,
+        })
         .await?;
     }
     Ok(sha)
 }
 
 /// La colonna della firma di una carica: solo presidente e segretario.
-fn signature_column(role: &str) -> Result<&'static str, AppError> {
+fn signature_column(role: &str) -> Result<Column<Saved, Option<String>>, AppError> {
     match role {
-        "president" => Ok("president_signature_sha256"),
-        "secretary" => Ok("secretary_signature_sha256"),
+        "president" => Ok(Saved::president_signature_sha256),
+        "secretary" => Ok(Saved::secretary_signature_sha256),
         _ => Err(AppError::NotFound),
     }
 }
@@ -299,16 +289,18 @@ pub async fn set_signature(
     body: Bytes,
 ) -> Result<StatusCode, AppError> {
     let column = signature_column(&role)?;
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
     entity_exists(id).await?;
     let sha = store_image(&body).await?;
-    // `column` viene da `signature_column`, mai dall'esterno
-    crate::sql::query_built(&format!(
-        "insert into branding (legal_entity_id, {column}) values ($1, $2)
-         on conflict (tenant_id, legal_entity_id) do update set {column} = excluded.{column}, updated_at = now()"
-    ))
-    .bind(id)
-    .bind(&sha).exec()
+    let of = |r: &str| (role == r).then(|| sha.clone());
+    upsert(
+        row!(Saved {
+            legal_entity_id: id,
+            president_signature_sha256: of("president"),
+            secretary_signature_sha256: of("secretary"),
+        }),
+        [column],
+    )
     .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -321,14 +313,20 @@ pub async fn remove_signature(
     current: CurrentAccount,
     Path((id, role)): Path<(Uuid, String)>,
 ) -> Result<StatusCode, AppError> {
-    let column = signature_column(&role)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    crate::sql::query_built(&format!(
-        "update branding set {column} = null, updated_at = now() where legal_entity_id = $1"
-    ))
-    .bind(id)
-    .exec()
-    .await?;
+    signature_column(&role)?;
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
+    let signature = Saved::query().filter(Saved::legal_entity_id.eq(id));
+    if role == "president" {
+        update!(signature {
+            president_signature_sha256: None::<String>
+        })
+        .await?;
+    } else {
+        update!(signature {
+            secretary_signature_sha256: None::<String>
+        })
+        .await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -339,12 +337,10 @@ pub async fn remove_logo(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    current.require(STRUCTURE_MANAGE).await?;
-    crate::sql::query(
-        "update branding set logo_sha256 = null, updated_at = now() where legal_entity_id = $1",
-    )
-    .bind(id)
-    .exec()
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
+    update!(Saved::query().filter(Saved::legal_entity_id.eq(id)) {
+        logo_sha256: None::<String>,
+    })
     .await?;
     Ok(StatusCode::NO_CONTENT)
 }
