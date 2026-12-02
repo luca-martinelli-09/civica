@@ -16425,7 +16425,7 @@
           "persons"
         ],
         "summary": "Apre un rapporto, controllando i requisiti del tipo alla data di inizio. Permesso `person.write`.",
-        "operationId": "relationships.open",
+        "operationId": "person_relationships.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16481,7 +16481,7 @@
           "persons"
         ],
         "summary": "Cambia i campi personalizzati di un rapporto (`null` toglie un valore). Permesso `person.write`.",
-        "operationId": "relationships.set_custom",
+        "operationId": "person_relationships.set_custom",
         "parameters": [
           {
             "name": "person_relationship",
@@ -16541,7 +16541,7 @@
           "persons"
         ],
         "summary": "Chiude oggi un rapporto in corso. Permesso `person.write`.",
-        "operationId": "relationships.end",
+        "operationId": "person_relationships.end",
         "parameters": [
           {
             "name": "person_relationship",
@@ -18726,7 +18726,7 @@
           "persons"
         ],
         "summary": "Rapporti di una persona con l'ente. Permesso `person.read`.",
-        "operationId": "relationships.of_person",
+        "operationId": "person_relationships.index",
         "parameters": [
           {
             "name": "person",
@@ -22956,7 +22956,7 @@
           "persons"
         ],
         "summary": "Tipi di rapporto dell'ente. Servono a chi assegna i rapporti: permesso `person.read`.",
-        "operationId": "relationships.types",
+        "operationId": "relationship_types.index",
         "responses": {
           "200": {
             "description": "",
@@ -22983,7 +22983,7 @@
           "persons"
         ],
         "summary": "Nuovo tipo di rapporto. Permesso `structure.manage`.",
-        "operationId": "relationships.create_type",
+        "operationId": "relationship_types.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23039,7 +23039,7 @@
           "persons"
         ],
         "summary": "Modifica un tipo di rapporto. Permesso `structure.manage`.",
-        "operationId": "relationships.update_type",
+        "operationId": "relationship_types.update",
         "parameters": [
           {
             "name": "relationship_type",

@@ -218,14 +218,14 @@ pub(crate) async fn build(
             .await
         }
         "relationships" => {
-            let f = crate::relationships::RelationshipFilter {
+            let f = crate::actions::relationships::RelationshipFilter {
                 type_id: p.relationship_type_id,
                 section_id: p.section_id,
                 from: p.from,
                 to: p.to,
                 volunteer_engagements: p.volunteer_engagements.unwrap_or(false),
             };
-            crate::relationships::relationships_table(current, locale, &f).await
+            crate::actions::relationships::relationships_table(current, locale, &f).await
         }
         "bookings" => {
             // il periodo va dall'inizio del primo giorno alla fine dell'ultimo, ora italiana

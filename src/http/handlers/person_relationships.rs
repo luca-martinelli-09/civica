@@ -1,0 +1,259 @@
+//! Rapporti di una persona con l'ente: si aprono controllando i requisiti del tipo alla data di
+//! inizio e si chiudono con una data.
+
+use chrono::{Datelike, NaiveDate};
+use laravel::db;
+use laravel::http::{Created, Json, NoContent};
+use laravel::model::{create, update};
+use laravel::prelude::{Authorizable as _, Params, Request, Valid};
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+use uuid::Uuid;
+
+use crate::actions::relationships::{ENTITY, NAME};
+use crate::auth::CurrentAccount;
+use crate::custom_fields;
+use crate::error::{AppError, ErrorBody};
+use crate::events;
+use crate::http::handlers::relationship_types::RelationshipSaved;
+use crate::models::{self, PersonRelationshipPolicy};
+use crate::sql::Fetch as _;
+use crate::support::time::{from_naive, to_naive};
+
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct PersonRelationship {
+    pub id: Uuid,
+    pub type_name: String,
+    pub section_name: Option<String>,
+    pub valid_from: NaiveDate,
+    pub valid_to: Option<NaiveDate>,
+    /// Tutore che ha autorizzato un minore.
+    pub guardian_consent_name: Option<String>,
+    pub note: Option<String>,
+    pub active: bool,
+    /// Campi personalizzati dei rapporti, solo quelli che l'account può leggere.
+    #[schema(value_type = Object)]
+    pub custom: Value,
+}
+
+/// Rapporti di una persona con l'ente. Permesso `person.read`.
+#[utoipa::path(get, path = "/persons/{person}/relationships", tag = "persons", params(("person" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 200, body = Vec<PersonRelationship>)))]
+pub async fn index(
+    current: CurrentAccount,
+    Params(person): Params<Uuid>,
+) -> laravel::Result<Json<Vec<PersonRelationship>>> {
+    current
+        .authorize(PersonRelationshipPolicy::view_any, ())
+        .await?;
+    // SQL: nomi dal jsonb i18n di tipo e sezione, in sottoquery correlate
+    let rows = crate::sql::query_built(&format!(
+        "select r.id,
+                (select {NAME} from relationship_type t where t.tenant_id = r.tenant_id and t.id = r.relationship_type_id) as type_name,
+                (select {NAME} from section s where s.tenant_id = r.tenant_id and s.id = r.section_id) as section_name,
+                r.valid_from, r.valid_to,
+                (select g.first_name || ' ' || g.last_name from person g where g.tenant_id = r.tenant_id and g.id = r.guardian_consent_person_id) as guardian_consent_name,
+                r.note, (r.valid_to is null or r.valid_to >= current_date) as active, r.custom
+         from person_relationship r where r.person_id = $2
+         order by 8 desc, r.valid_from desc"
+    ))
+    .bind(&current.tenant.default_locale)
+    .bind(person).all()
+    .await?;
+    let visible = custom_fields::visible_values(&current, ENTITY).await?;
+    let rows = rows
+        .into_iter()
+        .map(|r: PersonRelationship| {
+            let custom = match r.custom {
+                Value::Object(m) => m.into_iter().filter(|(k, _)| visible.contains(k)).collect(),
+                _ => Map::new(),
+            };
+            PersonRelationship {
+                custom: Value::Object(custom),
+                ..r
+            }
+        })
+        .collect();
+    Ok(Json(rows))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct NewRelationship {
+    pub relationship_type_id: Uuid,
+    pub person_id: Uuid,
+    pub section_id: Option<Uuid>,
+    #[schema(value_type = Option<NaiveDate>)]
+    pub valid_from: Option<laravel::time::civil::Date>,
+    #[schema(value_type = Option<NaiveDate>)]
+    pub valid_to: Option<laravel::time::civil::Date>,
+    /// Per un minore sotto l'età indicata dal tipo: il tutore che autorizza (deve poter firmare).
+    pub guardian_consent_person_id: Option<Uuid>,
+    pub note: Option<String>,
+    /// Campi personalizzati dei rapporti.
+    #[serde(default)]
+    #[schema(value_type = Object)]
+    pub custom: Map<String, Value>,
+}
+
+fn age_on(birth: NaiveDate, day: NaiveDate) -> i32 {
+    let years = day.year() - birth.year();
+    if (day.month(), day.day()) < (birth.month(), birth.day()) {
+        years - 1
+    } else {
+        years
+    }
+}
+
+/// Apre un rapporto, controllando i requisiti del tipo alla data di inizio. Permesso `person.write`.
+#[utoipa::path(post, path = "/person-relationships", tag = "persons", request_body = NewRelationship,
+    security(("session" = [])),
+    responses((status = 201, body = RelationshipSaved),
+              (status = 400, body = ErrorBody, description = "`relationship.too_young`, `relationship.birth_date_required`, `relationship.guardian_consent_required`, `structure.dates_invalid`"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn store(
+    current: CurrentAccount,
+    Valid(r): Valid<NewRelationship>,
+) -> laravel::Result<Created<RelationshipSaved>> {
+    let from = r
+        .valid_from
+        .map(to_naive)
+        .unwrap_or_else(crate::tenancy::today_offline);
+    if r.valid_to.is_some_and(|to| to < from_naive(from)) {
+        return Err(AppError::DatesInvalid.into());
+    }
+    current
+        .authorize(PersonRelationshipPolicy::create, ())
+        .await?;
+    let kind = models::RelationshipType::query()
+        .filter(models::RelationshipType::id.eq(r.relationship_type_id))
+        .filter(models::RelationshipType::active.eq(true))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let (min_age, consent_under) = (kind.min_age, kind.guardian_consent_under);
+    let birth = models::Person::query()
+        .filter(models::Person::id.eq(r.person_id))
+        .filter(models::Person::deleted_at.is_null())
+        .filter(models::Person::merged_into_person_id.is_null())
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?
+        .birth_date
+        .map(to_naive);
+    let mut consent = None;
+    if min_age.is_some() || consent_under.is_some() {
+        let age = age_on(birth.ok_or(AppError::BirthDateRequired)?, from);
+        if min_age.is_some_and(|min| age < i32::from(min)) {
+            return Err(AppError::TooYoung.into());
+        }
+        if consent_under.is_some_and(|under| age < i32::from(under)) {
+            let guardian = r
+                .guardian_consent_person_id
+                .ok_or(AppError::GuardianConsentRequired)?;
+            let can_sign = models::Guardianship::query()
+                .filter(models::Guardianship::guardian_id.eq(guardian))
+                .filter(models::Guardianship::ward_id.eq(r.person_id))
+                .filter(models::Guardianship::is_open())
+                .filter(models::Guardianship::can_sign.eq(true))
+                .exists()
+                .await?;
+            if !can_sign {
+                return Err(AppError::GuardianConsentRequired.into());
+            }
+            consent = Some(guardian);
+        }
+    }
+    let note = r.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
+    let custom = custom_fields::checked(&current, ENTITY, &r.custom).await?;
+    let custom: Map<String, Value> = custom.into_iter().filter(|(_, v)| !v.is_null()).collect();
+    let id = create!(models::PersonRelationship {
+        relationship_type_id: r.relationship_type_id,
+        person_id: r.person_id,
+        section_id: r.section_id,
+        custom: Value::Object(custom),
+        valid_from: from_naive(from),
+        valid_to: r.valid_to,
+        guardian_consent_person_id: consent,
+        guardian_consent_at: consent.map(|_| laravel::now().timestamp()),
+        note: note.map(str::to_owned),
+    })
+    .await
+    .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+        true => AppError::NotFound,
+        false => e.into(),
+    })?
+    .id;
+    events::emit(
+        "relationship.opened",
+        "person_relationship",
+        id,
+        json!({"person_id": r.person_id}),
+    )
+    .await?;
+    Ok(Created(RelationshipSaved { id }))
+}
+
+/// Cambia i campi personalizzati di un rapporto (`null` toglie un valore). Permesso `person.write`.
+#[utoipa::path(put, path = "/person-relationships/{person_relationship}/custom", tag = "persons", params(("person_relationship" = Uuid, Path)),
+    request_body = Object, security(("session" = [])),
+    responses((status = 204, description = "Salvato"),
+              (status = 400, body = ErrorBody, description = "`custom.value_invalid`"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn set_custom(
+    current: CurrentAccount,
+    relationship: models::PersonRelationship,
+    request: Request,
+) -> laravel::Result<NoContent> {
+    let values: Map<String, Value> = request.json()?;
+    current
+        .authorize(PersonRelationshipPolicy::update, ())
+        .await?;
+    let custom = Value::Object(custom_fields::checked(&current, ENTITY, &values).await?);
+    models::PersonRelationship::query()
+        .filter(models::PersonRelationship::id.eq(relationship.id))
+        .update_values(db::values! { custom: db::raw!("jsonb_strip_nulls(custom || {custom})") })
+        .await?;
+    Ok(NoContent)
+}
+
+/// Chiude oggi un rapporto in corso. Permesso `person.write`.
+#[utoipa::path(post, path = "/person-relationships/{person_relationship}/end", tag = "persons", params(("person_relationship" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Chiuso"), (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn end(
+    current: CurrentAccount,
+    mut relationship: models::PersonRelationship,
+) -> laravel::Result<NoContent> {
+    current
+        .authorize(PersonRelationshipPolicy::update, ())
+        .await?;
+    let today = from_naive(crate::tenancy::today().await?);
+    if relationship.valid_to.is_some_and(|to| to <= today) {
+        return Err(AppError::NotFound.into());
+    }
+    let valid_to = today.max(relationship.valid_from);
+    update!(relationship { valid_to }).await?;
+    events::emit(
+        "relationship.ended",
+        "person_relationship",
+        relationship.id,
+        json!({}),
+    )
+    .await?;
+    Ok(NoContent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn eta_al_giorno() {
+        let d = |y, m, g| NaiveDate::from_ymd_opt(y, m, g).unwrap();
+        assert_eq!(age_on(d(2011, 6, 15), d(2026, 6, 14)), 14);
+        assert_eq!(age_on(d(2011, 6, 15), d(2026, 6, 15)), 15);
+    }
+}

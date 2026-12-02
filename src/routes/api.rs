@@ -8,8 +8,8 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    guardianships, notes, organizations, person_relations, persons, relation_types, search,
-    timeline,
+    guardianships, notes, organizations, person_relations, person_relationships, persons,
+    relation_types, relationship_types, search, timeline,
 };
 use crate::*;
 
@@ -529,12 +529,15 @@ fn routes_5() -> Api {
         .routes(routes!(roles::access))
         .routes(routes!(roles::assign))
         .routes(routes!(roles::end))
-        .routes(routes!(relationships::types, relationships::create_type))
-        .routes(routes!(relationships::update_type))
-        .routes(routes!(relationships::of_person))
-        .routes(routes!(relationships::open))
-        .routes(routes!(relationships::end))
-        .routes(routes!(relationships::set_custom))
+        .routes(routes!(
+            relationship_types::index,
+            relationship_types::store
+        ))
+        .routes(routes!(relationship_types::update))
+        .routes(routes!(person_relationships::index))
+        .routes(routes!(person_relationships::store))
+        .routes(routes!(person_relationships::end))
+        .routes(routes!(person_relationships::set_custom))
         .routes(routes!(organizations::index, organizations::store))
         .routes(routes!(organizations::update))
         .routes(routes!(relation_types::index, relation_types::store))

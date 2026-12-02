@@ -4986,7 +4986,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Apre un rapporto, controllando i requisiti del tipo alla data di inizio. Permesso `person.write`. */
-        post: operations["relationships.open"];
+        post: operations["person_relationships.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5002,7 +5002,7 @@ export interface paths {
         };
         get?: never;
         /** Cambia i campi personalizzati di un rapporto (`null` toglie un valore). Permesso `person.write`. */
-        put: operations["relationships.set_custom"];
+        put: operations["person_relationships.set_custom"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5020,7 +5020,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiude oggi un rapporto in corso. Permesso `person.write`. */
-        post: operations["relationships.end"];
+        post: operations["person_relationships.end"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5628,7 +5628,7 @@ export interface paths {
             cookie?: never;
         };
         /** Rapporti di una persona con l'ente. Permesso `person.read`. */
-        get: operations["relationships.of_person"];
+        get: operations["person_relationships.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7178,10 +7178,10 @@ export interface paths {
             cookie?: never;
         };
         /** Tipi di rapporto dell'ente. Servono a chi assegna i rapporti: permesso `person.read`. */
-        get: operations["relationships.types"];
+        get: operations["relationship_types.index"];
         put?: never;
         /** Nuovo tipo di rapporto. Permesso `structure.manage`. */
-        post: operations["relationships.create_type"];
+        post: operations["relationship_types.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7197,7 +7197,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un tipo di rapporto. Permesso `structure.manage`. */
-        put: operations["relationships.update_type"];
+        put: operations["relationship_types.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -25112,7 +25112,7 @@ export interface operations {
             };
         };
     };
-    "relationships.open": {
+    "person_relationships.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -25153,7 +25153,7 @@ export interface operations {
             };
         };
     };
-    "relationships.set_custom": {
+    "person_relationships.set_custom": {
         parameters: {
             query?: never;
             header?: never;
@@ -25195,7 +25195,7 @@ export interface operations {
             };
         };
     };
-    "relationships.end": {
+    "person_relationships.end": {
         parameters: {
             query?: never;
             header?: never;
@@ -26564,7 +26564,7 @@ export interface operations {
             };
         };
     };
-    "relationships.of_person": {
+    "person_relationships.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -29393,7 +29393,7 @@ export interface operations {
             };
         };
     };
-    "relationships.types": {
+    "relationship_types.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -29412,7 +29412,7 @@ export interface operations {
             };
         };
     };
-    "relationships.create_type": {
+    "relationship_types.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -29453,7 +29453,7 @@ export interface operations {
             };
         };
     };
-    "relationships.update_type": {
+    "relationship_types.update": {
         parameters: {
             query?: never;
             header?: never;
