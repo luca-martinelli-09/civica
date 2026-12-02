@@ -114,7 +114,6 @@ pub mod staff;
 pub mod staff_records;
 pub mod stocktake;
 pub mod stripe;
-pub mod structure;
 pub mod support;
 pub mod suspensions;
 pub mod tabular;

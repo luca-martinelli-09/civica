@@ -17,8 +17,8 @@ use laravel::model::{create, update};
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
+use crate::http::handlers::structure::Saved;
 use crate::models::{self, AssetCategory, InventoryPolicy};
-use crate::structure::Saved;
 
 fn invalid(why: impl Into<String>) -> AppError {
     AppError::AssetInvalid(why.into())

@@ -160,11 +160,11 @@ async fn check(locale: &str, e: &EngagementInput) -> Result<(), AppError> {
 
 /// Nuovo incarico. Permesso `staff.manage`.
 #[utoipa::path(post, path = "/engagements", tag = "staff", request_body = EngagementInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody, description = "`staff.invalid`")))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody, description = "`staff.invalid`")))]
 pub async fn create(
     current: CurrentAccount,
     Json(e): Json<EngagementInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     current.authorize(StaffPolicy::manage, ()).await?;
     check(&current.tenant.default_locale, &e).await?;
     let id = create!(Assigned {
@@ -179,7 +179,10 @@ pub async fn create(
     })
     .await?
     .id;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 /// Modifica un incarico. Permesso `staff.manage`.
@@ -231,11 +234,11 @@ fn rate_label(rate: &Value) -> Option<String> {
 /// Emette la lettera d'incarico dal modello `lettera-incarico`: la presa visione si rifà da capo.
 /// Permesso `staff.manage`.
 #[utoipa::path(post, path = "/engagements/{engagement}/letter", tag = "staff", params(("engagement" = Uuid, Path)),
-    security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 404, body = ErrorBody)))]
+    security(("session" = [])), responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 404, body = ErrorBody)))]
 pub async fn letter(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     current.authorize(StaffPolicy::manage, ()).await?;
     // SQL: `ENGAGEMENTS`, vedi sopra
     let e: Engagement = crate::sql::query_built(&format!("{ENGAGEMENTS} where g.id = $2"))
@@ -259,7 +262,7 @@ pub async fn letter(
     .await?;
     Ok((
         StatusCode::CREATED,
-        Json(crate::structure::Saved { id: doc }),
+        Json(crate::http::handlers::structure::Saved { id: doc }),
     ))
 }
 
@@ -378,12 +381,12 @@ pub struct CompensationInput {
 /// Registra il compenso di un periodo (una volta per periodo). Permesso `staff.manage`.
 #[utoipa::path(post, path = "/engagements/{engagement}/compensations", tag = "staff", params(("engagement" = Uuid, Path)),
     request_body = CompensationInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn compensate(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(c): Json<CompensationInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if c.period_end < c.period_start || c.amount_cents.is_some_and(|a| a < 0) {
         return Err(invalid("periodo e importo"));
     }
@@ -411,7 +414,7 @@ pub async fn compensate(
     .id;
     Ok((
         StatusCode::CREATED,
-        Json(crate::structure::Saved { id: saved }),
+        Json(crate::http::handlers::structure::Saved { id: saved }),
     ))
 }
 
@@ -502,13 +505,13 @@ pub struct PayeeInput {
 /// tesoriere non lo verifica. Lo staff o la persona stessa.
 #[utoipa::path(post, path = "/persons/{person}/payee-account", tag = "staff", params(("person" = Uuid, Path)),
     request_body = PayeeInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn set_payee_account(
     State(state): State<AppState>,
     current: CurrentAccount,
     Path(person): Path<Uuid>,
     Json(p): Json<PayeeInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     let iban = crate::bank_files::iban(&p.iban).ok_or_else(|| invalid("IBAN non valido"))?;
     if p.holder_name.trim().is_empty() {
         return Err(invalid("intestatario"));
@@ -534,7 +537,10 @@ pub async fn set_payee_account(
     })
     .await?
     .id;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 /// Il tesoriere verifica l'IBAN (con chi l'ha comunicato, fuori dal gestionale): da qui vale per

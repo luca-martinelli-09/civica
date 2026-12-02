@@ -3145,7 +3145,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuova entità giuridica. Permesso `structure.manage`. */
-        post: operations["structure.create_entity"];
+        post: operations["legal_entities.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3161,7 +3161,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica di un'entità giuridica. Permesso `structure.manage`. */
-        put: operations["structure.update_entity"];
+        put: operations["legal_entities.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7460,10 +7460,10 @@ export interface paths {
             cookie?: never;
         };
         /** Stagioni dell'ente, dalla più recente, per scegliere dove sta un'offerta. Permesso `person.read`. */
-        get: operations["structure.seasons"];
+        get: operations["seasons.index"];
         put?: never;
         /** Nuova stagione. Permesso `structure.manage`. */
-        post: operations["structure.create_season"];
+        post: operations["seasons.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7479,7 +7479,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica di una stagione (anche apertura e chiusura). Permesso `structure.manage`. */
-        put: operations["structure.update_season"];
+        put: operations["seasons.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7871,7 +7871,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tutta la struttura dell'ente, per la pagina Organizzazione. Permesso `structure.manage`. */
-        get: operations["structure.get"];
+        get: operations["structure.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8143,7 +8143,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuovo tipo di unità. Permesso `structure.manage`. */
-        post: operations["structure.create_unit_type"];
+        post: operations["unit_types.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8161,9 +8161,9 @@ export interface paths {
          * Nuova unità organizzativa (sezione, scuola, gruppo). Permesso `structure.manage`.
          *     Unità attive dell'ente, per scegliere dove sta un'offerta o un gruppo. Permesso `person.read`.
          */
-        get: operations["structure.units"];
+        get: operations["units.index"];
         put?: never;
-        post: operations["structure.create_unit"];
+        post: operations["units.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8179,7 +8179,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica di un'unità (anche disattivarla). Permesso `structure.manage`. */
-        put: operations["structure.update_unit"];
+        put: operations["units.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -21157,7 +21157,7 @@ export interface operations {
             };
         };
     };
-    "structure.create_entity": {
+    "legal_entities.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -21207,7 +21207,7 @@ export interface operations {
             };
         };
     };
-    "structure.update_entity": {
+    "legal_entities.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -29980,7 +29980,7 @@ export interface operations {
             };
         };
     };
-    "structure.seasons": {
+    "seasons.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -29999,7 +29999,7 @@ export interface operations {
             };
         };
     };
-    "structure.create_season": {
+    "seasons.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -30040,7 +30040,7 @@ export interface operations {
             };
         };
     };
-    "structure.update_season": {
+    "seasons.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -30828,7 +30828,7 @@ export interface operations {
             };
         };
     };
-    "structure.get": {
+    "structure.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -31298,7 +31298,7 @@ export interface operations {
             };
         };
     };
-    "structure.create_unit_type": {
+    "unit_types.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -31339,7 +31339,7 @@ export interface operations {
             };
         };
     };
-    "structure.units": {
+    "units.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -31358,7 +31358,7 @@ export interface operations {
             };
         };
     };
-    "structure.create_unit": {
+    "units.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -31408,7 +31408,7 @@ export interface operations {
             };
         };
     };
-    "structure.update_unit": {
+    "units.update": {
         parameters: {
             query?: never;
             header?: never;

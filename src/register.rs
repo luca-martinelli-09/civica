@@ -128,13 +128,13 @@ pub async fn schedules(
 /// Aggiunge un calendario all'offerta. Permesso `offer.manage`.
 #[utoipa::path(post, path = "/offers/{offer}/schedules", tag = "register", params(("offer" = Uuid, Path)),
     request_body = ScheduleInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved),
+    responses((status = 201, body = crate::http::handlers::structure::Saved),
               (status = 400, body = ErrorBody, description = "`occurrence.invalid` (con `detail`)")))]
 pub async fn add_schedule(
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
     Json(c): Json<ScheduleInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if c.duration_minutes <= 0 {
         return Err(AppError::OccurrenceInvalid("durata".into()));
     }
@@ -158,7 +158,10 @@ pub async fn add_schedule(
         Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
         _ => e.into(),
     })?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 /// Toglie un calendario con le sue occorrenze future non registrate; quelle passate restano.
@@ -653,7 +656,7 @@ async fn may_add(
 /// Permesso `occurrence.record`, o l'insegnante che insegna già nell'offerta, per sé.
 #[utoipa::path(post, path = "/offers/{offer}/occurrences", tag = "register", params(("offer" = Uuid, Path)),
     request_body = ExtraInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved),
+    responses((status = 201, body = crate::http::handlers::structure::Saved),
               (status = 400, body = ErrorBody, description = "`occurrence.invalid` (con `detail`)"),
               (status = 403, body = ErrorBody), (status = 404, body = ErrorBody),
               (status = 409, body = ErrorBody, description = "`occurrence.staff_busy`, `space.busy`")))]
@@ -661,7 +664,7 @@ pub async fn add_extra(
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
     Json(x): Json<ExtraInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if !(5..=600).contains(&x.duration_minutes) {
         return Err(AppError::OccurrenceInvalid(
             "la durata va da 5 a 600 minuti".into(),
@@ -712,7 +715,10 @@ pub async fn add_extra(
     if let Some(space) = x.space_id {
         crate::spaces::occupy(space, start, end, "occurrence", id).await?;
     }
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 /// Toglie una lezione fuori calendario ancora da registrare (inserita per sbaglio). Le lezioni
@@ -864,14 +870,14 @@ pub struct RecoveryInput {
 /// dato, e chi li aveva è l'elenco del recupero. Dall'insegnante o con `occurrence.record`.
 #[utoipa::path(post, path = "/occurrences/{occurrence}/recovery", tag = "register", params(("occurrence" = Uuid, Path)),
     request_body = RecoveryInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved),
+    responses((status = 201, body = crate::http::handlers::structure::Saved),
               (status = 400, body = ErrorBody, description = "`occurrence.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "`space.busy`, `occurrence.staff_busy`")))]
 pub async fn recover(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(r): Json<RecoveryInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if r.ends_at <= r.starts_at {
         return Err(AppError::OccurrenceInvalid(
             "la fine viene dopo l'inizio".into(),
@@ -915,7 +921,7 @@ pub async fn recover(
     .await?;
     Ok((
         StatusCode::CREATED,
-        Json(crate::structure::Saved { id: recovery }),
+        Json(crate::http::handlers::structure::Saved { id: recovery }),
     ))
 }
 

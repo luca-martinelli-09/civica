@@ -99,12 +99,12 @@ pub struct ClaimInput {
 /// Chiede un rimborso spese. Lo staff o la persona stessa.
 #[utoipa::path(post, path = "/persons/{person}/expense-claims", tag = "staff", params(("person" = Uuid, Path)),
     request_body = ClaimInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn submit(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
     Json(c): Json<ClaimInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if !["documented", "self_certified"].contains(&c.kind.as_str())
         || c.description.trim().is_empty()
         || c.amount_cents <= 0
@@ -124,7 +124,10 @@ pub async fn submit(
     })
     .await?
     .id;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -207,11 +210,11 @@ pub struct InsurancePolicyInput {
 
 /// Registra una polizza. Permesso `staff.manage`.
 #[utoipa::path(post, path = "/insurance-policies", tag = "staff", request_body = InsurancePolicyInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn add_policy(
     current: CurrentAccount,
     Json(p): Json<InsurancePolicyInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     current.authorize(StaffPolicy::manage, ()).await?;
     // SQL: `covers` è un `text[]`, che i modelli e il query builder non scrivono
     let id: Uuid = crate::sql::query(
@@ -232,7 +235,10 @@ pub async fn add_policy(
         }
         _ => e.into(),
     })?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 #[derive(Serialize, utoipa::ToSchema)]

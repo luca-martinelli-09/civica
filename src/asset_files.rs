@@ -19,8 +19,8 @@ use crate::actions::document_files::{MAX_BYTES, sniff};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::document_files::FileQuery;
+use crate::http::handlers::structure::Saved;
 use crate::models::{self, InventoryPolicy};
-use crate::structure::Saved;
 use crate::support::time::to_utc;
 
 const MAX_FILES: u64 = 30;

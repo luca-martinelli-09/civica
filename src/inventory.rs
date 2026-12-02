@@ -570,11 +570,11 @@ fn clean(s: &Option<String>) -> Option<&str> {
 
 /// Nuovo bene singolo. Permesso `inventory.manage`.
 #[utoipa::path(post, path = "/assets", tag = "inventory", request_body = AssetInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody, description = "`asset.invalid` (con `detail`)")))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody, description = "`asset.invalid` (con `detail`)")))]
 pub async fn create(
     current: CurrentAccount,
     Json(a): Json<AssetInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     current.authorize(InventoryPolicy::manage, ()).await?;
     ensure_lists(&current.tenant.default_locale).await?;
     let category = check_asset(&a).await?;
@@ -607,7 +607,7 @@ pub async fn create(
     .map_err(|e| code_error(e, &code))?;
     Ok((
         StatusCode::CREATED,
-        Json(crate::structure::Saved { id: asset.id }),
+        Json(crate::http::handlers::structure::Saved { id: asset.id }),
     ))
 }
 
@@ -822,12 +822,12 @@ pub struct MaintenanceInput {
 /// Registra una manutenzione o una revisione. Permesso `inventory.manage`.
 #[utoipa::path(post, path = "/assets/{asset}/maintenance", tag = "inventory", params(("asset" = Uuid, Path)),
     request_body = MaintenanceInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn add_maintenance(
     current: CurrentAccount,
     Path(asset): Path<Uuid>,
     Json(m): Json<MaintenanceInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if m.cost_cents.is_some_and(|c| c < 0) || m.next_due.is_some_and(|d| d < m.done_on) {
         return Err(invalid("costo e prossima revisione"));
     }
@@ -843,7 +843,7 @@ pub async fn add_maintenance(
     .await?;
     Ok((
         StatusCode::CREATED,
-        Json(crate::structure::Saved { id: done.id }),
+        Json(crate::http::handlers::structure::Saved { id: done.id }),
     ))
 }
 

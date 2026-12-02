@@ -10,12 +10,13 @@ use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
     children, co_guardians, custom_field_groups, custom_fields, deceased, document_files,
     document_requests, document_types, documents, duplicates, family_signups, guardianships,
-    issued_document_signatures, merges, not_duplicates, notes, notices, option_lists,
-    organizations, person_anonymizations, person_consents, person_custom_values,
+    issued_document_signatures, legal_entities, merges, not_duplicates, notes, notices,
+    option_lists, organizations, person_anonymizations, person_consents, person_custom_values,
     person_data_exports, person_documents, person_exports, person_imports, person_labels,
     person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
-    portal_document_requests, relation_types, relationship_types, search, standing_group_members,
-    standing_groups, tenant_exports, tenant_modules, timeline, trashed_persons,
+    portal_document_requests, relation_types, relationship_types, search, seasons,
+    standing_group_members, standing_groups, structure, tenant_exports, tenant_modules, timeline,
+    trashed_persons, unit_types, units,
 };
 use crate::*;
 
@@ -284,7 +285,7 @@ fn routes_1() -> Api {
         .routes(routes!(timeline::index))
         .routes(routes!(notes::store))
         .routes(routes!(notes::update, notes::destroy))
-        .routes(routes!(structure::get))
+        .routes(routes!(structure::show))
         .routes(routes!(conditions::person_catalog_api))
         .routes(routes!(conditions::check_person))
         .routes(routes!(terms::list, terms::set))
@@ -534,13 +535,13 @@ fn routes_5() -> Api {
             person_custom_values::show,
             person_custom_values::update
         ))
-        .routes(routes!(structure::create_entity))
-        .routes(routes!(structure::update_entity))
-        .routes(routes!(structure::create_unit_type))
-        .routes(routes!(structure::units, structure::create_unit))
-        .routes(routes!(structure::update_unit))
-        .routes(routes!(structure::seasons, structure::create_season))
-        .routes(routes!(structure::update_season))
+        .routes(routes!(legal_entities::store))
+        .routes(routes!(legal_entities::update))
+        .routes(routes!(unit_types::store))
+        .routes(routes!(units::index, units::store))
+        .routes(routes!(units::update))
+        .routes(routes!(seasons::index, seasons::store))
+        .routes(routes!(seasons::update))
         .routes(routes!(roles::list, roles::create))
         .routes(routes!(roles::get, roles::update))
         .routes(routes!(roles::access))

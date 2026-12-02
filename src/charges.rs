@@ -489,13 +489,13 @@ pub struct ManualCharge {
 /// che poi si incassa e si riceve come le altre. Permesso `payment.record`.
 #[utoipa::path(post, path = "/persons/{person}/charges", tag = "money", params(("person" = Uuid, Path)),
     request_body = ManualCharge, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved),
+    responses((status = 201, body = crate::http::handlers::structure::Saved),
               (status = 400, body = ErrorBody, description = "`payment.invalid`")))]
 pub async fn create_manual(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
     Json(c): Json<ManualCharge>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     let description = c.description.trim();
     if description.is_empty() || description.chars().count() > 200 || c.amount_cents <= 0 {
         return Err(AppError::PaymentInvalid("descrizione e importo".into()));
@@ -548,7 +548,10 @@ pub async fn create_manual(
         amount_cents: c.amount_cents,
     })
     .await?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 /// Addebiti della persona con le loro rate. Permesso `person.read`.

@@ -160,7 +160,7 @@ pub use role_assignment::RoleAssignment;
 pub use safeguarding::{
     ConductAcceptance, ConductCode, SafeguardingOfficer, SafeguardingPolicy, SafeguardingReport,
 };
-pub use season::{Season, SeasonPolicy};
+pub use season::{Season, SeasonPolicy, SeasonStatus};
 pub use section::{Section, SectionPolicy};
 pub use space::{Space, SpacePeriod, SpacePolicy};
 pub use standing_group::{StandingGroup, StandingGroupPolicy};

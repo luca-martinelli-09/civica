@@ -58,15 +58,18 @@ fn one() -> i32 {
 /// Consegna un bene. Un bene singolo è consegnato a una persona alla volta e solo se è
 /// disponibile; un articolo a quantità solo entro i pezzi disponibili. Permesso `loan.manage`.
 #[utoipa::path(post, path = "/asset-loans", tag = "inventory", request_body = LoanInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody, description = "`asset.invalid` (con `detail`)"),
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody, description = "`asset.invalid` (con `detail`)"),
               (status = 409, body = ErrorBody, description = "`asset.on_loan`")))]
 pub async fn create(
     current: CurrentAccount,
     Json(l): Json<LoanInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     current.authorize(InventoryPolicy::lend, ()).await?;
     let id = insert(&l, current.id, &current.tenant.default_locale).await?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 /// Registra la consegna con i controlli di disponibilità; la usano anche gli import.
@@ -354,12 +357,12 @@ pub struct LoanHandover {
 /// Permesso `loan.manage`.
 #[utoipa::path(post, path = "/asset-loans/{asset_loan}/handover", tag = "inventory", params(("asset_loan" = Uuid, Path)),
     request_body = LoanHandover, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn handover(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(h): Json<LoanHandover>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     current.authorize(InventoryPolicy::lend, ()).await?;
     let mut loan = AssetLoan::query()
         .filter(AssetLoan::id.eq(id) & AssetLoan::returned_on.is_null())
@@ -419,7 +422,7 @@ pub async fn handover(
     .await?;
     Ok((
         StatusCode::CREATED,
-        Json(crate::structure::Saved { id: new }),
+        Json(crate::http::handlers::structure::Saved { id: new }),
     ))
 }
 
@@ -435,12 +438,12 @@ pub struct LoanDamage {
 /// [S] natura da far rivedere a un commercialista. Permesso `loan.manage`.
 #[utoipa::path(post, path = "/asset-loans/{asset_loan}/damage", tag = "inventory", params(("asset_loan" = Uuid, Path)),
     request_body = LoanDamage, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn damage(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
     Json(d): Json<LoanDamage>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     let what = d.description.trim();
     if what.is_empty() || what.chars().count() > 200 || d.amount_cents <= 0 {
         return Err(invalid("descrizione e importo dei danni"));
@@ -482,7 +485,7 @@ pub async fn damage(
         .await?;
     Ok((
         StatusCode::CREATED,
-        Json(crate::structure::Saved { id: charge }),
+        Json(crate::http::handlers::structure::Saved { id: charge }),
     ))
 }
 

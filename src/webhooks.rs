@@ -465,11 +465,11 @@ pub async fn update(
 
 /// Una consegna di prova, subito. Permesso `webhook.manage`.
 #[utoipa::path(post, path = "/webhooks/{webhook}/test", tag = "webhooks", params(("webhook" = Uuid, Path)),
-    security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 404, body = ErrorBody)))]
+    security(("session" = [])), responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 404, body = ErrorBody)))]
 pub async fn test(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     current.authorize(WebhookPolicy::manage, ()).await?;
     // SQL: `insert … select` con la chiave e l'ora del database
     let delivery: Uuid = crate::sql::query(
@@ -488,7 +488,7 @@ pub async fn test(
         .await?;
     Ok((
         StatusCode::CREATED,
-        Json(crate::structure::Saved { id: delivery }),
+        Json(crate::http::handlers::structure::Saved { id: delivery }),
     ))
 }
 

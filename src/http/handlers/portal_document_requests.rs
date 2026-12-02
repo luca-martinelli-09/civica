@@ -97,11 +97,11 @@ fn attendance() -> String {
 /// uguale ancora in attesa basta: la seconda è rifiutata. Basta l'accesso.
 #[utoipa::path(post, path = "/portal/document-requests", tag = "portal", request_body = DocumentRequestInput,
     security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn store(
     current: CurrentAccount,
     Valid(r): Valid<DocumentRequestInput>,
-) -> laravel::Result<Created<crate::structure::Saved>> {
+) -> laravel::Result<Created<crate::http::handlers::structure::Saved>> {
     let (kind, person, enrollment, year) = match r.kind.as_str() {
         "attendance_certificate" => {
             let enrollment = r
@@ -157,5 +157,5 @@ pub async fn store(
         false => e.into(),
     })?
     .id;
-    Ok(Created(crate::structure::Saved { id }))
+    Ok(Created(crate::http::handlers::structure::Saved { id }))
 }

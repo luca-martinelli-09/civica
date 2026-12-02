@@ -195,11 +195,11 @@ pub struct BodyInput {
 
 /// Crea o aggiorna un organo per codice. Permesso `governance.manage`.
 #[utoipa::path(put, path = "/bodies", tag = "governance", request_body = BodyInput, security(("session" = [])),
-    responses((status = 200, body = crate::structure::Saved), (status = 400, body = ErrorBody, description = "`governance.invalid`")))]
+    responses((status = 200, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody, description = "`governance.invalid`")))]
 pub async fn save_body(
     current: CurrentAccount,
     Json(b): Json<BodyInput>,
-) -> Result<Json<crate::structure::Saved>, AppError> {
+) -> Result<Json<crate::http::handlers::structure::Saved>, AppError> {
     if b.name.trim().is_empty() {
         return Err(invalid("nome dell'organo"));
     }
@@ -226,7 +226,7 @@ pub async fn save_body(
         _ => e.into(),
     })?
     .ok_or_else(|| invalid(format!("tipo di organo {} sconosciuto", b.body_type)))?;
-    Ok(Json(crate::structure::Saved { id }))
+    Ok(Json(crate::http::handlers::structure::Saved { id }))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -272,11 +272,11 @@ pub struct OfficeInput {
 
 /// Nomina in una carica. Permesso `governance.manage`.
 #[utoipa::path(post, path = "/offices", tag = "governance", request_body = OfficeInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn appoint(
     current: CurrentAccount,
     Json(o): Json<OfficeInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     let starts = o.starts_on.unwrap_or_else(crate::tenancy::today_offline);
     if o.term_ends_on.is_some_and(|t| t < starts) {
         return Err(invalid("fine del mandato prima dell'inizio"));
@@ -305,7 +305,10 @@ pub async fn appoint(
     .await?
     .id;
     grant_roles(id).await?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 /// I ruoli che la carica concede all'account della persona, fino a fine mandato. Senza account,

@@ -453,11 +453,11 @@ fn check_account(a: &CashAccountInput) -> Result<(), AppError> {
 
 /// Un conto di cassa o banca. Permesso `ledger.manage`.
 #[utoipa::path(post, path = "/cash-accounts", tag = "ledger", request_body = CashAccountInput,
-    security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    security(("session" = [])), responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn create_account(
     current: CurrentAccount,
     Json(a): Json<CashAccountInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     check_account(&a)?;
     current.authorize(LedgerPolicy::manage, ()).await?;
     // SQL: colonna `methods text[]`, che il query builder non lega
@@ -470,7 +470,10 @@ pub async fn create_account(
     .bind(&a.methods)
     .bind(a.active).scalar_one()
     .await?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 /// Modifica un conto. Permesso `ledger.manage`.
@@ -543,11 +546,11 @@ pub struct CashTransferInput {
 
 /// Giroconto fra due conti (il versamento dei contanti in banca). Permesso `ledger.manage`.
 #[utoipa::path(post, path = "/cash-transfers", tag = "ledger", request_body = CashTransferInput,
-    security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    security(("session" = [])), responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn transfer(
     current: CurrentAccount,
     Json(t): Json<CashTransferInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if t.amount_cents <= 0 || t.from_cash_account_id == t.to_cash_account_id {
         return Err(invalid("importo e conti"));
     }
@@ -562,7 +565,10 @@ pub async fn transfer(
     })
     .await?
     .id;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -579,11 +585,11 @@ pub struct CashEntryInput {
 
 /// Movimento a mano (interessi, spese bancarie, un'entrata senza ricevuta). Permesso `ledger.manage`.
 #[utoipa::path(post, path = "/cash-entries", tag = "ledger", request_body = CashEntryInput,
-    security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    security(("session" = [])), responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn entry(
     current: CurrentAccount,
     Json(e): Json<CashEntryInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if e.amount_cents == 0 || e.description.trim().is_empty() {
         return Err(invalid("importo e descrizione"));
     }
@@ -598,7 +604,10 @@ pub async fn entry(
     .await?
     .id;
     classify("cash_entry", id, e.cost_center_id, &e.tag_ids).await?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 async fn classify(
@@ -638,11 +647,11 @@ pub struct ExpenseInput {
 
 /// Una spesa pagata da un conto; il giustificativo si allega dopo. Permesso `ledger.manage`.
 #[utoipa::path(post, path = "/expenses", tag = "ledger", request_body = ExpenseInput,
-    security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    security(("session" = [])), responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn expense(
     current: CurrentAccount,
     Json(e): Json<ExpenseInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if e.amount_cents <= 0 || e.description.trim().is_empty() {
         return Err(invalid("importo e descrizione"));
     }
@@ -662,7 +671,10 @@ pub async fn expense(
     .await?
     .id;
     classify("expense", id, e.cost_center_id, &e.tag_ids).await?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]
@@ -812,11 +824,11 @@ pub async fn tags(current: CurrentAccount) -> Result<Json<Vec<Tag>>, AppError> {
 
 /// Un nuovo tag. Permesso `ledger.manage`.
 #[utoipa::path(post, path = "/tags", tag = "ledger", request_body = TagInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn create_tag(
     current: CurrentAccount,
     Json(t): Json<TagInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if t.name.trim().is_empty() {
         return Err(invalid("nome del tag"));
     }
@@ -831,7 +843,10 @@ pub async fn create_tag(
     .bind(t.color)
     .bind(t.report_line.filter(|r| !r.trim().is_empty())).scalar_one()
     .await?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -872,11 +887,11 @@ pub async fn cost_centers(current: CurrentAccount) -> Result<Json<Vec<CostCenter
 
 /// Un centro di costo (sezione, evento, progetto, raccolta fondi). Permesso `ledger.manage`.
 #[utoipa::path(post, path = "/cost-centers", tag = "ledger", request_body = CostCenterInput,
-    security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    security(("session" = [])), responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn create_cost_center(
     current: CurrentAccount,
     Json(c): Json<CostCenterInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if !["section", "event", "project", "fundraising"].contains(&c.kind.as_str())
         || c.name.trim().is_empty()
     {
@@ -889,7 +904,10 @@ pub async fn create_cost_center(
     })
     .await?
     .id;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]

@@ -63,11 +63,11 @@ pub struct SessionInput {
 /// Comincia un giro di inventario in un'ubicazione. Permesso `inventory.manage`.
 #[utoipa::path(post, path = "/inventory-sessions", tag = "inventory", request_body = SessionInput,
     security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn start(
     current: CurrentAccount,
     Json(s): Json<SessionInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if s.location.trim().is_empty() {
         return Err(invalid("ubicazione"));
     }
@@ -85,7 +85,7 @@ pub async fn start(
     .await?;
     Ok((
         StatusCode::CREATED,
-        Json(crate::structure::Saved { id: session.id }),
+        Json(crate::http::handlers::structure::Saved { id: session.id }),
     ))
 }
 

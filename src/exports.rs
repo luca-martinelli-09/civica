@@ -143,13 +143,13 @@ fn check(t: &ExportTemplateInput) -> Result<Vec<String>, AppError> {
 
 /// Un nuovo modello di esportazione. Permesso `export.manage`.
 #[utoipa::path(post, path = "/export-templates", tag = "exports", request_body = ExportTemplateInput,
-    security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    security(("session" = [])), responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn create(
     State(state): State<AppState>,
     current: CurrentAccount,
     headers: HeaderMap,
     Json(t): Json<ExportTemplateInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     let recipients = check(&t)?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
     current.authorize(ExportPolicy::manage, ()).await?;
@@ -168,7 +168,10 @@ pub async fn create(
     .bind(origin)
     .bind(current.id).scalar_one()
     .await?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 /// Modifica un modello di esportazione. Permesso `export.manage`.
@@ -293,11 +296,11 @@ async fn build(id: Uuid) -> Result<(String, String, Vec<u8>, i32), AppError> {
 /// Prepara il file in background: compare fra le esportazioni quando è pronto.
 /// Permesso `export.manage`.
 #[utoipa::path(post, path = "/export-templates/{export_template}/runs", tag = "exports", params(("export_template" = Uuid, Path)),
-    security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 404, body = ErrorBody)))]
+    security(("session" = [])), responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 404, body = ErrorBody)))]
 pub async fn queue(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     current.authorize(ExportPolicy::manage, ()).await?;
     // un modello che non c'è lo rifiuta la chiave esterna
     let run = create!(Run {
@@ -319,7 +322,7 @@ pub async fn queue(
     .await?;
     Ok((
         StatusCode::CREATED,
-        Json(crate::structure::Saved { id: run }),
+        Json(crate::http::handlers::structure::Saved { id: run }),
     ))
 }
 

@@ -91,12 +91,12 @@ fn map_db(e: laravel::Error) -> AppError {
 
 /// Nuovo spazio, anche dentro un altro. Permesso `structure.manage`.
 #[utoipa::path(post, path = "/spaces", tag = "structure", request_body = SpaceInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody, description = "`space.invalid`"),
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody, description = "`space.invalid`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn create(
     current: CurrentAccount,
     Json(s): Json<SpaceInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     let code = check(&s)?;
     current.authorize(SpacePolicy::manage, ()).await?;
     let id = create!(models::Space {
@@ -110,7 +110,10 @@ pub async fn create(
     .await
     .map_err(map_db)?
     .id;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 /// Modifica uno spazio; uno spazio non può stare dentro sé stesso o un suo sottospazio. Permesso
@@ -279,13 +282,13 @@ pub struct ClosureInput {
 /// Permesso `structure.manage`.
 #[utoipa::path(post, path = "/spaces/{space}/closures", tag = "structure", params(("space" = Uuid, Path)),
     request_body = ClosureInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 409, body = ErrorBody, description = "`space.busy`"),
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 409, body = ErrorBody, description = "`space.busy`"),
               (status = 400, body = ErrorBody, description = "`space.invalid`")))]
 pub async fn close(
     current: CurrentAccount,
     Path(space): Path<Uuid>,
     Json(c): Json<ClosureInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     if c.reason.trim().is_empty() {
         return Err(AppError::SpaceInvalid("motivo della chiusura".into()));
     }
@@ -310,7 +313,10 @@ pub async fn close(
         _ => e.into(),
     })?;
     occupy(space, c.starts_at, c.ends_at, "closure", id).await?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 /// Toglie una chiusura e libera lo spazio. Permesso `structure.manage`.

@@ -142,11 +142,11 @@ pub struct HolidayInput {
 /// Nuova festività o chiusura (es. vacanze di Natale): le lezioni già nel registro in quei giorni
 /// diventano «Festività». Permesso `structure.manage`.
 #[utoipa::path(post, path = "/holidays", tag = "register", request_body = HolidayInput, security(("session" = [])),
-    responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody, description = "`occurrence.invalid`")))]
+    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody, description = "`occurrence.invalid`")))]
 pub async fn create(
     current: CurrentAccount,
     Json(h): Json<HolidayInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     let ends_on = h.ends_on.unwrap_or(h.starts_on);
     let name = h.name.trim();
     if ends_on < h.starts_on || name.is_empty() || name.chars().count() > 120 {
@@ -163,7 +163,10 @@ pub async fn create(
     .await?
     .id;
     apply(None).await?;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]

@@ -9941,7 +9941,7 @@
           "structure"
         ],
         "summary": "Nuova entità giuridica. Permesso `structure.manage`.",
-        "operationId": "structure.create_entity",
+        "operationId": "legal_entities.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -10007,7 +10007,7 @@
           "structure"
         ],
         "summary": "Modifica di un'entità giuridica. Permesso `structure.manage`.",
-        "operationId": "structure.update_entity",
+        "operationId": "legal_entities.update",
         "parameters": [
           {
             "name": "legal_entity",
@@ -23900,7 +23900,7 @@
           "structure"
         ],
         "summary": "Stagioni dell'ente, dalla più recente, per scegliere dove sta un'offerta. Permesso `person.read`.",
-        "operationId": "structure.seasons",
+        "operationId": "seasons.index",
         "responses": {
           "200": {
             "description": "",
@@ -23927,7 +23927,7 @@
           "structure"
         ],
         "summary": "Nuova stagione. Permesso `structure.manage`.",
-        "operationId": "structure.create_season",
+        "operationId": "seasons.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23983,7 +23983,7 @@
           "structure"
         ],
         "summary": "Modifica di una stagione (anche apertura e chiusura). Permesso `structure.manage`.",
-        "operationId": "structure.update_season",
+        "operationId": "seasons.update",
         "parameters": [
           {
             "name": "season",
@@ -25278,7 +25278,7 @@
           "structure"
         ],
         "summary": "Tutta la struttura dell'ente, per la pagina Organizzazione. Permesso `structure.manage`.",
-        "operationId": "structure.get",
+        "operationId": "structure.show",
         "responses": {
           "200": {
             "description": "",
@@ -25926,7 +25926,7 @@
           "structure"
         ],
         "summary": "Nuovo tipo di unità. Permesso `structure.manage`.",
-        "operationId": "structure.create_unit_type",
+        "operationId": "unit_types.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25982,7 +25982,7 @@
           "structure"
         ],
         "summary": "Nuova unità organizzativa (sezione, scuola, gruppo). Permesso `structure.manage`.\nUnità attive dell'ente, per scegliere dove sta un'offerta o un gruppo. Permesso `person.read`.",
-        "operationId": "structure.units",
+        "operationId": "units.index",
         "responses": {
           "200": {
             "description": "",
@@ -26008,7 +26008,7 @@
         "tags": [
           "structure"
         ],
-        "operationId": "structure.create_unit",
+        "operationId": "units.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26074,7 +26074,7 @@
           "structure"
         ],
         "summary": "Modifica di un'unità (anche disattivarla). Permesso `structure.manage`.",
-        "operationId": "structure.update_unit",
+        "operationId": "units.update",
         "parameters": [
           {
             "name": "unit",

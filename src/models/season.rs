@@ -5,7 +5,33 @@ use laravel::time::civil::Date;
 
 use crate::auth::CurrentAccount;
 use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
-use crate::structure::SeasonStatus;
+
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    serde::Serialize,
+    serde::Deserialize,
+    laravel::prelude::Enum,
+    utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum SeasonStatus {
+    Draft,
+    Open,
+    Closed,
+}
+
+impl SeasonStatus {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Open => "open",
+            Self::Closed => "closed",
+        }
+    }
+}
 
 /// Stagione dell'ente (es. `2026/27`), dove stanno le offerte.
 #[model(table = "season")]

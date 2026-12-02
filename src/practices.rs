@@ -197,11 +197,11 @@ async fn checked(p: &PracticeInput) -> Result<String, AppError> {
 
 /// Una nuova pratica. Permesso `practice.manage`.
 #[utoipa::path(post, path = "/practices", tag = "practices", request_body = PracticeInput,
-    security(("session" = [])), responses((status = 201, body = crate::structure::Saved), (status = 400, body = ErrorBody)))]
+    security(("session" = [])), responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
 pub async fn create(
     current: CurrentAccount,
     Json(p): Json<PracticeInput>,
-) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
+) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
     current.authorize(PracticePolicy::manage, ()).await?;
     let st = checked(&p).await?;
     let id = create!(models::Practice {
@@ -220,7 +220,10 @@ pub async fn create(
     })
     .await?
     .id;
-    Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
+    Ok((
+        StatusCode::CREATED,
+        Json(crate::http::handlers::structure::Saved { id }),
+    ))
 }
 
 /// Modifica una pratica (stato, incasso, pubblicazione). Permesso `practice.manage`.
