@@ -6,6 +6,9 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{Datelike, NaiveDate};
+use laravel::auth::Authorizable as _;
+use laravel::db;
+use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -14,13 +17,14 @@ use crate::auth::CurrentAccount;
 use crate::custom_fields::{self, PrivacyClass};
 use crate::error::{AppError, ErrorBody};
 use crate::events;
-use crate::permissions::{PERSON_READ, PERSON_WRITE, STRUCTURE_MANAGE};
+use crate::models::{self, PersonRelationshipPolicy, RelationshipTypePolicy};
+use crate::support::time::{from_naive, to_naive};
 use crate::tabular::{Cell, Table};
 
 const ENTITY: &str = "relationship";
 const NAME: &str = "coalesce(name_i18n ->> $1, name_i18n ->> 'it', (select value from jsonb_each_text(name_i18n) limit 1))";
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct RelationshipType {
     pub id: Uuid,
     pub code: String,
@@ -34,14 +38,17 @@ pub struct RelationshipType {
 #[utoipa::path(get, path = "/relationship-types", tag = "persons", security(("session" = [])),
     responses((status = 200, body = Vec<RelationshipType>)))]
 pub async fn types(current: CurrentAccount) -> Result<Json<Vec<RelationshipType>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query_built(&format!(
-        "select id, code, {NAME} as name, min_age, guardian_consent_under, active
-         from relationship_type order by not active, 3"
-    ))
-    .bind(&current.tenant.default_locale)
-    .all()
-    .await?;
+    current
+        .authorize(RelationshipTypePolicy::view_any, ())
+        .await?;
+    let rows = db::table("relationship_type")
+        .select(["id", "code"])
+        .add_select([models::name_in(&current.tenant.default_locale).alias("name")])
+        .add_select(["min_age", "guardian_consent_under", "active"])
+        .order_by(db::raw!("not active").asc())
+        .order_by("name")
+        .get()
+        .await?;
     Ok(Json(rows))
 }
 
@@ -95,23 +102,21 @@ pub async fn create_type(
     Json(t): Json<RelationshipTypeInput>,
 ) -> Result<(StatusCode, Json<RelationshipSaved>), AppError> {
     let (code, name) = validate_type(&t)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into relationship_type (code, name_i18n, min_age, guardian_consent_under, active)
-         values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6) returning id",
-    )
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(name)
-    .bind(t.min_age)
-    .bind(t.guardian_consent_under)
-    .bind(t.active)
-    .scalar_one()
+    current
+        .authorize(RelationshipTypePolicy::create, ())
+        .await?;
+    let mut name_i18n = Map::new();
+    name_i18n.insert(current.tenant.default_locale.clone(), name.into());
+    let id = create!(models::RelationshipType {
+        code,
+        name_i18n: Value::Object(name_i18n),
+        min_age: t.min_age,
+        guardian_consent_under: t.guardian_consent_under,
+        active: t.active,
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
-        _ => e.into(),
-    })?;
+    .map_err(code_taken)?
+    .id;
     Ok((StatusCode::CREATED, Json(RelationshipSaved { id })))
 }
 
@@ -125,29 +130,30 @@ pub async fn update_type(
     Json(t): Json<RelationshipTypeInput>,
 ) -> Result<StatusCode, AppError> {
     let (code, name) = validate_type(&t)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let updated = crate::sql::query(
-        "update relationship_type set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
-                min_age = $5, guardian_consent_under = $6, active = $7
-         where id = $1",
-    )
-    .bind(id)
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(name)
-    .bind(t.min_age)
-    .bind(t.guardian_consent_under)
-    .bind(t.active).exec()
+    let mut kind = models::RelationshipType::find_or_fail(id).await?;
+    current
+        .authorize(RelationshipTypePolicy::update, &kind)
+        .await?;
+    let mut name_i18n = kind.name_i18n.clone();
+    if let Value::Object(names) = &mut name_i18n {
+        names.insert(current.tenant.default_locale.clone(), name.into());
+    }
+    update!(kind {
+        code,
+        name_i18n,
+        min_age: t.min_age,
+        guardian_consent_under: t.guardian_consent_under,
+        active: t.active,
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
-        _ => e.into(),
-    })?
-    ;
-    if updated == 0 {
-        Err(AppError::NotFound)
-    } else {
-        Ok(StatusCode::NO_CONTENT)
+    .map_err(code_taken)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn code_taken(e: laravel::Error) -> AppError {
+    match crate::sql::is_unique_violation(&e) {
+        true => AppError::CodeTaken,
+        false => e.into(),
     }
 }
 
@@ -175,7 +181,10 @@ pub async fn of_person(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<PersonRelationship>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current
+        .authorize(PersonRelationshipPolicy::view_any, ())
+        .await?;
+    // SQL: nomi dal jsonb i18n di tipo e sezione, in sottoquery correlate
     let rows = crate::sql::query_built(&format!(
         "select r.id,
                 (select {NAME} from relationship_type t where t.tenant_id = r.tenant_id and t.id = r.relationship_type_id) as type_name,
@@ -245,20 +254,25 @@ pub async fn open(
     if r.valid_to.is_some_and(|to| to < from) {
         return Err(AppError::DatesInvalid);
     }
-    current.require(PERSON_WRITE).await?;
-    let (min_age, consent_under): (Option<i16>, Option<i16>) = crate::sql::query(
-        "select min_age, guardian_consent_under from relationship_type where id = $1 and active",
-    )
-    .bind(r.relationship_type_id)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let birth: Option<NaiveDate> = crate::sql::query(
-        "select birth_date from person where id = $1 and deleted_at is null and merged_into_person_id is null",
-    )
-    .bind(r.person_id).scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    current
+        .authorize(PersonRelationshipPolicy::create, ())
+        .await?;
+    let kind = models::RelationshipType::query()
+        .filter(models::RelationshipType::id.eq(r.relationship_type_id))
+        .filter(models::RelationshipType::active.eq(true))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let (min_age, consent_under) = (kind.min_age, kind.guardian_consent_under);
+    let birth = models::Person::query()
+        .filter(models::Person::id.eq(r.person_id))
+        .filter(models::Person::deleted_at.is_null())
+        .filter(models::Person::merged_into_person_id.is_null())
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?
+        .birth_date
+        .map(to_naive);
     let mut consent = None;
     if min_age.is_some() || consent_under.is_some() {
         let age = age_on(birth.ok_or(AppError::BirthDateRequired)?, from);
@@ -269,14 +283,13 @@ pub async fn open(
             let guardian = r
                 .guardian_consent_person_id
                 .ok_or(AppError::GuardianConsentRequired)?;
-            let can_sign: bool = crate::sql::query(
-                "select exists (select 1 from guardianship where guardian_id = $1 and ward_id = $2
-                                and valid_to is null and can_sign)",
-            )
-            .bind(guardian)
-            .bind(r.person_id)
-            .scalar_one()
-            .await?;
+            let can_sign = models::Guardianship::query()
+                .filter(models::Guardianship::guardian_id.eq(guardian))
+                .filter(models::Guardianship::ward_id.eq(r.person_id))
+                .filter(models::Guardianship::is_open())
+                .filter(models::Guardianship::can_sign.eq(true))
+                .exists()
+                .await?;
             if !can_sign {
                 return Err(AppError::GuardianConsentRequired);
             }
@@ -285,25 +298,24 @@ pub async fn open(
     }
     let note = r.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
     let custom = custom_fields::checked(&current, ENTITY, &r.custom).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into person_relationship (relationship_type_id, person_id, section_id, custom, valid_from,
-                                          valid_to, guardian_consent_person_id, guardian_consent_at, note)
-         values ($1, $2, $3, jsonb_strip_nulls($4), $5, $6, $7, case when $7::uuid is null then null else now() end, $8)
-         returning id",
-    )
-    .bind(r.relationship_type_id)
-    .bind(r.person_id)
-    .bind(r.section_id)
-    .bind(Value::Object(custom))
-    .bind(from)
-    .bind(r.valid_to)
-    .bind(consent)
-    .bind(note).scalar_one()
+    let custom: Map<String, Value> = custom.into_iter().filter(|(_, v)| !v.is_null()).collect();
+    let id = create!(models::PersonRelationship {
+        relationship_type_id: r.relationship_type_id,
+        person_id: r.person_id,
+        section_id: r.section_id,
+        custom: Value::Object(custom),
+        valid_from: from_naive(from),
+        valid_to: r.valid_to.map(from_naive),
+        guardian_consent_person_id: consent,
+        guardian_consent_at: consent.map(|_| laravel::now().timestamp()),
+        note: note.map(str::to_owned),
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
-        _ => e.into(),
-    })?;
+    .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+        true => AppError::NotFound,
+        false => e.into(),
+    })?
+    .id;
     events::emit(
         "relationship.opened",
         "person_relationship",
@@ -325,15 +337,14 @@ pub async fn set_custom(
     Path(id): Path<Uuid>,
     Json(values): Json<Map<String, Value>>,
 ) -> Result<StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
-    let custom = custom_fields::checked(&current, ENTITY, &values).await?;
-    let updated = crate::sql::query(
-        "update person_relationship set custom = jsonb_strip_nulls(custom || $2) where id = $1",
-    )
-    .bind(id)
-    .bind(Value::Object(custom))
-    .exec()
-    .await?;
+    current
+        .authorize(PersonRelationshipPolicy::update, ())
+        .await?;
+    let custom = Value::Object(custom_fields::checked(&current, ENTITY, &values).await?);
+    let updated = models::PersonRelationship::query()
+        .filter(models::PersonRelationship::id.eq(id))
+        .update_values(db::values! { custom: db::raw!("jsonb_strip_nulls(custom || {custom})") })
+        .await?;
     if updated == 0 {
         return Err(AppError::NotFound);
     }
@@ -345,17 +356,21 @@ pub async fn set_custom(
     security(("session" = [])),
     responses((status = 204, description = "Chiuso"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn end(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
-    let ended = crate::sql::query(
-        "update person_relationship set valid_to = greatest(current_date, valid_from)
-         where id = $1 and (valid_to is null or valid_to > current_date)",
-    )
-    .bind(id)
-    .exec()
-    .await?;
-    if ended == 0 {
-        return Err(AppError::NotFound);
-    }
+    current
+        .authorize(PersonRelationshipPolicy::update, ())
+        .await?;
+    let today = from_naive(crate::tenancy::today().await?);
+    let mut relationship = models::PersonRelationship::query()
+        .filter(models::PersonRelationship::id.eq(id))
+        .filter(
+            models::PersonRelationship::valid_to.is_null()
+                | models::PersonRelationship::valid_to.gt(today),
+        )
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let valid_to = today.max(relationship.valid_from);
+    update!(relationship { valid_to }).await?;
     events::emit("relationship.ended", "person_relationship", id, json!({})).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -391,6 +406,7 @@ pub(crate) async fn relationships_table(
     .filter(|d| d.active && d.privacy_class != PrivacyClass::Special)
     .collect();
     let today = crate::tenancy::today().await?;
+    // SQL: union dei rapporti con gli incarichi da volontario, nomi dal jsonb i18n
     let rows: Vec<RelationshipRow> = crate::sql::query_built(&format!(
         "select p.last_name, p.first_name, p.tax_code, p.birth_date,
                 nullif(concat_ws(' ', p.street, p.postal_code, p.city, p.province), '') as residence,
