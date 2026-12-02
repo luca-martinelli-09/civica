@@ -10,7 +10,6 @@ use axum::http::StatusCode;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -221,7 +220,7 @@ pub(crate) async fn open_of(locale: &str, person: Uuid) -> Result<Vec<OpenRecove
 }
 
 /// I diritti al recupero oltre la scadenza decadono (worker).
-pub async fn expire(_pool: &PgPool) -> Result<u64, AppError> {
+pub async fn expire() -> Result<u64, AppError> {
     let tenants: Vec<Uuid> =
         crate::sql::query("select id from platform.tenant where status = 'active'")
             .scalar_all()

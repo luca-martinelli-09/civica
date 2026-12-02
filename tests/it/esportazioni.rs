@@ -4,7 +4,6 @@
 
 use crate::common::{login, send, setup};
 use crate::offerte::{call, ok, structure};
-use app::mail::Mailer;
 use chrono::Datelike;
 use serde_json::{Value, json};
 
@@ -143,10 +142,10 @@ async fn elenco_per_l_assicurazione_ogni_mese(app: laravel::Application) {
         .as_str()
         .unwrap()
         .to_owned();
-    while app::worker::run_next_for(&ctx.pool, &Mailer::Log, Some(tenant))
+    // il job accodato, eseguito qui
+    app::tenancy::run(tenant, async || app::exports::build_run(run.parse().unwrap()).await)
         .await
-        .unwrap()
-    {}
+        .unwrap();
     let overview = ok(call(&ctx, &c, "GET", "/api/exports", None).await);
     let done = overview["runs"]
         .as_array()
@@ -169,8 +168,8 @@ async fn elenco_per_l_assicurazione_ogni_mese(app: laravel::Application) {
 
     let Some(_) = day else { return };
     // l'invio del giorno: un'email con il link, una volta sola
-    assert_eq!(app::exports::send_scheduled(&ctx.pool).await.unwrap(), 1);
-    assert_eq!(app::exports::send_scheduled(&ctx.pool).await.unwrap(), 0);
+    assert_eq!(app::exports::send_scheduled().await.unwrap(), 1);
+    assert_eq!(app::exports::send_scheduled().await.unwrap(), 0);
     let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
     let payload: Value = sqlx::query_scalar(
         "select payload from message where template = 'export-ready' and recipient = 'polizze@assicurazione.example'",

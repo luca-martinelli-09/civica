@@ -8,7 +8,6 @@ use axum::Json;
 use axum::extract::Path;
 use serde::Serialize;
 use serde_json::json;
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -113,7 +112,7 @@ pub async fn accept(
 
 /// Ritira le offerte scadute e offre i posti ai successivi in lista, ente per ente.
 /// Restituisce quante offerte sono scadute.
-pub async fn expire_offers(_pool: &PgPool) -> Result<usize, AppError> {
+pub async fn expire_offers() -> Result<usize, AppError> {
     let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
         "select id, name, default_locale from platform.tenant where status = 'active'",
     )

@@ -1,0 +1,110 @@
+//! I lavori periodici (`schedule:run` ogni minuto, `schedule:work` in sviluppo). Ognuno gira ente
+//! per ente, ciascuno nella sua transazione: un errore su un ente non ferma gli altri.
+
+use laravel::container::Inject;
+use laravel::schedule::{self, Schedule};
+
+use crate::AppState;
+
+#[schedule::tasks]
+fn schedule(schedule: &mut Schedule) {
+    // i lucchetti contro le sovrapposizioni stanno nella cache condivisa (tabella `cache_locks`)
+    schedule.use_cache("database");
+    schedule.call(webhooks).name("webhook-in-scadenza").every_five_seconds().without_overlapping();
+    schedule.call(holds).name("prenotazioni-trattenute").every_minute().without_overlapping();
+    schedule.call(payments).name("incassi-online").every_two_minutes().without_overlapping();
+    schedule.call(offers).name("posti-offerti").every_five_minutes().without_overlapping();
+    schedule.call(maintenance).name("revisioni-dei-beni").hourly().without_overlapping();
+    schedule.call(documents).name("avvisi-dei-documenti").hourly().without_overlapping();
+    schedule.call(members).name("stato-dei-soci").hourly().without_overlapping();
+    schedule.call(suspensions).name("iscrizioni-sospese").hourly().without_overlapping();
+    schedule.call(dunning).name("solleciti-delle-rate").hourly().without_overlapping();
+    schedule.call(credit).name("credito-scaduto").hourly().without_overlapping();
+    schedule.call(trash).name("cestino").hourly().without_overlapping();
+    schedule.call(recoveries).name("recuperi-scaduti").hourly().without_overlapping();
+    schedule.call(sessions).name("sessioni-di-pagamento").hourly().without_overlapping();
+    schedule.call(limits).name("limiti-di-frequenza").hourly().without_overlapping();
+    schedule.call(exports).name("esportazioni-programmate").hourly().without_overlapping();
+    schedule.call(digests).name("riepilogo-delle-iscrizioni").hourly().without_overlapping();
+}
+
+fn done<T, E: std::fmt::Display>(result: Result<T, E>) -> laravel::Result<()> {
+    result
+        .map(|_| ())
+        .map_err(|e| laravel::Error::msg(e.to_string()))
+}
+
+async fn webhooks() -> laravel::Result<()> {
+    crate::webhooks::dispatch_due().await.map(|_| ())
+}
+
+async fn holds() -> laravel::Result<()> {
+    done(crate::bookings::expire_holds().await)
+}
+
+async fn offers() -> laravel::Result<()> {
+    done(crate::waitlist::expire_offers().await)
+}
+
+/// Gli incassi online il cui esito non è arrivato col webhook, chiesti ai provider.
+async fn payments(state: Inject<AppState>) -> laravel::Result<()> {
+    let providers = crate::delivery::providers(&state);
+    done(crate::providers::poll_pending(&providers, &state.base_domain, state.secure_cookies).await)
+}
+
+async fn maintenance() -> laravel::Result<()> {
+    done(crate::inventory::send_maintenance_reminders().await)
+}
+
+async fn documents() -> laravel::Result<()> {
+    done(crate::documents::send_reminders().await)
+}
+
+async fn members() -> laravel::Result<()> {
+    done(crate::membership::recompute_all().await)
+}
+
+async fn suspensions() -> laravel::Result<()> {
+    done(crate::suspensions::resume_due().await)
+}
+
+async fn dunning() -> laravel::Result<()> {
+    done(crate::dunning::send_notices().await)
+}
+
+async fn credit() -> laravel::Result<()> {
+    done(crate::credit::expire().await)
+}
+
+async fn trash() -> laravel::Result<()> {
+    done(crate::trash::purge().await)
+}
+
+async fn recoveries() -> laravel::Result<()> {
+    done(crate::recoveries::expire().await)
+}
+
+async fn sessions() -> laravel::Result<()> {
+    done(crate::providers::expire_sessions().await)
+}
+
+async fn limits() -> laravel::Result<()> {
+    done(crate::guard::sweep().await)
+}
+
+async fn exports() -> laravel::Result<()> {
+    done(crate::exports::send_scheduled().await)
+}
+
+/// Il riepilogo serale delle iscrizioni ai responsabili.
+async fn digests(state: Inject<AppState>) -> laravel::Result<()> {
+    done(
+        crate::notifications::send_digests(
+            chrono::Utc::now(),
+            None,
+            &state.base_domain,
+            state.secure_cookies,
+        )
+        .await,
+    )
+}

@@ -114,17 +114,56 @@ pub fn sign(secret: &str, at: i64, body: &[u8]) -> String {
     format!("t={at},v1={mac}")
 }
 
-/// Il job del worker: invia una consegna se è ancora quella in programma.
-pub async fn run_job(
+/// Accoda come job di Laravel le consegne arrivate al loro orario (task ogni 5 secondi). Le crea
+/// il database (eventi di dominio, prenotazioni a tempo) e segna l'ente in `platform.webhook_pending`.
+pub async fn dispatch_due() -> laravel::Result<usize> {
+    let tenants: Vec<Uuid> = crate::sql::query("select tenant_id from platform.webhook_pending")
+        .scalar_all()
+        .await?;
+    let mut queued = 0;
+    for tenant in tenants {
+        let one = crate::tenancy::run(tenant, async || -> laravel::Result<usize> {
+            let due: Vec<(Uuid, DateTime<Utc>)> = crate::sql::query(
+                "update webhook_delivery set queued_at = now()
+                 where status = 'pending' and queued_at is null and scheduled_at <= now() + interval '1 minute'
+                 returning id, scheduled_at",
+            )
+            .all()
+            .await?;
+            for (delivery_id, scheduled_at) in &due {
+                let at = laravel::time::Timestamp::from_millisecond(scheduled_at.timestamp_millis())
+                    .map_err(|e| laravel::Error::msg(e.to_string()))?;
+                crate::jobs::DeliverWebhook {
+                    tenant,
+                    delivery_id: *delivery_id,
+                    scheduled_at: *scheduled_at,
+                }
+                .dispatch()
+                .delay(at)
+                .await?;
+            }
+            // l'ente esce dall'elenco quando non ha più consegne da accodare, nemmeno future
+            crate::sql::query(
+                "delete from platform.webhook_pending p where p.tenant_id = app_tenant()
+                 and not exists (select 1 from webhook_delivery where status = 'pending' and queued_at is null)",
+            )
+            .exec()
+            .await?;
+            Ok(due.len())
+        });
+        queued += crate::tenancy::logged(tenant, "webhook da accodare", one.await.map_err(Into::into));
+    }
+    Ok(queued)
+}
+
+/// Il job `DeliverWebhook`: invia una consegna se è ancora quella in programma.
+pub async fn deliver(
     tenant: Uuid,
-    payload: &Value,
+    delivery: Uuid,
+    planned: DateTime<Utc>,
     attempt: i32,
     max_attempts: i32,
 ) -> Result<(), String> {
-    let delivery: Uuid = payload["delivery_id"]
-        .as_str()
-        .and_then(|s| s.parse().ok())
-        .ok_or("delivery_id mancante")?;
     type Row = (
         String,
         DateTime<Utc>,
@@ -135,11 +174,6 @@ pub async fn run_job(
         i32,
         String,
     );
-    // riprogrammata: questo job è di un orario vecchio
-    let planned: Option<DateTime<Utc>> = payload["scheduled_at"]
-        .as_str()
-        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-        .map(|d| d.with_timezone(&Utc));
     let due = crate::tenancy::run(tenant, async || -> laravel::Result<Option<Row>> {
         let row: Option<Row> = crate::sql::query(
             "select d.status, d.scheduled_at, d.payload, d.event_type, s.url, s.secret, s.max_delay_minutes, d.event_key
@@ -151,7 +185,8 @@ pub async fn run_job(
         .await?;
         // webhook disattivato o tolto
         let Some(row) = row else { return Ok(None) };
-        if row.0 != "pending" || planned.is_some_and(|p| p != row.1) {
+        // riprogrammata: questo job è di un orario vecchio
+        if row.0 != "pending" || row.1 != planned {
             return Ok(None);
         }
         if Utc::now() - row.1 > chrono::Duration::minutes(row.6.into()) {

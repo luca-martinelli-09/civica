@@ -338,7 +338,7 @@ pub async fn list(
 /// Le revisioni previste entro 14 giorni (o passate) vanno, una volta per revisione, nell'email a
 /// chi gestisce l'inventario della sezione del bene (o di tutto l'ente). Solo l'ultima revisione di
 /// ogni bene e solo i beni non dismessi (worker).
-pub async fn send_maintenance_reminders(_pool: &sqlx::PgPool) -> Result<usize, AppError> {
+pub async fn send_maintenance_reminders() -> Result<usize, AppError> {
     let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
         "select id, name, default_locale from platform.tenant where status = 'active'",
     )

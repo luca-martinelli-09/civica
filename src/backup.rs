@@ -17,7 +17,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 /// Righe di passaggio che non si ripristinano: code dei job, stati dei login esterni, sessioni.
-const SKIP: &[&str] = &["platform.job", "platform.sso_state", "public.session"];
+const SKIP: &[&str] = &["platform.webhook_pending", "platform.sso_state", "public.session"];
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 

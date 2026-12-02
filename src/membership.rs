@@ -126,7 +126,7 @@ pub async fn recompute(
 
 /// Calcolo di ogni ora in tutti gli enti attivi: a mezzanotte (entro l'ora) gli stati seguono
 /// il calendario anche senza pagamenti o modifiche.
-pub async fn recompute_all(_pool: &sqlx::PgPool) -> Result<usize, AppError> {
+pub async fn recompute_all() -> Result<usize, AppError> {
     let tenants: Vec<Uuid> =
         crate::sql::query("select id from platform.tenant where status = 'active'")
             .scalar_all()

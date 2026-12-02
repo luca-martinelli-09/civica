@@ -278,3 +278,18 @@ pub async fn fake_stripe() -> String {
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     format!("http://{address}")
 }
+
+/// Invia i messaggi in coda di un ente, come il job `SendMessage` (i job dei test restano nella
+/// tabella `jobs`, condivisa coi test in parallelo: qui solo quelli dell'ente).
+pub async fn send_queued(ctx: &Ctx, tenant: uuid::Uuid) {
+    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+    let queued: Vec<uuid::Uuid> =
+        sqlx::query_scalar("select id from message where status = 'queued' order by queued_at")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    drop(tx);
+    for id in queued {
+        app::delivery::send_message(tenant, id).await.unwrap();
+    }
+}

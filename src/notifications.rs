@@ -11,7 +11,6 @@ use axum::http::{HeaderMap, StatusCode};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::auth::{CurrentAccount, token_hash};
@@ -179,9 +178,7 @@ pub async fn bounce(
 /// Il riepilogo serale delle nuove iscrizioni a chi le gestisce: dalle 19 (ora italiana), una volta
 /// al giorno, solo se ce ne sono. Il worker passa l'ora corrente e tutti gli enti; i test l'ora che
 /// serve e il loro ente.
-pub async fn send_digests(
-    _pool: &PgPool,
-    now: DateTime<Utc>,
+pub async fn send_digests(now: DateTime<Utc>,
     only: Option<Uuid>,
     // l'indirizzo dell'ente per il link di disiscrizione (sottodominio della piattaforma)
     base_domain: &str,

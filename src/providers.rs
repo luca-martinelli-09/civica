@@ -14,7 +14,6 @@ use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -208,7 +207,7 @@ pub async fn fake_webhook(
         created_at: e.created_at,
         fee_cents: e.fee_cents,
     };
-    let result = apply_event(&state.pool, &tenant, &event, &origin).await?;
+    let result = apply_event(&tenant, &event, &origin).await?;
     Ok(Json(WebhookOutcome {
         result: result.into(),
     }))
@@ -292,9 +291,7 @@ async fn apply_outcome(
 
 /// Applica un evento una volta sola: `applied`, `duplicate` (già visto) o `ignored` (incasso
 /// già concluso o sconosciuto).
-pub(crate) async fn apply_event(
-    _pool: &sqlx::PgPool,
-    tenant: &Tenant,
+pub(crate) async fn apply_event(tenant: &Tenant,
     e: &Event<'_>,
     origin: &str,
 ) -> Result<&'static str, AppError> {
@@ -376,7 +373,6 @@ const POLL_AFTER: &str = "2 minutes";
 /// fossero arrivati dal webhook, una volta sola: se poi arriva anche il webhook, trova l'incasso
 /// concluso e si ignora (e viceversa). Restituisce gli esiti applicati.
 pub async fn poll_pending(
-    pool: &PgPool,
     providers: &[std::sync::Arc<dyn PaymentProvider>],
     base_domain: &str,
     secure: bool,
@@ -433,7 +429,7 @@ pub async fn poll_pending(
             };
             let origin = site_origin(&tenant, base_domain, secure);
             // un incasso che non si registra non ferma gli altri: il prossimo giro riprova
-            match apply_event(pool, &tenant, &event, &origin).await {
+            match apply_event(&tenant, &event, &origin).await {
                 Ok("applied") => applied += 1,
                 Ok(_) => {}
                 Err(e) => {
@@ -454,7 +450,7 @@ const SESSION_EXPIRES: &str = "25 hours";
 
 /// Annulla gli incassi online mai conclusi: le loro ripartizioni non contano più e le rate tornano
 /// pagabili; un esito che arriva dopo trova l'incasso concluso e si ignora.
-pub async fn expire_sessions(_pool: &PgPool) -> Result<u64, AppError> {
+pub async fn expire_sessions() -> Result<u64, AppError> {
     let tenants: Vec<Uuid> =
         crate::sql::query("select id from platform.tenant where status = 'active'")
             .scalar_all()

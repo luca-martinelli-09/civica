@@ -672,7 +672,7 @@ async fn assenza_avvisata_dal_portale_e_recupero(app: laravel::Application) {
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    app::recoveries::expire(&ctx.pool).await.unwrap();
+    app::recoveries::expire().await.unwrap();
     assert_eq!(
         open(pia).await.as_array().unwrap().len(),
         1,

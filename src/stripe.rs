@@ -387,7 +387,6 @@ pub async fn webhook(
     };
     let origin = crate::providers::site_origin(&tenant, &state.base_domain, state.secure_cookies);
     let result = apply_event(
-        &state.pool,
         &tenant,
         &Event {
             provider: "stripe",

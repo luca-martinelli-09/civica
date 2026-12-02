@@ -375,6 +375,9 @@ async fn ogni_tabella_di_configurazione_ha_la_sua_sezione(app: laravel::Applicat
         "checkin_list",
         "asset",
         "inventory_check",
+        // cache e lucchetti di Laravel (scheduler)
+        "cache",
+        "cache_locks",
     ];
     let missing: Vec<&String> = tables
         .iter()

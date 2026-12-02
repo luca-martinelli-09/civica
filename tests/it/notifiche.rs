@@ -146,12 +146,10 @@ async fn preferenze_disiscrizione_rimbalzi_e_riepilogo(app: laravel::Application
     .fetch_one(&ctx.owner)
     .await
     .unwrap();
-    app::notifications::send_digests(&ctx.pool, evening, Some(tenant), "localhost", false)
+    app::notifications::send_digests(evening, Some(tenant), "localhost", false)
         .await
         .unwrap();
-    app::notifications::send_digests(
-        &ctx.pool,
-        evening + chrono::Duration::minutes(30),
+    app::notifications::send_digests(evening + chrono::Duration::minutes(30),
         Some(tenant),
         "localhost",
         false,

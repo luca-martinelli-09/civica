@@ -309,8 +309,8 @@ revoke update on
 -- piattaforma: solo ciò che serve prima di conoscere l'ente o fra enti
 grant select on platform.legal_form, platform.operator, platform.revenue_nature, platform.tax_rule, platform.tenant to app_user;
 grant select, insert on platform.tenant_key to app_user;
-grant select, insert, update on platform.access_recovery, platform.email_suppression, platform.job, platform.network, platform.network_member, platform.operator_session, platform.stripe_account, platform.support_access, platform.webhook_event to app_user;
-grant select, insert, delete on platform.login_failure, platform.sso_state to app_user;
+grant select, insert, update on platform.access_recovery, platform.email_suppression, platform.network, platform.network_member, platform.operator_session, platform.stripe_account, platform.support_access, platform.webhook_event to app_user;
+grant select, insert, delete on platform.login_failure, platform.sso_state, platform.webhook_pending to app_user;
 grant select, insert, update, delete on platform.rate_limit, platform.tenant_domain to app_user;
 grant insert (slug, name, status, default_locale, dpa_accepted_at, dpa_version) on platform.tenant to app_user;
 grant update (status, default_locale, locales, family_signup, hidden_modules) on platform.tenant to app_user;

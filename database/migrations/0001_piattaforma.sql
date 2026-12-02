@@ -62,22 +62,6 @@ create table platform.webhook_event (
     primary key (provider, event_id)
 );
 
--- Coda dei job (SELECT … FOR UPDATE SKIP LOCKED). Il worker imposta app.tenant_id del job prima di eseguirlo.
-create table platform.job (
-    id           bigint generated always as identity primary key,
-    tenant_id    uuid references platform.tenant (id),
-    kind         text not null,
-    payload      jsonb not null default '{}'::jsonb,
-    run_at       timestamptz not null default now(),
-    attempts     integer not null default 0,
-    max_attempts integer not null default 5,
-    locked_until timestamptz,
-    last_error   text,
-    done_at      timestamptz,
-    created_at   timestamptz not null default now()
-);
-create index job_ready on platform.job (run_at) where (done_at is null);
-
 -- Chiave dati dell'ente, cifrata con la chiave della piattaforma (MASTER_KEY, solo nell'ambiente
 -- dell'applicazione): una copia del database da sola non basta a leggere i segreti degli enti.
 create table platform.tenant_key (

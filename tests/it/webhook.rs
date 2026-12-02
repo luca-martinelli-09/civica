@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 
 use crate::common::{login, setup};
 use crate::offerte::{call, ok, person, structure};
-use app::mail::Mailer;
 use serde_json::{Value, json};
 
 type Received = Arc<Mutex<Vec<(String, Vec<u8>)>>>;
@@ -115,11 +114,20 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
     };
     let soon = book(3).await; // 5 minuti prima è già passato da 2: parte subito
     let later = book(120).await;
+    // il task che accoda le consegne in scadenza, poi i job accodati eseguiti qui
     let drain = || async {
-        while app::worker::run_next_for(&ctx.pool, &Mailer::Log, Some(tenant))
-            .await
-            .unwrap()
-        {}
+        app::webhooks::dispatch_due().await.unwrap();
+        let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+        let queued: Vec<(uuid::Uuid, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+            "select id, scheduled_at from webhook_delivery where status = 'pending' and queued_at is not null",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+        drop(tx);
+        for (delivery, planned) in queued {
+            let _ = app::webhooks::deliver(tenant, delivery, planned, 1, 5).await;
+        }
     };
     drain().await;
     let sent: Vec<Value> = received
@@ -150,19 +158,16 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
     drain().await;
     assert_eq!(received.lock().unwrap().len(), 2);
     // il job dell'orario vecchio, anche se arrivasse ora, non manda nulla
-    let mut owner = app::tenancy::begin(&ctx.owner, tenant).await.unwrap();
-    let stale = sqlx::query_scalar::<_, i64>(
-        "update platform.job set run_at = now() where tenant_id = $1 and kind = 'webhook' and done_at is null
-         returning 1::bigint",
-    )
-    .bind(tenant)
-    .fetch_all(&mut *owner)
-    .await
-    .unwrap()
-    .len();
-    owner.commit().await.unwrap();
-    assert_eq!(stale, 1, "resta solo il job dell'orario vecchio");
-    drain().await;
+    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+    let delivery: uuid::Uuid =
+        sqlx::query_scalar("select id from webhook_delivery where event_key = $1")
+            .bind(later.to_string())
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    drop(tx);
+    let old = chrono::Utc::now() + chrono::Duration::minutes(115);
+    app::webhooks::deliver(tenant, delivery, old, 1, 5).await.unwrap();
     assert_eq!(received.lock().unwrap().len(), 2);
 
     // una prenotazione cancellata: niente luci, ma l'avviso istantaneo della cancellazione

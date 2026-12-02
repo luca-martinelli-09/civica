@@ -53,9 +53,13 @@ pub async fn enqueue_email(email: NewEmail<'_>) -> laravel::Result<Option<Uuid>>
     .bind(&email.payload)
     .scalar_one()
     .await?;
-    crate::sql::query("insert into platform.job (tenant_id, kind, payload) values (app_tenant(), 'send_message', $1)")
-        .bind(json!({ "message_id": message_id })).exec()
-        .await?;
+    // parte dopo la conferma della transazione; annullata questa, il job non parte
+    crate::jobs::SendMessage {
+        tenant: crate::sql::query("select app_tenant()").scalar_one().await?,
+        message_id,
+    }
+    .dispatch()
+    .await?;
     Ok(Some(message_id))
 }
 

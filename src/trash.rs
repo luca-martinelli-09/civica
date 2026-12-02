@@ -108,7 +108,7 @@ pub async fn restore(
 
 /// Le persone nel cestino da più di `RETENTION_DAYS` giorni non si ripristinano più: si
 /// anonimizzano come per il diritto alla cancellazione, perché i loro dati non restino (worker).
-pub async fn purge(_pool: &sqlx::PgPool) -> Result<u64, AppError> {
+pub async fn purge() -> Result<u64, AppError> {
     let tenants: Vec<Uuid> =
         crate::sql::query("select id from platform.tenant where status = 'active'")
             .scalar_all()

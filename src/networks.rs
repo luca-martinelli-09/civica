@@ -10,7 +10,6 @@ use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, Datelike, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -37,9 +36,7 @@ pub struct NetworkAggregates {
 }
 
 /// Gli aggregati concessi da un ente, letti con la RLS di quell'ente.
-async fn aggregates(
-    _pool: &PgPool,
-    tenant: Uuid,
+async fn aggregates(tenant: Uuid,
     shares: &[String],
 ) -> Result<NetworkAggregates, AppError> {
     let has = |s: &str| shares.iter().any(|x| x == s);
@@ -112,7 +109,7 @@ type MemberRow = (
 #[utoipa::path(get, path = "/network", tag = "network", security(("session" = [])),
     responses((status = 200, body = Option<Network>)))]
 pub async fn network(
-    State(state): State<AppState>,
+    State(_state): State<AppState>,
     current: CurrentAccount,
 ) -> Result<Json<Option<Network>>, AppError> {
     current.require(NETWORK_MANAGE).await?;
@@ -136,7 +133,7 @@ pub async fn network(
     let mut members = Vec::with_capacity(rows.len());
     for (tenant_id, name, slug, status, shares, joined_at) in rows {
         let aggregates = if status == "active" {
-            aggregates(&state.pool, tenant_id, &shares).await?
+            aggregates(tenant_id, &shares).await?
         } else {
             NetworkAggregates::default()
         };

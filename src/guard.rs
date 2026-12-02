@@ -73,7 +73,7 @@ pub(crate) async fn hit(key: &str, window: i32) -> laravel::Result<i32> {
 
 /// Toglie i contatori più vecchi di un giorno e gli accessi falliti più vecchi di 30 giorni. La
 /// chiama il worker.
-pub async fn sweep(_pool: &sqlx::PgPool) -> laravel::Result<u64> {
+pub async fn sweep() -> laravel::Result<u64> {
     let counters = crate::sql::query(
         "delete from platform.rate_limit where window_started_at < now() - interval '1 day'",
     )

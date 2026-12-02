@@ -7,7 +7,6 @@ use laravel::http::layer;
 use laravel::http::middleware::{
     ConvertEmptyStringsToNull, HandleCors, SecurityHeaders, Timeout, TrimStrings, TrustHosts,
 };
-use laravel::time::ToSpan;
 
 use crate::AppState;
 
@@ -59,32 +58,5 @@ pub fn configure() -> ApplicationBuilder {
             config
                 .mail
                 .add_mailer("smtp", laravel::config::mail::MailerConfig::custom("smtp"));
-        })
-        .with_ticks(|ticks, _| {
-            // Il worker gira nel processo che serve l'API; con più istanze si spartiscono i job
-            // (SKIP LOCKED). I compiti periodici hanno ognuno la sua cadenza.
-            ticks
-                .every(2.seconds(), crate::worker::run_jobs)
-                .name("lavori")
-                .when(|h| h.is_server());
-            ticks
-                .every(60.seconds(), crate::worker::expire_holds)
-                .name("prenotazioni-trattenute")
-                .immediately()
-                .when(|h| h.is_server());
-            ticks
-                .every(5.minutes(), crate::worker::expire_offers)
-                .name("posti-offerti")
-                .immediately()
-                .when(|h| h.is_server());
-            ticks
-                .every(1.hour(), crate::worker::hourly)
-                .name("scadenze-e-avvisi")
-                .immediately()
-                .when(|h| h.is_server());
-            ticks
-                .every(2.minutes(), crate::worker::poll_payments)
-                .name("incassi-online")
-                .when(|h| h.is_server());
         })
 }

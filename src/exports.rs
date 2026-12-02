@@ -12,7 +12,6 @@ use axum::response::{IntoResponse, Response};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -293,11 +292,11 @@ pub async fn queue(
     .scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    crate::sql::query(
-        "insert into platform.job (tenant_id, kind, payload) values (app_tenant(), 'export', $1)",
-    )
-    .bind(json!({ "run_id": run }))
-    .exec()
+    crate::jobs::BuildExport {
+        tenant: current.tenant.id,
+        run_id: run,
+    }
+    .dispatch()
     .await?;
     Ok((
         StatusCode::CREATED,
@@ -305,20 +304,17 @@ pub async fn queue(
     ))
 }
 
-/// Il job del worker: genera il file di un'esportazione in coda.
-pub async fn run_job(tenant: Uuid, payload: &Value) -> Result<(), String> {
-    let run: Uuid = payload
-        .get("run_id")
-        .and_then(Value::as_str)
-        .and_then(|s| s.parse().ok())
-        .ok_or("run_id mancante")?;
-    crate::tenancy::run(tenant, async || -> laravel::Result<()> {
-    let template: Uuid = crate::sql::query(
+/// Genera il file di un'esportazione in coda (job `BuildExport`, nella transazione dell'ente).
+pub async fn build_run(run: Uuid) -> laravel::Result<()> {
+    let Some(template) = crate::sql::query(
         "select export_template_id from export_run where id = $1 and status = 'queued'",
     )
-    .bind(run).scalar_optional()
+    .bind(run)
+    .scalar_optional::<Uuid>()
     .await?
-    .ok_or_else(|| laravel::Error::msg("esportazione già fatta"))?;
+    else {
+        return Ok(()); // già fatta da un tentativo precedente
+    };
     match build(template).await {
         Ok((name, kind, data, rows)) => crate::sql::query(
             "update export_run set status = 'done', file_name = $2, content_type = $3, data = $4, rows = $5 where id = $1",
@@ -335,9 +331,6 @@ pub async fn run_job(tenant: Uuid, payload: &Value) -> Result<(), String> {
     .exec()
     .await?;
     Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())
 }
 
 /// Il file di un'esportazione pronta. Permesso `export.manage`.
@@ -376,7 +369,7 @@ pub async fn public_file(
 
 /// Gli invii mensili del giorno: per ogni modello programmato, una volta al giorno, il file e
 /// un'email con il link a ogni destinatario. La chiama il worker ogni ora.
-pub async fn send_scheduled(_pool: &PgPool) -> Result<usize, AppError> {
+pub async fn send_scheduled() -> Result<usize, AppError> {
     let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
         "select id, name, default_locale from platform.tenant where status = 'active'",
     )

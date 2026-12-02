@@ -2,9 +2,7 @@
 //! delle email dal worker.
 
 use crate::common::{Ctx, login, send, setup};
-use app::mail::Mailer;
 use app::tenancy::begin;
-use app::worker;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -391,18 +389,9 @@ async fn il_worker_invia_e_toglie_il_link_dal_database(app: laravel::Application
         json!({ "email": "anna@example.org" }),
     )
     .await;
-    // altri test accodano job in parallelo: si eseguono finché il messaggio di questo ente è inviato
-    for _ in 0..50 {
-        let (_, payload) = last_message(&ctx, &ctx.a, "anna@example.org")
-            .await
-            .unwrap();
-        if payload.get("secret_link").is_none() {
-            break;
-        }
-        worker::run_next_for(&ctx.pool, &Mailer::Log, Some(tenant_id(&ctx, &ctx.a).await))
-            .await
-            .unwrap();
-    }
+    // il job accodato, eseguito qui
+    let tenant = tenant_id(&ctx, &ctx.a).await;
+    crate::common::send_queued(&ctx, tenant).await;
     let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
         .await
         .unwrap();

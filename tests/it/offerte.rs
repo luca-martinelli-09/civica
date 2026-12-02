@@ -537,7 +537,7 @@ async fn posto_liberato_offerto_a_tempo(app: laravel::Application) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    assert!(app::waitlist::expire_offers(&ctx.pool).await.unwrap() >= 1);
+    assert!(app::waitlist::expire_offers().await.unwrap() >= 1);
     let all = list().await;
     assert_eq!(
         (status_of(&all, &ids[1]), status_of(&all, &ids[2])),
@@ -1143,8 +1143,8 @@ async fn promemoria_solleciti_e_scadenze(app: laravel::Application) {
         }
     };
     // la rata scade oggi: promemoria, una volta sola
-    app::dunning::send_notices(&ctx.pool).await.unwrap();
-    app::dunning::send_notices(&ctx.pool).await.unwrap();
+    app::dunning::send_notices().await.unwrap();
+    app::dunning::send_notices().await.unwrap();
     assert_eq!(emails(tenant).await, ["installment-due"]);
 
     // dieci giorni dopo: sollecito, e la rata è da segnalare al responsabile
@@ -1154,8 +1154,8 @@ async fn promemoria_solleciti_e_scadenze(app: laravel::Application) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    app::dunning::send_notices(&ctx.pool).await.unwrap();
-    app::dunning::send_notices(&ctx.pool).await.unwrap();
+    app::dunning::send_notices().await.unwrap();
+    app::dunning::send_notices().await.unwrap();
     assert_eq!(
         emails(tenant).await,
         ["installment-due", "installment-overdue"]
@@ -1431,8 +1431,8 @@ async fn ritiro_rimborso_e_credito(app: laravel::Application) {
         .await
         .unwrap();
     owner.commit().await.unwrap();
-    assert_eq!(app::credit::expire(&ctx.pool).await.unwrap(), 500);
-    app::credit::expire(&ctx.pool).await.unwrap();
+    assert_eq!(app::credit::expire().await.unwrap(), 500);
+    app::credit::expire().await.unwrap();
     let credit = ok(call(&ctx, &c, "GET", &format!("/api/persons/{ada}/credit"), None).await);
     assert_eq!(credit[0]["balance_cents"], 0);
 
@@ -1989,7 +1989,7 @@ async fn sospensione_sposta_le_rate_e_riprende(app: laravel::Application) {
     sqlx::query("update enrollment_suspension set ends_on = (now() at time zone 'Europe/Rome')::date - 1, starts_on = (now() at time zone 'Europe/Rome')::date - 30")
         .execute(&mut *tx).await.unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(app::suspensions::resume_due(&ctx.pool).await.unwrap(), 2);
+    assert_eq!(app::suspensions::resume_due().await.unwrap(), 2);
     let list = ok(call(
         &ctx,
         &c,
@@ -2973,7 +2973,7 @@ async fn pagamento_online_webhook_ripetuti_e_fuori_ordine(app: laravel::Applicat
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    assert!(app::providers::expire_sessions(&ctx.pool).await.unwrap() >= 1);
+    assert!(app::providers::expire_sessions().await.unwrap() >= 1);
     // `auto` sceglie Stripe solo con un account attivo dell'entità; qui resta il provider finto
     let again = ok(call(
         &ctx,
@@ -3818,7 +3818,7 @@ async fn incasso_stripe_senza_webhook(app: laravel::Application) {
     });
     let providers: Vec<std::sync::Arc<dyn app::providers::PaymentProvider>> =
         vec![std::sync::Arc::new(app::stripe::StripeProvider(stripe))];
-    let poll = || app::providers::poll_pending(&ctx.pool, &providers, "localhost", false);
+    let poll = || app::providers::poll_pending(&providers, "localhost", false);
     assert!(poll().await.unwrap() >= 2, "la pagata e la scaduta");
     let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
     let mut states: Vec<(String, String, i64)> = sqlx::query_as(

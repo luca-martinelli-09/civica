@@ -13,7 +13,6 @@ use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -166,7 +165,7 @@ fn policy_of(o: &Open) -> Value {
 }
 
 /// Manda promemoria e solleciti del giorno, ente per ente. Restituisce quanti avvisi sono partiti.
-pub async fn send_notices(_pool: &PgPool) -> Result<usize, AppError> {
+pub async fn send_notices() -> Result<usize, AppError> {
     let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
         "select id, name, default_locale from platform.tenant where status = 'active'",
     )

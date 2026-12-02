@@ -12,7 +12,6 @@ use axum::http::StatusCode;
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -1308,7 +1307,7 @@ pub async fn export(
 }
 
 /// Le trattenute scadute senza un pagamento in corso decadono e liberano lo spazio (worker).
-pub async fn expire_holds(_pool: &PgPool) -> Result<u64, AppError> {
+pub async fn expire_holds() -> Result<u64, AppError> {
     let tenants: Vec<Uuid> =
         crate::sql::query("select id from platform.tenant where status = 'active'")
             .scalar_all()

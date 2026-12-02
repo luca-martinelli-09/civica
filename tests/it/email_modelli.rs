@@ -2,9 +2,7 @@
 //! modello, lo cambia, lo vede in anteprima, e le email partono con quello.
 
 use crate::common::{Ctx, login, send, setup};
-use app::mail::Mailer;
 use app::tenancy::begin;
-use app::worker;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -165,20 +163,12 @@ async fn modello_di_una_notifica(app: laravel::Application) {
         .fetch_one(&ctx.owner)
         .await
         .unwrap();
-    let mut status = String::new();
-    for _ in 0..50 {
-        let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-        status = sqlx::query_scalar("select status from message where recipient = 'anna@example.org' order by queued_at desc limit 1")
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-        drop(tx);
-        if status != "queued" {
-            break;
-        }
-        worker::run_next_for(&ctx.pool, &Mailer::Log, Some(tenant))
-            .await
-            .unwrap();
-    }
+    // il job accodato, eseguito qui
+    crate::common::send_queued(&ctx, tenant).await;
+    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
+    let status: String = sqlx::query_scalar("select status from message where recipient = 'anna@example.org' order by queued_at desc limit 1")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
     assert_eq!(status, "sent");
 }

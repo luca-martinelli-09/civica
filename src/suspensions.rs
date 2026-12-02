@@ -10,7 +10,6 @@ use axum::http::StatusCode;
 use chrono::{Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -236,7 +235,7 @@ pub async fn resume(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Sta
 }
 
 /// Riprende le iscrizioni la cui sospensione è finita, ente per ente. Restituisce quante.
-pub async fn resume_due(_pool: &PgPool) -> Result<usize, AppError> {
+pub async fn resume_due() -> Result<usize, AppError> {
     let tenants: Vec<Uuid> =
         crate::sql::query("select id from platform.tenant where status = 'active'")
             .scalar_all()

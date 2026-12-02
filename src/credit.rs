@@ -431,7 +431,7 @@ pub(crate) async fn receipt_left(payment: Uuid) -> Result<Option<(Uuid, i64)>, A
 /// scaduti supera gli usi (e le scadenze) già fatti è il credito da togliere.
 /// shortcut: vale se i carichi scadono nell'ordine in cui arrivano (stessa validità); se l'entità
 /// cambia i mesi di validità servirebbe il conto per carico.
-pub async fn expire(_pool: &sqlx::PgPool) -> Result<i64, AppError> {
+pub async fn expire() -> Result<i64, AppError> {
     let tenants: Vec<Uuid> =
         crate::sql::query("select id from platform.tenant where status = 'active'")
             .scalar_all()

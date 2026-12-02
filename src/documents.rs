@@ -9,7 +9,6 @@ use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -367,7 +366,7 @@ struct Due {
 /// Avvisi del giorno, per ogni ente: a chi ha il documento in scadenza (se ha un'email) e ai
 /// suoi tutori che ricevono le comunicazioni. Ogni avviso parte una volta sola. Restituisce
 /// quanti documenti hanno avuto l'avviso.
-pub async fn send_reminders(_pool: &PgPool) -> Result<usize, AppError> {
+pub async fn send_reminders() -> Result<usize, AppError> {
     let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
         "select id, name, default_locale from platform.tenant where status = 'active'",
     )

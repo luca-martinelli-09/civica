@@ -148,8 +148,34 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 |---|---|
 | Fondamenta (connessioni, gancio RLS, errori, policy) | fatta |
 | Tutte le query sulla connessione e nella transazione di Laravel | fatta; browser: giro di tutte le rotte GET sui quattro enti `esempio-*` (118 a 200, nessun 5xx), accesso SSO, cestino |
+| Code e scheduler di Laravel al posto di `platform.job` e dei tick | fatta; browser: email di reimpostazione della password su `esempio-sport` passata dal job `messages.send` e arrivata in Mailpit |
 | Persone (elenco, scheda, creazione, modifica, ricerca) | fatta: modello `Person` con policy e factory, `PersonInput` con `Valid<T>`, query builder (anche la ricerca per similarità con `db::raw!`), test in stile Laravel (client di test, factory, `tenancy::run`); browser su `esempio-sport` |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
 su `colonna is null`. Le funzioni `persons::insert`/`overwrite`/`validate` restano in sqlx per
 famiglie, fusione e import finché non si convertono.
+
+### Code e scheduler (3/12/2026)
+
+- **Job** (`src/jobs.rs`, driver `database`, tabelle di Laravel `jobs`/`failed_jobs`): `SendMessage`
+  (email in coda, 5 tentativi con attesa crescente; al fallimento definitivo il messaggio diventa
+  `failed`), `DeliverWebhook`, `BuildExport` (col middleware `in_tenant`, che ripristina l'ente).
+  Ogni job porta il suo ente; dispatch dentro la transazione della richiesta: il job parte solo se
+  la transazione si conferma. `platform.job` e il ciclo del worker non ci sono più.
+- **Email**: `delivery::TenantEmail` è un `Mailable` (composto dai modelli MiniJinja dell'ente, con
+  la disiscrizione in un clic); il trasporto resta il nostro SMTP su lettre.
+- **Webhook**: le consegne le crea il database (trigger su eventi e prenotazioni), che non può
+  accodare un job di Laravel. Il trigger segna l'ente in `platform.webhook_pending`; il task
+  `webhook-in-scadenza` (ogni 5 secondi) accoda le consegne entro il minuto con il ritardo giusto
+  e toglie l'ente quando non ne ha più. Una consegna riprogrammata torna da accodare
+  (`queued_at` vuoto) e il job dell'orario vecchio non manda nulla.
+- **Scheduler** (`src/schedule.rs`): i compiti periodici con nome e `without_overlapping`
+  (lucchetti nella cache `database`, tabelle `cache`/`cache_locks`). In produzione `schedule:run`
+  ogni minuto da cron, o `schedule:work`; il worker con `queue:work`. `ops/dev.sh` avvia API,
+  worker, scheduler e pagine.
+- **Test**: `QUEUE_CONNECTION=database` anche nei test (i job restano in tabella, come prima);
+  i test che vogliono l'invio chiamano il lavoro del job (`delivery::send_message`,
+  `exports::build_run`, `webhooks::deliver`), come consiglia la guida dei test di Laravel.
+- **Database di sviluppo**: migrazioni 0012–0014 nuove; le modifiche sul posto a 0001/0010/0011
+  (via `platform.job`, `queued_at`, `platform.webhook_pending`) applicate a mano. Le eventuali
+  consegne di webhook in attesa di prima non si riaccodano da sole.

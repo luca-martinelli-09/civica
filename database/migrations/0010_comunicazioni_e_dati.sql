@@ -112,11 +112,21 @@ create table webhook_delivery (
     duration_ms     integer,
     error           text,
     delivered_at    timestamptz,
+    -- accodata come job di Laravel (webhooks::dispatch_due); torna vuota se si riprogramma
+    queued_at       timestamptz,
     primary key (tenant_id, id),
     unique (tenant_id, subscription_id, event_key),
     foreign key (tenant_id, subscription_id) references webhook_subscription (tenant_id, id) on delete cascade
 );
 create index webhook_delivery_recent on webhook_delivery (tenant_id, scheduled_at desc);
+create index webhook_delivery_due on webhook_delivery (tenant_id, scheduled_at)
+    where (status = 'pending' and queued_at is null);
+
+-- Gli enti con consegne da accodare: il task che le accoda (ogni 5 secondi) passa solo da questi,
+-- ognuno con la sua RLS, invece di aprire una transazione per ogni ente.
+create table platform.webhook_pending (
+    tenant_id uuid primary key references platform.tenant (id) on delete cascade
+);
 
 create table export_template (
     tenant_id             uuid not null default app_tenant() references platform.tenant (id),
@@ -201,13 +211,13 @@ create table import_row (
 );
 create unique index import_row_external_ref on import_row (tenant_id, entity, external_ref) where (external_ref is not null);
 
+-- Una consegna nuova o riprogrammata: si accoderà come job di Laravel al suo orario.
 create function webhook_enqueue(delivery webhook_delivery) returns void
     language sql
     as $$
-    insert into platform.job (tenant_id, kind, payload, run_at, max_attempts)
-    values (delivery.tenant_id, 'webhook',
-            jsonb_build_object('delivery_id', delivery.id, 'scheduled_at', delivery.scheduled_at),
-            greatest(delivery.scheduled_at, now()), 5);
+    update webhook_delivery set queued_at = null
+     where tenant_id = delivery.tenant_id and id = delivery.id;
+    insert into platform.webhook_pending (tenant_id) values (delivery.tenant_id) on conflict do nothing;
 $$;
 
 create function webhook_on_event() returns trigger
