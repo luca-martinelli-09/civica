@@ -5,11 +5,12 @@
 use crate::sql::Fetch as _;
 use axum::Json;
 use axum::http::StatusCode;
+use laravel::db::{self, col};
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
+use crate::models::{Engagement, LegalEntity, Occurrence, Payment};
 use crate::permissions::{
     ENROLLMENT_WRITE, MEMBERSHIP_ADMIT, PAYMENT_RECORD, PAYOUT_MANAGE, PERSON_READ, PERSON_WRITE,
     SAFEGUARDING_MANAGE, has,
@@ -48,14 +49,13 @@ pub struct Home {
 
 /// Chi deve ancora accettare il codice di condotta, in tutte le entità.
 async fn conduct_pending() -> laravel::Result<i64> {
-    let entities: Vec<Uuid> = crate::sql::query("select id from legal_entity")
-        .scalar_all()
-        .await?;
+    let entities = LegalEntity::query().pluck(LegalEntity::id).await?;
     let mut total = 0;
     for entity in entities {
         let Some(code) = crate::safeguarding::latest_code(entity).await? else {
             continue;
         };
+        // SQL: chi deve accettare (`REQUIRED`) e chi non l'ha fatto (`ACCEPTED`)
         let n: i64 = crate::sql::query_built(&format!(
             "select count(*) from ({}) r where not {}",
             crate::safeguarding::REQUIRED,
@@ -73,56 +73,62 @@ async fn conduct_pending() -> laravel::Result<i64> {
 /// I da fare: le proprie lezioni da registrare, poi ogni voce solo con il suo permesso.
 async fn todos(current: &CurrentAccount) -> Result<Vec<Todo>, AppError> {
     let me = current.person_id;
+    let to_record = Occurrence::query()
+        .filter(Occurrence::staff_person_id.eq(me) & Occurrence::active.eq(true))
+        .filter(Occurrence::state.is_null())
+        .filter(db::raw!(
+            "ends_at < now() and ends_at > now() - interval '30 days'"
+        ))
+        .count()
+        .await?;
     let mut out = vec![Todo {
         code: "to_record".into(),
-        count: crate::sql::query(
-            "select count(*) from occurrence where staff_person_id = $1 and active and state is null
-               and ends_at < now() and ends_at > now() - interval '30 days'",
-        )
-        .bind(me).scalar_one()
-        .await?,
+        count: to_record as i64,
     }];
-    let checks: &[(&str, &str, &str)] = &[
+    let checks = [
         (
             MEMBERSHIP_ADMIT,
             "applications",
-            "select count(*) from membership_application where status = 'pending'",
+            db::table("membership_application").filter(col("status").eq("pending")),
         ),
         (
             ENROLLMENT_WRITE,
             "enrollments",
-            "select count(*) from enrollment where status = 'pending_approval'",
+            db::table("enrollment").filter(col("status").eq("pending_approval")),
         ),
         (
             PERSON_WRITE,
             "requests",
-            "select count(*) from document_request where status = 'requested'",
+            db::table("document_request").filter(col("status").eq("requested")),
         ),
         (
             PAYMENT_RECORD,
             "bank",
-            "select count(*) from bank_transaction where payment_id is null and amount_cents > 0",
+            db::table("bank_transaction")
+                .filter(col("payment_id").is_null() & col("amount_cents").gt(0)),
         ),
         (
             PAYOUT_MANAGE,
             "claims",
-            "select count(*) from expense_claim where status = 'submitted'",
+            db::table("expense_claim").filter(col("status").eq("submitted")),
         ),
         (
             PAYOUT_MANAGE,
             "ibans",
-            "select count(*) from payee_bank_account where valid_to is null and verified_at is null",
+            db::table("payee_bank_account")
+                .filter(col("valid_to").is_null() & col("verified_at").is_null()),
         ),
     ];
-    for (permission, code, sql) in checks {
+    for (permission, code, query) in checks {
         if has(current.id, permission).await? {
             out.push(Todo {
-                code: (*code).into(),
-                count: crate::sql::query_built(sql).scalar_one().await?,
+                code: code.into(),
+                count: query.count().await? as i64,
             });
         }
     }
     if has(current.id, PERSON_READ).await? {
+        // SQL: le rate aperte col residuo (`dunning::OPEN`)
         let overdue: i64 = crate::sql::query_built(&format!(
             "select count(*) from ({} and i.due_date < current_date) x where x.left_cents > 0",
             crate::dunning::OPEN
@@ -148,14 +154,20 @@ async fn todos(current: &CurrentAccount) -> Result<Vec<Todo>, AppError> {
     responses((status = 200, body = Home)))]
 pub async fn home(current: CurrentAccount) -> Result<Json<Home>, AppError> {
     let me = current.person_id;
-    let teaches: bool = crate::sql::query(
-        "select exists (select 1 from occurrence where staff_person_id = $1
-                          and starts_at between now() - interval '60 days' and now() + interval '60 days')
-             or exists (select 1 from engagement where person_id = $1 and valid_from <= current_date
-                          and (valid_to is null or valid_to >= current_date))",
-    )
-    .bind(me).scalar_one()
-    .await?;
+    let teaches = Occurrence::query()
+        .filter(Occurrence::staff_person_id.eq(me))
+        .filter(db::raw!(
+            "starts_at between now() - interval '60 days' and now() + interval '60 days'"
+        ))
+        .exists()
+        .await?
+        || Engagement::query()
+            .filter(Engagement::person_id.eq(me))
+            .filter(db::raw!(
+                "valid_from <= current_date and (valid_to is null or valid_to >= current_date)"
+            ))
+            .exists()
+            .await?;
     let records_payments = has(current.id, PAYMENT_RECORD).await?;
     let todos = todos(&current).await?;
     let backoffice = has(current.id, PERSON_READ).await? || !todos.is_empty();
@@ -169,6 +181,7 @@ pub async fn home(current: CurrentAccount) -> Result<Json<Home>, AppError> {
         })
         .map(|w| (*w).to_owned())
         .collect();
+    // SQL: `home_widgets` è un `text[]`, che i modelli non hanno
     let chosen: Option<Vec<String>> =
         crate::sql::query("select home_widgets from account where id = $1")
             .bind(current.id)
@@ -183,13 +196,13 @@ pub async fn home(current: CurrentAccount) -> Result<Json<Home>, AppError> {
         vec![]
     };
     let payments_today = if records_payments {
-        let (count, total_cents): (i64, i64) = crate::sql::query(
-            "select count(*), coalesce(sum(amount_cents), 0)::bigint from payment
-             where status = 'succeeded' and received_on = current_date and method <> 'credit'",
-        )
-        .one()
-        .await?;
-        Some(PaymentsToday { count, total_cents })
+        let today = Payment::query()
+            .filter(Payment::status.eq("succeeded") & Payment::method.ne("credit"))
+            .filter(db::raw!("received_on = current_date"));
+        Some(PaymentsToday {
+            count: today.count().await? as i64,
+            total_cents: today.sum(Payment::amount_cents).await?.unwrap_or(0),
+        })
     } else {
         None
     };
@@ -222,6 +235,7 @@ pub async fn set_layout(
             .filter(|w| CATALOG.contains(&w.as_str()))
             .collect()
     });
+    // SQL: `home_widgets` è un `text[]`, che il query builder non lega
     crate::sql::query("update account set home_widgets = $2 where id = $1")
         .bind(current.id)
         .bind(widgets)
