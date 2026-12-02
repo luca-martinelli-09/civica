@@ -2,7 +2,6 @@ use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use laravel::time::civil::Date;
 use serde_json::Value;
 
 use crate::auth::CurrentAccount;
@@ -83,23 +82,8 @@ pub struct BookingPass {
     pub holder: String,
 }
 
-/// Titolo d'ingresso (carnet o abbonamento).
-// `space_ids` (uuid[]) non c'è: si legge e si scrive in SQL.
-#[model(table = "pass")]
-pub struct Pass {
-    #[default]
-    pub tenant_id: Uuid,
-    pub id: Uuid,
-    pub enrollment_id: Uuid,
-    pub person_id: Uuid,
-    pub units_total: Option<i32>,
-    pub valid_from: Date,
-    pub valid_to: Date,
-    #[default]
-    pub created_at: Timestamp,
-}
-
-/// Ingressi del titolo usati da una prenotazione.
+/// Ingressi di un titolo (carnet o abbonamento) usati da una prenotazione.
+// `pass` resta senza modello: `space_ids` è un uuid[], e si legge e si scrive solo in SQL.
 #[model(table = "pass_use")]
 pub struct PassUse {
     #[default]

@@ -73,7 +73,7 @@ pub use auth_token::AuthToken;
 pub use bank_transaction::BankTransaction;
 pub use booking::{
     Booking, BookingParticipant, BookingPass, BookingPolicy, Checkin, CheckinAccess, CheckinList,
-    InboundHook, InboundHookPolicy, Pass, PassUse,
+    InboundHook, InboundHookPolicy, PassUse,
 };
 pub use brand_asset::BrandAsset;
 pub use branding::Branding;
