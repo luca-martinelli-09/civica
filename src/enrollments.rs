@@ -6,6 +6,10 @@
 use crate::sql::Fetch as _;
 use std::collections::{HashMap, HashSet};
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update};
+
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
@@ -18,9 +22,10 @@ use crate::auth::CurrentAccount;
 use crate::conditions::{self, Facts};
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
+use crate::models::{self, EnrollmentPolicy, GuardianSignature, Offer, Person};
 use crate::offers::{ALIVE, Choice, OfferOption, options_of, requirements_of};
-use crate::permissions::{ENROLLMENT_WRITE, PERSON_READ};
 use crate::signatures;
+use crate::support::time::from_naive;
 use crate::waitlist;
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -215,16 +220,15 @@ pub(crate) async fn fits(
     choices: &[Uuid],
 ) -> Result<bool, AppError> {
     if let Some(cap) = capacity {
-        let taken: i64 = crate::sql::query_built(&format!(
-            "select count(*) from enrollment where offer_id = $1 and status in {ALIVE}"
-        ))
-        .bind(offer)
-        .scalar_one()
-        .await?;
-        if taken >= i64::from(cap) {
+        let taken = models::Enrollment::query()
+            .filter(models::Enrollment::offer_id.eq(offer) & models::Enrollment::takes_place())
+            .count()
+            .await?;
+        if taken >= u64::try_from(cap).unwrap_or(0) {
             return Ok(false);
         }
     }
+    // SQL: i posti di ogni scelta confrontati con un conteggio correlato delle iscrizioni vive
     let full: bool = crate::sql::query_built(&format!(
         "select exists (select 1 from offer_option_choice c where c.id = any($1) and c.capacity is not null
                           and c.capacity <= (select count(*) from enrollment_option x
@@ -245,22 +249,31 @@ pub async fn enroll(
 ) -> Result<EnrollOutcome, AppError> {
     let locale = &current.tenant.default_locale;
     // il lucchetto sull'offerta mette in fila le iscrizioni: gli ultimi posti vanno a uno solo
-    let o: (Option<i32>, bool, String, Value) = crate::sql::query_built(
-        // un'offerta di una stagione chiusa vale come chiusa: lo storico resta, iscrizioni nuove no
-        "select capacity, waitlist_enabled,
-                case when exists (select 1 from season s where s.id = offer.season_id and s.status = 'closed')
-                     then 'closed' else status end,
-                enrollment_windows
-         from offer where id = $1 and deleted_at is null for update",
-    )
-    .bind(offer).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let o = Offer::query()
+        .filter(Offer::id.eq(offer) & Offer::is_kept())
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    // un'offerta di una stagione chiusa vale come chiusa: lo storico resta, iscrizioni nuove no
+    let season_closed = match o.season_id {
+        Some(season) => {
+            db::table("season")
+                .filter(col("id").eq(season) & col("status").eq("closed"))
+                .exists()
+                .await?
+        }
+        None => false,
+    };
     let o = OfferRow {
-        capacity: o.0,
-        waitlist_enabled: o.1,
-        status: o.2,
-        windows: o.3,
+        capacity: o.capacity,
+        waitlist_enabled: o.waitlist_enabled,
+        status: if season_closed {
+            "closed".into()
+        } else {
+            o.status
+        },
+        windows: o.enrollment_windows,
     };
     let online = input.channel == "online";
     if !matches!(input.channel.as_str(), "desk" | "online") {
@@ -358,36 +371,31 @@ pub async fn enroll(
     } else {
         "pending_approval"
     };
-    let id: Uuid = crate::sql::query(
-        "insert into enrollment (offer_id, person_id, status, channel, enrolled_by_account_id, participant_category,
-                                 waitlisted_at, activated_at, parent_enrollment_id, transferred_from_enrollment_id,
-                                 promo_code)
-         values ($1, $2, $3, $4, $5, $6, case when $3 = 'waitlisted' then now() end,
-                 case when $3 = 'active' then now() end, $7, $8, $9)
-         returning id",
-    )
-    .bind(offer)
-    .bind(input.person_id)
-    .bind(status)
-    .bind(&input.channel)
-    .bind(current.id)
-    .bind(category)
-    .bind(input.parent_enrollment_id)
-    .bind(input.transferred_from)
-    .bind(promo.as_deref()).scalar_one()
+    let id = create!(models::Enrollment {
+        offer_id: offer,
+        person_id: input.person_id,
+        status,
+        channel: &input.channel,
+        enrolled_by_account_id: current.id,
+        participant_category: category,
+        waitlisted_at: to_waitlist.then(|| laravel::now().timestamp()),
+        parent_enrollment_id: input.parent_enrollment_id,
+        transferred_from_enrollment_id: input.transferred_from,
+        promo_code: promo.as_deref(),
+    })
     .await
     .map_err(|e| match crate::sql::db_error(&e) {
         Some(db) if db.is_unique_violation() => AppError::AlreadyEnrolled,
         _ => e.into(),
-    })?;
+    })?
+    .id;
     for choice in &input.choices {
-        crate::sql::query(
-            "insert into enrollment_option (enrollment_id, offer_option_choice_id) values ($1, $2)",
-        )
-        .bind(id)
-        .bind(choice)
-        .exec()
-        .await?;
+        db::table("enrollment_option")
+            .insert(values! {
+                enrollment_id: id,
+                offer_option_choice_id: *choice,
+            })
+            .await?;
     }
     for sig in &input.signatures {
         signatures::record("enrollment", id, input.person_id, sig, &input.channel).await?;
@@ -405,14 +413,14 @@ pub async fn enroll(
                 .filter_map(|c| c.id.map(|id| (id, c.price_cents)))
         })
         .collect();
-    let base: i64 = crate::sql::query(
-        "select coalesce(sum(amount_cents), 0)::bigint from offer_price
-         where offer_id = $1 and mandatory and (participant_category is null or participant_category = $2)",
-    )
-    .bind(offer)
-    .bind(category).scalar_one()
-    .await?;
+    let base: i64 = db::table("offer_price")
+        .filter(col("offer_id").eq(offer) & col("mandatory").eq(true))
+        .filter(col("participant_category").is_null() | col("participant_category").eq(category))
+        .sum("amount_cents")
+        .await?
+        .unwrap_or(0);
     // con gli addebiti già nati vale il loro totale, sconti e maggiorazioni compresi
+    // SQL: somma degli addebiti con le loro rettifiche da una sottoquery correlata
     let charged: Option<i64> = crate::sql::query(
         "select sum(c.list_amount_cents + coalesce((select sum(a.amount_cents) from charge_adjustment a
                                                      where a.charge_id = c.id), 0))::bigint
@@ -441,6 +449,7 @@ pub async fn enroll(
 /// l'approvazione, se l'offerta o un requisito la chiedono; altrimenti iscritto.
 pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String, AppError> {
     let locale = &current.tenant.default_locale;
+    // SQL: regola delle firme dell'offerta o del suo tipo (join e `coalesce`), nome nella lingua
     let (person, offer, category, rule, requires_approval, offer_name): (Uuid, Uuid, Option<String>, Option<String>, bool, String) =
         crate::sql::query(
             "select e.person_id, e.offer_id, e.participant_category,
@@ -462,13 +471,14 @@ pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String,
     let mut missing = vec![];
     if let (true, Some(rule)) = (minor, rule.as_deref()) {
         let guardians = signatures::signing_guardians(person).await?;
-        let signed: Vec<(Uuid, bool)> = crate::sql::query(
-            "select guardian_id, declaration from guardian_signature
-             where subject_table = 'enrollment' and subject_id = $1",
-        )
-        .bind(id)
-        .all()
-        .await?;
+        let signed: Vec<(Uuid, bool)> = GuardianSignature::query()
+            .filter(GuardianSignature::subject_table.eq("enrollment"))
+            .filter(GuardianSignature::subject_id.eq(id))
+            .get()
+            .await?
+            .into_iter()
+            .map(|s| (s.guardian_id, s.declaration))
+            .collect();
         let signed_by = |g: &Uuid| signed.iter().any(|(s, _)| s == g);
         let complete = signatures::complete(rule, &guardians, &signed);
         if !complete {
@@ -479,39 +489,34 @@ pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String,
             }
         }
     }
-    let needs_approval = requires_approval
-        || {
-            let mut approval = false;
-            for r in requirements_of(locale, offer).await? {
-                let applies = r
-                    .category
-                    .as_deref()
-                    .is_none_or(|c| Some(c) == category.as_deref());
-                if !(applies && r.severity == "approval") {
-                    continue;
-                }
-                let holds = match &r.script {
-                    None => conditions::evaluate(&r.condition, &facts),
-                    Some(_) => {
-                        let chosen: Vec<Uuid> = crate::sql::query(
-                        "select offer_option_choice_id from enrollment_option where enrollment_id = $1 and removed_at is null",
-                    )
-                    .bind(id).scalar_all()
-                    .await?;
-                        let options = options_of(locale, offer).await?;
-                        script_holds(
-                            &r,
-                            &facts,
-                            &crate::enrollment_rules::picked(&options, &chosen),
-                        )
-                    }
-                };
-                if !holds {
-                    approval = true;
-                }
+    let needs_approval = requires_approval || {
+        let mut approval = false;
+        for r in requirements_of(locale, offer).await? {
+            let applies = r
+                .category
+                .as_deref()
+                .is_none_or(|c| Some(c) == category.as_deref());
+            if !(applies && r.severity == "approval") {
+                continue;
             }
-            approval
-        };
+            let holds = match &r.script {
+                None => conditions::evaluate(&r.condition, &facts),
+                Some(_) => {
+                    let chosen = chosen_choices(id).await?;
+                    let options = options_of(locale, offer).await?;
+                    script_holds(
+                        &r,
+                        &facts,
+                        &crate::enrollment_rules::picked(&options, &chosen),
+                    )
+                }
+            };
+            if !holds {
+                approval = true;
+            }
+        }
+        approval
+    };
     let status = if !missing.is_empty() {
         "pending_signature"
     } else if needs_approval {
@@ -519,25 +524,30 @@ pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String,
     } else {
         "active"
     };
-    crate::sql::query(
-        "update enrollment set status = $2, activated_at = case when $2 = 'active' then coalesce(activated_at, now()) end
-         where id = $1",
-    )
-    .bind(id)
-    .bind(status).exec()
-    .await?;
-    if status == "pending_signature" {
-        let ward: String =
-            crate::sql::query("select first_name || ' ' || last_name from person where id = $1")
-                .bind(person)
-                .scalar_one()
-                .await?;
-        let recipients: Vec<(Uuid, String, String)> = crate::sql::query(
-            "select id, email, first_name from person where id = any($1) and email is not null and deleted_at is null",
-        )
-        .bind(&missing).all()
+    // attivata: la prima attivazione resta
+    let activated_at = if status == "active" {
+        db::raw!("coalesce(activated_at, now())")
+    } else {
+        db::raw!("null")
+    };
+    models::Enrollment::query()
+        .filter(models::Enrollment::id.eq(id))
+        .update_values(values! { status: status, activated_at: activated_at })
         .await?;
-        for (guardian, email, first_name) in recipients {
+    if status == "pending_signature" {
+        let ward = Person::find_or_fail(person).await?;
+        let ward = format!("{} {}", ward.first_name, ward.last_name);
+        let recipients = Person::query()
+            .filter(Person::id.is_in(&missing))
+            .filter(Person::email.is_not_null() & Person::deleted_at.is_null())
+            .get()
+            .await?;
+        for guardian in recipients {
+            let (guardian, email, first_name) = (
+                guardian.id,
+                guardian.email.unwrap_or_default(),
+                guardian.first_name,
+            );
             enqueue_email(
                 NewEmail {
                     person_id: Some(guardian),
@@ -551,11 +561,10 @@ pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String,
         }
     }
     // chi passa da qui ha il posto: nascono gli addebiti (una volta sola), col riepilogo a chi paga
-    let charged: bool =
-        crate::sql::query("select exists (select 1 from charge where enrollment_id = $1)")
-            .bind(id)
-            .scalar_one()
-            .await?;
+    let charged = db::table("charge")
+        .filter(col("enrollment_id").eq(id))
+        .exists()
+        .await?;
     crate::charges::ensure_for_enrollment(current, id).await?;
     if !charged {
         crate::enrollment_summary::send(current, id).await?;
@@ -567,17 +576,20 @@ pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String,
 /// Riempie i posti liberi con la lista d'attesa, nell'ordine d'arrivo: passa chi ci sta con le
 /// sue scelte. Restituisce chi è passato.
 pub(crate) async fn promote(current: &CurrentAccount, offer: Uuid) -> Result<Vec<Uuid>, AppError> {
-    let (capacity, hours): (Option<i32>, Option<i32>) = crate::sql::query(
-        "select capacity, waitlist_offer_hours from offer where id = $1 for update",
-    )
-    .bind(offer)
-    .one()
-    .await?;
-    let waiting: Vec<Uuid> = crate::sql::query(
-        "select id from enrollment where offer_id = $1 and status = 'waitlisted' order by waitlisted_at, id",
-    )
-    .bind(offer).scalar_all()
-    .await?;
+    let locked = Offer::query()
+        .filter(Offer::id.eq(offer))
+        .lock_for_update()
+        .first_or_fail()
+        .await?;
+    let (capacity, hours) = (locked.capacity, locked.waitlist_offer_hours);
+    let waiting = models::Enrollment::query()
+        .filter(
+            models::Enrollment::offer_id.eq(offer) & models::Enrollment::status.eq("waitlisted"),
+        )
+        .order_by(models::Enrollment::waitlisted_at)
+        .order_by(models::Enrollment::id)
+        .pluck(models::Enrollment::id)
+        .await?;
     let mut promoted = vec![];
     for id in waiting {
         if fits_enrollment(offer, capacity, id).await? {
@@ -603,12 +615,16 @@ pub(crate) async fn fits_enrollment(
     capacity: Option<i32>,
     id: Uuid,
 ) -> Result<bool, AppError> {
-    let choices: Vec<Uuid> = crate::sql::query(
-        "select offer_option_choice_id from enrollment_option where enrollment_id = $1 and removed_at is null",
-    )
-    .bind(id).scalar_all()
-    .await?;
+    let choices = chosen_choices(id).await?;
     fits(offer, capacity, &choices).await
+}
+
+/// Le scelte in corso di un'iscrizione.
+async fn chosen_choices(id: Uuid) -> laravel::Result<Vec<Uuid>> {
+    db::table("enrollment_option")
+        .filter(col("enrollment_id").eq(id) & col("removed_at").is_null())
+        .pluck("offer_option_choice_id")
+        .await
 }
 
 /// Iscrive una persona allo sportello. Permesso `enrollment.write`.
@@ -622,7 +638,7 @@ pub async fn create(
     Path(offer): Path<Uuid>,
     Json(input): Json<EnrollInput>,
 ) -> Result<(StatusCode, Json<EnrollOutcome>), AppError> {
-    current.require(ENROLLMENT_WRITE).await?;
+    current.authorize(EnrollmentPolicy::write, ()).await?;
     let outcome = enroll(&current, offer, &input).await?;
     Ok((StatusCode::CREATED, Json(outcome)))
 }
@@ -656,7 +672,8 @@ pub async fn list(
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Vec<Enrollment>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(EnrollmentPolicy::view_any, ()).await?;
+    // SQL: add-on e scelte come array (`array`, `array_agg`) di sottoquery correlate
     let rows = crate::sql::query(
         "select e.id, e.person_id, p.first_name, p.last_name, e.status, e.channel, e.participant_category,
                 e.created_at, e.waitlisted_at, e.place_offered_until,
@@ -709,18 +726,19 @@ pub async fn withdraw(
     Path(id): Path<Uuid>,
     Json(w): Json<Withdrawal>,
 ) -> Result<Json<WithdrawOutcome>, AppError> {
-    current.require(ENROLLMENT_WRITE).await?;
+    current.authorize(EnrollmentPolicy::write, ()).await?;
     let effective_on = w.effective_on.unwrap_or(crate::tenancy::today().await?);
-    let offer: Uuid = crate::sql::query(
-        "update enrollment set status = 'withdrawn', withdrawn_at = now(), withdrawal_reason = $2,
-                ended_on = $3
-         where id = $1 and status not in ('withdrawn', 'rejected', 'transferred') returning offer_id",
-    )
-    .bind(id)
-    .bind(w.reason.trim())
-    .bind(effective_on).scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let withdrawn = update!(models::Enrollment::query().filter(models::Enrollment::id.eq(id) & models::Enrollment::is_open()) {
+        status: "withdrawn",
+        withdrawn_at: laravel::now(),
+        withdrawal_reason: w.reason.trim(),
+        ended_on: from_naive(effective_on),
+    })
+    .await?;
+    if withdrawn == 0 {
+        return Err(AppError::NotFound);
+    }
+    let offer = models::Enrollment::find_or_fail(id).await?.offer_id;
     let released = crate::credit::withdraw_charges(id, effective_on, w.reason.trim()).await?;
     let promoted = promote(&current, offer).await?;
     let addons = crate::addons::children(id).await?;
@@ -739,11 +757,13 @@ pub async fn approve(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    current.require(ENROLLMENT_WRITE).await?;
-    let done = crate::sql::query(
-        "update enrollment set status = 'active', activated_at = now() where id = $1 and status = 'pending_approval'",
-    )
-    .bind(id).exec()
+    current.authorize(EnrollmentPolicy::write, ()).await?;
+    let pending = models::Enrollment::query()
+        .filter(models::Enrollment::id.eq(id) & models::Enrollment::status.eq("pending_approval"));
+    let done = update!(pending {
+        status: "active",
+        activated_at: laravel::now(),
+    })
     .await?;
     if done == 0 {
         return Err(AppError::NotFound);
@@ -769,13 +789,13 @@ pub async fn sign(
     Path(id): Path<Uuid>,
     Json(sig): Json<SignatureInput>,
 ) -> Result<Json<SignOutcome>, AppError> {
-    current.require(ENROLLMENT_WRITE).await?;
-    let (ward, status): (Uuid, String) = crate::sql::query(
-        "select person_id, status from enrollment where id = $1 and status not in ('withdrawn', 'rejected', 'transferred')",
-    )
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    current.authorize(EnrollmentPolicy::write, ()).await?;
+    let enrollment = models::Enrollment::query()
+        .filter(models::Enrollment::id.eq(id) & models::Enrollment::is_open())
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let (ward, status) = (enrollment.person_id, enrollment.status);
     signatures::record("enrollment", id, ward, &sig, "desk").await?;
     let status = if status == "pending_signature" {
         settle(&current, id).await?
