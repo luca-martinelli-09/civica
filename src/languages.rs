@@ -7,9 +7,12 @@ use axum::Json;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
+use laravel::auth::Authorizable as _;
+use laravel::model::update;
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::STRUCTURE_MANAGE;
+use crate::models::{Account, LegalEntityPolicy};
 
 /// Lingue dell'interfaccia e dei testi del backend.
 pub const SUPPORTED: [&str; 3] = ["it", "en", "de"];
@@ -38,11 +41,7 @@ pub async fn set_mine(
     if let Some(locale) = &l.locale {
         check(locale)?;
     }
-    crate::sql::query("update account set locale = $2 where id = $1")
-        .bind(current.id)
-        .bind(&l.locale)
-        .exec()
-        .await?;
+    update!(Account::query().filter(Account::id.eq(current.id)) { locale: l.locale }).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -75,7 +74,8 @@ pub async fn set_tenant(
     Json(l): Json<TenantLanguageInput>,
 ) -> Result<StatusCode, AppError> {
     check(&l.default_locale)?;
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
+    // SQL: platform.tenant non ha un modello, e `locales` è un array `text[]`
     crate::sql::query(
         "update platform.tenant set locales = array(select distinct unnest(locales || $2::text)), default_locale = $2
          where id = $1",
