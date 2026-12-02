@@ -30,7 +30,6 @@ pub mod crypto;
 pub mod delivery;
 pub mod dns;
 pub mod document_templates;
-pub mod domains;
 pub mod donations;
 pub mod dunning;
 pub mod emails;

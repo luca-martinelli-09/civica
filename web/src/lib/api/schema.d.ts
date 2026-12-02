@@ -493,10 +493,10 @@ export interface paths {
             cookie?: never;
         };
         /** Arrivo sul dominio: scambia il token con una sessione di questo dominio e porta alla pagina. */
-        get: operations["domains.handoff_redeem"];
+        get: operations["handoffs.redeem"];
         put?: never;
         /** Passaggio a un altro dominio dello stesso ente senza rifare l'accesso: token monouso di 60 secondi. */
-        post: operations["domains.handoff"];
+        post: operations["handoffs.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1818,13 +1818,13 @@ export interface paths {
             cookie?: never;
         };
         /** Domini propri dell'ente. Permesso `domain.manage`. */
-        get: operations["domains.list"];
+        get: operations["domains.index"];
         put?: never;
         /**
          * Aggiunge un dominio in verifica. Un dominio attivo di un altro ente non si può prendere; uno non
          *     attivo sì, con un nuovo codice: un record dimenticato non basta a tenerlo (§13.13).
          */
-        post: operations["domains.add"];
+        post: operations["domains.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1842,7 +1842,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Toglie il dominio: torna libero, ma un altro ente dovrà verificarlo di nuovo. */
-        delete: operations["domains.remove"];
+        delete: operations["domains.destroy"];
         options?: never;
         head?: never;
         /** Impostazioni di un dominio dell'ente. */
@@ -7495,7 +7495,7 @@ export interface paths {
             cookie?: never;
         };
         /** Ente del dominio della richiesta. Pubblico. */
-        get: operations["domains.site"];
+        get: operations["site.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8107,7 +8107,7 @@ export interface paths {
          * Per il proxy (es. Caddy `on_demand_tls ask`): 200 solo per domini attivi o sottodomini di enti
          *     esistenti, così nessuno fa emettere certificati per nomi a caso.
          */
-        get: operations["domains.tls_ask"];
+        get: operations["tls_ask.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -15802,7 +15802,7 @@ export interface operations {
             };
         };
     };
-    "domains.handoff_redeem": {
+    "handoffs.redeem": {
         parameters: {
             query: {
                 token: string;
@@ -15832,7 +15832,7 @@ export interface operations {
             };
         };
     };
-    "domains.handoff": {
+    "handoffs.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -18412,7 +18412,7 @@ export interface operations {
             };
         };
     };
-    "domains.list": {
+    "domains.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -18440,7 +18440,7 @@ export interface operations {
             };
         };
     };
-    "domains.add": {
+    "domains.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -18481,7 +18481,7 @@ export interface operations {
             };
         };
     };
-    "domains.remove": {
+    "domains.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -30082,7 +30082,7 @@ export interface operations {
             };
         };
     };
-    "domains.site": {
+    "site.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -31243,7 +31243,7 @@ export interface operations {
             };
         };
     };
-    "domains.tls_ask": {
+    "tls_ask.show": {
         parameters: {
             query: {
                 domain: string;

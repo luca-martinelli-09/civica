@@ -23,8 +23,8 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::domains::url_escape;
 use crate::auth::{CurrentAccount, new_token, token_hash};
-use crate::domains::url_escape;
 use crate::error::{AppError, ErrorBody};
 use crate::models::OauthGrant;
 use crate::tenancy::Tenant;

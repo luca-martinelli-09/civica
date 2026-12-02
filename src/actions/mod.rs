@@ -5,6 +5,7 @@ pub mod consents;
 pub mod custom_fields;
 pub mod document_files;
 pub mod documents;
+pub mod domains;
 pub mod families;
 pub mod gdpr;
 pub mod holidays;

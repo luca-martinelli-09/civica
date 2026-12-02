@@ -2,31 +2,23 @@
 //! controllo per i certificati del proxy, e passaggio fra domini dello stesso ente senza rifare
 //! l'accesso (token di passaggio monouso, decisione D1).
 
-use crate::State;
-use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::{Path, Query};
-use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Redirect, Response};
-use axum_extra::extract::CookieJar;
-use serde::{Deserialize, Serialize};
+use laravel::db::{self, values};
+use laravel::http::{Created, Json, NoContent};
+use laravel::model::update;
+use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use serde::Serialize;
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
-use laravel::db::{self, col, values};
-use laravel::model::{create, update};
-use laravel::time::{Dates as _, ToSpan as _};
-
 use crate::AppState;
-use crate::auth::{CurrentAccount, new_token, token_hash};
+use crate::auth::{CurrentAccount, new_token};
 use crate::error::{AppError, ErrorBody};
-use crate::models::{AuthToken, TenantDomain, TenantDomainPolicy};
+use crate::models::{TenantDomain, TenantDomainPolicy};
+use crate::sql::Fetch as _;
 use crate::support::time::to_utc;
-use crate::tenancy::{Tenant, host_name, slug_from_host};
+use crate::tenancy::slug_from_host;
 
 /// Nome del record TXT di verifica: `_verifica.<host>`.
 pub const TXT_PREFIX: &str = "_verifica.";
-pub(crate) const HANDOFF_SECONDS: i32 = 60;
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Domain {
@@ -68,10 +60,10 @@ impl From<TenantDomain> for Domain {
 /// Domini propri dell'ente. Permesso `domain.manage`.
 #[utoipa::path(get, path = "/domains", tag = "domains", security(("session" = [])),
     responses((status = 200, body = DomainList), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
-pub async fn list(
-    State(state): State<AppState>,
+pub async fn index(
+    state: Inject<AppState>,
     current: CurrentAccount,
-) -> Result<Json<DomainList>, AppError> {
+) -> laravel::Result<Json<DomainList>> {
     current.authorize(TenantDomainPolicy::manage, ()).await?;
     let items = TenantDomain::query()
         .filter(TenantDomain::tenant_id.eq(current.tenant.id))
@@ -85,7 +77,9 @@ pub async fn list(
     }))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct NewDomain {
     /// Es. `iscrizioni.esempio.it`.
     pub host: String,
@@ -116,11 +110,11 @@ fn valid_host(host: &str, base_domain: &str) -> Option<String> {
     responses((status = 201, body = Domain),
               (status = 400, body = ErrorBody, description = "`domain.invalid`"),
               (status = 409, body = ErrorBody, description = "`domain.taken`")))]
-pub async fn add(
-    State(state): State<AppState>,
+pub async fn store(
+    state: Inject<AppState>,
     current: CurrentAccount,
-    Json(req): Json<NewDomain>,
-) -> Result<(StatusCode, Json<Domain>), AppError> {
+    Valid(req): Valid<NewDomain>,
+) -> laravel::Result<Created<Domain>> {
     let host = valid_host(&req.host, &state.base_domain).ok_or(AppError::DomainInvalid)?;
     current.authorize(TenantDomainPolicy::manage, ()).await?;
     // SQL: upsert che riprende il dominio solo se non è attivo per un altro ente (`where`)
@@ -137,7 +131,7 @@ pub async fn add(
     .bind(format!("gestionale-verifica={}", &new_token()[..32])).optional::<Domain>()
     .await?
     .ok_or(AppError::DomainTaken)?;
-    Ok((StatusCode::CREATED, Json(domain)))
+    Ok(Created(domain))
 }
 
 async fn own_domain(tenant_id: Uuid, host: &str) -> Result<TenantDomain, AppError> {
@@ -157,10 +151,10 @@ async fn own_domain(tenant_id: Uuid, host: &str) -> Result<TenantDomain, AppErro
               (status = 400, body = ErrorBody, description = "`domain.verification_failed`: record TXT assente o diverso"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn verify(
-    State(state): State<AppState>,
+    state: Inject<AppState>,
     current: CurrentAccount,
-    Path(host): Path<String>,
-) -> Result<Json<Domain>, AppError> {
+    Params(host): Params<String>,
+) -> laravel::Result<Json<Domain>> {
     current.authorize(TenantDomainPolicy::manage, ()).await?;
     let mut domain = own_domain(current.tenant.id, &host).await?;
     let records = state
@@ -193,11 +187,13 @@ pub async fn verify(
     if found {
         Ok(Json(domain))
     } else {
-        Err(AppError::DomainVerificationFailed)
+        Err(AppError::DomainVerificationFailed.into())
     }
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct DomainUpdate {
     /// Il back-office si apre anche da questo dominio, non solo dal sottodominio della piattaforma.
     pub allow_backoffice: bool,
@@ -209,9 +205,9 @@ pub struct DomainUpdate {
     responses((status = 200, body = Domain), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
     current: CurrentAccount,
-    Path(host): Path<String>,
-    Json(req): Json<DomainUpdate>,
-) -> Result<Json<Domain>, AppError> {
+    Params(host): Params<String>,
+    Valid(req): Valid<DomainUpdate>,
+) -> laravel::Result<Json<Domain>> {
     current.authorize(TenantDomainPolicy::manage, ()).await?;
     let mut domain = own_domain(current.tenant.id, &host).await?;
     update!(domain {
@@ -221,38 +217,14 @@ pub async fn update(
     Ok(Json(Domain::from(domain)))
 }
 
-/// Ente del dominio, per le pagine pubbliche e la pagina d'arrivo.
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct Site {
-    pub name: String,
-    /// Il back-office si apre da questo dominio.
-    pub backoffice: bool,
-    /// Dominio da cui si apre sempre il back-office (sottodominio della piattaforma), senza porta.
-    pub backoffice_host: String,
-    /// Le famiglie si registrano da sole dal portale.
-    pub family_signup: bool,
-}
-
-/// Ente del dominio della richiesta. Pubblico.
-#[utoipa::path(get, path = "/site", tag = "domains",
-    responses((status = 200, body = Site), (status = 404, body = ErrorBody, description = "`tenant.not_found`")))]
-pub async fn site(State(state): State<AppState>, tenant: Tenant) -> Json<Site> {
-    Json(Site {
-        backoffice_host: format!("{}.{}", tenant.slug, state.base_domain),
-        name: tenant.name,
-        backoffice: tenant.backoffice,
-        family_signup: tenant.family_signup,
-    })
-}
-
 /// Toglie il dominio: torna libero, ma un altro ente dovrà verificarlo di nuovo.
 #[utoipa::path(delete, path = "/domains/{host}", tag = "domains", params(("host" = String, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Tolto"), (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn remove(
+pub async fn destroy(
     current: CurrentAccount,
-    Path(host): Path<String>,
-) -> Result<StatusCode, AppError> {
+    Params(host): Params<String>,
+) -> laravel::Result<NoContent> {
     current.authorize(TenantDomainPolicy::manage, ()).await?;
     let removed = TenantDomain::query()
         .filter(TenantDomain::host.eq(host.to_ascii_lowercase()))
@@ -260,175 +232,10 @@ pub async fn remove(
         .delete()
         .await?;
     if removed == 0 {
-        Err(AppError::NotFound)
+        Err(AppError::NotFound.into())
     } else {
-        Ok(StatusCode::NO_CONTENT)
+        Ok(NoContent)
     }
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct TlsAsk {
-    pub domain: String,
-}
-
-/// Per il proxy (es. Caddy `on_demand_tls ask`): 200 solo per domini attivi o sottodomini di enti
-/// esistenti, così nessuno fa emettere certificati per nomi a caso.
-#[utoipa::path(get, path = "/tls-ask", tag = "domains", params(TlsAsk),
-    responses((status = 200, description = "Certificato ammesso"), (status = 404, description = "Dominio sconosciuto")))]
-pub async fn tls_ask(
-    State(state): State<AppState>,
-    Query(q): Query<TlsAsk>,
-) -> Result<StatusCode, AppError> {
-    let host = host_name(&q.domain);
-    let known = TenantDomain::query()
-        .filter(TenantDomain::host.eq(&host) & TenantDomain::status.eq("active"))
-        .exists()
-        .await?
-        || db::table("platform.tenant")
-            .filter(col("slug").eq(slug_from_host(&host, &state.base_domain)))
-            .exists()
-            .await?;
-    Ok(if known {
-        StatusCode::OK
-    } else {
-        StatusCode::NOT_FOUND
-    })
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct HandoffRequest {
-    /// Dominio di arrivo: il sottodominio dell'ente o un suo dominio attivo.
-    pub host: String,
-    /// Pagina di arrivo (percorso che comincia con `/`), predefinita `/`.
-    pub next: Option<String>,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct Handoff {
-    /// Da aprire entro 60 secondi: apre la sessione sul dominio di arrivo.
-    pub url: String,
-}
-
-pub(crate) fn safe_next(next: Option<&str>) -> String {
-    match next {
-        // solo percorsi locali: niente `//altro.sito` né `/\altro.sito`, e niente `\` o caratteri
-        // di controllo che il browser toglie (`/<tab>/altro.sito` diventerebbe `//altro.sito`)
-        Some(p)
-            if p.starts_with('/')
-                && !p.starts_with("//")
-                && !p.chars().any(|c| c == '\\' || c.is_control()) =>
-        {
-            p.to_owned()
-        }
-        _ => "/".to_owned(),
-    }
-}
-
-/// Passaggio a un altro dominio dello stesso ente senza rifare l'accesso: token monouso di 60 secondi.
-#[utoipa::path(post, path = "/auth/handoff", tag = "auth", request_body = HandoffRequest, security(("session" = [])),
-    responses((status = 200, body = Handoff), (status = 404, body = ErrorBody, description = "`not_found`: dominio non dell'ente")))]
-pub async fn handoff(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Json(req): Json<HandoffRequest>,
-) -> Result<Json<Handoff>, AppError> {
-    let host = host_name(&req.host);
-    let same_tenant = slug_from_host(&host, &state.base_domain).as_deref()
-        == Some(current.tenant.slug.as_str())
-        || TenantDomain::query()
-            .filter(TenantDomain::host.eq(&host) & TenantDomain::tenant_id.eq(current.tenant.id))
-            .filter(TenantDomain::status.eq("active"))
-            .exists()
-            .await?;
-    if !same_tenant {
-        return Err(AppError::NotFound);
-    }
-    let token = new_token();
-    create!(AuthToken {
-        account_id: current.id,
-        purpose: "handoff",
-        token_hash: token_hash(&token),
-        expires_at: laravel::now().plus(HANDOFF_SECONDS.seconds()),
-    })
-    .await?;
-    let scheme = if state.secure_cookies {
-        "https"
-    } else {
-        "http"
-    };
-    // la porta del dominio di partenza vale anche per l'arrivo (in sviluppo :5173)
-    let port = req
-        .host
-        .rsplit_once(':')
-        .map(|(_, p)| format!(":{p}"))
-        .unwrap_or_default();
-    let next = safe_next(req.next.as_deref());
-    let url = format!(
-        "{scheme}://{host}{port}/api/auth/handoff?token={token}&next={}",
-        url_escape(&next)
-    );
-    Ok(Json(Handoff { url }))
-}
-
-pub(crate) fn url_escape(s: &str) -> String {
-    s.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
-                (b as char).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct HandoffRedeem {
-    pub token: String,
-    pub next: Option<String>,
-}
-
-/// Arrivo sul dominio: scambia il token con una sessione di questo dominio e porta alla pagina.
-#[utoipa::path(get, path = "/auth/handoff", tag = "auth", params(HandoffRedeem),
-    responses((status = 303, description = "Sessione aperta, reindirizzamento alla pagina"),
-              (status = 400, body = ErrorBody, description = "`auth.token_invalid`")))]
-pub async fn handoff_redeem(
-    _tenant: Tenant,
-    auth: laravel::auth::Auth<crate::models::Account>,
-    jar: CookieJar,
-    Query(q): Query<HandoffRedeem>,
-) -> Result<Response, AppError> {
-    let hash = token_hash(&q.token);
-    let handoff = || {
-        AuthToken::query()
-            .filter(AuthToken::token_hash.eq(&hash))
-            .filter(AuthToken::purpose.eq("handoff"))
-    };
-    // si segna usato nella stessa istruzione che lo controlla: vale una volta sola
-    let usable = handoff()
-        .filter(AuthToken::used_at.is_null())
-        .filter(AuthToken::expires_at.is_future());
-    if update!(usable {
-        used_at: laravel::now()
-    })
-    .await?
-        == 0
-    {
-        return Err(AppError::TokenInvalid);
-    }
-    let account_id = handoff()
-        .value(AuthToken::account_id)
-        .await?
-        .ok_or(AppError::TokenInvalid)?;
-    crate::auth::log_in(&auth, account_id).await?;
-    let mut response = (jar, Redirect::to(&safe_next(q.next.as_deref()))).into_response();
-    // il token nell'indirizzo non deve finire nei log di altri siti
-    response.headers_mut().insert(
-        header::REFERRER_POLICY,
-        "no-referrer".parse().expect("valore fisso"),
-    );
-    Ok(response)
 }
 
 #[cfg(test)]
@@ -454,16 +261,5 @@ mod tests {
         assert!(valid_host("-x.esempio.it", "piattaforma.it").is_none());
         assert!(valid_host("a_b.esempio.it", "piattaforma.it").is_none());
         assert!(valid_host("iscrizioni.ente-a.localhost", "localhost").is_some());
-    }
-
-    #[test]
-    fn solo_percorsi_locali_dopo_il_passaggio() {
-        assert_eq!(safe_next(Some("/persone?q=a")), "/persone?q=a");
-        assert_eq!(safe_next(Some("//evil.example")), "/");
-        assert_eq!(safe_next(Some("/\\evil.example")), "/");
-        assert_eq!(safe_next(Some("/\t/evil.example")), "/");
-        assert_eq!(safe_next(Some("/\n/evil.example")), "/");
-        assert_eq!(safe_next(Some("https://evil.example")), "/");
-        assert_eq!(safe_next(None), "/");
     }
 }

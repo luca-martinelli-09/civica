@@ -467,8 +467,8 @@ fn query_string(q: &Value) -> String {
             .map(move |v| {
                 format!(
                     "{}={}",
-                    crate::domains::url_escape(k),
-                    crate::domains::url_escape(&v)
+                    crate::actions::domains::url_escape(k),
+                    crate::actions::domains::url_escape(&v)
                 )
             })
         })

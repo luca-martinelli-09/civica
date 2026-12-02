@@ -9,16 +9,16 @@ use utoipa::OpenApi;
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
     branding, branding_logos, branding_signatures, children, co_guardians, custom_field_groups,
-    custom_fields, deceased, document_files, document_requests, document_types, documents,
-    duplicates, family_signups, guardianships, holidays, issued_document_signatures,
+    custom_fields, deceased, document_files, document_requests, document_types, documents, domains,
+    duplicates, family_signups, guardianships, handoffs, holidays, issued_document_signatures,
     legal_entities, merges, my_locale, national_holidays, not_duplicates, notes, notices,
     option_lists, organizations, person_access, person_anonymizations, person_consents,
     person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
     person_labels, person_relations, person_relationships, person_standing_groups, persons,
     portal_document_files, portal_document_requests, relation_types, relationship_types,
-    resolved_terms, role_assignments, roles, search, seasons, standing_group_members,
+    resolved_terms, role_assignments, roles, search, seasons, site, standing_group_members,
     standing_groups, structure, tenant_exports, tenant_language, tenant_modules, terms, timeline,
-    trashed_persons, unit_types, units,
+    tls_ask, trashed_persons, unit_types, units,
 };
 use crate::*;
 
@@ -571,17 +571,17 @@ fn routes_5() -> Api {
         .routes(routes!(guardianships::store))
         .routes(routes!(guardianships::update))
         .routes(routes!(guardianships::end))
-        .routes(routes!(domains::list, domains::add))
+        .routes(routes!(domains::index, domains::store))
         .routes(routes!(domains::verify))
-        .routes(routes!(domains::remove, domains::update))
-        .routes(routes!(domains::site))
-        .routes(routes!(domains::handoff, domains::handoff_redeem))
+        .routes(routes!(domains::destroy, domains::update))
+        .routes(routes!(site::show))
+        .routes(routes!(handoffs::store, handoffs::redeem))
 }
 
 /// Rotte fuori dalla risoluzione dell'ente: webhook dei provider, SSO e console della piattaforma.
 fn platform_routes() -> Api {
     Api::new()
-        .routes(routes!(domains::tls_ask))
+        .routes(routes!(tls_ask::show))
         .routes(routes!(stripe::webhook))
         .routes(routes!(notifications::bounce))
         .routes(routes!(console::login))
