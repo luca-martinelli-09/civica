@@ -11,8 +11,13 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
+use laravel::db::{self, col, values};
+use laravel::model::{create, row, update};
+use laravel::time::civil::Date;
+
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
+use crate::models::{Branding, DocumentTemplate, LegalEntityRegistration, Role, TermLabel};
 use crate::offers::{OfferOption, Requirement, save_options, save_requirements};
 use crate::permissions::{CATALOG, CONFIG_IMPORT, HEALTH_DATA_READ, ROLE_MANAGE, TEMPLATE_CODE};
 use crate::{branding, charges, conditions, consents, document_templates, prices, terms};
@@ -616,6 +621,7 @@ fn strip(mut v: Value) -> Value {
 }
 
 async fn rows(sql: &str) -> Result<Vec<Value>, AppError> {
+    // SQL: export generico per tabella, ogni riga come oggetto jsonb con i riferimenti per codice
     let rows: Vec<Value> = crate::sql::query_built(sql).scalar_all().await?;
     Ok(rows.into_iter().map(strip).collect())
 }
@@ -917,11 +923,10 @@ async fn lookup(r: &Ref, code: &Value, section: &str) -> Result<Value, AppError>
     let Some(code) = code.as_str() else {
         return Ok(Value::Null);
     };
-    let id: Option<Uuid> =
-        crate::sql::query_built(&format!("select id from {} where {} = $1", r.table, r.key))
-            .bind(code)
-            .scalar_optional()
-            .await?;
+    let id: Option<Uuid> = db::table(r.table)
+        .filter(col(r.key).eq(code))
+        .value("id")
+        .await?;
     id.map(|id| json!(id))
         .ok_or_else(|| invalid(section, code, format!("{} sconosciuto", r.field)))
 }
@@ -974,6 +979,7 @@ async fn upsert(
         "insert into {table} ({list}) select {list} from jsonb_populate_record(null::{table}, $1)
          on conflict {conflict} do update set {updates} returning id"
     );
+    // SQL: upsert generico di una sezione, solo con le colonne presenti nel file
     crate::sql::query_built(&sql)
         .bind(Value::Object(rec))
         .scalar_one()
@@ -1063,21 +1069,30 @@ async fn import_rows(
                 .await?;
                 if let Some(regs) = row.get("registrations") {
                     // i registri sono un attributo dell'entità: il file li sostituisce
-                    crate::sql::query(
-                        "delete from legal_entity_registration where legal_entity_id = $1",
-                    )
-                    .bind(id)
-                    .exec()
-                    .await?;
-                    crate::sql::query(
-                        "insert into legal_entity_registration (legal_entity_id, registry, number, since, until)
-                         select $1, r.registry, r.number, r.since, r.until
-                         from jsonb_to_recordset($2) as r(registry text, number text, since date, until date)",
-                    )
-                    .bind(id)
-                    .bind(regs).exec()
-                    .await
-                    .map_err(|e| invalid(name, &key_of(section, row), e))?;
+                    #[derive(serde::Deserialize)]
+                    struct Registration {
+                        registry: String,
+                        number: String,
+                        since: Option<Date>,
+                        until: Option<Date>,
+                    }
+                    let regs: Vec<Registration> = serde_json::from_value(regs.clone())
+                        .map_err(|e| invalid(name, &key_of(section, row), e))?;
+                    LegalEntityRegistration::query()
+                        .filter(LegalEntityRegistration::legal_entity_id.eq(id))
+                        .delete()
+                        .await?;
+                    for r in regs {
+                        create!(LegalEntityRegistration {
+                            legal_entity_id: id,
+                            registry: r.registry,
+                            number: r.number,
+                            since: r.since,
+                            until: r.until,
+                        })
+                        .await
+                        .map_err(|e| invalid(name, &key_of(section, row), e))?;
+                    }
                 }
                 let locale = &current.tenant.default_locale;
                 let entity = json!(id);
@@ -1112,12 +1127,10 @@ async fn import_rows(
                     // il tipo di tessera si cerca fra quelli di questa entità
                     let type_id = match r.get("membership_type").and_then(Value::as_str) {
                         Some(code) => {
-                            let found: Option<Uuid> = crate::sql::query(
-                                "select id from membership_type where legal_entity_id = $1 and code = $2",
-                            )
-                            .bind(id)
-                            .bind(code).scalar_optional()
-                            .await?;
+                            let found: Option<Uuid> = db::table("membership_type")
+                                .filter(col("legal_entity_id").eq(id) & col("code").eq(code))
+                                .value("id")
+                                .await?;
                             json!(found.ok_or_else(|| invalid(
                                 name,
                                 code,
@@ -1221,17 +1234,31 @@ async fn import_rows(
                         "il colore principale si legge poco sul bianco",
                     ));
                 }
-                crate::sql::query(
-                    "insert into branding (legal_entity_id, primary_color, secondary_color)
-                     values ($1, coalesce($2, '#1f1d1a'), coalesce($3, '#6b655c'))
-                     on conflict (tenant_id, legal_entity_id) do update
-                     set primary_color = coalesce($2, branding.primary_color),
-                         secondary_color = coalesce($3, branding.secondary_color), updated_at = now()",
-                )
-                .bind(entity.as_str().and_then(|s| s.parse::<Uuid>().ok()))
-                .bind(primary)
-                .bind(secondary).exec()
-                .await
+                let entity = entity
+                    .as_str()
+                    .and_then(|s| s.parse::<Uuid>().ok())
+                    .ok_or_else(|| invalid(name, &key, "entità sconosciuta"))?;
+                // i colori assenti dal file restano come sono (o prendono il predefinito)
+                let saved = Branding::query()
+                    .filter(Branding::legal_entity_id.eq(entity))
+                    .first()
+                    .await?;
+                match saved {
+                    Some(mut b) => {
+                        update!(b {
+                            primary_color: primary.unwrap_or_else(|| b.primary_color.clone()),
+                            secondary_color: secondary.unwrap_or_else(|| b.secondary_color.clone()),
+                        })
+                        .await
+                    }
+                    None => create!(Branding {
+                        legal_entity_id: entity,
+                        primary_color: primary.unwrap_or_else(|| "#1f1d1a".into()),
+                        secondary_color: secondary.unwrap_or_else(|| "#6b655c".into()),
+                    })
+                    .await
+                    .map(|_| ()),
+                }
                 .map_err(|e| invalid(name, &key, e))?;
             }
             Kind::Terms => {
@@ -1260,24 +1287,24 @@ async fn import_rows(
                     .flatten(),
                     _ => None,
                 };
-                crate::sql::query(
-                    "insert into term_label (section_id, term, labels) values ($1, $2, $3)
-                     on conflict (tenant_id, section_id, term) do update set labels = excluded.labels",
+                TermLabel::upsert(
+                    [row!(TermLabel {
+                        section_id: unit,
+                        term,
+                        labels: &row["labels"],
+                    })],
+                    (TermLabel::tenant_id, TermLabel::section_id, TermLabel::term),
+                    [TermLabel::labels],
                 )
-                .bind(unit)
-                .bind(term)
-                .bind(&row["labels"]).exec()
                 .await
                 .map_err(|e| invalid(name, &key, e))?;
             }
             Kind::Roles => {
                 let key = key_of(section, row);
-                let system: bool = crate::sql::query(
-                    "select exists (select 1 from role where key = $1 and is_system)",
-                )
-                .bind(&key)
-                .scalar_one()
-                .await?;
+                let system = Role::query()
+                    .filter(Role::key.eq(&key) & Role::is_system.eq(true))
+                    .exists()
+                    .await?;
                 if system {
                     return Err(invalid(name, &key, "i ruoli di sistema non si importano"));
                 }
@@ -1308,21 +1335,19 @@ async fn import_rows(
                             format!("{perm} non si dà a un ruolo limitato"),
                         ));
                     }
-                    let held: bool = crate::sql::query(
-                        "select exists (select 1 from role_permission where role_id = $1 and permission = $2)",
-                    )
-                    .bind(id)
-                    .bind(perm).scalar_one()
-                    .await?;
+                    let permission = db::table("role_permission")
+                        .filter(col("role_id").eq(id) & col("permission").eq(perm));
+                    let held = permission.exists().await?;
                     let label = format!("{key}:{perm}");
                     if !held && SENSITIVE.contains(&perm) && !confirm.contains(&label) {
                         pending.push(label);
                         continue;
                     }
-                    crate::sql::query("insert into role_permission (role_id, permission) values ($1, $2) on conflict do nothing")
-                        .bind(id)
-                        .bind(perm).exec()
-                        .await?;
+                    if !held {
+                        db::table("role_permission")
+                            .insert(values! { role_id: id, permission: perm })
+                            .await?;
+                    }
                 }
             }
             Kind::Offers => {
@@ -1456,61 +1481,50 @@ async fn import_rows(
                     .await
                     .map_err(|e| invalid(name, &key, e))?;
                 let fields = serde_json::to_value(&fields).map_err(|e| invalid(name, &key, e))?;
-                type Last = (
-                    String,
-                    i32,
-                    String,
-                    Option<String>,
-                    Option<String>,
-                    Option<String>,
-                    String,
-                    Option<String>,
-                    Value,
-                );
-                let last: Option<Last> = crate::sql::query(
-                    "select kind, version, name, paper, parent_code, subject, html, guardian_signature_rule, fields
-                     from document_template where code = $1 order by version desc limit 1",
-                )
-                .bind(&key).optional()
-                .await?;
-                let version = match &last {
-                    Some((k, ..)) if *k != kind => {
+                let last = DocumentTemplate::query()
+                    .filter(DocumentTemplate::code.eq(&key))
+                    .order_by(DocumentTemplate::version.desc())
+                    .first()
+                    .await?;
+                let version = match last {
+                    Some(t) if t.kind != kind => {
                         return Err(invalid(name, &key, "tipo diverso da quello del modello"));
                     }
-                    Some((_, v, n, p, pc, sj, h, r, f))
-                        if (n, p, pc, sj, h, r, f)
-                            != (&tname, &paper, &parent, &subject, &html, &rule, &fields) =>
+                    Some(t)
+                        if (
+                            &t.name,
+                            &t.paper,
+                            &t.parent_code,
+                            &t.subject,
+                            &t.html,
+                            &t.guardian_signature_rule,
+                            &t.fields,
+                        ) != (&tname, &paper, &parent, &subject, &html, &rule, &fields) =>
                     {
-                        v + 1
+                        t.version + 1
                     }
                     // stessa versione: la descrizione si aggiorna lì, senza pubblicarne un'altra
-                    Some((_, v, ..)) => {
-                        crate::sql::query("update document_template set description = $3 where code = $1 and version = $2")
-                            .bind(&key)
-                            .bind(v)
-                            .bind(&description).exec()
-                            .await?;
+                    Some(mut t) => {
+                        update!(t { description }).await?;
                         continue;
                     }
                     None => 1,
                 };
                 // un modello importato è una nuova versione: i documenti emessi non cambiano
-                crate::sql::query(
-                    "insert into document_template (code, kind, version, name, paper, parent_code, html, created_by_account_id, guardian_signature_rule, fields, subject, description)
-                     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
-                )
-                .bind(&key)
-                .bind(&kind)
-                .bind(version)
-                .bind(&tname)
-                .bind(&paper)
-                .bind(&parent)
-                .bind(&html)
-                .bind(current.id)
-                .bind(&rule)
-                .bind(&fields)
-                .bind(&subject)
-                .bind(&description).exec()
+                create!(DocumentTemplate {
+                    code: &key,
+                    kind,
+                    version,
+                    name: tname,
+                    paper,
+                    parent_code: parent,
+                    html,
+                    created_by_account_id: current.id,
+                    guardian_signature_rule: rule,
+                    fields,
+                    subject,
+                    description,
+                })
                 .await
                 .map_err(|e| invalid(name, &key, e))?;
             }
@@ -1549,15 +1563,15 @@ fn offer_option(v: &Value, locale: &str) -> Result<OfferOption, serde_json::Erro
 /// personalizzati sono già al loro posto.
 async fn validate_checks(current: &CurrentAccount) -> Result<(), AppError> {
     let catalog = conditions::catalog(&current.tenant.default_locale).await?;
-    let checks: Vec<(String, Value, Value)> =
-        crate::sql::query("select code, condition, params from consistency_check")
-            .all()
-            .await?;
-    let requirements: Vec<(String, Value, Option<String>)> = crate::sql::query(
-        "select code, condition, script from requirement_rule where offer_type_id is not null",
-    )
-    .all()
-    .await?;
+    let checks: Vec<(String, Value, Value)> = db::table("consistency_check")
+        .select(["code", "condition", "params"])
+        .get()
+        .await?;
+    let requirements: Vec<(String, Value, Option<String>)> = db::table("requirement_rule")
+        .select(["code", "condition", "script"])
+        .filter(col("offer_type_id").is_not_null())
+        .get()
+        .await?;
     for (code, condition, script) in requirements {
         match script {
             Some(script) => crate::enrollment_rules::check(&script, &catalog)
@@ -1568,33 +1582,43 @@ async fn validate_checks(current: &CurrentAccount) -> Result<(), AppError> {
     }
     // le condizioni di tariffari, tariffe e spazi, come le valida chi le scrive dalle pagine: una
     // condizione malformata non deve arrivare a chi prenota
-    let lists: Vec<(String, Value)> = crate::sql::query(
-        "select l.code || '.' || i.code, i.condition from price_list_item i
-         join price_list l on l.tenant_id = i.tenant_id and l.id = i.price_list_id
-         where i.condition is not null",
-    )
-    .all()
-    .await?;
+    let lists: Vec<(String, String, Value)> = db::table("price_list_item as i")
+        .join(
+            "price_list as l",
+            col("l.tenant_id").eq(col("i.tenant_id")) & col("l.id").eq(col("i.price_list_id")),
+        )
+        .select(["l.code", "i.code", "i.condition"])
+        .filter(col("i.condition").is_not_null())
+        .get()
+        .await?;
+    let lists = lists
+        .into_iter()
+        .map(|(list, item, condition)| (format!("{list}.{item}"), condition));
     for (code, condition) in lists {
         conditions::validate(&condition, &catalog)
             .map_err(|e| invalid("price_lists", &code, format!("{} {}", e.path, e.code)))?;
     }
-    let spaces: Vec<(String, Value)> = crate::sql::query(
-        "select code, booking_condition from space where booking_condition is not null",
-    )
-    .all()
-    .await?;
+    let spaces: Vec<(String, Value)> = db::table("space")
+        .select(["code", "booking_condition"])
+        .filter(col("booking_condition").is_not_null())
+        .get()
+        .await?;
     for (code, condition) in spaces {
         conditions::validate(&condition, &catalog)
             .map_err(|e| invalid("spaces", &code, format!("{} {}", e.path, e.code)))?;
     }
-    let rates: Vec<(String, Value)> = crate::sql::query(
-        "select s.code || '.' || r.code, r.condition from space_rate r
-         join space s on s.tenant_id = r.tenant_id and s.id = r.space_id
-         where r.condition is not null and r.retired_at is null",
-    )
-    .all()
-    .await?;
+    let rates: Vec<(String, String, Value)> = db::table("space_rate as r")
+        .join(
+            "space as s",
+            col("s.tenant_id").eq(col("r.tenant_id")) & col("s.id").eq(col("r.space_id")),
+        )
+        .select(["s.code", "r.code", "r.condition"])
+        .filter(col("r.condition").is_not_null() & col("r.retired_at").is_null())
+        .get()
+        .await?;
+    let rates = rates
+        .into_iter()
+        .map(|(space, rate, condition)| (format!("{space}.{rate}"), condition));
     let rate_catalog = crate::space_rates::catalog();
     for (code, condition) in rates {
         conditions::validate(&condition, &rate_catalog)
