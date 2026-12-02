@@ -94,11 +94,13 @@ pub async fn portal_list(current: CurrentAccount) -> Result<Json<PortalRequests>
          from enrollment e
          join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
          join offer f on f.tenant_id = e.tenant_id and f.id = e.offer_id
-         where e.person_id = any($2) and e.status in ('active', 'trial', 'suspended')
+         where e.person_id = any($2) and e.status = any($3)
          order by person_name, offer_name",
     )
     .bind(&current.tenant.default_locale)
-    .bind(&family).all()
+    .bind(&family)
+    .bind(crate::models::Enrollment::ATTENDING.to_vec())
+    .all()
     .await?;
     Ok(Json(PortalRequests {
         requests,
@@ -145,9 +147,10 @@ pub async fn request(
             let enrollment = r
                 .enrollment_id
                 .ok_or_else(|| invalid("serve l'iscrizione"))?;
+            let attending = crate::models::Enrollment::ATTENDING;
             let (person, live): (Uuid, bool) = db::table("enrollment")
                 .select(["person_id"])
-                .add_select([db::raw!("status in ('active', 'trial', 'suspended')").alias("live")])
+                .add_select([db::raw!("status in ({...attending})").alias("live")])
                 .filter(col("id").eq(enrollment))
                 .first()
                 .await?
