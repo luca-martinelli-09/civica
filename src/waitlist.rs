@@ -6,15 +6,18 @@
 use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::update;
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
-use crate::enrollments::{fits_enrollment, settle};
+use crate::enrollments::{fits_enrollment, settle, waitlisted};
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
-use crate::permissions::ENROLLMENT_WRITE;
+use crate::models::{Enrollment, EnrollmentPolicy, Offer};
 
 /// Offre il posto all'iscrizione in lista d'attesa per `hours` ore e avvisa chi deve confermare.
 pub(crate) async fn offer_place(
@@ -23,6 +26,7 @@ pub(crate) async fn offer_place(
     locale: &str,
     tenant_name: &str,
 ) -> Result<(), AppError> {
+    // SQL: `update … from … returning` con persona, nome dell'offerta e scadenza formattata nel fuso
     let (person, first_name, offer_name, until): (Uuid, String, String, String) =
         crate::sql::query(
             "update enrollment e set status = 'place_offered',
@@ -39,6 +43,7 @@ pub(crate) async fn offer_place(
         .one()
         .await?;
     // la persona, se ha un'email, e i tutori che ricevono le comunicazioni
+    // SQL: `union` della persona coi tutori in corso
     let recipients: Vec<(Uuid, String, String)> = crate::sql::query(
         "select p.id, p.email, p.first_name from person p where p.id = $1 and p.email is not null
          union
@@ -81,31 +86,33 @@ pub async fn accept(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Accepted>, AppError> {
-    current.require(ENROLLMENT_WRITE).await?;
-    let (offer, status, valid): (Uuid, String, bool) = crate::sql::query(
-        "select offer_id, status, coalesce(place_offered_until > now(), false) from enrollment
-         where id = $1 and status in ('place_offered', 'waitlisted')",
-    )
-    .bind(id)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let capacity: Option<i32> =
-        crate::sql::query("select capacity from offer where id = $1 for update")
-            .bind(offer)
-            .scalar_one()
-            .await?;
-    let ok = match status.as_str() {
-        "place_offered" => valid,
+    current.authorize(EnrollmentPolicy::write, ()).await?;
+    let mut enrollment = Enrollment::query()
+        .filter(Enrollment::id.eq(id))
+        .filter(Enrollment::status.is_in(["place_offered", "waitlisted"]))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let offer = enrollment.offer_id;
+    let capacity = Offer::query()
+        .filter(Offer::id.eq(offer))
+        .lock_for_update()
+        .first_or_fail()
+        .await?
+        .capacity;
+    let ok = match enrollment.status.as_str() {
+        "place_offered" => enrollment
+            .place_offered_until
+            .is_some_and(|until| until > laravel::now().timestamp()),
         _ => fits_enrollment(offer, capacity, id).await?,
     };
     if !ok {
         return Err(AppError::OfferFull);
     }
-    crate::sql::query("update enrollment set place_offered_until = null where id = $1")
-        .bind(id)
-        .exec()
-        .await?;
+    update!(enrollment {
+        place_offered_until: None,
+    })
+    .await?;
     let status = settle(&current, id).await?;
     Ok(Json(Accepted { status }))
 }
@@ -113,14 +120,15 @@ pub async fn accept(
 /// Ritira le offerte scadute e offre i posti ai successivi in lista, ente per ente.
 /// Restituisce quante offerte sono scadute.
 pub async fn expire_offers() -> Result<usize, AppError> {
-    let tenants: Vec<(Uuid, String, String)> = crate::sql::query(
-        "select id, name, default_locale from platform.tenant where status = 'active'",
-    )
-    .all()
-    .await?;
+    let tenants: Vec<(Uuid, String, String)> = db::table("platform.tenant")
+        .select(["id", "name", "default_locale"])
+        .filter(col("status").eq("active"))
+        .get()
+        .await?;
     let mut expired = 0;
     for (tenant, tenant_name, locale) in tenants {
         let one = crate::tenancy::run(tenant, async || {
+            // SQL: `update … returning` delle offerte toccate, in una sola istruzione
             let offers: Vec<Uuid> = crate::sql::query(
                 "update enrollment set status = 'withdrawn', withdrawn_at = now(), ended_on = current_date,
                         withdrawal_reason = 'Posto offerto non confermato entro la scadenza'
@@ -132,18 +140,15 @@ pub async fn expire_offers() -> Result<usize, AppError> {
             offers.sort();
             offers.dedup();
             for offer in offers {
-                let (capacity, hours): (Option<i32>, Option<i32>) = crate::sql::query(
-                    "select capacity, waitlist_offer_hours from offer where id = $1 for update",
-                )
-                .bind(offer).one()
-                .await?;
+                let locked = Offer::query()
+                    .filter(Offer::id.eq(offer))
+                    .lock_for_update()
+                    .first_or_fail()
+                    .await?;
+                let (capacity, hours) = (locked.capacity, locked.waitlist_offer_hours);
                 // shortcut: se l'offerta non è più a tempo il posto resta libero per la segreteria
                 let Some(hours) = hours else { continue };
-                let waiting: Vec<Uuid> = crate::sql::query(
-                    "select id from enrollment where offer_id = $1 and status = 'waitlisted' order by waitlisted_at, id",
-                )
-                .bind(offer).scalar_all()
-                .await?;
+                let waiting = waitlisted(offer).await?;
                 for id in waiting {
                     if fits_enrollment(offer, capacity, id).await? {
                         offer_place(id, hours, &locale, &tenant_name).await?;
