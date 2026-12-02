@@ -5,6 +5,7 @@
 
 use crate::sql::Fetch as _;
 use chrono::{Datelike, Months, NaiveDate};
+use laravel::db::{self, col};
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -88,6 +89,7 @@ pub async fn recompute(
                           when 'period_start' then ctx.period_start when 'period_end' then ctx.period_end end";
     let start = ANCHOR.replace("{a}", "r.start_anchor");
     let end = ANCHOR.replace("{a}", "r.end_anchor");
+    // SQL: CTE con `lateral`, la prima regola che corrisponde e `update … returning` scritto nello storico
     let sql = format!(
         "with ctx as (
              select m.id, m.legal_entity_id, m.membership_type_id, m.status_code, m.admitted_on,
@@ -127,10 +129,10 @@ pub async fn recompute(
 /// Calcolo di ogni ora in tutti gli enti attivi: a mezzanotte (entro l'ora) gli stati seguono
 /// il calendario anche senza pagamenti o modifiche.
 pub async fn recompute_all() -> Result<usize, AppError> {
-    let tenants: Vec<Uuid> =
-        crate::sql::query("select id from platform.tenant where status = 'active'")
-            .scalar_all()
-            .await?;
+    let tenants: Vec<Uuid> = db::table("platform.tenant")
+        .filter(col("status").eq("active"))
+        .pluck("id")
+        .await?;
     let mut changed = 0;
     for tenant in tenants {
         let one = crate::tenancy::run(tenant, async || {
