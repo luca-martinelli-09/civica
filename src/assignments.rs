@@ -7,14 +7,18 @@ use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
+use chrono::{Days, Duration, NaiveDate, NaiveDateTime};
+use laravel::auth::Authorizable as _;
+use laravel::model::update;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{ASSIGNMENT_WRITE, PERSON_READ};
-use crate::register::{Generated, Skipped, Source};
+use crate::models::{Assignment, Enrollment, EnrollmentPolicy, Offer};
+use crate::permissions::ASSIGNMENT_WRITE;
+use crate::register::{Generated, Skipped, Source, midnight};
+use crate::support::time::{from_naive, to_naive};
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct StaffAssignment {
@@ -39,7 +43,8 @@ pub async fn list(
     current: CurrentAccount,
     Path(enrollment): Path<Uuid>,
 ) -> Result<Json<Vec<StaffAssignment>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(EnrollmentPolicy::view_any, ()).await?;
+    // SQL: la durata è un `interval` e l'orario un `timestamp` del contratto (chrono)
     let rows = crate::sql::query(
         "select a.id, a.staff_person_id, concat_ws(' ', p.first_name, p.last_name) as staff_name, a.space_id,
                 coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it') as space_name, a.dtstart,
@@ -89,12 +94,11 @@ pub async fn assign(
     };
     if !crate::permissions::has(current.id, ASSIGNMENT_WRITE).await? {
         // l'insegnante mette l'orario ai suoi allievi, non li passa ad altri
-        let mine: bool = crate::sql::query(
-            "select exists (select 1 from assignment where enrollment_id = $1 and valid_to is null and staff_person_id = $2)",
-        )
-        .bind(enrollment)
-        .bind(current.person_id).scalar_one()
-        .await?;
+        let mine = Assignment::query()
+            .filter(Assignment::enrollment_id.eq(enrollment) & Assignment::valid_to.is_null())
+            .filter(Assignment::staff_person_id.eq(current.person_id))
+            .exists()
+            .await?;
         if !mine || a.staff_person_id != current.person_id {
             return Err(AppError::Forbidden(ASSIGNMENT_WRITE));
         }
@@ -103,15 +107,18 @@ pub async fn assign(
         Some((start, _)) => start.date(),
         None => crate::tenancy::today().await?,
     };
-    let (offer, from, to): (Uuid, DateTime<Utc>, DateTime<Utc>) = crate::sql::query(
-        "select e.offer_id, ($2::date)::timestamp at time zone 'Europe/Rome',
-                (coalesce(o.ends_on, $2::date + 90) + 1)::timestamp at time zone 'Europe/Rome'
-         from enrollment e join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id where e.id = $1",
-    )
-    .bind(enrollment)
-    .bind(from_day).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let offer = Enrollment::query()
+        .filter(Enrollment::id.eq(enrollment))
+        .value(Enrollment::offer_id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let ends_on = Offer::query()
+        .filter(Offer::id.eq(offer))
+        .value(Offer::ends_on)
+        .await?
+        .flatten();
+    let from = midnight(from_day);
+    let to = midnight(ends_on.map_or(from_day + Days::new(90), to_naive) + Days::new(1));
     let starts = match timing {
         Some((start, _)) => crate::register::starts(start, a.rrule.as_deref(), from, to)?,
         None => vec![],
@@ -119,12 +126,14 @@ pub async fn assign(
 
     // le assegnazioni toccate perdono le lezioni future non registrate; quella in corso si chiude
     // il giorno prima, quelle che partivano dopo spariscono
-    let touched: Vec<Uuid> = crate::sql::query(
-        "select id from assignment where enrollment_id = $1 and (valid_to is null or valid_to >= $2) for update",
-    )
-    .bind(enrollment)
-    .bind(from_day).scalar_all()
-    .await?;
+    let day = from_naive(from_day);
+    let touched = Assignment::query()
+        .filter(Assignment::enrollment_id.eq(enrollment))
+        .filter(Assignment::valid_to.is_null() | Assignment::valid_to.ge(day))
+        .lock_for_update()
+        .pluck(Assignment::id)
+        .await?;
+    // SQL: `delete … returning`, le lezioni tolte liberano poi il loro spazio
     let dropped: Vec<Uuid> = crate::sql::query(
         "delete from occurrence where assignment_id = any($1) and starts_at >= $2 and state is null returning id",
     )
@@ -134,19 +143,18 @@ pub async fn assign(
     for o in dropped {
         crate::spaces::release("occurrence", o).await?;
     }
-    crate::sql::query(
-        "update assignment set valid_to = $2::date - 1 where id = any($1) and valid_from < $2",
-    )
-    .bind(&touched)
-    .bind(from_day)
-    .exec()
+    update!(Assignment::query().filter(
+        Assignment::id.is_in(touched.clone()) & Assignment::valid_from.lt(day)
+    ) {
+        valid_to: from_naive(from_day - Days::new(1)),
+    })
     .await?;
-    crate::sql::query("delete from assignment where id = any($1) and valid_from >= $2")
-        .bind(&touched)
-        .bind(from_day)
-        .exec()
+    Assignment::query()
+        .filter(Assignment::id.is_in(touched) & Assignment::valid_from.ge(day))
+        .delete()
         .await?;
 
+    // SQL: la durata è un `interval`, che i modelli e il query builder non scrivono
     let id: Uuid = crate::sql::query(
         "insert into assignment (enrollment_id, staff_person_id, space_id, dtstart, duration, rrule, valid_from,
                                  created_by_account_id)
