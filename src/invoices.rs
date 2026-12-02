@@ -14,9 +14,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::model::create;
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{PAYMENT_RECORD, PERSON_READ};
+use crate::models::{self, PaymentPolicy};
+use crate::support::time::{from_naive, to_naive};
 
 /// Nature IVA delle operazioni senza imposta (tracciato 1.2.x).
 const NATURES: &[&str] = &[
@@ -229,7 +233,7 @@ pub async fn issue(
     current: CurrentAccount,
     Json(i): Json<InvoiceInput>,
 ) -> Result<(StatusCode, Json<Invoice>), AppError> {
-    current.require(PAYMENT_RECORD).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
     let invoice = create(i).await?;
     Ok((StatusCode::CREATED, Json(invoice)))
 }
@@ -269,6 +273,7 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
     if !(regime.len() == 4 && regime.starts_with("RF")) {
         return Err(invalid("regime fiscale"));
     }
+    // SQL: le copie di emittente e destinatario come oggetti jsonb (`jsonb_build_object`, `nullif`)
     let issuer: Value = crate::sql::query(
         "select jsonb_build_object('name', name, 'tax_code', tax_code, 'vat_number', vat_number, 'address', address)
          from legal_entity where id = $1",
@@ -296,17 +301,19 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
     let issued_on = i.issued_on.unwrap_or(today);
     let year = issued_on.year() as i16;
     // la numerazione delle fatture segue le date: niente date future né prima dell'ultima fattura
-    let last: Option<NaiveDate> = crate::sql::query(
-        "select max(issued_on) from fiscal_document where legal_entity_id = $1 and kind = 'invoice' and year = $2",
-    )
-    .bind(i.legal_entity_id)
-    .bind(year).scalar_one()
-    .await?;
+    let last: Option<NaiveDate> = models::FiscalDocument::query()
+        .filter(models::FiscalDocument::legal_entity_id.eq(i.legal_entity_id))
+        .filter(models::FiscalDocument::kind.eq("invoice"))
+        .filter(models::FiscalDocument::year.eq(year))
+        .max::<laravel::time::civil::Date>(models::FiscalDocument::issued_on)
+        .await?
+        .map(to_naive);
     if issued_on > today || last.is_some_and(|l| issued_on < l) {
         return Err(invalid(
             "data della fattura: non nel futuro né prima dell'ultima fattura emessa",
         ));
     }
+    // SQL: il numero successivo della serie da `next_document_number`, un upsert atomico
     let number: i32 = crate::sql::query("select next_document_number($1, 'invoice', '', $2)")
         .bind(i.legal_entity_id)
         .bind(year)
@@ -332,21 +339,20 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
     });
     // si emette solo ciò che diventa un XML valido
     fattura_pa(&data).map_err(AppError::InvoiceInvalid)?;
-    let id: Uuid = crate::sql::query(
-        "insert into fiscal_document (legal_entity_id, kind, year, number, issued_on, issuer, recipient, lines,
-                                      total_cents, data)
-         values ($1, 'invoice', $2, $3, $4, $5, $6, $7, $8, $9) returning id",
-    )
-    .bind(i.legal_entity_id)
-    .bind(year)
-    .bind(number)
-    .bind(issued_on)
-    .bind(&data["issuer"])
-    .bind(&data["recipient"])
-    .bind(&data["lines"])
-    .bind(total)
-    .bind(&data).scalar_one()
-    .await?;
+    let id = create!(models::FiscalDocument {
+        legal_entity_id: i.legal_entity_id,
+        kind: "invoice",
+        year,
+        number,
+        issued_on: from_naive(issued_on),
+        issuer: &data["issuer"],
+        recipient: &data["recipient"],
+        lines: &data["lines"],
+        total_cents: total,
+        data: &data,
+    })
+    .await?
+    .id;
     Ok(Invoice {
         id,
         number: shown,
@@ -362,13 +368,13 @@ pub async fn of_organization(
     current: CurrentAccount,
     Path(organization): Path<Uuid>,
 ) -> Result<Json<Vec<Invoice>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let name: Option<String> = crate::sql::query("select name from organization where id = $1")
-        .bind(organization)
-        .scalar_optional()
-        .await?;
-    let name = name.ok_or(AppError::NotFound)?;
+    current.authorize(PaymentPolicy::view_any, ()).await?;
+    let name = models::Organization::find(organization)
+        .await?
+        .ok_or(AppError::NotFound)?
+        .name;
     // il destinatario è copiato nel documento: si riconosce dal nome e dagli identificativi di allora
+    // SQL: confronti sulle chiavi del jsonb del destinatario
     let rows = crate::sql::query(
         "select d.id, d.year || '/' || lpad(d.number::text, 4, '0') as number, d.issued_on, d.total_cents
          from fiscal_document d, organization o
@@ -388,13 +394,14 @@ pub async fn of_organization(
     security(("session" = [])),
     responses((status = 200, description = "XML FatturaPA", content_type = "application/xml"), (status = 404, body = ErrorBody)))]
 pub async fn xml(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
-    current.require(PERSON_READ).await?;
-    let data: Value =
-        crate::sql::query("select data from fiscal_document where id = $1 and kind = 'invoice'")
-            .bind(id)
-            .scalar_optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+    current.authorize(PaymentPolicy::view_any, ()).await?;
+    let data = models::FiscalDocument::query()
+        .filter(models::FiscalDocument::id.eq(id))
+        .filter(models::FiscalDocument::kind.eq("invoice"))
+        .first()
+        .await?
+        .and_then(|d| d.data)
+        .ok_or(AppError::NotFound)?;
     let xml = fattura_pa(&data).map_err(AppError::Internal)?;
     let name = format!(
         "IT{}_{}.xml",
