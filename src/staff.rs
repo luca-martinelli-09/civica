@@ -15,11 +15,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update};
+use laravel::time::Timestamp;
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::crypto;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{PAYOUT_MANAGE, PERSON_READ, STAFF_MANAGE, has};
+use crate::models::{
+    self, Compensation as Paid, Engagement as Assigned, LegalEntity, OptionItem, PayeeBankAccount,
+    PayoutBatch as Batch, StaffPolicy,
+};
+use crate::support::time::{from_naive, to_naive, to_utc};
 
 const IBAN_CONTEXT: &str = "payee_bank_account.iban";
 
@@ -35,6 +44,7 @@ const ROLES: [(&str, &str); 4] = [
 ];
 
 async fn ensure_roles(locale: &str) -> Result<(), AppError> {
+    // SQL: `on conflict do nothing returning id`: le voci solo a chi crea l'elenco
     let list: Option<Uuid> = crate::sql::query(
         "insert into option_list (code, name_i18n) values ('staff_roles', jsonb_build_object($1::text, 'Ruoli dello staff'))
          on conflict (tenant_id, code) do nothing returning id",
@@ -43,14 +53,12 @@ async fn ensure_roles(locale: &str) -> Result<(), AppError> {
     .await?;
     if let Some(list) = list {
         for (sort, (code, label)) in ROLES.iter().enumerate() {
-            crate::sql::query(
-                "insert into option_item (option_list_id, code, label_i18n, sort) values ($1, $2, jsonb_build_object($3::text, $4::text), $5)",
-            )
-            .bind(list)
-            .bind(code)
-            .bind(locale)
-            .bind(label)
-            .bind(sort as i32).exec()
+            create!(OptionItem {
+                option_list_id: list,
+                code: *code,
+                label_i18n: json!({ locale: label }),
+                sort: sort as i32,
+            })
             .await?;
         }
     }
@@ -78,6 +86,7 @@ pub struct Engagement {
     pub note: Option<String>,
 }
 
+// SQL (con `ENGAGEMENTS`): nomi da persona, sezione ed elenco dei ruoli, e il contratto in chrono
 const ENGAGEMENTS: &str = "select g.id, g.person_id, p.first_name || ' ' || p.last_name as person_name, g.section_id,
         coalesce(u.name_i18n ->> $1, u.name_i18n ->> 'it') as section_name, u.legal_entity_id, g.classification, g.role,
         coalesce((select coalesce(i.label_i18n ->> $1, i.label_i18n ->> 'it') from option_item i
@@ -100,7 +109,7 @@ pub async fn list(
     current: CurrentAccount,
     Query(q): Query<EngagementQuery>,
 ) -> Result<Json<Vec<Engagement>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(StaffPolicy::view_any, ()).await?;
     let rows = crate::sql::query_built(&format!(
         "{ENGAGEMENTS} where $2::uuid is null or g.person_id = $2
          order by g.valid_to is not null and g.valid_to < current_date, p.last_name, p.first_name"
@@ -155,21 +164,20 @@ pub async fn create(
     current: CurrentAccount,
     Json(e): Json<EngagementInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    current.require(STAFF_MANAGE).await?;
+    current.authorize(StaffPolicy::manage, ()).await?;
     check(&current.tenant.default_locale, &e).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into engagement (person_id, section_id, classification, role, valid_from, valid_to, rate, note)
-         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
-    )
-    .bind(e.person_id)
-    .bind(e.section_id)
-    .bind(&e.classification)
-    .bind(&e.role)
-    .bind(e.valid_from)
-    .bind(e.valid_to)
-    .bind(e.rate.as_ref().filter(|r| !r.is_null()))
-    .bind(e.note.as_deref().map(str::trim).filter(|n| !n.is_empty())).scalar_one()
-    .await?;
+    let id = create!(Assigned {
+        person_id: e.person_id,
+        section_id: e.section_id,
+        classification: &e.classification,
+        role: &e.role,
+        valid_from: from_naive(e.valid_from),
+        valid_to: e.valid_to.map(from_naive),
+        rate: e.rate.clone().filter(|r| !r.is_null()),
+        note: e.note.as_deref().map(str::trim).filter(|n| !n.is_empty()),
+    })
+    .await?
+    .id;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -181,21 +189,18 @@ pub async fn update(
     Path(id): Path<Uuid>,
     Json(e): Json<EngagementInput>,
 ) -> Result<StatusCode, AppError> {
-    current.require(STAFF_MANAGE).await?;
+    current.authorize(StaffPolicy::manage, ()).await?;
     check(&current.tenant.default_locale, &e).await?;
-    let done = crate::sql::query(
-        "update engagement set person_id = $2, section_id = $3, classification = $4, role = $5, valid_from = $6,
-                valid_to = $7, rate = $8, note = $9 where id = $1",
-    )
-    .bind(id)
-    .bind(e.person_id)
-    .bind(e.section_id)
-    .bind(&e.classification)
-    .bind(&e.role)
-    .bind(e.valid_from)
-    .bind(e.valid_to)
-    .bind(e.rate.as_ref().filter(|r| !r.is_null()))
-    .bind(e.note.as_deref().map(str::trim).filter(|n| !n.is_empty())).exec()
+    let done = update!(Assigned::query().filter(Assigned::id.eq(id)) {
+        person_id: e.person_id,
+        section_id: e.section_id,
+        classification: &e.classification,
+        role: &e.role,
+        valid_from: from_naive(e.valid_from),
+        valid_to: e.valid_to.map(from_naive),
+        rate: e.rate.clone().filter(|r| !r.is_null()),
+        note: e.note.as_deref().map(str::trim).filter(|n| !n.is_empty()),
+    })
     .await?;
     if done == 0 {
         return Err(AppError::NotFound);
@@ -230,7 +235,7 @@ pub async fn letter(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    current.require(STAFF_MANAGE).await?;
+    current.authorize(StaffPolicy::manage, ()).await?;
     let e: Engagement = crate::sql::query_built(&format!("{ENGAGEMENTS} where g.id = $2"))
         .bind(&current.tenant.default_locale)
         .bind(id)
@@ -245,10 +250,11 @@ pub async fn letter(
     let doc =
         crate::document_templates::issue_with(&current, "lettera-incarico", e.person_id, extra)
             .await?;
-    crate::sql::query("update engagement set letter_document_id = $2, letter_acknowledged_at = null where id = $1")
-        .bind(id)
-        .bind(doc).exec()
-        .await?;
+    update!(Assigned::query().filter(Assigned::id.eq(id)) {
+        letter_document_id: doc,
+        letter_acknowledged_at: None::<Timestamp>,
+    })
+    .await?;
     Ok((
         StatusCode::CREATED,
         Json(crate::structure::Saved { id: doc }),
@@ -275,12 +281,11 @@ pub async fn acknowledge(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    let done = crate::sql::query(
-        "update engagement set letter_acknowledged_at = now()
-         where id = $1 and person_id = $2 and letter_document_id is not null and letter_acknowledged_at is null",
-    )
-    .bind(id)
-    .bind(current.person_id).exec()
+    let done = update!(Assigned::query()
+        .filter(Assigned::id.eq(id) & Assigned::person_id.eq(current.person_id))
+        .filter(Assigned::letter_document_id.is_not_null() & Assigned::letter_acknowledged_at.is_null()) {
+        letter_acknowledged_at: laravel::now(),
+    })
     .await?;
     if done == 0 {
         return Err(AppError::NotFound);
@@ -309,6 +314,7 @@ async fn preview_of(
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<CompensationPreview, AppError> {
+    // SQL: lezioni e minuti svolti con `filter`, nel periodo in ora locale
     let (rate, lessons, minutes): (Option<Value>, i64, i64) = crate::sql::query(
         "select g.rate,
                 count(o.id) filter (where o.state is not null and o.active),
@@ -353,7 +359,7 @@ pub async fn preview(
     Path(id): Path<Uuid>,
     Query(p): Query<Period>,
 ) -> Result<Json<CompensationPreview>, AppError> {
-    current.require(STAFF_MANAGE).await?;
+    current.authorize(StaffPolicy::manage, ()).await?;
     let out = preview_of(id, p.from, p.to).await?;
     Ok(Json(out))
 }
@@ -378,23 +384,28 @@ pub async fn compensate(
     if c.period_end < c.period_start || c.amount_cents.is_some_and(|a| a < 0) {
         return Err(invalid("periodo e importo"));
     }
-    current.require(STAFF_MANAGE).await?;
+    current.authorize(StaffPolicy::manage, ()).await?;
     let p = preview_of(id, c.period_start, c.period_end).await?;
-    let saved: Uuid = crate::sql::query(
-        "insert into compensation (engagement_id, period_start, period_end, units, amount_cents, created_by_account_id)
-         values ($1, $2, $3, $4, $5, $6) returning id",
-    )
-    .bind(id)
-    .bind(c.period_start)
-    .bind(c.period_end)
-    .bind(p.units.map(|u| (u * 100.0).round() / 100.0))
-    .bind(c.amount_cents.unwrap_or(p.amount_cents))
-    .bind(current.id).scalar_one()
+    // ore o lezioni a due decimali (numeric(10,2))
+    let units = p
+        .units
+        .map(|u| format!("{u:.2}").parse::<laravel::numeric::Decimal>())
+        .transpose()
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+    let saved = create!(Paid {
+        engagement_id: id,
+        period_start: from_naive(c.period_start),
+        period_end: from_naive(c.period_end),
+        units,
+        amount_cents: c.amount_cents.unwrap_or(p.amount_cents),
+        created_by_account_id: current.id,
+    })
     .await
     .map_err(|e| match crate::sql::db_error(&e) {
         Some(db) if db.is_unique_violation() => invalid("compenso del periodo già registrato"),
         _ => e.into(),
-    })?;
+    })?
+    .id;
     Ok((
         StatusCode::CREATED,
         Json(crate::structure::Saved { id: saved }),
@@ -428,7 +439,8 @@ pub async fn compensations(
     current: CurrentAccount,
     Query(q): Query<CompensationQuery>,
 ) -> Result<Json<Vec<Compensation>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(StaffPolicy::view_any, ()).await?;
+    // SQL: nomi da incarico e persona, e il contratto in chrono
     let rows = crate::sql::query(
         "select c.id, c.engagement_id, g.person_id, p.first_name || ' ' || p.last_name as person_name,
                 c.period_start, c.period_end, c.amount_cents, c.payout_batch_id
@@ -454,15 +466,6 @@ pub struct PayeeAccount {
     pub entered_by_me: bool,
 }
 
-/// Lo staff o la persona stessa.
-async fn may_edit(current: &CurrentAccount, person: Uuid) -> Result<(), AppError> {
-    if person == current.person_id || has(current.id, STAFF_MANAGE).await? {
-        Ok(())
-    } else {
-        Err(AppError::Forbidden(STAFF_MANAGE))
-    }
-}
-
 /// Il conto valido del collaboratore (solo le ultime cifre). Lo staff o la persona stessa.
 #[utoipa::path(get, path = "/persons/{id}/payee-account", tag = "staff", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Option<PayeeAccount>)))]
@@ -470,14 +473,19 @@ pub async fn payee_account(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Option<PayeeAccount>>, AppError> {
-    may_edit(&current, person).await?;
-    let row = crate::sql::query(
-        "select id, iban_last4, holder_name, valid_from, verified_at, entered_by_account_id is not distinct from $2 as entered_by_me
-         from payee_bank_account where person_id = $1 and valid_to is null",
-    )
-    .bind(person)
-    .bind(current.id).optional()
-    .await?;
+    current.authorize(StaffPolicy::edit_person, &person).await?;
+    let row = PayeeBankAccount::query()
+        .filter(PayeeBankAccount::person_id.eq(person) & PayeeBankAccount::valid_to.is_null())
+        .first()
+        .await?
+        .map(|a| PayeeAccount {
+            id: a.id,
+            iban_last4: a.iban_last4,
+            holder_name: a.holder_name,
+            valid_from: to_naive(a.valid_from),
+            verified_at: a.verified_at.map(to_utc),
+            entered_by_me: a.entered_by_account_id == Some(current.id),
+        });
     Ok(Json(row))
 }
 
@@ -502,9 +510,10 @@ pub async fn set_payee_account(
     if p.holder_name.trim().is_empty() {
         return Err(invalid("intestatario"));
     }
-    may_edit(&current, person).await?;
-    crate::sql::query("update payee_bank_account set valid_to = current_date where person_id = $1 and valid_to is null")
-        .bind(person).exec()
+    current.authorize(StaffPolicy::edit_person, &person).await?;
+    PayeeBankAccount::query()
+        .filter(PayeeBankAccount::person_id.eq(person) & PayeeBankAccount::valid_to.is_null())
+        .update_values(values! { valid_to: db::raw!("current_date") })
         .await?;
     let enc = crypto::encrypt(
         &state.master_key,
@@ -513,16 +522,15 @@ pub async fn set_payee_account(
         iban.as_bytes(),
     )
     .await?;
-    let id: Uuid = crate::sql::query(
-        "insert into payee_bank_account (person_id, iban_enc, iban_last4, holder_name, entered_by_account_id)
-         values ($1, $2, $3, $4, $5) returning id",
-    )
-    .bind(person)
-    .bind(enc)
-    .bind(&iban[iban.len() - 4..])
-    .bind(p.holder_name.trim())
-    .bind(current.id).scalar_one()
-    .await?;
+    let id = create!(PayeeBankAccount {
+        person_id: person,
+        iban_enc: enc,
+        iban_last4: &iban[iban.len() - 4..],
+        holder_name: p.holder_name.trim(),
+        entered_by_account_id: current.id,
+    })
+    .await?
+    .id;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -533,14 +541,13 @@ pub async fn set_payee_account(
     responses((status = 204), (status = 400, body = ErrorBody, description = "`staff.invalid`: chi verifica non è chi ha inserito"),
               (status = 404, body = ErrorBody)))]
 pub async fn verify(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(PAYOUT_MANAGE).await?;
-    let done = crate::sql::query(
-        "update payee_bank_account set verified_by_account_id = $2, verified_at = now()
-         where id = $1 and valid_to is null and verified_at is null",
-    )
-    .bind(id)
-    .bind(current.id)
-    .exec()
+    current.authorize(StaffPolicy::pay, ()).await?;
+    let done = update!(PayeeBankAccount::query()
+        .filter(PayeeBankAccount::id.eq(id) & PayeeBankAccount::valid_to.is_null())
+        .filter(PayeeBankAccount::verified_at.is_null()) {
+        verified_by_account_id: current.id,
+        verified_at: laravel::now(),
+    })
     .await
     .map_err(|e| match crate::sql::db_error(&e) {
         Some(db) if db.is_check_violation() => {
@@ -585,17 +592,17 @@ pub async fn prepare(
     current: CurrentAccount,
     Json(p): Json<PayoutInput>,
 ) -> Result<(StatusCode, Json<Payout>), AppError> {
-    current.require(PAYOUT_MANAGE).await?;
-    let iban: Option<String> =
-        crate::sql::query("select sepa_iban from legal_entity where id = $1")
-            .bind(p.legal_entity_id)
-            .scalar_optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+    current.authorize(StaffPolicy::pay, ()).await?;
+    let iban = LegalEntity::query()
+        .filter(LegalEntity::id.eq(p.legal_entity_id))
+        .value(LegalEntity::sepa_iban)
+        .await?
+        .ok_or(AppError::NotFound)?;
     if iban.is_none() {
         return Err(invalid("l'entità non ha l'IBAN da cui pagare"));
     }
     // le righe dei compensi da pagare si bloccano: una distinta alla volta
+    // SQL: `for update of c` con il conto valido in `left join`
     let rows: Vec<(Uuid, String, i64, Option<Uuid>, bool)> = crate::sql::query(
         "select c.id, p.first_name || ' ' || p.last_name, c.amount_cents, a.id, a.verified_at is not null
          from compensation c
@@ -609,22 +616,22 @@ pub async fn prepare(
     )
     .bind(p.legal_entity_id).all()
     .await?;
-    let id: Uuid = crate::sql::query(
-        "insert into payout_batch (legal_entity_id, execution_date, created_by_account_id) values ($1, $2, $3) returning id",
-    )
-    .bind(p.legal_entity_id)
-    .bind(p.execution_date)
-    .bind(current.id).scalar_one()
-    .await?;
+    let id = create!(Batch {
+        legal_entity_id: p.legal_entity_id,
+        execution_date: from_naive(p.execution_date),
+        created_by_account_id: current.id,
+    })
+    .await?
+    .id;
     let (mut included, mut excluded) = (vec![], vec![]);
     for (compensation, name, amount, account, verified) in rows {
         match (account, verified) {
             (Some(account), true) => {
-                crate::sql::query("update compensation set payout_batch_id = $2, paid_to_account_id = $3 where id = $1")
-                    .bind(compensation)
-                    .bind(id)
-                    .bind(account).exec()
-                    .await?;
+                update!(Paid::query().filter(Paid::id.eq(compensation)) {
+                    payout_batch_id: id,
+                    paid_to_account_id: account,
+                })
+                .await?;
                 included.push(PayoutLine {
                     person_name: name,
                     amount_cents: amount,
@@ -646,6 +653,7 @@ pub async fn prepare(
         }
     }
     // i rimborsi spese approvati, con le stesse regole sull'IBAN
+    // SQL: `for update of c` con il conto valido in `left join`
     let claims: Vec<(Uuid, String, i64, Option<Uuid>, bool)> = crate::sql::query(
         "select c.id, p.first_name || ' ' || p.last_name || ' (rimborso)', c.amount_cents, a.id, a.verified_at is not null
          from expense_claim c
@@ -660,11 +668,11 @@ pub async fn prepare(
     for (claim, name, amount, account, verified) in claims {
         match (account, verified) {
             (Some(account), true) => {
-                crate::sql::query("update expense_claim set payout_batch_id = $2, paid_to_account_id = $3 where id = $1")
-                    .bind(claim)
-                    .bind(id)
-                    .bind(account).exec()
-                    .await?;
+                update!(models::ExpenseClaim::query().filter(models::ExpenseClaim::id.eq(claim)) {
+                    payout_batch_id: id,
+                    paid_to_account_id: account,
+                })
+                .await?;
                 included.push(PayoutLine {
                     person_name: name,
                     amount_cents: amount,
@@ -714,7 +722,8 @@ pub struct PayoutBatch {
 #[utoipa::path(get, path = "/payout-batches", tag = "staff", security(("session" = [])),
     responses((status = 200, body = Vec<PayoutBatch>)))]
 pub async fn batches(current: CurrentAccount) -> Result<Json<Vec<PayoutBatch>>, AppError> {
-    current.require(PAYOUT_MANAGE).await?;
+    current.authorize(StaffPolicy::pay, ()).await?;
+    // SQL: conteggi e somme di due tabelle per distinta, e il contratto in chrono
     let rows = crate::sql::query(
         "select b.id, b.legal_entity_id, b.execution_date, b.status,
                 (select count(*) from compensation c where c.payout_batch_id = b.id)
@@ -740,14 +749,12 @@ pub async fn xml(
     Path(id): Path<Uuid>,
 ) -> Result<Response, AppError> {
     use crate::bank_files::{euros, xml_escape};
-    current.require(PAYOUT_MANAGE).await?;
-    let (name, debtor_iban, execution, created): (String, Option<String>, NaiveDate, DateTime<Utc>) = crate::sql::query(
-        "select e.name, e.sepa_iban, b.execution_date, b.created_at from payout_batch b
-         join legal_entity e on e.tenant_id = b.tenant_id and e.id = b.legal_entity_id where b.id = $1",
-    )
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    current.authorize(StaffPolicy::pay, ()).await?;
+    let batch = Batch::find(id).await?.ok_or(AppError::NotFound)?;
+    let entity = LegalEntity::find_or_fail(batch.legal_entity_id).await?;
+    let (name, debtor_iban) = (entity.name, entity.sepa_iban);
+    let (execution, created) = (to_naive(batch.execution_date), to_utc(batch.created_at));
+    // SQL: `union all` di compensi e rimborsi con le causali composte
     let rows: Vec<Transfer> = crate::sql::query(
         "select c.id, a.holder_name, a.iban_enc,
                 'Compenso ' || p.first_name || ' ' || p.last_name || ' dal ' || to_char(c.period_start, 'DD/MM/YYYY')
@@ -818,7 +825,7 @@ pub async fn xml(
         .into_response())
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct StaffRole {
     pub code: String,
     pub label: String,
@@ -829,15 +836,19 @@ pub struct StaffRole {
 #[utoipa::path(get, path = "/staff-roles", tag = "staff", security(("session" = [])),
     responses((status = 200, body = Vec<StaffRole>)))]
 pub async fn roles(current: CurrentAccount) -> Result<Json<Vec<StaffRole>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(StaffPolicy::view_any, ()).await?;
     let locale = &current.tenant.default_locale;
     ensure_roles(locale).await?;
-    let rows = crate::sql::query(
-        "select i.code, coalesce(i.label_i18n ->> $1, i.label_i18n ->> 'it') as label
-         from option_item i join option_list l on l.tenant_id = i.tenant_id and l.id = i.option_list_id
-         where l.code = 'staff_roles' and i.active order by i.sort, i.code",
-    )
-    .bind(locale).all()
-    .await?;
+    let rows = db::table("option_item as i")
+        .join("option_list as l", col("l.id").eq(col("i.option_list_id")))
+        .select(["i.code"])
+        .add_select([
+            db::raw!("coalesce(i.label_i18n ->> {locale}, i.label_i18n ->> 'it')").alias("label"),
+        ])
+        .filter(col("l.code").eq("staff_roles") & col("i.active").eq(true))
+        .order_by("i.sort")
+        .order_by("i.code")
+        .get()
+        .await?;
     Ok(Json(rows))
 }
