@@ -1,22 +1,23 @@
 //! Struttura dell'ente (piano F1): entità giuridiche con forma e iscrizioni a registri, tipi di
 //! unità, unità organizzative e stagioni. Tutto si configura dal back-office, senza sviluppo.
 
-use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::{Relation as _, create, update as save};
+use laravel::prelude::Enum;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
-use crate::permissions::STRUCTURE_MANAGE;
-
-/// Nome tradotto nella lingua dell'ente, poi italiano, poi il primo disponibile.
-const NAME: &str = "coalesce(name_i18n ->> $1, name_i18n ->> 'it', (select value from jsonb_each_text(name_i18n) limit 1))";
+use crate::models::{self, LegalEntityPolicy, SeasonPolicy, SectionPolicy};
+use crate::support::time::{from_naive, to_naive};
 
 fn valid_code(code: &str) -> Result<String, AppError> {
     let code = code.trim().to_lowercase();
@@ -77,7 +78,7 @@ fn db_error(e: laravel::Error) -> AppError {
 
 // ───────────────────────── Lettura ─────────────────────────
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct LegalForm {
     pub code: String,
     pub name: String,
@@ -85,7 +86,7 @@ pub struct LegalForm {
     pub can_be_ets: bool,
 }
 
-#[derive(Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Registration {
     /// Registro, es. `sport_registry`, `runts`, `regional_music_schools`, `pa_recognition`.
     pub registry: String,
@@ -94,7 +95,7 @@ pub struct Registration {
     pub until: Option<NaiveDate>,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct LegalEntity {
     pub id: Uuid,
     pub code: String,
@@ -117,18 +118,17 @@ pub struct LegalEntity {
     pub payment_instructions: Option<String>,
     /// Stripe: assente = non collegata, falso = onboarding da completare, vero = incassa.
     pub stripe_charges_enabled: Option<bool>,
-    #[sqlx(json)]
     pub registrations: Vec<Registration>,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct UnitType {
     pub id: Uuid,
     pub code: String,
     pub name: String,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct Unit {
     pub id: Uuid,
     pub code: String,
@@ -138,7 +138,7 @@ pub struct Unit {
     pub active: bool,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct Season {
     pub id: Uuid,
     pub code: String,
@@ -146,6 +146,18 @@ pub struct Season {
     pub ends_on: NaiveDate,
     /// `draft`, `open`, `closed`.
     pub status: String,
+}
+
+impl From<models::Season> for Season {
+    fn from(s: models::Season) -> Self {
+        Self {
+            id: s.id,
+            code: s.code,
+            starts_on: to_naive(s.starts_on),
+            ends_on: to_naive(s.ends_on),
+            status: s.status.code().to_owned(),
+        }
+    }
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -157,55 +169,101 @@ pub struct Structure {
     pub seasons: Vec<Season>,
 }
 
+/// Le stagioni dalla più recente.
+async fn all_seasons() -> Result<Vec<Season>, AppError> {
+    let seasons = models::Season::query()
+        .order_by(models::Season::starts_on.desc())
+        .get()
+        .await?;
+    Ok(seasons.into_iter().map(Season::from).collect())
+}
+
+/// Le unità (tutte o solo le attive), per nome nella lingua dell'ente.
+async fn sections(locale: &str, only_active: bool) -> Result<Vec<Unit>, AppError> {
+    Ok(db::table("section")
+        .select(["id", "code"])
+        .add_select([models::name_in(locale).alias("name")])
+        .add_select(["legal_entity_id", "unit_type_id", "active"])
+        .when(only_active, |q| q.filter(col("active").eq(true)))
+        .order_by(db::raw!("not active"))
+        .order_by("name")
+        .get()
+        .await?)
+}
+
 /// Tutta la struttura dell'ente, per la pagina Organizzazione. Permesso `structure.manage`.
 #[utoipa::path(get, path = "/structure", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Structure), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn get(current: CurrentAccount) -> Result<Json<Structure>, AppError> {
-    current.require(STRUCTURE_MANAGE).await?;
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
     let locale = &current.tenant.default_locale;
-    let legal_forms = crate::sql::query_built(&format!(
-        "select code, {NAME} as name, has_members, can_be_ets from platform.legal_form order by code = 'other', 2"
-    ))
-    .bind(locale).all()
-    .await?;
-    let legal_entities = crate::sql::query(
-        "select e.id, e.code, e.name, e.legal_form, e.ets_branch, e.tax_code, e.vat_number, e.address,
-                e.fiscal_year_start_month, e.stamp_duty, e.stamp_duty_text, e.credit_validity_months,
-                e.sepa_iban, e.payment_instructions,
-                (select s.charges_enabled from platform.stripe_account s
-                 where s.tenant_id = e.tenant_id and s.legal_entity_id = e.id) as stripe_charges_enabled,
-                coalesce((select jsonb_agg(jsonb_build_object('registry', r.registry, 'number', r.number,
-                                                              'since', r.since, 'until', r.until)
-                                           order by r.registry)
-                          from legal_entity_registration r
-                          where r.tenant_id = e.tenant_id and r.legal_entity_id = e.id), '[]') as registrations
-         from legal_entity e order by e.name",
-    ).all()
-    .await?;
-    let unit_types = crate::sql::query_built(&format!(
-        "select id, code, {NAME} as name from unit_type order by 3"
-    ))
-    .bind(locale)
-    .all()
-    .await?;
-    let units = crate::sql::query_built(&format!(
-        "select id, code, {NAME} as name, legal_entity_id, unit_type_id, active from section
-         order by not active, 3"
-    ))
-    .bind(locale)
-    .all()
-    .await?;
-    let seasons = crate::sql::query(
-        "select id, code, starts_on, ends_on, status from season order by starts_on desc",
-    )
-    .all()
-    .await?;
+    let legal_forms = db::table("platform.legal_form")
+        .select(["code"])
+        .add_select([models::name_in(locale).alias("name")])
+        .add_select(["has_members", "can_be_ets"])
+        .order_by(db::raw!("code = 'other'"))
+        .order_by("name")
+        .get()
+        .await?;
+    let entities = models::LegalEntity::query()
+        .with(
+            models::LegalEntity::registrations
+                .query(|r| r.order_by(models::LegalEntityRegistration::registry)),
+        )
+        .order_by(models::LegalEntity::name)
+        .get()
+        .await?;
+    // platform.stripe_account non ha la RLS: il join con legal_entity tiene solo l'ente
+    let stripe: Vec<(Uuid, bool)> = db::table("platform.stripe_account as s")
+        .join(
+            "legal_entity as e",
+            col("e.tenant_id").eq(col("s.tenant_id")) & col("e.id").eq(col("s.legal_entity_id")),
+        )
+        .select(["s.legal_entity_id", "s.charges_enabled"])
+        .get()
+        .await?;
+    let legal_entities = entities
+        .into_iter()
+        .map(|e| LegalEntity {
+            stripe_charges_enabled: stripe.iter().find(|(id, _)| *id == e.id).map(|s| s.1),
+            registrations: e
+                .registrations
+                .iter()
+                .map(|r| Registration {
+                    registry: r.registry.clone(),
+                    number: r.number.clone(),
+                    since: r.since.map(to_naive),
+                    until: r.until.map(to_naive),
+                })
+                .collect(),
+            id: e.id,
+            code: e.code,
+            name: e.name,
+            legal_form: e.legal_form,
+            ets_branch: e.ets_branch,
+            tax_code: e.tax_code,
+            vat_number: e.vat_number,
+            address: e.address,
+            fiscal_year_start_month: e.fiscal_year_start_month,
+            stamp_duty: e.stamp_duty,
+            stamp_duty_text: e.stamp_duty_text,
+            credit_validity_months: e.credit_validity_months,
+            sepa_iban: e.sepa_iban,
+            payment_instructions: e.payment_instructions,
+        })
+        .collect();
+    let unit_types = db::table("unit_type")
+        .select(["id", "code"])
+        .add_select([models::name_in(locale).alias("name")])
+        .order_by("name")
+        .get()
+        .await?;
     Ok(Json(Structure {
         legal_forms,
         legal_entities,
         unit_types,
-        units,
-        seasons,
+        units: sections(locale, false).await?,
+        seasons: all_seasons().await?,
     }))
 }
 
@@ -296,21 +354,18 @@ fn validate_entity(mut e: LegalEntityInput) -> Result<LegalEntityInput, AppError
     Ok(e)
 }
 
-async fn save_registrations(entity: Uuid, registrations: &[Registration]) -> Result<(), AppError> {
-    crate::sql::query("delete from legal_entity_registration where legal_entity_id = $1")
-        .bind(entity)
-        .exec()
-        .await?;
+async fn save_registrations(
+    entity: &models::LegalEntity,
+    registrations: &[Registration],
+) -> Result<(), AppError> {
+    entity.registrations().delete().await?;
     for r in registrations {
-        crate::sql::query(
-            "insert into legal_entity_registration (legal_entity_id, registry, number, since, until)
-             values ($1, $2, $3, $4, $5)",
-        )
-        .bind(entity)
-        .bind(&r.registry)
-        .bind(&r.number)
-        .bind(r.since)
-        .bind(r.until).exec()
+        create!(entity.registrations() {
+            registry: &r.registry,
+            number: &r.number,
+            since: r.since.map(from_naive),
+            until: r.until.map(from_naive),
+        })
         .await?;
     }
     Ok(())
@@ -333,29 +388,26 @@ pub async fn create_entity(
     Json(input): Json<LegalEntityInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let e = validate_entity(input)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into legal_entity (code, name, legal_form, ets_branch, tax_code, vat_number, address,
-                                   fiscal_year_start_month, stamp_duty, stamp_duty_text, credit_validity_months,
-                                   sepa_iban, payment_instructions)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id",
-    )
-    .bind(&e.code)
-    .bind(&e.name)
-    .bind(&e.legal_form)
-    .bind(e.ets_branch)
-    .bind(&e.tax_code)
-    .bind(&e.vat_number)
-    .bind(&e.address)
-    .bind(e.fiscal_year_start_month)
-    .bind(&e.stamp_duty)
-    .bind(&e.stamp_duty_text)
-    .bind(e.credit_validity_months)
-    .bind(&e.sepa_iban)
-    .bind(&e.payment_instructions).scalar_one()
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
+    let entity = create!(models::LegalEntity {
+        code: e.code,
+        name: e.name,
+        legal_form: e.legal_form,
+        ets_branch: e.ets_branch,
+        tax_code: e.tax_code,
+        vat_number: e.vat_number,
+        address: e.address,
+        fiscal_year_start_month: e.fiscal_year_start_month,
+        stamp_duty: e.stamp_duty,
+        stamp_duty_text: e.stamp_duty_text,
+        credit_validity_months: e.credit_validity_months,
+        sepa_iban: e.sepa_iban,
+        payment_instructions: e.payment_instructions,
+    })
     .await
     .map_err(db_error)?;
-    save_registrations(id, &e.registrations).await?;
+    save_registrations(&entity, &e.registrations).await?;
+    let id = entity.id;
     events::emit("legal_entity.created", "legal_entity", id, json!({})).await?;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
@@ -373,35 +425,26 @@ pub async fn update_entity(
     Json(input): Json<LegalEntityInput>,
 ) -> Result<StatusCode, AppError> {
     let e = validate_entity(input)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let updated = crate::sql::query(
-        "update legal_entity set code = $2, name = $3, legal_form = $4, ets_branch = $5, tax_code = $6,
-                vat_number = $7, address = $8, fiscal_year_start_month = $9, stamp_duty = $10,
-                stamp_duty_text = $11, credit_validity_months = $12,
-                sepa_iban = $13, payment_instructions = $14
-         where id = $1",
-    )
-    .bind(id)
-    .bind(&e.code)
-    .bind(&e.name)
-    .bind(&e.legal_form)
-    .bind(e.ets_branch)
-    .bind(&e.tax_code)
-    .bind(&e.vat_number)
-    .bind(&e.address)
-    .bind(e.fiscal_year_start_month)
-    .bind(&e.stamp_duty)
-    .bind(&e.stamp_duty_text)
-    .bind(e.credit_validity_months)
-    .bind(&e.sepa_iban)
-    .bind(&e.payment_instructions).exec()
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
+    let mut entity = models::LegalEntity::find_or_fail(id).await?;
+    save!(entity {
+        code: e.code,
+        name: e.name,
+        legal_form: e.legal_form,
+        ets_branch: e.ets_branch,
+        tax_code: e.tax_code,
+        vat_number: e.vat_number,
+        address: e.address,
+        fiscal_year_start_month: e.fiscal_year_start_month,
+        stamp_duty: e.stamp_duty,
+        stamp_duty_text: e.stamp_duty_text,
+        credit_validity_months: e.credit_validity_months,
+        sepa_iban: e.sepa_iban,
+        payment_instructions: e.payment_instructions,
+    })
     .await
-    .map_err(db_error)?
-    ;
-    if updated == 0 {
-        return Err(AppError::NotFound);
-    }
-    save_registrations(id, &e.registrations).await?;
+    .map_err(db_error)?;
+    save_registrations(&entity, &e.registrations).await?;
     events::emit("legal_entity.updated", "legal_entity", id, json!({})).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -426,15 +469,14 @@ pub async fn create_unit_type(
     Json(input): Json<UnitTypeInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let (code, name) = (valid_code(&input.code)?, required(&input.name)?);
-    current.require(STRUCTURE_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into unit_type (code, name_i18n) values ($1, jsonb_build_object($2::text, $3::text)) returning id",
-    )
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(name).scalar_one()
+    current.authorize(LegalEntityPolicy::manage, ()).await?;
+    let id = create!(models::UnitType {
+        code,
+        name_i18n: json!({ current.tenant.default_locale.as_str(): name }),
+    })
     .await
-    .map_err(db_error)?;
+    .map_err(db_error)?
+    .id;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
 
@@ -453,12 +495,8 @@ pub struct UnitInput {
 #[utoipa::path(get, path = "/units", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<Unit>)))]
 pub async fn units(current: CurrentAccount) -> Result<Json<Vec<Unit>>, AppError> {
-    current.require(crate::permissions::PERSON_READ).await?;
-    let rows = crate::sql::query_built(&format!(
-        "select id, code, {NAME} as name, legal_entity_id, unit_type_id, active from section where active order by 3"
-    ))
-    .bind(&current.tenant.default_locale).all()
-    .await?;
+    current.authorize(SectionPolicy::view_any, ()).await?;
+    let rows = sections(&current.tenant.default_locale, true).await?;
     Ok(Json(rows))
 }
 
@@ -466,12 +504,8 @@ pub async fn units(current: CurrentAccount) -> Result<Json<Vec<Unit>>, AppError>
 #[utoipa::path(get, path = "/seasons", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<Season>)))]
 pub async fn seasons(current: CurrentAccount) -> Result<Json<Vec<Season>>, AppError> {
-    current.require(crate::permissions::PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select id, code, starts_on, ends_on, status from season order by starts_on desc",
-    )
-    .all()
-    .await?;
+    current.authorize(SeasonPolicy::view_any, ()).await?;
+    let rows = all_seasons().await?;
     Ok(Json(rows))
 }
 
@@ -486,20 +520,17 @@ pub async fn create_unit(
     Json(input): Json<UnitInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let (code, name) = (valid_code(&input.code)?, required(&input.name)?);
-    current.require(STRUCTURE_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into section (code, name_i18n, legal_entity_id, unit_type_id, active)
-         values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6) returning id",
-    )
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(name)
-    .bind(input.legal_entity_id)
-    .bind(input.unit_type_id)
-    .bind(input.active)
-    .scalar_one()
+    current.authorize(SectionPolicy::manage, ()).await?;
+    let id = create!(models::Section {
+        code,
+        name_i18n: json!({ current.tenant.default_locale.as_str(): name }),
+        legal_entity_id: input.legal_entity_id,
+        unit_type_id: input.unit_type_id,
+        active: input.active,
+    })
     .await
-    .map_err(db_error)?;
+    .map_err(db_error)?
+    .id;
     events::emit("unit.created", "section", id, json!({})).await?;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
@@ -516,38 +547,43 @@ pub async fn update_unit(
     Json(input): Json<UnitInput>,
 ) -> Result<StatusCode, AppError> {
     let (code, name) = (valid_code(&input.code)?, required(&input.name)?);
-    current.require(STRUCTURE_MANAGE).await?;
-    let updated = crate::sql::query(
-        "update section set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
-                legal_entity_id = $5, unit_type_id = $6, active = $7
-         where id = $1",
-    )
-    .bind(id)
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(name)
-    .bind(input.legal_entity_id)
-    .bind(input.unit_type_id)
-    .bind(input.active).exec()
-    .await
-    .map_err(db_error)?
-    ;
-    if updated == 0 {
-        return Err(AppError::NotFound);
+    current.authorize(SectionPolicy::manage, ()).await?;
+    let mut unit = models::Section::find_or_fail(id).await?;
+    let mut name_i18n = unit.name_i18n.clone();
+    if let Value::Object(names) = &mut name_i18n {
+        names.insert(current.tenant.default_locale.clone(), name.into());
     }
+    save!(unit {
+        code,
+        name_i18n,
+        legal_entity_id: input.legal_entity_id,
+        unit_type_id: input.unit_type_id,
+        active: input.active,
+    })
+    .await
+    .map_err(db_error)?;
     events::emit("unit.updated", "section", id, json!({})).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 // ───────────────────────── Stagioni ─────────────────────────
 
-#[derive(Clone, Copy, Deserialize, sqlx::Type, utoipa::ToSchema)]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SeasonStatus {
     Draft,
     Open,
     Closed,
+}
+
+impl SeasonStatus {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Open => "open",
+            Self::Closed => "closed",
+        }
+    }
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -581,16 +617,16 @@ pub async fn create_season(
     Json(input): Json<SeasonInput>,
 ) -> Result<(StatusCode, Json<Saved>), AppError> {
     let code = validate_season(&input)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into season (code, starts_on, ends_on, status) values ($1, $2, $3, $4) returning id",
-    )
-    .bind(code)
-    .bind(input.starts_on)
-    .bind(input.ends_on)
-    .bind(input.status).scalar_one()
+    current.authorize(SeasonPolicy::manage, ()).await?;
+    let id = create!(models::Season {
+        code,
+        starts_on: from_naive(input.starts_on),
+        ends_on: from_naive(input.ends_on),
+        status: input.status,
+    })
     .await
-    .map_err(db_error)?;
+    .map_err(db_error)?
+    .id;
     Ok((StatusCode::CREATED, Json(Saved { id })))
 }
 
@@ -606,21 +642,16 @@ pub async fn update_season(
     Json(input): Json<SeasonInput>,
 ) -> Result<StatusCode, AppError> {
     let code = validate_season(&input)?;
-    current.require(STRUCTURE_MANAGE).await?;
-    let updated = crate::sql::query(
-        "update season set code = $2, starts_on = $3, ends_on = $4, status = $5 where id = $1",
-    )
-    .bind(id)
-    .bind(code)
-    .bind(input.starts_on)
-    .bind(input.ends_on)
-    .bind(input.status)
-    .exec()
+    current.authorize(SeasonPolicy::manage, ()).await?;
+    let mut season = models::Season::find_or_fail(id).await?;
+    save!(season {
+        code,
+        starts_on: from_naive(input.starts_on),
+        ends_on: from_naive(input.ends_on),
+        status: input.status,
+    })
     .await
     .map_err(db_error)?;
-    if updated == 0 {
-        return Err(AppError::NotFound);
-    }
     Ok(StatusCode::NO_CONTENT)
 }
 

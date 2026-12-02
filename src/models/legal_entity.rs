@@ -1,0 +1,44 @@
+use laravel::auth::{Access, policy};
+use laravel::model::{HasMany, model};
+use laravel::str::Uuid;
+
+use crate::auth::CurrentAccount;
+use crate::models::LegalEntityRegistration;
+use crate::permissions::STRUCTURE_MANAGE;
+
+/// Entità giuridica dell'ente (associazione, ramo ETS…), con forma e dati fiscali.
+#[model(table = "legal_entity")]
+pub struct LegalEntity {
+    #[default]
+    pub tenant_id: Uuid,
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub legal_form: String,
+    #[default]
+    pub ets_branch: bool,
+    pub tax_code: String,
+    pub vat_number: Option<String>,
+    pub address: Option<String>,
+    #[default]
+    pub fiscal_year_start_month: i16,
+    #[default]
+    pub stamp_duty: String,
+    pub stamp_duty_text: Option<String>,
+    pub credit_validity_months: Option<i16>,
+    pub sepa_iban: Option<String>,
+    pub payment_instructions: Option<String>,
+
+    #[has_many]
+    pub registrations: HasMany<LegalEntityRegistration>,
+}
+
+pub struct LegalEntityPolicy;
+
+#[policy]
+impl LegalEntityPolicy {
+    /// Struttura dell'ente: entità, tipi di unità, unità e stagioni.
+    pub async fn manage(account: &CurrentAccount) -> laravel::Result<Access> {
+        account.permits(STRUCTURE_MANAGE).await
+    }
+}

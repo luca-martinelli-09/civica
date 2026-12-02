@@ -7,6 +7,9 @@ mod custom_field_group;
 mod document_request;
 mod guardian_signature;
 mod guardianship;
+mod legal_entity;
+mod legal_entity_registration;
+mod legal_form;
 mod notice;
 mod option_item;
 mod option_list;
@@ -20,8 +23,11 @@ mod person_relation;
 mod person_relationship;
 mod relation_type;
 mod relationship_type;
+mod season;
+mod section;
 mod standing_group;
 mod standing_group_membership;
+mod unit_type;
 
 pub use account::Account;
 pub use consent::{Consent, ConsentPolicy};
@@ -29,6 +35,9 @@ pub use custom_field_group::{CustomFieldGroup, CustomFieldGroupPolicy};
 pub use document_request::{DocumentRequest, DocumentRequestPolicy, RequestKind, RequestStatus};
 pub use guardian_signature::GuardianSignature;
 pub use guardianship::{EndReason, GuardianKind, Guardianship, GuardianshipPolicy};
+pub use legal_entity::{LegalEntity, LegalEntityPolicy};
+pub use legal_entity_registration::LegalEntityRegistration;
+pub use legal_form::LegalForm;
 pub use notice::{Notice, NoticePolicy};
 pub use option_item::OptionItem;
 pub use option_list::{OptionList, OptionListPolicy};
@@ -42,8 +51,11 @@ pub use person_relation::{PersonRelation, PersonRelationPolicy};
 pub use person_relationship::{PersonRelationship, PersonRelationshipPolicy};
 pub use relation_type::{RelationTarget, RelationType, RelationTypePolicy};
 pub use relationship_type::{RelationshipType, RelationshipTypePolicy};
+pub use season::{Season, SeasonPolicy};
+pub use section::{Section, SectionPolicy};
 pub use standing_group::{StandingGroup, StandingGroupPolicy};
 pub use standing_group_membership::{StandingGroupMembership, StandingGroupMembershipPolicy};
+pub use unit_type::UnitType;
 
 /// Il testo di una colonna `…_i18n` nella lingua `locale`, altrimenti in italiano, altrimenti il
 /// primo che c'è (come `name_in`, ma in Rust: i jsonb arrivano con le chiavi nel loro ordine).
