@@ -10,12 +10,13 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use laravel::auth::Authorizable as _;
+use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::Valid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::models::{PersonNote, PersonNotePolicy};
+use crate::models::{self, PersonNote, PersonNotePolicy};
 use crate::permissions::PERSON_READ;
 
 #[derive(
@@ -74,6 +75,7 @@ pub async fn timeline(
               join person p on p.tenant_id = a.tenant_id and p.id = a.person_id where a.id = {account})"
         )
     };
+    // SQL: note e fatti in un `union all`, con nomi da sottoquery e condizioni sul jsonb
     let items = crate::sql::query_built(&format!(
         "select * from (
              select n.id, n.created_at as at, {} as author, null::text as event_type, n.body,
@@ -126,13 +128,16 @@ async fn check_role(account: Uuid, input: &NoteInput) -> Result<Option<Uuid>, Ap
         return Ok(None);
     };
     let role = input.role_id.ok_or(AppError::NoteRoleNotHeld)?;
-    let held: bool = crate::sql::query(
-        "select exists (select 1 from role_assignment where account_id = $1 and role_id = $2
-                        and current_date >= valid_from and (valid_to is null or current_date <= valid_to))",
-    )
-    .bind(account)
-    .bind(role).scalar_one()
-    .await?;
+    let held = models::RoleAssignment::query()
+        .filter(
+            models::RoleAssignment::account_id.eq(account)
+                & models::RoleAssignment::role_id.eq(role)
+                & db::raw!(
+                    "current_date >= valid_from and (valid_to is null or current_date <= valid_to)"
+                ),
+        )
+        .exists()
+        .await?;
     if held {
         Ok(Some(role))
     } else {
