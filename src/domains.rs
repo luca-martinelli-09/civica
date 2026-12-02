@@ -12,10 +12,16 @@ use axum_extra::extract::CookieJar;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::{create, update};
+use laravel::time::{Dates as _, ToSpan as _};
+
 use crate::AppState;
 use crate::auth::{CurrentAccount, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::DOMAIN_MANAGE;
+use crate::models::{AuthToken, TenantDomain, TenantDomainPolicy};
+use crate::support::time::to_utc;
 use crate::tenancy::{Tenant, host_name, slug_from_host};
 
 /// Nome del record TXT di verifica: `_verifica.<host>`.
@@ -45,6 +51,20 @@ pub struct DomainList {
 const COLUMNS: &str =
     "host, status, verification_token, is_primary, allow_backoffice, verified_at, last_checked_at";
 
+impl From<TenantDomain> for Domain {
+    fn from(d: TenantDomain) -> Self {
+        Self {
+            host: d.host,
+            status: d.status,
+            verification_token: d.verification_token,
+            is_primary: d.is_primary,
+            allow_backoffice: d.allow_backoffice,
+            verified_at: d.verified_at.map(to_utc),
+            last_checked_at: d.last_checked_at.map(to_utc),
+        }
+    }
+}
+
 /// Domini propri dell'ente. Permesso `domain.manage`.
 #[utoipa::path(get, path = "/domains", tag = "domains", security(("session" = [])),
     responses((status = 200, body = DomainList), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
@@ -52,14 +72,15 @@ pub async fn list(
     State(state): State<AppState>,
     current: CurrentAccount,
 ) -> Result<Json<DomainList>, AppError> {
-    current.require(DOMAIN_MANAGE).await?;
-    let items = crate::sql::query_built(&format!(
-        "select {COLUMNS} from platform.tenant_domain where tenant_id = $1 order by is_primary desc, host"
-    ))
-    .bind(current.tenant.id).all::<Domain>()
-    .await?;
+    current.authorize(TenantDomainPolicy::manage, ()).await?;
+    let items = TenantDomain::query()
+        .filter(TenantDomain::tenant_id.eq(current.tenant.id))
+        .order_by(TenantDomain::is_primary.desc())
+        .order_by(TenantDomain::host)
+        .get()
+        .await?;
     Ok(Json(DomainList {
-        items,
+        items: items.into_iter().map(Domain::from).collect(),
         cname_target: state.cname_target.as_deref().map(str::to_owned),
     }))
 }
@@ -101,7 +122,8 @@ pub async fn add(
     Json(req): Json<NewDomain>,
 ) -> Result<(StatusCode, Json<Domain>), AppError> {
     let host = valid_host(&req.host, &state.base_domain).ok_or(AppError::DomainInvalid)?;
-    current.require(DOMAIN_MANAGE).await?;
+    current.authorize(TenantDomainPolicy::manage, ()).await?;
+    // SQL: upsert che riprende il dominio solo se non è attivo per un altro ente (`where`)
     let domain = crate::sql::query_built(&format!(
         "insert into platform.tenant_domain (host, tenant_id, verification_token) values ($1, $2, $3)
          on conflict (host) do update
@@ -118,15 +140,13 @@ pub async fn add(
     Ok((StatusCode::CREATED, Json(domain)))
 }
 
-async fn own_domain(tenant_id: Uuid, host: &str) -> Result<Domain, AppError> {
-    crate::sql::query_built(&format!(
-        "select {COLUMNS} from platform.tenant_domain where host = $1 and tenant_id = $2"
-    ))
-    .bind(host.to_ascii_lowercase())
-    .bind(tenant_id)
-    .optional::<Domain>()
-    .await?
-    .ok_or(AppError::NotFound)
+async fn own_domain(tenant_id: Uuid, host: &str) -> Result<TenantDomain, AppError> {
+    TenantDomain::query()
+        .filter(TenantDomain::host.eq(host.to_ascii_lowercase()))
+        .filter(TenantDomain::tenant_id.eq(tenant_id))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)
 }
 
 /// Controlla il record TXT `_verifica.<host>`: se contiene il codice, il dominio si attiva.
@@ -141,8 +161,8 @@ pub async fn verify(
     current: CurrentAccount,
     Path(host): Path<String>,
 ) -> Result<Json<Domain>, AppError> {
-    current.require(DOMAIN_MANAGE).await?;
-    let domain = own_domain(current.tenant.id, &host).await?;
+    current.authorize(TenantDomainPolicy::manage, ()).await?;
+    let mut domain = own_domain(current.tenant.id, &host).await?;
     let records = state
         .dns
         .txt(format!("{TXT_PREFIX}{}", domain.host))
@@ -151,18 +171,23 @@ pub async fn verify(
     let found = records
         .iter()
         .any(|r| r.trim() == domain.verification_token);
-    let domain = crate::sql::query_built(&format!(
-        "update platform.tenant_domain set last_checked_at = now(),
-                status = case when $3 then 'active' else 'failed' end,
-                verified_at = case when $3 then now() else verified_at end,
-                is_primary = $3 and not exists (select 1 from platform.tenant_domain p
-                                                where p.tenant_id = $2 and p.is_primary and p.host <> $1)
-         where host = $1 and tenant_id = $2 returning {COLUMNS}"
-    ))
-    .bind(&domain.host)
-    .bind(current.tenant.id)
-    .bind(found).one::<Domain>()
+    // il primo dominio attivo diventa il principale
+    let primary = found
+        && !TenantDomain::query()
+            .filter(TenantDomain::tenant_id.eq(current.tenant.id))
+            .filter(TenantDomain::is_primary.eq(true))
+            .filter(TenantDomain::host.ne(&domain.host))
+            .exists()
+            .await?;
+    let now = laravel::now().timestamp();
+    update!(domain {
+        last_checked_at: now,
+        status: if found { "active" } else { "failed" },
+        verified_at: if found { Some(now) } else { domain.verified_at },
+        is_primary: primary,
+    })
     .await?;
+    let domain = Domain::from(domain);
     if found {
         Ok(Json(domain))
     } else {
@@ -185,18 +210,13 @@ pub async fn update(
     Path(host): Path<String>,
     Json(req): Json<DomainUpdate>,
 ) -> Result<Json<Domain>, AppError> {
-    current.require(DOMAIN_MANAGE).await?;
-    let domain = crate::sql::query_built(&format!(
-        "update platform.tenant_domain set allow_backoffice = $3 where host = $1 and tenant_id = $2
-         returning {COLUMNS}"
-    ))
-    .bind(host.to_ascii_lowercase())
-    .bind(current.tenant.id)
-    .bind(req.allow_backoffice)
-    .optional::<Domain>()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    Ok(Json(domain))
+    current.authorize(TenantDomainPolicy::manage, ()).await?;
+    let mut domain = own_domain(current.tenant.id, &host).await?;
+    update!(domain {
+        allow_backoffice: req.allow_backoffice,
+    })
+    .await?;
+    Ok(Json(Domain::from(domain)))
 }
 
 /// Ente del dominio, per le pagine pubbliche e la pagina d'arrivo.
@@ -231,13 +251,12 @@ pub async fn remove(
     current: CurrentAccount,
     Path(host): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    current.require(DOMAIN_MANAGE).await?;
-    let removed =
-        crate::sql::query("delete from platform.tenant_domain where host = $1 and tenant_id = $2")
-            .bind(host.to_ascii_lowercase())
-            .bind(current.tenant.id)
-            .exec()
-            .await?;
+    current.authorize(TenantDomainPolicy::manage, ()).await?;
+    let removed = TenantDomain::query()
+        .filter(TenantDomain::host.eq(host.to_ascii_lowercase()))
+        .filter(TenantDomain::tenant_id.eq(current.tenant.id))
+        .delete()
+        .await?;
     if removed == 0 {
         Err(AppError::NotFound)
     } else {
@@ -260,14 +279,14 @@ pub async fn tls_ask(
     Query(q): Query<TlsAsk>,
 ) -> Result<StatusCode, AppError> {
     let host = host_name(&q.domain);
-    let known: bool = crate::sql::query(
-        "select exists (select 1 from platform.tenant_domain where host = $1 and status = 'active')
-             or exists (select 1 from platform.tenant where slug = $2)",
-    )
-    .bind(&host)
-    .bind(slug_from_host(&host, &state.base_domain))
-    .scalar_one()
-    .await?;
+    let known = TenantDomain::query()
+        .filter(TenantDomain::host.eq(&host) & TenantDomain::status.eq("active"))
+        .exists()
+        .await?
+        || db::table("platform.tenant")
+            .filter(col("slug").eq(slug_from_host(&host, &state.base_domain)))
+            .exists()
+            .await?;
     Ok(if known {
         StatusCode::OK
     } else {
@@ -313,25 +332,23 @@ pub async fn handoff(
     Json(req): Json<HandoffRequest>,
 ) -> Result<Json<Handoff>, AppError> {
     let host = host_name(&req.host);
-    let same_tenant = slug_from_host(&host, &state.base_domain).as_deref() == Some(current.tenant.slug.as_str())
-        || crate::sql::query(
-            "select exists (select 1 from platform.tenant_domain where host = $1 and tenant_id = $2 and status = 'active')",
-        )
-        .bind(&host)
-        .bind(current.tenant.id).scalar_one::<bool>()
-        .await?;
+    let same_tenant = slug_from_host(&host, &state.base_domain).as_deref()
+        == Some(current.tenant.slug.as_str())
+        || TenantDomain::query()
+            .filter(TenantDomain::host.eq(&host) & TenantDomain::tenant_id.eq(current.tenant.id))
+            .filter(TenantDomain::status.eq("active"))
+            .exists()
+            .await?;
     if !same_tenant {
         return Err(AppError::NotFound);
     }
     let token = new_token();
-    crate::sql::query(
-        "insert into auth_token (account_id, purpose, token_hash, expires_at)
-         values ($1, 'handoff', $2, now() + make_interval(secs => $3))",
-    )
-    .bind(current.id)
-    .bind(token_hash(&token))
-    .bind(f64::from(HANDOFF_SECONDS))
-    .exec()
+    create!(AuthToken {
+        account_id: current.id,
+        purpose: "handoff",
+        token_hash: token_hash(&token),
+        expires_at: laravel::now().plus(HANDOFF_SECONDS.seconds()),
+    })
     .await?;
     let scheme = if state.secure_cookies {
         "https"
@@ -380,15 +397,19 @@ pub async fn handoff_redeem(
     jar: CookieJar,
     Query(q): Query<HandoffRedeem>,
 ) -> Result<Response, AppError> {
-    let account_id: Uuid = crate::sql::query(
-        "update auth_token set used_at = now()
-         where token_hash = $1 and purpose = 'handoff' and used_at is null and expires_at > now()
-         returning account_id",
-    )
-    .bind(token_hash(&q.token))
-    .scalar_optional()
-    .await?
-    .ok_or(AppError::TokenInvalid)?;
+    let mut handoff = AuthToken::query()
+        .filter(AuthToken::token_hash.eq(token_hash(&q.token)))
+        .filter(AuthToken::purpose.eq("handoff") & AuthToken::used_at.is_null())
+        .filter(AuthToken::expires_at.is_future())
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::TokenInvalid)?;
+    update!(handoff {
+        used_at: laravel::now(),
+    })
+    .await?;
+    let account_id = handoff.account_id;
     crate::auth::log_in(&auth, account_id).await?;
     let mut response = (jar, Redirect::to(&safe_next(q.next.as_deref()))).into_response();
     // il token nell'indirizzo non deve finire nei log di altri siti
