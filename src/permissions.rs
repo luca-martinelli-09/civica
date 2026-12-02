@@ -152,6 +152,7 @@ pub async fn has(account_id: Uuid, permission: &str) -> laravel::Result<bool> {
     {
         return Ok(false);
     }
+    // SQL: ruoli di oggi col permesso in un join a sinistra, o il ruolo admin di sistema
     crate::sql::query(
         "select exists (
              select 1
