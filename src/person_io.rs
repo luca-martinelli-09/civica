@@ -7,6 +7,9 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::Query;
 use axum::response::Response;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, values};
+use laravel::model::update;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashMap;
@@ -18,7 +21,7 @@ use crate::custom_fields::{self, FieldDef, FieldType, PrivacyClass};
 use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::i18n;
-use crate::permissions::{PERSON_READ, PERSON_WRITE};
+use crate::models::{OptionItem, Person, PersonPolicy};
 use crate::persons::{LIST_FILTER, PersonInput, Sex, order_by, search_words, validate};
 use crate::tabular::{Cell, FileFormat, Table, parse_date, read};
 
@@ -82,14 +85,19 @@ pub struct AddressLabel {
 pub(crate) async fn option_labels(
     locale: &str,
 ) -> Result<HashMap<(Uuid, String), String>, AppError> {
-    Ok(crate::sql::query(
-        "select option_list_id, code, coalesce(label_i18n ->> $1, label_i18n ->> 'it') from option_item",
-    )
-    .bind(locale).all::<(Uuid, String, String)>()
-    .await?
-    .into_iter()
-    .map(|(l, c, label)| ((l, c), label))
-    .collect())
+    Ok(OptionItem::query()
+        .get()
+        .await?
+        .into_iter()
+        .map(|i| {
+            let label = [locale, "it"]
+                .into_iter()
+                .find_map(|key| i.label_i18n.get(key)?.as_str())
+                .unwrap_or_default()
+                .to_owned();
+            ((i.option_list_id, i.code), label)
+        })
+        .collect())
 }
 
 /// Il valore di un campo personalizzato in una cella: date come date, sì/no, etichette delle voci.
@@ -132,7 +140,8 @@ pub async fn labels(
     current: CurrentAccount,
     Query(query): Query<LabelsQuery>,
 ) -> Result<Json<Vec<AddressLabel>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PersonPolicy::view_any, ()).await?;
+    // SQL: lo stesso filtro e lo stesso ordine dell'elenco e dell'esportazione (`LIST_FILTER`, `order_by`)
     let rows: Vec<AddressLabel> = crate::sql::query_built(&format!(
         "select id, concat_ws(' ', first_name, last_name) as name, street,
                 concat_ws(' ', postal_code, city, '(' || province || ')') as place,
@@ -143,12 +152,7 @@ pub async fn labels(
     .bind(search_words(query.q.as_deref()))
     .all()
     .await?;
-    crate::sql::query(
-        "insert into audit_log (account_id, action, entity, after) values ($1, 'export', 'person', $2)",
-    )
-    .bind(current.id)
-    .bind(json!({"labels": rows.len(), "q": query.q})).exec()
-    .await?;
+    export_logged(current.id, json!({"labels": rows.len(), "q": query.q})).await?;
     Ok(Json(rows))
 }
 
@@ -203,6 +207,7 @@ pub(crate) async fn people_table(
         .collect();
     let words = search_words(q);
     // le colonne vengono solo da COLUMNS: nessun testo dell'utente nella query
+    // SQL: le colonne scelte come jsonb (`to_jsonb`), col filtro e l'ordine dell'elenco
     let rows: Vec<serde_json::Value> = crate::sql::query_built(&format!(
         "select to_jsonb(p) from (select {} from person where {LIST_FILTER} order by {}) p",
         base.join(", "),
@@ -262,7 +267,7 @@ pub async fn export(
     current: CurrentAccount,
     Query(query): Query<ExportQuery>,
 ) -> Result<Response, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PersonPolicy::view_any, ()).await?;
     let locale = current.tenant.default_locale.clone();
     let table = people_table(
         Some(&current),
@@ -277,11 +282,10 @@ pub async fn export(
         None | Some("") => COLUMNS.iter().map(|c| (*c).to_owned()).collect(),
         Some(list) => list.split(',').map(|c| c.trim().to_owned()).collect(),
     };
-    crate::sql::query(
-        "insert into audit_log (account_id, action, entity, after) values ($1, 'export', 'person', $2)",
+    export_logged(
+        current.id,
+        json!({"columns": names, "rows": table.rows.len(), "q": query.q, "format": query.format}),
     )
-    .bind(current.id)
-    .bind(json!({"columns": names, "rows": table.rows.len(), "q": query.q, "format": query.format})).exec()
     .await?;
     table
         .download(
@@ -290,6 +294,19 @@ pub async fn export(
             &i18n::t(&locale, "export-persons-title", &[]),
         )
         .await
+}
+
+/// L'esportazione resta nel registro.
+async fn export_logged(account: Uuid, after: serde_json::Value) -> Result<(), AppError> {
+    db::table("audit_log")
+        .insert(values! {
+            account_id: account,
+            action: "export",
+            entity: "person",
+            after: after,
+        })
+        .await?;
+    Ok(())
 }
 
 // ───────────────────────── Import ─────────────────────────
@@ -423,12 +440,10 @@ pub(crate) async fn insert_checked(
 ) -> Result<Uuid, AppError> {
     let id = crate::persons::insert(p).await?;
     if let Some(raw) = unverified {
-        crate::sql::query(
-            "update person set tax_code = $2, tax_code_status = 'to_verify' where id = $1",
-        )
-        .bind(id)
-        .bind(raw)
-        .exec()
+        update!(Person::query().filter(Person::id.eq(id)) {
+            tax_code: raw,
+            tax_code_status: "to_verify",
+        })
         .await?;
     }
     events::emit("person.created", "person", id, json!({"source": "import"})).await?;
@@ -490,7 +505,7 @@ pub async fn import(
     body: Bytes,
 ) -> Result<Json<ImportReport>, AppError> {
     // il permesso prima di leggere il file: leggerlo costa
-    current.require(PERSON_WRITE).await?;
+    current.authorize(PersonPolicy::create, ()).await?;
     let table = read(&body)?;
     let Some((headers, data)) = table.split_first() else {
         return Err(AppError::ImportUnreadable);
@@ -504,11 +519,11 @@ pub async fn import(
         return Err(AppError::ImportNoNames);
     }
 
-    let existing: Vec<String> =
-        crate::sql::query("select tax_code from person where tax_code is not null")
-            .scalar_all()
-            .await?;
-    let mut seen: std::collections::HashSet<String> = existing.into_iter().collect();
+    let existing = Person::query()
+        .filter(Person::tax_code.is_not_null())
+        .pluck(Person::tax_code)
+        .await?;
+    let mut seen: std::collections::HashSet<String> = existing.into_iter().flatten().collect();
     let today = crate::tenancy::today().await?;
     let (mut rows, mut valid, mut created) = (vec![], 0, 0);
     for (i, row) in data.iter().enumerate() {
