@@ -10,6 +10,7 @@ use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Datelike, Utc};
+use laravel::db::{self, col, values};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -32,6 +33,7 @@ pub struct PortalPerson {
 
 /// Chi accede e i minori di cui è tutore con "può vedere", a oggi.
 pub(crate) async fn family(me: Uuid) -> Result<Vec<PortalPerson>, AppError> {
+    // SQL: la persona e i suoi minori in un `union all`, con le tutele valide oggi
     Ok(crate::sql::query(
         "select p.id, p.first_name, p.last_name, 'self' as relation, true as can_pay, true as can_enroll
          from person p where p.id = $1
@@ -87,6 +89,7 @@ pub async fn person(
 ) -> Result<Json<PortalDetail>, AppError> {
     let locale = &current.tenant.default_locale;
     let person = visible(current.person_id, id).await?;
+    // SQL: le scelte in un `array_agg` ordinato, date chrono del contratto
     let enrollments = crate::sql::query(
         "select e.id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it') as offer_name, e.status, e.created_at,
                 coalesce((select array_agg(coalesce(c.label_i18n ->> $2, c.label_i18n ->> 'it') order by c.sort)
@@ -195,6 +198,7 @@ pub async fn document(
         .into_iter()
         .map(|p| p.id)
         .collect();
+    // SQL: chi ha pagato o di chi sono gli addebiti, con `exists` annidati e l'array della famiglia
     let ours: bool = crate::sql::query(
         "select exists (
              select 1 from fiscal_document d join payment p on p.tenant_id = d.tenant_id and p.id = d.payment_id
@@ -235,13 +239,14 @@ pub async fn pay(
         .filter(|p| p.can_pay)
         .map(|p| p.id)
         .collect();
-    let mine: i64 = crate::sql::query(
-        "select count(*) from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-         where i.id = any($1) and c.person_id = any($2)",
-    )
-    .bind(&p.installment_ids)
-    .bind(&payable).scalar_one()
-    .await?;
+    let mine = db::table("installment as i")
+        .join(
+            "charge as c",
+            col("c.tenant_id").eq(col("i.tenant_id")) & col("c.id").eq(col("i.charge_id")),
+        )
+        .filter(col("i.id").is_in(&p.installment_ids) & col("c.person_id").is_in(&payable))
+        .count()
+        .await?;
     if mine as usize != p.installment_ids.len() {
         return Err(AppError::NotFound);
     }
@@ -303,13 +308,13 @@ pub async fn cards(
 ) -> Result<Json<Vec<PortalCard>>, AppError> {
     visible(current.person_id, id).await?;
     // il codice nasce alla prima richiesta della tessera
-    crate::sql::query(
-        "update membership set card_code = upper(substr(md5(gen_random_uuid()::text), 1, 16))
-         where person_id = $1 and ended_on is null and card_code is null",
-    )
-    .bind(id)
-    .exec()
-    .await?;
+    db::table("membership")
+        .filter(col("person_id").eq(id) & col("ended_on").is_null() & col("card_code").is_null())
+        .update(values! {
+            card_code: db::raw!("upper(substr(md5(gen_random_uuid()::text), 1, 16))"),
+        })
+        .await?;
+    // SQL: la tessera con entità, stato e copertura da più tabelle (`CARD_SELECT`)
     let mut rows: Vec<PortalCard> = crate::sql::query_built(&format!(
         "{CARD_SELECT} where m.person_id = $2 and m.ended_on is null order by e.name"
     ))
@@ -347,6 +352,7 @@ pub async fn check_card(
     tenant: crate::tenancy::Tenant,
     Path(code): Path<String>,
 ) -> Result<Json<CardCheck>, AppError> {
+    // SQL: come sopra (`CARD_SELECT`)
     let card: Option<PortalCard> =
         crate::sql::query_built(&format!("{CARD_SELECT} where m.card_code = $2"))
             .bind(&tenant.default_locale)
@@ -354,13 +360,15 @@ pub async fn check_card(
             .optional()
             .await?;
     let card = card.ok_or(AppError::NotFound)?;
-    let holder: String = crate::sql::query(
-        "select p.first_name || ' ' || left(p.last_name, 1) || '.' from membership m
-         join person p on p.tenant_id = m.tenant_id and p.id = m.person_id where m.card_code = $1",
-    )
-    .bind(code.to_uppercase())
-    .scalar_one()
-    .await?;
+    let holder: String = db::table("membership as m")
+        .join(
+            "person as p",
+            col("p.tenant_id").eq(col("m.tenant_id")) & col("p.id").eq(col("m.person_id")),
+        )
+        .select([db::raw!("p.first_name || ' ' || left(p.last_name, 1) || '.'").alias("holder")])
+        .filter(col("m.card_code").eq(code.to_uppercase()))
+        .sole()
+        .await?;
     Ok(Json(CardCheck {
         entity_name: card.entity_name,
         holder,
@@ -405,6 +413,7 @@ pub async fn offers(current: CurrentAccount) -> Result<Json<Vec<PortalOffer>>, A
 /// Offerte aperte alle iscrizioni online, con le opzioni: per il portale, le pagine pubbliche e i
 /// feed. Le finestre con una condizione sulla persona si controllano all'iscrizione.
 pub(crate) async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
+    // SQL: finestre d'iscrizione nel jsonb, prezzo di partenza da sottoquery
     let rows: Vec<OfferRow> =
         crate::sql::query(
             "select o.id, coalesce(o.name_i18n ->> $1, o.name_i18n ->> 'it'),
@@ -527,6 +536,7 @@ async fn offer_notices(
     offer: Uuid,
     locale: &str,
 ) -> Result<Vec<crate::consents::Notice>, AppError> {
+    // SQL: l'entità dell'offerta da una sottoquery, date chrono del contratto
     Ok(crate::sql::query(
         "select n.id, n.legal_entity_id, n.kind, n.version, n.locale, n.title, n.body, n.self_consent_age,
                 n.guardian_signature_rule, n.published_at, n.retired_at
@@ -640,16 +650,27 @@ pub async fn card_pdf(
     Path((id, code)): Path<(Uuid, String)>,
 ) -> Result<Response, AppError> {
     visible(current.person_id, id).await?;
-    let (number, category, until, entity): (i32, String, Option<chrono::NaiveDate>, Uuid) = crate::sql::query(
-        "select m.member_number, m.category,
-                (select max(ends_on) from membership_period x where x.tenant_id = m.tenant_id and x.membership_id = m.id),
-                m.legal_entity_id
-         from membership m where m.person_id = $1 and m.card_code = $2 and m.ended_on is null",
-    )
-    .bind(id)
-    .bind(&code).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let (number, category, until, entity): (i32, String, Option<laravel::time::civil::Date>, Uuid) =
+        db::table("membership as m")
+            .select((
+                "m.member_number",
+                "m.category",
+                db::raw!(
+                    "(select max(ends_on) from membership_period x
+                      where x.tenant_id = m.tenant_id and x.membership_id = m.id)"
+                )
+                .alias("until"),
+                "m.legal_entity_id",
+            ))
+            .filter(
+                col("m.person_id").eq(id)
+                    & col("m.card_code").eq(&code)
+                    & col("m.ended_on").is_null(),
+            )
+            .first()
+            .await?
+            .ok_or(AppError::NotFound)?;
+    let until = until.map(crate::support::time::to_naive);
     crate::document_templates::ensure_defaults().await?;
     let mut data = crate::document_templates::context_for(
         &current.tenant,
@@ -695,7 +716,7 @@ pub async fn card_pdf(
         .into_response())
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct PortalDocumentType {
     pub id: Uuid,
     pub name: String,
@@ -720,13 +741,16 @@ pub async fn documents(
     let locale = &current.tenant.default_locale;
     visible(current.person_id, id).await?;
     let documents = crate::documents::list(id, locale).await?;
-    let types = crate::sql::query(
-        "select id, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, has_expiry
-         from document_type where active order by 2",
-    )
-    .bind(locale)
-    .all()
-    .await?;
+    let types = db::table("document_type")
+        .select((
+            "id",
+            crate::models::name_in(locale).alias("name"),
+            "has_expiry",
+        ))
+        .filter(col("active").eq(true))
+        .order_by(crate::models::name_in(locale))
+        .get()
+        .await?;
     Ok(Json(PortalDocuments { documents, types }))
 }
 
