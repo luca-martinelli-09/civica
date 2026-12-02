@@ -3,6 +3,7 @@
 
 mod account;
 mod custom_field_group;
+mod document_request;
 mod guardianship;
 mod option_item;
 mod option_list;
@@ -18,6 +19,7 @@ mod relationship_type;
 
 pub use account::Account;
 pub use custom_field_group::{CustomFieldGroup, CustomFieldGroupPolicy};
+pub use document_request::{DocumentRequest, DocumentRequestPolicy, RequestKind, RequestStatus};
 pub use guardianship::{EndReason, GuardianKind, Guardianship, GuardianshipPolicy};
 pub use option_item::OptionItem;
 pub use option_list::{OptionList, OptionListPolicy};

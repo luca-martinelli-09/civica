@@ -9,6 +9,9 @@ use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode};
 use chrono::{DateTime, NaiveDate, Utc};
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -17,7 +20,9 @@ use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
-use crate::permissions::{PERSON_READ, PERSON_WRITE};
+use crate::models::{
+    DocumentRequest as Request, DocumentRequestPolicy, RequestKind, RequestStatus,
+};
 
 const TEMPLATE: &str = "attestato-frequenza";
 
@@ -74,6 +79,7 @@ pub struct PortalRequests {
 pub async fn portal_list(current: CurrentAccount) -> Result<Json<PortalRequests>, AppError> {
     let people = crate::portal::family(current.person_id).await?;
     let family: Vec<Uuid> = people.iter().map(|p| p.id).collect();
+    // SQL: join con persona, iscrizione e offerta, nome dell'offerta dal jsonb i18n
     let requests = crate::sql::query_built(&format!(
         "{ROWS} where r.person_id = any($2) order by r.created_at desc"
     ))
@@ -81,6 +87,7 @@ pub async fn portal_list(current: CurrentAccount) -> Result<Json<PortalRequests>
     .bind(&family)
     .all()
     .await?;
+    // SQL: join con persona e offerta, nome dell'offerta dal jsonb i18n
     let enrollments = crate::sql::query(
         "select e.id as enrollment_id, e.person_id, p.first_name || ' ' || p.last_name as person_name,
                 coalesce(f.name_i18n ->> $1, f.name_i18n ->> 'it') as offer_name
@@ -133,22 +140,28 @@ pub async fn request(
     current: CurrentAccount,
     Json(r): Json<DocumentRequestInput>,
 ) -> Result<(StatusCode, Json<crate::structure::Saved>), AppError> {
-    let (person, enrollment, year) = match r.kind.as_str() {
+    let (kind, person, enrollment, year) = match r.kind.as_str() {
         "attendance_certificate" => {
             let enrollment = r
                 .enrollment_id
                 .ok_or_else(|| invalid("serve l'iscrizione"))?;
-            let (person, live): (Uuid, bool) = crate::sql::query(
-                "select person_id, status in ('active', 'trial', 'suspended') from enrollment where id = $1",
-            )
-            .bind(enrollment).optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+            let (person, live): (Uuid, bool) = db::table("enrollment")
+                .select(["person_id"])
+                .add_select([db::raw!("status in ('active', 'trial', 'suspended')").alias("live")])
+                .filter(col("id").eq(enrollment))
+                .first()
+                .await?
+                .ok_or(AppError::NotFound)?;
             crate::portal::visible(current.person_id, person).await?;
             if !live {
                 return Err(invalid("l'iscrizione non è in corso"));
             }
-            (person, Some(enrollment), None)
+            (
+                RequestKind::AttendanceCertificate,
+                person,
+                Some(enrollment),
+                None,
+            )
         }
         "tax_summary" => {
             let person = r.person_id.unwrap_or(current.person_id);
@@ -156,7 +169,7 @@ pub async fn request(
             let year = r.year.ok_or_else(|| invalid("serve l'anno"))?;
             // si chiede solo un riepilogo che c'è: le spese pagate da quella persona in quell'anno
             crate::fiscal::tax_document_data(person, year, &current.tenant.default_locale).await?;
-            (person, None, Some(year))
+            (RequestKind::TaxSummary, person, None, Some(year))
         }
         _ => return Err(invalid("tipo di documento")),
     };
@@ -166,24 +179,21 @@ pub async fn request(
         .filter(|_| enrollment.is_some())
         .map(|p| p.trim().to_owned())
         .filter(|p| !p.is_empty());
-    let id = crate::sql::query(
-        "insert into document_request (person_id, enrollment_id, kind, year, purpose, requested_by_account_id)
-         values ($1, $2, $3, $4, $5, $6) returning id",
-    )
-    .bind(person)
-    .bind(enrollment)
-    .bind(&r.kind)
-    .bind(year)
-    .bind(purpose)
-    .bind(current.id).scalar_one()
+    let id = create!(Request {
+        person_id: person,
+        enrollment_id: enrollment,
+        kind,
+        year,
+        purpose,
+        requested_by_account_id: current.id,
+    })
     .await
     // l'indice `document_request_pending`: una sola richiesta uguale in attesa
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => {
-            invalid("c'è già una richiesta uguale in attesa")
-        }
-        _ => e.into(),
-    })?;
+    .map_err(|e| match crate::sql::is_unique_violation(&e) {
+        true => invalid("c'è già una richiesta uguale in attesa"),
+        false => e.into(),
+    })?
+    .id;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
 
@@ -200,7 +210,10 @@ pub async fn list(
     current: CurrentAccount,
     Query(q): Query<DocumentRequestQuery>,
 ) -> Result<Json<Vec<DocumentRequest>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current
+        .authorize(DocumentRequestPolicy::view_any, ())
+        .await?;
+    // SQL: le stesse join di `ROWS`, con le richieste in attesa per prime
     let rows = crate::sql::query_built(&format!(
         "{ROWS} where ($2::text is null or r.status = $2)
          order by r.status = 'requested' desc, r.created_at desc limit 200"
@@ -239,7 +252,7 @@ pub async fn decide(
         return Err(invalid("serve il motivo"));
     }
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    current.require(PERSON_WRITE).await?;
+    current.authorize(DocumentRequestPolicy::update, ()).await?;
     type Open = (
         Uuid,
         Option<String>,
@@ -250,6 +263,7 @@ pub async fn decide(
         String,
         Option<i16>,
     );
+    // SQL: `for update of r` su una join a sinistra con iscrizione, offerta e sezione
     let (person, purpose, offer, section, since, requester, kind, year): Open = crate::sql::query(
         "select r.person_id, r.purpose, coalesce(f.name_i18n ->> 'it', f.code), coalesce(s.name_i18n ->> 'it', s.code),
                 (e.created_at at time zone 'Europe/Rome')::date, r.requested_by_account_id, r.kind, r.year
@@ -284,24 +298,27 @@ pub async fn decide(
     } else {
         None
     };
-    crate::sql::query(
-        "update document_request set status = $2, rejection_reason = $3, issued_document_id = $4,
-                decided_by_account_id = $5, decided_at = now()
-         where id = $1",
-    )
-    .bind(id)
-    .bind(if d.approve { "approved" } else { "rejected" })
-    .bind(&reason)
-    .bind(document)
-    .bind(current.id)
-    .exec()
+    update!(Request::query().filter(Request::id.eq(id)) {
+        status: if d.approve {
+            RequestStatus::Approved
+        } else {
+            RequestStatus::Rejected
+        },
+        rejection_reason: reason.clone(),
+        issued_document_id: document,
+        decided_by_account_id: current.id,
+        decided_at: laravel::now().timestamp(),
+    })
     .await?;
-    let to: Option<(Uuid, String, String)> = crate::sql::query(
-        "select p.id, a.email, p.first_name from account a join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
-         where a.id = $1",
-    )
-    .bind(requester).optional()
-    .await?;
+    let to: Option<(Uuid, String, String)> = db::table("account as a")
+        .join(
+            "person as p",
+            col("p.tenant_id").eq(col("a.tenant_id")) & col("p.id").eq(col("a.person_id")),
+        )
+        .select(["p.id", "a.email", "p.first_name"])
+        .filter(col("a.id").eq(requester))
+        .first()
+        .await?;
     if let Some((to, email, name)) = to {
         enqueue_email(NewEmail {
             person_id: Some(to),
