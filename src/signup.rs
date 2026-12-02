@@ -7,12 +7,13 @@ use crate::State;
 use crate::sql::Fetch as _;
 use axum::Json;
 use axum::http::{HeaderMap, StatusCode};
+use laravel::model::create;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::hash_password;
 use crate::error::{AppError, ErrorBody};
+use crate::models;
 
 /// La versione dell'accordo sul trattamento dei dati che si accetta oggi.
 pub const DPA_VERSION: &str = "2026-11";
@@ -104,60 +105,71 @@ pub async fn signup(
 
     // l'ente nasce tutto o niente: transazione di Laravel, con l'ente impostato appena creato
     let _tenant = crate::sql::savepoint(async || -> Result<Uuid, AppError> {
-    let tenant: Option<Uuid> = crate::sql::query(
-        "insert into platform.tenant (slug, name, status, dpa_accepted_at, dpa_version)
+        // SQL: `on conflict do nothing returning` sull'indirizzo, in una sola istruzione
+        let tenant: Option<Uuid> = crate::sql::query(
+            "insert into platform.tenant (slug, name, status, dpa_accepted_at, dpa_version)
          values ($1, $2, 'active', now(), $3) on conflict (slug) do nothing returning id",
-    )
-    .bind(&slug)
-    .bind(s.name.trim())
-    .bind(DPA_VERSION).scalar_optional()
-    .await?;
-    let tenant = tenant.ok_or(AppError::SlugTaken)?;
-    crate::sql::query(
+        )
+        .bind(&slug)
+        .bind(s.name.trim())
+        .bind(DPA_VERSION)
+        .scalar_optional()
+        .await?;
+        let tenant = tenant.ok_or(AppError::SlugTaken)?;
+        // SQL: `set_config` del gancio della RLS sull'ente appena creato
+        crate::sql::query(
         "select set_config('app.tenant_id', $1, true), set_config('timezone', 'Europe/Rome', true)",
     )
     .bind(tenant.to_string()).exec()
     .await?;
-    let person: Uuid = crate::sql::query(
-        "insert into person (first_name, last_name, email) values ($1, $2, $3) returning id",
-    )
-    .bind(s.first_name.trim())
-    .bind(s.last_name.trim())
-    .bind(&email).scalar_one()
-    .await?;
-    let account: Uuid = crate::sql::query(
-        "insert into account (person_id, email, password_hash, status) values ($1, $2, $3, 'active') returning id",
-    )
-    .bind(person)
-    .bind(&email)
-    .bind(hash_password(&s.password).await?).scalar_one()
-    .await?;
-    crate::sql::query(
-        "with r as (insert into role (key, name_i18n, is_system)
-                    values ('admin', '{\"it\": \"Amministratore\", \"en\": \"Administrator\"}', true) returning id)
-         insert into role_assignment (account_id, role_id) select $1, id from r",
-    )
-    .bind(account).exec()
-    .await?;
-    crate::sql::query("insert into legal_entity (code, name, legal_form, tax_code) values ('principale', $1, $2, $3)")
-        .bind(s.name.trim())
-        .bind(&s.legal_form)
-        .bind(tax_code).exec()
-        .await?;
-    tracing::info!(tenant = %tenant, slug, "ente attivato dal sito");
-    if let Some(profile) = profile {
-        let current = crate::auth::CurrentAccount {
-            id: account,
+        let person = create!(models::Person {
+            first_name: s.first_name.trim(),
+            last_name: s.last_name.trim(),
+            email: Some(email.clone()),
+        })
+        .await?
+        .id;
+        // la password in bcrypt, come `auth::hash_password`
+        let account = create!(models::Account {
             person_id: person,
-            tenant: crate::tenancy::by_id(tenant)
-                .await?
-                .ok_or(AppError::NotFound)?,
-            two_factor_setup_required: false,
-            operator_id: None,
-        };
-        crate::profiles::install(&state, &current, profile).await?;
-    }
-    Ok(tenant)
+            email: &email,
+            password: &s.password,
+            status: "active",
+        })
+        .await?
+        .id;
+        let admin = create!(models::Role {
+            key: "admin",
+            name_i18n: serde_json::json!({ "it": "Amministratore", "en": "Administrator" }),
+            is_system: true,
+        })
+        .await?;
+        create!(models::RoleAssignment {
+            account_id: account,
+            role_id: admin.id,
+        })
+        .await?;
+        create!(models::LegalEntity {
+            code: "principale",
+            name: s.name.trim(),
+            legal_form: &s.legal_form,
+            tax_code: tax_code,
+        })
+        .await?;
+        tracing::info!(tenant = %tenant, slug, "ente attivato dal sito");
+        if let Some(profile) = profile {
+            let current = crate::auth::CurrentAccount {
+                id: account,
+                person_id: person,
+                tenant: crate::tenancy::by_id(tenant)
+                    .await?
+                    .ok_or(AppError::NotFound)?,
+                two_factor_setup_required: false,
+                operator_id: None,
+            };
+            crate::profiles::install(&state, &current, profile).await?;
+        }
+        Ok(tenant)
     })
     .await?;
 
