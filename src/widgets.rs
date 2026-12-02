@@ -2,15 +2,18 @@
 //! siti autorizzati. L'elenco lo legge il server delle pagine per l'intestazione `frame-ancestors`,
 //! che il browser applica: su un sito non autorizzato il widget non si apre.
 
-use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::{create, row, update};
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::DOMAIN_MANAGE;
+use crate::models::{self, WidgetOrigin, WidgetPolicy};
 use crate::tenancy::Tenant;
 use uuid::Uuid;
 
@@ -36,18 +39,17 @@ pub struct WidgetOrigins {
 }
 
 async fn load() -> Result<Vec<String>, AppError> {
-    Ok(
-        crate::sql::query("select origin from widget_origin order by origin")
-            .scalar_all()
-            .await?,
-    )
+    Ok(WidgetOrigin::query()
+        .order_by(WidgetOrigin::origin)
+        .pluck(WidgetOrigin::origin)
+        .await?)
 }
 
 /// Siti che possono mostrare i widget. Permesso `domain.manage`.
 #[utoipa::path(get, path = "/widget-origins", tag = "structure", security(("session" = [])),
     responses((status = 200, body = WidgetOrigins)))]
 pub async fn list(current: CurrentAccount) -> Result<Json<WidgetOrigins>, AppError> {
-    current.require(DOMAIN_MANAGE).await?;
+    current.authorize(WidgetPolicy::manage, ()).await?;
     let origins = load().await?;
     Ok(Json(WidgetOrigins { origins }))
 }
@@ -60,20 +62,24 @@ pub async fn put(
     current: CurrentAccount,
     Json(w): Json<WidgetOrigins>,
 ) -> Result<StatusCode, AppError> {
-    let origins: Vec<String> = w
+    let mut origins: Vec<String> = w
         .origins
         .iter()
         .filter(|o| !o.trim().is_empty())
         .map(|o| normalize(o).ok_or(AppError::DomainInvalid))
         .collect::<Result<_, _>>()?;
-    current.require(DOMAIN_MANAGE).await?;
-    crate::sql::query("delete from widget_origin")
-        .exec()
+    current.authorize(WidgetPolicy::manage, ()).await?;
+    WidgetOrigin::query().delete().await?;
+    origins.sort();
+    origins.dedup();
+    if !origins.is_empty() {
+        WidgetOrigin::insert(
+            origins
+                .into_iter()
+                .map(|origin| row!(WidgetOrigin { origin })),
+        )
         .await?;
-    crate::sql::query("insert into widget_origin (origin) select distinct unnest($1::text[])")
-        .bind(&origins)
-        .exec()
-        .await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -86,7 +92,7 @@ pub async fn public_list(_tenant: Tenant) -> Result<Json<WidgetOrigins>, AppErro
 }
 
 /// Lo stile di un widget: colori, angoli e carattere.
-#[derive(Serialize, Deserialize, Clone, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, db::Json, utoipa::ToSchema)]
 #[serde(default)]
 pub struct WidgetStyle {
     /// Pulsanti e scelte, `#rrggbb`.
@@ -137,29 +143,17 @@ pub struct Widget {
     pub text_on_primary: String,
 }
 
-type WidgetRow = (
-    Uuid,
-    String,
-    String,
-    String,
-    Option<String>,
-    sqlx::types::Json<WidgetStyle>,
-);
-
-fn widget((id, code, name, kind, target, style): WidgetRow) -> Widget {
-    let style = style.0;
+fn widget(w: models::Widget) -> Widget {
     Widget {
-        text_on_primary: crate::branding::text_on(&style.primary).into(),
-        id,
-        code,
-        name,
-        kind,
-        target,
-        style,
+        text_on_primary: crate::branding::text_on(&w.style.primary).into(),
+        id: w.id,
+        code: w.code,
+        name: w.name,
+        kind: w.kind,
+        target: w.target,
+        style: w.style,
     }
 }
-
-const WIDGETS: &str = "select id, code, name, kind, target, style from widget";
 
 fn invalid(why: &str) -> AppError {
     AppError::WidgetInvalid(why.into())
@@ -193,15 +187,17 @@ async fn check(w: &WidgetInput) -> Result<(), AppError> {
     if w.kind == "spaces" && target.starts_with('#') && target.len() > 1 {
         return Ok(());
     }
-    let found: bool = match w.kind.as_str() {
-        "spaces" => crate::sql::query(
-            "select exists (select 1 from space where code = $1 and booking_status in ('published', 'hidden') and booking_access = 'public')",
-        ),
+    let found = match w.kind.as_str() {
+        "spaces" => {
+            db::table("space")
+                .filter(col("code").eq(target.as_str()))
+                .filter(col("booking_status").is_in(["published", "hidden"]))
+                .filter(col("booking_access").eq("public"))
+                .exists()
+                .await?
+        }
         _ => return Err(invalid("le attività si mostrano tutte")),
-    }
-    .bind(target)
-    .scalar_one()
-    .await?;
+    };
     if found {
         Ok(())
     } else {
@@ -213,9 +209,10 @@ async fn check(w: &WidgetInput) -> Result<(), AppError> {
 #[utoipa::path(get, path = "/widgets", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<Widget>)))]
 pub async fn widgets(current: CurrentAccount) -> Result<Json<Vec<Widget>>, AppError> {
-    current.require(DOMAIN_MANAGE).await?;
-    let rows: Vec<WidgetRow> = crate::sql::query_built(&format!("{WIDGETS} order by name"))
-        .all()
+    current.authorize(WidgetPolicy::manage, ()).await?;
+    let rows = models::Widget::query()
+        .order_by(models::Widget::name)
+        .get()
         .await?;
     Ok(Json(rows.into_iter().map(widget).collect()))
 }
@@ -234,18 +231,15 @@ pub async fn create(
     current: CurrentAccount,
     Json(w): Json<WidgetInput>,
 ) -> Result<(StatusCode, Json<Widget>), AppError> {
-    current.require(DOMAIN_MANAGE).await?;
+    current.authorize(WidgetPolicy::manage, ()).await?;
     check(&w).await?;
-    let row: WidgetRow = crate::sql::query(
-        "insert into widget (code, name, kind, target, style) values ($1, $2, $3, $4, $5)
-         returning id, code, name, kind, target, style",
-    )
-    .bind(&w.code)
-    .bind(w.name.trim())
-    .bind(&w.kind)
-    .bind(&w.target)
-    .bind(sqlx::types::Json(&w.style))
-    .one()
+    let row = create!(models::Widget {
+        code: w.code,
+        name: w.name.trim(),
+        kind: w.kind,
+        target: w.target,
+        style: w.style,
+    })
     .await
     .map_err(conflict)?;
     Ok((StatusCode::CREATED, Json(widget(row))))
@@ -261,20 +255,16 @@ pub async fn update(
     Path(id): Path<Uuid>,
     Json(w): Json<WidgetInput>,
 ) -> Result<Json<Widget>, AppError> {
-    current.require(DOMAIN_MANAGE).await?;
+    current.authorize(WidgetPolicy::manage, ()).await?;
     check(&w).await?;
-    let row: WidgetRow = crate::sql::query(
-        "update widget set name = $2, kind = $3, target = $4, style = $5 where id = $1
-         returning id, code, name, kind, target, style",
-    )
-    .bind(id)
-    .bind(w.name.trim())
-    .bind(&w.kind)
-    .bind(&w.target)
-    .bind(sqlx::types::Json(&w.style))
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let mut row = models::Widget::find(id).await?.ok_or(AppError::NotFound)?;
+    update!(row {
+        name: w.name.trim(),
+        kind: w.kind,
+        target: w.target,
+        style: w.style,
+    })
+    .await?;
     Ok(Json(widget(row)))
 }
 
@@ -282,14 +272,12 @@ pub async fn update(
 #[utoipa::path(delete, path = "/widgets/{id}", tag = "structure", params(("id" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
 pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(DOMAIN_MANAGE).await?;
-    let done = crate::sql::query("delete from widget where id = $1")
-        .bind(id)
-        .exec()
+    current.authorize(WidgetPolicy::manage, ()).await?;
+    models::Widget::find(id)
+        .await?
+        .ok_or(AppError::NotFound)?
+        .delete()
         .await?;
-    if done == 0 {
-        return Err(AppError::NotFound);
-    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -300,9 +288,9 @@ pub async fn public_widget(
     _tenant: Tenant,
     Path(code): Path<String>,
 ) -> Result<Json<Widget>, AppError> {
-    let row: WidgetRow = crate::sql::query_built(&format!("{WIDGETS} where code = $1"))
-        .bind(&code)
-        .optional()
+    let row = models::Widget::query()
+        .filter(models::Widget::code.eq(&code))
+        .first()
         .await?
         .ok_or(AppError::NotFound)?;
     Ok(Json(widget(row)))
