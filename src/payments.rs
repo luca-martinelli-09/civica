@@ -11,10 +11,15 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::{create, update};
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{CREDIT_USE, PAYMENT_RECORD, PAYMENT_VOID, PERSON_READ};
+use crate::models::{self, PaymentPolicy};
+use crate::support::time::from_naive;
 
 pub(crate) const MANUAL_METHODS: [&str; 7] = [
     "cash",
@@ -110,13 +115,14 @@ pub async fn record(
             "chi paga: una persona, o un'organizzazione per un voucher",
         ));
     }
-    current.require(PAYMENT_RECORD).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
     // la ricevuta prende questa data e il numero del suo anno: un 2062 scritto per errore aprirebbe
     // una serie nuova
     if p.received_on > crate::tenancy::today().await? {
         return Err(invalid("data dell'incasso nel futuro"));
     }
     // residuo di ogni rata, bloccata per l'incasso; prima le più vecchie
+    // SQL: lucchetto sulle rate (`for update of i`) col residuo dagli incassi validi
     let open: Vec<(Uuid, i64, Uuid)> = crate::sql::query(
         "select i.id,
                 i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
@@ -139,48 +145,47 @@ pub async fn record(
     }
     let dues: Vec<(Uuid, i64)> = open.iter().map(|(id, due, _)| (*id, *due)).collect();
     let parts = allocate(p.amount_cents, &dues).map_err(AppError::PaymentInvalid)?;
-    let id: Uuid = crate::sql::query(
-        "insert into payment (legal_entity_id, payer_person_id, method, amount_cents, status, received_on,
-                              recorded_by_account_id, note, payer_organization_id)
-         values ($1, $2, $3, $4, 'succeeded', $5, $6, $7, $8) returning id",
-    )
-    .bind(entity)
-    .bind(p.payer_person_id)
-    .bind(&p.method)
-    .bind(p.amount_cents)
-    .bind(p.received_on)
-    .bind(current.id)
-    .bind(p.note.as_deref().map(str::trim).filter(|n| !n.is_empty()))
-    .bind(p.payer_organization_id).scalar_one()
+    let id = create!(models::Payment {
+        legal_entity_id: entity,
+        payer_person_id: p.payer_person_id,
+        method: &p.method,
+        amount_cents: p.amount_cents,
+        status: "succeeded",
+        received_on: from_naive(p.received_on),
+        recorded_by_account_id: current.id,
+        note: p
+            .note
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned),
+        payer_organization_id: p.payer_organization_id,
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_foreign_key_violation() => {
+    .map_err(|e| {
+        if crate::sql::is_foreign_key_violation(&e) {
             invalid("organizzazione sconosciuta")
+        } else {
+            e.into()
         }
-        _ => e.into(),
-    })?;
+    })?
+    .id;
     if let (true, Some(payer)) = (p.method == "credit", p.payer_person_id) {
         // il credito non muove denaro: si scala dal conto del pagante, e niente nuova ricevuta
-        current.require(CREDIT_USE).await?;
+        current.authorize(PaymentPolicy::use_credit, ()).await?;
         let (account, balance) = crate::credit::account(payer, entity).await?;
         if balance < p.amount_cents {
             return Err(invalid("credito insufficiente"));
         }
-        crate::sql::query(
-            "insert into prepaid_entry (prepaid_account_id, amount_cents, origin, payment_id) values ($1, $2, 'use', $3)",
-        )
-        .bind(account)
-        .bind(-p.amount_cents)
-        .bind(id).exec()
+        create!(models::PrepaidEntry {
+            prepaid_account_id: account,
+            amount_cents: -p.amount_cents,
+            origin: "use",
+            payment_id: id,
+        })
         .await?;
     }
-    for (installment, amount) in &parts {
-        crate::sql::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
-            .bind(id)
-            .bind(installment)
-            .bind(amount).exec()
-            .await?;
-    }
+    allocate_to(id, &parts).await?;
     let settled = parts
         .iter()
         .filter(|(i, a)| dues.iter().any(|(d, due)| d == i && due == a))
@@ -240,13 +245,28 @@ pub async fn of_person(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<PersonPayment>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PaymentPolicy::view_any, ()).await?;
     let rows = list(person).await?;
     Ok(Json(rows))
 }
 
+/// Ripartisce l'incasso sulle rate: una riga per rata.
+pub(crate) async fn allocate_to(payment: Uuid, parts: &[(Uuid, i64)]) -> laravel::Result<()> {
+    let rows: Vec<_> = parts
+        .iter()
+        .map(|(installment, amount)| {
+            values! { payment_id: payment, installment_id: *installment, amount_cents: *amount }
+        })
+        .collect();
+    if !rows.is_empty() {
+        db::table("payment_allocation").insert(rows).await?;
+    }
+    Ok(())
+}
+
 /// Incassi che riguardano una persona: dal back-office o dal portale.
 pub(crate) async fn list(person: Uuid) -> Result<Vec<PersonPayment>, AppError> {
+    // SQL: ricevuta e ultima nota di credito (`lateral`), residuo e rimborsi per incasso
     Ok(crate::sql::query(
         "select p.id, p.method, p.amount_cents, p.received_on, p.status,
                 coalesce(payer.first_name || ' ' || payer.last_name,
@@ -315,7 +335,8 @@ pub async fn void(
     if reason.is_empty() {
         return Err(invalid("motivo dell'annullo"));
     }
-    current.require(PAYMENT_VOID).await?;
+    current.authorize(PaymentPolicy::void, ()).await?;
+    // SQL: lucchetto sull'incasso insieme al rimborsato, in una sola lettura
     let (entity, payer, method, amount, provider, closing, recorded_by, refunded): VoidRow =
         crate::sql::query(
             "select legal_entity_id, payer_person_id, method, amount_cents, provider, cash_closing_id,
@@ -336,33 +357,28 @@ pub async fn void(
         return Err(invalid("l'incasso ha già dei rimborsi"));
     }
     // le ripartizioni di un incasso annullato non contano più: le rate tornano da pagare
-    crate::sql::query(
-        "update payment set status = 'cancelled', void_reason = $2, voided_at = now(), voided_by_account_id = $3
-         where id = $1",
-    )
-    .bind(id)
-    .bind(reason)
-    .bind(current.id).exec()
+    update!(models::Payment::query().filter(models::Payment::id.eq(id)) {
+        status: "cancelled",
+        void_reason: reason,
+        voided_at: laravel::now().timestamp(),
+        voided_by_account_id: current.id,
+    })
     .await?;
-    crate::sql::query(
-        "update bank_transaction set payment_id = null, matched_at = null where payment_id = $1",
-    )
-    .bind(id)
-    .exec()
-    .await?;
+    db::table("bank_transaction")
+        .filter(col("payment_id").eq(id))
+        .update(values! { payment_id: None::<Uuid>, matched_at: None::<laravel::time::Timestamp> })
+        .await?;
     if method == "credit"
         && let Some(payer) = payer
     {
         let (account, _) = crate::credit::account(payer, entity).await?;
-        crate::sql::query(
-            "insert into prepaid_entry (prepaid_account_id, amount_cents, origin, payment_id, note)
-             values ($1, $2, 'manual', $3, $4)",
-        )
-        .bind(account)
-        .bind(amount)
-        .bind(id)
-        .bind(format!("Annullo: {reason}"))
-        .exec()
+        create!(models::PrepaidEntry {
+            prepaid_account_id: account,
+            amount_cents: amount,
+            origin: "manual",
+            payment_id: id,
+            note: format!("Annullo: {reason}"),
+        })
         .await?;
     }
     let credit_note = match crate::credit::receipt_left(id).await? {
