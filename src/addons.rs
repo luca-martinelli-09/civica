@@ -1,16 +1,17 @@
 //! Add-on (analisi §18.1): offerte che si comprano solo insieme a un'iscrizione a un'altra
 //! offerta, dalla stessa persona. Ritirare l'iscrizione principale propone il ritiro degli add-on.
 
-use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, values};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{OFFER_MANAGE, PERSON_READ};
+use crate::models::{self, Enrollment, Offer, OfferAddon, OfferPolicy};
 
 /// Controlla l'iscrizione principale di un add-on: serve se l'offerta è un add-on, ed è
 /// un'iscrizione viva della stessa persona a un'offerta che ha questo add-on.
@@ -19,11 +20,10 @@ pub(crate) async fn check_parent(
     person: Uuid,
     parent: Option<Uuid>,
 ) -> Result<(), AppError> {
-    let is_addon: bool =
-        crate::sql::query("select exists (select 1 from offer_addon where addon_offer_id = $1)")
-            .bind(offer)
-            .scalar_one()
-            .await?;
+    let is_addon = OfferAddon::query()
+        .filter(OfferAddon::addon_offer_id.eq(offer))
+        .exists()
+        .await?;
     let Some(parent) = parent else {
         return if is_addon {
             Err(AppError::AddonParentRequired)
@@ -31,17 +31,15 @@ pub(crate) async fn check_parent(
             Ok(())
         };
     };
-    let ok: bool = crate::sql::query(
-        "select exists (select 1 from enrollment e
-                        join offer_addon a on a.tenant_id = e.tenant_id and a.offer_id = e.offer_id
-                        where e.id = $1 and e.person_id = $2 and a.addon_offer_id = $3
-                          and e.status not in ('withdrawn', 'rejected', 'transferred'))",
-    )
-    .bind(parent)
-    .bind(person)
-    .bind(offer)
-    .scalar_one()
-    .await?;
+    // un'offerta che ha questo add-on
+    let with_addon = OfferAddon::query()
+        .filter(OfferAddon::addon_offer_id.eq(offer))
+        .select_column(OfferAddon::offer_id);
+    let ok = Enrollment::query()
+        .filter(Enrollment::id.eq(parent) & Enrollment::person_id.eq(person))
+        .filter(Enrollment::offer_id.is_in(with_addon) & Enrollment::is_open())
+        .exists()
+        .await?;
     if ok {
         Ok(())
     } else {
@@ -51,16 +49,14 @@ pub(crate) async fn check_parent(
 
 /// Iscrizioni vive agli add-on di un'iscrizione: da proporre al ritiro della principale.
 pub(crate) async fn children(parent: Uuid) -> Result<Vec<Uuid>, AppError> {
-    Ok(crate::sql::query(
-        "select id from enrollment where parent_enrollment_id = $1
-           and status not in ('withdrawn', 'rejected', 'transferred') order by created_at",
-    )
-    .bind(parent)
-    .scalar_all()
-    .await?)
+    Ok(Enrollment::query()
+        .filter(Enrollment::parent_enrollment_id.eq(parent) & Enrollment::is_open())
+        .order_by(Enrollment::created_at)
+        .pluck(Enrollment::id)
+        .await?)
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct Addon {
     pub offer_id: Uuid,
     pub name: String,
@@ -73,16 +69,22 @@ pub async fn list(
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Vec<Addon>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select o.id as offer_id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it') as name
-         from offer_addon a join offer o on o.tenant_id = a.tenant_id and o.id = a.addon_offer_id
-         where a.offer_id = $1 and o.deleted_at is null order by name",
-    )
-    .bind(offer)
-    .bind(&current.tenant.default_locale)
-    .all()
-    .await?;
+    current.authorize(OfferPolicy::view_any, ()).await?;
+    let locale = &current.tenant.default_locale;
+    let addons = OfferAddon::query()
+        .filter(OfferAddon::offer_id.eq(offer))
+        .select_column(OfferAddon::addon_offer_id);
+    let rows = Offer::query()
+        .filter(Offer::id.is_in(addons) & Offer::is_kept())
+        .order_by(models::name_in(locale))
+        .get()
+        .await?
+        .into_iter()
+        .map(|o| Addon {
+            offer_id: o.id,
+            name: models::localized(&o.name_i18n, locale).unwrap_or_default(),
+        })
+        .collect();
     Ok(Json(rows))
 }
 
@@ -103,20 +105,23 @@ pub async fn put(
     if a.addon_offer_ids.contains(&offer) {
         return Err(AppError::AddonParentInvalid);
     }
-    current.require(OFFER_MANAGE).await?;
-    crate::sql::query("delete from offer_addon where offer_id = $1 and addon_offer_id <> all($2)")
-        .bind(offer)
-        .bind(&a.addon_offer_ids)
-        .exec()
+    current.authorize(OfferPolicy::manage, ()).await?;
+    OfferAddon::query()
+        .filter(OfferAddon::offer_id.eq(offer))
+        .filter(OfferAddon::addon_offer_id.is_not_in(&a.addon_offer_ids))
+        .delete()
         .await?;
-    crate::sql::query(
-        "insert into offer_addon (offer_id, addon_offer_id) select $1, unnest($2::uuid[])
-         on conflict (tenant_id, offer_id, addon_offer_id) do nothing",
-    )
-    .bind(offer)
-    .bind(&a.addon_offer_ids)
-    .exec()
-    .await
-    .map_err(|_| AppError::NotFound)?;
+    if !a.addon_offer_ids.is_empty() {
+        // quelli che ci sono già restano (`on conflict do nothing`)
+        let rows: Vec<_> = a
+            .addon_offer_ids
+            .iter()
+            .map(|addon| values! { offer_id: offer, addon_offer_id: *addon })
+            .collect();
+        db::table("offer_addon")
+            .insert_or_ignore(rows)
+            .await
+            .map_err(|_| AppError::NotFound)?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
