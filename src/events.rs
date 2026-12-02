@@ -1,7 +1,7 @@
 //! Eventi di dominio ("succede qualcosa"): scritti nella stessa transazione della modifica,
 //! così un evento esiste se e solo se la modifica è stata salvata. Li leggono webhook e automazioni.
 
-use crate::sql::Fetch as _;
+use laravel::db::{self, values};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -13,13 +13,13 @@ pub async fn emit(
     subject_id: Uuid,
     payload: Value,
 ) -> laravel::Result<()> {
-    crate::sql::query(
-        "insert into domain_event (type, subject_table, subject_id, payload) values ($1, $2, $3, $4)",
-    )
-    .bind(kind)
-    .bind(subject_table)
-    .bind(subject_id)
-    .bind(payload).exec()
-    .await?;
+    db::table("domain_event")
+        .insert(values! {
+            "type": kind,
+            subject_table: subject_table,
+            subject_id: subject_id,
+            payload: payload,
+        })
+        .await?;
     Ok(())
 }
