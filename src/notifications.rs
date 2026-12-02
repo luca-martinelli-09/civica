@@ -13,10 +13,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
+use laravel::db::{self, col, values};
+use laravel::time::Timestamp;
+use laravel::time::civil::Date;
+
 use crate::auth::{CurrentAccount, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::messages::NewEmail;
 use crate::permissions::{ENROLLMENT_WRITE, has};
+use crate::support::time::{from_naive, from_utc, to_naive, to_utc};
 
 const CATEGORIES: &[&str] = &["digest"];
 
@@ -37,13 +42,10 @@ pub async fn preferences(current: CurrentAccount) -> Result<Json<Vec<Preference>
     }
     let mut out = vec![];
     for category in categories {
-        let enabled: Option<bool> = crate::sql::query(
-            "select enabled from notification_preference where person_id = $1 and category = $2",
-        )
-        .bind(current.person_id)
-        .bind(category)
-        .scalar_optional()
-        .await?;
+        let enabled: Option<bool> = db::table("notification_preference")
+            .filter(col("person_id").eq(current.person_id) & col("category").eq(category))
+            .value("enabled")
+            .await?;
         out.push(Preference {
             category: category.into(),
             enabled: enabled.unwrap_or(true),
@@ -56,14 +58,13 @@ async fn set(person: Uuid, category: &str, enabled: bool) -> Result<(), AppError
     if !CATEGORIES.contains(&category) {
         return Err(AppError::NotFound);
     }
-    crate::sql::query(
-        "insert into notification_preference (person_id, category, enabled) values ($1, $2, $3)
-         on conflict (tenant_id, person_id, category) do update set enabled = excluded.enabled, updated_at = now()",
-    )
-    .bind(person)
-    .bind(category)
-    .bind(enabled).exec()
-    .await?;
+    db::table("notification_preference")
+        .upsert(
+            values! { person_id: person, category: category, enabled: enabled },
+            ["tenant_id", "person_id", "category"],
+            values! { enabled: db::excluded("enabled"), updated_at: db::raw!("now()") },
+        )
+        .await?;
     Ok(())
 }
 
@@ -96,12 +97,11 @@ pub async fn unsubscribe_info(
     _tenant: crate::tenancy::Tenant,
     Path(token): Path<String>,
 ) -> Result<Json<Unsubscribe>, AppError> {
-    let category: String =
-        crate::sql::query("select category from unsubscribe_token where token_hash = $1")
-            .bind(token_hash(&token))
-            .scalar_optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
+    let category: String = db::table("unsubscribe_token")
+        .filter(col("token_hash").eq(token_hash(&token)))
+        .value("category")
+        .await?
+        .ok_or(AppError::NotFound)?;
     Ok(Json(Unsubscribe { category }))
 }
 
@@ -113,13 +113,12 @@ pub async fn unsubscribe(
     _tenant: crate::tenancy::Tenant,
     Path(token): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    let (person, category): (Uuid, String) = crate::sql::query(
-        "select person_id, category from unsubscribe_token where token_hash = $1",
-    )
-    .bind(token_hash(&token))
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let (person, category): (Uuid, String) = db::table("unsubscribe_token")
+        .select(["person_id", "category"])
+        .filter(col("token_hash").eq(token_hash(&token)))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
     set(person, &category, false).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -158,6 +157,7 @@ pub async fn bounce(
     {
         return Err(AppError::NotificationInvalid("evento".into()));
     }
+    // SQL: upsert che somma i rimbalzi temporanei e restituisce l'esito
     let suppressed: bool = crate::sql::query(
         "insert into platform.email_suppression (email, kind, reason, soft_count, suppressed)
          values (lower(trim($1)), $2, $3, case when $2 = 'temporary' then 1 else 0 end, $2 <> 'temporary')
@@ -185,19 +185,16 @@ pub async fn send_digests(
     base_domain: &str,
     secure: bool,
 ) -> Result<usize, AppError> {
-    let tenants: Vec<(Uuid, String, String, String)> = crate::sql::query(
-        "select id, name, default_locale, slug from platform.tenant
-         where status = 'active' and ($1::uuid is null or id = $1)",
-    )
-    .bind(only)
-    .all()
-    .await?;
-    let (hour, today): (f64, chrono::NaiveDate) = crate::sql::query(
-        "select extract(hour from $1 at time zone 'Europe/Rome')::float8, ($1 at time zone 'Europe/Rome')::date",
-    )
-    .bind(now).one()
-    .await?;
-    if hour < 19.0 {
+    let tenants: Vec<(Uuid, String, String, String)> = db::table("platform.tenant")
+        .select(["id", "name", "default_locale", "slug"])
+        .filter(col("status").eq("active"))
+        .filter(only.map(|id| col("id").eq(id)))
+        .get()
+        .await?;
+    // l'ora e il giorno in Italia
+    let local = now.with_timezone(&chrono_tz::Europe::Rome);
+    let today = local.date_naive();
+    if chrono::Timelike::hour(&local) < 19 {
         return Ok(0);
     }
     let mut sent = 0;
@@ -207,35 +204,42 @@ pub async fn send_digests(
             if secure { "https" } else { "http" }
         );
         let one = crate::tenancy::run(tenant, async || {
-            let last: Option<(DateTime<Utc>, chrono::NaiveDate)> = crate::sql::query(
-                "select sent_until, sent_on from notification_digest where kind = 'enrollments' for update",
-            ).optional()
-            .await?;
+            let last = db::table("notification_digest")
+                .select(["sent_until", "sent_on"])
+                .filter(col("kind").eq("enrollments"))
+                .lock_for_update()
+                .first::<(Timestamp, Date)>()
+                .await?
+                .map(|(until, on)| (to_utc(until), to_naive(on)));
             if last.is_some_and(|(_, on)| on >= today) {
                 return Ok(());
             }
             let since = last.map_or(now - chrono::Duration::days(1), |(until, _)| until);
-            let lines: Vec<String> = crate::sql::query(
-                "select '- ' || p.first_name || ' ' || p.last_name || ' · ' || coalesce(f.name_i18n ->> $3, f.name_i18n ->> 'it')
-                 from enrollment e
-                 join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
-                 join offer f on f.tenant_id = e.tenant_id and f.id = e.offer_id
-                 where e.created_at > $1 and e.created_at <= $2
-                 order by e.created_at",
-            )
-            .bind(since)
-            .bind(now)
-            .bind(&locale).scalar_all()
-            .await?;
-            crate::sql::query(
-                "insert into notification_digest (kind, sent_until, sent_on) values ('enrollments', $1, $2)
-                 on conflict (tenant_id, kind) do update set sent_until = excluded.sent_until, sent_on = excluded.sent_on",
-            )
-            .bind(now)
-            .bind(today).exec()
-            .await?;
+            let lines: Vec<String> = db::table("enrollment as e")
+                .join("person as p", col("p.id").eq(col("e.person_id")))
+                .join("offer as f", col("f.id").eq(col("e.offer_id")))
+                .select([db::raw!(
+                    "'- ' || p.first_name || ' ' || p.last_name || ' · ' || coalesce(f.name_i18n ->> {locale}, f.name_i18n ->> 'it')"
+                )
+                .alias("line")])
+                .filter(col("e.created_at").gt(from_utc(since)) & col("e.created_at").le(from_utc(now)))
+                .order_by("e.created_at")
+                .get()
+                .await?;
+            db::table("notification_digest")
+                .upsert(
+                    values! {
+                        kind: "enrollments",
+                        sent_until: from_utc(now),
+                        sent_on: from_naive(today),
+                    },
+                    ["tenant_id", "kind"],
+                    ["sent_until", "sent_on"],
+                )
+                .await?;
             if !lines.is_empty() {
                 // chi gestisce le iscrizioni di tutto l'ente (o è amministratore)
+                // SQL: ruoli validi oggi su tutto l'ente (`num_nonnulls`), col permesso o amministratori
                 let staff: Vec<(Uuid, String, String)> = crate::sql::query(
                     "select distinct p.id, p.email, p.first_name
                      from account a
@@ -327,6 +331,7 @@ pub async fn center(current: CurrentAccount) -> Result<Json<NotificationCenter>,
         PRIVATE_TEMPLATES.join(","),
         crate::messages::SECRET_PREFIX
     );
+    // SQL: le chiavi del payload (`jsonb_object_keys`) e la lettura dell'account, date del contratto
     let rows: Vec<(Uuid, String, String, serde_json::Value, DateTime<Utc>, bool)> =
         crate::sql::query_built(&format!(
             "select m.id, m.template, m.locale, m.payload, m.queued_at,
@@ -336,6 +341,7 @@ pub async fn center(current: CurrentAccount) -> Result<Json<NotificationCenter>,
         .bind(current.person_id)
         .bind(current.id).all()
         .await?;
+    // SQL: lo stesso filtro, contato
     let unread: i64 = crate::sql::query_built(&format!(
         "select count(*) from message m where {filter}
            and m.queued_at > coalesce((select notifications_seen_at from account where id = $2), '-infinity')"
@@ -367,9 +373,10 @@ pub async fn center(current: CurrentAccount) -> Result<Json<NotificationCenter>,
 #[utoipa::path(post, path = "/notifications/seen", tag = "portal", security(("session" = [])),
     responses((status = 204)))]
 pub async fn seen(current: CurrentAccount) -> Result<StatusCode, AppError> {
-    crate::sql::query("update account set notifications_seen_at = now() where id = $1")
-        .bind(current.id)
-        .exec()
+    // l'ora del database, la stessa di `queued_at` con cui si confronta
+    db::table("account")
+        .filter(col("id").eq(current.id))
+        .update(values! { notifications_seen_at: db::raw!("now()") })
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
