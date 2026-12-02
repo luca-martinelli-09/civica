@@ -2109,7 +2109,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Riprende a mano un'iscrizione sospesa. Permesso `enrollment.write`. */
-        post: operations["suspensions.resume"];
+        post: operations["enrollment_suspensions.destroy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2146,7 +2146,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Sospende un'iscrizione che ha il posto. Permesso `enrollment.write`. */
-        post: operations["suspensions.suspend"];
+        post: operations["enrollment_suspensions.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19031,7 +19031,7 @@ export interface operations {
             };
         };
     };
-    "suspensions.resume": {
+    "enrollment_suspensions.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -19101,7 +19101,7 @@ export interface operations {
             };
         };
     };
-    "suspensions.suspend": {
+    "enrollment_suspensions.store": {
         parameters: {
             query?: never;
             header?: never;

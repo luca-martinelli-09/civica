@@ -1989,7 +1989,7 @@ async fn sospensione_sposta_le_rate_e_riprende(app: laravel::Application) {
     sqlx::query("update enrollment_suspension set ends_on = (now() at time zone 'Europe/Rome')::date - 1, starts_on = (now() at time zone 'Europe/Rome')::date - 30")
         .execute(&mut *tx).await.unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(app::suspensions::resume_due().await.unwrap(), 2);
+    assert_eq!(app::actions::suspensions::resume_due().await.unwrap(), 2);
     let list = ok(call(
         &ctx,
         &c,

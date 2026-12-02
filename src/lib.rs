@@ -95,7 +95,6 @@ pub mod staff_records;
 pub mod stocktake;
 pub mod stripe;
 pub mod support;
-pub mod suspensions;
 pub mod tabular;
 pub mod tax_code;
 pub mod teaching;

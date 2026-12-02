@@ -6587,7 +6587,7 @@
           "offers"
         ],
         "summary": "Riprende a mano un'iscrizione sospesa. Permesso `enrollment.write`.",
-        "operationId": "suspensions.resume",
+        "operationId": "enrollment_suspensions.destroy",
         "parameters": [
           {
             "name": "enrollment",
@@ -6694,7 +6694,7 @@
           "offers"
         ],
         "summary": "Sospende un'iscrizione che ha il posto. Permesso `enrollment.write`.",
-        "operationId": "suspensions.suspend",
+        "operationId": "enrollment_suspensions.store",
         "parameters": [
           {
             "name": "enrollment",

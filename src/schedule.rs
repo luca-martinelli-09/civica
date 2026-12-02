@@ -129,7 +129,7 @@ async fn members() -> laravel::Result<()> {
 }
 
 async fn suspensions() -> laravel::Result<()> {
-    done(crate::suspensions::resume_due().await)
+    done(crate::actions::suspensions::resume_due().await)
 }
 
 async fn dunning() -> laravel::Result<()> {

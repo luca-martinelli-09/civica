@@ -4,29 +4,32 @@
 //! periodo, con una rettifica) o dovute comunque. Alla data di fine l'iscrizione riprende da sola.
 
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
 use chrono::{Duration, NaiveDate};
-use laravel::auth::Authorizable as _;
-use laravel::db::{self, col, values};
+use laravel::db::{self, values};
+use laravel::http::{Json, NoContent};
 use laravel::model::{create, update};
-use serde::{Deserialize, Serialize};
+use laravel::prelude::{Authorizable as _, Params, Valid};
+use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::actions::suspensions::resume_in;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::levels::{self, Level, Origin};
 use crate::models::{Enrollment, EnrollmentPolicy, EnrollmentSuspension, Offer, OfferType};
-use crate::support::time::from_naive;
+use crate::support::time::{from_naive, to_naive};
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct SuspensionInput {
-    pub starts_on: NaiveDate,
+    #[schema(value_type = NaiveDate)]
+    pub starts_on: laravel::time::civil::Date,
     /// Fine prevista; senza, si riprende a mano.
     #[serde(default)]
-    pub ends_on: Option<NaiveDate>,
+    #[schema(value_type = Option<NaiveDate>)]
+    pub ends_on: Option<laravel::time::civil::Date>,
     pub reason: String,
     /// `shift`, `due` o `reduce`; assente = la politica dell'offerta (predefinito `shift`).
     #[serde(default)]
@@ -45,14 +48,14 @@ pub struct Suspended {
     request_body = SuspensionInput, security(("session" = [])),
     responses((status = 200, body = Suspended), (status = 400, body = ErrorBody, description = "`enrollment.suspension_invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
-pub async fn suspend(
+pub async fn store(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(s): Json<SuspensionInput>,
-) -> Result<Json<Suspended>, AppError> {
+    Params(id): Params<Uuid>,
+    Valid(s): Valid<SuspensionInput>,
+) -> laravel::Result<Json<Suspended>> {
     let invalid = |d: &str| AppError::SuspensionInvalid(d.into());
     if s.reason.trim().is_empty() || s.ends_on.is_some_and(|e| e < s.starts_on) {
-        return Err(invalid("motivo e date"));
+        return Err(invalid("motivo e date").into());
     }
     current.authorize(EnrollmentPolicy::write, ()).await?;
     let mut enrollment = Enrollment::query()
@@ -77,7 +80,7 @@ pub async fn suspend(
     ]
     .contains(&status.as_str())
     {
-        return Err(invalid("solo un'iscrizione che ha il posto si sospende"));
+        return Err(invalid("solo un'iscrizione che ha il posto si sospende").into());
     }
     let at = |level| Origin {
         level,
@@ -100,15 +103,15 @@ pub async fn suspend(
         })
         .unwrap_or_else(|| "shift".into());
     if !["shift", "due", "reduce"].contains(&effect.as_str()) {
-        return Err(invalid("effetto: shift, due o reduce"));
+        return Err(invalid("effetto: shift, due o reduce").into());
     }
     if effect == "shift" && s.ends_on.is_none() {
-        return Err(invalid("per spostare le rate serve la data di fine"));
+        return Err(invalid("per spostare le rate serve la data di fine").into());
     }
     create!(EnrollmentSuspension {
         enrollment_id: id,
-        starts_on: from_naive(s.starts_on),
-        ends_on: s.ends_on.map(from_naive),
+        starts_on: s.starts_on,
+        ends_on: s.ends_on,
         reason: s.reason.trim(),
         effect: &effect,
         previous_status: &status,
@@ -121,8 +124,8 @@ pub async fn suspend(
     let touched = apply(
         &current,
         id,
-        s.starts_on,
-        s.ends_on,
+        to_naive(s.starts_on),
+        s.ends_on.map(to_naive),
         &effect,
         s.reason.trim(),
     )
@@ -203,59 +206,16 @@ async fn apply(
     Ok(unpaid.len())
 }
 
-async fn resume_in(enrollment: Uuid) -> Result<bool, AppError> {
-    // SQL: `update … returning` dello stato di prima, in una sola istruzione (una ripresa sola)
-    let previous: Option<String> = crate::sql::query(
-        "update enrollment_suspension set resumed_at = now(), ends_on = coalesce(ends_on, current_date)
-         where enrollment_id = $1 and resumed_at is null returning previous_status",
-    )
-    .bind(enrollment)
-    .scalar_optional()
-    .await?;
-    let Some(previous) = previous else {
-        return Ok(false);
-    };
-    let suspended = Enrollment::query()
-        .filter(Enrollment::id.eq(enrollment) & Enrollment::status.eq("suspended"));
-    update!(suspended { status: previous }).await?;
-    Ok(true)
-}
-
 /// Riprende a mano un'iscrizione sospesa. Permesso `enrollment.write`.
 #[utoipa::path(post, path = "/enrollments/{enrollment}/resume", tag = "offers", params(("enrollment" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn resume(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
     current.authorize(EnrollmentPolicy::write, ()).await?;
     if !resume_in(id).await? {
-        return Err(AppError::NotFound);
+        return Err(AppError::NotFound.into());
     }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Riprende le iscrizioni la cui sospensione è finita, ente per ente. Restituisce quante.
-pub async fn resume_due() -> Result<usize, AppError> {
-    let tenants: Vec<Uuid> = db::table("platform.tenant")
-        .filter(col("status").eq("active"))
-        .pluck("id")
-        .await?;
-    let today = crate::tenancy::today_offline();
-    let mut resumed = 0;
-    for tenant in tenants {
-        let one = crate::tenancy::run(tenant, async || {
-            let due = EnrollmentSuspension::query()
-                .filter(EnrollmentSuspension::resumed_at.is_null())
-                .filter(EnrollmentSuspension::ends_on.lt(from_naive(today)))
-                .pluck(EnrollmentSuspension::enrollment_id)
-                .await?;
-            for enrollment in due {
-                if resume_in(enrollment).await? {
-                    resumed += 1;
-                }
-            }
-            Ok::<_, AppError>(())
-        })
-        .await;
-        crate::tenancy::logged(tenant, "ripresa delle iscrizioni sospese", one);
-    }
-    Ok(resumed)
+    Ok(NoContent)
 }
