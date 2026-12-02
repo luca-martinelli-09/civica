@@ -84,7 +84,6 @@ pub mod messages;
 pub mod models;
 pub mod modifications;
 pub mod networks;
-pub mod notes;
 pub mod notifications;
 pub mod oauth;
 pub mod offer_types;

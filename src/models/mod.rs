@@ -145,7 +145,7 @@ pub use person::{Person, PersonFactory, PersonPolicy, Sex};
 pub use person_document::{DocumentStatus, PersonDocument, PersonDocumentPolicy};
 pub use person_document_file::PersonDocumentFile;
 pub use person_merge::{PersonMerge, PersonMergePolicy};
-pub use person_note::{PersonNote, PersonNotePolicy};
+pub use person_note::{PersonNote, PersonNotePolicy, Visibility};
 pub use person_relation::{PersonRelation, PersonRelationPolicy};
 pub use person_relationship::{PersonRelationship, PersonRelationshipPolicy};
 pub use practice::{Practice, PracticePolicy};

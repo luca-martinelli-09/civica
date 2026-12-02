@@ -4,8 +4,29 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 use crate::auth::CurrentAccount;
-use crate::notes::Visibility;
 use crate::permissions::PERSON_WRITE;
+
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    serde::Serialize,
+    serde::Deserialize,
+    laravel::prelude::Enum,
+    sqlx::Type,
+    utoipa::ToSchema,
+)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum Visibility {
+    /// Tutti gli operatori che vedono la persona.
+    Staff,
+    /// Solo chi l'ha scritta.
+    Author,
+    /// Solo chi ha il ruolo `role_id` (oggi), oltre all'autore.
+    Role,
+}
 
 /// Una nota sulla persona, nella sua cronologia.
 #[model(table = "person_note")]

@@ -3957,7 +3957,7 @@ export interface paths {
         put: operations["notes.update"];
         post?: never;
         /** Toglie una propria nota. Permesso `person.write`. */
-        delete: operations["notes.remove"];
+        delete: operations["notes.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5541,7 +5541,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuova nota sulla persona. Permesso `person.write`. */
-        post: operations["notes.create"];
+        post: operations["notes.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5716,7 +5716,7 @@ export interface paths {
             cookie?: never;
         };
         /** Cronologia di una persona. Le note "solo l'autore" degli altri non compaiono. Permesso `person.read`. */
-        get: operations["notes.timeline"];
+        get: operations["timeline.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -22850,7 +22850,7 @@ export interface operations {
             };
         };
     };
-    "notes.remove": {
+    "notes.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -26396,7 +26396,7 @@ export interface operations {
             };
         };
     };
-    "notes.create": {
+    "notes.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -26693,7 +26693,7 @@ export interface operations {
             };
         };
     };
-    "notes.timeline": {
+    "timeline.index": {
         parameters: {
             query?: never;
             header?: never;
