@@ -15,10 +15,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::create;
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{PERSON_READ, PERSON_WRITE, REFUND_APPROVE};
+use crate::models::{self, PaymentPolicy};
+use crate::permissions::PERSON_WRITE;
+use crate::support::time::from_naive;
 use crate::tabular::{Cell, FileFormat, Table};
 
 /// Modello interno della nota di credito: non è un modello dell'ente, il documento è sempre questo.
@@ -69,7 +75,7 @@ pub async fn credit_note(
     Path(id): Path<Uuid>,
     Json(c): Json<CreditNoteInput>,
 ) -> Result<(StatusCode, Json<CreditNote>), AppError> {
-    current.require(REFUND_APPROVE).await?;
+    current.authorize(PaymentPolicy::refund, ()).await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
     let note = issue_credit_note(&origin, id, c.amount_cents, &c.reason).await?;
     Ok((StatusCode::CREATED, Json(note)))
@@ -86,20 +92,27 @@ pub(crate) async fn issue_credit_note(
     if reason.is_empty() {
         return Err(AppError::PaymentInvalid("motivo dello storno".into()));
     }
-    let (entity, payment, data, year, number, total): (Uuid, Option<Uuid>, Value, i16, i32, i64) = crate::sql::query(
-        "select legal_entity_id, payment_id, data, year, number, total_cents from fiscal_document
-         where id = $1 and kind in ('receipt', 'donation_receipt') for update",
-    )
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let reversed: i64 = crate::sql::query(
-        "select coalesce(-sum(total_cents), 0)::bigint from fiscal_document
-         where related_document_id = $1 and kind = 'credit_note'",
-    )
-    .bind(id)
-    .scalar_one()
-    .await?;
+    let receipt = models::FiscalDocument::query()
+        .filter(models::FiscalDocument::id.eq(id))
+        .filter(models::FiscalDocument::kind.is_in(["receipt", "donation_receipt"]))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let (entity, payment, year, number, total) = (
+        receipt.legal_entity_id,
+        receipt.payment_id,
+        receipt.year,
+        receipt.number,
+        receipt.total_cents,
+    );
+    let data = receipt.data.unwrap_or(Value::Null);
+    // le note di credito hanno il totale negativo
+    let reversed = -db::table("fiscal_document")
+        .filter(col("related_document_id").eq(id) & col("kind").eq("credit_note"))
+        .sum::<i64>("total_cents")
+        .await?
+        .unwrap_or(0);
     let left = total - reversed;
     if left <= 0 {
         return Err(AppError::ReceiptExists);
@@ -110,6 +123,7 @@ pub(crate) async fn issue_credit_note(
     }
     let today = crate::tenancy::today().await?;
     let note_year = today.year() as i16;
+    // SQL: il numero successivo della serie da `next_document_number`, un upsert atomico
     let note_number: i32 =
         crate::sql::query("select next_document_number($1, 'credit_note', '', $2)")
             .bind(entity)
@@ -139,25 +153,24 @@ pub(crate) async fn issue_credit_note(
             .build(),
     });
     crate::layouts::on_letterhead(CREDIT_NOTE_HTML, &note, None).await?;
-    let note_id: Uuid = crate::sql::query(
-        "insert into fiscal_document (legal_entity_id, kind, year, number, issued_on, payment_id, related_document_id,
-                                      issuer, recipient, beneficiary, lines, total_cents, data, verification_code)
-         values ($1, 'credit_note', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id",
-    )
-    .bind(entity)
-    .bind(note_year)
-    .bind(note_number)
-    .bind(today)
-    .bind(payment)
-    .bind(id)
-    .bind(&note["org"])
-    .bind(&note["person"])
-    .bind(Some(&note["beneficiary"]).filter(|b| !b.is_null()))
-    .bind(&note["credit_note"]["items"])
-    .bind(-amount)
-    .bind(&note)
-    .bind(&code).scalar_one()
-    .await?;
+    let note_id = create!(models::FiscalDocument {
+        legal_entity_id: entity,
+        kind: "credit_note",
+        year: note_year,
+        number: note_number,
+        issued_on: from_naive(today),
+        payment_id: payment,
+        related_document_id: id,
+        issuer: &note["org"],
+        recipient: &note["person"],
+        beneficiary: Some(note["beneficiary"].clone()).filter(|b| !b.is_null()),
+        lines: &note["credit_note"]["items"],
+        total_cents: -amount,
+        data: &note,
+        verification_code: &code,
+    })
+    .await?
+    .id;
     Ok(CreditNote {
         id: note_id,
         number: shown,
@@ -196,6 +209,7 @@ pub(crate) async fn summary(
     year: i16,
     locale: &str,
 ) -> Result<Vec<DeductionSummary>, AppError> {
+    // SQL: `lateral` sugli storni e sulle detrazioni del jsonb (`jsonb_to_recordset`), `array_agg`
     let rows: Vec<SummaryRow> = crate::sql::query_built(&format!(
         "select x.rule, coalesce(r.name_i18n ->> $3, r.name_i18n ->> 'it') as rule_name, r.legal_ref,
                 d.data -> 'person' ->> 'full_name' as payer, d.data -> 'person' ->> 'tax_code' as payer_tax_code,
@@ -249,7 +263,7 @@ pub async fn tax_summary(
     Path(payer): Path<Uuid>,
     Query(q): Query<SummaryQuery>,
 ) -> Result<Json<Vec<DeductionSummary>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PaymentPolicy::view_any, ()).await?;
     let rows = summary(
         "p.payer_person_id = $1",
         Some(payer),
@@ -334,7 +348,7 @@ async fn entity_summary(
     current: &CurrentAccount,
     q: &EntitySummaryQuery,
 ) -> Result<Vec<DeductionSummary>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PaymentPolicy::view_any, ()).await?;
     let rows = summary(
         BY_ENTITY,
         q.legal_entity_id,
@@ -412,7 +426,7 @@ pub async fn export_tax_summary(
     Query(q): Query<EntitySummaryQuery>,
 ) -> Result<Response, AppError> {
     let year = year_or_last(q.year);
-    current.require(PERSON_READ).await?;
+    current.authorize(PaymentPolicy::view_any, ()).await?;
     let table = tax_summary_table(
         &current.tenant.default_locale,
         year.into(),
