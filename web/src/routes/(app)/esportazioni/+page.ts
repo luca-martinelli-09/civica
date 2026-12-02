@@ -1,0 +1,54 @@
+import { api, ApiError, type Schemas } from '#lib/api.js';
+import { m } from '#lib/paraglide/messages.js';
+import type { PageLoad } from './$types';
+import { LIST_KEYS, type ListKey } from './keys.js';
+
+/** L'elenco scelto (`?elenco=`) con i suoi filtri, l'anteprima e i modelli salvati. */
+export const load: PageLoad = async ({ fetch, url }) => {
+	const optional = <T>(path: string, fallback: T) => api<T>(path, { fetch }).catch(() => fallback);
+	const [lists, exports, structure] = await Promise.all([
+		api<Schemas['ListInfo'][]>('/lists', { fetch }),
+		optional<Schemas['Exports'] | null>('/exports', null),
+		api<Schemas['Structure']>('/structure', { fetch })
+	]);
+	const code = url.searchParams.get('elenco') ?? lists[0]?.code ?? '';
+	const list = lists.find((l) => l.code === code) ?? null;
+	const params: Partial<Record<ListKey, string>> = {};
+	for (const key of LIST_KEYS) {
+		const value = url.searchParams.get(key);
+		if (value) params[key] = value;
+	}
+	const needs = (filter: string) => list?.filters.includes(filter) ?? false;
+	const [spaces, bodies, accounts, tags, centers, relationshipTypes, preview] = await Promise.all([
+		needs('space') ? optional<Schemas['Space'][]>('/spaces', []) : [],
+		needs('affiliation_body')
+			? optional<Schemas['AffiliationBody'][]>('/affiliation-bodies', [])
+			: [],
+		needs('cash_account') ? optional<Schemas['BankAccount'][]>('/bank/accounts', []) : [],
+		needs('tag') ? optional<Schemas['Tag'][]>('/tags', []) : [],
+		needs('cost_center') ? optional<Schemas['CostCenter'][]>('/cost-centers', []) : [],
+		needs('relationship_type')
+			? optional<Schemas['RelationshipType'][]>('/relationship-types', [])
+			: [],
+		list
+			? api<Schemas['ListPreview']>(`/lists/${code}/preview?${new URLSearchParams(params)}`, {
+					fetch
+				})
+					.then((p) => ({ table: p, error: null }))
+					.catch((e) => ({
+						table: null,
+						error: e instanceof ApiError ? e.message : m.error_internal()
+					}))
+			: { table: null, error: null }
+	]);
+	return {
+		lists,
+		list,
+		params,
+		preview,
+		exports,
+		structure,
+		options: { spaces, bodies, accounts, tags, centers, relationshipTypes },
+		template: url.searchParams.get('modello') ?? ''
+	};
+};

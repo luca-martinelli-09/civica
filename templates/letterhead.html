@@ -1,0 +1,9 @@
+<div style="display: flex; align-items: center; gap: 12pt; border-bottom: 1.5pt solid {{ org.primary_color }}; padding-bottom: 6pt; margin-bottom: 14pt; font-family: 'DejaVu Sans', sans-serif;">
+  {% if org.logo %}<img src="{{ org.logo }}" alt="" style="height: 40pt; width: auto;">{% endif %}
+  <div>
+    <div style="font-size: 12pt; font-weight: bold; color: {{ org.primary_color }};">{{ org.name }}</div>
+    <div style="font-size: 8pt; color: {{ org.secondary_color }};">
+      {% if org.address %}{{ org.address }} · {% endif %}C.F. {{ org.tax_code }}{% if org.vat_number %} · P.IVA {{ org.vat_number }}{% endif %}{% for r in org.registrations %} · {{ r.label }} {{ r.number }}{% endfor %}
+    </div>
+  </div>
+</div>

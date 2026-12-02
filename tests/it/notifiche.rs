@@ -1,0 +1,317 @@
+//! Notifiche e salute delle email: chi spegne il riepilogo serale riceve comunque le comunicazioni
+//! di servizio; un indirizzo che rimbalza è segnato nella scheda ed escluso; la segreteria riceve
+//! un solo riepilogo serale.
+
+use crate::common::{login, send, setup};
+use crate::offerte::{call, ok, person, structure};
+use serde_json::{Value, json};
+
+#[laravel::test]
+async fn preferenze_disiscrizione_rimbalzi_e_riepilogo(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, kind) = structure(&ctx, &c).await;
+    let offer = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/offers",
+        Some(json!({"code": "pallavolo", "name": "Pallavolo",
+        "offer_type_id": kind, "section_id": unit, "status": "published",
+        "starts_on": "2026-01-01", "ends_on": "2026-12-31"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // l'elenco di soppressione è della piattaforma: indirizzi nuovi a ogni esecuzione
+    let run = uuid::Uuid::new_v4().simple().to_string()[..8].to_owned();
+    let coach_email = format!("gigi.{run}@example.org");
+    let slow_email = format!("lenta.{run}@example.org");
+    let adult = |first: &'static str, email: String| {
+        let (ctx, c) = (&ctx, &c);
+        async move {
+            ok(call(
+                ctx,
+                c,
+                "POST",
+                "/api/persons",
+                Some(json!({"first_name": first, "last_name": "Rete", "email": email})),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let mom = adult("Mara", "mara.rete@example.org".into()).await;
+    let coach = adult("Gigi", coach_email.clone()).await;
+    let kid = person(&ctx, &c, "Lalla", "2015-05-05").await;
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/offers/{offer}/enrollments"),
+        Some(json!({"person_id": kid})),
+    )
+    .await);
+    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
+        .bind(&ctx.a)
+        .fetch_one(&ctx.owner)
+        .await
+        .unwrap();
+    let messages = |template: &'static str| {
+        let ctx = &ctx;
+        async move {
+            let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+            let rows: Vec<(String, Value)> = sqlx::query_as(
+                "select recipient, payload from message where template = $1 order by recipient, queued_at",
+            )
+            .bind(template)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+            tx.rollback().await.unwrap();
+            rows
+        }
+    };
+    let prefs = |cookie: String| {
+        let ctx = &ctx;
+        async move {
+            ok(call(
+                ctx,
+                &cookie,
+                "GET",
+                "/api/portal/notification-preferences",
+                None,
+            )
+            .await)
+        }
+    };
+
+    // una famiglia non ha comunicazioni facoltative: il riepilogo è solo per la segreteria
+    let m = crate::portale::account_for(&ctx, &c, &mom, "mara.rete@example.org").await;
+    assert_eq!(prefs(m).await, json!([]));
+    assert_eq!(
+        prefs(c.clone()).await,
+        json!([{"category": "digest", "enabled": true}])
+    );
+
+    // il rimbalzo permanente dell'allenatore: segnato nella scheda ed escluso
+    // SAFETY: solo questo test legge la variabile, che non cambia dopo
+    unsafe { std::env::set_var("EMAIL_WEBHOOK_SECRET", "segreto-di-prova") };
+    let wrong = send_hook(
+        &ctx,
+        "sbagliato",
+        json!({"email": coach_email, "kind": "permanent"}),
+    )
+    .await;
+    assert_eq!(wrong.body["error"]["code"], "auth.token_invalid");
+    let hook = send_hook(
+        &ctx,
+        "segreto-di-prova",
+        json!({"email": coach_email.to_uppercase(), "kind": "permanent",
+        "reason": "550 mailbox unavailable"}),
+    )
+    .await;
+    assert_eq!(hook.body["suppressed"], true, "{}", hook.body);
+    let card = ok(call(&ctx, &c, "GET", &format!("/api/persons/{coach}"), None).await);
+    assert_eq!(
+        card["person"]["email_suppressed"]
+            .as_bool()
+            .or(card["email_suppressed"].as_bool()),
+        Some(true),
+        "{card}"
+    );
+    // tre rimbalzi temporanei sospendono, due no
+    for (i, expect) in [(1, false), (2, false), (3, true)] {
+        let r = send_hook(
+            &ctx,
+            "segreto-di-prova",
+            json!({"email": slow_email, "kind": "temporary"}),
+        )
+        .await;
+        assert_eq!(r.body["suppressed"], expect, "rimbalzo {i}");
+    }
+
+    // il riepilogo serale: una volta al giorno, a chi gestisce le iscrizioni
+    let evening: chrono::DateTime<chrono::Utc> = sqlx::query_scalar(
+        "select greatest(now() + interval '1 minute',
+                         (date_trunc('day', now() at time zone 'Europe/Rome') + interval '19 hours 30 minutes')
+                             at time zone 'Europe/Rome')",
+    )
+    .fetch_one(&ctx.owner)
+    .await
+    .unwrap();
+    app::notifications::send_digests(&ctx.pool, evening, Some(tenant), "localhost", false)
+        .await
+        .unwrap();
+    app::notifications::send_digests(
+        &ctx.pool,
+        evening + chrono::Duration::minutes(30),
+        Some(tenant),
+        "localhost",
+        false,
+    )
+    .await
+    .unwrap();
+    let digests = messages("enrollments-digest").await;
+    assert_eq!(digests.len(), 1, "{digests:?}");
+    assert_eq!(digests[0].0, "anna@example.org");
+    assert!(digests[0].1["list"].as_str().unwrap().contains("Lalla"));
+    // il link per disiscriversi: il suo token (il link nel payload lo toglie il worker dopo l'invio)
+    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+    let tokens: i64 =
+        sqlx::query_scalar("select count(*) from unsubscribe_token where category = 'digest'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    drop(tx);
+    assert_eq!(tokens, 1, "il riepilogo porta il link per disiscriversi");
+
+    // la segreteria spegne il riepilogo dal portale
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        "/api/portal/notification-preferences",
+        Some(json!({"category": "digest", "enabled": false})),
+    )
+    .await);
+    assert_eq!(
+        prefs(c.clone()).await,
+        json!([{"category": "digest", "enabled": false}])
+    );
+
+    // ma le comunicazioni di servizio arrivano comunque
+    let r = send(
+        &ctx.app,
+        "POST",
+        &ctx.a,
+        "/api/auth/password-reset",
+        None,
+        Some(json!({"email": "anna@example.org"})),
+    )
+    .await;
+    assert!(r.status.is_success());
+    assert_eq!(messages("auth-password-reset").await.len(), 1);
+}
+
+async fn send_hook(ctx: &crate::common::Ctx, secret: &str, body: Value) -> crate::common::Resp {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/webhooks/email")
+        .header(header::HOST, "localhost:5173")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("x-webhook-secret", secret)
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let res = ctx.app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    crate::common::Resp {
+        status,
+        session_cookie: None,
+        body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        raw: bytes.to_vec(),
+    }
+}
+
+#[laravel::test]
+async fn centro_notifiche_senza_i_link_di_accesso(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let ada = ok(call(&ctx, &c, "POST", "/api/persons",
+        Some(json!({"first_name": "Ada", "last_name": "Campana", "email": "ada.campana@example.org"}))).await)["id"]
+        .as_str().unwrap().to_owned();
+    let a = crate::portale::account_for(&ctx, &c, &ada, "ada.campana@example.org").await;
+    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
+        .bind(&ctx.a)
+        .fetch_one(&ctx.owner)
+        .await
+        .unwrap();
+    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+    for (template, payload) in [
+        (
+            "enrollments-digest",
+            json!({"name": "Ada", "count": "1", "list": "- Niente prove · Pallavolo", "tenant": "Prove sospese",
+            "secret_unsubscribe": "https://x/disiscrizione/abc"}),
+        ),
+        (
+            "auth-magic-link",
+            json!({"name": "Ada", "tenant": "Ente", "secret_link": "https://x/accesso?token=abc"}),
+        ),
+    ] {
+        sqlx::query(
+            "insert into message (person_id, channel, recipient, template, locale, payload, status)
+                     values ($1::uuid, 'email', 'ada.campana@example.org', $2, 'it', $3, 'sent')",
+        )
+        .bind(&ada)
+        .bind(template)
+        .bind(payload)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    let center = ok(call(&ctx, &a, "GET", "/api/notifications", None).await);
+    assert_eq!(center["unread"], 1, "{center}");
+    let items = center["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "il link di accesso non si rimostra");
+    assert_eq!(
+        (items[0]["template"].as_str(), items[0]["unread"].as_bool()),
+        (Some("enrollments-digest"), Some(true))
+    );
+    assert!(
+        !items[0]["excerpt"]
+            .as_str()
+            .unwrap()
+            .contains("disiscrizione")
+    );
+    assert!(
+        items[0]["excerpt"]
+            .as_str()
+            .unwrap()
+            .contains("Niente prove"),
+        "{center}"
+    );
+    // la segreteria non vede le comunicazioni di Ada fra le sue
+    assert_eq!(
+        ok(call(&ctx, &c, "GET", "/api/notifications", None).await)["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|i| i["subject"]
+                .as_str()
+                .unwrap_or("")
+                .contains("Prove sospese"))
+            .count(),
+        0
+    );
+
+    assert_eq!(
+        call(&ctx, &a, "POST", "/api/notifications/seen", None)
+            .await
+            .status,
+        204
+    );
+    let center = ok(call(&ctx, &a, "GET", "/api/notifications", None).await);
+    assert_eq!(
+        (
+            center["unread"].as_i64(),
+            center["items"][0]["unread"].as_bool()
+        ),
+        (Some(0), Some(false))
+    );
+}

@@ -1,0 +1,293 @@
+<script lang="ts">
+	import LockIcon from '@lucide/svelte/icons/lock';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import { api, type Schemas } from '#lib/api.js';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import Choice from '#lib/components/app/choice.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { slug } from '#lib/slug.js';
+
+	let {
+		groups,
+		lists,
+		roles,
+		entity = 'person',
+		categories = []
+	}: {
+		groups: Schemas['FieldGroup'][];
+		lists: Schemas['OptionList'][];
+		roles: Schemas['Role'][];
+		/** `person`, `relationship` o `asset`: i dati particolari stanno solo sulle persone. */
+		entity?: 'person' | 'relationship' | 'asset';
+		/** Per i beni: le categorie a cui si può legare un gruppo. */
+		categories?: Schemas['AssetCategory'][];
+	} = $props();
+	const people = $derived(entity === 'person');
+	const titles = {
+		person: [m.fields_title, m.fields_description],
+		relationship: [m.fields_relationship_title, m.fields_relationship_description],
+		asset: [m.fields_asset_title, m.fields_asset_description]
+	};
+	const categoryName = (code?: string | null) =>
+		code
+			? (categories.find((c) => c.code === code)?.name ?? code)
+			: m.fields_group_all_categories();
+
+	type Def = Schemas['FieldDef'];
+	const types: [Schemas['FieldType'], () => string][] = [
+		['text', m.field_type_text],
+		['long_text', m.field_type_long_text],
+		['number', m.field_type_number],
+		['date', m.field_type_date],
+		['boolean', m.field_type_boolean],
+		['choice', m.field_type_choice],
+		['multi_choice', m.field_type_multi_choice]
+	];
+	const allClasses: [Schemas['PrivacyClass'], () => string][] = [
+		['common', m.privacy_common],
+		['restricted', m.privacy_restricted],
+		['special', m.privacy_special]
+	];
+	const classes = $derived(people ? allClasses : allClasses.filter(([k]) => k !== 'special'));
+	// la piattaforma propone "particolare" per i nomi tipici dei dati sanitari (art. 9 GDPR)
+	const SENSITIVE = /allerg|farmac|diet|disabil|patolog|sanitar|medic|salute|intolleran|terapi/i;
+
+	let groupOpen = $state(false);
+	let groupName = $state('');
+	let groupCategory = $state('');
+	let open = $state(false);
+	let editing = $state<string | null>(null);
+	let keyTouched = $state(false);
+	let classTouched = $state(false);
+	type Form = Schemas['FieldInput'] & { read_roles: string[] };
+	let form = $state<Form>(blank(''));
+
+	function blank(group_id: string): Form {
+		return {
+			group_id,
+			key: '',
+			label: '',
+			help: null,
+			type: 'text',
+			option_list_id: null,
+			required: false,
+			privacy_class: 'common',
+			read_roles: [],
+			active: true
+		};
+	}
+
+	function edit(group: string, def?: Def) {
+		editing = def?.id ?? null;
+		keyTouched = classTouched = !!def;
+		form = def ? { ...def, help: def.help ?? null } : blank(group);
+		open = true;
+	}
+
+	function onLabel() {
+		if (!keyTouched)
+			form.key = slug(form.label)
+				.replaceAll('-', '_')
+				.replace(/^[0-9_]+/, '');
+		if (people && !classTouched && SENSITIVE.test(form.label)) form.privacy_class = 'special';
+	}
+
+	function toggleRole(key: string, on: boolean) {
+		form.read_roles = on ? [...form.read_roles, key] : form.read_roles.filter((r) => r !== key);
+	}
+
+	const save = () => {
+		const choice = form.type === 'choice' || form.type === 'multi_choice';
+		const body = { ...form, option_list_id: choice ? form.option_list_id : null };
+		return editing
+			? api(`/custom-fields/${editing}`, { method: 'PUT', body })
+			: api('/custom-fields', { method: 'POST', body });
+	};
+	const typeLabel = (t: string) => types.find(([k]) => k === t)?.[1]() ?? t;
+</script>
+
+<Card.Root>
+	<Card.Header>
+		<Card.Title><h2>{titles[entity][0]()}</h2></Card.Title>
+		<Card.Description>{titles[entity][1]()}</Card.Description>
+	</Card.Header>
+	<Card.Content class="flex flex-col gap-4">
+		{#each groups as group (group.id)}
+			<div class="flex flex-col gap-2">
+				<h3 class="text-sm font-medium text-muted-foreground">
+					{entity === 'asset'
+						? `${group.name} · ${categoryName(group.asset_category)}`
+						: group.name}
+				</h3>
+				<ul class="flex flex-col divide-y rounded-md border">
+					{#each group.fields as def (def.id)}
+						<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!def.active}>
+							<div class="flex min-w-0 flex-1 flex-col gap-1">
+								<span class="font-medium">{def.label}</span>
+								<div class="flex flex-wrap gap-1">
+									<Badge variant="secondary">{typeLabel(def.type)}</Badge>
+									{#if def.privacy_class !== 'common'}
+										<Badge variant="outline">
+											<LockIcon />
+											{classes.find(([k]) => k === def.privacy_class)?.[1]()}
+										</Badge>
+									{/if}
+									{#if def.required}<Badge variant="outline">{m.field_required()}</Badge>{/if}
+								</div>
+							</div>
+							<Button
+								variant="ghost"
+								size="icon"
+								aria-label={m.org_edit({ name: def.label })}
+								onclick={() => edit(group.id, def)}
+							>
+								<PencilIcon />
+							</Button>
+						</li>
+					{/each}
+				</ul>
+				<Button variant="link" class="self-start px-0" onclick={() => edit(group.id)}>
+					<PlusIcon data-icon="inline-start" />
+					{m.fields_new()}
+				</Button>
+			</div>
+		{:else}
+			<p class="text-sm text-muted-foreground">{m.fields_empty()}</p>
+		{/each}
+	</Card.Content>
+	<Card.Footer>
+		<Button
+			variant="outline"
+			onclick={() => ((groupName = ''), (groupCategory = ''), (groupOpen = true))}
+		>
+			<PlusIcon data-icon="inline-start" />
+			{m.fields_group_new()}
+		</Button>
+	</Card.Footer>
+</Card.Root>
+
+<FormDialog
+	bind:open={groupOpen}
+	title={m.fields_group_new()}
+	onsubmit={() =>
+		api('/custom-field-groups', {
+			method: 'POST',
+			body: {
+				code: slug(groupName),
+				name: groupName,
+				entity,
+				asset_category: groupCategory || null
+			} satisfies Schemas['FieldGroupInput']
+		})}
+>
+	<Field.Field>
+		<Field.FieldLabel for="{entity}-group-name">{m.org_name()}</Field.FieldLabel>
+		<Input
+			id="{entity}-group-name"
+			required
+			placeholder={entity === 'asset'
+				? m.fields_asset_group_placeholder()
+				: m.fields_group_placeholder()}
+			bind:value={groupName}
+		/>
+	</Field.Field>
+	{#if entity === 'asset'}
+		<Field.Field>
+			<Field.FieldLabel for="asset-group-category">{m.inventory_category()}</Field.FieldLabel>
+			<Choice
+				id="asset-group-category"
+				items={[
+					{ value: '', label: m.fields_group_all_categories() },
+					...categories.map((c) => ({ value: c.code, label: c.name }))
+				]}
+				bind:value={groupCategory}
+			/>
+			<Field.FieldDescription>{m.fields_group_category_hint()}</Field.FieldDescription>
+		</Field.Field>
+	{/if}
+</FormDialog>
+
+<FormDialog bind:open title={editing ? form.label : m.fields_new()} onsubmit={save}>
+	<Field.FieldGroup>
+		<Field.Field>
+			<Field.FieldLabel for="{entity}-field-label">{m.field_label()}</Field.FieldLabel>
+			<Input id="{entity}-field-label" required bind:value={form.label} oninput={onLabel} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="{entity}-field-key">{m.org_code()}</Field.FieldLabel>
+			<Input
+				id="{entity}-field-key"
+				class="font-mono"
+				required
+				disabled={!!editing}
+				bind:value={form.key}
+				oninput={() => (keyTouched = true)}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="{entity}-field-type">{m.field_type()}</Field.FieldLabel>
+			<Choice
+				id="{entity}-field-type"
+				disabled={!!editing}
+				items={types.map(([value, label]) => ({ value, label: label() }))}
+				bind:value={form.type}
+			/>
+		</Field.Field>
+		{#if form.type === 'choice' || form.type === 'multi_choice'}
+			<Field.Field>
+				<Field.FieldLabel for="{entity}-field-list">{m.field_list()}</Field.FieldLabel>
+				<Choice
+					id="{entity}-field-list"
+					items={[
+						{ value: '', label: '—' },
+						...lists.map((list) => ({ value: list.id, label: list.name }))
+					]}
+					value={form.option_list_id ?? ''}
+					onchange={(v) => (form.option_list_id = v || null)}
+				/>
+			</Field.Field>
+		{/if}
+		<Field.Field orientation="horizontal">
+			<Checkbox id="{entity}-field-required" bind:checked={form.required} />
+			<Field.FieldLabel for="{entity}-field-required" class="font-normal"
+				>{m.field_required()}</Field.FieldLabel
+			>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="{entity}-field-class">{m.field_privacy()}</Field.FieldLabel>
+			<Choice
+				id="{entity}-field-class"
+				items={classes.map(([value, label]) => ({ value, label: label() }))}
+				bind:value={form.privacy_class}
+				onchange={() => (classTouched = true)}
+			/>
+			<Field.FieldDescription>{m.field_privacy_hint()}</Field.FieldDescription>
+		</Field.Field>
+		{#if form.privacy_class !== 'common'}
+			<Field.FieldSet>
+				<Field.FieldLegend variant="label">{m.field_read_roles()}</Field.FieldLegend>
+				<Field.FieldGroup class="gap-3">
+					{#each roles as role (role.id)}
+						<Field.Field orientation="horizontal">
+							<Checkbox
+								id="{entity}-field-role-{role.key}"
+								checked={form.read_roles.includes(role.key)}
+								onCheckedChange={(on) => toggleRole(role.key, on)}
+							/>
+							<Field.FieldLabel for="{entity}-field-role-{role.key}" class="font-normal">
+								{role.name}
+							</Field.FieldLabel>
+						</Field.Field>
+					{/each}
+				</Field.FieldGroup>
+			</Field.FieldSet>
+		{/if}
+	</Field.FieldGroup>
+</FormDialog>

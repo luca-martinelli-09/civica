@@ -1,0 +1,35 @@
+# Profilo «aps»: associazione di promozione sociale (es. Pro Loco) con volontari ed eventi.
+format_version: "1"
+unit_types:
+  - { code: area, name: Area, modules: [membership, bookings] }
+option_lists:
+  - code: disponibilita
+    name: Disponibilità dei volontari
+    items:
+      - { code: allestimenti, label: Allestimenti, sort: 1 }
+      - { code: cucina, label: Cucina, sort: 2 }
+      - { code: cassa, label: Cassa, sort: 3 }
+      - { code: accoglienza, label: Accoglienza, sort: 4 }
+custom_fields:
+  - code: volontariato
+    entity: person
+    name: Volontariato
+    sort: 1
+    fields:
+      - { key: disponibile_per, label: Disponibile per, type: multi_choice, option_list: disponibilita, privacy_class: common, sort: 1 }
+      - { key: haccp, label: Attestato HACCP, type: boolean, privacy_class: common, sort: 2 }
+  - code: rapporto-volontario
+    entity: relationship
+    name: Volontariato
+    sort: 90
+    fields:
+      - { key: attivita_occasionale, label: Attività occasionale, type: boolean, privacy_class: common, sort: 1 }
+relationship_types:
+  - { code: volontario, name: Volontario, min_age: 16, guardian_consent_under: 18, active: true }
+document_types:
+  - { code: haccp, name: Attestato HACCP, has_expiry: true, privacy_class: common, reminder_days: [30], active: true }
+roles:
+  - { key: segreteria, name: Segreteria, permissions: [person.read, person.write, account.invite] }
+offer_types:
+  - { code: tesseramento, name: Tesseramento, delivery: membership }
+  - { code: turno, name: Turno dei volontari, delivery: shifts }

@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Pagamenti — portale famiglie</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF4E6;color:#161616;font-family:'Geist',system-ui,sans-serif;font-feature-settings:"tnum" 1}
+::selection{background:#CDB8F5;color:#161616}
+a{color:#161616;text-underline-offset:3px}a:hover{color:#3A3A3A}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #161616;outline-offset:2px}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;box-sizing:border-box;overflow:hidden;background:linear-gradient(135deg,#FBF4E6 0%,#F7EEDF 55%,#F3ECE6 100%);display:flex;flex-direction:column">
+
+  <main style="flex:1 1 auto;min-height:0;overflow-y:auto;padding:20px 16px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px">
+    <header style="display:flex;flex-direction:column;gap:4px">
+      <span style="font-size:13px;color:#57524C">Famiglia Ferrari · stagione 2027/28</span>
+      <h1 style="margin:0;font-size:28px;font-weight:650;letter-spacing:-0.02em">Pagamenti</h1>
+    </header>
+
+    <section aria-label="Riepilogo" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div style="display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:18px;background:#F8AF8F">
+        <span style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600">
+          <span style="width:30px;height:30px;border-radius:10px;background:#161616;display:flex;align-items:center;justify-content:center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"></rect><path d="M2.5 10h19"></path></svg></span>
+          Da pagare
+        </span>
+        <span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:28px;font-weight:600;letter-spacing:-0.02em">{{dueTotal}}</span><span style="font-size:13px">{{dueDetail}}</span></span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:18px;background:#F6C1D9">
+        <span style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600">
+          <span style="width:30px;height:30px;border-radius:10px;background:#161616;display:flex;align-items:center;justify-content:center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5M12 16h.01"></path></svg></span>
+          Scaduto
+        </span>
+        <span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:28px;font-weight:600;letter-spacing:-0.02em">{{lateTotal}}</span><span style="font-size:13px">{{lateDetail}}</span></span>
+      </div>
+    </section>
+
+    <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+      <section aria-label="{{g.name}}" style="display:flex;flex-direction:column;padding:16px;border-radius:18px;background:#FFFFFF;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.03)">
+        <div style="display:flex;align-items:center;gap:10px;padding-bottom:6px">
+          <span style="width:36px;height:36px;border-radius:50%;background:{{g.bg}};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:0 0 auto" aria-hidden="true">{{g.ini}}</span>
+          <div style="display:flex;flex-direction:column">
+            <h2 style="margin:0;font-size:17px;font-weight:650">{{g.name}}</h2>
+            <span style="font-size:13px;color:#57524C">{{g.sub}}</span>
+          </div>
+        </div>
+        <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="2">
+          <div style="display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid #F3EDE3">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+              <span style="display:flex;flex-direction:column;gap:3px">
+                <span style="font-size:15px;font-weight:600">{{r.label}}</span>
+                <span style="font-size:13px;color:#57524C">{{r.when}}</span>
+              </span>
+              <span style="font-size:16px;font-weight:650;white-space:nowrap">{{r.amountText}}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+              <span style="{{r.pillStyle}}">{{r.pill}}</span>
+              <sc-if value="{{r.canPay}}" hint-placeholder-val="{{true}}">
+                <button type="button" onClick="{{r.pay}}" aria-label="{{r.payAria}}" style="height:44px;padding:0 22px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:15px;font-weight:600;cursor:pointer">Paga</button>
+              </sc-if>
+            </div>
+          </div>
+        </sc-for>
+      </section>
+    </sc-for>
+
+    <section aria-label="Ricevute" style="display:flex;flex-direction:column;padding:16px;border-radius:18px;background:#FFFFFF;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.03)">
+      <h2 style="margin:0 0 6px;font-size:17px;font-weight:650">Ricevute</h2>
+      <sc-for list="{{receipts}}" as="c" hint-placeholder-count="2">
+        <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #F3EDE3">
+          <span style="width:36px;height:36px;border-radius:10px;background:#F4EEE4;display:flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"></path><path d="M9 8h6M9 12h6"></path></svg></span>
+          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+            <span style="font-size:14px;font-weight:650">n. {{c.n}} · {{c.amountText}}</span>
+            <span style="font-size:13px;color:#57524C">{{c.label}} · {{c.date}}</span>
+          </span>
+          <button type="button" onClick="{{c.download}}" aria-label="{{c.aria}}" style="width:44px;height:44px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"></path></svg></button>
+        </div>
+      </sc-for>
+    </section>
+
+    <section aria-label="Riepilogo per il 730" style="display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:18px;background:#FFFFFF;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.03)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <h2 style="margin:0;font-size:17px;font-weight:650">Riepilogo per il 730</h2>
+        <div role="group" aria-label="Anno" style="display:flex;gap:4px">
+          <sc-for list="{{years}}" as="y" hint-placeholder-count="2">
+            <button type="button" aria-pressed="{{y.pressed}}" onClick="{{y.pick}}" style="{{y.style}}">{{y.label}}</button>
+          </sc-for>
+        </div>
+      </div>
+      <span style="font-size:13px;color:#57524C;line-height:1.4">{{taxNote}}</span>
+      <sc-for list="{{taxRows}}" as="t" hint-placeholder-count="2">
+        <div style="display:flex;align-items:center;gap:12px;padding-top:10px;border-top:1px solid #F3EDE3">
+          <span style="padding:3px 10px;border-radius:999px;background:{{t.bg}};font-size:12px;font-weight:600;flex:0 0 auto">{{t.kind}}</span>
+          <span style="flex:1;display:flex;flex-direction:column;gap:2px">
+            <span style="font-size:14px;font-weight:650">{{t.who}}</span>
+            <span style="font-size:13px;color:#57524C">Pagato {{t.paid}}</span>
+          </span>
+          <span style="display:flex;flex-direction:column;align-items:flex-end">
+            <span style="font-size:12px;color:#57524C">Detraibile</span>
+            <span style="font-size:16px;font-weight:650">{{t.ded}}</span>
+          </span>
+        </div>
+      </sc-for>
+      <button type="button" onClick="{{downloadTax}}" style="display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:14px;font-weight:600;cursor:pointer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"></path></svg>{{taxBtn}}
+      </button>
+    </section>
+  </main>
+
+  <nav aria-label="Navigazione principale" style="flex:0 0 auto;display:flex;padding:6px 8px 12px;background:#FFFFFF;border-top:1px solid #EFE7DA;box-shadow:0 -4px 16px rgba(22,22,22,0.04)">
+    <a href="FamigliaHome.dc.html" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;text-decoration:none;color:#57524C;font-size:12px;font-weight:500">
+      <span style="width:56px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"></path><path d="M5 10v10h14V10"></path><path d="M10 20v-6h4v6"></path></svg></span>Home
+    </a>
+    <a href="FamigliaIscrizione.dc.html" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;text-decoration:none;color:#57524C;font-size:12px;font-weight:500">
+      <span style="width:56px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="3"></rect><path d="M12 9v7M8.5 12.5h7"></path></svg></span>Iscrivi
+    </a>
+    <a href="FamigliaPagamenti.dc.html" aria-current="page" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;text-decoration:none;color:#161616;font-size:12px;font-weight:650">
+      <span style="width:56px;height:30px;border-radius:999px;background:#161616;color:#FFFFFF;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"></rect><path d="M2.5 10h19M6.5 15h4"></path></svg></span>Pagamenti
+    </a>
+    <a href="FamigliaTessera.dc.html" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;text-decoration:none;color:#57524C;font-size:12px;font-weight:500">
+      <span style="width:56px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"></rect><circle cx="8.5" cy="11" r="2"></circle><path d="M5.5 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 10h4.5M14 13.5h3"></path></svg></span>Tessera
+    </a>
+  </nav>
+
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}">
+    <div role="status" style="position:absolute;left:16px;right:16px;bottom:92px;z-index:30;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:#161616;color:#FFFFFF;font-size:14px;font-weight:600;box-shadow:0 8px 24px rgba(22,22,22,0.18)">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto"><path d="m5 12 5 5 9-10"></path></svg>{{toast}}
+    </div>
+  </sc-if>
+
+  <sc-if value="{{hasSheet}}" hint-placeholder-val="{{false}}">
+    <div style="position:absolute;top:0;left:0;right:0;bottom:0;z-index:20;background:rgba(22,22,22,0.35);display:flex;flex-direction:column;justify-content:flex-end">
+      <div role="dialog" aria-modal="true" aria-label="{{sheetTitle}}" style="background:#FFFFFF;border-radius:20px 20px 0 0;padding:10px 16px 24px;display:flex;flex-direction:column;gap:14px;box-shadow:0 -8px 24px rgba(22,22,22,0.12)">
+        <span style="align-self:center;width:40px;height:4px;border-radius:999px;background:#E6DDCF" aria-hidden="true"></span>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <span style="font-size:13px;color:#57524C">{{sheetWho}}</span>
+            <h2 style="margin:0;font-size:22px;font-weight:650;letter-spacing:-0.01em">{{sheetTitle}}</h2>
+            <span style="font-size:14px;color:#57524C">{{sheetLabel}}</span>
+          </div>
+          <button type="button" onClick="{{closeSheet}}" aria-label="Chiudi" style="width:44px;height:44px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+        </div>
+        <div role="radiogroup" aria-label="Metodo di pagamento" style="display:flex;flex-direction:column;gap:8px">
+          <sc-for list="{{methods}}" as="m" hint-placeholder-count="2">
+            <button type="button" role="radio" aria-checked="{{m.checked}}" onClick="{{m.pick}}" style="{{m.style}}">
+              <span style="{{m.dotStyle}}" aria-hidden="true"></span>
+              <span style="flex:1;display:flex;flex-direction:column;gap:2px">
+                <span style="font-size:15px;font-weight:650">{{m.label}}</span>
+                <span style="font-size:13px;color:#57524C">{{m.sub}}</span>
+              </span>
+            </button>
+          </sc-for>
+        </div>
+        <button type="button" onClick="{{confirm}}" style="height:50px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:16px;font-weight:600;cursor:pointer">{{confirmLabel}}</button>
+        <span style="font-size:12px;color:#57524C;text-align:center">La ricevuta arriva via email e resta qui, fra le ricevute.</span>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { paid: {}, sheet: null, method: 'card', year: '2027', toast: '' };
+  }
+  showToast(text) {
+    this.setState({ toast: text });
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.setState({ toast: '' }), 2800);
+  }
+  renderVals() {
+    const st = this.state;
+    const eur = (n) => n + ' €';
+    const RATES = [
+      { id: 'g1', kid: 'giulia', label: '1ª rata · Pallavolo Under 12', amount: 210, when: 'Pagata il 2 settembre', status: 'paid' },
+      { id: 'g3', kid: 'giulia', label: 'Kit di allenamento', amount: 35, when: 'Scaduta il 1° settembre', status: 'late' },
+      { id: 'g2', kid: 'giulia', label: '2ª rata · Pallavolo Under 12', amount: 210, when: 'Entro il 15 dicembre', status: 'due' },
+      { id: 't1', kid: 'tommaso', label: '1ª rata · Pianoforte 30 minuti', amount: 225, when: 'Entro il 30 settembre', status: 'due' },
+      { id: 't2', kid: 'tommaso', label: '2ª rata · Pianoforte 30 minuti', amount: 225, when: 'Entro il 15 dicembre', status: 'due' },
+      { id: 'p1', kid: 'paolo', label: 'Quota associativa 2027/28', amount: 40, when: 'Pagata il 2 settembre', status: 'paid' }
+    ];
+    const rates = RATES.map((r) => {
+      const p = st.paid[r.id];
+      return p ? { ...r, status: 'paid', when: 'Pagata oggi, 5 settembre · ' + (p.method === 'card' ? 'carta' : 'Satispay'), receipt: p.n } : r;
+    });
+    const pills = { paid: ['Pagata', 'background:#BFE3C8;'], due: ['Da pagare', 'background:#F8E08E;'], late: ['Scaduta', 'background:#FCE3DE;color:#9F1D12;'] };
+    const pillBase = 'padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#161616;';
+    const KIDS = [
+      { k: 'giulia', name: 'Giulia', ini: 'GF', bg: '#AECBF4', sub: 'Pallavolo Under 12 · 420 € in 2 rate' },
+      { k: 'tommaso', name: 'Tommaso', ini: 'TF', bg: '#F8AF8F', sub: 'Pianoforte 30 minuti · 450 € in 2 rate' },
+      { k: 'paolo', name: 'Paolo', ini: 'PF', bg: '#CDB8F5', sub: 'Socio ordinario · tessera n. 0412' }
+    ];
+    const groups = KIDS.map((g) => ({
+      ...g,
+      rows: rates.filter((r) => r.kid === g.k).map((r) => ({
+        ...r,
+        amountText: eur(r.amount),
+        pill: pills[r.status][0],
+        pillStyle: pillBase + pills[r.status][1],
+        canPay: r.status !== 'paid',
+        payAria: 'Paga ' + r.label + ' di ' + g.name + ', ' + eur(r.amount),
+        pay: () => this.setState({ sheet: r.id, method: 'card' })
+      }))
+    }));
+    const open = rates.filter((r) => r.status !== 'paid');
+    const late = rates.filter((r) => r.status === 'late');
+    const sum = (list) => list.reduce((a, r) => a + r.amount, 0);
+
+    const kidLabel = { giulia: 'Giulia', tommaso: 'Tommaso', paolo: 'Paolo' };
+    const newReceipts = rates.filter((r) => r.receipt).map((r) => ({ n: r.receipt, amount: r.amount, label: kidLabel[r.kid] + ' · ' + r.label, date: '5 set 2027' }));
+    const receipts = newReceipts.sort((a, b) => b.n.localeCompare(a.n)).concat([
+      { n: '0409', amount: 210, label: 'Giulia · 1ª rata Pallavolo Under 12', date: '2 set 2027' },
+      { n: '0408', amount: 40, label: 'Paolo · Quota associativa 2027/28', date: '2 set 2027' }
+    ]).map((c) => ({ ...c, amountText: eur(c.amount), aria: 'Scarica la ricevuta n. ' + c.n, download: () => this.showToast('Ricevuta n. ' + c.n + ' scaricata in PDF') }));
+
+    const paidSum = (ids) => ids.reduce((a, id) => a + (rates.find((r) => r.id === id).status === 'paid' ? rates.find((r) => r.id === id).amount : 0), 0);
+    const sport27 = paidSum(['g1', 'g2']);
+    const music27 = paidSum(['t1', 't2']);
+    const TAX = {
+      '2027': [
+        { kind: 'Sport', bg: '#AECBF4', who: 'Giulia · Pallavolo', paid: eur(sport27), ded: eur(Math.min(sport27, 210)) },
+        { kind: 'Musica', bg: '#F8AF8F', who: 'Tommaso · Pianoforte', paid: eur(music27), ded: eur(Math.min(music27, 1000)) }
+      ],
+      '2026': [
+        { kind: 'Sport', bg: '#AECBF4', who: 'Giulia · Pallavolo', paid: '400 €', ded: '210 €' },
+        { kind: 'Musica', bg: '#F8AF8F', who: 'Tommaso · Pianoforte', paid: '430 €', ded: '430 €' }
+      ]
+    };
+    const years = ['2027', '2026'].map((y) => ({
+      label: y, pressed: st.year === y ? 'true' : 'false',
+      pick: () => this.setState({ year: y }),
+      style: 'min-height:44px;padding:0 14px;border-radius:999px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;' + (st.year === y ? 'background:#161616;color:#FFFFFF;border:1px solid #161616;' : 'background:#FFFFFF;color:#161616;border:1px solid #E6DDCF;')
+    }));
+
+    const sheetRate = rates.find((r) => r.id === st.sheet);
+    const methods = [
+      ['card', 'Carta', 'Visa che termina con 4821'],
+      ['satispay', 'Satispay', 'Confermi il pagamento dall\'app Satispay']
+    ].map(([k, label, sub]) => {
+      const on = st.method === k;
+      return {
+        label, sub, checked: on ? 'true' : 'false',
+        pick: () => this.setState({ method: k }),
+        style: 'display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 14px;border-radius:14px;font:inherit;color:#161616;text-align:left;cursor:pointer;box-sizing:border-box;background:#FFFFFF;' + (on ? 'border:2px solid #161616;' : 'border:1px solid #E6DDCF;margin:1px 0;'),
+        dotStyle: 'width:20px;height:20px;border-radius:50%;flex:0 0 auto;box-sizing:border-box;background:#FFFFFF;' + (on ? 'border:6px solid #161616;' : 'border:1.5px solid #8A8279;')
+      };
+    });
+
+    return {
+      dueTotal: eur(sum(open)),
+      dueDetail: open.length === 1 ? '1 rata aperta' : open.length + ' rate aperte',
+      lateTotal: eur(sum(late)),
+      lateDetail: late.length ? 'Kit di allenamento di Giulia' : 'Nessuna rata scaduta',
+      groups,
+      receipts,
+      years,
+      taxRows: TAX[st.year],
+      taxNote: st.year === '2027' ? 'Spese pagate nel 2027, da indicare nella dichiarazione 2028. Il kit di allenamento non è detraibile.' : 'Spese pagate nel 2026, già usate nella dichiarazione 2027.',
+      taxBtn: 'Scarica il riepilogo ' + st.year,
+      downloadTax: () => this.showToast('Riepilogo ' + st.year + ' per il 730 scaricato in PDF'),
+      hasToast: Boolean(st.toast),
+      toast: st.toast,
+      hasSheet: Boolean(sheetRate),
+      sheetTitle: sheetRate ? 'Paga ' + eur(sheetRate.amount) : '',
+      sheetLabel: sheetRate ? sheetRate.label : '',
+      sheetWho: sheetRate ? kidLabel[sheetRate.kid] + ' Ferrari' : '',
+      methods,
+      closeSheet: () => this.setState({ sheet: null }),
+      confirmLabel: sheetRate ? 'Conferma il pagamento di ' + eur(sheetRate.amount) : 'Conferma',
+      confirm: () => {
+        if (!sheetRate) return;
+        const n = String(417 + Object.keys(st.paid).length).padStart(4, '0');
+        this.setState({ paid: { ...st.paid, [sheetRate.id]: { n, method: st.method } }, sheet: null });
+        this.showToast('Pagamento riuscito · ricevuta n. ' + n);
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

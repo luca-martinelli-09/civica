@@ -1,0 +1,305 @@
+//! Contabilità per cassa: i saldi dei conti tornano con l'estratto (apertura, incassi, rimborsi,
+//! spese, giroconti, movimenti a mano) e il commercialista riceve l'Excel filtrato per tag e
+//! centro di costo.
+
+use crate::common::{login, setup};
+use crate::offerte::{call, ok, structure};
+use serde_json::{Value, json};
+
+#[laravel::test]
+async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    let (_unit, _) = structure(&ctx, &c).await;
+    let entity: String = ok(call(&ctx, &c, "GET", "/api/structure", None).await)["legal_entities"]
+        [0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let account = |name: &'static str, kind: &'static str, methods: Value| {
+        let (ctx, c, entity) = (&ctx, &c, &entity);
+        async move {
+            id(ok(call(
+                ctx,
+                c,
+                "POST",
+                "/api/cash-accounts",
+                Some(json!({"legal_entity_id": entity,
+                "kind": kind, "name": name, "methods": methods})),
+            )
+            .await))
+        }
+    };
+    let cassa = account("Cassa", "cash", json!(["cash"])).await;
+    let banca = account("Banca", "bank", json!(["bank_transfer", "card", "pos"])).await;
+    for (a, cents) in [(&cassa, 20000), (&banca, 500000)] {
+        ok(call(
+            &ctx,
+            &c,
+            "PUT",
+            &format!("/api/cash-accounts/{a}/opening"),
+            Some(json!({"opening_on": "2026-01-01", "opening_cents": cents})),
+        )
+        .await);
+    }
+
+    // incassi e un rimborso registrati come li registra lo sportello
+    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
+        .bind(&ctx.a)
+        .fetch_one(&ctx.owner)
+        .await
+        .unwrap();
+    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+    let pay = |method: &'static str, cents: i64, on: &'static str| {
+        sqlx::query_scalar::<_, uuid::Uuid>(
+            "insert into payment (legal_entity_id, method, amount_cents, status, received_on)
+             values ($1::uuid, $2, $3, 'succeeded', $4::date) returning id",
+        )
+        .bind(entity.clone())
+        .bind(method)
+        .bind(cents)
+        .bind(on)
+    };
+    let contanti = pay("cash", 5000, "2026-02-10")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    pay("bank_transfer", 12000, "2026-02-12")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    // un assegno: nessun conto lo dichiara
+    pay("check", 3000, "2026-02-15")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("insert into refund (payment_id, amount_cents, refunded_on, reason, method) values ($1, 1000, '2026-02-20', 'Ritiro', 'cash')")
+        .bind(contanti)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let tag = |name: &'static str, line: Option<&'static str>| {
+        let (ctx, c) = (&ctx, &c);
+        async move {
+            id(ok(call(
+                ctx,
+                c,
+                "POST",
+                "/api/tags",
+                Some(json!({"name": name, "report_line": line})),
+            )
+            .await))
+        }
+    };
+    let sagra = tag("Sagra 2026", Some("C1 Raccolte fondi abituali")).await;
+    let musica = tag("Scuola di musica", None).await;
+    let centro = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/cost-centers",
+        Some(json!({"kind": "fundraising", "name": "Raccolta Sagra 2026"})),
+    )
+    .await));
+
+    let spesa = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/expenses",
+        Some(json!({"cash_account_id": banca,
+        "supplier": "Liuteria Rossi", "description": "Corde per violini", "amount_cents": 8000,
+        "paid_on": "2026-03-01", "cost_center_id": centro, "tag_ids": [musica]})),
+    )
+    .await));
+    let pdf = b"%PDF-1.4 fattura".to_vec();
+    let r = crate::common::send_raw(
+        &ctx.app,
+        "PUT",
+        &ctx.a,
+        &format!("/api/expenses/{spesa}/attachment?name=fattura.pdf"),
+        Some(&c),
+        pdf.clone(),
+    )
+    .await;
+    assert_eq!(r.status, 204);
+    let got = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/expenses/{spesa}/attachment"),
+        None,
+    )
+    .await;
+    assert_eq!(got.raw, pdf);
+
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/cash-transfers",
+        Some(json!({"from_cash_account_id": cassa,
+        "to_cash_account_id": banca, "amount_cents": 15000, "transferred_on": "2026-03-05",
+        "note": "Versamento contanti"})),
+    )
+    .await);
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/cash-entries",
+        Some(json!({"cash_account_id": banca,
+        "entry_date": "2026-03-31", "amount_cents": -250, "description": "Spese di tenuta conto"})),
+    )
+    .await);
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/movements/classify",
+        Some(json!({
+        "movements": [{"source": "payment", "source_id": contanti}],
+        "add_tag_ids": [sagra], "cost_center_id": centro})),
+    )
+    .await);
+
+    // saldi al 31 marzo: cassa 200 + 50 - 10 - 150; banca 5000 + 120 - 80 + 150 - 2,50
+    let balances = ok(call(&ctx, &c, "GET", "/api/cash-accounts?on=2026-03-31", None).await);
+    let balance = |a: &str| {
+        balances["accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["id"] == a)
+            .unwrap()["balance_cents"]
+            .as_i64()
+            .unwrap()
+    };
+    assert_eq!(balance(&cassa), 9000);
+    assert_eq!(balance(&banca), 518750);
+    assert_eq!(balances["unassigned"], 1, "l'assegno non ha un conto");
+    // prima del giroconto la cassa aveva ancora i contanti
+    let early = ok(call(&ctx, &c, "GET", "/api/cash-accounts?on=2026-03-04", None).await);
+    assert_eq!(
+        early["accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["id"] == cassa.as_str())
+            .unwrap()["balance_cents"],
+        24000
+    );
+
+    // filtri per tag e per centro di costo
+    let by_tag = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/movements?from=2026-01-01&to=2026-12-31&tag_id={sagra}"),
+        None,
+    )
+    .await);
+    assert_eq!(by_tag.as_array().unwrap().len(), 1);
+    assert_eq!(by_tag[0]["amount_cents"], 5000);
+    assert_eq!(by_tag[0]["report_lines"], "C1 Raccolte fondi abituali");
+    let by_center = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/movements?from=2026-01-01&to=2026-12-31&cost_center_id={centro}"),
+        None,
+    )
+    .await);
+    let mut amounts: Vec<i64> = by_center
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["amount_cents"].as_i64().unwrap())
+        .collect();
+    amounts.sort();
+    assert_eq!(amounts, [-8000, 5000]);
+    let all = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/movements?from=2026-01-01&to=2026-12-31",
+        None,
+    )
+    .await);
+    let transfers = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["transfer"] == true)
+        .count();
+    assert_eq!(transfers, 2, "il giroconto ha due righe");
+    // il metodo dell'incasso: in ogni riga che ne ha uno, e come filtro
+    let paid: Vec<&Value> = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["source"] == "payment")
+        .collect();
+    assert!(
+        !paid.is_empty() && paid.iter().all(|m| m["method"].is_string()),
+        "{paid:?}"
+    );
+    let method = paid[0]["method"].as_str().unwrap().to_owned();
+    let only = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/movements?from=2026-01-01&to=2026-12-31&method={method}"),
+        None,
+    )
+    .await);
+    assert!(
+        !only.as_array().unwrap().is_empty()
+            && only
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|m| m["method"] == method.as_str())
+    );
+
+    // l'Excel per il commercialista
+    let xlsx = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!(
+            "/api/movements?from=2026-01-01&to=2026-12-31&cost_center_id={centro}&format=xlsx"
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(xlsx.status, 200);
+    let rows = app::tabular::read(&xlsx.raw).unwrap();
+    assert_eq!(rows.len(), 3, "intestazione e due movimenti");
+
+    // un tag tolto in blocco
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/movements/classify",
+        Some(json!({
+        "movements": [{"source": "payment", "source_id": contanti}], "remove_tag_ids": [sagra]})),
+    )
+    .await);
+    let by_tag = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/movements?tag_id={sagra}"),
+        None,
+    )
+    .await);
+    assert!(by_tag.as_array().unwrap().is_empty());
+}

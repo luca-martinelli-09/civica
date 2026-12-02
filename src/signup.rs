@@ -1,0 +1,179 @@
+//! Attivazione self-service (analisi §13): chi si iscrive dal sito della piattaforma crea l'ente in
+//! prova con il suo indirizzo, l'amministratore e l'entità giuridica, accettando l'accordo sul
+//! trattamento dei dati (DPA). Da lì entra nel suo back-office e incassa: il collegamento a Stripe e
+//! il resto della configurazione li fa dall'ente.
+
+use crate::State;
+use axum::Json;
+use axum::http::{HeaderMap, StatusCode};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::auth::hash_password;
+use crate::error::{AppError, ErrorBody};
+
+/// La versione dell'accordo sul trattamento dei dati che si accetta oggi.
+pub const DPA_VERSION: &str = "2026-11";
+
+/// Indirizzi che non possono essere di un ente.
+const RESERVED: &[&str] = &[
+    "www", "api", "app", "admin", "console", "mail", "smtp", "status", "help", "supporto", "docs",
+    "static",
+];
+
+fn invalid(why: impl Into<String>) -> AppError {
+    AppError::SignupInvalid(why.into())
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct SignupInput {
+    /// Il nome dell'ente, come lo vedono le famiglie.
+    pub name: String,
+    /// L'indirizzo: `<slug>.<dominio della piattaforma>`.
+    pub slug: String,
+    /// `asd`, `ssd`, `aps`, `odv`, `ets`, `other`.
+    pub legal_form: String,
+    /// Codice fiscale dell'entità giuridica (11 cifre).
+    pub tax_code: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub email: String,
+    pub password: String,
+    /// Accetta l'accordo sul trattamento dei dati nella versione `DPA_VERSION`.
+    pub accept_dpa: bool,
+    /// Profilo da cui partire (`sport`, `banda`, `aps`, `oratorio`): configurazione pronta.
+    pub profile: Option<String>,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct Signup {
+    pub slug: String,
+    /// Dove accedere al nuovo back-office.
+    pub login_url: String,
+}
+
+/// Crea un ente nuovo in prova con il suo amministratore. Pubblica.
+#[utoipa::path(post, path = "/platform/signup", tag = "platform", request_body = SignupInput,
+    responses((status = 201, body = Signup), (status = 400, body = ErrorBody), (status = 409, body = ErrorBody)))]
+pub async fn signup(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(s): Json<SignupInput>,
+) -> Result<(StatusCode, Json<Signup>), AppError> {
+    let slug = s.slug.trim().to_lowercase();
+    let valid_slug = (3..=30).contains(&slug.len())
+        && slug
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !slug.starts_with('-')
+        && !slug.ends_with('-')
+        && !RESERVED.contains(&slug.as_str());
+    if !valid_slug {
+        return Err(invalid(
+            "indirizzo: 3–30 lettere minuscole, cifre o trattini",
+        ));
+    }
+    if !s.accept_dpa {
+        return Err(invalid(
+            "serve l'accettazione dell'accordo sul trattamento dei dati",
+        ));
+    }
+    if s.name.trim().is_empty() || s.first_name.trim().is_empty() || s.last_name.trim().is_empty() {
+        return Err(invalid("nomi"));
+    }
+    if !["asd", "ssd", "aps", "odv", "ets", "other"].contains(&s.legal_form.as_str()) {
+        return Err(invalid("forma giuridica"));
+    }
+    let tax_code = s.tax_code.trim();
+    if tax_code.len() != 11 || !tax_code.chars().all(|c| c.is_ascii_digit()) {
+        return Err(invalid("codice fiscale dell'ente: 11 cifre"));
+    }
+    let email = s.email.trim().to_lowercase();
+    if !email.contains('@') || email.len() < 5 {
+        return Err(invalid("email"));
+    }
+    if s.password.chars().count() < 12 {
+        return Err(invalid("password di almeno 12 caratteri"));
+    }
+    let profile = s.profile.as_deref().filter(|p| !p.is_empty());
+    if profile.is_some_and(|p| !crate::profiles::exists(p)) {
+        return Err(invalid("profilo sconosciuto"));
+    }
+
+    let mut tx = state.pool.begin().await?;
+    let tenant: Option<Uuid> = sqlx::query_scalar(
+        "insert into platform.tenant (slug, name, status, dpa_accepted_at, dpa_version)
+         values ($1, $2, 'active', now(), $3) on conflict (slug) do nothing returning id",
+    )
+    .bind(&slug)
+    .bind(s.name.trim())
+    .bind(DPA_VERSION)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let tenant = tenant.ok_or(AppError::SlugTaken)?;
+    sqlx::query(
+        "select set_config('app.tenant_id', $1, true), set_config('timezone', 'Europe/Rome', true)",
+    )
+    .bind(tenant.to_string())
+    .execute(&mut *tx)
+    .await?;
+    let person: Uuid = sqlx::query_scalar(
+        "insert into person (first_name, last_name, email) values ($1, $2, $3) returning id",
+    )
+    .bind(s.first_name.trim())
+    .bind(s.last_name.trim())
+    .bind(&email)
+    .fetch_one(&mut *tx)
+    .await?;
+    let account: Uuid = sqlx::query_scalar(
+        "insert into account (person_id, email, password_hash, status) values ($1, $2, $3, 'active') returning id",
+    )
+    .bind(person)
+    .bind(&email)
+    .bind(hash_password(&s.password))
+    .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query(
+        "with r as (insert into role (key, name_i18n, is_system)
+                    values ('admin', '{\"it\": \"Amministratore\", \"en\": \"Administrator\"}', true) returning id)
+         insert into role_assignment (account_id, role_id) select $1, id from r",
+    )
+    .bind(account)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("insert into legal_entity (code, name, legal_form, tax_code) values ('principale', $1, $2, $3)")
+        .bind(s.name.trim())
+        .bind(&s.legal_form)
+        .bind(tax_code)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    tracing::info!(tenant = %tenant, slug, "ente attivato dal sito");
+    if let Some(profile) = profile {
+        let current = crate::auth::CurrentAccount {
+            id: account,
+            person_id: person,
+            tenant: crate::tenancy::by_id(&state.pool, tenant)
+                .await?
+                .ok_or(AppError::NotFound)?,
+            two_factor_setup_required: false,
+            operator_id: None,
+        };
+        crate::profiles::install(&state, &current, profile).await?;
+    }
+
+    let scheme = if state.secure_cookies {
+        "https"
+    } else {
+        "http"
+    };
+    let port = crate::tenancy::link_port(&headers);
+    Ok((
+        StatusCode::CREATED,
+        Json(Signup {
+            login_url: format!("{scheme}://{slug}.{}{port}/login", state.base_domain),
+            slug,
+        }),
+    ))
+}

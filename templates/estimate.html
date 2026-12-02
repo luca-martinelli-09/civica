@@ -1,0 +1,23 @@
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; color: #1f1d1a; }
+  .number { text-align: right; } h1 { font-size: 15pt; margin: 18pt 0 4pt; } .muted { color: #6b655c; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14pt; }
+  th { text-align: left; border-bottom: 1pt solid #1f1d1a; padding: 4pt; }
+  td { padding: 4pt; border-bottom: 0.5pt solid #e5e0d8; } .amount { text-align: right; white-space: nowrap; }
+  tfoot td { border-bottom: none; } tfoot tr:last-child td { font-weight: bold; }
+  .notes { margin-top: 16pt; white-space: pre-line; }
+</style>
+<div class="muted number">Preventivo {{ estimate.number }} del {{ estimate.date | date }}</div>
+<h1>Preventivo</h1>
+<p>Per <strong>{{ recipient.name }}</strong>{% if recipient.address %}, {{ recipient.address }}{% endif %}{% if recipient.vat_number %} · P. IVA {{ recipient.vat_number }}{% elif recipient.tax_code %} · C.F. {{ recipient.tax_code }}{% endif %}</p>
+{% if estimate.valid_until %}<p class="muted">Valido fino al {{ estimate.valid_until | date }}</p>{% endif %}
+<table>
+  <thead><tr><th>Descrizione</th><th class="amount">Q.tà</th><th class="amount">Prezzo</th><th class="amount">IVA</th><th class="amount">Importo</th></tr></thead>
+  <tbody>{% for l in estimate.lines %}<tr><td>{{ l.description }}</td><td class="amount">{{ l.quantity }}</td><td class="amount">{{ l.unit | money }}</td><td class="amount">{{ l.vat }}</td><td class="amount">{{ l.amount | money }}</td></tr>{% endfor %}</tbody>
+  <tfoot>
+    <tr><td colspan="4">Imponibile</td><td class="amount">{{ estimate.taxable | money }}</td></tr>
+    <tr><td colspan="4">IVA</td><td class="amount">{{ estimate.vat | money }}</td></tr>
+    <tr><td colspan="4">Totale</td><td class="amount">{{ estimate.total | money }}</td></tr>
+  </tfoot>
+</table>
+{% if estimate.notes %}<div class="notes">{{ estimate.notes }}</div>{% endif %}

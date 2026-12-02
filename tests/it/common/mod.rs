@@ -1,0 +1,249 @@
+//! Strumenti comuni dei test dell'API: due enti nuovi a ogni test e richieste HTTP in memoria,
+//! attraverso l'applicazione Laravel del test (`#[laravel::test]`, middleware e rotte veri).
+//! Richiede RLS_DATABASE_URL (app_user) e DATABASE_URL (app_owner) nell'ambiente, da
+//! `.env.testing` (vedi .env.example).
+#![allow(dead_code)] // ogni file di test ne usa una parte
+
+use app::{AppState, seed};
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode, header};
+use http_body_util::BodyExt;
+use laravel::Application;
+use laravel::testing::MakesConsoleRequests;
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+use app::dns::StaticDns;
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+pub struct Ctx {
+    pub app: Router,
+    /// Record TXT finti per la verifica dei domini.
+    pub dns: Arc<StaticDns>,
+    pub owner: PgPool,
+    pub pool: PgPool,
+    pub a: String,
+    pub b: String,
+}
+
+pub fn env(name: &str) -> String {
+    std::env::var(name)
+        .unwrap_or_else(|_| panic!("{name} mancante: caricare .env (vedi .env.example)"))
+}
+
+/// Le migrazioni di Laravel (`migrate`), una volta sola per tutti i test del processo.
+pub async fn migrate(app: &Application) {
+    static DONE: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+    DONE.get_or_init(|| async {
+        app.command("migrate --force").await.assert_successful();
+    })
+    .await;
+}
+
+/// Due enti nuovi a ogni test, con nomi casuali: i test non si pestano i piedi.
+pub async fn setup(app: &Application) -> Ctx {
+    setup_with(app, false).await
+}
+
+/// Come `setup`; con `secure` l'API si comporta come in produzione (https, cookie Secure).
+pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
+    migrate(app).await;
+    let owner = PgPool::connect(&env("DATABASE_URL")).await.unwrap();
+    let suffix = format!("{:012x}", rand::random::<u64>() >> 16);
+    let (a, b) = (format!("test-a-{suffix}"), format!("test-b-{suffix}"));
+    seed::tenant_with_account(&owner, &a, "anna@example.org", "password-di-a")
+        .await
+        .unwrap();
+    seed::tenant_with_account(&owner, &b, "bruno@example.org", "password-di-b")
+        .await
+        .unwrap();
+    // la verifica in due passaggi obbligatoria ha i suoi test (due_passaggi.rs): qui è spenta
+    sqlx::query("update platform.tenant set require_staff_2fa = false where slug in ($1, $2)")
+        .bind(&a)
+        .bind(&b)
+        .execute(&owner)
+        .await
+        .unwrap();
+    let pool = PgPool::connect(&env("RLS_DATABASE_URL")).await.unwrap();
+    let dns = Arc::new(StaticDns::default());
+    let state = AppState {
+        pool: pool.clone(),
+        base_domain: "localhost".into(),
+        secure_cookies: secure,
+        master_key: app::crypto::MasterKey::from_env().expect("MASTER_KEY nell'ambiente dei test"),
+        dns: dns.clone(),
+        cname_target: Some("domini.localhost".into()),
+        pdf_service: std::env::var("PDF_SERVICE_URL").ok().map(Into::into),
+        sso: Arc::new(app::sso::Sso {
+            providers: vec![app::sso::Sso::dev_provider("http://accesso.localhost")],
+            callback_base: Some("http://accesso.localhost".into()),
+            exchange: Arc::new(app::sso::HttpExchange::default()),
+        }),
+        trust_proxy: true,
+        fake_payments: true,
+        stripe: Some(Arc::new(app::stripe::StripeConfig {
+            secret_key: "sk_test_finta".into(),
+            webhook_secret: "whsec_test".into(),
+            api_base: fake_stripe().await,
+        })),
+    };
+    // lo stato dell'API di questo test al posto di quello dell'ambiente
+    app.swap(state);
+    Ctx {
+        // la connessione arriva da 127.0.0.1, come col client di test di Laravel: senza,
+        // Laravel toglie X-Forwarded-For anche dai proxy fidati
+        app: app
+            .clone()
+            .into_router()
+            .layer(axum::Extension(axum::extract::ConnectInfo(
+                std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
+            ))),
+        dns,
+        owner,
+        pool,
+        a,
+        b,
+    }
+}
+
+pub struct Resp {
+    pub status: StatusCode,
+    pub session_cookie: Option<String>,
+    pub body: Value,
+    /// Corpo così com'è, per le risposte che non sono JSON (HTML, PDF).
+    pub raw: Vec<u8>,
+}
+
+pub async fn send(
+    app: &Router,
+    method: &str,
+    slug: &str,
+    path: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> Resp {
+    let mut req = Request::builder()
+        .method(Method::from_bytes(method.as_bytes()).unwrap())
+        .uri(path)
+        .header(header::HOST, format!("{slug}.localhost:5173"));
+    if let Some(cookie) = cookie {
+        req = req.header(header::COOKIE, cookie);
+    }
+    let req = match body {
+        Some(body) => req
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string())),
+        None => req.body(Body::empty()),
+    }
+    .unwrap();
+
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let session_cookie = res
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find(|v| v.starts_with("sid=") && !v.starts_with("sid=;"))
+        .map(|v| v.split(';').next().unwrap().to_owned());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    Resp {
+        status,
+        session_cookie,
+        body,
+        raw: bytes.to_vec(),
+    }
+}
+
+/// Come `send`, con un file come corpo (import).
+pub async fn send_raw(
+    app: &Router,
+    method: &str,
+    slug: &str,
+    path: &str,
+    cookie: Option<&str>,
+    bytes: Vec<u8>,
+) -> Resp {
+    let mut req = Request::builder()
+        .method(Method::from_bytes(method.as_bytes()).unwrap())
+        .uri(path)
+        .header(header::HOST, format!("{slug}.localhost:5173"))
+        .header(header::CONTENT_TYPE, "application/octet-stream");
+    if let Some(cookie) = cookie {
+        req = req.header(header::COOKIE, cookie);
+    }
+    let res = app
+        .clone()
+        .oneshot(req.body(Body::from(bytes)).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    Resp {
+        status,
+        session_cookie: None,
+        body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        raw: bytes.to_vec(),
+    }
+}
+
+pub async fn login(app: &Router, slug: &str, email: &str, password: &str) -> Resp {
+    send(
+        app,
+        "POST",
+        slug,
+        "/api/auth/login",
+        None,
+        Some(json!({ "email": email, "password": password })),
+    )
+    .await
+}
+
+/// Un finto Stripe in locale, solo per le richieste di un account collegato: la Payment Intent
+/// risponde con la commissione della sua transazione di saldo (87 centesimi), la sessione con uno
+/// stato che dipende dal nome (`cs_paid…` pagata, `cs_expired…` scaduta, `cs_missing…`
+/// sconosciuta, le altre aperte).
+pub async fn fake_stripe() -> String {
+    use axum::extract::Path;
+    use axum::http::HeaderMap;
+    use axum::response::IntoResponse;
+    use axum::routing::get;
+    let app = axum::Router::new()
+        .route(
+            "/checkout/sessions/{id}",
+            get(|headers: HeaderMap, Path(id): Path<String>| async move {
+                if headers.get("stripe-account").is_none() || id.starts_with("cs_missing") {
+                    return axum::http::StatusCode::NOT_FOUND.into_response();
+                }
+                let (payment, status) = match id.as_str() {
+                    i if i.starts_with("cs_paid") => ("paid", "complete"),
+                    i if i.starts_with("cs_expired") => ("unpaid", "expired"),
+                    _ => ("unpaid", "open"),
+                };
+                axum::Json(
+                    serde_json::json!({"id": id, "payment_status": payment, "status": status,
+                                              "payment_intent": "pi_finta"}),
+                )
+                .into_response()
+            }),
+        )
+        .route(
+            "/payment_intents/{id}",
+            get(|headers: HeaderMap| async move {
+                match headers.get("stripe-account") {
+                    Some(_) => axum::Json(serde_json::json!({
+                        "latest_charge": {"balance_transaction": {"fee": 87}}
+                    }))
+                    .into_response(),
+                    None => axum::http::StatusCode::BAD_REQUEST.into_response(),
+                }
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{address}")
+}

@@ -1,0 +1,154 @@
+<script lang="ts">
+	import { api, type Schemas } from '#lib/api.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { money } from '#lib/revenue.js';
+
+	/**
+	 * Gli orari di un giorno di uno spazio, liberi o occupati, col prezzo per il numero di persone
+	 * calcolato dal server. Con `max` > 1 si prendono più turni di fila: il primo tocco sceglie
+	 * l'inizio, il secondo (su un turno successivo, libero e attaccato) allunga fino a lì. Con
+	 * `waitlist` un orario pieno si sceglie per mettersi in lista d'attesa (`queued`). `open` legge
+	 * gli orari dalla pagina pubblica, senza accesso.
+	 */
+	let {
+		space,
+		day,
+		party,
+		max = 1,
+		waitlist = false,
+		open = false,
+		priced = true,
+		endpoint,
+		picked = $bindable(null),
+		count = $bindable(1),
+		queued = $bindable(false),
+		// eslint-disable-next-line no-useless-assignment -- valore iniziale del bindable, lo riempie l'effetto
+		prices = $bindable([])
+	}: {
+		space: string;
+		day: string;
+		party: number;
+		max?: number;
+		waitlist?: boolean;
+		open?: boolean;
+		/** Mostra il prezzo dei turni (col tariffario il totale viene dalle tariffe scelte). */
+		priced?: boolean;
+		/** Da dove leggere gli orari, al posto di quelli dello spazio (es. il link firmato). */
+		endpoint?: string;
+		picked: string | null;
+		count?: number;
+		queued?: boolean;
+		/** Le tariffe a scelta del turno scelto, o del primo del giorno se non ne è scelto uno. */
+		prices?: Schemas['PriceChoice'][];
+	} = $props();
+
+	let slots = $state<Schemas['Slot'][]>([]);
+	// cambiando spazio o giorno la scelta riparte; cambiando le persone resta se il turno è
+	// ancora libero
+	let where = '';
+	$effect(() => {
+		const [s, d, p] = [space, day, party || 1];
+		if (`${s}/${d}` !== where) {
+			where = `${s}/${d}`;
+			picked = null;
+			count = 1;
+			queued = false;
+		}
+		if (!s || !d) {
+			slots = [];
+			return;
+		}
+		const base = endpoint ?? `${open ? '/public' : ''}/spaces/${s}/slots`;
+		api<Schemas['Slot'][]>(`${base}${base.includes('?') ? '&' : '?'}day=${d}&party=${p}`)
+			.then((r) => {
+				slots = r;
+				const at = r.findIndex((x) => x.starts_at === picked);
+				const run = at < 0 ? [] : r.slice(at, at + count);
+				const still = run.length === count && (queued || run.every((x) => x.free));
+				if (!still) {
+					picked = null;
+					count = 1;
+					queued = false;
+				}
+			})
+			.catch(() => (slots = []));
+	});
+	$effect(() => {
+		const at = slots.find((x) => x.starts_at === picked) ?? slots.find((x) => x.free) ?? slots[0];
+		prices = at?.prices ?? [];
+	});
+	const time = (iso: string) =>
+		new Date(iso).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
+	const price = (s: Schemas['Slot'], n = 1) => s.run_cents[n - 1] ?? s.amount_cents;
+	const queueable = (s: Schemas['Slot']) =>
+		waitlist && !s.free && new Date(s.starts_at).getTime() > Date.now();
+	const start = $derived(slots.findIndex((s) => s.starts_at === picked));
+	const chosen = $derived(start < 0 ? [] : slots.slice(start, start + count));
+
+	function pick(i: number) {
+		const run = slots.slice(start, i + 1);
+		const longer =
+			!queued &&
+			slots[i].free &&
+			start >= 0 &&
+			i > start &&
+			run.length <= max &&
+			run.every((s, j) => s.free && (j === 0 || run[j - 1].ends_at === s.starts_at));
+		if (longer) count = run.length;
+		else {
+			picked = slots[i].starts_at;
+			count = 1;
+			queued = !slots[i].free;
+		}
+	}
+</script>
+
+{#if slots.length === 0}
+	<p class="text-sm text-muted-foreground">{m.booking_closed()}</p>
+{:else}
+	<fieldset class="flex flex-col gap-2">
+		<legend class="mb-2 text-sm font-medium">{m.booking_slots()}</legend>
+		{#if max > 1}
+			<p class="text-sm text-muted-foreground">{m.booking_slots_run_hint({ count: max })}</p>
+		{/if}
+		<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+			{#each slots as s, i (s.starts_at)}
+				{@const inRun = start >= 0 && i >= start && i < start + count}
+				<Button
+					variant={inRun ? 'default' : 'outline'}
+					class="h-auto flex-col gap-0 py-2"
+					disabled={!s.free && !queueable(s)}
+					aria-pressed={inRun}
+					onclick={() => pick(i)}
+				>
+					<span class="tabular-nums">{time(s.starts_at)}–{time(s.ends_at)}</span>
+					<span class="text-xs">
+						{s.free
+							? priced
+								? money(price(s))
+								: ''
+							: queueable(s)
+								? m.booking_slot_waitlist()
+								: m.booking_taken()}
+					</span>
+					{#if s.free && s.places_left != null}
+						<span class="text-xs">{m.booking_places_left({ count: s.places_left })}</span>
+					{/if}
+				</Button>
+			{/each}
+		</div>
+		{#if chosen.length > 1 && priced}
+			<p class="text-sm" aria-live="polite">
+				{m.booking_slots_run({
+					from: time(chosen[0].starts_at),
+					to: time(chosen[chosen.length - 1].ends_at),
+					amount: money(price(chosen[0], count))
+				})}
+			</p>
+		{:else if queued}
+			<p class="text-sm" aria-live="polite">{m.booking_waitlist_hint()}</p>
+		{/if}
+	</fieldset>
+{/if}

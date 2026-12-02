@@ -1,0 +1,313 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-01T10:00:00Z"
+  },
+  "title": "Gestionale associazioni — mockup",
+  "launch": {
+    "view": "canvas",
+    "page": "mockup"
+  },
+  "pages": [
+    {
+      "id": "mockup",
+      "name": "Mockup"
+    },
+    {
+      "id": "direzioni",
+      "name": "Direzioni"
+    }
+  ],
+  "boards": {
+    "AdminHome.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1300,
+      "title": "Segreteria · Home a widget",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "AdminIscrizioni.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1250,
+      "title": "Segreteria · Iscrizioni",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "AdminPersone.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1050,
+      "title": "Segreteria · Persone e famiglie",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "AdminIncasso.dc.html": {
+      "x": 4080,
+      "y": 0,
+      "w": 1280,
+      "h": 1150,
+      "title": "Segreteria · Registra incasso",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "AdminCalendario.dc.html": {
+      "x": 5440,
+      "y": 0,
+      "w": 1280,
+      "h": 960,
+      "title": "Segreteria · Calendario e registro",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "AdminEventi.dc.html": {
+      "x": 0,
+      "y": 1420,
+      "w": 1280,
+      "h": 1000,
+      "title": "Amministrazione · Eventi",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "AdminInventario.dc.html": {
+      "x": 1360,
+      "y": 1420,
+      "w": 1280,
+      "h": 1250,
+      "title": "Amministrazione · Inventario",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "AdminEsportazioni.dc.html": {
+      "x": 2720,
+      "y": 1420,
+      "w": 1280,
+      "h": 1300,
+      "title": "Amministrazione · Esportazioni",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "AdminDocumenti.dc.html": {
+      "x": 4080,
+      "y": 1420,
+      "w": 1280,
+      "h": 1200,
+      "title": "Amministrazione · Documenti e identità",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "AdminImpostazioni.dc.html": {
+      "x": 5440,
+      "y": 1420,
+      "w": 1280,
+      "h": 1900,
+      "title": "Amministrazione · Impostazioni",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "MaestroOggi.dc.html": {
+      "x": 0,
+      "y": 3660,
+      "w": 390,
+      "h": 844,
+      "title": "Maestri · Oggi",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "MaestroLezione.dc.html": {
+      "x": 470,
+      "y": 3660,
+      "w": 390,
+      "h": 844,
+      "title": "Maestri · Registro",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "MaestroAllievi.dc.html": {
+      "x": 940,
+      "y": 3660,
+      "w": 390,
+      "h": 844,
+      "title": "Maestri · Allievi",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "FamigliaHome.dc.html": {
+      "x": 1730,
+      "y": 3660,
+      "w": 390,
+      "h": 844,
+      "title": "Famiglie · Home",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "FamigliaIscrizione.dc.html": {
+      "x": 2200,
+      "y": 3660,
+      "w": 390,
+      "h": 844,
+      "title": "Famiglie · Iscrizione",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "FamigliaPagamenti.dc.html": {
+      "x": 2670,
+      "y": 3660,
+      "w": 390,
+      "h": 844,
+      "title": "Famiglie · Pagamenti",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "FamigliaTessera.dc.html": {
+      "x": 3140,
+      "y": 3660,
+      "w": 390,
+      "h": 844,
+      "title": "Famiglie · Tessera digitale",
+      "is_interactive": true,
+      "page": "mockup"
+    },
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "A · Locandina",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "direzioni"
+    },
+    "Tessera.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "B · Tessera e bollino (scartata)",
+      "expand": "fill",
+      "page": "direzioni"
+    },
+    "Standard.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "C · shadcn standard (riferimento neutro)",
+      "expand": "fill",
+      "page": "direzioni"
+    },
+    "Blocchetto.dc.html": {
+      "x": 0,
+      "y": 1260,
+      "w": 1280,
+      "h": 900,
+      "title": "D · Blocchetto a madre e figlia",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "direzioni"
+    },
+    "Registro.dc.html": {
+      "x": 1360,
+      "y": 1260,
+      "w": 1280,
+      "h": 900,
+      "title": "E · Registro a griglia",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "direzioni"
+    },
+    "Pastello.dc.html": {
+      "x": 2720,
+      "y": 1260,
+      "w": 1280,
+      "h": 900,
+      "title": "F · Pastello (scelta)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "direzioni"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Tessera.dc.html",
+    "Standard.dc.html",
+    "Blocchetto.dc.html",
+    "Registro.dc.html",
+    "Pastello.dc.html",
+    "AdminHome.dc.html",
+    "AdminIscrizioni.dc.html",
+    "AdminPersone.dc.html",
+    "AdminIncasso.dc.html",
+    "AdminCalendario.dc.html",
+    "AdminEventi.dc.html",
+    "AdminInventario.dc.html",
+    "AdminEsportazioni.dc.html",
+    "AdminDocumenti.dc.html",
+    "AdminImpostazioni.dc.html",
+    "MaestroOggi.dc.html",
+    "MaestroLezione.dc.html",
+    "MaestroAllievi.dc.html",
+    "FamigliaHome.dc.html",
+    "FamigliaIscrizione.dc.html",
+    "FamigliaPagamenti.dc.html",
+    "FamigliaTessera.dc.html"
+  ],
+  "notes": {
+    "dir": {
+      "x": 0,
+      "y": -320,
+      "text": "Tre direzioni per lo sportello della segreteria",
+      "kind": "title1",
+      "maxW": 4000,
+      "page": "direzioni"
+    },
+    "dir2": {
+      "x": 0,
+      "y": 980,
+      "text": "Secondo giro: nuove direzioni",
+      "kind": "title1",
+      "maxW": 4000,
+      "page": "direzioni"
+    },
+    "m1": {
+      "x": 0,
+      "y": -320,
+      "text": "Segreteria e amministrazione",
+      "kind": "title1",
+      "maxW": 6720,
+      "page": "mockup"
+    },
+    "m2": {
+      "x": 0,
+      "y": 3400,
+      "text": "Maestri e allenatori",
+      "kind": "title1",
+      "maxW": 1330,
+      "page": "mockup"
+    },
+    "m3": {
+      "x": 1730,
+      "y": 3400,
+      "text": "Famiglie e iscritti",
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "mockup"
+    }
+  },
+  "designSystems": []
+}

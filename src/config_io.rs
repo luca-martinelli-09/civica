@@ -1,0 +1,1752 @@
+//! Configurazione dell'ente in YAML (analisi §17.9): una sezione per ogni tabella di
+//! configurazione, riferimenti per codice e mai per UUID, niente dati delle persone. L'import
+//! prova tutto in un'unica transazione: a vuoto mostra le differenze, applicato le scrive tutte o
+//! nessuna. Le rimozioni restano proposte; i permessi delicati dei ruoli vogliono una conferma
+//! ciascuno. Lo stesso formato serve ai profili.
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::auth::CurrentAccount;
+use crate::error::AppError;
+use crate::offers::{OfferOption, Requirement, save_options, save_requirements};
+use crate::permissions::{CATALOG, CONFIG_IMPORT, HEALTH_DATA_READ, ROLE_MANAGE, TEMPLATE_CODE};
+use crate::{branding, charges, conditions, consents, document_templates, prices, terms};
+
+pub const FORMAT_VERSION: &str = "1";
+/// Permessi che un import assegna a un ruolo solo con una conferma esplicita.
+const SENSITIVE: [&str; 4] = [HEALTH_DATA_READ, TEMPLATE_CODE, ROLE_MANAGE, CONFIG_IMPORT];
+
+/// Colonna che punta a un'altra tabella, scritta nel file col codice della riga puntata.
+struct Ref {
+    column: &'static str,
+    field: &'static str,
+    table: &'static str,
+    key: &'static str,
+}
+
+/// Righe figlie che viaggiano dentro il genitore (es. le voci di un elenco).
+struct Child {
+    field: &'static str,
+    table: &'static str,
+    parent: &'static str,
+    key: &'static str,
+    conflict: &'static str,
+    columns: &'static [&'static str],
+    refs: &'static [Ref],
+}
+
+/// Sezione semplice: una tabella con un codice, colonne copiate così come sono.
+struct Plain {
+    table: &'static str,
+    key: &'static str,
+    conflict: &'static str,
+    columns: &'static [&'static str],
+    refs: &'static [Ref],
+    children: &'static [Child],
+    /// Ordine delle righe nel file, prima del codice: chi è richiamato viene prima.
+    order: Option<&'static str>,
+}
+
+enum Kind {
+    Plain(Plain),
+    LegalEntities,
+    Branding,
+    Terms,
+    Roles,
+    DocumentTemplates,
+    Offers,
+    Notices,
+    InstallmentPlans,
+}
+
+struct Section {
+    name: &'static str,
+    kind: Kind,
+}
+
+const fn plain(table: &'static str, columns: &'static [&'static str]) -> Plain {
+    Plain {
+        table,
+        key: "code",
+        conflict: "(tenant_id, code)",
+        columns,
+        refs: &[],
+        children: &[],
+        order: None,
+    }
+}
+
+/// Le sezioni, nell'ordine in cui si importano (prima ciò che altri richiamano per codice).
+const SECTIONS: &[Section] = &[
+    Section {
+        name: "legal_entities",
+        kind: Kind::LegalEntities,
+    },
+    Section {
+        name: "branding",
+        kind: Kind::Branding,
+    },
+    Section {
+        name: "notices",
+        kind: Kind::Notices,
+    },
+    Section {
+        name: "unit_types",
+        kind: Kind::Plain(plain("unit_type", &["name_i18n", "modules", "defaults"])),
+    },
+    Section {
+        name: "units",
+        kind: Kind::Plain(Plain {
+            refs: &[
+                Ref {
+                    column: "legal_entity_id",
+                    field: "legal_entity",
+                    table: "legal_entity",
+                    key: "code",
+                },
+                Ref {
+                    column: "unit_type_id",
+                    field: "unit_type",
+                    table: "unit_type",
+                    key: "code",
+                },
+            ],
+            ..plain("section", &["name_i18n", "active"])
+        }),
+    },
+    Section {
+        name: "price_lists",
+        kind: Kind::Plain(Plain {
+            children: &[Child {
+                field: "items",
+                table: "price_list_item",
+                parent: "price_list_id",
+                key: "code",
+                conflict: "(tenant_id, price_list_id, code)",
+                columns: &["label", "amount_cents", "condition", "sort", "capacity"],
+                refs: &[],
+            }],
+            ..plain("price_list", &["name", "revenue_nature_code"])
+        }),
+    },
+    Section {
+        name: "spaces",
+        kind: Kind::Plain(Plain {
+            refs: &[
+                Ref {
+                    column: "section_id",
+                    field: "unit",
+                    table: "section",
+                    key: "code",
+                },
+                Ref {
+                    column: "parent_space_id",
+                    field: "parent",
+                    table: "space",
+                    key: "code",
+                },
+                Ref {
+                    column: "price_list_id",
+                    field: "price_list",
+                    table: "price_list",
+                    key: "code",
+                },
+            ],
+            // lo spazio che contiene viene prima delle sue parti
+            order: Some(
+                "(with recursive up(id, depth) as (select t.parent_space_id, 1 union all
+                   select s.parent_space_id, up.depth + 1 from space s join up on s.id = up.id
+                   where s.parent_space_id is not null)
+                  select count(*) from up where id is not null)",
+            ),
+            children: &[
+                Child {
+                    field: "rates",
+                    table: "space_rate",
+                    parent: "space_id",
+                    key: "code",
+                    conflict: "(tenant_id, space_id, code) where retired_at is null",
+                    columns: &[
+                        "label",
+                        "pricing_mode",
+                        "amount_cents",
+                        "days",
+                        "from_time",
+                        "to_time",
+                        "sort",
+                        "revenue_nature_code",
+                        "condition",
+                        "formula",
+                        "max_amount_cents",
+                    ],
+                    refs: &[],
+                },
+                Child {
+                    field: "periods",
+                    table: "space_period",
+                    parent: "space_id",
+                    key: "code",
+                    conflict: "(tenant_id, space_id, code)",
+                    columns: &[
+                        "name",
+                        "kind",
+                        "starts_on",
+                        "ends_on",
+                        "yearly",
+                        "hours",
+                        "sort",
+                    ],
+                    refs: &[Ref {
+                        column: "price_list_id",
+                        field: "price_list",
+                        table: "price_list",
+                        key: "code",
+                    }],
+                },
+            ],
+            ..plain(
+                "space",
+                &[
+                    "name_i18n",
+                    "capacity",
+                    "active",
+                    "booking_status",
+                    "kind",
+                    "description",
+                    "location",
+                    "tags",
+                    "party_min",
+                    "party_max",
+                    "opening_hours",
+                    "booking_rules",
+                    "booking_form",
+                    "booking_access",
+                    "booking_condition",
+                    "shared_capacity",
+                    "closed_on_holidays",
+                    "codes_per_person",
+                ],
+            )
+        }),
+    },
+    Section {
+        name: "terms",
+        kind: Kind::Terms,
+    },
+    Section {
+        name: "widgets",
+        kind: Kind::Plain(plain("widget", &["name", "kind", "target", "style"])),
+    },
+    Section {
+        name: "seasons",
+        kind: Kind::Plain(plain("season", &["starts_on", "ends_on", "status"])),
+    },
+    Section {
+        name: "affiliation_bodies",
+        kind: Kind::Plain(plain("affiliation_body", &["name", "kind"])),
+    },
+    Section {
+        name: "option_lists",
+        kind: Kind::Plain(Plain {
+            children: &[Child {
+                field: "items",
+                table: "option_item",
+                parent: "option_list_id",
+                key: "code",
+                conflict: "(tenant_id, option_list_id, code)",
+                columns: &["label_i18n", "sort", "active", "attrs"],
+                refs: &[],
+            }],
+            ..plain("option_list", &["name_i18n"])
+        }),
+    },
+    Section {
+        name: "asset_categories",
+        kind: Kind::Plain(Plain {
+            refs: &[Ref {
+                column: "variant_option_list_id",
+                field: "variant_list",
+                table: "option_list",
+                key: "code",
+            }],
+            ..plain("asset_category", &["name_i18n", "mode", "active"])
+        }),
+    },
+    Section {
+        name: "custom_fields",
+        kind: Kind::Plain(Plain {
+            children: &[Child {
+                field: "fields",
+                table: "custom_field_def",
+                parent: "group_id",
+                key: "key",
+                conflict: "(tenant_id, key)",
+                columns: &[
+                    "label_i18n",
+                    "help_i18n",
+                    "type",
+                    "required",
+                    "privacy_class",
+                    "read_roles",
+                    "sort",
+                    "active",
+                ],
+                refs: &[Ref {
+                    column: "option_list_id",
+                    field: "option_list",
+                    table: "option_list",
+                    key: "code",
+                }],
+            }],
+            refs: &[Ref {
+                column: "asset_category_id",
+                field: "asset_category",
+                table: "asset_category",
+                key: "code",
+            }],
+            ..plain(
+                "custom_field_group",
+                &["entity", "name_i18n", "sort", "active"],
+            )
+        }),
+    },
+    Section {
+        name: "standing_groups",
+        kind: Kind::Plain(Plain {
+            refs: &[
+                Ref {
+                    column: "section_id",
+                    field: "unit",
+                    table: "section",
+                    key: "code",
+                },
+                Ref {
+                    column: "position_list_id",
+                    field: "position_list",
+                    table: "option_list",
+                    key: "code",
+                },
+            ],
+            ..plain("standing_group", &["name_i18n", "active"])
+        }),
+    },
+    Section {
+        name: "body_types",
+        kind: Kind::Plain(plain("body_type", &["name_i18n", "members_from"])),
+    },
+    Section {
+        name: "practice_types",
+        kind: Kind::Plain(plain(
+            "practice_type",
+            &["name_i18n", "states", "public_grant"],
+        )),
+    },
+    Section {
+        name: "bodies",
+        kind: Kind::Plain(Plain {
+            refs: &[
+                Ref {
+                    column: "legal_entity_id",
+                    field: "legal_entity",
+                    table: "legal_entity",
+                    key: "code",
+                },
+                Ref {
+                    column: "body_type_id",
+                    field: "type",
+                    table: "body_type",
+                    key: "code",
+                },
+            ],
+            ..plain("body", &["name_i18n"])
+        }),
+    },
+    Section {
+        name: "relation_types",
+        kind: Kind::Plain(plain(
+            "relation_type",
+            &["name_i18n", "target", "requires_document", "active"],
+        )),
+    },
+    Section {
+        name: "relationship_types",
+        kind: Kind::Plain(plain(
+            "relationship_type",
+            &["name_i18n", "min_age", "guardian_consent_under", "active"],
+        )),
+    },
+    Section {
+        name: "document_types",
+        kind: Kind::Plain(plain(
+            "document_type",
+            &[
+                "name_i18n",
+                "has_expiry",
+                "privacy_class",
+                "needs_verification",
+                "reminder_days",
+                "active",
+            ],
+        )),
+    },
+    Section {
+        name: "roles",
+        kind: Kind::Roles,
+    },
+    Section {
+        name: "revenue_categories",
+        kind: Kind::Plain(plain(
+            "revenue_category",
+            &["name_i18n", "revenue_nature_code", "active"],
+        )),
+    },
+    Section {
+        name: "price_rules",
+        kind: Kind::Plain(plain(
+            "price_rule",
+            &[
+                "name_i18n",
+                "condition",
+                "effect",
+                "combinable",
+                "priority",
+                "valid_from",
+                "valid_to",
+                "active",
+            ],
+        )),
+    },
+    Section {
+        name: "installment_plans",
+        kind: Kind::InstallmentPlans,
+    },
+    Section {
+        name: "offer_types",
+        kind: Kind::Plain(Plain {
+            children: &[Child {
+                field: "requirements",
+                table: "requirement_rule",
+                parent: "offer_type_id",
+                key: "code",
+                conflict: "(tenant_id, offer_type_id, offer_id, code)",
+                columns: &[
+                    "name_i18n",
+                    "category",
+                    "condition",
+                    "severity",
+                    "sort",
+                    "script",
+                ],
+                refs: &[],
+            }],
+            ..plain(
+                "offer_type",
+                &[
+                    "name_i18n",
+                    "delivery",
+                    "attendance_states",
+                    "occurrence_states",
+                    "active",
+                    "guardian_signature_rule",
+                    "dunning_policy",
+                    "suspension_policy",
+                    "refund_policy",
+                    "occurrence_policy",
+                    "deduction_rule_code",
+                ],
+            )
+        }),
+    },
+    Section {
+        name: "document_templates",
+        kind: Kind::DocumentTemplates,
+    },
+    Section {
+        name: "offers",
+        kind: Kind::Offers,
+    },
+    Section {
+        name: "consistency_checks",
+        kind: Kind::Plain(plain(
+            "consistency_check",
+            &[
+                "name_i18n",
+                "entity",
+                "condition",
+                "params",
+                "severity",
+                "enforce_on",
+                "message_i18n",
+                "active",
+            ],
+        )),
+    },
+];
+
+/// Tabelle di configurazione coperte dalle sezioni (il test di copertura le confronta col database).
+pub const TABLES: &[&str] = &[
+    "legal_entity",
+    "legal_entity_registration",
+    "membership_type",
+    "membership_status_rule",
+    "branding",
+    "unit_type",
+    "section",
+    "space",
+    "space_rate",
+    "price_list",
+    "price_list_item",
+    "space_period",
+    "term_label",
+    "season",
+    "affiliation_body",
+    "option_list",
+    "option_item",
+    "custom_field_group",
+    "custom_field_def",
+    "relation_type",
+    "relationship_type",
+    "document_type",
+    "role",
+    "role_permission",
+    "offer_type",
+    "document_template",
+    "consistency_check",
+    "offer",
+    "offer_option",
+    "offer_option_choice",
+    "requirement_rule",
+    "standing_group",
+    "asset_category",
+    "body_type",
+    "body",
+    "practice_type",
+    "notice",
+    "revenue_category",
+    "offer_price",
+    "installment_plan",
+    "installment_plan_line",
+    "price_rule",
+    "widget",
+];
+
+pub fn section_names() -> Vec<&'static str> {
+    SECTIONS.iter().map(|s| s.name).collect()
+}
+
+fn invalid(section: &str, key: &str, why: impl std::fmt::Display) -> AppError {
+    AppError::ConfigInvalid(format!("{section} {key}: {why}"))
+}
+
+// ───────────────────────── Esportazione ─────────────────────────
+
+/// Nome della colonna nel file: i testi tradotti senza `_i18n`.
+fn yaml_name(column: &str) -> &str {
+    column.strip_suffix("_i18n").unwrap_or(column)
+}
+
+/// Un testo tradotto scritto come stringa vale per la lingua dell'ente.
+fn i18n_value(column: &str, v: &Value, locale: &str) -> Value {
+    match v {
+        Value::String(text) if column.ends_with("_i18n") => json!({ locale: text }),
+        other => other.clone(),
+    }
+}
+
+fn object_sql(
+    alias: &str,
+    key: &str,
+    columns: &[&str],
+    refs: &[Ref],
+    children: &[Child],
+) -> String {
+    let mut parts = vec![format!("'{key}', {alias}.{key}")];
+    // nel file i testi tradotti perdono il suffisso: `name_i18n` → `name` (schema §5.2)
+    parts.extend(
+        columns
+            .iter()
+            .map(|c| format!("'{}', {alias}.{c}", yaml_name(c))),
+    );
+    parts.extend(refs.iter().map(|r| {
+        format!(
+            "'{}', (select x.{} from {} x where x.tenant_id = {alias}.tenant_id and x.id = {alias}.{})",
+            r.field, r.key, r.table, r.column
+        )
+    }));
+    parts.extend(children.iter().map(|c| {
+        // delle tariffe viaggiano solo quelle in vigore: le versioni ritirate restano nello storico
+        let live = if c.table == "space_rate" {
+            " and c.retired_at is null"
+        } else {
+            ""
+        };
+        format!(
+            "'{}', (select coalesce(jsonb_agg({} order by c.{}), '[]'::jsonb) from {} c
+                    where c.tenant_id = {alias}.tenant_id and c.{} = {alias}.id{live})",
+            c.field,
+            object_sql("c", c.key, c.columns, c.refs, &[]),
+            c.key,
+            c.table,
+            c.parent
+        )
+    }));
+    format!("jsonb_build_object({})", parts.join(", "))
+}
+
+/// Toglie i campi vuoti in cima a ogni riga e alle righe figlie: vuoto = predefinito o ereditato.
+fn strip(mut v: Value) -> Value {
+    if let Value::Object(map) = &mut v {
+        map.retain(|_, x| !x.is_null());
+        for x in map.values_mut() {
+            if let Value::Array(items) = x {
+                for item in items.iter_mut() {
+                    if let Value::Object(child) = item {
+                        child.retain(|_, y| !y.is_null());
+                    }
+                }
+            }
+        }
+    }
+    v
+}
+
+async fn rows(conn: &mut PgConnection, sql: &str) -> Result<Vec<Value>, AppError> {
+    let rows: Vec<Value> = sqlx::query_scalar(sql).fetch_all(conn).await?;
+    Ok(rows.into_iter().map(strip).collect())
+}
+
+async fn export_section(
+    conn: &mut PgConnection,
+    section: &Section,
+) -> Result<Vec<Value>, AppError> {
+    match &section.kind {
+        Kind::Plain(p) => {
+            let sql = format!(
+                "select {} from {} t order by {}t.{}",
+                object_sql("t", p.key, p.columns, p.refs, p.children),
+                p.table,
+                p.order.map(|o| format!("{o}, ")).unwrap_or_default(),
+                p.key
+            );
+            rows(conn, &sql).await
+        }
+        Kind::LegalEntities => {
+            rows(
+                conn,
+                "select jsonb_build_object('code', e.code, 'name', e.name, 'legal_form', e.legal_form,
+                        'ets_branch', e.ets_branch, 'tax_code', e.tax_code, 'vat_number', e.vat_number,
+                        'address', e.address, 'fiscal_year_start_month', e.fiscal_year_start_month,
+                        'dunning_policy', e.dunning_policy, 'stamp_duty', e.stamp_duty,
+                        'stamp_duty_text', e.stamp_duty_text, 'credit_validity_months', e.credit_validity_months,
+                        'sepa_iban', e.sepa_iban, 'payment_instructions', e.payment_instructions,
+                        'registrations', (select coalesce(jsonb_agg(jsonb_build_object('registry', r.registry,
+                            'number', r.number, 'since', r.since, 'until', r.until) order by r.registry, r.number), '[]')
+                            from legal_entity_registration r where r.legal_entity_id = e.id),
+                        'membership_types', (select coalesce(jsonb_agg(jsonb_build_object('code', t.code,
+                            'name', t.name_i18n, 'period_kind', t.period_kind, 'duration', t.duration,
+                            'fixed_start', t.fixed_start, 'rollover_day', t.rollover_day, 'categories', t.categories,
+                            'category_names', t.category_names, 'minor_categories', t.minor_categories, 'adult_category', t.adult_category,
+                            'admission_mode', t.admission_mode, 'active', t.active, 'fee_cents', t.fee_cents) order by t.code), '[]')
+                            from membership_type t where t.legal_entity_id = e.id),
+                        'membership_status_rules', (select coalesce(jsonb_agg(jsonb_build_object(
+                            'membership_type', (select x.code from membership_type x where x.id = r.membership_type_id),
+                            'code', r.code, 'label', r.label_i18n, 'start_anchor', r.start_anchor,
+                            'start_offset', r.start_offset, 'end_anchor', r.end_anchor, 'end_offset', r.end_offset,
+                            'is_manual', r.is_manual, 'ends_membership', r.ends_membership,
+                            'end_reason_code', r.end_reason_code, 'counts_as_member', r.counts_as_member,
+                            'can_vote', r.can_vote, 'portal_access', r.portal_access, 'card_valid', r.card_valid,
+                            'renewal_reminders', r.renewal_reminders, 'sort', r.sort)
+                            order by r.is_manual, r.sort, r.code), '[]')
+                            from membership_status_rule r where r.legal_entity_id = e.id))
+                 from legal_entity e order by e.code",
+            )
+            .await
+        }
+        Kind::Branding => {
+            rows(
+                conn,
+                "select jsonb_build_object('legal_entity', e.code, 'primary_color', b.primary_color,
+                        'secondary_color', b.secondary_color)
+                 from branding b join legal_entity e on e.tenant_id = b.tenant_id and e.id = b.legal_entity_id
+                 order by e.code",
+            )
+            .await
+        }
+        Kind::InstallmentPlans => {
+            rows(
+                conn,
+                "select jsonb_build_object('code', p.code, 'name', p.name_i18n,
+                        'lines', (select coalesce(jsonb_agg(jsonb_build_object('share_bp', l.share_bp, 'due_rule', l.due_rule,
+                                  'min_amount_cents', l.min_amount_cents) order by l.seq), '[]')
+                                  from installment_plan_line l where l.plan_id = p.id))
+                 from installment_plan p order by p.code",
+            )
+            .await
+        }
+        Kind::Notices => {
+            rows(
+                conn,
+                "select jsonb_build_object('legal_entity', e.code, 'kind', n.kind, 'version', n.version,
+                        'locale', n.locale, 'title', n.title, 'body', n.body, 'self_consent_age', n.self_consent_age,
+                        'guardian_signature_rule', n.guardian_signature_rule, 'published', n.published_at is not null)
+                 from notice n join legal_entity e on e.tenant_id = n.tenant_id and e.id = n.legal_entity_id
+                 where n.retired_at is null order by e.code, n.kind, n.locale, n.created_at",
+            )
+            .await
+        }
+        Kind::Terms => {
+            rows(
+                conn,
+                "select jsonb_build_object('unit', s.code, 'term', t.term, 'labels', t.labels)
+                 from term_label t left join section s on s.tenant_id = t.tenant_id and s.id = t.section_id
+                 order by s.code nulls first, t.term",
+            )
+            .await
+        }
+        Kind::Roles => {
+            rows(
+                conn,
+                "select jsonb_build_object('key', r.key, 'name', r.name_i18n, 'reach', r.reach, 'permissions',
+                        (select coalesce(jsonb_agg(p.permission order by p.permission), '[]')
+                         from role_permission p where p.role_id = r.id))
+                 from role r where not r.is_system order by r.key",
+            )
+            .await
+        }
+        Kind::Offers => {
+            rows(
+                conn,
+                "select jsonb_build_object('code', o.code, 'name', o.name_i18n, 'description', o.description_i18n,
+                        'offer_type', t.code, 'unit', s.code, 'season', se.code, 'capacity', o.capacity,
+                        'waitlist_enabled', o.waitlist_enabled, 'waitlist_offer_hours', o.waitlist_offer_hours,
+                        'requires_approval', o.requires_approval,
+                        'enrollment_windows', o.enrollment_windows, 'starts_on', o.starts_on, 'ends_on', o.ends_on,
+                        'status', o.status, 'guardian_signature_rule', o.guardian_signature_rule,
+                        'dunning_policy', o.dunning_policy, 'suspension_policy', o.suspension_policy, 'refund_policy', o.refund_policy,
+                        'occurrence_policy', o.occurrence_policy, 'pass_rule', o.pass_rule, 'loan_kit', o.loan_kit,
+                        'options', (select coalesce(jsonb_agg(jsonb_build_object('code', op.code, 'label', op.label_i18n,
+                            'min_choices', op.min_choices, 'max_choices', op.max_choices, 'no_repeat', op.no_repeat,
+                            'per_choice_of', (select p.code from offer_option p where p.id = op.per_choice_of_option_id),
+                            'choices', (select coalesce(jsonb_agg(jsonb_build_object('code', c.code, 'label', c.label_i18n,
+                                'price_cents', c.price_cents, 'capacity', c.capacity, 'min_consecutive', c.min_consecutive,
+                                'in_group_lessons', c.in_group_lessons,
+                                'parent', (select pc.code from offer_option_choice pc where pc.id = c.parent_choice_id))
+                                order by c.sort, c.code), '[]') from offer_option_choice c where c.offer_option_id = op.id))
+                            order by op.sort, op.code), '[]') from offer_option op where op.offer_id = o.id),
+                        'requirements', (select coalesce(jsonb_agg(jsonb_build_object('code', r.code, 'name', r.name_i18n,
+                            'category', r.category, 'condition', r.condition, 'severity', r.severity, 'sort', r.sort, 'script', r.script)
+                            order by r.sort, r.code), '[]') from requirement_rule r where r.offer_id = o.id),
+                        'prices', (select coalesce(jsonb_agg(jsonb_build_object('code', p.code, 'label', p.label_i18n,
+                            'amount_cents', p.amount_cents, 'revenue_category', rc.code, 'revenue_nature', p.revenue_nature_code,
+                            'mandatory', p.mandatory, 'discountable', p.discountable, 'refundable', p.refundable, 'deductible', p.deductible,
+                            'pay_what_you_want_min_cents', p.pay_what_you_want_min_cents,
+                            'participant_category', p.participant_category, 'section_split', p.section_split,
+                            'membership_type', mt.code, 'membership_category', p.membership_category) order by p.sort, p.code), '[]')
+                            from offer_price p left join revenue_category rc on rc.tenant_id = p.tenant_id and rc.id = p.revenue_category_id
+                            left join membership_type mt on mt.tenant_id = p.tenant_id and mt.id = p.membership_type_id
+                            where p.offer_id = o.id))
+                 from offer o
+                 join section s on s.tenant_id = o.tenant_id and s.id = o.section_id
+                 left join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id
+                 left join season se on se.tenant_id = o.tenant_id and se.id = o.season_id
+                 where o.deleted_at is null and o.code is not null order by o.code",
+            )
+            .await
+        }
+        Kind::DocumentTemplates => {
+            document_templates::ensure_defaults(conn).await?;
+            rows(
+                conn,
+                "select jsonb_strip_nulls(jsonb_build_object('code', code, 'kind', kind, 'name', name, 'paper', paper,
+                                          'parent', parent_code, 'subject', subject, 'description', description, 'html', html,
+                                          'guardian_signature_rule', guardian_signature_rule,
+                                          'fields', nullif(fields, '[]'::jsonb)))
+                 from (select distinct on (code) * from document_template order by code, version desc) t
+                 order by kind <> 'layout', code",
+            )
+            .await
+        }
+    }
+}
+
+/// Tutta la configurazione (o le sezioni chieste), pronta per il file YAML.
+pub async fn export(conn: &mut PgConnection, only: &[String]) -> Result<Value, AppError> {
+    let mut doc = Map::new();
+    doc.insert("format_version".into(), json!(FORMAT_VERSION));
+    for section in SECTIONS {
+        if only.is_empty() || only.iter().any(|s| s == section.name) {
+            doc.insert(
+                section.name.into(),
+                Value::Array(export_section(conn, section).await?),
+            );
+        }
+    }
+    Ok(Value::Object(doc))
+}
+
+// ───────────────────────── Importazione ─────────────────────────
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct SectionDiff {
+    pub section: String,
+    pub added: Vec<String>,
+    pub changed: Vec<String>,
+    /// Presenti nell'ente e non nel file: solo proposte, mai applicate.
+    pub removed: Vec<String>,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct ConfigImportReport {
+    pub sections: Vec<SectionDiff>,
+    /// Permessi delicati (`ruolo:permesso`) non assegnati perché manca la conferma.
+    pub pending_permissions: Vec<String>,
+    /// Chiavi del file scartate (es. `examples`).
+    pub ignored: Vec<String>,
+}
+
+fn key_of(section: &Section, row: &Value) -> String {
+    let field = |f: &str| {
+        row.get(f)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    match &section.kind {
+        Kind::Plain(p) => field(p.key),
+        Kind::Branding => field("legal_entity"),
+        Kind::Terms => format!(
+            "{}/{}",
+            row.get("unit").and_then(Value::as_str).unwrap_or("*"),
+            field("term")
+        ),
+        Kind::Roles => field("key"),
+        Kind::LegalEntities | Kind::DocumentTemplates | Kind::Offers | Kind::InstallmentPlans => {
+            field("code")
+        }
+        Kind::Notices => ["legal_entity", "kind", "version", "locale"]
+            .map(field)
+            .join("/"),
+    }
+}
+
+/// Il valore del file non cambia nulla rispetto a quello dell'ente: gli elenchi di righe con un
+/// codice si confrontano riga per riga, gli altri a meno dell'ordine; il resto esatto.
+fn same(file: &Value, current: &Value) -> bool {
+    let id = |v: &Value| v.get("code").or_else(|| v.get("key")).cloned();
+    match (file, current) {
+        // righe figlie: come le righe, contano solo le colonne presenti nel file
+        (Value::Array(f), Value::Array(c)) if f.iter().all(|v| id(v).is_some()) => {
+            f.iter().all(|fv| {
+                c.iter().find(|cv| id(cv) == id(fv)).is_some_and(|cv| {
+                    fv.as_object().is_some_and(|m| {
+                        m.iter()
+                            .all(|(k, v)| same(v, cv.get(k).unwrap_or(&Value::Null)))
+                    })
+                })
+            })
+        }
+        (Value::Array(f), Value::Array(c)) => {
+            let sort = |v: &Vec<Value>| {
+                let mut s: Vec<String> = v.iter().map(|i| strip(i.clone()).to_string()).collect();
+                s.sort();
+                s
+            };
+            sort(f) == sort(c)
+        }
+        _ => file == current,
+    }
+}
+
+/// Il file come lo scriverebbe l'export: i testi tradotti dati come stringa diventano
+/// `{ lingua: testo }`, così le differenze non segnalano cambi che non ci sono.
+fn normalize(section: &Section, row: &Value, locale: &str) -> Value {
+    let fix = |row: &Value, columns: &[&str]| {
+        let mut row = row.clone();
+        if let Value::Object(map) = &mut row {
+            for c in columns.iter().filter(|c| c.ends_with("_i18n")) {
+                if let Some(v) = map.get_mut(yaml_name(c)) {
+                    *v = i18n_value(c, v, locale);
+                }
+            }
+        }
+        row
+    };
+    match &section.kind {
+        Kind::Plain(p) => {
+            let mut row = fix(row, p.columns);
+            for c in p.children {
+                if let Some(Value::Array(items)) = row.get_mut(c.field) {
+                    for item in items.iter_mut() {
+                        *item = fix(item, c.columns);
+                    }
+                }
+            }
+            row
+        }
+        Kind::Roles => fix(row, &["name_i18n"]),
+        _ => row.clone(),
+    }
+}
+
+fn diff(section: &Section, before: &[Value], file: &[Value]) -> SectionDiff {
+    let old: BTreeMap<String, &Value> = before.iter().map(|r| (key_of(section, r), r)).collect();
+    let new: BTreeMap<String, &Value> = file.iter().map(|r| (key_of(section, r), r)).collect();
+    let mut d = SectionDiff {
+        section: section.name.into(),
+        added: vec![],
+        changed: vec![],
+        removed: vec![],
+    };
+    for (key, row) in &new {
+        match old.get(key) {
+            None => d.added.push(key.clone()),
+            Some(prev) => {
+                let differs = row.as_object().is_some_and(|m| {
+                    m.iter()
+                        .any(|(f, v)| !same(v, prev.get(f).unwrap_or(&Value::Null)))
+                });
+                if differs {
+                    d.changed.push(key.clone());
+                }
+            }
+        }
+    }
+    d.removed = old
+        .keys()
+        .filter(|k| !new.contains_key(*k))
+        .cloned()
+        .collect();
+    d
+}
+
+async fn lookup(
+    conn: &mut PgConnection,
+    r: &Ref,
+    code: &Value,
+    section: &str,
+) -> Result<Value, AppError> {
+    let Some(code) = code.as_str() else {
+        return Ok(Value::Null);
+    };
+    let id: Option<Uuid> =
+        sqlx::query_scalar(&format!("select id from {} where {} = $1", r.table, r.key))
+            .bind(code)
+            .fetch_optional(conn)
+            .await?;
+    id.map(|id| json!(id))
+        .ok_or_else(|| invalid(section, code, format!("{} sconosciuto", r.field)))
+}
+
+/// Inserisce o aggiorna una riga per codice, solo con le colonne presenti nel file (le altre
+/// restano come sono o prendono il predefinito).
+#[allow(clippy::too_many_arguments)]
+async fn upsert(
+    conn: &mut PgConnection,
+    locale: &str,
+    section: &str,
+    table: &str,
+    key: &str,
+    conflict: &str,
+    columns: &[&str],
+    refs: &[Ref],
+    row: &Value,
+    extra: &[(&str, Value)],
+) -> Result<Uuid, AppError> {
+    let code = row
+        .get(key)
+        .and_then(Value::as_str)
+        .filter(|c| !c.is_empty())
+        .ok_or_else(|| invalid(section, "?", format!("manca `{key}`")))?;
+    let mut rec = Map::new();
+    let mut cols = vec![key.to_owned()];
+    rec.insert(key.into(), json!(code));
+    for c in columns {
+        if let Some(v) = row.get(yaml_name(c)).or_else(|| row.get(*c)) {
+            rec.insert((*c).into(), i18n_value(c, v, locale));
+            cols.push((*c).into());
+        }
+    }
+    for r in refs {
+        if let Some(v) = row.get(r.field) {
+            rec.insert(r.column.into(), lookup(conn, r, v, section).await?);
+            cols.push(r.column.into());
+        }
+    }
+    for (c, v) in extra {
+        rec.insert((*c).into(), v.clone());
+        cols.push((*c).into());
+    }
+    let list = cols.join(", ");
+    let updates = cols
+        .iter()
+        .map(|c| format!("{c} = excluded.{c}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sql = format!(
+        "insert into {table} ({list}) select {list} from jsonb_populate_record(null::{table}, $1)
+         on conflict {conflict} do update set {updates} returning id"
+    );
+    sqlx::query_scalar(&sql)
+        .bind(Value::Object(rec))
+        .fetch_one(conn)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::Database(db) => invalid(section, code, db.message()),
+            other => other.into(),
+        })
+}
+
+fn list<'a>(row: &'a Value, field: &str) -> &'a [Value] {
+    row.get(field)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+async fn import_rows(
+    conn: &mut PgConnection,
+    current: &CurrentAccount,
+    section: &Section,
+    file: &[Value],
+    confirm: &[String],
+    pending: &mut Vec<String>,
+) -> Result<(), AppError> {
+    let name = section.name;
+    for row in file {
+        if !row.is_object() {
+            return Err(invalid(name, "?", "ogni elemento è un oggetto"));
+        }
+        match &section.kind {
+            Kind::Plain(p) => {
+                let id = upsert(
+                    conn,
+                    &current.tenant.default_locale,
+                    name,
+                    p.table,
+                    p.key,
+                    p.conflict,
+                    p.columns,
+                    p.refs,
+                    row,
+                    &[],
+                )
+                .await?;
+                for c in p.children {
+                    for child in list(row, c.field) {
+                        upsert(
+                            conn,
+                            &current.tenant.default_locale,
+                            name,
+                            c.table,
+                            c.key,
+                            c.conflict,
+                            c.columns,
+                            c.refs,
+                            child,
+                            &[(c.parent, json!(id))],
+                        )
+                        .await?;
+                    }
+                }
+            }
+            Kind::LegalEntities => {
+                let columns = [
+                    "name",
+                    "legal_form",
+                    "ets_branch",
+                    "tax_code",
+                    "vat_number",
+                    "address",
+                    "fiscal_year_start_month",
+                    "dunning_policy",
+                    "stamp_duty",
+                    "stamp_duty_text",
+                    "credit_validity_months",
+                    "sepa_iban",
+                    "payment_instructions",
+                ];
+                let id = upsert(
+                    conn,
+                    &current.tenant.default_locale,
+                    name,
+                    "legal_entity",
+                    "code",
+                    "(tenant_id, code)",
+                    &columns,
+                    &[],
+                    row,
+                    &[],
+                )
+                .await?;
+                if let Some(regs) = row.get("registrations") {
+                    // i registri sono un attributo dell'entità: il file li sostituisce
+                    sqlx::query("delete from legal_entity_registration where legal_entity_id = $1")
+                        .bind(id)
+                        .execute(&mut *conn)
+                        .await?;
+                    sqlx::query(
+                        "insert into legal_entity_registration (legal_entity_id, registry, number, since, until)
+                         select $1, r.registry, r.number, r.since, r.until
+                         from jsonb_to_recordset($2) as r(registry text, number text, since date, until date)",
+                    )
+                    .bind(id)
+                    .bind(regs)
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(|e| invalid(name, &key_of(section, row), e))?;
+                }
+                let locale = &current.tenant.default_locale;
+                let entity = json!(id);
+                for t in list(row, "membership_types") {
+                    upsert(
+                        conn,
+                        locale,
+                        name,
+                        "membership_type",
+                        "code",
+                        "(tenant_id, legal_entity_id, code)",
+                        &[
+                            "name_i18n",
+                            "period_kind",
+                            "duration",
+                            "fixed_start",
+                            "rollover_day",
+                            "categories",
+                            "category_names",
+                            "minor_categories",
+                            "adult_category",
+                            "admission_mode",
+                            "active",
+                            "fee_cents",
+                        ],
+                        &[],
+                        t,
+                        &[("legal_entity_id", entity.clone())],
+                    )
+                    .await?;
+                }
+                for r in list(row, "membership_status_rules") {
+                    // il tipo di tessera si cerca fra quelli di questa entità
+                    let type_id = match r.get("membership_type").and_then(Value::as_str) {
+                        Some(code) => {
+                            let found: Option<Uuid> = sqlx::query_scalar(
+                                "select id from membership_type where legal_entity_id = $1 and code = $2",
+                            )
+                            .bind(id)
+                            .bind(code)
+                            .fetch_optional(&mut *conn)
+                            .await?;
+                            json!(found.ok_or_else(|| invalid(
+                                name,
+                                code,
+                                "tipo di tessera sconosciuto"
+                            ))?)
+                        }
+                        None => Value::Null,
+                    };
+                    upsert(
+                        conn,
+                        locale,
+                        name,
+                        "membership_status_rule",
+                        "code",
+                        "(tenant_id, legal_entity_id, membership_type_id, code)",
+                        &[
+                            "label_i18n",
+                            "start_anchor",
+                            "start_offset",
+                            "end_anchor",
+                            "end_offset",
+                            "is_manual",
+                            "ends_membership",
+                            "end_reason_code",
+                            "counts_as_member",
+                            "can_vote",
+                            "portal_access",
+                            "card_valid",
+                            "renewal_reminders",
+                            "sort",
+                        ],
+                        &[],
+                        r,
+                        &[
+                            ("legal_entity_id", entity.clone()),
+                            ("membership_type_id", type_id),
+                        ],
+                    )
+                    .await?;
+                }
+            }
+            Kind::InstallmentPlans => {
+                let key = key_of(section, row);
+                let locale = &current.tenant.default_locale;
+                let mut r = row.clone();
+                r["name"] = json!(text_of(&r["name"], locale));
+                let plan: charges::InstallmentPlan =
+                    serde_json::from_value(r).map_err(|e| invalid(name, &key, e))?;
+                charges::save_plan(conn, locale, &plan)
+                    .await
+                    .map_err(|e| invalid(name, &key, e))?;
+            }
+            Kind::Notices => {
+                let key = key_of(section, row);
+                let entity = lookup(
+                    conn,
+                    &Ref {
+                        column: "",
+                        field: "legal_entity",
+                        table: "legal_entity",
+                        key: "code",
+                    },
+                    &row["legal_entity"],
+                    name,
+                )
+                .await?;
+                let mut r = row.clone();
+                r["legal_entity_id"] = entity;
+                r["guardian_signature_rule"] = r
+                    .get("guardian_signature_rule")
+                    .filter(|v| !v.is_null())
+                    .cloned()
+                    .unwrap_or(json!("one"));
+                let published = r.get("published").and_then(Value::as_bool).unwrap_or(false);
+                let notice: consents::NoticeInput =
+                    serde_json::from_value(r).map_err(|e| invalid(name, &key, e))?;
+                consents::import(conn, &notice, published)
+                    .await
+                    .map_err(|e| invalid(name, &key, e))?;
+            }
+            Kind::Branding => {
+                let key = key_of(section, row);
+                let entity = lookup(
+                    conn,
+                    &Ref {
+                        column: "",
+                        field: "legal_entity",
+                        table: "legal_entity",
+                        key: "code",
+                    },
+                    &json!(key),
+                    name,
+                )
+                .await?;
+                let color = |f: &str| row.get(f).and_then(Value::as_str).map(str::to_lowercase);
+                let (primary, secondary) = (color("primary_color"), color("secondary_color"));
+                if primary
+                    .as_deref()
+                    .is_some_and(|p| branding::contrast(p, "#ffffff") < 3.0)
+                {
+                    return Err(invalid(
+                        name,
+                        &key,
+                        "il colore principale si legge poco sul bianco",
+                    ));
+                }
+                sqlx::query(
+                    "insert into branding (legal_entity_id, primary_color, secondary_color)
+                     values ($1, coalesce($2, '#1f1d1a'), coalesce($3, '#6b655c'))
+                     on conflict (tenant_id, legal_entity_id) do update
+                     set primary_color = coalesce($2, branding.primary_color),
+                         secondary_color = coalesce($3, branding.secondary_color), updated_at = now()",
+                )
+                .bind(entity.as_str().and_then(|s| s.parse::<Uuid>().ok()))
+                .bind(primary)
+                .bind(secondary)
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| invalid(name, &key, e))?;
+            }
+            Kind::Terms => {
+                let key = key_of(section, row);
+                let term = row.get("term").and_then(Value::as_str).unwrap_or_default();
+                if !terms::TERMS.contains(&term) || !row.get("labels").is_some_and(Value::is_object)
+                {
+                    return Err(invalid(name, &key, "termine o etichette non validi"));
+                }
+                let unit = match row.get("unit") {
+                    Some(code) if !code.is_null() => Some(
+                        lookup(
+                            conn,
+                            &Ref {
+                                column: "",
+                                field: "unit",
+                                table: "section",
+                                key: "code",
+                            },
+                            code,
+                            name,
+                        )
+                        .await?
+                        .as_str()
+                        .and_then(|s| s.parse::<Uuid>().ok()),
+                    )
+                    .flatten(),
+                    _ => None,
+                };
+                sqlx::query(
+                    "insert into term_label (section_id, term, labels) values ($1, $2, $3)
+                     on conflict (tenant_id, section_id, term) do update set labels = excluded.labels",
+                )
+                .bind(unit)
+                .bind(term)
+                .bind(&row["labels"])
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| invalid(name, &key, e))?;
+            }
+            Kind::Roles => {
+                let key = key_of(section, row);
+                let system: bool = sqlx::query_scalar(
+                    "select exists (select 1 from role where key = $1 and is_system)",
+                )
+                .bind(&key)
+                .fetch_one(&mut *conn)
+                .await?;
+                if system {
+                    return Err(invalid(name, &key, "i ruoli di sistema non si importano"));
+                }
+                let id = upsert(
+                    conn,
+                    &current.tenant.default_locale,
+                    name,
+                    "role",
+                    "key",
+                    "(tenant_id, key)",
+                    &["name_i18n", "reach"],
+                    &[],
+                    row,
+                    &[],
+                )
+                .await?;
+                let limited = row
+                    .get("reach")
+                    .and_then(Value::as_str)
+                    .is_some_and(|r| r != "all");
+                for perm in list(row, "permissions").iter().filter_map(Value::as_str) {
+                    if !CATALOG.contains(&perm) {
+                        return Err(invalid(name, &key, format!("permesso sconosciuto: {perm}")));
+                    }
+                    if limited && !crate::permissions::LIMITED.contains(&perm) {
+                        return Err(invalid(
+                            name,
+                            &key,
+                            format!("{perm} non si dà a un ruolo limitato"),
+                        ));
+                    }
+                    let held: bool = sqlx::query_scalar(
+                        "select exists (select 1 from role_permission where role_id = $1 and permission = $2)",
+                    )
+                    .bind(id)
+                    .bind(perm)
+                    .fetch_one(&mut *conn)
+                    .await?;
+                    let label = format!("{key}:{perm}");
+                    if !held && SENSITIVE.contains(&perm) && !confirm.contains(&label) {
+                        pending.push(label);
+                        continue;
+                    }
+                    sqlx::query("insert into role_permission (role_id, permission) values ($1, $2) on conflict do nothing")
+                        .bind(id)
+                        .bind(perm)
+                        .execute(&mut *conn)
+                        .await?;
+                }
+            }
+            Kind::Offers => {
+                let key = key_of(section, row);
+                let locale = &current.tenant.default_locale;
+                let id = upsert(
+                    conn,
+                    locale,
+                    name,
+                    "offer",
+                    "code",
+                    "(tenant_id, code)",
+                    &[
+                        "name_i18n",
+                        "description_i18n",
+                        "capacity",
+                        "waitlist_enabled",
+                        "waitlist_offer_hours",
+                        "requires_approval",
+                        "enrollment_windows",
+                        "starts_on",
+                        "ends_on",
+                        "status",
+                        "guardian_signature_rule",
+                        "dunning_policy",
+                        "suspension_policy",
+                        "refund_policy",
+                        "occurrence_policy",
+                        "pass_rule",
+                        "loan_kit",
+                    ],
+                    &[
+                        Ref {
+                            column: "offer_type_id",
+                            field: "offer_type",
+                            table: "offer_type",
+                            key: "code",
+                        },
+                        Ref {
+                            column: "section_id",
+                            field: "unit",
+                            table: "section",
+                            key: "code",
+                        },
+                        Ref {
+                            column: "season_id",
+                            field: "season",
+                            table: "season",
+                            key: "code",
+                        },
+                    ],
+                    row,
+                    &[],
+                )
+                .await?;
+                // opzioni e requisiti passano dalle stesse funzioni dell'API, con le loro validazioni
+                let options: Vec<OfferOption> = list(row, "options")
+                    .iter()
+                    .map(|o| offer_option(o, locale))
+                    .collect::<Result<_, _>>()
+                    .map_err(|e| invalid(name, &key, e))?;
+                save_options(conn, locale, id, &options)
+                    .await
+                    .map_err(|e| invalid(name, &key, e))?;
+                let requirements: Vec<Requirement> = list(row, "requirements")
+                    .iter()
+                    .map(|r| {
+                        let mut r = r.clone();
+                        r["name"] = json!(text_of(&r["name"], locale));
+                        serde_json::from_value(r)
+                    })
+                    .collect::<Result<_, _>>()
+                    .map_err(|e| invalid(name, &key, e))?;
+                save_requirements(conn, current, ("offer_id", id), &requirements)
+                    .await
+                    .map_err(|e| invalid(name, &key, e))?;
+                let prices: Vec<prices::OfferPrice> = list(row, "prices")
+                    .iter()
+                    .map(|p| {
+                        let mut p = p.clone();
+                        p["label"] = json!(text_of(&p["label"], locale));
+                        serde_json::from_value(p)
+                    })
+                    .collect::<Result<_, _>>()
+                    .map_err(|e| invalid(name, &key, e))?;
+                prices::save_prices(conn, locale, id, &prices)
+                    .await
+                    .map_err(|e| invalid(name, &key, e))?;
+            }
+            Kind::DocumentTemplates => {
+                let key = key_of(section, row);
+                let text = |f: &str| {
+                    row.get(f)
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned()
+                };
+                let (kind, tname, html) = (text("kind"), text("name"), text("html"));
+                // formato e template vuoti si ereditano
+                let given = |f: &str| Some(text(f)).filter(|v| !v.trim().is_empty());
+                let (paper, parent, subject) = (given("paper"), given("parent"), given("subject"));
+                let description = given("description");
+                let rule = row
+                    .get("guardian_signature_rule")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                if rule
+                    .as_deref()
+                    .is_some_and(|r| !crate::signatures::RULES.contains(&r))
+                {
+                    return Err(invalid(name, &key, "regola delle firme non ammessa"));
+                }
+                let fields: Vec<document_templates::TemplateField> = match row.get("fields") {
+                    None | Some(Value::Null) => vec![],
+                    Some(v) => {
+                        serde_json::from_value(v.clone()).map_err(|e| invalid(name, &key, e))?
+                    }
+                };
+                document_templates::check_fields(&fields).map_err(|e| invalid(name, &key, e))?;
+                let draft = document_templates::Draft {
+                    name: &tname,
+                    description: description.as_deref(),
+                    subject: subject.as_deref(),
+                    paper: paper.as_deref(),
+                    parent: parent.as_deref(),
+                    html: &html,
+                    rule: rule.as_deref(),
+                    fields: &fields,
+                };
+                document_templates::check(&kind, &draft).map_err(|e| invalid(name, &key, e))?;
+                document_templates::validate(conn, current, &key, &kind, &draft)
+                    .await
+                    .map_err(|e| invalid(name, &key, e))?;
+                let fields = serde_json::to_value(&fields).map_err(|e| invalid(name, &key, e))?;
+                type Last = (
+                    String,
+                    i32,
+                    String,
+                    Option<String>,
+                    Option<String>,
+                    Option<String>,
+                    String,
+                    Option<String>,
+                    Value,
+                );
+                let last: Option<Last> = sqlx::query_as(
+                    "select kind, version, name, paper, parent_code, subject, html, guardian_signature_rule, fields
+                     from document_template where code = $1 order by version desc limit 1",
+                )
+                .bind(&key)
+                .fetch_optional(&mut *conn)
+                .await?;
+                let version = match &last {
+                    Some((k, ..)) if *k != kind => {
+                        return Err(invalid(name, &key, "tipo diverso da quello del modello"));
+                    }
+                    Some((_, v, n, p, pc, sj, h, r, f))
+                        if (n, p, pc, sj, h, r, f)
+                            != (&tname, &paper, &parent, &subject, &html, &rule, &fields) =>
+                    {
+                        v + 1
+                    }
+                    // stessa versione: la descrizione si aggiorna lì, senza pubblicarne un'altra
+                    Some((_, v, ..)) => {
+                        sqlx::query("update document_template set description = $3 where code = $1 and version = $2")
+                            .bind(&key)
+                            .bind(v)
+                            .bind(&description)
+                            .execute(&mut *conn)
+                            .await?;
+                        continue;
+                    }
+                    None => 1,
+                };
+                // un modello importato è una nuova versione: i documenti emessi non cambiano
+                sqlx::query(
+                    "insert into document_template (code, kind, version, name, paper, parent_code, html, created_by_account_id, guardian_signature_rule, fields, subject, description)
+                     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+                )
+                .bind(&key)
+                .bind(&kind)
+                .bind(version)
+                .bind(&tname)
+                .bind(&paper)
+                .bind(&parent)
+                .bind(&html)
+                .bind(current.id)
+                .bind(&rule)
+                .bind(&fields)
+                .bind(&subject)
+                .bind(&description)
+                .execute(&mut *conn)
+                .await
+                .map_err(|e| invalid(name, &key, e))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Testo nella lingua dell'ente da un valore del file: una stringa, o `{ lingua: testo }`.
+fn text_of(v: &Value, locale: &str) -> String {
+    match v {
+        Value::String(t) => t.clone(),
+        Value::Object(m) => m
+            .get(locale)
+            .or_else(|| m.values().next())
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        _ => String::new(),
+    }
+}
+
+/// Un'opzione del file nella forma dell'API (etichette nella lingua dell'ente).
+fn offer_option(v: &Value, locale: &str) -> Result<OfferOption, serde_json::Error> {
+    let mut v = v.clone();
+    v["label"] = json!(text_of(&v["label"], locale));
+    if let Some(Value::Array(choices)) = v.get_mut("choices") {
+        for c in choices {
+            c["label"] = json!(text_of(&c["label"], locale));
+        }
+    }
+    serde_json::from_value(v)
+}
+
+/// Le condizioni (controlli, requisiti, tariffari, tariffe, spazi) si validano dopo, quando i campi
+/// personalizzati sono già al loro posto.
+async fn validate_checks(
+    conn: &mut PgConnection,
+    current: &CurrentAccount,
+) -> Result<(), AppError> {
+    let catalog = conditions::catalog(conn, &current.tenant.default_locale).await?;
+    let checks: Vec<(String, Value, Value)> =
+        sqlx::query_as("select code, condition, params from consistency_check")
+            .fetch_all(&mut *conn)
+            .await?;
+    let requirements: Vec<(String, Value, Option<String>)> = sqlx::query_as(
+        "select code, condition, script from requirement_rule where offer_type_id is not null",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for (code, condition, script) in requirements {
+        match script {
+            Some(script) => crate::enrollment_rules::check(&script, &catalog)
+                .map_err(|e| invalid("offer_types", &code, e))?,
+            None => conditions::validate(&condition, &catalog)
+                .map_err(|e| invalid("offer_types", &code, format!("{} {}", e.path, e.code)))?,
+        }
+    }
+    // le condizioni di tariffari, tariffe e spazi, come le valida chi le scrive dalle pagine: una
+    // condizione malformata non deve arrivare a chi prenota
+    let lists: Vec<(String, Value)> = sqlx::query_as(
+        "select l.code || '.' || i.code, i.condition from price_list_item i
+         join price_list l on l.tenant_id = i.tenant_id and l.id = i.price_list_id
+         where i.condition is not null",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for (code, condition) in lists {
+        conditions::validate(&condition, &catalog)
+            .map_err(|e| invalid("price_lists", &code, format!("{} {}", e.path, e.code)))?;
+    }
+    let spaces: Vec<(String, Value)> = sqlx::query_as(
+        "select code, booking_condition from space where booking_condition is not null",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for (code, condition) in spaces {
+        conditions::validate(&condition, &catalog)
+            .map_err(|e| invalid("spaces", &code, format!("{} {}", e.path, e.code)))?;
+    }
+    let rates: Vec<(String, Value)> = sqlx::query_as(
+        "select s.code || '.' || r.code, r.condition from space_rate r
+         join space s on s.tenant_id = r.tenant_id and s.id = r.space_id
+         where r.condition is not null and r.retired_at is null",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let rate_catalog = crate::space_rates::catalog();
+    for (code, condition) in rates {
+        conditions::validate(&condition, &rate_catalog)
+            .map_err(|e| invalid("spaces", &code, format!("{} {}", e.path, e.code)))?;
+    }
+    for (code, condition, params) in checks {
+        conditions::bind_params(&condition, &params)
+            .and_then(|bound| conditions::validate(&bound, &catalog))
+            .map_err(|e| {
+                invalid(
+                    "consistency_checks",
+                    &code,
+                    format!("{} {}", e.path, e.code),
+                )
+            })?;
+    }
+    Ok(())
+}
+
+/// Applica il file nella transazione data: chi chiama decide se confermarla o annullarla (prova a vuoto).
+pub async fn import(
+    conn: &mut PgConnection,
+    current: &CurrentAccount,
+    doc: &Value,
+    confirm: &[String],
+) -> Result<ConfigImportReport, AppError> {
+    let Value::Object(doc) = doc else {
+        return Err(AppError::ConfigInvalid(
+            "il file non è una mappa di sezioni".into(),
+        ));
+    };
+    if doc
+        .get("format_version")
+        .map(|v| v.to_string().trim_matches('"').to_owned())
+        .as_deref()
+        != Some(FORMAT_VERSION)
+    {
+        return Err(AppError::ConfigInvalid(format!(
+            "serve format_version: {FORMAT_VERSION}"
+        )));
+    }
+    let mut ignored = vec![];
+    for key in doc.keys() {
+        match key.as_str() {
+            "format_version" | "exported_at" => {}
+            "examples" => ignored.push(key.clone()),
+            k if SECTIONS.iter().any(|s| s.name == k) => {}
+            k => return Err(AppError::ConfigInvalid(format!("sezione sconosciuta: {k}"))),
+        }
+    }
+    let mut report = ConfigImportReport {
+        sections: vec![],
+        pending_permissions: vec![],
+        ignored,
+    };
+    for section in SECTIONS {
+        let Some(rows) = doc.get(section.name) else {
+            continue;
+        };
+        let rows = rows
+            .as_array()
+            .ok_or_else(|| AppError::ConfigInvalid(format!("{}: serve un elenco", section.name)))?;
+        let before = export_section(conn, section).await?;
+        let normalized: Vec<Value> = rows
+            .iter()
+            .map(|r| normalize(section, r, &current.tenant.default_locale))
+            .collect();
+        report.sections.push(diff(section, &before, &normalized));
+        import_rows(
+            conn,
+            current,
+            section,
+            rows,
+            confirm,
+            &mut report.pending_permissions,
+        )
+        .await?;
+    }
+    validate_checks(conn, current).await?;
+    Ok(report)
+}
+
+/// JSON Schema del formato: sezioni note, ognuna un elenco di oggetti col loro codice.
+pub fn json_schema() -> Value {
+    let mut props = Map::new();
+    props.insert("format_version".into(), json!({"const": FORMAT_VERSION}));
+    props.insert("exported_at".into(), json!({"type": "string"}));
+    props.insert(
+        "examples".into(),
+        json!({"description": "Esempi: l'import li scarta"}),
+    );
+    for s in SECTIONS {
+        let key = match &s.kind {
+            Kind::Plain(p) => vec![p.key],
+            Kind::Branding => vec!["legal_entity"],
+            Kind::Terms => vec!["term", "labels"],
+            Kind::Roles => vec!["key"],
+            Kind::LegalEntities
+            | Kind::DocumentTemplates
+            | Kind::Offers
+            | Kind::InstallmentPlans => vec!["code"],
+            Kind::Notices => vec!["legal_entity", "kind", "version", "locale", "title", "body"],
+        };
+        props.insert(
+            s.name.into(),
+            json!({"type": "array", "items": {"type": "object", "required": key}}),
+        );
+    }
+    json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Configurazione dell'ente",
+        "type": "object",
+        "required": ["format_version"],
+        "additionalProperties": false,
+        "properties": props,
+    })
+}

@@ -1,0 +1,77 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { m } from '#lib/paraglide/messages.js';
+
+	/** Recupero di una lezione annullata: nello stesso posto e con lo stesso insegnante. */
+	let { occurrence, credits }: { occurrence: Schemas['OccurrenceRow']; credits: number } = $props();
+
+	const minutes = $derived(
+		Math.round((Date.parse(occurrence.ends_at) - Date.parse(occurrence.starts_at)) / 60_000)
+	);
+	let form = $state({ day: '', time: '' });
+	let error = $state<string | null>(null);
+	let busy = $state(false);
+	$effect(() => {
+		const start = new Date(occurrence.starts_at);
+		form = {
+			day: '',
+			time: `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`
+		};
+	});
+
+	async function schedule(event: SubmitEvent) {
+		event.preventDefault();
+		busy = true;
+		error = null;
+		try {
+			const start = new Date(`${form.day}T${form.time}`);
+			const made = await api<Schemas['Saved']>(`/occurrences/${occurrence.id}/recovery`, {
+				method: 'POST',
+				body: {
+					starts_at: start.toISOString(),
+					ends_at: new Date(start.getTime() + minutes * 60_000).toISOString()
+				} satisfies Schemas['RecoveryInput']
+			});
+			await goto(resolve('/(app)/registro/[id]', { id: made.id }));
+		} catch (e) {
+			error =
+				e instanceof ApiError
+					? [e.message, e.detail].filter(Boolean).join(' · ')
+					: m.error_internal();
+		} finally {
+			busy = false;
+		}
+	}
+</script>
+
+<Card.Root>
+	<Card.Header>
+		<Card.Title><h2>{m.recovery_title()}</h2></Card.Title>
+		<Card.Description>{m.recovery_description({ count: credits })}</Card.Description>
+	</Card.Header>
+	<Card.Content>
+		<form class="flex flex-col gap-4" onsubmit={schedule}>
+			<div class="grid gap-4 sm:grid-cols-2">
+				<Field.Field>
+					<Field.FieldLabel for="recovery-day">{m.recovery_day()}</Field.FieldLabel>
+					<Input id="recovery-day" type="date" required bind:value={form.day} />
+				</Field.Field>
+				<Field.Field>
+					<Field.FieldLabel for="recovery-time">{m.schedules_time()}</Field.FieldLabel>
+					<Input id="recovery-time" type="time" required bind:value={form.time} />
+				</Field.Field>
+			</div>
+			{#if error}<ErrorAlert message={error} />{/if}
+			<Button type="submit" variant="outline" class="self-start" disabled={busy}>
+				{m.recovery_schedule()}
+			</Button>
+		</form>
+	</Card.Content>
+</Card.Root>

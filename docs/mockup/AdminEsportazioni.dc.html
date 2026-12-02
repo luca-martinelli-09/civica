@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Esportazioni</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF4E6;color:#161616;font-family:'Geist',system-ui,sans-serif;font-feature-settings:"tnum" 1}
+::selection{background:#CDB8F5;color:#161616}
+a{color:#161616;text-underline-offset:3px}a:hover{color:#3A3A3A}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #161616;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height:900px;width:100%;box-sizing:border-box;padding:16px;background:linear-gradient(135deg,#FBF4E6 0%,#F7EEDF 55%,#F3ECE6 100%);display:flex;flex-wrap:wrap;gap:16px">
+
+  <nav aria-label="Navigazione principale" style="flex:1 1 236px;max-width:100%;background:#FFFFFF;border-radius:20px;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px 14px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px">
+    <div style="display:flex;flex-direction:column;gap:2px;padding:0 8px">
+      <span style="font-size:19px;font-weight:700;letter-spacing:-0.01em">Riva Verde</span>
+      <span style="font-size:13px;color:#6B6660">Polisportiva ASD · 2027/28</span>
+    </div>
+    <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px">
+      <sc-for list="{{nav}}" as="item" hint-placeholder-count="10">
+        <li><a href="{{item.href}}" aria-current="{{item.current}}" style="{{item.style}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"></rect></svg>{{item.label}}</a></li>
+      </sc-for>
+    </ul>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <span style="font-size:14px;font-weight:600;padding:0 8px">Sezioni</span>
+      <sc-for list="{{sections}}" as="s" hint-placeholder-count="4">
+        <a href="AdminPersone.dc.html" style="display:flex;align-items:center;gap:10px;min-height:38px;padding:0 10px;border-radius:10px;text-decoration:none;color:#2B2926;font-size:14px">
+          <span style="width:10px;height:10px;border-radius:50%;background:{{s.color}}" aria-hidden="true"></span>{{s.label}}<span style="margin-left:auto;font-size:13px;color:#6B6660">{{s.count}}</span>
+        </a>
+      </sc-for>
+    </div>
+    <div style="margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 8px 0;border-top:1px solid #F3EDE3">
+      <span style="width:34px;height:34px;border-radius:50%;background:#F6C1D9;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700" aria-hidden="true">MB</span>
+      <span style="display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">Marta Bellini</span><span style="font-size:12px;color:#6B6660">Segreteria</span></span>
+    </div>
+  </nav>
+
+  <main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:18px;padding:8px 8px 24px;box-sizing:border-box">
+    <header style="display:flex;flex-direction:column;gap:6px">
+      <h1 style="margin:0;font-size:28px;font-weight:650;letter-spacing:-0.02em">Esportazioni</h1>
+      <p style="margin:0;font-size:14px;color:#57524C">Modelli salvati per chi ti chiede dati ogni anno o ogni mese: scegli le colonne una volta, poi esporti con un clic.</p>
+    </header>
+
+    <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+      <section aria-labelledby="h-modelli" style="flex:1 1 250px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:16px 10px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box">
+        <h2 id="h-modelli" style="margin:0 8px 8px;font-size:17px;font-weight:650">Modelli salvati</h2>
+        <sc-for list="{{models}}" as="m" hint-placeholder-count="6">
+          <button type="button" aria-pressed="{{m.selected}}" onClick="{{m.pick}}" style="{{m.style}}">
+            <span style="font-size:14px;font-weight:650;line-height:1.3">{{m.name}}</span>
+            <span style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:#57524C">{{m.sub}}<sc-if value="{{m.sched}}" hint-placeholder-val="{{false}}"><span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#BFE3C8;color:#161616">Ogni 1° del mese</span></sc-if></span>
+          </button>
+        </sc-for>
+      </section>
+
+      <div style="flex:3 1 600px;min-width:0;display:flex;flex-direction:column;gap:16px">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+          <div style="display:flex;flex-direction:column;gap:2px">
+            <h2 style="margin:0;font-size:20px;font-weight:650;letter-spacing:-0.01em">{{cur.name}}</h2>
+            <span style="font-size:13px;color:#57524C">{{cur.who}}</span>
+          </div>
+          <button type="button" onClick="{{exportNow}}" style="height:44px;padding:0 20px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>Esporta ora</button>
+        </div>
+
+        <sc-if value="{{exportOk}}" hint-placeholder-val="{{false}}">
+          <div role="status" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 18px;border-radius:16px;background:#BFE3C8">
+            <span style="width:32px;height:32px;border-radius:10px;background:#161616;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span>
+            <span style="flex:1 1 280px;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:650">File pronto · scade fra 24 ore</span><span style="font-size:13px">{{exp.file}} · {{exp.rows}}</span></span>
+            <button type="button" onClick="{{download}}" style="height:38px;padding:0 16px;border-radius:999px;border:1px solid #161616;background:#FFFFFF;color:#161616;font:inherit;font-size:13px;font-weight:600;cursor:pointer">{{exp.cta}}</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{exportErr}}" hint-placeholder-val="{{false}}">
+          <p role="alert" style="margin:0;padding:12px 16px;border-radius:14px;background:#FCE3DE;color:#9F1D12;font-size:14px;font-weight:600">{{exportErrText}}</p>
+        </sc-if>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;align-items:start">
+          <section aria-labelledby="h-origine" style="background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:18px 20px;display:flex;flex-direction:column;gap:14px">
+            <h3 id="h-origine" style="margin:0;font-size:17px;font-weight:650">Origine e filtri</h3>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <span id="lbl-src" style="font-size:13px;font-weight:600">Elenco di partenza</span>
+              <div role="radiogroup" aria-labelledby="lbl-src" style="display:flex;flex-wrap:wrap;gap:6px">
+                <sc-for list="{{sources}}" as="o" hint-placeholder-count="5"><button type="button" role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for>
+              </div>
+            </div>
+            <sc-if value="{{hasSez}}" hint-placeholder-val="{{true}}">
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <span id="lbl-sez" style="font-size:13px;font-weight:600">{{sezLabel}}</span>
+                <div role="radiogroup" aria-labelledby="lbl-sez" style="display:flex;flex-wrap:wrap;gap:6px">
+                  <sc-for list="{{sezOptions}}" as="o" hint-placeholder-count="5"><button type="button" role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for>
+                </div>
+              </div>
+            </sc-if>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <span id="lbl-stato" style="font-size:13px;font-weight:600">{{statoLabel}}</span>
+              <div role="radiogroup" aria-labelledby="lbl-stato" style="display:flex;flex-wrap:wrap;gap:6px">
+                <sc-for list="{{statoOptions}}" as="o" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for>
+              </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="h-formato" style="background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:18px 20px;display:flex;flex-direction:column;gap:14px">
+            <h3 id="h-formato" style="margin:0;font-size:17px;font-weight:650">Formato e privacy</h3>
+            <div role="radiogroup" aria-label="Formato del file" style="display:flex;flex-wrap:wrap;gap:6px">
+              <sc-for list="{{formats}}" as="o" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for>
+            </div>
+            <sc-if value="{{isCsv}}" hint-placeholder-val="{{false}}">
+              <div style="display:flex;flex-direction:column;gap:12px;padding:12px 0;border-top:1px solid #F3EDE3;border-bottom:1px solid #F3EDE3">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+                  <span id="lbl-sep" style="font-size:13px;font-weight:600;min-width:90px">Separatore</span>
+                  <div role="radiogroup" aria-labelledby="lbl-sep" style="display:flex;gap:6px">
+                    <sc-for list="{{seps}}" as="o" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+                  <span id="lbl-enc" style="font-size:13px;font-weight:600;min-width:90px">Codifica</span>
+                  <div role="radiogroup" aria-labelledby="lbl-enc" style="display:flex;gap:6px">
+                    <sc-for list="{{encs}}" as="o" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for>
+                  </div>
+                </div>
+                <span style="font-size:12px;color:#57524C">Con il BOM Excel apre correttamente le lettere accentate.</span>
+              </div>
+            </sc-if>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+              <span style="display:flex;flex-direction:column;gap:2px"><span id="lbl-mask" style="font-size:14px;font-weight:600">Maschera il codice fiscale</span><span style="font-size:12px;color:#57524C">Restano visibili solo le prime e le ultime 3 lettere.</span></span>
+              <button type="button" role="switch" aria-checked="{{mask.on}}" aria-labelledby="lbl-mask" onClick="{{toggleMask}}" style="{{mask.swStyle}}"><span style="{{mask.knobStyle}}"></span></button>
+            </div>
+            <sc-if value="{{hasHealth}}" hint-placeholder-val="{{false}}">
+              <div role="alert" style="display:flex;gap:10px;padding:12px 14px;border-radius:12px;background:#F8E08E;font-size:13px;line-height:1.45">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M12 3 2 20h20L12 3z"></path><path d="M12 10v4M12 17h.01"></path></svg>
+                <span><strong style="font-weight:650">Stai includendo dati sanitari</strong> ({{healthList}}). Il file sarà protetto da password e l'esportazione resterà nel registro degli accessi. Esportali solo se chi li riceve ne ha davvero bisogno.</span>
+              </div>
+            </sc-if>
+          </section>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+          <section aria-labelledby="h-col" style="flex:1 1 280px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:18px 14px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box">
+            <h3 id="h-col" style="margin:0 6px 2px;font-size:17px;font-weight:650">Colonne <span style="font-weight:500;font-size:14px;color:#57524C">{{colCount}}</span></h3>
+            <span style="margin:0 6px 8px;font-size:12px;color:#57524C">Trascina una colonna per cambiarne la posizione, oppure usa le frecce.</span>
+            <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column">
+              <sc-for list="{{cols}}" as="c" hint-placeholder-count="8">
+                <li draggable="true" onDragStart="{{c.onDragStart}}" onDragEnd="{{onDragEnd}}" onDragOver="{{c.onDragOver}}" onDragLeave="{{c.onDragLeave}}" onDrop="{{c.onDrop}}" style="{{c.rowStyle}}">
+                  <span style="flex:none;display:flex;color:#6B6660"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="5" r="1"></circle><circle cx="9" cy="12" r="1"></circle><circle cx="9" cy="19" r="1"></circle><circle cx="15" cy="5" r="1"></circle><circle cx="15" cy="12" r="1"></circle><circle cx="15" cy="19" r="1"></circle></svg></span>
+                  <button type="button" role="checkbox" aria-checked="{{c.on}}" onClick="{{c.toggle}}" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:36px;border:0;background:transparent;padding:0;font:inherit;font-size:14px;color:#161616;cursor:pointer;text-align:left">
+                    <span style="{{c.boxStyle}}"><sc-if value="{{c.isOn}}" hint-placeholder-val="{{true}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></sc-if></span>
+                    <span style="flex:1;min-width:0">{{c.label}}</span>
+                    <sc-if value="{{c.hasTag}}" hint-placeholder-val="{{false}}"><span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:{{c.tagBg}};color:{{c.tagFg}}">{{c.tag}}</span></sc-if>
+                  </button>
+                  <button type="button" aria-label="{{c.upLabel}}" aria-disabled="{{c.upDisabled}}" onClick="{{c.up}}" style="{{c.upStyle}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"></path></svg></button>
+                  <button type="button" aria-label="{{c.downLabel}}" aria-disabled="{{c.downDisabled}}" onClick="{{c.down}}" style="{{c.downStyle}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+                </li>
+              </sc-for>
+            </ul>
+          </section>
+
+          <section aria-labelledby="h-prev" style="flex:2 1 420px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);display:flex;flex-direction:column">
+            <div style="padding:18px 20px 10px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px">
+              <h3 id="h-prev" style="margin:0;font-size:17px;font-weight:650">Anteprima</h3>
+              <span style="font-size:13px;color:#57524C">{{rowInfo}}</span>
+            </div>
+            <div style="overflow-x:auto">
+              <div role="table" aria-labelledby="h-prev" style="display:flex;flex-direction:column;font-size:13px;min-width:{{gridMin}}">
+                <div role="row" style="display:grid;grid-template-columns:{{gridCols}};background:#FBF8F2;color:#6B6660">
+                  <sc-for list="{{headers}}" as="h" hint-placeholder-count="5"><span role="columnheader" style="padding:10px 14px;white-space:nowrap">{{h.label}}</span></sc-for>
+                </div>
+                <sc-for list="{{previewRows}}" as="r" hint-placeholder-count="5">
+                  <div role="row" style="display:grid;grid-template-columns:{{gridCols}};border-top:1px solid #F3EDE3">
+                    <sc-for list="{{r.cells}}" as="c" hint-placeholder-count="5"><span role="cell" title="{{c.v}}" style="padding:10px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{c.v}}</span></sc-for>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+            <sc-if value="{{noCols}}" hint-placeholder-val="{{false}}"><p style="margin:0;padding:20px;font-size:14px;color:#57524C">Seleziona almeno una colonna per vedere l'anteprima.</p></sc-if>
+            <sc-if value="{{noRows}}" hint-placeholder-val="{{false}}"><p style="margin:0;padding:20px;font-size:14px;color:#57524C;border-top:1px solid #F3EDE3">Nessuna riga corrisponde ai filtri scelti.</p></sc-if>
+            <sc-if value="{{isCsv}}" hint-placeholder-val="{{false}}">
+              <div style="padding:12px 20px 16px;border-top:1px solid #F3EDE3;display:flex;flex-direction:column;gap:4px">
+                <span style="font-size:12px;color:#57524C">Prima riga del file CSV</span>
+                <code style="font-family:ui-monospace,Menlo,monospace;font-size:12px;overflow-x:auto;white-space:nowrap;padding:8px 10px;border-radius:8px;background:#F4EEE4">{{csvHeader}}</code>
+              </div>
+            </sc-if>
+          </section>
+        </div>
+
+        <section aria-labelledby="h-prog" style="background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:18px 20px;display:flex;flex-direction:column;gap:14px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+            <span style="display:flex;flex-direction:column;gap:2px"><h3 id="h-prog" style="margin:0;font-size:17px;font-weight:650">Programma</h3><span style="font-size:13px;color:#57524C">Ogni primo del mese alle 07:00 il file viene generato e inviato ai destinatari.</span></span>
+            <button type="button" role="switch" aria-checked="{{sched.on}}" aria-label="Esporta automaticamente ogni primo del mese" onClick="{{toggleSched}}" style="{{sched.swStyle}}"><span style="{{sched.knobStyle}}"></span></button>
+          </div>
+          <sc-if value="{{schedOn}}" hint-placeholder-val="{{false}}">
+            <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end">
+              <span style="flex:2 1 320px;display:flex;flex-direction:column;gap:6px">
+                <label for="f-dest" style="font-size:13px;font-weight:600">Destinatari email (separati da virgola)</label>
+                <input id="f-dest" type="text" value="{{recipients}}" onInput="{{onRecipients}}" placeholder="nome@example.org" style="height:40px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;color:#161616;box-sizing:border-box;width:100%">
+              </span>
+              <span style="flex:1 1 220px;display:flex;flex-direction:column;gap:2px;font-size:13px"><span style="color:#57524C">Prossimo invio</span><span style="font-size:15px;font-weight:650">martedì 1 ottobre 2027, 07:00</span></span>
+            </div>
+            <sc-if value="{{recipientsErr}}" hint-placeholder-val="{{false}}"><p role="alert" style="margin:0;padding:10px 12px;border-radius:10px;background:#FCE3DE;color:#9F1D12;font-size:13px;font-weight:600">{{recipientsErrText}}</p></sc-if>
+          </sc-if>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1300}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 'assic', cfg: {}, exp: null, err: '', dragKey: null, overKey: null };
+  }
+  pill(active) {
+    return 'height:34px;padding:0 12px;border-radius:999px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;' + (active ? 'background:#161616;color:#FFFFFF;border:1px solid #161616;' : 'background:#FFFFFF;color:#161616;border:1px solid #E6DDCF;');
+  }
+  sw(on) {
+    return {
+      on: on ? 'true' : 'false',
+      swStyle: 'flex:none;width:44px;height:26px;border-radius:999px;border:0;padding:3px;cursor:pointer;display:inline-flex;box-sizing:border-box;justify-content:' + (on ? 'flex-end' : 'flex-start') + ';background:' + (on ? '#161616' : '#E6DDCF'),
+      knobStyle: 'width:20px;height:20px;border-radius:50%;background:#FFFFFF;display:block'
+    };
+  }
+  sources() {
+    return {
+      iscritti: {
+        label: 'Iscritti', sezKey: 'sezione', sezLabel: 'Sezione', statoLabel: 'Stato', statoKey: 'stato',
+        stati: [['all', 'Tutti'], ['Attiva', 'Attivi'], ['Da approvare', 'Da approvare'], ['Da pagare', 'Da pagare']],
+        fields: [['cognome', 'Cognome'], ['nome', 'Nome'], ['nascita', 'Data di nascita'], ['cf', 'Codice fiscale', 'cf'], ['sezione', 'Sezione'], ['corso', 'Corso o squadra'], ['stato', 'Stato iscrizione'], ['tessera', 'N. tessera'], ['taglia', 'Taglia', 'custom'], ['ruolo', 'Ruolo in campo', 'custom'], ['certificato', 'Scadenza certificato medico', 'health'], ['allergie', 'Allergie e intolleranze', 'health'], ['email', 'Email del tutore']],
+        rows: [
+          { cognome: 'Ferrari', nome: 'Giulia', nascita: '09/05/2016', cf: 'FRRGLI16E49L781K', sezione: 'Pallavolo', corso: 'Under 12', stato: 'Da pagare', tessera: '0413', taglia: 'S', ruolo: 'Palleggiatrice', certificato: '12/03/2028', allergie: 'Arachidi', email: 'paolo.ferrari@example.org' },
+          { cognome: 'Ferrari', nome: 'Tommaso', nascita: '18/10/2018', cf: 'FRRTMS18R18L781D', sezione: 'Scuola di musica', corso: 'Pianoforte 30 minuti', stato: 'Da pagare', tessera: '0386', taglia: 'XS', ruolo: '—', certificato: 'Non richiesto', allergie: 'Nessuna', email: 'paolo.ferrari@example.org' },
+          { cognome: 'Rinaldi', nome: 'Matteo', nascita: '14/03/2010', cf: 'RNLMTT10C14L781B', sezione: 'Scuola di musica', corso: 'Chitarra 45 minuti', stato: 'Da approvare', tessera: '—', taglia: 'M', ruolo: '—', certificato: 'Non richiesto', allergie: 'Nessuna', email: 'elena.rinaldi@example.org' },
+          { cognome: 'Conti', nome: 'Sofia', nascita: '30/07/2019', cf: 'CNTSFO19L70L781W', sezione: 'Nuoto', corso: 'Nuoto bambini', stato: 'Attiva', tessera: '0405', taglia: 'XS', ruolo: '—', certificato: '20/09/2027', allergie: 'Lattosio', email: 'laura.bassi@example.org' },
+          { cognome: 'Moretti', nome: 'Luca', nascita: '03/02/2014', cf: 'MRTLCU14B03L781P', sezione: 'Calcio', corso: 'Under 14', stato: 'Attiva', tessera: '0410', taglia: 'L', ruolo: 'Centrocampista', certificato: 'Mancante', allergie: 'Nessuna', email: 'davide.moretti@example.org' },
+          { cognome: 'Marchi', nome: 'Elia', nascita: '11/11/2016', cf: 'MRCLEI16S11L781T', sezione: 'Scuola di musica', corso: 'Teoria e solfeggio 1', stato: 'Attiva', tessera: '0402', taglia: 'S', ruolo: '—', certificato: 'Non richiesto', allergie: 'Frutta a guscio', email: 'sara.marchi@example.org' },
+          { cognome: 'Sala', nome: 'Pietro', nascita: '22/06/2014', cf: 'SLAPTR14H22L781E', sezione: 'Calcio', corso: 'Under 14', stato: 'Da approvare', tessera: '—', taglia: 'M', ruolo: 'Attaccante', certificato: 'Mancante', allergie: 'Nessuna', email: 'anna.sala@example.org' },
+          { cognome: 'Valli', nome: 'Nora', nascita: '11/12/1992', cf: 'VLLNRO92T51L781I', sezione: 'Nuoto', corso: 'Nuoto adulti', stato: 'Da pagare', tessera: '—', taglia: 'M', ruolo: '—', certificato: '20/05/2028', allergie: 'Nessuna', email: 'nora.valli@example.org' }
+        ]
+      },
+      movimenti: {
+        label: 'Movimenti di prima nota', sezKey: 'sezione', sezLabel: 'Centro di costo', statoLabel: 'Tipo di movimento', statoKey: 'tipo',
+        stati: [['all', 'Tutti'], ['Entrata', 'Entrate'], ['Uscita', 'Uscite']],
+        fields: [['data', 'Data'], ['numero', 'Documento'], ['descrizione', 'Descrizione'], ['conto', 'Conto'], ['entrata', 'Entrata'], ['uscita', 'Uscita'], ['centro', 'Centro di costo'], ['metodo', 'Metodo']],
+        rows: [
+          { data: '05/09/2027', numero: 'Ricevuta 0416', descrizione: 'Calcio Under 14 · Luca Moretti, rata 1 di 3', conto: 'Quote corsi', entrata: '165,00', uscita: '', centro: 'Calcio', sezione: 'Calcio', metodo: 'Contanti', tipo: 'Entrata' },
+          { data: '05/09/2027', numero: 'Ricevuta 0415', descrizione: 'Chitarra 45 minuti · Nicolò Gatti', conto: 'Quote corsi', entrata: '320,00', uscita: '', centro: 'Scuola di musica', sezione: 'Scuola di musica', metodo: 'Carta', tipo: 'Entrata' },
+          { data: '05/09/2027', numero: 'Ricevuta 0414', descrizione: 'Chitarra 30 minuti · Irene Costa', conto: 'Quote corsi', entrata: '210,00', uscita: '', centro: 'Scuola di musica', sezione: 'Scuola di musica', metodo: 'Contanti', tipo: 'Entrata' },
+          { data: '04/09/2027', numero: 'Fattura 112/A', descrizione: 'SIAE · Festa di inizio stagione', conto: 'Diritti e permessi', entrata: '', uscita: '186,00', centro: 'Festa 2027', sezione: 'Festa 2027', metodo: 'Bonifico', tipo: 'Uscita' },
+          { data: '02/09/2027', numero: 'Ricevuta 0411', descrizione: 'Teoria e solfeggio · Elia Marchi', conto: 'Quote corsi', entrata: '180,00', uscita: '', centro: 'Scuola di musica', sezione: 'Scuola di musica', metodo: 'Bonifico', tipo: 'Entrata' },
+          { data: '02/09/2027', numero: 'Ricevuta 0409', descrizione: 'Pallavolo Under 12 · Giulia Ferrari, rata 1 di 2', conto: 'Quote corsi', entrata: '210,00', uscita: '', centro: 'Pallavolo', sezione: 'Pallavolo', metodo: 'Bonifico', tipo: 'Entrata' },
+          { data: '02/09/2027', numero: 'Scontrino 48', descrizione: 'Corde e accessori per chitarra', conto: 'Materiale didattico', entrata: '', uscita: '42,60', centro: 'Scuola di musica', sezione: 'Scuola di musica', metodo: 'Carta', tipo: 'Uscita' },
+          { data: '01/09/2027', numero: 'Contratto 07/27', descrizione: 'Sponsor Cassa Rurale Riva Verde', conto: 'Sponsorizzazioni', entrata: '500,00', uscita: '', centro: 'Festa 2027', sezione: 'Festa 2027', metodo: 'Bonifico', tipo: 'Entrata' }
+        ]
+      },
+      famiglie: {
+        label: 'Pagamenti per famiglia', sezKey: 'sezione', sezLabel: 'Sezione', statoLabel: 'Pagamenti', statoKey: 'pag',
+        stati: [['all', 'Tutti'], ['contanti', 'Con contanti'], ['tracciabili', 'Solo tracciabili']],
+        fields: [['tutore', 'Tutore'], ['cfTutore', 'CF tutore', 'cf'], ['iscritto', 'Iscritto'], ['cfIscritto', 'CF iscritto', 'cf'], ['tipo', 'Tipo di spesa'], ['pagato', 'Pagato nel 2026'], ['tracciabile', 'Con mezzi tracciabili'], ['contanti', 'In contanti']],
+        rows: [
+          { tutore: 'Paolo Ferrari', cfTutore: 'FRRPLA78C12L781X', iscritto: 'Giulia Ferrari', cfIscritto: 'FRRGLI16E49L781K', tipo: 'Attività sportiva', sezione: 'Pallavolo', pagato: '400,00', tracciabile: '400,00', contanti: '0,00', pag: 'tracciabili' },
+          { tutore: 'Paolo Ferrari', cfTutore: 'FRRPLA78C12L781X', iscritto: 'Tommaso Ferrari', cfIscritto: 'FRRTMS18R18L781D', tipo: 'Corso di musica', sezione: 'Scuola di musica', pagato: '430,00', tracciabile: '430,00', contanti: '0,00', pag: 'tracciabili' },
+          { tutore: 'Davide Moretti', cfTutore: 'MRTDVD80A15L781S', iscritto: 'Luca Moretti', cfIscritto: 'MRTLCU14B03L781P', tipo: 'Attività sportiva', sezione: 'Calcio', pagato: '480,00', tracciabile: '315,00', contanti: '165,00', pag: 'contanti' },
+          { tutore: 'Laura Bassi', cfTutore: 'BSSLRA85M50L781Q', iscritto: 'Sofia Conti', cfIscritto: 'CNTSFO19L70L781W', tipo: 'Attività sportiva', sezione: 'Nuoto', pagato: '300,00', tracciabile: '300,00', contanti: '0,00', pag: 'tracciabili' },
+          { tutore: 'Sara Marchi', cfTutore: 'MRCSRA83A41L781P', iscritto: 'Elia Marchi', cfIscritto: 'MRCLEI16S11L781T', tipo: 'Corso di musica', sezione: 'Scuola di musica', pagato: '170,00', tracciabile: '120,00', contanti: '50,00', pag: 'contanti' },
+          { tutore: 'Elena Rinaldi', cfTutore: 'RNLLNE78M55L781Z', iscritto: 'Matteo Rinaldi', cfIscritto: 'RNLMTT10C14L781B', tipo: 'Corso di musica', sezione: 'Scuola di musica', pagato: '600,00', tracciabile: '600,00', contanti: '0,00', pag: 'tracciabili' }
+        ]
+      },
+      soci: {
+        label: 'Soci', statoLabel: 'Stato', statoKey: 'stato',
+        stati: [['all', 'Tutti'], ['Attivo', 'Attivi'], ['In attesa di delibera', 'In attesa di delibera']],
+        fields: [['numero', 'N. socio'], ['cognome', 'Cognome'], ['nome', 'Nome'], ['cf', 'Codice fiscale', 'cf'], ['ammissione', 'Data di ammissione'], ['delibera', 'Delibera'], ['quota', 'Quota 2027/28'], ['stato', 'Stato']],
+        rows: [
+          { numero: '0287', cognome: 'Tessari', nome: 'Giorgio', cf: 'TSSGRG66C08L781R', ammissione: '12/09/2015', delibera: 'CD 4/2015', quota: 'Pagata', stato: 'Attivo' },
+          { numero: '0301', cognome: 'Bellini', nome: 'Marta', cf: 'BLLMRT82E49L781U', ammissione: '03/10/2016', delibera: 'CD 6/2016', quota: 'Pagata', stato: 'Attivo' },
+          { numero: '0356', cognome: 'Bassi', nome: 'Laura', cf: 'BSSLRA85M50L781Q', ammissione: '18/09/2020', delibera: 'CD 5/2020', quota: 'Pagata', stato: 'Attivo' },
+          { numero: '0377', cognome: 'Moretti', nome: 'Davide', cf: 'MRTDVD80A15L781S', ammissione: '07/09/2022', delibera: 'CD 7/2022', quota: 'Da pagare', stato: 'Attivo' },
+          { numero: '0412', cognome: 'Ferrari', nome: 'Paolo', cf: 'FRRPLA78C12L781X', ammissione: '10/09/2024', delibera: 'CD 6/2024', quota: 'Pagata', stato: 'Attivo' },
+          { numero: '0419', cognome: 'Rinaldi', nome: 'Elena', cf: 'RNLLNE78M55L781Z', ammissione: '—', delibera: 'Prossimo CD 17/09', quota: 'Da pagare', stato: 'In attesa di delibera' }
+        ]
+      },
+      volontari: {
+        label: 'Volontari', statoLabel: 'Stato', statoKey: 'stato',
+        stati: [['all', 'Tutti'], ['In attività', 'In attività'], ['Cessato', 'Cessati']],
+        fields: [['cognome', 'Cognome'], ['nome', 'Nome'], ['cf', 'Codice fiscale', 'cf'], ['inizio', 'Data di inizio'], ['attivita', 'Attività svolta'], ['ore', 'Ore nel 2027'], ['fine', 'Data di cessazione']],
+        rows: [
+          { cognome: 'Tessari', nome: 'Giorgio', cf: 'TSSGRG66C08L781R', inizio: '12/09/2015', attivita: 'Tesoreria', ore: '96', fine: '—', stato: 'In attività' },
+          { cognome: 'Bassi', nome: 'Laura', cf: 'BSSLRA85M50L781Q', inizio: '01/10/2020', attivita: 'Bar degli eventi', ore: '22', fine: '—', stato: 'In attività' },
+          { cognome: 'Moretti', nome: 'Davide', cf: 'MRTDVD80A15L781S', inizio: '15/09/2022', attivita: 'Allestimento', ore: '18', fine: '—', stato: 'In attività' },
+          { cognome: 'Ferrari', nome: 'Paolo', cf: 'FRRPLA78C12L781X', inizio: '10/09/2024', attivita: 'Bar e trasporti', ore: '12', fine: '—', stato: 'In attività' },
+          { cognome: 'Sala', nome: 'Anna', cf: 'SLANNA81D44L781G', inizio: '05/09/2021', attivita: 'Accompagnamento trasferte', ore: '8', fine: '30/06/2027', stato: 'Cessato' },
+          { cognome: 'Rinaldi', nome: 'Elena', cf: 'RNLLNE78M55L781Z', inizio: '02/09/2024', attivita: 'Cassa degli eventi', ore: '14', fine: '—', stato: 'In attività' }
+        ]
+      }
+    };
+  }
+  models() {
+    return [
+      { id: 'assic', name: 'Elenco per l\'assicurazione', who: 'Per la compagnia assicurativa, all\'inizio della stagione', source: 'iscritti', cols: ['cognome', 'nome', 'nascita', 'cf', 'sezione', 'tessera'], format: 'XLSX', stato: 'Attiva' },
+      { id: 'ente', name: 'Tesseramento per l\'ente di affiliazione', who: 'Caricamento sul portale dell\'ente, una volta l\'anno', source: 'iscritti', cols: ['cf', 'cognome', 'nome', 'nascita', 'sezione', 'ruolo'], format: 'CSV', stato: 'all' },
+      { id: 'primanota', name: 'Prima nota per il commercialista', who: 'Inviata ogni mese allo studio del commercialista', source: 'movimenti', cols: ['data', 'numero', 'descrizione', 'conto', 'entrata', 'uscita', 'centro'], format: 'XLSX', stato: 'all', sched: true, recipients: 'studio.dalmaso@example.org' },
+      { id: 'r730', name: 'Riepilogo 730 per famiglia', who: 'Una pagina per famiglia, da consegnare a febbraio', source: 'famiglie', cols: ['tutore', 'cfTutore', 'iscritto', 'tipo', 'pagato', 'tracciabile'], format: 'PDF', stato: 'all' },
+      { id: 'libro', name: 'Libro soci', who: 'Registro obbligatorio, aggiornato a ogni delibera', source: 'soci', cols: ['numero', 'cognome', 'nome', 'cf', 'ammissione', 'delibera'], format: 'PDF', stato: 'all' },
+      { id: 'volontari', name: 'Registro dei volontari', who: 'Registro obbligatorio dei volontari non occasionali', source: 'volontari', cols: ['cognome', 'nome', 'cf', 'inizio', 'attivita', 'fine'], format: 'PDF', stato: 'all' }
+    ];
+  }
+  defaults(m, src) {
+    const keys = src.fields.map((f) => f[0]);
+    const order = m.cols.concat(keys.filter((k) => !m.cols.includes(k)));
+    const on = {};
+    m.cols.forEach((k) => { on[k] = true; });
+    return { source: m.source, order, on, format: m.format, sep: ';', bom: true, mask: false, sez: 'all', stato: m.stato, sched: Boolean(m.sched), recipients: m.recipients || '' };
+  }
+  renderVals() {
+    const st = this.state;
+    const NAV = [['Home', 'AdminHome.dc.html'], ['Iscrizioni', 'AdminIscrizioni.dc.html'], ['Persone', 'AdminPersone.dc.html'], ['Incassi', 'AdminIncasso.dc.html'], ['Calendario e registro', 'AdminCalendario.dc.html'], ['Eventi', 'AdminEventi.dc.html'], ['Inventario', 'AdminInventario.dc.html'], ['Esportazioni', 'AdminEsportazioni.dc.html'], ['Documenti e identità', 'AdminDocumenti.dc.html'], ['Impostazioni', 'AdminImpostazioni.dc.html']];
+    const nav = NAV.map(([label, href]) => {
+      const on = href === 'AdminEsportazioni.dc.html';
+      return { label, href, current: on ? 'page' : 'false', style: 'display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border-radius:10px;text-decoration:none;font-size:14px;' + (on ? 'background:#F4EEE4;color:#161616;font-weight:650;' : 'color:#2B2926;') };
+    });
+    const SRC = this.sources();
+    const MODELS = this.models();
+    const cfgOf = (m) => st.cfg[m.id] || this.defaults(m, SRC[m.source]);
+    const m = MODELS.find((x) => x.id === st.sel);
+    const c = cfgOf(m);
+    const src = SRC[c.source];
+    const update = (patch) => this.setState({ cfg: { ...st.cfg, [m.id]: { ...c, ...patch } }, exp: null, err: '', dragKey: null, overKey: null });
+
+    const models = MODELS.map((x) => {
+      const xc = cfgOf(x);
+      const on = x.id === st.sel;
+      return {
+        name: x.name, sub: SRC[xc.source].label + ' · ' + xc.format, sched: xc.sched,
+        selected: on ? 'true' : 'false',
+        pick: () => this.setState({ sel: x.id, exp: null, err: '' }),
+        style: 'display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;padding:10px 12px;border:0;border-radius:12px;font:inherit;color:#161616;cursor:pointer;background:' + (on ? '#F4EEE4' : 'transparent')
+      };
+    });
+
+    const sources = Object.keys(SRC).map((k) => ({
+      label: SRC[k].label, selected: c.source === k ? 'true' : 'false', style: this.pill(c.source === k),
+      pick: () => {
+        if (k === c.source) return;
+        const keys = SRC[k].fields.map((f) => f[0]);
+        const on = {};
+        keys.slice(0, 4).forEach((key) => { on[key] = true; });
+        update({ source: k, order: keys, on, sez: 'all', stato: 'all' });
+      }
+    }));
+    const sezValues = src.sezKey ? ['all'].concat(Array.from(new Set(src.rows.map((r) => r[src.sezKey])))) : [];
+    const sezOptions = sezValues.map((v) => ({ label: v === 'all' ? 'Tutte' : v, selected: c.sez === v ? 'true' : 'false', pick: () => update({ sez: v }), style: this.pill(c.sez === v) }));
+    const statoOptions = src.stati.map(([v, label]) => ({ label, selected: c.stato === v ? 'true' : 'false', pick: () => update({ stato: v }), style: this.pill(c.stato === v) }));
+
+    const fieldMap = {};
+    src.fields.forEach(([k, label, kind]) => { fieldMap[k] = { label, kind }; });
+    const order = c.order.filter((k) => fieldMap[k]);
+    const move = (i, dir) => {
+      const j = i + dir;
+      if (j < 0 || j >= order.length) return;
+      const next = order.slice();
+      next[i] = order[j];
+      next[j] = order[i];
+      update({ order: next });
+    };
+    const arrow = (disabled) => 'flex:none;width:32px;height:32px;border-radius:8px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;display:flex;align-items:center;justify-content:center;cursor:' + (disabled ? 'default;opacity:0.35' : 'pointer');
+    const tagInfo = { custom: ['Personalizzato', '#CDB8F5', '#161616'], health: ['Dato sanitario', '#FCE3DE', '#9F1D12'] };
+    const cols = order.map((k, i) => {
+      const f = fieldMap[k];
+      const isOn = Boolean(c.on[k]);
+      const tag = tagInfo[f.kind];
+      return {
+        label: f.label, on: isOn ? 'true' : 'false', isOn,
+        boxStyle: 'flex:none;width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;' + (isOn ? 'background:#161616;border:1px solid #161616' : 'background:#FFFFFF;border:1.5px solid #8A847C'),
+        hasTag: Boolean(tag), tag: tag ? tag[0] : '', tagBg: tag ? tag[1] : '', tagFg: tag ? tag[2] : '',
+        toggle: () => update({ on: { ...c.on, [k]: !isOn } }),
+        upLabel: 'Sposta su: ' + f.label, downLabel: 'Sposta giù: ' + f.label,
+        upDisabled: i === 0 ? 'true' : 'false', downDisabled: i === order.length - 1 ? 'true' : 'false',
+        upStyle: arrow(i === 0), downStyle: arrow(i === order.length - 1),
+        up: () => move(i, -1), down: () => move(i, 1),
+        rowStyle: 'display:flex;align-items:center;gap:8px;padding:5px 6px;border-top:1px solid #F3EDE3;cursor:grab;' + (st.dragKey && st.overKey === k ? 'outline:2px dashed #161616;outline-offset:-2px;border-radius:10px;background:#F4EEE4;' : '') + (st.dragKey === k ? 'opacity:0.5;' : ''),
+        onDragStart: (e) => { e.dataTransfer.setData('text/plain', k); e.dataTransfer.effectAllowed = 'move'; this.setState({ dragKey: k }); },
+        onDragOver: (e) => { if (!st.dragKey) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (st.overKey !== k) this.setState({ overKey: k }); },
+        onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget) && st.overKey === k) this.setState({ overKey: null }); },
+        onDrop: (e) => {
+          e.preventDefault();
+          const from = order.indexOf(st.dragKey);
+          if (from < 0 || from === i) return this.setState({ dragKey: null, overKey: null });
+          const next = order.slice();
+          next.splice(from, 1);
+          next.splice(i, 0, st.dragKey);
+          update({ order: next });
+        }
+      };
+    });
+    const visible = order.filter((k) => c.on[k]);
+    const maskCf = (v) => (v && v.length === 16 ? v.slice(0, 3) + '••••••••••' + v.slice(-3) : v);
+    const filtered = src.rows.filter((r) => (c.sez === 'all' || !src.sezKey || r[src.sezKey] === c.sez) && (c.stato === 'all' || r[src.statoKey] === c.stato));
+    const previewRows = visible.length ? filtered.slice(0, 5).map((r) => ({ cells: visible.map((k) => ({ v: c.mask && fieldMap[k].kind === 'cf' ? maskCf(r[k]) : (r[k] || '') })) })) : [];
+    const health = visible.filter((k) => fieldMap[k].kind === 'health').map((k) => fieldMap[k].label);
+
+    const ext = { XLSX: 'xlsx', CSV: 'csv', PDF: 'pdf', JSON: 'json' };
+    const slug = m.name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const recipientsList = c.recipients.split(',').map((s) => s.trim()).filter(Boolean);
+    const badMail = recipientsList.find((s) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s));
+    let recipientsErrText = '';
+    if (c.sched && recipientsList.length === 0) recipientsErrText = 'Aggiungi almeno un destinatario, altrimenti il file non viene inviato a nessuno.';
+    else if (c.sched && badMail) recipientsErrText = 'Indirizzo non valido: ' + badMail;
+
+    const exportNow = () => {
+      if (!visible.length) { this.setState({ exp: null, err: 'Seleziona almeno una colonna da esportare.' }); return; }
+      if (!filtered.length) { this.setState({ exp: null, err: 'Nessuna riga da esportare con i filtri scelti.' }); return; }
+      this.setState({ err: '', exp: { file: slug + '_2027-09-05.' + ext[c.format], rows: filtered.length + (filtered.length === 1 ? ' riga' : ' righe') + ', ' + visible.length + ' colonne', downloaded: false } });
+    };
+
+    return {
+      nav,
+      sections: [
+        { label: 'Calcio', color: '#5DB076', count: '142' },
+        { label: 'Pallavolo', color: '#5B8FD9', count: '96' },
+        { label: 'Nuoto', color: '#9A79E0', count: '61' },
+        { label: 'Scuola di musica', color: '#E9805A', count: '48' }
+      ],
+      models,
+      cur: { name: m.name, who: m.who },
+      exportNow,
+      onDragEnd: () => this.setState({ dragKey: null, overKey: null }),
+      exportOk: Boolean(st.exp),
+      exp: st.exp ? { ...st.exp, cta: st.exp.downloaded ? 'Scaricato' : 'Scarica' } : {},
+      download: () => this.setState({ exp: { ...st.exp, downloaded: true } }),
+      exportErr: Boolean(st.err),
+      exportErrText: st.err,
+      sources,
+      hasSez: Boolean(src.sezKey),
+      sezLabel: src.sezLabel || '',
+      sezOptions,
+      statoLabel: src.statoLabel,
+      statoOptions,
+      formats: ['XLSX', 'CSV', 'PDF', 'JSON'].map((f) => ({ label: f, selected: c.format === f ? 'true' : 'false', pick: () => update({ format: f }), style: this.pill(c.format === f) })),
+      isCsv: c.format === 'CSV',
+      seps: [[';', 'Punto e virgola ;'], [',', 'Virgola ,']].map(([v, label]) => ({ label, selected: c.sep === v ? 'true' : 'false', pick: () => update({ sep: v }), style: this.pill(c.sep === v) })),
+      encs: [[true, 'UTF-8 con BOM'], [false, 'UTF-8 senza BOM']].map(([v, label]) => ({ label, selected: c.bom === v ? 'true' : 'false', pick: () => update({ bom: v }), style: this.pill(c.bom === v) })),
+      csvHeader: visible.length ? visible.map((k) => fieldMap[k].label).join(c.sep) : '(nessuna colonna)',
+      mask: this.sw(c.mask),
+      toggleMask: () => update({ mask: !c.mask }),
+      hasHealth: health.length > 0,
+      healthList: health.join(', '),
+      colCount: visible.length + ' di ' + order.length,
+      cols,
+      headers: visible.map((k) => ({ label: fieldMap[k].label })),
+      gridCols: 'repeat(' + Math.max(visible.length, 1) + ',minmax(130px,1fr))',
+      gridMin: (Math.max(visible.length, 1) * 130) + 'px',
+      previewRows,
+      noCols: visible.length === 0,
+      noRows: visible.length > 0 && filtered.length === 0,
+      rowInfo: filtered.length + (filtered.length === 1 ? ' riga' : ' righe') + ' nel file · anteprima delle prime ' + Math.min(5, filtered.length),
+      sched: this.sw(c.sched),
+      schedOn: c.sched,
+      toggleSched: () => update({ sched: !c.sched }),
+      recipients: c.recipients,
+      onRecipients: (e) => update({ recipients: e.target.value }),
+      recipientsErr: Boolean(recipientsErrText),
+      recipientsErrText
+    };
+  }
+}
+</script>
+</body>
+</html>

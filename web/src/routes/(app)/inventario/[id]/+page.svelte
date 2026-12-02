@@ -1,0 +1,485 @@
+<script lang="ts">
+	import FileDownIcon from '@lucide/svelte/icons/file-down';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import { invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { api, UserError, type Schemas } from '#lib/api.js';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import LoanDialog from '#lib/components/inventory/loan-dialog.svelte';
+	import PersonPicker from '#lib/components/person/person-picker.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import Choice from '#lib/components/app/choice.svelte';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { money } from '#lib/revenue.js';
+	import AssetDialog from '../asset-dialog.svelte';
+	import FilesCard from './files-card.svelte';
+	import type { PageProps } from './$types';
+
+	/** La scheda di un bene: dati, QR, manutenzioni e chi l'ha avuto. */
+	let { data }: PageProps = $props();
+	const a = $derived(data.detail.asset);
+	const custom = $derived(a.custom as Record<string, unknown>);
+	/** I campi personalizzati con un valore, come «etichetta: testo» nella scheda. */
+	const customFacts = $derived(
+		data.fieldGroups
+			.filter((g) => !g.asset_category || g.asset_category === a.category)
+			.flatMap((g) => g.fields)
+			.flatMap((f) => {
+				const v = custom[f.key];
+				if (v == null || v === '' || (Array.isArray(v) && v.length === 0)) return [];
+				const item = (code: unknown) =>
+					data.lists.find((l) => l.id === f.option_list_id)?.items.find((i) => i.code === code)
+						?.label ?? String(code);
+				const text =
+					typeof v === 'boolean'
+						? v
+							? m.yes()
+							: m.no()
+						: f.type === 'date'
+							? day(String(v))
+							: Array.isArray(v)
+								? v.map(item).join(', ')
+								: f.type === 'choice'
+									? item(v)
+									: String(v);
+				return [[f.label, text]];
+			})
+	);
+
+	let editOpen = $state(false);
+	let loanOpen = $state(false);
+	let returnOpen = $state(false);
+	const current = $derived(data.detail.loans.find((l) => !l.returned_on));
+	let back = $state({ on: '', condition: '', missing: [] as string[] });
+	const giveBack = () =>
+		api(`/asset-loans/${current!.id}/return`, {
+			method: 'POST',
+			body: {
+				returned_on: back.on || null,
+				condition_in: back.condition || null,
+				note: null,
+				missing_accessories: back.missing
+			} satisfies Schemas['LoanReturnInput']
+		});
+	async function accessoriesBack(id: string, accessories: string[]) {
+		await api(`/asset-loans/${id}/accessories`, {
+			method: 'POST',
+			body: { accessories } satisfies Schemas['AccessoriesBack']
+		});
+		await invalidateAll();
+	}
+	async function markSigned() {
+		await api(`/asset-loans/${current!.id}/signed`, { method: 'POST' });
+		await invalidateAll();
+	}
+	// passaggio diretto a un'altra persona e addebito dei danni a chi lo ha
+	let passOpen = $state(false);
+	let passTo = $state<Schemas['PersonRow'] | null>(null);
+	let pass = $state({ condition: '', due: '' });
+	const handOver = () => {
+		if (!passTo) return Promise.reject(new UserError(m.loan_handover_pick()));
+		return api(`/asset-loans/${current!.id}/handover`, {
+			method: 'POST',
+			body: {
+				person_id: passTo.id,
+				condition: pass.condition || null,
+				due_on: pass.due || null,
+				kind: null,
+				enrollment_id: null,
+				deposit_cents: null
+			} satisfies Schemas['LoanHandover']
+		});
+	};
+	let harmOpen = $state(false);
+	let harm = $state({ what: '', euros: null as number | null });
+	const chargeDamage = () =>
+		api(`/asset-loans/${current!.id}/damage`, {
+			method: 'POST',
+			body: {
+				description: harm.what,
+				amount_cents: Math.round((harm.euros ?? 0) * 100)
+			} satisfies Schemas['LoanDamage']
+		});
+	let maintOpen = $state(false);
+	let maint = $state({
+		done_on: '',
+		provider: '',
+		euros: null as number | null,
+		outcome: '',
+		next: ''
+	});
+	const saveMaintenance = () =>
+		api(`/assets/${a.id}/maintenance`, {
+			method: 'POST',
+			body: {
+				done_on: maint.done_on,
+				provider: maint.provider || null,
+				cost_cents: maint.euros != null ? Math.round(maint.euros * 100) : null,
+				outcome: maint.outcome || null,
+				next_due: maint.next || null
+			} satisfies Schemas['MaintenanceInput']
+		});
+	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
+	const label = (list: Schemas['AssetOption'][], code?: string | null) =>
+		code ? (list.find((x) => x.code === code)?.label ?? code) : '—';
+	const acquisition = $derived.by(() => {
+		const q = a.acquisition as { kind?: string; supplier?: string; date?: string } | null;
+		const kind = {
+			purchase: m.inventory_acq_purchase,
+			donation: m.inventory_acq_donation,
+			grant: m.inventory_acq_grant
+		}[q?.kind ?? ''];
+		return kind && [kind(), q?.supplier, q?.date && day(q.date)].filter(Boolean).join(' · ');
+	});
+	const facts = $derived(
+		[
+			[m.inventory_category(), a.category_name],
+			...customFacts,
+			[m.inventory_serial(), a.serial_number],
+			[m.inventory_location(), a.location],
+			[m.inventory_condition(), label(data.options.conditions, a.condition)],
+			[m.inventory_accessories(), a.accessories.join(', ')],
+			[m.inventory_value(), a.value_cents != null ? money(a.value_cents) : null],
+			[m.inventory_acquisition(), acquisition],
+			[
+				m.inventory_disposed_on(),
+				a.disposed_on ? `${day(a.disposed_on)} · ${a.disposal_reason ?? ''}` : null
+			]
+		].filter(([, v]) => v) as [string, string][]
+	);
+</script>
+
+<svelte:head><title>{a.code} · {m.app_name()}</title></svelte:head>
+
+<header class="flex flex-wrap items-end justify-between gap-3">
+	<div class="flex flex-col gap-1">
+		<a
+			class="text-sm text-muted-foreground underline-offset-2 hover:underline"
+			href={resolve('/(app)/inventario')}>{m.inventory_title()}</a
+		>
+		<h1
+			class="flex flex-wrap items-center gap-3 text-[28px] leading-tight font-[650] tracking-[-0.02em]"
+		>
+			{a.name}
+			<Badge variant="secondary">{label(data.options.statuses, a.status)}</Badge>
+		</h1>
+		<p class="font-mono text-muted-foreground">{a.code}</p>
+	</div>
+	<div class="flex flex-wrap gap-2">
+		<Button variant="outline" onclick={() => (editOpen = true)}>
+			<PencilIcon data-icon="inline-start" />
+			{m.inventory_edit()}
+		</Button>
+		{#if !current && !a.disposed_on}
+			<Button onclick={() => (loanOpen = true)}>{m.loan_give()}</Button>
+		{/if}
+	</div>
+</header>
+
+<div class="grid max-w-6xl gap-4 lg:grid-cols-[2fr_1fr]">
+	<Card.Root>
+		<Card.Header><Card.Title><h2>{m.inventory_data()}</h2></Card.Title></Card.Header>
+		<Card.Content>
+			<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+				{#each facts as [k, v] (k)}
+					<dt class="text-muted-foreground">{k}</dt>
+					<dd>{v}</dd>
+				{/each}
+				<dt class="text-muted-foreground">{m.inventory_holder()}</dt>
+				<dd>
+					{#if a.holder_person_id}
+						<a
+							class="underline-offset-2 hover:underline"
+							href={resolve('/(app)/persone/[id]', { id: a.holder_person_id })}>{a.holder_name}</a
+						>
+					{:else}
+						{a.holder_name ?? '—'}
+					{/if}
+				</dd>
+			</dl>
+			{#if current}
+				<div class="mt-4 flex flex-col gap-2 rounded-md border p-3 text-sm">
+					<span>
+						{m.loan_current({
+							kind: label(data.options.loan_kinds, current.kind),
+							date: day(current.starts_on)
+						})}
+						{current.due_on ? ` · ${m.loan_until({ date: day(current.due_on) })}` : ''}
+					</span>
+					<span class="text-muted-foreground">
+						{current.signed_received_on
+							? m.loan_signed_on({ date: day(current.signed_received_on) })
+							: m.loan_not_signed()}
+					</span>
+					<div class="flex flex-wrap gap-2">
+						<Button
+							size="sm"
+							variant="outline"
+							href={`/api/asset-loans/${current.id}/pdf`}
+							download
+						>
+							<FileDownIcon data-icon="inline-start" />
+							{m.loan_pdf()}
+						</Button>
+						{#if !current.signed_received_on}
+							<Button size="sm" variant="ghost" onclick={markSigned}>{m.loan_mark_signed()}</Button>
+						{/if}
+						<Button
+							size="sm"
+							onclick={() => (
+								(back = {
+									on: new Date().toLocaleDateString('sv'),
+									condition: a.condition,
+									missing: []
+								}),
+								(returnOpen = true)
+							)}
+						>
+							{m.loan_return()}
+						</Button>
+						<Button
+							size="sm"
+							variant="outline"
+							onclick={() => (
+								(pass = { condition: a.condition, due: '' }),
+								(passTo = null),
+								(passOpen = true)
+							)}
+						>
+							{m.loan_handover()}
+						</Button>
+						<Button
+							size="sm"
+							variant="ghost"
+							onclick={() => ((harm = { what: '', euros: null }), (harmOpen = true))}
+						>
+							{m.loan_damage()}
+						</Button>
+					</div>
+				</div>
+			{/if}
+		</Card.Content>
+	</Card.Root>
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title><h2>{m.inventory_qr()}</h2></Card.Title>
+			<Card.Description>{m.inventory_qr_hint()}</Card.Description>
+		</Card.Header>
+		<Card.Content class="flex flex-col items-center gap-2">
+			<div class="size-40 rounded-md bg-white p-2 [&_svg]:size-full">
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG del QR generato dal server, senza testo dell'utente -->
+				{@html data.detail.qr_svg}
+			</div>
+			<span class="font-mono">{a.code}</span>
+		</Card.Content>
+	</Card.Root>
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title><h2>{m.inventory_maintenance()}</h2></Card.Title>
+			<Card.Action>
+				<Button
+					size="sm"
+					variant="outline"
+					onclick={() => (
+						(maint = {
+							done_on: new Date().toLocaleDateString('sv'),
+							provider: '',
+							euros: null,
+							outcome: '',
+							next: ''
+						}),
+						(maintOpen = true)
+					)}
+				>
+					{m.inventory_maintenance_add()}
+				</Button>
+			</Card.Action>
+		</Card.Header>
+		<Card.Content>
+			{#if data.detail.maintenance.length === 0}
+				<p class="text-sm text-muted-foreground">{m.inventory_maintenance_none()}</p>
+			{:else}
+				<ul class="flex flex-col divide-y text-sm">
+					{#each data.detail.maintenance as x (x.id)}
+						<li class="flex flex-wrap justify-between gap-2 py-2 first:pt-0">
+							<span class="flex flex-col">
+								<span>{day(x.done_on)} · {x.provider ?? ''}</span>
+								{#if x.outcome}<span class="text-muted-foreground">{x.outcome}</span>{/if}
+								{#if x.next_due}
+									<span class="text-muted-foreground">
+										{m.inventory_next_due({ date: day(x.next_due) })}
+									</span>
+								{/if}
+							</span>
+							{#if x.cost_cents != null}<span class="tabular-nums">{money(x.cost_cents)}</span>{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</Card.Content>
+	</Card.Root>
+
+	<FilesCard asset={data.detail.asset.id} files={data.files} />
+
+	<Card.Root>
+		<Card.Header><Card.Title><h2>{m.inventory_history()}</h2></Card.Title></Card.Header>
+		<Card.Content>
+			{#if data.detail.loans.length === 0}
+				<p class="text-sm text-muted-foreground">{m.inventory_history_none()}</p>
+			{:else}
+				<ul class="flex flex-col divide-y text-sm">
+					{#each data.detail.loans as l (l.id)}
+						<li class="flex flex-col py-2 first:pt-0">
+							<span class="font-medium">{l.holder_name}</span>
+							<span class="text-muted-foreground">
+								{label(data.options.loan_kinds, l.kind)} · {day(l.starts_on)} –
+								{l.returned_on ? day(l.returned_on) : m.inventory_still_out()}
+							</span>
+							{#if l.accessories_missing.length}
+								<span class="flex flex-wrap items-center gap-2">
+									<Badge variant="destructive">
+										{m.loan_missing_list({ list: l.accessories_missing.join(', ') })}
+									</Badge>
+									<Button
+										size="sm"
+										variant="outline"
+										onclick={() => accessoriesBack(l.id, l.accessories_missing)}
+									>
+										{m.loan_accessories_back()}
+									</Button>
+								</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</Card.Content>
+	</Card.Root>
+</div>
+
+<AssetDialog
+	bind:open={editOpen}
+	asset={a}
+	categories={data.categories}
+	fieldGroups={data.fieldGroups}
+	lists={data.lists}
+	options={data.options}
+	structure={data.structure}
+/>
+
+<FormDialog bind:open={maintOpen} title={m.inventory_maintenance_add()} onsubmit={saveMaintenance}>
+	<Field.FieldGroup>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="mt-done">{m.inventory_done_on()}</Field.FieldLabel>
+				<Input id="mt-done" type="date" required bind:value={maint.done_on} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="mt-provider">{m.inventory_provider()}</Field.FieldLabel>
+				<Input id="mt-provider" bind:value={maint.provider} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="mt-cost">{m.inventory_cost()}</Field.FieldLabel>
+				<Input id="mt-cost" type="number" min="0" step="0.01" bind:value={maint.euros} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="mt-next">{m.inventory_next_check()}</Field.FieldLabel>
+				<Input id="mt-next" type="date" bind:value={maint.next} />
+			</Field.Field>
+		</div>
+		<Field.Field>
+			<Field.FieldLabel for="mt-outcome">{m.inventory_outcome()}</Field.FieldLabel>
+			<Input id="mt-outcome" bind:value={maint.outcome} />
+		</Field.Field>
+	</Field.FieldGroup>
+</FormDialog>
+
+<LoanDialog bind:open={loanOpen} asset={a} options={data.options} />
+
+<FormDialog bind:open={passOpen} title={m.loan_handover()} onsubmit={handOver}>
+	<Field.FieldGroup>
+		<PersonPicker id="pass-to" label={m.loan_handover_to()} bind:person={passTo} />
+		<div class="grid gap-4 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="pass-condition">{m.loan_condition_in()}</Field.FieldLabel>
+				<Choice
+					id="pass-condition"
+					items={data.options.conditions.map((c) => ({ value: c.code, label: c.label }))}
+					bind:value={pass.condition}
+				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="pass-due">{m.loan_handover_due()}</Field.FieldLabel>
+				<Input id="pass-due" type="date" bind:value={pass.due} />
+			</Field.Field>
+		</div>
+		<Field.FieldDescription>{m.loan_handover_hint()}</Field.FieldDescription>
+	</Field.FieldGroup>
+</FormDialog>
+
+<FormDialog bind:open={harmOpen} title={m.loan_damage()} onsubmit={chargeDamage}>
+	<Field.FieldGroup>
+		<Field.Field>
+			<Field.FieldLabel for="harm-what">{m.loan_damage_what()}</Field.FieldLabel>
+			<Input id="harm-what" required maxlength={200} bind:value={harm.what} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="harm-euros">{m.loan_damage_amount()}</Field.FieldLabel>
+			<Input
+				id="harm-euros"
+				type="number"
+				min="0.01"
+				step="0.01"
+				required
+				bind:value={harm.euros}
+			/>
+		</Field.Field>
+		<Field.FieldDescription>{m.loan_damage_hint()}</Field.FieldDescription>
+	</Field.FieldGroup>
+</FormDialog>
+
+<FormDialog bind:open={returnOpen} title={m.loan_return()} onsubmit={giveBack}>
+	<Field.FieldGroup>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="ret-on">{m.loan_returned_on()}</Field.FieldLabel>
+				<Input id="ret-on" type="date" required bind:value={back.on} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="ret-condition">{m.loan_condition_in()}</Field.FieldLabel>
+				<Choice
+					id="ret-condition"
+					items={data.options.conditions.map((c) => ({ value: c.code, label: c.label }))}
+					bind:value={back.condition}
+				/>
+			</Field.Field>
+		</div>
+		{#if current?.accessories.length}
+			<Field.FieldSet>
+				<Field.FieldLegend variant="label">{m.loan_missing_accessories()}</Field.FieldLegend>
+				<Field.FieldDescription>{m.loan_missing_accessories_hint()}</Field.FieldDescription>
+				{#each current.accessories as acc (acc)}
+					<label class="flex min-h-9 items-center gap-2 text-sm">
+						<Checkbox
+							checked={back.missing.includes(acc)}
+							onCheckedChange={(on) =>
+								(back.missing = on
+									? [...back.missing, acc]
+									: back.missing.filter((x) => x !== acc))}
+						/>
+						{acc}
+					</label>
+				{/each}
+			</Field.FieldSet>
+		{/if}
+		<Field.FieldDescription>{m.loan_return_hint()}</Field.FieldDescription>
+	</Field.FieldGroup>
+</FormDialog>

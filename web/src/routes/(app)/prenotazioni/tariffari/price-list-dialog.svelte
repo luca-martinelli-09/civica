@@ -1,0 +1,211 @@
+<script lang="ts">
+	import XIcon from '@lucide/svelte/icons/x';
+	import { api, type Schemas } from '#lib/api.js';
+	import Choice from '#lib/components/app/choice.svelte';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { slug } from '#lib/slug.js';
+
+	/**
+	 * Nuovo tariffario o modifica: le tariffe con nome, prezzo a persona per turno e per chi vale
+	 * (tutti, i soci, un gruppo, gli iscritti a un'offerta). Una condizione d'altro tipo arrivata
+	 * dal file di configurazione resta com'è.
+	 */
+	let {
+		open = $bindable(false),
+		list,
+		groups,
+		offers
+	}: {
+		open?: boolean;
+		list: Schemas['PriceList'] | null;
+		groups: Schemas['StandingGroup'][];
+		offers: Schemas['Offer'][];
+	} = $props();
+
+	type Who = 'all' | 'members' | 'group' | 'offer' | 'other';
+	type Row = {
+		code: string;
+		label: string;
+		euros: number;
+		capacity: number | null;
+		who: Who;
+		target: string;
+		other: unknown;
+	};
+	type Cond = { field?: string; op?: string; value?: unknown } | null;
+
+	const read = (c: unknown): Pick<Row, 'who' | 'target' | 'other'> => {
+		const x = c as Cond;
+		if (!x) return { who: 'all', target: '', other: null };
+		if (x.field === 'person.is_member' && x.op === 'eq' && x.value === true)
+			return { who: 'members', target: '', other: null };
+		if (x.field === 'person.standing_groups' && x.op === 'contains')
+			return { who: 'group', target: String(x.value), other: null };
+		if (x.field === 'person.enrolled_offers' && x.op === 'contains')
+			return { who: 'offer', target: String(x.value), other: null };
+		return { who: 'other', target: '', other: c };
+	};
+	const write = (r: Row): Schemas['PriceItem']['condition'] =>
+		(({
+			all: null,
+			members: { field: 'person.is_member', op: 'eq', value: true },
+			group: { field: 'person.standing_groups', op: 'contains', value: r.target },
+			offer: { field: 'person.enrolled_offers', op: 'contains', value: r.target },
+			other: r.other
+		})[r.who] ?? null) as Schemas['PriceItem']['condition'];
+
+	const blankRow = (): Row => ({
+		code: '',
+		label: '',
+		euros: 0,
+		capacity: null,
+		who: 'all',
+		target: '',
+		other: null
+	});
+	let name = $state('');
+	let code = $state('');
+	let rows = $state<Row[]>([]);
+	$effect(() => {
+		if (!open) return;
+		name = list?.name ?? '';
+		code = list?.code ?? '';
+		rows = list
+			? list.items.map((i) => ({
+					code: i.code,
+					label: i.label,
+					euros: i.amount_cents / 100,
+					capacity: i.capacity ?? null,
+					...read(i.condition)
+				}))
+			: [
+					{ ...blankRow(), label: m.price_list_full() },
+					{ ...blankRow(), label: m.price_list_reduced() }
+				];
+	});
+	const whoItems = $derived([
+		{ value: 'all', label: m.price_list_who_all() },
+		{ value: 'members', label: m.price_list_who_members() },
+		{ value: 'group', label: m.price_list_who_group() },
+		{ value: 'offer', label: m.price_list_who_offer() },
+		...(rows.some((r) => r.who === 'other')
+			? [{ value: 'other', label: m.price_list_who_other() }]
+			: [])
+	]);
+
+	const save = () => {
+		const body = {
+			code,
+			name,
+			items: rows.map((r) => ({
+				code: r.code || slug(r.label),
+				label: r.label,
+				amount_cents: Math.round((Number(r.euros) || 0) * 100),
+				capacity: Number(r.capacity) || null,
+				condition: write(r)
+			}))
+		} satisfies Schemas['PriceListInput'];
+		return list
+			? api(`/price-lists/${list.id}`, { method: 'PUT', body })
+			: api('/price-lists', { method: 'POST', body });
+	};
+</script>
+
+<FormDialog
+	bind:open
+	title={list ? m.price_list_edit({ name: list.name }) : m.price_list_new()}
+	wide
+	onsubmit={save}
+>
+	<Field.FieldGroup>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="pl-name">{m.org_name()}</Field.FieldLabel>
+				<Input
+					id="pl-name"
+					required
+					bind:value={name}
+					oninput={() => {
+						if (!list) code = slug(name);
+					}}
+				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="pl-code">{m.widget_code()}</Field.FieldLabel>
+				<Input
+					id="pl-code"
+					required
+					pattern="[a-z0-9][a-z0-9_\-]*"
+					disabled={!!list}
+					class="font-mono"
+					bind:value={code}
+				/>
+			</Field.Field>
+		</div>
+		<Field.FieldSet>
+			<Field.FieldLegend variant="label">{m.price_list_items()}</Field.FieldLegend>
+			<Field.FieldDescription>{m.price_list_items_hint()}</Field.FieldDescription>
+			<div
+				class="hidden gap-2 text-xs text-muted-foreground sm:grid sm:grid-cols-[2fr_1fr_1fr_1.5fr_1.5fr_2.25rem]"
+				aria-hidden="true"
+			>
+				<span>{m.price_list_item_name()}</span>
+				<span>{m.price_list_item_price()}</span>
+				<span>{m.price_list_item_capacity()}</span>
+				<span>{m.price_list_item_who()}</span>
+				<span></span>
+			</div>
+			{#each rows as r, i (i)}
+				<div class="grid items-center gap-2 sm:grid-cols-[2fr_1fr_1fr_1.5fr_1.5fr_auto]">
+					<Input required aria-label={m.price_list_item_name()} bind:value={r.label} />
+					<Input
+						type="number"
+						min="0"
+						step="0.01"
+						aria-label={m.price_list_item_price()}
+						bind:value={r.euros}
+					/>
+					<Input
+						type="number"
+						min="1"
+						aria-label={m.price_list_item_capacity()}
+						placeholder={m.booking_settings_no_limit()}
+						bind:value={r.capacity}
+					/>
+					<Choice aria-label={m.price_list_item_who()} items={whoItems} bind:value={r.who} />
+					{#if r.who === 'group'}
+						<Choice
+							aria-label={m.price_list_who_group()}
+							items={groups.map((g) => ({ value: g.code, label: g.name }))}
+							bind:value={r.target}
+						/>
+					{:else if r.who === 'offer'}
+						<Choice
+							aria-label={m.price_list_who_offer()}
+							items={offers.flatMap((o) => (o.code ? [{ value: o.code, label: o.name }] : []))}
+							bind:value={r.target}
+						/>
+					{:else}
+						<span></span>
+					{/if}
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={m.events_remove()}
+						disabled={rows.length === 1}
+						onclick={() => rows.splice(i, 1)}
+					>
+						<XIcon />
+					</Button>
+				</div>
+			{/each}
+			<Button variant="outline" size="sm" class="self-start" onclick={() => rows.push(blankRow())}>
+				{m.price_list_add_item()}
+			</Button>
+		</Field.FieldSet>
+	</Field.FieldGroup>
+</FormDialog>

@@ -1,0 +1,467 @@
+//! Reimpostazione della password, link di accesso, inviti, limitazione dei tentativi e invio
+//! delle email dal worker.
+
+use crate::common::{Ctx, login, send, setup};
+use app::mail::Mailer;
+use app::tenancy::begin;
+use app::worker;
+use axum::http::StatusCode;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+async fn tenant_id(ctx: &Ctx, slug: &str) -> Uuid {
+    sqlx::query_scalar("select id from platform.tenant where slug = $1")
+        .bind(slug)
+        .fetch_one(&ctx.owner)
+        .await
+        .unwrap()
+}
+
+/// Ultimo messaggio accodato all'indirizzo, con il token del link (prima che il worker lo tolga).
+pub(crate) async fn last_message(ctx: &Ctx, slug: &str, to: &str) -> Option<(String, Value)> {
+    let mut tx = begin(&ctx.pool, tenant_id(ctx, slug).await).await.unwrap();
+    sqlx::query_as("select template, payload from message where recipient = $1 order by queued_at desc limit 1")
+        .bind(to)
+        .fetch_optional(&mut *tx)
+        .await
+        .unwrap()
+}
+
+pub(crate) fn token(payload: &Value) -> String {
+    let link = payload["secret_link"].as_str().expect("link nel payload");
+    link.split("token=").nth(1).unwrap().to_owned()
+}
+
+async fn post(
+    ctx: &Ctx,
+    slug: &str,
+    path: &str,
+    cookie: Option<&str>,
+    body: Value,
+) -> crate::common::Resp {
+    send(&ctx.app, "POST", slug, path, cookie, Some(body)).await
+}
+
+#[laravel::test]
+async fn reimpostazione_della_password(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let old = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+
+    // un'email senza account riceve la stessa risposta, ma nessun messaggio
+    let res = post(
+        &ctx,
+        &ctx.a,
+        "/api/auth/password-reset",
+        None,
+        json!({ "email": "nessuno@example.org" }),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    assert!(
+        last_message(&ctx, &ctx.a, "nessuno@example.org")
+            .await
+            .is_none()
+    );
+
+    let res = post(
+        &ctx,
+        &ctx.a,
+        "/api/auth/password-reset",
+        None,
+        json!({ "email": "ANNA@example.org" }),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let (template, payload) = last_message(&ctx, &ctx.a, "anna@example.org")
+        .await
+        .unwrap();
+    assert_eq!(template, "auth-password-reset");
+    let link = payload["secret_link"].as_str().unwrap();
+    assert!(
+        link.starts_with(&format!(
+            "http://{}.localhost:5173/reimposta-password?token=",
+            ctx.a
+        )),
+        "{link}"
+    );
+    let token = token(&payload);
+
+    // lo stesso token non vale su un altro ente
+    let res = post(
+        &ctx,
+        &ctx.b,
+        "/api/auth/password-reset/confirm",
+        None,
+        json!({ "token": token, "password": "nuova-password-1" }),
+    )
+    .await;
+    assert_eq!(res.body["error"]["code"], "auth.token_invalid");
+
+    let res = post(
+        &ctx,
+        &ctx.a,
+        "/api/auth/password-reset/confirm",
+        None,
+        json!({ "token": token, "password": "corta" }),
+    )
+    .await;
+    assert_eq!(res.body["error"]["code"], "auth.password_too_short");
+
+    // una passkey aggiunta da chi aveva rubato la sessione
+    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
+        .bind(&ctx.a)
+        .fetch_one(&ctx.owner)
+        .await
+        .unwrap();
+    let passkeys = "select count(*) from account_passkey k join account a on a.id = k.account_id
+                    where a.email = 'anna@example.org'";
+    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+    sqlx::query(
+        "insert into account_passkey (account_id, credential_id, credential, name)
+         select id, '\\x01', '{}', 'Intruso' from account where email = 'anna@example.org'",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let res = post(
+        &ctx,
+        &ctx.a,
+        "/api/auth/password-reset/confirm",
+        None,
+        json!({ "token": token, "password": "nuova-password-1" }),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+    let left: i64 = sqlx::query_scalar(passkeys)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(left, 0, "la nuova password chiude anche le passkey");
+    drop(tx);
+
+    // le sessioni aperte si chiudono, la vecchia password non vale, il token non si riusa
+    let me = send(&ctx.app, "GET", &ctx.a, "/api/me", Some(&old), None).await;
+    assert_eq!(me.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        login(&ctx.app, &ctx.a, "anna@example.org", "nuova-password-1")
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let res = post(
+        &ctx,
+        &ctx.a,
+        "/api/auth/password-reset/confirm",
+        None,
+        json!({ "token": token, "password": "altra-password-2" }),
+    )
+    .await;
+    assert_eq!(res.body["error"]["code"], "auth.token_invalid");
+}
+
+#[laravel::test]
+async fn link_di_accesso_monouso(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let res = post(
+        &ctx,
+        &ctx.a,
+        "/api/auth/magic-link",
+        None,
+        json!({ "email": "anna@example.org" }),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let (template, payload) = last_message(&ctx, &ctx.a, "anna@example.org")
+        .await
+        .unwrap();
+    assert_eq!(template, "auth-magic-link");
+    let token = token(&payload);
+
+    let res = post(
+        &ctx,
+        &ctx.a,
+        "/api/auth/magic-link/confirm",
+        None,
+        json!({ "token": token }),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let cookie = res.session_cookie.expect("sessione aperta");
+    let me = send(&ctx.app, "GET", &ctx.a, "/api/me", Some(&cookie), None).await;
+    assert_eq!(me.body["email"], "anna@example.org");
+
+    let again = post(
+        &ctx,
+        &ctx.a,
+        "/api/auth/magic-link/confirm",
+        None,
+        json!({ "token": token }),
+    )
+    .await;
+    assert_eq!(again.body["error"]["code"], "auth.token_invalid");
+}
+
+#[laravel::test]
+async fn troppe_richieste_di_email_non_mandano_altre_email(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    for _ in 0..5 {
+        post(
+            &ctx,
+            &ctx.a,
+            "/api/auth/magic-link",
+            None,
+            json!({ "email": "anna@example.org" }),
+        )
+        .await;
+    }
+    let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
+        .await
+        .unwrap();
+    let sent: i64 =
+        sqlx::query_scalar("select count(*) from message where recipient = 'anna@example.org'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(sent, 3);
+}
+
+#[laravel::test]
+async fn invito_e_attivazione(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let admin = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
+        .await
+        .unwrap();
+    let person: Uuid = sqlx::query_scalar("insert into person (first_name, last_name, email) values ('Carla', 'Verdi', 'carla@example.org') returning id")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let no_email: Uuid = sqlx::query_scalar(
+        "insert into person (first_name, last_name) values ('Dario', 'Neri') returning id",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let res = post(
+        &ctx,
+        &ctx.a,
+        "/api/accounts/invitations",
+        Some(&admin),
+        json!({ "person_id": no_email }),
+    )
+    .await;
+    assert_eq!(res.body["error"]["code"], "person.without_email");
+    // una persona di un altro ente non esiste
+    let res = post(
+        &ctx,
+        &ctx.b,
+        "/api/accounts/invitations",
+        Some(
+            &login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+                .await
+                .session_cookie
+                .unwrap(),
+        ),
+        json!({ "person_id": person }),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+
+    let res = post(
+        &ctx,
+        &ctx.a,
+        "/api/accounts/invitations",
+        Some(&admin),
+        json!({ "person_id": person }),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    let (template, payload) = last_message(&ctx, &ctx.a, "carla@example.org")
+        .await
+        .unwrap();
+    assert_eq!(template, "auth-invite");
+    assert_eq!(payload["name"], "Carla");
+
+    // prima di accettare non si entra
+    assert_eq!(
+        login(&ctx.app, &ctx.a, "carla@example.org", "password-di-carla")
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    let res = post(
+        &ctx,
+        &ctx.a,
+        "/api/auth/invitation/accept",
+        None,
+        json!({ "token": token(&payload), "password": "password-di-carla" }),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let carla = res.session_cookie.expect("entra subito");
+
+    // Carla non ha ruoli: non può invitare; un secondo invito per lei è un conflitto
+    let res = post(
+        &ctx,
+        &ctx.a,
+        "/api/accounts/invitations",
+        Some(&carla),
+        json!({ "person_id": no_email }),
+    )
+    .await;
+    assert_eq!(
+        (res.status, res.body["error"]["code"].as_str()),
+        (StatusCode::FORBIDDEN, Some("auth.forbidden"))
+    );
+    let res = post(
+        &ctx,
+        &ctx.a,
+        "/api/accounts/invitations",
+        Some(&admin),
+        json!({ "person_id": person }),
+    )
+    .await;
+    assert_eq!(res.body["error"]["code"], "account.already_active");
+
+    let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
+        .await
+        .unwrap();
+    let events: Vec<String> = sqlx::query_scalar(
+        "select type from domain_event where subject_table = 'account' order by occurred_at",
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(events, ["account.invited", "account.activated"]);
+}
+
+#[laravel::test]
+async fn troppi_accessi_falliti_bloccano_l_email(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    for _ in 0..5 {
+        assert_eq!(
+            login(&ctx.app, &ctx.a, "anna@example.org", "sbagliata")
+                .await
+                .status,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let res = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a").await;
+    assert_eq!(
+        (res.status, res.body["error"]["code"].as_str()),
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            Some("auth.too_many_attempts")
+        )
+    );
+    // la stessa email in un altro ente non è bloccata
+    assert_eq!(
+        login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+}
+
+#[laravel::test]
+async fn il_worker_invia_e_toglie_il_link_dal_database(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    post(
+        &ctx,
+        &ctx.a,
+        "/api/auth/magic-link",
+        None,
+        json!({ "email": "anna@example.org" }),
+    )
+    .await;
+    // altri test accodano job in parallelo: si eseguono finché il messaggio di questo ente è inviato
+    for _ in 0..50 {
+        let (_, payload) = last_message(&ctx, &ctx.a, "anna@example.org")
+            .await
+            .unwrap();
+        if payload.get("secret_link").is_none() {
+            break;
+        }
+        worker::run_next_for(&ctx.pool, &Mailer::Log, Some(tenant_id(&ctx, &ctx.a).await))
+            .await
+            .unwrap();
+    }
+    let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
+        .await
+        .unwrap();
+    let (status, payload): (String, Value) =
+        sqlx::query_as("select status, payload from message where recipient = 'anna@example.org'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(status, "sent");
+    assert_eq!(payload["name"], "Admin");
+    assert!(
+        payload.get("secret_link").is_none(),
+        "il link con il token non resta nel database"
+    );
+}
+
+/// Dietro il proxy fidato vale l'ultimo indirizzo di `X-Forwarded-For`: quelli prima li scrive il client.
+#[laravel::test]
+async fn ip_del_client_dal_proxy_fidato(app: laravel::Application) {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use tower::ServiceExt;
+
+    let ctx = setup(&app).await;
+    let attempt = |password: &'static str| {
+        Request::post("/api/auth/login")
+            .header(header::HOST, format!("{}.localhost", ctx.a))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-forwarded-for", "10.9.9.9, 198.51.100.7")
+            .body(Body::from(
+                json!({"email": "anna@example.org", "password": password}).to_string(),
+            ))
+            .unwrap()
+    };
+    let res = ctx.app.clone().oneshot(attempt("sbagliata")).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
+        .await
+        .unwrap();
+    let ip: String = sqlx::query_scalar("select host(ip) from login_attempt")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(ip, "198.51.100.7");
+    drop(tx);
+
+    let res = ctx
+        .app
+        .clone()
+        .oneshot(attempt("password-di-a"))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
+        .await
+        .unwrap();
+    let ip: String = sqlx::query_scalar("select host(ip) from session")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(ip, "198.51.100.7");
+}

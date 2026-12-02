@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  db:
+    name: Schema e isolamento SQL
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: db/test.sh
+
+  backend:
+    name: Backend Rust
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: gestionale
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    env:
+      APP_ENV: testing
+      RLS_DATABASE_URL: postgres://app_user:app_user@127.0.0.1:5433/gestionale
+      DATABASE_URL: postgres://app_owner:app_owner@127.0.0.1:5433/gestionale
+      BASE_DOMAIN: localhost
+      MAIL_MAILER: log
+      MASTER_KEY: c29sby1zdmlsdXBwby1tYWktaW4tcHJvZHV6aW9uZSE=  # solo test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.99
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Ruoli del database
+        # solo la parte del database di sviluppo: nella CI i test usano `gestionale`
+        run: sed '/database dei test/,$d' db/init/00-ruoli.sql | PGPASSWORD=postgres psql -h 127.0.0.1 -p 5433 -U postgres -d gestionale -v ON_ERROR_STOP=1
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - name: Contratto OpenAPI aggiornato
+        run: cargo run -q -- openapi | diff - web/src/lib/api/openapi.json
+
+  web:
+    name: Frontend SvelteKit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      # La build genera src/lib/paraglide (non versionato), che serve al controllo dei tipi.
+      - run: npm run build
+      - run: npm run lint
+      - run: npm run check
+      - run: npm run check:i18n
+      - name: Tipi dell'API generati dal contratto
+        run: npm run gen:api && git diff --exit-code src/lib/api

@@ -1,0 +1,31 @@
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; color: #1f1d1a; line-height: 1.45; }
+  h1, h2 { font-size: 14pt; margin: 18pt 0 8pt; }
+  table { border-collapse: collapse; margin: 8pt 0; }
+  th { text-align: left; color: #6b655c; font-weight: normal; padding: 2pt 12pt 2pt 0; vertical-align: top; }
+  .signatures { display: flex; justify-content: space-between; margin-top: 40pt; }
+  .signatures div { width: 45%; border-top: 0.5pt solid #1f1d1a; padding-top: 4pt; font-size: 9pt; }
+</style>
+<!-- testo: apertura -->
+<p>Gentile {{ person.full_name }},</p>
+<h2>Lettera d'incarico</h2>
+<p>{{ org.name }} le conferisce l'incarico descritto qui sotto.</p>
+<!-- /testo -->
+{# i dati dell'incarico arrivano quando la lettera si emette dall'incarico #}
+{% if engagement is defined %}
+<table>
+  <tr><th>Ruolo</th><td>{{ engagement.role }}</td></tr>
+  <tr><th>Inquadramento</th><td>{{ engagement.classification }}</td></tr>
+  <tr><th>Unità</th><td>{{ engagement.section }}</td></tr>
+  <tr><th>Periodo</th><td>dal {{ engagement.valid_from | date }}{% if engagement.valid_to %} al {{ engagement.valid_to | date }}{% endif %}</td></tr>
+  {% if engagement.rate %}<tr><th>Compenso</th><td>{{ engagement.rate }}</td></tr>{% endif %}
+</table>
+{% endif %}
+<!-- testo: condizioni -->
+<p>Il compenso si calcola sulle lezioni e le ore registrate nel registro e si paga con bonifico sul conto che lei comunica e che il tesoriere verifica. Per i rimborsi spese valgono le regole dell'ente.</p>
+<p>Con la presa visione nell'area riservata lei conferma di aver letto questa lettera.</p>
+<!-- /testo -->
+<div class="signatures">
+  <div>Per {{ org.name }}</div>
+  <div>{{ person.full_name }}</div>
+</div>

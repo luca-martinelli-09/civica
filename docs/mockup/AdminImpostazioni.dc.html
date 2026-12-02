@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Impostazioni</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF4E6;color:#161616;font-family:'Geist',system-ui,sans-serif;font-feature-settings:"tnum" 1}
+::selection{background:#CDB8F5;color:#161616}
+a{color:#161616;text-underline-offset:3px}a:hover{color:#3A3A3A}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #161616;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height:900px;width:100%;box-sizing:border-box;padding:16px;background:linear-gradient(135deg,#FBF4E6 0%,#F7EEDF 55%,#F3ECE6 100%);display:flex;flex-wrap:wrap;gap:16px">
+
+  <nav aria-label="Navigazione principale" style="flex:1 1 236px;max-width:100%;background:#FFFFFF;border-radius:20px;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px 14px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px">
+    <div style="display:flex;flex-direction:column;gap:2px;padding:0 8px">
+      <span style="font-size:19px;font-weight:700;letter-spacing:-0.01em">Riva Verde</span>
+      <span style="font-size:13px;color:#6B6660">Polisportiva ASD · 2027/28</span>
+    </div>
+    <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px">
+      <sc-for list="{{nav}}" as="item" hint-placeholder-count="10">
+        <li><a href="{{item.href}}" aria-current="{{item.current}}" style="{{item.style}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"></rect></svg>{{item.label}}</a></li>
+      </sc-for>
+    </ul>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <span style="font-size:14px;font-weight:600;padding:0 8px">Sezioni</span>
+      <sc-for list="{{sections}}" as="s" hint-placeholder-count="4">
+        <a href="AdminPersone.dc.html" style="display:flex;align-items:center;gap:10px;min-height:38px;padding:0 10px;border-radius:10px;text-decoration:none;color:#2B2926;font-size:14px">
+          <span style="width:10px;height:10px;border-radius:50%;background:{{s.color}}" aria-hidden="true"></span>{{s.label}}<span style="margin-left:auto;font-size:13px;color:#6B6660">{{s.count}}</span>
+        </a>
+      </sc-for>
+    </div>
+    <div style="margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 8px 0;border-top:1px solid #F3EDE3">
+      <span style="width:34px;height:34px;border-radius:50%;background:#F6C1D9;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700" aria-hidden="true">MB</span>
+      <span style="display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">Marta Bellini</span><span style="font-size:12px;color:#6B6660">Segreteria</span></span>
+    </div>
+  </nav>
+
+  <main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:18px;padding:8px 8px 24px;box-sizing:border-box">
+    <header style="display:flex;flex-direction:column;gap:12px">
+      <h1 style="margin:0;font-size:28px;font-weight:650;letter-spacing:-0.02em">Impostazioni</h1>
+      <div role="tablist" aria-label="Aree delle impostazioni" style="display:flex;flex-wrap:wrap;gap:6px">
+        <sc-for list="{{tabs}}" as="t" hint-placeholder-count="7">
+          <button type="button" role="tab" aria-selected="{{t.selected}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
+        </sc-for>
+      </div>
+    </header>
+
+    <sc-if value="{{isStruttura}}" hint-placeholder-val="{{true}}">
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <section aria-labelledby="h-ent" style="background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:12px">
+          <h2 id="h-ent" style="margin:0;font-size:17px;font-weight:650">Entità giuridiche</h2>
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:16px">
+            <span style="width:48px;height:48px;border-radius:14px;background:#BFE3C8;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700" aria-hidden="true">RV</span>
+            <div style="flex:1 1 260px;display:flex;flex-direction:column;gap:4px">
+              <span style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><span style="font-size:16px;font-weight:650">Polisportiva Riva Verde ASD</span><span style="padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#AECBF4">Associazione sportiva dilettantistica</span></span>
+              <span style="font-size:13px;color:#57524C">CF 01234567890 · Via dei Tigli 12, Riva Verde (VR) · Stagione dal 1° settembre al 31 agosto</span>
+            </div>
+            <dl style="flex:1 1 260px;margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px">
+              <dt style="color:#57524C">Registro nazionale ASD</dt><dd style="margin:0;font-weight:600">Iscritta</dd>
+              <dt style="color:#57524C">Presidente</dt><dd style="margin:0;font-weight:600">Lorenzo Zanetti</dd>
+              <dt style="color:#57524C">Unità collegate</dt><dd style="margin:0;font-weight:600">5</dd>
+            </dl>
+          </div>
+        </section>
+
+        <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+          <section aria-labelledby="h-unit" style="flex:3 1 460px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);overflow:hidden">
+            <h2 id="h-unit" style="margin:0;padding:18px 20px 6px;font-size:17px;font-weight:650">Unità</h2>
+            <div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.8fr);gap:12px;padding:8px 20px;font-size:13px;color:#6B6660"><span>Nome</span><span>Tipo</span><span>Vocabolario</span></div>
+            <sc-for list="{{units}}" as="u" hint-placeholder-count="5">
+              <button type="button" aria-pressed="{{u.selected}}" onClick="{{u.pick}}" style="{{u.style}}">
+                <span style="display:flex;align-items:center;gap:8px;font-weight:650"><span style="width:10px;height:10px;border-radius:50%;background:{{u.dot}}" aria-hidden="true"></span>{{u.name}}</span>
+                <span style="font-size:13px;color:#57524C">{{u.type}}</span>
+                <span style="font-size:13px">{{u.vocab}}</span>
+              </button>
+            </sc-for>
+          </section>
+          <section aria-labelledby="h-voc" style="flex:2 1 300px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box">
+            <h2 id="h-voc" style="margin:0;font-size:17px;font-weight:650">Vocabolario · {{unit.name}}</h2>
+            <span style="font-size:13px;color:#57524C">Le parole usate in registro, calendario, app dei maestri e portale famiglie per questa unità.</span>
+            <sc-for list="{{vocabFields}}" as="v" hint-placeholder-count="3">
+              <span style="display:flex;flex-direction:column;gap:5px">
+                <label for="{{v.id}}" style="font-size:13px;font-weight:600">{{v.label}}</label>
+                <input id="{{v.id}}" type="text" value="{{v.value}}" onInput="{{v.onInput}}" style="height:38px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;color:#161616;box-sizing:border-box;width:100%">
+              </span>
+            </sc-for>
+            <div style="padding:12px 14px;border-radius:12px;background:#F4EEE4;font-size:13px;line-height:1.5"><span style="font-weight:650">Esempio</span><br>{{unit.example}}</div>
+          </section>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isCampi}}" hint-placeholder-val="{{false}}">
+      <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+        <section aria-labelledby="h-fields" style="flex:3 1 520px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);overflow-x:auto">
+          <div style="padding:18px 20px 6px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px">
+            <h2 id="h-fields" style="margin:0;font-size:17px;font-weight:650">Gruppo «Dati sportivi»</h2>
+            <span style="font-size:13px;color:#57524C">{{fieldCount}} campi · compaiono nella scheda della persona</span>
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:14px;min-width:560px">
+            <thead><tr style="text-align:left;color:#6B6660">
+              <th scope="col" style="padding:10px 20px;font-weight:500">Campo</th><th scope="col" style="padding:10px 20px;font-weight:500">Tipo</th><th scope="col" style="padding:10px 20px;font-weight:500">Privacy</th><th scope="col" style="padding:10px 20px;font-weight:500">Visibile a</th>
+            </tr></thead>
+            <tbody>
+              <sc-for list="{{fields}}" as="f" hint-placeholder-count="5">
+                <tr style="{{f.rowStyle}}">
+                  <td style="padding:12px 20px;font-weight:600">{{f.name}}</td>
+                  <td style="padding:12px 20px;color:#57524C">{{f.type}}</td>
+                  <td style="padding:12px 20px"><span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:{{f.pBg}};color:{{f.pFg}}">{{f.privacy}}</span></td>
+                  <td style="padding:12px 20px;font-size:13px">{{f.roles}}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </section>
+
+        <section aria-labelledby="h-newf" style="flex:2 1 320px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box">
+          <h2 id="h-newf" style="margin:0;font-size:17px;font-weight:650">Nuovo campo</h2>
+          <span style="display:flex;flex-direction:column;gap:5px">
+            <label for="nf-name" style="font-size:13px;font-weight:600">Nome del campo</label>
+            <input id="nf-name" type="text" value="{{nf.name}}" onInput="{{onNfName}}" placeholder="Es. Squadra preferita in trasferta" style="height:40px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;color:#161616;box-sizing:border-box;width:100%">
+          </span>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <span id="lbl-nft" style="font-size:13px;font-weight:600">Tipo</span>
+            <div role="radiogroup" aria-labelledby="lbl-nft" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{nfTypes}}" as="o" hint-placeholder-count="5"><button type="button" role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <span id="lbl-nfp" style="font-size:13px;font-weight:600">Classificazione privacy</span>
+            <div role="radiogroup" aria-labelledby="lbl-nfp" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{nfPrivacy}}" as="o" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+            <span style="font-size:12px;color:#57524C">{{nfPrivacyHint}}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <span id="lbl-nfr" style="font-size:13px;font-weight:600">Visibile a</span>
+            <div role="group" aria-labelledby="lbl-nfr" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{nfRoles}}" as="o" hint-placeholder-count="3"><button type="button" aria-pressed="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+          </div>
+          <sc-if value="{{nfHasErr}}" hint-placeholder-val="{{false}}"><p role="alert" style="margin:0;padding:10px 12px;border-radius:10px;background:#FCE3DE;color:#9F1D12;font-size:13px;font-weight:600">{{nf.err}}</p></sc-if>
+          <sc-if value="{{nfHasOk}}" hint-placeholder-val="{{false}}"><p role="status" style="margin:0;padding:10px 12px;border-radius:10px;background:#BFE3C8;font-size:13px;font-weight:600">{{nf.ok}}</p></sc-if>
+          <button type="button" onClick="{{addField}}" style="align-self:flex-start;height:40px;padding:0 18px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Aggiungi campo</button>
+        </section>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isPrezzi}}" hint-placeholder-val="{{false}}">
+      <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+        <section aria-labelledby="h-rules" style="flex:1 1 360px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box">
+          <h2 id="h-rules" style="margin:0 0 4px;font-size:17px;font-weight:650">Regole di prezzo</h2>
+          <span style="font-size:13px;color:#57524C;margin-bottom:8px">Si applicano in quest'ordine: prima le percentuali, poi gli importi fissi.</span>
+          <sc-for list="{{rules}}" as="r" hint-placeholder-count="3">
+            <div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #F3EDE3">
+              <span style="flex:none;min-width:64px;text-align:center;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:650;background:{{r.bg}}">{{r.amount}}</span>
+              <span style="flex:1;display:flex;flex-direction:column;gap:2px"><span id="{{r.id}}" style="font-size:14px;font-weight:650">{{r.name}}</span><span style="font-size:12px;color:#57524C">{{r.desc}}</span></span>
+              <button type="button" role="switch" aria-checked="{{r.on}}" aria-labelledby="{{r.id}}" onClick="{{r.toggle}}" style="{{r.swStyle}}"><span style="{{r.knobStyle}}"></span></button>
+            </div>
+          </sc-for>
+        </section>
+
+        <section aria-labelledby="h-case" style="flex:1.3 1 420px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box">
+          <h2 id="h-case" style="margin:0;font-size:17px;font-weight:650">Prova su un caso</h2>
+          <sc-for list="{{caseGroups}}" as="g" hint-placeholder-count="4">
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <span id="{{g.id}}" style="font-size:13px;font-weight:600">{{g.label}}</span>
+              <div role="radiogroup" aria-labelledby="{{g.id}}" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{g.options}}" as="o" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+            </div>
+          </sc-for>
+          <div aria-live="polite" style="display:flex;flex-direction:column;padding:14px 16px;border-radius:14px;background:#FBF4E6;border:1px solid #EFE7DA">
+            <sc-if value="{{caseDup}}" hint-placeholder-val="{{false}}"><p style="margin:0;font-size:14px;font-weight:600">{{caseDupText}}</p></sc-if>
+            <sc-if value="{{caseOk}}" hint-placeholder-val="{{true}}">
+              <div style="display:flex;flex-direction:column">
+                <sc-for list="{{caseSteps}}" as="s" hint-placeholder-count="4">
+                  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px solid #EFE7DA;font-size:14px">
+                    <span style="display:flex;flex-direction:column;gap:2px"><span style="{{s.labelStyle}}">{{s.label}}</span><span style="font-size:12px;color:#57524C">{{s.why}}</span></span>
+                    <span style="{{s.amountStyle}}">{{s.amount}}</span>
+                  </div>
+                </sc-for>
+                <div style="display:flex;justify-content:space-between;align-items:baseline;padding-top:10px;font-size:16px;font-weight:650"><span>Totale da pagare</span><span style="font-size:22px">{{caseTotal}}</span></div>
+              </div>
+            </sc-if>
+          </div>
+        </section>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isRuoli}}" hint-placeholder-val="{{false}}">
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+          <section aria-labelledby="h-roles" style="flex:1 1 260px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px 12px 14px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box">
+            <h2 id="h-roles" style="margin:0 8px;font-size:17px;font-weight:650">Ruoli</h2>
+            <span style="margin:0 8px 8px;font-size:13px;color:#57524C;line-height:1.45">Un ruolo è un insieme di permessi. L'ente combina i permessi della piattaforma, non ne crea di nuovi.</span>
+            <sc-for list="{{roleList}}" as="r" hint-placeholder-count="5">
+              <button type="button" aria-pressed="{{r.selected}}" onClick="{{r.pick}}" style="{{r.style}}">
+                <span style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;font-weight:650">{{r.name}}<sc-if value="{{r.locked}}" hint-placeholder-val="{{false}}"><span style="padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;background:#FFFFFF;border:1px solid #E6DDCF">Bloccato</span></sc-if></span>
+                <span style="font-size:12px;color:#57524C">{{r.meta}}</span>
+              </button>
+            </sc-for>
+            <sc-if value="{{nrClosed}}" hint-placeholder-val="{{true}}">
+              <button type="button" onClick="{{openNr}}" style="align-self:flex-start;margin:8px 8px 0;height:40px;padding:0 16px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Nuovo ruolo</button>
+            </sc-if>
+            <sc-if value="{{nrOpen}}" hint-placeholder-val="{{false}}">
+              <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;padding:12px 8px 0;border-top:1px solid #F3EDE3">
+                <label for="nr-name" style="font-size:13px;font-weight:600">Nome del nuovo ruolo</label>
+                <input id="nr-name" type="text" value="{{nr.name}}" onInput="{{onNrName}}" aria-invalid="{{nrInvalid}}" placeholder="Es. Responsabile magazzino" style="height:40px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;color:#161616;box-sizing:border-box;width:100%">
+                <sc-if value="{{nrHasErr}}" hint-placeholder-val="{{false}}"><p role="alert" style="margin:0;padding:10px 12px;border-radius:10px;background:#FCE3DE;color:#9F1D12;font-size:13px;font-weight:600">{{nr.err}}</p></sc-if>
+                <span style="font-size:12px;color:#57524C">Il ruolo nasce vuoto: poi scegli i permessi a destra.</span>
+                <div style="display:flex;flex-wrap:wrap;gap:8px">
+                  <button type="button" onClick="{{createRole}}" style="height:40px;padding:0 18px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Crea ruolo</button>
+                  <button type="button" onClick="{{cancelNr}}" style="height:40px;padding:0 16px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Annulla</button>
+                </div>
+              </div>
+            </sc-if>
+          </section>
+
+          <section aria-labelledby="h-rp" style="flex:2.6 1 480px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px">
+              <h2 id="h-rp" style="margin:0;font-size:17px;font-weight:650">Permessi · {{role.name}}</h2>
+              <span aria-live="polite" style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#F4EEE4">{{role.countText}}</span>
+            </div>
+            <span style="font-size:13px;color:#57524C;line-height:1.45">{{role.hint}}</span>
+            <sc-for list="{{permGroups}}" as="g" hint-placeholder-count="5">
+              <div role="group" aria-labelledby="{{g.id}}" style="display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid #F3EDE3">
+                <span id="{{g.id}}" style="font-size:13px;font-weight:650">{{g.label}}</span>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px">
+                  <sc-for list="{{g.perms}}" as="p" hint-placeholder-count="3">
+                    <button type="button" role="checkbox" aria-checked="{{p.on}}" aria-disabled="{{p.locked}}" onClick="{{p.toggle}}" style="{{p.style}}">
+                      <span style="{{p.boxStyle}}" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="{{p.tickStyle}}"><path d="M5 12l5 5L20 7"></path></svg></span>
+                      <span style="display:flex;flex-direction:column;align-items:flex-start;gap:4px">{{p.label}}<code style="font-size:12px;color:#57524C">{{p.code}}</code><sc-if value="{{p.ente}}" hint-placeholder-val="{{false}}"><span style="padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;background:#F8E08E">Solo a livello di ente</span></sc-if></span>
+                    </button>
+                  </sc-for>
+                </div>
+              </div>
+            </sc-for>
+            <span style="font-size:12px;color:#57524C;line-height:1.45;padding-top:10px;border-top:1px solid #F3EDE3">I permessi «Solo a livello di ente» valgono con ambito Tutto l'ente o Entità giuridica: in un ruolo assegnato a una sezione o a un'offerta non hanno effetto.</span>
+          </section>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+          <section aria-labelledby="h-asg" style="flex:3 1 680px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);overflow-x:auto">
+            <div style="padding:18px 20px 6px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px">
+              <h2 id="h-asg" style="margin:0;font-size:17px;font-weight:650">Assegnazioni</h2>
+              <span style="font-size:13px;color:#57524C">{{asgCount}}</span>
+            </div>
+            <sc-if value="{{hasAsgMsg}}" hint-placeholder-val="{{false}}"><p role="status" style="margin:4px 20px 8px;padding:10px 12px;border-radius:10px;background:#BFE3C8;font-size:13px;font-weight:600">{{asgMsg}}</p></sc-if>
+            <table style="width:100%;border-collapse:collapse;font-size:14px;min-width:560px">
+              <thead><tr style="text-align:left;color:#6B6660">
+                <th scope="col" style="padding:10px 20px;font-weight:500">Persona</th><th scope="col" style="padding:10px 12px;font-weight:500">Ruolo</th><th scope="col" style="padding:10px 12px;font-weight:500">Ambito</th><th scope="col" style="padding:10px 12px;font-weight:500">Dal</th><th scope="col" style="padding:10px 20px;font-weight:500;text-align:right">Azioni</th>
+              </tr></thead>
+              <tbody>
+                <sc-for list="{{asg}}" as="a" hint-placeholder-count="6">
+                  <tr style="{{a.rowStyle}}">
+                    <td style="padding:10px 20px;font-weight:600">{{a.person}}</td>
+                    <td style="padding:10px 12px"><span style="display:flex;flex-direction:column;gap:2px"><span>{{a.roleName}}</span><sc-if value="{{a.hasNote}}" hint-placeholder-val="{{false}}"><span style="font-size:12px;color:#57524C">{{a.note}}</span></sc-if></span></td>
+                    <td style="padding:10px 12px"><span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:{{a.bg}};white-space:nowrap">{{a.scope}}</span></td>
+                    <td style="padding:10px 12px;font-size:13px;color:#57524C;white-space:nowrap">{{a.since}}</td>
+                    <td style="padding:8px 20px;text-align:right"><button type="button" onClick="{{a.revoke}}" aria-label="{{a.revokeLabel}}" style="height:40px;padding:0 14px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:13px;font-weight:600;cursor:pointer">Revoca</button></td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+            <sc-if value="{{noAsg}}" hint-placeholder-val="{{false}}"><p style="margin:0;padding:16px 20px;font-size:14px;color:#57524C">Nessuna assegnazione: per ora opera solo l'amministratore.</p></sc-if>
+          </section>
+
+          <section aria-labelledby="h-na" style="flex:2 1 340px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box">
+            <h2 id="h-na" style="margin:0;font-size:17px;font-weight:650">Nuova assegnazione</h2>
+            <div style="display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;background:#F4EEE4">
+              <span id="lbl-actor" style="font-size:13px;font-weight:600">Stai assegnando come</span>
+              <div role="radiogroup" aria-labelledby="lbl-actor" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{actors}}" as="o" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+              <span style="font-size:12px;color:#57524C;line-height:1.45">{{actorHint}}</span>
+            </div>
+            <span style="display:flex;flex-direction:column;gap:5px">
+              <label for="na-person" style="font-size:13px;font-weight:600">Persona</label>
+              <select id="na-person" value="{{na.person}}" onChange="{{onNaPerson}}" style="height:40px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;color:#161616;box-sizing:border-box;width:100%">
+                <option value="">Scegli una persona</option>
+                <option value="Marta Bellini">Marta Bellini</option>
+                <option value="Giorgio Tessari">Giorgio Tessari</option>
+                <option value="Sergio Pace">Sergio Pace</option>
+                <option value="Laura Neri">Laura Neri</option>
+                <option value="Andrea Ricci">Andrea Ricci</option>
+                <option value="Elisa Neri">Elisa Neri</option>
+                <option value="Sara Pellegrini">Sara Pellegrini</option>
+                <option value="Chiara Fontana">Chiara Fontana</option>
+                <option value="Marco Testa">Marco Testa</option>
+                <option value="Paolo Riva">Paolo Riva</option>
+                <option value="Luigi Sartori">Luigi Sartori</option>
+              </select>
+            </span>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <span id="lbl-narole" style="font-size:13px;font-weight:600">Ruolo</span>
+              <div role="radiogroup" aria-labelledby="lbl-narole" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{naRoles}}" as="o" hint-placeholder-count="5"><button type="button" role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <span id="lbl-nascope" style="font-size:13px;font-weight:600">Ambito</span>
+              <div role="radiogroup" aria-labelledby="lbl-nascope" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{naScopes}}" as="o" hint-placeholder-count="5"><button type="button" role="radio" aria-checked="{{o.selected}}" aria-disabled="{{o.disabled}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+            </div>
+            <sc-if value="{{showSezAdmin}}" hint-placeholder-val="{{false}}">
+              <span style="display:flex;flex-direction:column;gap:5px">
+                <label for="na-sez" style="font-size:13px;font-weight:600">Sezione</label>
+                <select id="na-sez" value="{{na.sez}}" onChange="{{onNaSez}}" style="height:40px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;color:#161616;box-sizing:border-box;width:100%">
+                  <option value="">Scegli una sezione</option>
+                  <option value="calcio">Calcio</option>
+                  <option value="pallavolo">Pallavolo</option>
+                  <option value="nuoto">Nuoto</option>
+                  <option value="musica">Scuola di musica</option>
+                </select>
+              </span>
+            </sc-if>
+            <sc-if value="{{showSezResp}}" hint-placeholder-val="{{false}}">
+              <span style="display:flex;flex-direction:column;gap:5px">
+                <label for="na-sez-r" style="font-size:13px;font-weight:600">Sezione</label>
+                <select id="na-sez-r" value="musica" style="height:40px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;color:#161616;box-sizing:border-box;width:100%">
+                  <option value="musica">Scuola di musica</option>
+                </select>
+                <span style="font-size:12px;color:#57524C">Il tuo ambito è la Scuola di musica: puoi assegnare ruoli solo lì.</span>
+              </span>
+            </sc-if>
+            <sc-if value="{{showOff}}" hint-placeholder-val="{{false}}">
+              <span style="display:flex;flex-direction:column;gap:5px">
+                <label for="na-off" style="font-size:13px;font-weight:600">Offerta</label>
+                <select id="na-off" value="{{na.off}}" onChange="{{onNaOff}}" style="height:40px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;color:#161616;box-sizing:border-box;width:100%">
+                  <option value="">Scegli un'offerta</option>
+                  <option value="u12">Under 12 pallavolo</option>
+                  <option value="u14">Under 14 calcio</option>
+                  <option value="nuotob">Nuoto bambini</option>
+                  <option value="piano">Pianoforte 30 minuti</option>
+                  <option value="chitarra">Chitarra 45 minuti</option>
+                  <option value="teoria">Teoria e solfeggio livello 1</option>
+                </select>
+              </span>
+            </sc-if>
+            <sc-if value="{{hasEnteWarn}}" hint-placeholder-val="{{false}}"><p role="status" style="margin:0;padding:10px 12px;border-radius:10px;background:#F8E08E;color:#161616;font-size:13px;font-weight:600;line-height:1.45">{{enteWarn}}</p></sc-if>
+            <sc-if value="{{hasMissing}}" hint-placeholder-val="{{false}}"><p role="alert" style="margin:0;padding:10px 12px;border-radius:10px;background:#FCE3DE;color:#9F1D12;font-size:13px;font-weight:600;line-height:1.45">{{missingText}}</p></sc-if>
+            <sc-if value="{{naHasErr}}" hint-placeholder-val="{{false}}"><p role="alert" style="margin:0;padding:10px 12px;border-radius:10px;background:#FCE3DE;color:#9F1D12;font-size:13px;font-weight:600">{{na.err}}</p></sc-if>
+            <button type="button" onClick="{{assign}}" style="align-self:flex-start;height:44px;padding:0 20px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Assegna</button>
+            <p style="margin:0;padding-top:12px;border-top:1px solid #F3EDE3;font-size:13px;line-height:1.45"><strong style="font-weight:650">Più assegnazioni si sommano: ogni permesso vale nel suo ambito.</strong> Chi è tesoriere della pallavolo e allenatore dell'Under 14 calcio ha l'unione dei due ruoli, ciascuno nel proprio perimetro.</p>
+          </section>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isInteg}}" hint-placeholder-val="{{false}}">
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <section aria-labelledby="h-mail" style="background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:14px">
+          <h2 id="h-mail" style="margin:0;font-size:17px;font-weight:650">Email</h2>
+          <div role="radiogroup" aria-labelledby="h-mail" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">
+            <sc-for list="{{mailModes}}" as="m" hint-placeholder-count="2">
+              <button type="button" role="radio" aria-checked="{{m.selected}}" onClick="{{m.pick}}" style="{{m.style}}">
+                <span style="display:flex;align-items:center;gap:10px;font-size:15px;font-weight:650"><span style="{{m.dotStyle}}"></span>{{m.label}}</span>
+                <span style="font-size:13px;color:#57524C;line-height:1.45">{{m.desc}}</span>
+              </button>
+            </sc-for>
+          </div>
+          <sc-if value="{{isSmtp}}" hint-placeholder-val="{{false}}">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">
+              <sc-for list="{{smtpFields}}" as="sf" hint-placeholder-count="4">
+                <span style="display:flex;flex-direction:column;gap:5px">
+                  <label for="{{sf.id}}" style="font-size:13px;font-weight:600">{{sf.label}}</label>
+                  <input id="{{sf.id}}" type="{{sf.type}}" value="{{sf.value}}" onInput="{{sf.onInput}}" placeholder="{{sf.ph}}" style="height:40px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;color:#161616;box-sizing:border-box;width:100%">
+                </span>
+              </sc-for>
+            </div>
+          </sc-if>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+            <button type="button" onClick="{{testMail}}" style="height:40px;padding:0 18px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Prova</button>
+            <sc-if value="{{hasMailResult}}" hint-placeholder-val="{{false}}">
+              <span role="status" style="padding:8px 14px;border-radius:12px;font-size:13px;font-weight:600;background:{{mailResult.bg}};color:{{mailResult.fg}}">{{mailResult.text}}</span>
+            </sc-if>
+          </div>
+        </section>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start">
+          <section aria-labelledby="h-pay" style="background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:12px">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+              <h2 id="h-pay" style="margin:0;font-size:17px;font-weight:650">Pagamenti · Stripe Connect</h2>
+              <span style="display:flex;gap:6px"><span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#BFE3C8">Collegato</span><span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#BFE3C8">Verificato</span></span>
+            </div>
+            <dl style="margin:0;display:flex;flex-direction:column">
+              <div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #F3EDE3;font-size:14px"><dt style="color:#57524C">Conto intestato a</dt><dd style="margin:0;font-weight:600">Polisportiva Riva Verde ASD</dd></div>
+              <div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #F3EDE3;font-size:14px"><dt style="color:#57524C">Metodi attivi</dt><dd style="margin:0;font-weight:600">Carta, addebito SEPA</dd></div>
+              <div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #F3EDE3;font-size:14px"><dt style="color:#57524C">Accrediti sul conto</dt><dd style="margin:0;font-weight:600">Ogni lunedì</dd></div>
+              <div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #F3EDE3;font-size:14px"><dt style="color:#57524C">Verifica dell'identità</dt><dd style="margin:0;font-weight:600">Completata il 20/06/2027</dd></div>
+            </dl>
+          </section>
+          <section aria-labelledby="h-fe" style="background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:12px">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+              <h2 id="h-fe" style="margin:0;font-size:17px;font-weight:650">Fattura elettronica</h2>
+              <span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:{{feBg}}">{{feState}}</span>
+            </div>
+            <span style="font-size:14px;color:#57524C;line-height:1.5">Serve per sponsorizzazioni e attività commerciali. Le fatture partono dal gestionale tramite un intermediario accreditato al Sistema di Interscambio.</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;border-top:1px solid #F3EDE3">
+              <span id="lbl-fe" style="font-size:14px;font-weight:600">Attiva la fattura elettronica</span>
+              <button type="button" role="switch" aria-checked="{{fe.on}}" aria-labelledby="lbl-fe" onClick="{{toggleFe}}" style="{{fe.swStyle}}"><span style="{{fe.knobStyle}}"></span></button>
+            </div>
+            <sc-if value="{{feOn}}" hint-placeholder-val="{{false}}"><span style="font-size:13px;line-height:1.45">Prossimo passo: indica partita IVA e codice destinatario dell'intermediario. Fino ad allora le fatture restano in bozza.</span></sc-if>
+          </section>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isWebhook}}" hint-placeholder-val="{{false}}">
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+          <section aria-labelledby="h-hooks" style="flex:3 1 480px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box">
+            <h2 id="h-hooks" style="margin:0 0 4px;font-size:17px;font-weight:650">Webhook</h2>
+            <span style="font-size:13px;color:#57524C;margin-bottom:8px">Chiamano un indirizzo esterno quando succede qualcosa, ad esempio per accendere le luci del campo.</span>
+            <sc-for list="{{hooks}}" as="w" hint-placeholder-count="2">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #F3EDE3">
+                <span style="flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:3px">
+                  <span id="{{w.id}}" style="font-size:14px;font-weight:650">{{w.name}}</span>
+                  <span style="font-size:13px">{{w.when}}</span>
+                  <code style="font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#57524C;overflow-wrap:anywhere">POST {{w.url}}</code>
+                </span>
+                <button type="button" onClick="{{w.test}}" aria-label="{{w.testLabel}}" style="height:34px;padding:0 12px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:13px;font-weight:600;cursor:pointer">Invia prova</button>
+                <button type="button" role="switch" aria-checked="{{w.on}}" aria-labelledby="{{w.id}}" onClick="{{w.toggle}}" style="{{w.swStyle}}"><span style="{{w.knobStyle}}"></span></button>
+              </div>
+            </sc-for>
+          </section>
+
+          <section aria-labelledby="h-newh" style="flex:2 1 320px;min-width:0;background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box">
+            <h2 id="h-newh" style="margin:0;font-size:17px;font-weight:650">Nuovo webhook</h2>
+            <span style="display:flex;flex-direction:column;gap:5px">
+              <label for="nh-name" style="font-size:13px;font-weight:600">Nome</label>
+              <input id="nh-name" type="text" value="{{nh.name}}" onInput="{{onNhName}}" placeholder="Es. Riscaldamento palestra" style="height:40px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;color:#161616;box-sizing:border-box;width:100%">
+            </span>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <span id="lbl-nhe" style="font-size:13px;font-weight:600">Quando</span>
+              <div role="radiogroup" aria-labelledby="lbl-nhe" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{nhEvents}}" as="o" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{o.selected}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+            </div>
+            <sc-if value="{{nhTimed}}" hint-placeholder-val="{{true}}">
+              <span style="display:flex;flex-direction:column;gap:5px">
+                <label for="nh-off" style="font-size:13px;font-weight:600">Scostamento in minuti (negativo = prima)</label>
+                <input id="nh-off" type="number" step="5" value="{{nh.offset}}" onInput="{{onNhOffset}}" style="height:40px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;color:#161616;box-sizing:border-box;width:100%">
+              </span>
+            </sc-if>
+            <span style="display:flex;flex-direction:column;gap:5px">
+              <label for="nh-url" style="font-size:13px;font-weight:600">Indirizzo da chiamare</label>
+              <input id="nh-url" type="url" value="{{nh.url}}" onInput="{{onNhUrl}}" placeholder="https://" style="height:40px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;color:#161616;box-sizing:border-box;width:100%">
+            </span>
+            <sc-if value="{{nhHasErr}}" hint-placeholder-val="{{false}}"><p role="alert" style="margin:0;padding:10px 12px;border-radius:10px;background:#FCE3DE;color:#9F1D12;font-size:13px;font-weight:600">{{nh.err}}</p></sc-if>
+            <button type="button" onClick="{{addHook}}" style="align-self:flex-start;height:40px;padding:0 18px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Salva webhook</button>
+          </section>
+        </div>
+
+        <section aria-labelledby="h-log" style="background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);overflow-x:auto">
+          <h2 id="h-log" style="margin:0;padding:18px 20px 4px;font-size:17px;font-weight:650">Registro delle consegne</h2>
+          <table style="width:100%;border-collapse:collapse;font-size:14px;min-width:640px">
+            <thead><tr style="text-align:left;color:#6B6660">
+              <th scope="col" style="padding:10px 20px;font-weight:500">Quando</th><th scope="col" style="padding:10px 20px;font-weight:500">Webhook</th><th scope="col" style="padding:10px 20px;font-weight:500">Esito</th><th scope="col" style="padding:10px 20px;font-weight:500">Durata</th><th scope="col" style="padding:10px 20px;font-weight:500;text-align:right">Azioni</th>
+            </tr></thead>
+            <tbody>
+              <sc-for list="{{log}}" as="l" hint-placeholder-count="4">
+                <tr style="border-top:1px solid #F3EDE3">
+                  <td style="padding:10px 20px;font-size:13px;color:#57524C;white-space:nowrap">{{l.time}}</td>
+                  <td style="padding:10px 20px"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:600">{{l.hook}}</span><span style="font-size:12px;color:#57524C">{{l.note}}</span></span></td>
+                  <td style="padding:10px 20px"><span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:{{l.bg}};color:{{l.fg}}">{{l.code}}</span></td>
+                  <td style="padding:10px 20px;font-size:13px">{{l.ms}}</td>
+                  <td style="padding:10px 20px;text-align:right"><sc-if value="{{l.failed}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{l.retry}}" style="height:32px;padding:0 12px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:13px;font-weight:600;cursor:pointer">Riprova</button></sc-if></td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isProfili}}" hint-placeholder-val="{{false}}">
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <section aria-labelledby="h-prof" style="display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <h2 id="h-prof" style="margin:0;font-size:18px;font-weight:650">Profili applicati</h2>
+            <span style="font-size:13px;color:#57524C">Un profilo porta vocabolario, campi, modelli di documento ed esportazioni pronti per un tipo di attività. Applicarlo aggiunge, non cancella nulla.</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;align-items:start">
+            <sc-for list="{{applied}}" as="p" hint-placeholder-count="2">
+              <article style="background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:10px">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+                  <h3 style="margin:0;font-size:16px;font-weight:650">{{p.name}}</h3>
+                  <span style="display:flex;gap:6px"><span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#BFE3C8">Applicato</span><span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#F4EEE4">Versione {{p.version}}</span></span>
+                </div>
+                <span style="font-size:13px;color:#57524C">{{p.date}}</span>
+                <span style="font-size:14px;line-height:1.5">{{p.includes}}</span>
+                <sc-if value="{{p.hasUpdate}}" hint-placeholder-val="{{false}}">
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:#F8E08E">
+                    <span style="flex:1 1 200px;font-size:13px;line-height:1.45"><strong style="font-weight:650">Disponibile la versione {{p.next}}.</strong> {{p.changes}}</span>
+                    <button type="button" onClick="{{p.update}}" style="height:36px;padding:0 14px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer">Aggiorna alla {{p.next}}</button>
+                  </div>
+                </sc-if>
+              </article>
+            </sc-for>
+          </div>
+        </section>
+        <section aria-labelledby="h-prof2" style="background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:4px">
+          <h2 id="h-prof2" style="margin:0 0 8px;font-size:17px;font-weight:650">Altri profili disponibili</h2>
+          <sc-for list="{{available}}" as="p" hint-placeholder-count="3">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #F3EDE3">
+              <span style="flex:1 1 300px;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:650">{{p.name}} <span style="font-weight:500;color:#57524C">· versione {{p.version}}</span></span><span style="font-size:13px;color:#57524C">{{p.includes}}</span></span>
+              <button type="button" onClick="{{p.apply}}" aria-label="{{p.applyLabel}}" style="height:36px;padding:0 14px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:13px;font-weight:600;cursor:pointer">Applica</button>
+            </div>
+          </sc-for>
+          <sc-if value="{{noAvailable}}" hint-placeholder-val="{{false}}"><p style="margin:0;font-size:14px;color:#57524C">Hai applicato tutti i profili disponibili.</p></sc-if>
+        </section>
+      </div>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const P = (s) => Object.fromEntries(s.split(' ').map((k) => [k, true]));
+    this.state = {
+      tab: 'struttura', unit: 'musica', vocab: {},
+      fields: [
+        { name: 'Taglia maglia', type: 'Scelta (XS–XXL)', privacy: 'Comune', roles: ['Segreteria', 'Allenatori e maestri'] },
+        { name: 'Ruolo in campo', type: 'Scelta', privacy: 'Comune', roles: ['Segreteria', 'Allenatori e maestri'] },
+        { name: 'Numero di maglia', type: 'Numero', privacy: 'Comune', roles: ['Segreteria', 'Allenatori e maestri', 'Famiglie'] },
+        { name: 'Piede o mano preferita', type: 'Scelta', privacy: 'Riservato', roles: ['Allenatori e maestri'] },
+        { name: 'Allergie e intolleranze', type: 'Testo', privacy: 'Dato particolare (art. 9)', roles: ['Segreteria', 'Allenatori e maestri'] }
+      ],
+      nf: { name: '', type: 'Testo', privacy: 'Comune', roles: { 'Segreteria': true }, err: '', ok: '' },
+      newIdx: -1,
+      rulesOn: { sport: true, fratelli: true, tardiva: true },
+      caseFam: 'ferrari', caseMember: 'Tommaso', caseOffer: 'piano', caseDate: 'oggi',
+      roles: [
+        { id: 'admin', name: 'Amministratore', locked: true, perms: {} },
+        { id: 'segr', name: 'Segreteria', perms: P('person.read person.write health_data.read enrollment.read enrollment.approve enrollment.reject payment.record movement.read occurrence.record occurrence.correct member_register.manage') },
+        { id: 'tes', name: 'Tesoriere', perms: P('person.read enrollment.read payment.record payment.void movement.read price_list.write rate.formula receipt.numbering tax_rule.write') },
+        { id: 'resp', name: 'Responsabile di sezione', perms: P('person.read person.write enrollment.read enrollment.approve enrollment.reject payment.record movement.read price_list.write occurrence.record occurrence.correct occurrence.cancel occurrence.move occurrence.create recovery.grant role.assign') },
+        { id: 'maestro', name: 'Maestro / allenatore', perms: P('person.read occurrence.record occurrence.cancel occurrence.move occurrence.create recovery.grant') }
+      ],
+      roleSel: 'segr', roleSeq: 1,
+      nr: { open: false, name: '', err: '' },
+      asg: [
+        { id: 1, person: 'Marta Bellini', roleId: 'segr', kind: 'ente', scope: 'Tutto l\'ente', bg: '#F4EEE4', since: '01/09/2025' },
+        { id: 2, person: 'Giorgio Tessari', roleId: 'tes', kind: 'ente', scope: 'Tutto l\'ente', bg: '#F4EEE4', since: '01/09/2025' },
+        { id: 3, person: 'Sergio Pace', roleId: 'tes', kind: 'sezione', scope: 'Sezione Pallavolo', bg: '#AECBF4', since: '01/09/2026' },
+        { id: 4, person: 'Laura Neri', roleId: 'resp', kind: 'sezione', scope: 'Sezione Scuola di musica', bg: '#F8AF8F', since: '01/09/2026' },
+        { id: 5, person: 'Andrea Ricci', roleId: 'maestro', kind: 'persone', scope: 'Solo i propri allievi', bg: '#F4EEE4', since: '01/09/2027' },
+        { id: 6, person: 'Chiara Fontana', roleId: 'maestro', kind: 'offerta', scope: 'Offerta Under 12 pallavolo', bg: '#AECBF4', since: '01/09/2027' }
+      ],
+      asgSeq: 7, lastAsg: 0, asgMsg: '',
+      actor: 'admin',
+      na: { person: '', role: '', scope: 'ente', sez: '', off: '', err: '' },
+      mailMode: 'platform', smtp: { host: 'smtp.rivaverde.example.org', port: '587', user: 'segreteria@rivaverde.example.org', pass: '' }, mailResult: null,
+      feOn: false,
+      hooks: [
+        { id: 'h1', name: 'Luci campo 2 accese', event: 'Inizio prenotazione', offset: -5, url: 'https://domotica.rivaverde.example.org/campo2/luci/on', on: true },
+        { id: 'h2', name: 'Luci campo 2 spente', event: 'Fine prenotazione', offset: 30, url: 'https://domotica.rivaverde.example.org/campo2/luci/off', on: true }
+      ],
+      nh: { name: '', event: 'Inizio prenotazione', offset: '0', url: '', err: '' },
+      log: [
+        { id: 1, time: '05/09 17:55', hook: 'Luci campo 2 accese', note: 'Prenotazione campo 2 · Rossi, 4 persone, 18:00', code: '200 OK', ms: '184 ms', ok: true },
+        { id: 2, time: '04/09 21:30', hook: 'Luci campo 2 spente', note: 'Fine prenotazione Amatori, 21:00', code: '200 OK', ms: '201 ms', ok: true },
+        { id: 3, time: '04/09 19:25', hook: 'Luci campo 2 accese', note: 'Prenotazione Amatori, 19:30', code: 'Errore 503', ms: '2,1 s', ok: false },
+        { id: 4, time: '03/09 17:55', hook: 'Luci campo 2 accese', note: 'Prenotazione campo 2 · Bertolini, 10 persone, 18:00', code: '200 OK', ms: '176 ms', ok: true }
+      ],
+      logSeq: 5,
+      profileVersion: { musica: '2.4' },
+      appliedExtra: {}
+    };
+  }
+  pill(active, small) {
+    return 'height:' + (small ? '34px' : '36px') + ';padding:0 ' + (small ? '12px' : '14px') + ';border-radius:999px;font:inherit;font-size:' + (small ? '13px' : '14px') + ';font-weight:600;cursor:pointer;' + (active ? 'background:#161616;color:#FFFFFF;border:1px solid #161616;' : 'background:#FFFFFF;color:#161616;border:1px solid #E6DDCF;');
+  }
+  sw(on, locked) {
+    return {
+      on: on ? 'true' : 'false',
+      swStyle: 'flex:none;width:44px;height:26px;border-radius:999px;border:0;padding:3px;display:inline-flex;box-sizing:border-box;justify-content:' + (on ? 'flex-end' : 'flex-start') + ';background:' + (on ? (locked ? '#8A847C' : '#161616') : '#E6DDCF') + ';cursor:' + (locked ? 'not-allowed' : 'pointer'),
+      knobStyle: 'width:20px;height:20px;border-radius:50%;background:#FFFFFF;display:block'
+    };
+  }
+  eur(n) {
+    const [i, d] = Math.abs(n).toFixed(Number.isInteger(n) ? 0 : 2).split('.');
+    return i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (d ? ',' + d : '') + ' €';
+  }
+  renderVals() {
+    const st = this.state;
+    const NAV = [['Home', 'AdminHome.dc.html'], ['Iscrizioni', 'AdminIscrizioni.dc.html'], ['Persone', 'AdminPersone.dc.html'], ['Incassi', 'AdminIncasso.dc.html'], ['Calendario e registro', 'AdminCalendario.dc.html'], ['Eventi', 'AdminEventi.dc.html'], ['Inventario', 'AdminInventario.dc.html'], ['Esportazioni', 'AdminEsportazioni.dc.html'], ['Documenti e identità', 'AdminDocumenti.dc.html'], ['Impostazioni', 'AdminImpostazioni.dc.html']];
+    const nav = NAV.map(([label, href]) => {
+      const on = href === 'AdminImpostazioni.dc.html';
+      return { label, href, current: on ? 'page' : 'false', style: 'display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border-radius:10px;text-decoration:none;font-size:14px;' + (on ? 'background:#F4EEE4;color:#161616;font-weight:650;' : 'color:#2B2926;') };
+    });
+    const tabDefs = [['struttura', 'Struttura'], ['campi', 'Campi personalizzati'], ['prezzi', 'Regole di prezzo'], ['ruoli', 'Ruoli e permessi'], ['integ', 'Integrazioni'], ['webhook', 'Webhook'], ['profili', 'Profili']];
+    const tabs = tabDefs.map(([k, label]) => ({ label, selected: st.tab === k ? 'true' : 'false', pick: () => this.setState({ tab: k }), style: this.pill(st.tab === k) }));
+
+    // Struttura
+    const unitDefs = [
+      { id: 'calcio', name: 'Calcio', type: 'Sezione sportiva', dot: '#5DB076', p: 'Atleta', s: 'Allenatore', m: 'Allenamento', ex: { staff: 'Marco Testa', who: 'Luca Moretti', day: 'martedì 10 settembre, 18:30' } },
+      { id: 'pallavolo', name: 'Pallavolo', type: 'Sezione sportiva', dot: '#5B8FD9', p: 'Atleta', s: 'Allenatrice', m: 'Allenamento', ex: { staff: 'Chiara Fontana', who: 'Giulia Ferrari', day: 'lunedì 9 settembre, 17:30' } },
+      { id: 'nuoto', name: 'Nuoto', type: 'Sezione sportiva', dot: '#9A79E0', p: 'Atleta', s: 'Istruttore', m: 'Lezione', ex: { staff: 'Paolo Riva', who: 'Sofia Conti', day: 'martedì 10 settembre, 18:00' } },
+      { id: 'musica', name: 'Scuola di musica', type: 'Scuola', dot: '#E9805A', p: 'Allievo', s: 'Maestro', m: 'Lezione', ex: { staff: 'Andrea Ricci', who: 'Matteo Rinaldi', day: 'martedì 10 settembre, 15:00' } },
+      { id: 'banda', name: 'Banda giovanile', type: 'Gruppo · Scuola di musica', dot: '#E9805A', p: 'Musicista', s: 'Direttore', m: 'Prova', ex: { staff: 'Luigi Sartori', who: 'Martina Zorzi', day: 'venerdì 13 settembre, 20:30' } }
+    ];
+    const vocabOf = (u) => ({ p: u.p, s: u.s, m: u.m, ...(st.vocab[u.id] || {}) });
+    const units = unitDefs.map((u) => {
+      const v = vocabOf(u);
+      const on = st.unit === u.id;
+      return {
+        name: u.name, type: u.type, dot: u.dot, vocab: v.p + ' · ' + v.s + ' · ' + v.m,
+        selected: on ? 'true' : 'false', pick: () => this.setState({ unit: u.id }),
+        style: 'display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.8fr);gap:12px;align-items:center;width:100%;text-align:left;padding:12px 20px;border:0;border-top:1px solid #F3EDE3;font:inherit;font-size:14px;color:#161616;cursor:pointer;background:' + (on ? '#F4EEE4' : '#FFFFFF')
+      };
+    });
+    const U = unitDefs.find((u) => u.id === st.unit);
+    const UV = vocabOf(U);
+    const setVocab = (k) => (e) => this.setState({ vocab: { ...st.vocab, [U.id]: { ...(st.vocab[U.id] || {}), [k]: e.target.value } } });
+    const vocabFields = [['v-p', 'Chi partecipa', 'p'], ['v-s', 'Chi insegna o guida', 's'], ['v-m', 'L\'incontro', 'm']].map(([id, label, k]) => ({ id, label, value: UV[k], onInput: setVocab(k) }));
+
+    // Campi personalizzati
+    const pColors = { 'Comune': ['#BFE3C8', '#161616'], 'Dato particolare (art. 9)': ['#FCE3DE', '#9F1D12'], 'Riservato': ['#AECBF4', '#161616'] };
+    const fields = st.fields.map((f, i) => ({ ...f, roles: f.roles.join(', '), pBg: pColors[f.privacy][0], pFg: pColors[f.privacy][1], rowStyle: 'border-top:1px solid #F3EDE3;' + (i === st.newIdx ? 'background:#FBF4E6' : '') }));
+    const nf = st.nf;
+    const setNf = (patch) => this.setState({ nf: { ...st.nf, ...patch, err: '', ok: '' } });
+    const privacyHints = { 'Comune': 'Dato ordinario, visibile ai ruoli scelti.', 'Dato particolare (art. 9)': 'Salute, convinzioni, origine (art. 9 GDPR): serve il permesso «Leggi i dati sanitari», mai visibile alle famiglie degli altri, esportato solo con conferma; ogni accesso resta nel registro.', 'Riservato': 'Dato non particolare ma delicato: visibile solo ai ruoli scelti e mai esportato senza conferma.' };
+    const roleNames = ['Segreteria', 'Allenatori e maestri', 'Famiglie'];
+    const addField = () => {
+      const name = nf.name.trim();
+      const roles = roleNames.filter((r) => nf.roles[r]);
+      let err = '';
+      if (!name) err = 'Scrivi il nome del campo.';
+      else if (st.fields.some((f) => f.name.toLowerCase() === name.toLowerCase())) err = 'Esiste già un campo con questo nome nel gruppo.';
+      else if (!roles.length) err = 'Scegli almeno un ruolo che può vedere il campo.';
+      if (err) { this.setState({ nf: { ...nf, err, ok: '' } }); return; }
+      this.setState({
+        fields: st.fields.concat([{ name, type: nf.type, privacy: nf.privacy, roles }]),
+        newIdx: st.fields.length,
+        nf: { name: '', type: 'Testo', privacy: 'Comune', roles: { 'Segreteria': true }, err: '', ok: 'Campo «' + name + '» aggiunto al gruppo Dati sportivi.' }
+      });
+    };
+
+    // Regole di prezzo e caso di prova
+    const ruleDefs = [
+      { id: 'sport', name: 'Seconda attività', amount: '−15%', bg: '#AECBF4', desc: 'Sulla seconda attività della stessa persona.' },
+      { id: 'fratelli', name: 'Sconto fratelli', amount: '−50 €', bg: '#BFE3C8', desc: 'Sulla prima attività di ogni figlio dopo il primo iscritto nella stessa sezione.' },
+      { id: 'tardiva', name: 'Iscrizione tardiva', amount: '+10 €', bg: '#F8E08E', desc: 'Per le iscrizioni ricevute dopo il 30 settembre.' }
+    ];
+    const rules = ruleDefs.map((r) => ({ ...r, id: 'rule-' + r.id, ...this.sw(st.rulesOn[r.id]), toggle: () => this.setState({ rulesOn: { ...st.rulesOn, [r.id]: !st.rulesOn[r.id] } }) }));
+    // [nome, retta, sezione, quota associativa inclusa nella retta]
+    const offers = { pallavolo: ['Pallavolo Under 12', 380, 'Pallavolo', false], calcio: ['Calcio Under 14', 455, 'Calcio', false], nuoto: ['Nuoto bambini', 270, 'Nuoto', false], piano: ['Pianoforte 30 minuti', 450, 'Scuola di musica', true], chitarra: ['Chitarra 45 minuti', 640, 'Scuola di musica', true], teoria: ['Teoria e solfeggio', 180, 'Scuola di musica', true] };
+    const fams = {
+      ferrari: { label: 'Ferrari', members: [{ name: 'Giulia', has: ['pallavolo'] }, { name: 'Tommaso', has: [] }] },
+      moretti: { label: 'Moretti', members: [{ name: 'Luca', has: ['calcio'] }] },
+      rinaldi: { label: 'Rinaldi', members: [{ name: 'Matteo', has: ['chitarra'] }] },
+      conti: { label: 'Conti Bassi', members: [{ name: 'Sofia', has: ['nuoto'] }] }
+    };
+    const fam = fams[st.caseFam];
+    const member = fam.members.find((x) => x.name === st.caseMember) || fam.members[0];
+    const [offerName, price, offerSec, quotaIncl] = offers[st.caseOffer];
+    const others = fam.members.filter((x) => x.name !== member.name && x.has.some((h) => offers[h][2] === offerSec));
+    const dup = member.has.includes(st.caseOffer);
+    const steps = [{ label: 'Retta di ' + offerName, why: 'Listino 2027/28' + (quotaIncl ? ' · quota associativa inclusa' : ''), amount: this.eur(price), applied: true }];
+    let total = price;
+    const hasOther = member.has.length > 0;
+    if (quotaIncl) steps.push({ label: 'Quota associativa 2027/28', why: 'Inclusa nella retta della scuola di musica', amount: '—', applied: false });
+    else if (hasOther) steps.push({ label: 'Quota associativa 2027/28', why: 'Non dovuta: già compresa in ' + offers[member.has[0]][0], amount: '—', applied: false });
+    else { total += 40; steps.push({ label: 'Quota associativa 2027/28 di ' + member.name, why: 'Non scontabile: rende socio chi partecipa', amount: '+ 40 €', applied: true }); }
+    if (st.rulesOn.sport && hasOther) {
+      const cut = Math.round(price * 0.15 * 100) / 100;
+      total -= cut;
+      steps.push({ label: 'Seconda attività −15%', why: member.name + ' ha già ' + offers[member.has[0]][0], amount: '− ' + this.eur(cut), applied: true });
+    } else steps.push({ label: 'Seconda attività', why: st.rulesOn.sport ? 'Non si applica: è la prima attività di ' + member.name : 'Regola disattivata', amount: '—', applied: false });
+    if (st.rulesOn.fratelli && !hasOther && others.length) {
+      total -= 50;
+      steps.push({ label: 'Sconto fratelli', why: others[0].name + ' è già iscritta in ' + offerSec, amount: '− 50 €', applied: true });
+    } else steps.push({ label: 'Sconto fratelli', why: !st.rulesOn.fratelli ? 'Regola disattivata' : (hasOther ? 'Non si applica: vale solo sulla prima attività' : 'Non si applica: nessun altro figlio iscritto in ' + offerSec), amount: '—', applied: false });
+    if (st.rulesOn.tardiva && st.caseDate === 'tardi') {
+      total += 10;
+      steps.push({ label: 'Iscrizione tardiva', why: 'Iscrizione del 15 ottobre, dopo il 30 settembre', amount: '+ 10 €', applied: true });
+    } else steps.push({ label: 'Iscrizione tardiva', why: st.rulesOn.tardiva ? 'Non si applica: iscrizione entro il 30 settembre' : 'Regola disattivata', amount: '—', applied: false });
+    const caseSteps = steps.map((s) => ({ ...s, labelStyle: s.applied ? 'font-weight:650' : 'color:#57524C', amountStyle: s.applied ? 'font-weight:650;white-space:nowrap' : 'color:#57524C' }));
+    const opt = (list, cur, set) => list.map(([v, label]) => ({ label, selected: cur === v ? 'true' : 'false', pick: () => this.setState(set(v)), style: this.pill(cur === v, true) }));
+    const caseGroups = [
+      { id: 'cg-fam', label: 'Famiglia', options: opt(Object.keys(fams).map((k) => [k, fams[k].label]), st.caseFam, (v) => ({ caseFam: v, caseMember: fams[v].members[fams[v].members.length - 1].name })) },
+      { id: 'cg-mem', label: 'Per chi', options: opt(fam.members.map((x) => [x.name, x.name + (x.has.length ? ' · ha già un corso' : ' · prima iscrizione')]), member.name, (v) => ({ caseMember: v })) },
+      { id: 'cg-off', label: 'Offerta', options: opt(Object.keys(offers).map((k) => [k, offers[k][0] + ' · ' + offers[k][1] + ' €' + (offers[k][3] ? '' : ' + quota')]), st.caseOffer, (v) => ({ caseOffer: v })) },
+      { id: 'cg-date', label: 'Data dell\'iscrizione', options: opt([['oggi', 'Oggi, 5 settembre'], ['tardi', '15 ottobre']], st.caseDate, (v) => ({ caseDate: v })) }
+    ];
+
+    // Ruoli e permessi (analisi funzionale §4.1): permessi granulari, ruoli, assegnazioni con ambito
+    const permGroupDefs = [
+      ['persone', 'Persone', [['person.read', 'Leggi le schede', 'leggi schede'], ['person.write', 'Modifica le schede', 'modifica schede'], ['health_data.read', 'Leggi i dati sanitari', 'leggi dati sanitari']]],
+      ['iscr', 'Iscrizioni', [['enrollment.read', 'Leggi le iscrizioni', 'leggi iscrizioni'], ['enrollment.approve', 'Approva le iscrizioni', 'approva iscrizioni'], ['enrollment.reject', 'Rifiuta le iscrizioni', 'rifiuta iscrizioni']]],
+      ['soldi', 'Soldi', [['payment.record', 'Registra un incasso', 'registra incasso'], ['payment.void', 'Annulla un incasso', 'annulla incasso'], ['movement.read', 'Leggi la prima nota', 'leggi prima nota'], ['price_list.write', 'Modifica i listini', 'modifica listini'], ['rate.formula', 'Scrivi formule di prezzo', 'formule di prezzo']]],
+      ['reg', 'Lezioni e registro', [['occurrence.record', 'Compila il registro', 'compila registro'], ['occurrence.cancel', 'Annulla una lezione', 'annulla lezione'], ['occurrence.move', 'Sposta una lezione', 'sposta lezione'], ['occurrence.create', 'Crea una lezione extra', 'lezione extra'], ['recovery.grant', 'Concedi un recupero', 'concedi recupero'], ['occurrence.correct', 'Correggi lezioni chiuse', 'correggi lezioni chiuse']]],
+      ['amm', 'Amministrazione', [['role.assign', 'Assegna ruoli', 'assegna ruoli'], ['receipt.numbering', 'Numerazione ricevute', 'numerazione ricevute', true], ['tax_rule.write', 'Regole fiscali', 'regole fiscali', true], ['member_register.manage', 'Libro soci', 'libro soci', true], ['integration.manage', 'Integrazioni', 'integrazioni', true]]]
+    ];
+    const permDefs = permGroupDefs.flatMap(([, , list]) => list.map(([key, label, sh, ente]) => ({ key, label, sh, ente: Boolean(ente) })));
+    const PD = Object.fromEntries(permDefs.map((p) => [p.key, p]));
+    const short = (k) => PD[k].sh;
+    const permsOf = (r) => permDefs.filter((p) => r.locked || r.perms[p.key]).map((p) => p.key);
+    const roleById = (id) => st.roles.find((r) => r.id === id);
+    const R = roleById(st.roleSel) || st.roles[0];
+    const RP = permsOf(R);
+    const roleList = st.roles.map((r) => {
+      const n = permsOf(r).length;
+      const a = st.asg.filter((x) => x.roleId === r.id).length;
+      const on = r.id === R.id;
+      return {
+        name: r.name, locked: Boolean(r.locked), selected: on ? 'true' : 'false',
+        meta: n + (n === 1 ? ' permesso' : ' permessi') + (a ? ' · ' + a + (a === 1 ? ' assegnazione' : ' assegnazioni') : ''),
+        pick: () => this.setState({ roleSel: r.id }),
+        style: 'display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;width:100%;min-height:52px;text-align:left;padding:8px 12px;border:0;border-radius:12px;font:inherit;color:#161616;cursor:pointer;background:' + (on ? '#F4EEE4' : '#FFFFFF')
+      };
+    });
+    const togglePerm = (key) => this.setState({ roles: st.roles.map((r) => (r.id === R.id ? { ...r, perms: { ...r.perms, [key]: !r.perms[key] } } : r)) });
+    const permGroups = permGroupDefs.map(([id, label, list]) => ({
+      id: 'pg-' + id, label,
+      perms: list.map(([key, plabel, , ente]) => {
+        const on = RP.includes(key);
+        return {
+          label: plabel, code: key, ente: Boolean(ente), on: on ? 'true' : 'false', locked: R.locked ? 'true' : 'false',
+          toggle: () => { if (!R.locked) togglePerm(key); },
+          style: 'display:flex;align-items:flex-start;gap:10px;width:100%;min-height:44px;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid #E6DDCF;font:inherit;font-size:14px;color:#161616;text-align:left;cursor:' + (R.locked ? 'not-allowed' : 'pointer') + ';background:' + (on ? '#FBF4E6' : '#FFFFFF'),
+          boxStyle: 'flex:none;width:20px;height:20px;border-radius:6px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;' + (on ? 'border:0;background:' + (R.locked ? '#8A847C' : '#161616') : 'border:1.5px solid #8A847C;background:#FFFFFF'),
+          tickStyle: 'display:block;opacity:' + (on ? '1' : '0')
+        };
+      })
+    }));
+    const role = {
+      name: R.name,
+      countText: RP.length + ' di ' + permDefs.length + ' permessi',
+      hint: R.locked ? 'L\'amministratore ha sempre tutti i permessi: il ruolo è bloccato e non si modifica.' : (RP.length ? 'Attiva o disattiva i permessi del ruolo: la modifica vale per tutte le persone a cui è assegnato, ciascuna nel proprio ambito.' : 'Ruolo vuoto: attiva i permessi che vuoi dare a chi lo riceverà.')
+    };
+    const nr = st.nr;
+    const createRole = () => {
+      const name = nr.name.trim();
+      let err = '';
+      if (!name) err = 'Scrivi il nome del ruolo.';
+      else if (st.roles.some((r) => r.name.toLowerCase() === name.toLowerCase())) err = 'Esiste già un ruolo con questo nome.';
+      if (err) { this.setState({ nr: { ...nr, err } }); return; }
+      const id = 'r' + st.roleSeq;
+      this.setState({ roles: st.roles.concat([{ id, name, perms: {} }]), roleSel: id, roleSeq: st.roleSeq + 1, nr: { open: false, name: '', err: '' } });
+    };
+
+    const SEZ = { calcio: ['Calcio', '#BFE3C8'], pallavolo: ['Pallavolo', '#AECBF4'], nuoto: ['Nuoto', '#CDB8F5'], musica: ['Scuola di musica', '#F8AF8F'] };
+    const OFF = { u12: ['Under 12 pallavolo', 'pallavolo'], u14: ['Under 14 calcio', 'calcio'], nuotob: ['Nuoto bambini', 'nuoto'], piano: ['Pianoforte 30 minuti', 'musica'], chitarra: ['Chitarra 45 minuti', 'musica'], teoria: ['Teoria e solfeggio livello 1', 'musica'] };
+    const enteOnly = (r) => permsOf(r).filter((k) => PD[k].ente);
+    const asg = st.asg.map((a) => {
+      const r = roleById(a.roleId);
+      const lost = (a.kind === 'sezione' || a.kind === 'offerta') ? enteOnly(r).length : 0;
+      return {
+        ...a, roleName: r.name, hasNote: lost > 0,
+        note: lost + (lost === 1 ? ' permesso di ente senza effetto qui' : ' permessi di ente senza effetto qui'),
+        rowStyle: 'border-top:1px solid #F3EDE3;' + (a.id === st.lastAsg ? 'background:#FBF4E6' : ''),
+        revokeLabel: 'Revoca a ' + a.person + ' il ruolo ' + r.name + ' (' + a.scope + ')',
+        revoke: () => this.setState({ asg: st.asg.filter((x) => x.id !== a.id), asgMsg: 'Revocato: ' + a.person + ' · ' + r.name + ' · ' + a.scope + '.' })
+      };
+    });
+    const chip = (on, dis) => 'height:40px;padding:0 14px;border-radius:999px;font:inherit;font-size:13px;font-weight:600;' + (dis ? 'background:#F4EEE4;color:#6B6660;border:1px dashed #CFC5B5;cursor:not-allowed;' : (on ? 'background:#161616;color:#FFFFFF;border:1px solid #161616;cursor:pointer;' : 'background:#FFFFFF;color:#161616;border:1px solid #E6DDCF;cursor:pointer;'));
+    const isResp = st.actor === 'resp';
+    const na = st.na;
+    const setNa = (patch) => this.setState({ na: { ...st.na, ...patch, err: '' }, asgMsg: '' });
+    const actors = [['admin', 'Amministratore'], ['resp', 'Responsabile della Scuola di musica']].map(([k, label]) => ({
+      label, selected: st.actor === k ? 'true' : 'false', style: chip(st.actor === k),
+      pick: () => this.setState({ actor: k, na: { ...st.na, err: '' }, asgMsg: '' })
+    }));
+    // il responsabile di sezione assegna solo dentro la propria sezione
+    const scope = isResp ? 'sezione' : na.scope;
+    const sez = isResp ? 'musica' : na.sez;
+    const naRoles = st.roles.map((r) => ({ label: r.name, selected: na.role === r.id ? 'true' : 'false', style: chip(na.role === r.id), pick: () => setNa({ role: r.id }) }));
+    const naScopes = [['ente', 'Tutto l\'ente'], ['entita', 'Entità giuridica'], ['sezione', 'Sezione'], ['offerta', 'Offerta'], ['persone', 'Solo persone assegnate']].map(([k, label]) => {
+      const dis = isResp && k !== 'sezione';
+      return { label, selected: scope === k ? 'true' : 'false', disabled: dis ? 'true' : 'false', style: chip(scope === k, dis), pick: () => { if (!dis) setNa({ scope: k }); } };
+    });
+    const NR = roleById(na.role);
+    const nrPerms = NR ? permsOf(NR) : [];
+    const enteLost = (scope === 'sezione' || scope === 'offerta') ? nrPerms.filter((k) => PD[k].ente) : [];
+    const actorPerms = isResp ? permsOf(roleById('resp')) : permDefs.map((p) => p.key);
+    const missing = nrPerms.filter((k) => !actorPerms.includes(k));
+    let missingText = '';
+    if (isResp && !actorPerms.includes('role.assign')) missingText = 'Il ruolo Responsabile di sezione non include «Assegna ruoli»: non puoi assegnare nulla.';
+    else if (missing.length) missingText = 'Non puoi assegnare permessi che non hai: ' + missing.map(short).join(', ') + '.';
+    const scopeInfo = () => {
+      if (scope === 'sezione') return ['Sezione ' + SEZ[sez][0], SEZ[sez][1]];
+      if (scope === 'offerta') return ['Offerta ' + OFF[na.off][0], SEZ[OFF[na.off][1]][1]];
+      if (scope === 'entita') return ['Entità · Polisportiva Riva Verde ASD', '#F4EEE4'];
+      if (scope === 'persone') return ['Solo le persone assegnate', '#F4EEE4'];
+      return ['Tutto l\'ente', '#F4EEE4'];
+    };
+    const assign = () => {
+      let err = '';
+      if (!na.person) err = 'Scegli la persona.';
+      else if (!NR) err = 'Scegli il ruolo.';
+      else if (scope === 'sezione' && !sez) err = 'Scegli la sezione.';
+      else if (scope === 'offerta' && !na.off) err = 'Scegli l\'offerta.';
+      if (err) { this.setState({ na: { ...na, err }, asgMsg: '' }); return; }
+      if (missingText) return;
+      const [label, bg] = scopeInfo();
+      if (st.asg.some((a) => a.person === na.person && a.roleId === NR.id && a.scope === label)) { this.setState({ na: { ...na, err: na.person + ' ha già questo ruolo in questo ambito.' }, asgMsg: '' }); return; }
+      this.setState({
+        asg: st.asg.concat([{ id: st.asgSeq, person: na.person, roleId: NR.id, kind: scope, scope: label, bg, since: '05/09/2027' }]),
+        asgSeq: st.asgSeq + 1, lastAsg: st.asgSeq,
+        asgMsg: 'Assegnato: ' + na.person + ' · ' + NR.name + ' · ' + label + '.',
+        na: { person: '', role: '', scope: na.scope, sez: '', off: '', err: '' }
+      });
+    };
+
+    // Integrazioni
+    const mailModes = [
+      ['platform', 'Impostazione della piattaforma', 'Le email partono dal nostro server con «Polisportiva Riva Verde ASD» come mittente. Le risposte arrivano a segreteria@rivaverde.example.org.'],
+      ['smtp', 'SMTP dell\'ente', 'Usa la casella dell\'ente: i messaggi risultano inviati dal vostro dominio e restano nella posta inviata.']
+    ].map(([k, label, desc]) => {
+      const on = st.mailMode === k;
+      return {
+        label, desc, selected: on ? 'true' : 'false', pick: () => this.setState({ mailMode: k, mailResult: null }),
+        style: 'display:flex;flex-direction:column;gap:6px;text-align:left;padding:14px 16px;border-radius:16px;font:inherit;color:#161616;cursor:pointer;background:' + (on ? '#F4EEE4' : '#FFFFFF') + ';border:' + (on ? '2px solid #161616' : '1px solid #E6DDCF'),
+        dotStyle: 'flex:none;width:16px;height:16px;border-radius:50%;box-sizing:border-box;' + (on ? 'border:5px solid #161616;background:#FFFFFF' : 'border:1.5px solid #8A847C;background:#FFFFFF')
+      };
+    });
+    const sm = st.smtp;
+    const setSmtp = (k) => (e) => this.setState({ smtp: { ...st.smtp, [k]: e.target.value }, mailResult: null });
+    const smtpFields = [
+      ['sm-host', 'Server SMTP', 'text', 'host', 'smtp.example.org'],
+      ['sm-port', 'Porta', 'number', 'port', '587'],
+      ['sm-user', 'Utente', 'text', 'user', 'nome@example.org'],
+      ['sm-pass', 'Password', 'password', 'pass', 'Salvata · lascia vuoto per non cambiarla']
+    ].map(([id, label, type, k, ph]) => ({ id, label, type, value: sm[k], ph, onInput: setSmtp(k) }));
+    const testMail = () => {
+      let r;
+      if (st.mailMode === 'platform') r = { ok: true, text: 'Email di prova inviata a segreteria@rivaverde.example.org dalla piattaforma.' };
+      else if (!sm.host.trim()) r = { ok: false, text: 'Indica il server SMTP.' };
+      else if (!['587', '465', '25'].includes(String(sm.port).trim())) r = { ok: false, text: 'Connessione rifiutata da ' + sm.host + ':' + sm.port + '. Di solito la porta è 587 o 465.' };
+      else r = { ok: true, text: 'Connessione riuscita: email di prova inviata a ' + (sm.user || 'segreteria@rivaverde.example.org') + ' in 1,2 s.' };
+      this.setState({ mailResult: { text: r.text, bg: r.ok ? '#BFE3C8' : '#FCE3DE', fg: r.ok ? '#161616' : '#9F1D12' } });
+    };
+
+    // Webhook
+    const whenText = (h) => {
+      if (!/prenotazione/.test(h.event)) return h.event;
+      const o = Number(h.offset) || 0;
+      const rel = o === 0 ? 'nello stesso momento' : (Math.abs(o) + ' minuti ' + (o < 0 ? 'prima' : 'dopo'));
+      return h.event + ' · Campo 2 · ' + rel;
+    };
+    const addLog = (entry) => this.setState({ log: [{ id: st.logSeq, ...entry }].concat(st.log), logSeq: st.logSeq + 1 });
+    const hooks = st.hooks.map((h) => ({
+      id: h.id, name: h.name, url: h.url, when: whenText(h), ...this.sw(h.on),
+      testLabel: 'Invia una prova: ' + h.name,
+      toggle: () => this.setState({ hooks: st.hooks.map((x) => (x.id === h.id ? { ...x, on: !x.on } : x)) }),
+      test: () => addLog({ time: '05/09 18:42', hook: h.name, note: 'Invio di prova', code: '200 OK', ms: '163 ms', ok: true })
+    }));
+    const nh = st.nh;
+    const setNh = (patch) => this.setState({ nh: { ...st.nh, ...patch, err: '' } });
+    const addHook = () => {
+      let err = '';
+      if (!nh.name.trim()) err = 'Scrivi un nome per il webhook.';
+      else if (!/^https:\/\/[^\s/]+\.[^\s]+/.test(nh.url.trim())) err = 'L\'indirizzo deve iniziare con https:// ed essere completo.';
+      else if (isNaN(Number(nh.offset))) err = 'Lo scostamento deve essere un numero di minuti.';
+      if (err) { this.setState({ nh: { ...nh, err } }); return; }
+      const id = 'h' + (st.hooks.length + 1) + '-' + st.logSeq;
+      this.setState({ hooks: st.hooks.concat([{ id, name: nh.name.trim(), event: nh.event, offset: Number(nh.offset) || 0, url: nh.url.trim(), on: true }]), nh: { name: '', event: 'Inizio prenotazione', offset: '0', url: '', err: '' }, logSeq: st.logSeq + 1 });
+    };
+    const log = st.log.map((l) => ({
+      ...l, failed: !l.ok, bg: l.ok ? '#BFE3C8' : '#FCE3DE', fg: l.ok ? '#161616' : '#9F1D12',
+      retry: () => this.setState({ log: st.log.map((x) => (x.id === l.id ? { ...x, ok: true, code: '200 OK', ms: '192 ms', note: x.note + ' · riprovato alle 18:42' } : x)) })
+    }));
+
+    // Profili
+    const profileDefs = [
+      { id: 'sport', name: 'Società sportiva', version: '3.2', date: 'Applicato il 01/07/2026', includes: 'Sezioni sportive, vocabolario Atleta / Allenatore / Allenamento, gruppo Dati sportivi, certificato medico obbligatorio, modelli Elenco per l\'assicurazione e Tesseramento.', base: true },
+      { id: 'musica', name: 'Scuola di musica', version: st.profileVersion.musica, date: st.profileVersion.musica === '2.5' ? 'Aggiornato oggi alla versione 2.5' : 'Applicato il 15/07/2026', includes: 'Unità Scuola, vocabolario Allievo / Maestro / Lezione, lezioni individuali a durata, registro delle lezioni, modulo di prestito strumenti.', base: true, next: '2.5', changes: 'Aggiunge il campo «Strumento in comodato» e il modello Registro lezioni individuale.' },
+      { id: 'banda', name: 'Banda musicale', version: '1.3', includes: 'Gruppo con direttore e prove, inventario divise per taglia, registro dei servizi.' },
+      { id: 'aps', name: 'APS culturale', version: '2.0', includes: 'Libro soci e registro dei volontari secondo il Codice del Terzo settore, assemblee e verbali.' },
+      { id: 'estivo', name: 'Centro estivo', version: '1.1', includes: 'Turni settimanali, deleghe al ritiro, menù e allergie, iscrizione per settimana.' }
+    ];
+    const isApplied = (p) => p.base || st.appliedExtra[p.id];
+    const applied = profileDefs.filter(isApplied).map((p) => ({
+      ...p, date: p.date || 'Applicato oggi',
+      hasUpdate: Boolean(p.next) && p.version !== p.next,
+      update: () => this.setState({ profileVersion: { ...st.profileVersion, [p.id]: p.next } })
+    }));
+    const available = profileDefs.filter((p) => !isApplied(p)).map((p) => ({ ...p, applyLabel: 'Applica il profilo ' + p.name, apply: () => this.setState({ appliedExtra: { ...st.appliedExtra, [p.id]: true } }) }));
+
+    return {
+      nav,
+      sections: [
+        { label: 'Calcio', color: '#5DB076', count: '142' },
+        { label: 'Pallavolo', color: '#5B8FD9', count: '96' },
+        { label: 'Nuoto', color: '#9A79E0', count: '61' },
+        { label: 'Scuola di musica', color: '#E9805A', count: '48' }
+      ],
+      tabs,
+      isStruttura: st.tab === 'struttura',
+      isCampi: st.tab === 'campi',
+      isPrezzi: st.tab === 'prezzi',
+      isRuoli: st.tab === 'ruoli',
+      isInteg: st.tab === 'integ',
+      isWebhook: st.tab === 'webhook',
+      isProfili: st.tab === 'profili',
+      units,
+      unit: { name: U.name, example: UV.m + ' di ' + U.ex.day + ' · ' + UV.s + ': ' + U.ex.staff + ' · ' + UV.p + ' presente: ' + U.ex.who },
+      vocabFields,
+      fields,
+      fieldCount: String(st.fields.length),
+      nf,
+      onNfName: (e) => setNf({ name: e.target.value }),
+      nfTypes: ['Testo', 'Numero', 'Data', 'Scelta', 'Sì/No'].map((t) => ({ label: t, selected: nf.type === t ? 'true' : 'false', pick: () => setNf({ type: t }), style: this.pill(nf.type === t, true) })),
+      nfPrivacy: Object.keys(pColors).map((t) => ({ label: t, selected: nf.privacy === t ? 'true' : 'false', pick: () => setNf({ privacy: t }), style: this.pill(nf.privacy === t, true) })),
+      nfPrivacyHint: privacyHints[nf.privacy],
+      nfRoles: roleNames.map((r) => ({ label: r, selected: nf.roles[r] ? 'true' : 'false', pick: () => setNf({ roles: { ...nf.roles, [r]: !nf.roles[r] } }), style: this.pill(Boolean(nf.roles[r]), true) })),
+      nfHasErr: Boolean(nf.err),
+      nfHasOk: Boolean(nf.ok),
+      addField,
+      rules,
+      caseGroups,
+      caseDup: dup,
+      caseDupText: member.name + ' ha già l\'iscrizione a ' + offerName + ': scegli un\'altra offerta.',
+      caseOk: !dup,
+      caseSteps,
+      caseTotal: this.eur(total),
+      roleList,
+      role,
+      permGroups,
+      nr,
+      nrOpen: nr.open,
+      nrClosed: !nr.open,
+      nrHasErr: Boolean(nr.err),
+      nrInvalid: nr.err ? 'true' : 'false',
+      onNrName: (e) => this.setState({ nr: { ...st.nr, name: e.target.value, err: '' } }),
+      openNr: () => this.setState({ nr: { open: true, name: '', err: '' } }),
+      cancelNr: () => this.setState({ nr: { open: false, name: '', err: '' } }),
+      createRole,
+      asg,
+      asgCount: st.asg.length + (st.asg.length === 1 ? ' assegnazione' : ' assegnazioni'),
+      noAsg: st.asg.length === 0,
+      hasAsgMsg: Boolean(st.asgMsg),
+      asgMsg: st.asgMsg,
+      actors,
+      actorHint: isResp ? 'Come Laura Neri, responsabile della Scuola di musica: assegni solo nella tua sezione e solo permessi che hai già.' : 'Prova le regole: chi assegna può dare solo permessi che ha già, e solo dentro il proprio ambito.',
+      na,
+      onNaPerson: (e) => setNa({ person: e.target.value }),
+      onNaSez: (e) => setNa({ sez: e.target.value }),
+      onNaOff: (e) => setNa({ off: e.target.value }),
+      naRoles,
+      naScopes,
+      showSezAdmin: scope === 'sezione' && !isResp,
+      showSezResp: isResp,
+      showOff: scope === 'offerta',
+      hasEnteWarn: enteLost.length > 0,
+      enteWarn: 'Con ambito ' + (scope === 'sezione' ? 'di sezione' : 'di offerta') + ' questi permessi non hanno effetto: ' + enteLost.map(short).join(', ') + '.',
+      hasMissing: Boolean(missingText),
+      missingText,
+      naHasErr: Boolean(na.err),
+      assign,
+      mailModes,
+      isSmtp: st.mailMode === 'smtp',
+      smtpFields,
+      testMail,
+      hasMailResult: Boolean(st.mailResult),
+      mailResult: st.mailResult || {},
+      fe: this.sw(st.feOn),
+      feOn: st.feOn,
+      feState: st.feOn ? 'Attiva · da completare' : 'Non attiva',
+      feBg: st.feOn ? '#F8E08E' : '#F4EEE4',
+      toggleFe: () => this.setState({ feOn: !st.feOn }),
+      hooks,
+      nh,
+      onNhName: (e) => setNh({ name: e.target.value }),
+      onNhOffset: (e) => setNh({ offset: e.target.value }),
+      onNhUrl: (e) => setNh({ url: e.target.value }),
+      nhEvents: ['Inizio prenotazione', 'Fine prenotazione', 'Nuova iscrizione', 'Pagamento ricevuto'].map((t) => ({ label: t, selected: nh.event === t ? 'true' : 'false', pick: () => setNh({ event: t }), style: this.pill(nh.event === t, true) })),
+      nhTimed: /prenotazione/.test(nh.event),
+      nhHasErr: Boolean(nh.err),
+      addHook,
+      log,
+      applied,
+      available,
+      noAvailable: available.length === 0
+    };
+  }
+}
+</script>
+</body>
+</html>

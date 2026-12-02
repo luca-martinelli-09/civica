@@ -1,0 +1,48 @@
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; line-height: 1.5; color: #1f1d1a; }
+  h1 { font-size: 15pt; margin: 24pt 0 4pt; }
+  .lead { margin: 0 0 16pt; color: #4a4640; }
+  table { width: 100%; border-collapse: collapse; margin: 8pt 0 12pt; }
+  th, td { text-align: left; padding: 5pt 4pt; border-bottom: 0.5pt solid #d8d2c8; vertical-align: top; }
+  th { font-size: 8.5pt; color: #6b655c; font-weight: normal; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .small { font-size: 8.5pt; color: #6b655c; }
+  .total td { font-weight: bold; border-bottom: none; }
+  .place { margin-top: 24pt; }
+  .sign { margin: 36pt 0 0 55%; border-top: 0.5pt solid #1f1d1a; padding-top: 4pt; font-size: 9pt; }
+  footer { margin-top: 32pt; font-size: 8pt; color: #6b655c; display: flex; gap: 10pt; align-items: center; }
+  .qr svg { width: 22mm; height: 22mm; }
+</style>
+<h1>Riepilogo delle spese detraibili {{ tax.year }}</h1>
+<p class="lead">
+<!-- testo: introduzione -->
+Spese sostenute da <strong>{{ person.full_name }}</strong>{% if person.tax_code %} (C.F. {{ person.tax_code }}){% endif %}
+e pagate a {{ org.name }} nel {{ tax.year }}, come risultano dalle ricevute emesse.
+<!-- /testo -->
+</p>
+<table>
+  <thead>
+    <tr><th>Per chi</th><th>Detrazione</th><th>Ricevute</th><th class="n">Pagato</th><th class="n">Detraibile</th></tr>
+  </thead>
+  <tbody>
+    {% for r in tax.rows %}
+    <tr>
+      <td>{{ r.beneficiary }}{% if r.beneficiary_tax_code %}<br><span class="small">C.F. {{ r.beneficiary_tax_code }}</span>{% endif %}</td>
+      <td>{{ r.rule_name }}<br><span class="small">{{ r.legal_ref }}</span></td>
+      <td class="small">{{ r.receipts }}</td>
+      <td class="n">{{ r.paid | money }}</td>
+      <td class="n">{{ r.deductible | money }}{% if r.cap %}<br><span class="small">tetto {{ r.cap | money }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    <tr class="total"><td colspan="4">Totale detraibile</td><td class="n">{{ tax.total | money }}</td></tr>
+  </tbody>
+</table>
+<p class="small">
+<!-- testo: avvertenza -->
+Gli importi tengono conto degli storni. Il tetto di ogni detrazione vale per le ricevute di questo ente:
+spese per lo stesso figlio pagate ad altri vanno sommate nella dichiarazione.
+<!-- /testo -->
+</p>
+<p class="place">{{ today | date }}</p>
+<div class="sign"><!-- testo: firma -->Il Presidente<!-- /testo --></div>
+<footer>{% if verify_qr %}<div class="qr">{{ verify_qr }}</div>{% endif %}<span>Codice di verifica {{ document.verification_code }}{% if document.verify_url %} · {{ document.verify_url }}{% endif %}</span></footer>

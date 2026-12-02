@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Registra incasso</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF4E6;color:#161616;font-family:'Geist',system-ui,sans-serif;font-feature-settings:"tnum" 1}
+::selection{background:#CDB8F5;color:#161616}
+a{color:#161616;text-underline-offset:3px}a:hover{color:#3A3A3A}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #161616;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height:900px;width:100%;box-sizing:border-box;padding:16px;background:linear-gradient(135deg,#FBF4E6 0%,#F7EEDF 55%,#F3ECE6 100%);display:flex;flex-wrap:wrap;gap:16px">
+
+  <nav aria-label="Navigazione principale" style="flex:1 1 236px;max-width:100%;background:#FFFFFF;border-radius:20px;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px 14px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px">
+    <div style="display:flex;flex-direction:column;gap:2px;padding:0 8px">
+      <span style="font-size:19px;font-weight:700;letter-spacing:-0.01em">Riva Verde</span>
+      <span style="font-size:13px;color:#6B6660">Polisportiva ASD · 2027/28</span>
+    </div>
+    <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px">
+      <sc-for list="{{nav}}" as="item" hint-placeholder-count="10">
+        <li><a href="{{item.href}}" aria-current="{{item.current}}" style="{{item.style}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"></rect></svg>{{item.label}}</a></li>
+      </sc-for>
+    </ul>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <span style="font-size:14px;font-weight:600;padding:0 8px">Sezioni</span>
+      <sc-for list="{{sections}}" as="s" hint-placeholder-count="4">
+        <a href="AdminPersone.dc.html" style="display:flex;align-items:center;gap:10px;min-height:38px;padding:0 10px;border-radius:10px;text-decoration:none;color:#2B2926;font-size:14px">
+          <span style="width:10px;height:10px;border-radius:50%;background:{{s.color}}" aria-hidden="true"></span>{{s.label}}<span style="margin-left:auto;font-size:13px;color:#6B6660">{{s.count}}</span>
+        </a>
+      </sc-for>
+    </div>
+    <div style="margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 8px 0;border-top:1px solid #EFE7DA">
+      <span style="width:34px;height:34px;border-radius:50%;background:#F6C1D9;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700" aria-hidden="true">MB</span>
+      <span style="display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">Marta Bellini</span><span style="font-size:12px;color:#6B6660">Segreteria</span></span>
+    </div>
+  </nav>
+
+  <main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px;padding:8px 8px 24px;box-sizing:border-box">
+    <header style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px">
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <h1 style="margin:0;font-size:28px;font-weight:650;letter-spacing:-0.02em">Registra incasso</h1>
+        <span style="font-size:14px;color:#57524C">Sportello di giovedì 5 settembre 2027 · 18:00–20:30</span>
+      </div>
+      <ol aria-label="Passi" style="list-style:none;margin:0;padding:0;display:flex;gap:14px;flex-wrap:wrap">
+        <sc-for list="{{steps}}" as="s" hint-placeholder-count="3">
+          <li aria-current="{{s.current}}" style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:{{s.weight}}">
+            <span style="{{s.dot}}">{{s.num}}</span>{{s.label}}
+          </li>
+        </sc-for>
+      </ol>
+    </header>
+
+    <sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}">
+      <div role="status" style="padding:10px 14px;border-radius:14px;background:#161616;color:#FFFFFF;font-size:14px">{{toast}}</div>
+    </sc-if>
+
+    <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+      <div style="flex:999 1 480px;min-width:0;display:flex;flex-direction:column;gap:14px">
+
+        <sc-if value="{{isStep1}}" hint-placeholder-val="{{true}}">
+          <section aria-labelledby="h-fam" style="background:#FFFFFF;border-radius:20px;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:14px">
+            <h2 id="h-fam" style="margin:0;font-size:18px;font-weight:650">1. Cerca la famiglia</h2>
+            <label style="display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:999px;background:#FFFFFF;border:1px solid #E6DDCF;box-sizing:border-box;max-width:460px">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B6660" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+              <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Cerca per cognome, pagante o figlio</span>
+              <input type="search" value="{{q}}" onInput="{{onSearch}}" placeholder="Cognome, pagante o nome del figlio" style="border:0;outline:none;background:transparent;font:inherit;font-size:14px;flex:1;min-width:0;color:#161616">
+            </label>
+            <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column">
+              <sc-for list="{{families}}" as="f" hint-placeholder-count="3">
+                <li style="display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #F3EDE3">
+                  <span style="width:40px;height:40px;border-radius:50%;background:{{f.avBg}};display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;flex:none" aria-hidden="true">{{f.ini}}</span>
+                  <span style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:0">
+                    <span style="font-size:15px;font-weight:650">{{f.name}}</span>
+                    <span style="font-size:13px;color:#57524C">Pagante {{f.payer}} · figli: {{f.kids}}</span>
+                  </span>
+                  <span style="font-size:13px;color:#57524C;white-space:nowrap">{{f.openLabel}}</span>
+                  <button type="button" onClick="{{f.pick}}" aria-label="{{f.pickLabel}}" style="height:38px;padding:0 16px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Scegli</button>
+                </li>
+              </sc-for>
+            </ul>
+            <sc-if value="{{noFamilies}}" hint-placeholder-val="{{false}}">
+              <p style="margin:0;padding:14px;border:1px dashed #D9CFBF;border-radius:12px;font-size:14px;color:#57524C">Nessuna famiglia trovata. Prova con il cognome del pagante.</p>
+            </sc-if>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{isStep2}}" hint-placeholder-val="{{false}}">
+          <section aria-labelledby="h-rate" style="background:#FFFFFF;border-radius:20px;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;display:flex;flex-direction:column;gap:16px">
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+              <span style="width:40px;height:40px;border-radius:50%;background:{{fam.avBg}};display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;flex:none" aria-hidden="true">{{fam.ini}}</span>
+              <span style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:0">
+                <span style="font-size:15px;font-weight:650">{{fam.name}}</span>
+                <span style="font-size:13px;color:#57524C">Pagante {{fam.payer}} · {{fam.email}}</span>
+              </span>
+              <button type="button" onClick="{{changeFamily}}" style="height:36px;padding:0 14px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:13px;font-weight:600;cursor:pointer">Cambia famiglia</button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:4px;padding-top:14px;border-top:1px solid #F3EDE3">
+              <h2 id="h-rate" style="margin:0 0 4px;font-size:18px;font-weight:650">2. Rate aperte di tutti i figli</h2>
+              <sc-for list="{{children}}" as="c" hint-placeholder-count="2">
+                <div style="display:flex;flex-direction:column">
+                  <h3 style="margin:10px 0 2px;font-size:13px;font-weight:600;color:#57524C">{{c.name}}</h3>
+                  <sc-for list="{{c.rates}}" as="r" hint-placeholder-count="2">
+                    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #F3EDE3">
+                      <button type="button" role="checkbox" aria-checked="{{r.checked}}" onClick="{{r.toggle}}" style="display:flex;align-items:center;gap:10px;flex:1;min-width:220px;border:0;background:transparent;padding:0;font:inherit;color:#161616;text-align:left;cursor:pointer">
+                        <span style="{{r.box}}"><sc-if value="{{r.isChecked}}" hint-placeholder-val="{{true}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></sc-if></span>
+                        <span style="display:flex;flex-direction:column;gap:2px">
+                          <span style="font-size:14px;font-weight:600">{{r.desc}}</span>
+                          <span style="font-size:12px;color:{{r.dueColor}}">{{r.dueLabel}} · da pagare {{r.openStr}}</span>
+                        </span>
+                      </button>
+                      <label style="display:flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:10px;border:1px solid {{r.inputBorder}};background:#FFFFFF;width:130px;box-sizing:border-box">
+                        <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">{{r.amtLabel}}</span>
+                        <input type="text" inputmode="decimal" value="{{r.amtStr}}" onInput="{{r.onAmt}}" style="border:0;outline:none;background:transparent;font:inherit;font-size:14px;font-weight:600;width:100%;text-align:right;color:#161616">
+                        <span style="font-size:14px" aria-hidden="true">€</span>
+                      </label>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-for>
+              <div style="display:flex;justify-content:space-between;align-items:baseline;padding-top:12px;margin-top:6px;border-top:1px solid #F3EDE3">
+                <span style="font-size:14px;color:#57524C">{{selCountLabel}}</span>
+                <span style="font-size:22px;font-weight:700;letter-spacing:-0.01em">Totale {{totalStr}}</span>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:14px;padding-top:14px;border-top:1px solid #F3EDE3">
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <span id="lbl-method" style="font-size:13px;font-weight:600">Metodo di pagamento</span>
+                <div role="radiogroup" aria-labelledby="lbl-method" style="display:flex;gap:6px;flex-wrap:wrap">
+                  <sc-for list="{{methods}}" as="m" hint-placeholder-count="4">
+                    <button type="button" role="radio" aria-checked="{{m.checked}}" onClick="{{m.pick}}" style="{{m.style}}">{{m.label}}</button>
+                  </sc-for>
+                </div>
+              </div>
+              <div style="display:flex;gap:14px;flex-wrap:wrap">
+                <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">Data dell'incasso
+                  <input type="date" value="{{date}}" onInput="{{onDate}}" style="height:42px;padding:0 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#161616;box-sizing:border-box">
+                </label>
+                <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;flex:1;min-width:220px">Nota (facoltativa)
+                  <textarea rows="2" onInput="{{onNote}}" placeholder="Es. pagato dalla nonna" style="padding:10px 12px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;font:inherit;font-size:14px;font-weight:400;color:#161616;resize:vertical" value="{{note}}"></textarea>
+                </label>
+              </div>
+            </div>
+
+            <sc-if value="{{hasError}}" hint-placeholder-val="{{false}}">
+              <div role="alert" style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:#FCE3DE;color:#9F1D12;font-size:14px;font-weight:600">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg>{{error}}
+              </div>
+            </sc-if>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+              <button type="button" onClick="{{changeFamily}}" style="height:44px;padding:0 18px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Indietro</button>
+              <button type="button" onClick="{{confirm}}" style="height:44px;padding:0 20px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Conferma e crea ricevuta</button>
+            </div>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{isStep3}}" hint-placeholder-val="{{false}}">
+          <h2 style="margin:0;font-size:18px;font-weight:650">3. Ricevuta pronta</h2>
+          <article aria-label="Anteprima della ricevuta" style="background:#FFFFFF;border:1px solid #E6DDCF;border-radius:6px;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 12px 32px rgba(22,22,22,0.08);padding:36px 40px;display:flex;flex-direction:column;gap:20px;max-width:720px;box-sizing:border-box">
+            <div style="display:flex;align-items:center;gap:14px;padding-bottom:18px;border-bottom:2px solid #161616">
+              <span style="width:52px;height:52px;border-radius:50%;border:2px solid #161616;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;letter-spacing:0.02em;flex:none" aria-hidden="true">RV</span>
+              <span style="display:flex;flex-direction:column;gap:2px;flex:1">
+                <span style="font-size:17px;font-weight:700">Polisportiva Riva Verde ASD</span>
+                <span style="font-size:12px;color:#57524C">Via dei Tigli 12, Riva Verde (VR) · Codice fiscale 01234567890</span>
+              </span>
+              <span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
+                <span style="font-size:16px;font-weight:700">Ricevuta n. {{rc.num}}</span>
+                <span style="font-size:13px;color:#57524C">del {{rc.date}}</span>
+              </span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px">
+              <div style="display:flex;flex-direction:column;gap:3px">
+                <span style="font-size:12px;font-weight:600;color:#57524C">Ricevuto da (pagante)</span>
+                <span style="font-size:14px;font-weight:600">{{rc.payer}}</span>
+                <span style="font-size:13px;color:#57524C">CF {{rc.cf}} · {{rc.addr}}</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:3px">
+                <span style="font-size:12px;font-weight:600;color:#57524C">A favore di (beneficiario)</span>
+                <sc-for list="{{rc.benef}}" as="b" hint-placeholder-count="1">
+                  <span style="font-size:14px"><strong>{{b.name}}</strong> · CF {{b.cf}}</span>
+                </sc-for>
+              </div>
+            </div>
+            <table style="width:100%;border-collapse:collapse;font-size:14px">
+              <thead><tr style="text-align:left;color:#57524C;border-bottom:1px solid #E6DDCF">
+                <th scope="col" style="padding:8px 0;font-weight:500">Descrizione</th><th scope="col" style="padding:8px 0;font-weight:500;text-align:right">Importo</th>
+              </tr></thead>
+              <tbody>
+                <sc-for list="{{rc.rows}}" as="r" hint-placeholder-count="2">
+                  <tr style="border-bottom:1px solid #F3EDE3"><td style="padding:10px 0">{{r.text}}</td><td style="padding:10px 0;text-align:right;font-weight:600;white-space:nowrap">{{r.amount}}</td></tr>
+                </sc-for>
+              </tbody>
+            </table>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+              <span style="font-size:13px;color:#57524C">Pagato con {{rc.method}}<sc-if value="{{rc.hasNote}}" hint-placeholder-val="{{false}}"> · {{rc.note}}</sc-if></span>
+              <span style="font-size:20px;font-weight:700">Totale {{rc.total}}</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.5;color:#2B2926;padding-top:14px;border-top:1px solid #E6DDCF">
+              <sc-for list="{{rc.notes}}" as="n" hint-placeholder-count="1"><span>{{n.text}}</span></sc-for>
+              <span>Operazione esente da imposta di bollo (art. 27-bis, allegato B, DPR 642/1972).</span>
+            </div>
+            <div style="display:flex;justify-content:flex-end;font-size:13px;color:#57524C">Per la Polisportiva Riva Verde ASD · Marta Bellini, segreteria</div>
+          </article>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" onClick="{{print}}" style="height:44px;padding:0 18px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"></path><rect x="4" y="9" width="16" height="8" rx="2"></rect><path d="M7 14h10v7H7z"></path></svg>Stampa</button>
+            <button type="button" onClick="{{email}}" style="height:44px;padding:0 18px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m3 7 9 6 9-6"></path></svg>Invia per email</button>
+            <button type="button" onClick="{{restart}}" style="height:44px;padding:0 20px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Nuovo incasso</button>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:14px">
+        <section aria-labelledby="h-tonight" style="background:#FFFFFF;border-radius:20px;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.03);padding:18px;display:flex;flex-direction:column;gap:4px">
+          <h2 id="h-tonight" style="margin:0 0 6px;font-size:17px;font-weight:650">Incassi di stasera</h2>
+          <sc-for list="{{tonight}}" as="t" hint-placeholder-count="3">
+            <div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #F3EDE3">
+              <span style="font-size:12px;color:#57524C;width:38px;flex:none">{{t.time}}</span>
+              <span style="display:flex;flex-direction:column;gap:1px;flex:1;min-width:0"><span style="font-size:14px;font-weight:600">{{t.who}}</span><span style="font-size:12px;color:#57524C">{{t.method}} · ricevuta {{t.num}}</span></span>
+              <span style="font-size:14px;font-weight:650;white-space:nowrap">{{t.amount}}</span>
+            </div>
+          </sc-for>
+          <div style="display:flex;justify-content:space-between;padding-top:10px;border-top:1px solid #F3EDE3;font-size:14px"><span style="color:#57524C">{{tonightCount}}</span><span style="font-weight:700">{{tonightTotal}}</span></div>
+        </section>
+
+        <section aria-labelledby="h-cash" style="background:#F8E08E;border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:10px">
+          <h2 id="h-cash" style="margin:0;font-size:17px;font-weight:650;display:flex;align-items:center;gap:10px">
+            <span style="width:32px;height:32px;border-radius:10px;background:#161616;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2.5"></circle></svg></span>
+            Cassa contanti
+          </h2>
+          <div style="display:flex;justify-content:space-between;font-size:14px"><span>Fondo cassa</span><span>100,00 €</span></div>
+          <div style="display:flex;justify-content:space-between;font-size:14px"><span>Contanti incassati</span><span>{{cashIn}}</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;padding-top:8px;border-top:1px solid rgba(22,22,22,0.18)"><span style="font-size:14px;font-weight:600">Totale atteso</span><span style="font-size:24px;font-weight:700;letter-spacing:-0.01em">{{cashTotal}}</span></div>
+          <sc-if value="{{cashOpen}}" hint-placeholder-val="{{true}}">
+            <button type="button" onClick="{{closeCash}}" style="height:42px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Chiudi cassa</button>
+          </sc-if>
+          <sc-if value="{{cashClosed}}" hint-placeholder-val="{{false}}">
+            <p role="status" style="margin:0;font-size:13px;line-height:1.45">Cassa chiusa alle 20:30 con {{cashTotal}} attesi. Il verbale di chiusura è pronto per Giorgio Tessari, tesoriere.</p>
+          </sc-if>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1150}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { step: 1, q: '', fam: null, sel: {}, amt: {}, method: 'Contanti', date: '2027-09-05', note: '', error: '', receipt: null, extra: [], next: 417, closed: false, toast: '' };
+  }
+
+  navVals(active) {
+    const items = [['Home', 'AdminHome.dc.html'], ['Iscrizioni', 'AdminIscrizioni.dc.html'], ['Persone', 'AdminPersone.dc.html'], ['Incassi', 'AdminIncasso.dc.html'], ['Calendario e registro', 'AdminCalendario.dc.html'], ['Eventi', 'AdminEventi.dc.html'], ['Inventario', 'AdminInventario.dc.html'], ['Esportazioni', 'AdminEsportazioni.dc.html'], ['Documenti e identità', 'AdminDocumenti.dc.html'], ['Impostazioni', 'AdminImpostazioni.dc.html']];
+    return {
+      nav: items.map(([label, href], i) => ({ label, href, current: i === active ? 'page' : 'false', style: 'display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border-radius:10px;text-decoration:none;font-size:14px;' + (i === active ? 'background:#F4EEE4;color:#161616;font-weight:650;' : 'color:#2B2926;') })),
+      sections: [
+        { label: 'Calcio', color: '#5DB076', count: '142' },
+        { label: 'Pallavolo', color: '#5B8FD9', count: '96' },
+        { label: 'Nuoto', color: '#9A79E0', count: '61' },
+        { label: 'Scuola di musica', color: '#E9805A', count: '48' }
+      ]
+    };
+  }
+
+  families() {
+    return [
+      { id: 'ferrari', name: 'Famiglia Ferrari', payer: 'Paolo Ferrari', ini: 'PF', avBg: '#AECBF4', cf: 'FRRPLA78C12L781X', addr: 'Via dei Gelsi 4, Riva Verde (VR)', email: 'paolo.ferrari@example.org', kids: 'Giulia, Tommaso', rates: [
+        { id: 'f1', child: 'Giulia Ferrari', childCf: 'FRRGLI16E49L781K', desc: 'Pallavolo Under 12 · 2ª rata di 2', due: 'entro il 15 dic', late: false, open: 210, kind: 'sport' },
+        { id: 'f2', child: 'Tommaso Ferrari', childCf: 'FRRTMS18R18L781D', desc: 'Pianoforte 30 minuti · 1ª rata di 2', due: 'entro il 30 set', late: false, open: 225, kind: 'musica' },
+        { id: 'f3', child: 'Tommaso Ferrari', childCf: 'FRRTMS18R18L781D', desc: 'Pianoforte 30 minuti · 2ª rata di 2', due: 'entro il 15 dic', late: false, open: 225, kind: 'musica' }
+      ] },
+      { id: 'moretti', name: 'Famiglia Moretti', payer: 'Davide Moretti', ini: 'DM', avBg: '#CDB8F5', cf: 'MRTDVD80A15L781S', addr: 'Via Roma 21, Riva Verde (VR)', email: 'davide.moretti@example.org', kids: 'Luca', rates: [
+        { id: 'm1', child: 'Luca Moretti', childCf: 'MRTLCU14B03L781P', desc: 'Calcio Under 14 · 2ª rata di 3', due: 'entro il 15 dic', late: false, open: 165, kind: 'sport' },
+        { id: 'm2', child: 'Luca Moretti', childCf: 'MRTLCU14B03L781P', desc: 'Calcio Under 14 · 3ª rata di 3', due: 'entro il 15 mar', late: false, open: 165, kind: 'sport' }
+      ] },
+      { id: 'bassi', name: 'Famiglia Conti Bassi', payer: 'Laura Bassi', ini: 'LB', avBg: '#BFE3C8', cf: 'BSSLRA85M50L781Q', addr: 'Via Verdi 15, Riva Verde (VR)', email: 'laura.bassi@example.org', kids: 'Sofia Conti', rates: [
+        { id: 'b1', child: 'Sofia Conti', childCf: 'CNTSFO19L70L781W', desc: 'Nuoto bambini · rata unica', due: 'entro il 30 set', late: false, open: 310, kind: 'sport' }
+      ] }
+    ];
+  }
+
+  fmt(n) {
+    return n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  }
+
+  parse(s) {
+    const t = String(s || '').replace(/\s|€/g, '').replace(/\./g, '').replace(',', '.');
+    return t === '' ? NaN : Number(t);
+  }
+
+  confirm(fam) {
+    const chosen = fam.rates.filter((r) => this.state.sel[r.id]);
+    if (chosen.length === 0) return this.setState({ error: 'Seleziona almeno una rata da incassare.' });
+    for (const r of chosen) {
+      const v = this.parse(this.state.amt[r.id] !== undefined ? this.state.amt[r.id] : String(r.open));
+      if (!(v > 0)) return this.setState({ error: 'Importo non valido per ' + r.child + ': inserisci una cifra maggiore di zero.' });
+      if (v > r.open) return this.setState({ error: 'Importo troppo alto per ' + r.child + ': il residuo della rata è ' + this.fmt(r.open) + '.' });
+    }
+    if (!this.state.date) return this.setState({ error: "Indica la data dell'incasso." });
+    if (this.state.method === 'Contanti' && this.state.closed) return this.setState({ error: 'La cassa contanti è chiusa: scegli un altro metodo.' });
+    const rows = chosen.map((r) => {
+      const v = this.parse(this.state.amt[r.id] !== undefined ? this.state.amt[r.id] : String(r.open));
+      return { child: r.child, childCf: r.childCf, text: r.child + ' · ' + r.desc + (v < r.open ? ' (acconto)' : ''), value: v, kind: r.kind };
+    });
+    const total = rows.reduce((s, r) => s + r.value, 0);
+    const [y, m, d] = this.state.date.split('-');
+    const num = String(this.state.next).padStart(4, '0');
+    const times = ['19:02', '19:15', '19:31', '19:48', '20:04', '20:17'];
+    const receipt = { num, date: d + '/' + m + '/' + y, payer: fam.payer, cf: fam.cf, addr: fam.addr, email: fam.email, rows, total, method: this.state.method, note: this.state.note.trim() };
+    this.setState({
+      step: 3, error: '', receipt, toast: '',
+      extra: this.state.extra.concat([{ time: times[this.state.extra.length] || '20:25', who: fam.payer, method: this.state.method, num, value: total }])
+    });
+  }
+
+  renderVals() {
+    const fams = this.families();
+    const q = this.state.q.trim().toLowerCase();
+    const families = fams.filter((f) => !q || (f.name + ' ' + f.payer + ' ' + f.kids).toLowerCase().includes(q)).map((f) => {
+      const open = f.rates.reduce((s, r) => s + r.open, 0);
+      return { ...f, openLabel: f.rates.length + (f.rates.length === 1 ? ' rata aperta · ' : ' rate aperte · ') + this.fmt(open), pickLabel: 'Scegli ' + f.name, pick: () => this.setState({ fam: f.id, step: 2, sel: {}, amt: {}, error: '' }) };
+    });
+    const fam = fams.find((f) => f.id === this.state.fam) || fams[0];
+    const amtOf = (r) => (this.state.amt[r.id] !== undefined ? this.state.amt[r.id] : this.fmt(r.open).replace(' €', ''));
+    const names = [];
+    fam.rates.forEach((r) => { if (!names.includes(r.child)) names.push(r.child); });
+    const children = names.map((name) => ({
+      name,
+      rates: fam.rates.filter((r) => r.child === name).map((r) => {
+        const on = Boolean(this.state.sel[r.id]);
+        const v = this.parse(amtOf(r));
+        const bad = on && !(v > 0 && v <= r.open);
+        return {
+          desc: r.desc, dueLabel: r.due, dueColor: r.late ? '#9F1D12' : '#57524C', openStr: this.fmt(r.open),
+          checked: on ? 'true' : 'false', isChecked: on,
+          box: 'width:22px;height:22px;border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center;box-sizing:border-box;' + (on ? 'background:#161616;border:1.5px solid #161616;' : 'background:#FFFFFF;border:1.5px solid #8A8178;'),
+          toggle: () => this.setState({ sel: { ...this.state.sel, [r.id]: !on }, error: '' }),
+          amtStr: amtOf(r),
+          amtLabel: 'Importo da incassare per ' + r.child + ', ' + r.desc,
+          inputBorder: bad ? '#9F1D12' : '#E6DDCF',
+          onAmt: (e) => this.setState({ amt: { ...this.state.amt, [r.id]: e.target.value }, sel: { ...this.state.sel, [r.id]: true } })
+        };
+      })
+    }));
+    const chosen = fam.rates.filter((r) => this.state.sel[r.id]);
+    const total = chosen.reduce((s, r) => { const v = this.parse(amtOf(r)); return s + (v > 0 ? v : 0); }, 0);
+    const methods = ['Contanti', 'POS', 'Bonifico', 'Assegno'].map((label) => {
+      const on = this.state.method === label;
+      return { label, checked: on ? 'true' : 'false', pick: () => this.setState({ method: label, error: '' }), style: 'height:38px;padding:0 16px;border-radius:999px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;' + (on ? 'background:#161616;color:#FFFFFF;border:1px solid #161616;' : 'background:#FFFFFF;color:#161616;border:1px solid #E6DDCF;') };
+    });
+    const stepLabels = ['Famiglia', 'Rate e pagamento', 'Ricevuta'];
+    const steps = stepLabels.map((label, i) => {
+      const n = i + 1;
+      const cur = this.state.step === n;
+      const done = this.state.step > n;
+      return { label, num: String(n), current: cur ? 'step' : 'false', weight: cur ? '650' : '500', dot: 'width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;box-sizing:border-box;' + (cur ? 'background:#161616;color:#FFFFFF;' : done ? 'background:#BFE3C8;color:#161616;' : 'background:#FFFFFF;color:#161616;border:1px solid #E6DDCF;') };
+    });
+
+    const rc0 = this.state.receipt;
+    let rc = {};
+    if (rc0) {
+      const benef = [];
+      rc0.rows.forEach((r) => { if (!benef.find((b) => b.name === r.child)) benef.push({ name: r.child, cf: r.childCf }); });
+      const kinds = rc0.rows.map((r) => r.kind);
+      const notes = [];
+      if (kinds.includes('sport')) notes.push({ text: 'Spesa per attività sportiva di ragazzi tra 5 e 18 anni presso associazione sportiva dilettantistica, detraibile nei limiti di legge fino a 210 € per figlio (art. 15, comma 1, lettera i-quinquies, TUIR).' });
+      if (kinds.includes('musica')) notes.push({ text: "Spesa per l'iscrizione di ragazzi tra 5 e 18 anni a una scuola di musica, detraibile nei limiti di legge fino a 1.000 € per i contribuenti con reddito fino a 36.000 € (art. 15, comma 1, lettera e-quater, TUIR)." });
+      rc = { ...rc0, benef, notes, total: this.fmt(rc0.total), hasNote: rc0.note !== '', rows: rc0.rows.map((r) => ({ text: r.text, amount: this.fmt(r.value) })) };
+    }
+
+    const base = [
+      { time: '18:06', who: 'Irene Costa', method: 'Contanti', num: '0414', value: 210 },
+      { time: '18:21', who: 'Nicolò Gatti', method: 'POS', num: '0415', value: 320 },
+      { time: '18:40', who: 'Davide Moretti', method: 'Contanti', num: '0416', value: 165 }
+    ];
+    const all = base.concat(this.state.extra);
+    const tonight = all.slice().reverse().map((t) => ({ ...t, amount: this.fmt(t.value) }));
+    const cashIn = all.filter((t) => t.method === 'Contanti').reduce((s, t) => s + t.value, 0);
+    const rec = this.state.receipt;
+    return {
+      ...this.navVals(3),
+      steps,
+      isStep1: this.state.step === 1,
+      isStep2: this.state.step === 2,
+      isStep3: this.state.step === 3,
+      q: this.state.q,
+      onSearch: (e) => this.setState({ q: e.target.value }),
+      families,
+      noFamilies: families.length === 0,
+      fam,
+      changeFamily: () => this.setState({ step: 1, fam: null, error: '' }),
+      children,
+      selCountLabel: chosen.length === 0 ? 'Nessuna rata selezionata' : chosen.length === 1 ? '1 rata selezionata' : chosen.length + ' rate selezionate',
+      totalStr: this.fmt(total),
+      methods,
+      date: this.state.date,
+      onDate: (e) => this.setState({ date: e.target.value }),
+      note: this.state.note,
+      onNote: (e) => this.setState({ note: e.target.value }),
+      hasError: this.state.error !== '',
+      error: this.state.error,
+      confirm: () => this.confirm(fam),
+      rc,
+      print: () => this.setState({ toast: 'Ricevuta ' + (rec ? rec.num : '') + ' inviata alla stampante della segreteria.' }),
+      email: () => this.setState({ toast: 'Ricevuta ' + (rec ? rec.num : '') + ' inviata per email a ' + (rec ? rec.email : '') + '.' }),
+      restart: () => this.setState({ step: 1, q: '', fam: null, sel: {}, amt: {}, note: '', error: '', receipt: null, toast: '', method: 'Contanti', next: this.state.next + 1 }),
+      hasToast: this.state.toast !== '',
+      toast: this.state.toast,
+      tonight,
+      tonightCount: all.length + ' incassi',
+      tonightTotal: this.fmt(all.reduce((s, t) => s + t.value, 0)),
+      cashIn: this.fmt(cashIn),
+      cashTotal: this.fmt(100 + cashIn),
+      cashOpen: !this.state.closed,
+      cashClosed: this.state.closed,
+      closeCash: () => this.setState({ closed: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

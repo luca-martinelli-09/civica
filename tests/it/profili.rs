@@ -1,0 +1,113 @@
+//! Profili: ognuno si prova su un ente vuoto senza errori; applicato copia la configurazione e
+//! registra la versione; riapplicato non propone differenze.
+
+use crate::common::{Ctx, login, send, setup};
+use axum::http::StatusCode;
+use serde_json::{Value, json};
+
+async fn call(
+    ctx: &Ctx,
+    cookie: &str,
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+) -> crate::common::Resp {
+    send(&ctx.app, method, &ctx.a, path, Some(cookie), body).await
+}
+
+fn changes(report: &Value) -> usize {
+    report["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["added"].as_array().unwrap().len() + s["changed"].as_array().unwrap().len())
+        .sum()
+}
+
+#[laravel::test]
+async fn profili_applicati_come_copia(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let list = call(&ctx, &c, "GET", "/api/profiles", None).await;
+    let codes: Vec<String> = list
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["code"].as_str().unwrap().into())
+        .collect();
+    assert_eq!(codes, ["sport", "banda", "aps", "oratorio"]);
+
+    // ogni profilo passa i vincoli del database su un ente vuoto
+    for code in &codes {
+        let dry = call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/profiles/{code}/apply"),
+            Some(json!({"mode": "dry_run"})),
+        )
+        .await;
+        assert_eq!(dry.status, StatusCode::OK, "{code}: {}", dry.body);
+        assert!(changes(&dry.body) > 0, "{code}");
+    }
+
+    let secret = call(&ctx, &c, "POST", "/api/auth/2fa/setup", None)
+        .await
+        .body["secret"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let secret = totp_rs::Secret::Encoded(secret).to_bytes().unwrap();
+    let totp =
+        totp_rs::TOTP::new(totp_rs::Algorithm::SHA1, 6, 1, 30, secret, None, "x".into()).unwrap();
+    let enabled = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/auth/2fa/enable",
+        Some(json!({"code": totp.generate_current().unwrap()})),
+    )
+    .await;
+    let recovery: Vec<String> =
+        serde_json::from_value(enabled.body["recovery_codes"].clone()).unwrap();
+
+    let applied = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/profiles/banda/apply",
+        Some(json!({"mode": "apply", "code": recovery[0]})),
+    )
+    .await;
+    assert_eq!(applied.status, StatusCode::OK, "{}", applied.body);
+    let list = call(&ctx, &c, "GET", "/api/profiles", None).await;
+    assert_eq!(list.body[1]["applied_version"], 1);
+    let types = call(&ctx, &c, "GET", "/api/offer-types", None).await;
+    let lesson = types
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["code"] == "lezione")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        lesson["occurrence"]["states"][1]["generates_recovery"],
+        true
+    );
+
+    // riapplicato: nessuna differenza, e l'ente modifica liberamente la sua copia
+    let again = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/profiles/banda/apply",
+        Some(json!({"mode": "dry_run"})),
+    )
+    .await;
+    assert_eq!(changes(&again.body), 0, "{}", again.body);
+}

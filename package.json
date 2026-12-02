@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "scripts": {
+    "dev": "ops/dev.sh",
+    "demo": "node ops/demo.mjs"
+  }
+}

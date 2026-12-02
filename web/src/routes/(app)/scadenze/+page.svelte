@@ -1,0 +1,223 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { api } from '#lib/api.js';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import Choice from '#lib/components/app/choice.svelte';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { money } from '#lib/revenue.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
+	const late = $derived(data.due.filter((d) => d.days_late > 0));
+	const total = $derived(late.reduce((s, d) => s + d.left_cents, 0));
+
+	type Policy = {
+		reminders?: { days_before: number }[];
+		notices?: { days_after: number }[];
+		escalate_after_days?: number | null;
+		late_fee?: { after_days: number; amount_cents?: number; percent?: number } | null;
+	};
+	const policy = $derived((data.policy ?? {}) as Policy);
+	const list = (xs: number[] | undefined) => (xs ?? []).join(', ');
+	const parse = (s: string) =>
+		s
+			.split(/[\s,;]+/)
+			.filter(Boolean)
+			.map(Number)
+			.filter((n) => Number.isInteger(n));
+
+	let open = $state(false);
+	// segnalazione al responsabile e mora: nascoste finché non servono
+	let advanced = $state(false);
+	let form = $state({
+		reminders: '',
+		notices: '',
+		escalate: '',
+		feeAfter: '',
+		feeValue: '',
+		feeUnit: 'eur'
+	});
+	function edit() {
+		form = {
+			reminders: list(policy.reminders?.map((r) => r.days_before)),
+			notices: list(policy.notices?.map((n) => n.days_after)),
+			escalate: policy.escalate_after_days?.toString() ?? '',
+			feeAfter: policy.late_fee?.after_days.toString() ?? '',
+			feeValue:
+				policy.late_fee?.percent != null
+					? String(policy.late_fee.percent)
+					: policy.late_fee?.amount_cents != null
+						? String(policy.late_fee.amount_cents / 100)
+						: '',
+			feeUnit: policy.late_fee?.percent != null ? 'pct' : 'eur'
+		};
+		advanced = !!(form.escalate || form.feeAfter);
+		open = true;
+	}
+	const save = () =>
+		api(`/legal-entities/${data.entity}/dunning-policy`, {
+			method: 'PUT',
+			body: {
+				policy: {
+					reminders: parse(form.reminders).map((d) => ({ days_before: d })),
+					notices: parse(form.notices).map((d) => ({ days_after: d })),
+					escalate_after_days: form.escalate ? Number(form.escalate) : null,
+					late_fee:
+						form.feeAfter && form.feeValue
+							? form.feeUnit === 'pct'
+								? { after_days: Number(form.feeAfter), percent: Number(form.feeValue) }
+								: {
+										after_days: Number(form.feeAfter),
+										amount_cents: Math.round(Number(form.feeValue) * 100)
+									}
+							: null
+				}
+			}
+		});
+</script>
+
+<svelte:head><title>{m.due_title()} · {m.app_name()}</title></svelte:head>
+
+<header class="flex flex-col gap-1">
+	<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.due_title()}</h1>
+	<p class="max-w-2xl text-muted-foreground">
+		{late.length ? m.due_summary({ count: late.length, amount: money(total) }) : m.due_none()}
+	</p>
+</header>
+
+{#if data.due.length === 0}
+	<Empty.Root>
+		<Empty.Header><Empty.Title>{m.due_empty()}</Empty.Title></Empty.Header>
+	</Empty.Root>
+{:else}
+	<Card.Root class="max-w-5xl py-0">
+		<Table.Root>
+			<Table.Header>
+				<Table.Row>
+					<Table.Head>{m.members_name()}</Table.Head>
+					<Table.Head>{m.due_item()}</Table.Head>
+					<Table.Head>{m.due_date()}</Table.Head>
+					<Table.Head class="text-right">{m.due_left()}</Table.Head>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
+				{#each data.due as d (d.id)}
+					<Table.Row>
+						<Table.Cell>
+							<a
+								class="font-medium hover:underline"
+								href={resolve('/(app)/persone/[id]', { id: d.person_id })}
+							>
+								{d.person_name}
+							</a>
+						</Table.Cell>
+						<Table.Cell>{d.description}</Table.Cell>
+						<Table.Cell>
+							{date(d.due_date)}
+							{#if d.days_late > 0}
+								<Badge variant={d.escalated ? 'default' : 'outline'}>
+									{m.due_late({ days: d.days_late })}
+								</Badge>
+							{/if}
+						</Table.Cell>
+						<Table.Cell class="text-right tabular-nums">{money(d.left_cents)}</Table.Cell>
+					</Table.Row>
+				{/each}
+			</Table.Body>
+		</Table.Root>
+	</Card.Root>
+{/if}
+
+<Card.Root class="max-w-4xl">
+	<Card.Header>
+		<Card.Title><h2>{m.due_policy()}</h2></Card.Title>
+		<Card.Description>
+			{#if data.policy}
+				{m.due_policy_summary({
+					reminders: list(policy.reminders?.map((r) => r.days_before)) || '—',
+					notices: list(policy.notices?.map((n) => n.days_after)) || '—'
+				})}
+				{#if policy.escalate_after_days}
+					{m.due_policy_escalate({ days: policy.escalate_after_days })}
+				{/if}
+				{#if policy.late_fee}
+					{m.due_policy_late_fee({
+						amount:
+							policy.late_fee.percent != null
+								? `${policy.late_fee.percent}%`
+								: money(policy.late_fee.amount_cents ?? 0),
+						days: policy.late_fee.after_days
+					})}
+				{/if}
+			{:else}
+				{m.due_policy_none()}
+			{/if}
+		</Card.Description>
+	</Card.Header>
+	<Card.Footer>
+		<Button variant="outline" onclick={edit} disabled={!data.entity}>{m.due_policy_edit()}</Button>
+	</Card.Footer>
+</Card.Root>
+
+<FormDialog bind:open title={m.due_policy()} onsubmit={save}>
+	<Field.FieldGroup>
+		<Field.Field>
+			<Field.FieldLabel for="policy-reminders">{m.due_reminders()}</Field.FieldLabel>
+			<Input id="policy-reminders" placeholder="7, 1" bind:value={form.reminders} />
+			<Field.FieldDescription>{m.due_reminders_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="policy-notices">{m.due_notices()}</Field.FieldLabel>
+			<Input id="policy-notices" placeholder="7, 30" bind:value={form.notices} />
+			<Field.FieldDescription>{m.due_notices_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<Field.Field orientation="horizontal">
+			<Switch id="policy-advanced" bind:checked={advanced} />
+			<Field.FieldLabel for="policy-advanced">{m.due_advanced()}</Field.FieldLabel>
+		</Field.Field>
+		<Field.Field hidden={!advanced}>
+			<Field.FieldLabel for="policy-escalate">{m.due_escalate()}</Field.FieldLabel>
+			<Input id="policy-escalate" type="number" min="1" bind:value={form.escalate} />
+			<Field.FieldDescription>{m.due_escalate_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<div class="grid grid-cols-3 gap-3" hidden={!advanced}>
+			<Field.Field>
+				<Field.FieldLabel for="policy-fee-after">{m.due_late_fee_after()}</Field.FieldLabel>
+				<Input id="policy-fee-after" type="number" min="1" bind:value={form.feeAfter} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="policy-fee-amount">{m.due_late_fee_amount()}</Field.FieldLabel>
+				<Input
+					id="policy-fee-amount"
+					type="number"
+					min="0.01"
+					step="0.01"
+					required={!!form.feeAfter}
+					bind:value={form.feeValue}
+				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="policy-fee-unit">{m.due_late_fee_unit()}</Field.FieldLabel>
+				<Choice
+					id="policy-fee-unit"
+					items={[
+						{ value: 'eur', label: '€' },
+						{ value: 'pct', label: m.due_late_fee_percent() }
+					]}
+					bind:value={form.feeUnit}
+				/>
+			</Field.Field>
+		</div>
+	</Field.FieldGroup>
+</FormDialog>

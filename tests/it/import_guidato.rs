@@ -1,0 +1,261 @@
+//! Import guidato da Excel: soci, rate aperte e beni in consegna tornano con il file (righe e
+//! totali, scartate comprese); la prova a vuoto non lascia nulla; l'annullamento riporta l'ente
+//! com'era, ma non finché le righe servono a un altro import.
+
+use crate::common::{Ctx, login, send_raw, setup};
+use crate::offerte::{call, ok, structure};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+async fn counts(ctx: &Ctx) -> Vec<i64> {
+    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
+        .bind(&ctx.a)
+        .fetch_one(&ctx.owner)
+        .await
+        .unwrap();
+    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+    let row: (i64, i64, i64, i64, i64) = sqlx::query_as(
+        "select (select count(*) from person), (select count(*) from membership), (select count(*) from charge),
+                (select count(*) from installment), (select count(*) from asset_loan)",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    vec![row.0, row.1, row.2, row.3, row.4]
+}
+
+/// Carica il file e lo importa con l'abbinamento suggerito.
+async fn import(
+    ctx: &Ctx,
+    c: &str,
+    kind: &str,
+    csv: &str,
+    dry_run: bool,
+) -> (String, Value, Value) {
+    let up = send_raw(
+        &ctx.app,
+        "POST",
+        &ctx.a,
+        &format!("/api/imports?kind={kind}&file_name={kind}.csv"),
+        Some(c),
+        csv.as_bytes().to_vec(),
+    )
+    .await;
+    assert_eq!(up.status, 201, "{}", up.body);
+    let id = up.body["id"].as_str().unwrap().to_owned();
+    let report = run(ctx, c, &id, &up.body["mapping"], dry_run).await;
+    (id, up.body["mapping"].clone(), report)
+}
+
+async fn run(ctx: &Ctx, c: &str, id: &str, mapping: &Value, dry_run: bool) -> Value {
+    ok(call(
+        ctx,
+        c,
+        "POST",
+        &format!("/api/imports/{id}/run"),
+        Some(json!({"mapping": mapping, "dry_run": dry_run})),
+    )
+    .await)
+}
+
+#[laravel::test]
+async fn soci_rate_e_consegne_tornano_col_file_e_si_annullano(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, _) = structure(&ctx, &c).await;
+    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
+        .bind(&ctx.a)
+        .fetch_one(&ctx.owner)
+        .await
+        .unwrap();
+    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+    let entity: Uuid = sqlx::query_scalar("select id from legal_entity where code = 'parrocchia'")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    tx.rollback().await.unwrap();
+    ok(call(&ctx, &c, "POST", "/api/membership-types", Some(json!({"legal_entity_id": entity, "code": "socio",
+        "name": "Socio", "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "rollover_day": "10-01",
+        "categories": [{"code": "ordinario", "name": "Ordinario"}, {"code": "allievo", "name": "Allievo"}], "admission_mode": "board_resolution"}))).await);
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        "/api/asset-categories",
+        Some(json!({"code": "clarinetti", "name": "Clarinetti", "mode": "item"})),
+    )
+    .await);
+    for code in ["CLA-0001", "CLA-0002"] {
+        ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/assets",
+            Some(
+                json!({"code": code, "name": "Clarinetto", "category": "clarinetti",
+            "section_id": unit, "status": "available", "condition": "good"}),
+            ),
+        )
+        .await);
+    }
+    let before = counts(&ctx).await;
+
+    // soci: tre righe buone, una con un tipo di tessera che non c'è
+    let members = "Cognome;Nome;Codice fiscale;Tipo tessera;Categoria;Data ammissione;Numero socio;Quota dal;Quota al;ID\n\
+        Rossi;Mario;RSSMRA80A01L781K;socio;ordinario;10/01/2020;12;01/01/2026;31/12/2026;S1\n\
+        Bianchi;Lia;BNCLIA05E41L781Z;Socio;allievo;15/09/2024;;;;S2\n\
+        Verdi;Ugo;;socio;;01/02/2025;;;;S3\n\
+        Neri;Ada;;vip;;01/02/2025;;;;S4\n";
+    let (dry_id, mapping, dry) = import(&ctx, &c, "members", members, true).await;
+    assert_eq!(
+        (
+            dry["rows"].as_i64(),
+            dry["imported"].as_i64(),
+            dry["persons_created"].as_i64()
+        ),
+        (Some(4), Some(3), Some(3))
+    );
+    assert_eq!(dry["errors"][0]["line"], 5);
+    assert_eq!(dry["errors"][0]["code"], "import.invalid");
+    assert_eq!(dry["balanced"], true, "{dry}");
+    assert_eq!(
+        counts(&ctx).await,
+        before,
+        "la prova a vuoto non lascia nulla"
+    );
+    let up = ok(call(&ctx, &c, "GET", "/api/imports", None).await);
+    assert!(
+        up.as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == dry_id.as_str() && r["status"] == "ready")
+    );
+    let real = run(&ctx, &c, &dry_id, &mapping, false).await;
+    assert_eq!(
+        (
+            real["imported"].as_i64(),
+            real["imported_in_db"].as_i64(),
+            real["balanced"].as_bool()
+        ),
+        (Some(3), Some(3), Some(true))
+    );
+    let again = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/imports/{dry_id}/run"),
+        Some(json!({"mapping": {}, "dry_run": false})),
+    )
+    .await;
+    assert_eq!(again.status, 400, "un file si importa una volta");
+    let book = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/memberships?legal_entity_id={}", entity),
+        None,
+    )
+    .await);
+    let numbers: Vec<i64> = book
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["member_number"].as_i64().unwrap())
+        .collect();
+    assert!(
+        numbers.contains(&12),
+        "il numero del file resta: {numbers:?}"
+    );
+
+    // rate aperte: Mario c'è già, Lia pure; due righe scartate con il loro importo
+    let installments = "Cognome;Nome;Codice fiscale;Descrizione;Importo;Scadenza;Sezione;Rif\n\
+        Rossi;Mario;RSSMRA80A01L781K;Seconda rata;120,50;31/01/2027;oratorio;R1\n\
+        Rossi;Mario;RSSMRA80A01L781K;Terza rata;120,50;28/02/2027;oratorio;R2\n\
+        Bianchi;Lia;BNCLIA05E41L781Z;Rata unica;80;31/01/2027;oratorio;R3\n\
+        Gialli;Ivo;;Rata;abc;31/01/2027;oratorio;R4\n\
+        Blu;Eva;;Rata;50,00;;oratorio;R5\n";
+    let (rates_id, _, rates) = import(&ctx, &c, "installments", installments, false).await;
+    assert_eq!(
+        (
+            rates["file_amount_cents"].as_i64(),
+            rates["imported_amount_cents"].as_i64(),
+            rates["rejected_amount_cents"].as_i64()
+        ),
+        (Some(37100), Some(32100), Some(5000)),
+        "{rates}"
+    );
+    assert_eq!(
+        (
+            rates["persons_matched"].as_i64(),
+            rates["persons_created"].as_i64()
+        ),
+        (Some(2), Some(0))
+    );
+    assert_eq!(rates["balanced"], true);
+    let dup = import(&ctx, &c, "installments", "Cognome;Nome;Descrizione;Importo;Scadenza;Sezione;Rif\nRossi;Mario;Doppia;10;31/01/2027;oratorio;R1\n", true).await.2;
+    assert_eq!(
+        dup["errors"][0]["detail"],
+        "riferimento esterno già importato"
+    );
+
+    // beni in consegna: il secondo clarinetto è lo stesso, già consegnato
+    let loans = "Cognome;Nome;Codice fiscale;Strumento;Data consegna;Cauzione;ID\n\
+        Rossi;Mario;RSSMRA80A01L781K;cla-0001;01/10/2026;50;L1\n\
+        Bianchi;Lia;BNCLIA05E41L781Z;CLA-0001;01/10/2026;;L2\n";
+    let (loans_id, _, lr) = import(&ctx, &c, "loans", loans, false).await;
+    assert_eq!(
+        (
+            lr["imported"].as_i64(),
+            lr["imported_amount_cents"].as_i64()
+        ),
+        (Some(1), Some(5000)),
+        "{lr}"
+    );
+    assert_eq!(lr["errors"][0]["code"], "asset.on_loan");
+
+    // l'annullamento dei soci aspetta quello delle rate, che usano le loro persone
+    let blocked = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/imports/{dry_id}/undo"),
+        None,
+    )
+    .await;
+    assert_eq!(blocked.status, 409, "{}", blocked.body);
+    assert_eq!(blocked.body["error"]["code"], "import.undo_blocked");
+    for id in [&loans_id, &rates_id, &dry_id] {
+        let r = call(&ctx, &c, "POST", &format!("/api/imports/{id}/undo"), None).await;
+        assert_eq!(r.status, 204, "{}", r.body);
+    }
+    assert_eq!(counts(&ctx).await, before, "l'ente torna com'era");
+    let options = ok(call(&ctx, &c, "GET", "/api/assets?q=CLA-0001", None).await);
+    assert_eq!(
+        options.as_array().map(|a| a[0]["status"].clone()),
+        Some(json!("available")),
+        "{options}"
+    );
+
+    // abbinamenti salvati
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        "/api/import-mappings",
+        Some(json!({"kind": "installments", "name": "Vecchio gestionale",
+        "mapping": {"Causale": "description", "Euro": "amount"}})),
+    )
+    .await);
+    let saved = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/import-mappings?kind=installments",
+        None,
+    )
+    .await);
+    assert_eq!(saved[0]["mapping"]["Euro"], "amount");
+}

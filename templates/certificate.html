@@ -1,0 +1,20 @@
+<style>
+  body { font-family: "DejaVu Serif", serif; font-size: 11pt; line-height: 1.6; color: #1f1d1a; }
+  h1 { font-family: "DejaVu Sans", sans-serif; font-size: 16pt; text-align: center; margin: 36pt 0 24pt; letter-spacing: 0.04em; }
+  .place { margin-top: 30pt; }
+  .sign { margin: 40pt 0 0 55%; border-top: 0.5pt solid #1f1d1a; padding-top: 4pt; font-size: 9pt; }
+  footer { margin-top: 40pt; font-size: 8pt; color: #6b655c; font-family: "DejaVu Sans", sans-serif; display: flex; gap: 10pt; align-items: center; }
+  .qr svg { width: 22mm; height: 22mm; }
+</style>
+<h1>Attestato di frequenza</h1>
+<p>Si attesta che <strong>{{ person.full_name }}</strong>{% if person.birth_date %}, nato/a il {{ person.birth_date | date }},{% endif %}
+<!-- testo: attestazione -->
+è iscritto/a a {{ org.name }}.
+<!-- /testo --></p>
+{% if enrollment is defined %}
+<p>Frequenta l'attività <strong>{{ enrollment.offer }}</strong> ({{ enrollment.section }}) dal {{ enrollment.since | date }}.</p>
+{% endif %}
+{% if purpose is defined and purpose %}<p>Il presente attestato si rilascia su richiesta dell'interessato {{ purpose }}.</p>{% endif %}
+<p class="place">{{ today | date }}</p>
+<div class="sign"><!-- testo: firma -->Il Presidente<!-- /testo --></div>
+<footer>{% if verify_qr %}<div class="qr">{{ verify_qr }}</div>{% endif %}<span>Codice di verifica {{ document.verification_code }}{% if document.verify_url %} · {{ document.verify_url }}{% endif %}</span></footer>

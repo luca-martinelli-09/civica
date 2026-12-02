@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Home — portale famiglie</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF4E6;color:#161616;font-family:'Geist',system-ui,sans-serif;font-feature-settings:"tnum" 1}
+::selection{background:#CDB8F5;color:#161616}
+a{color:#161616;text-underline-offset:3px}a:hover{color:#3A3A3A}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #161616;outline-offset:2px}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;box-sizing:border-box;overflow:hidden;background:linear-gradient(135deg,#FBF4E6 0%,#F7EEDF 55%,#F3ECE6 100%);display:flex;flex-direction:column">
+
+  <main style="flex:1 1 auto;min-height:0;overflow-y:auto;padding:20px 16px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px">
+    <header style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <span style="font-size:13px;color:#57524C">Polisportiva Riva Verde · giovedì 5 settembre</span>
+        <h1 style="margin:0;font-size:28px;font-weight:650;letter-spacing:-0.02em">Ciao Paolo</h1>
+      </div>
+      <span title="Paolo Ferrari" style="width:40px;height:40px;border-radius:50%;background:#CDB8F5;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;flex:0 0 auto">PF</span>
+    </header>
+
+    <div role="group" aria-label="Mostra per figlio" style="display:flex;gap:6px">
+      <sc-for list="{{kids}}" as="k" hint-placeholder-count="3">
+        <button type="button" aria-pressed="{{k.pressed}}" onClick="{{k.pick}}" style="{{k.style}}">
+          <sc-if value="{{k.hasDot}}" hint-placeholder-val="{{true}}"><span style="width:9px;height:9px;border-radius:50%;background:{{k.dot}}" aria-hidden="true"></span></sc-if>
+          {{k.label}}
+        </button>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{showRata}}" hint-placeholder-val="{{true}}">
+      <section aria-label="Rata da pagare" style="display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:18px;background:#F8AF8F">
+        <span style="display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600">
+          <span style="width:32px;height:32px;border-radius:10px;background:#161616;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"></rect><path d="M2.5 10h19M6.5 15h4"></path></svg></span>
+          Rata da pagare
+        </span>
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">
+          <span style="display:flex;flex-direction:column;gap:4px">
+            <span style="font-size:34px;font-weight:600;letter-spacing:-0.02em">225 €</span>
+            <span style="font-size:13px;line-height:1.4">Tommaso · Pianoforte, 1ª rata<br>entro il 30 settembre</span>
+          </span>
+          <a href="FamigliaPagamenti.dc.html" style="display:flex;align-items:center;justify-content:center;height:44px;padding:0 22px;border-radius:999px;background:#161616;color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:600">Paga</a>
+        </div>
+      </section>
+    </sc-if>
+    <sc-if value="{{showNoRata}}" hint-placeholder-val="{{false}}">
+      <section aria-label="Pagamenti di Giulia" style="display:flex;align-items:center;gap:12px;padding:16px;border-radius:18px;background:#BFE3C8">
+        <span style="width:32px;height:32px;border-radius:10px;background:#161616;display:flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg></span>
+        <span style="display:flex;flex-direction:column;gap:2px">
+          <span style="font-size:15px;font-weight:650">Nessuna rata in scadenza</span>
+          <span style="font-size:13px">Prossima: 210 € entro il 15 dicembre</span>
+        </span>
+      </section>
+    </sc-if>
+
+    <section aria-label="Prossime attività" style="display:flex;flex-direction:column;padding:16px;border-radius:18px;background:#FFFFFF;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.03)">
+      <h2 style="margin:0 0 4px;font-size:17px;font-weight:650">Prossime attività</h2>
+      <sc-for list="{{acts}}" as="a" hint-placeholder-count="2">
+        <div style="{{a.rowStyle}}">
+          <span style="width:44px;height:44px;border-radius:12px;background:{{a.bg}};display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 0 auto;font-size:11px;font-weight:600;line-height:1.1"><span style="font-size:15px;font-weight:700">{{a.day}}</span>{{a.month}}</span>
+          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+            <span style="font-size:15px;font-weight:650">{{a.title}}</span>
+            <span style="font-size:13px;color:#57524C;line-height:1.35">{{a.when}}</span>
+            <span style="font-size:13px;color:#57524C;line-height:1.35">{{a.where}}</span>
+          </span>
+        </div>
+      </sc-for>
+    </section>
+
+    <section aria-label="Documenti" style="display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:18px;background:#FFFFFF;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.03)">
+      <h2 style="margin:0;font-size:17px;font-weight:650">Documenti</h2>
+      <sc-if value="{{showDoc}}" hint-placeholder-val="{{true}}">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;gap:12px;align-items:flex-start">
+            <span style="width:36px;height:36px;border-radius:10px;background:#F4EEE4;display:flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"></path><path d="M14 3v5h5M12 11v6M9 14h6"></path></svg></span>
+            <span style="flex:1;display:flex;flex-direction:column;gap:4px">
+              <span style="font-size:15px;font-weight:650">Modulo d'iscrizione di Tommaso</span>
+              <span style="font-size:13px;color:#57524C">Scuola di musica 2027/28 · firmato da entrambi i genitori</span>
+              <span style="{{docPillStyle}}">{{docPill}}</span>
+            </span>
+          </div>
+          <sc-if value="{{canUpload}}" hint-placeholder-val="{{true}}">
+            <button type="button" onClick="{{upload}}" style="display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:15px;font-weight:600;cursor:pointer">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"></path></svg>Carica
+            </button>
+          </sc-if>
+          <sc-if value="{{uploaded}}" hint-placeholder-val="{{false}}">
+            <span role="status" style="font-size:13px;color:#57524C">modulo-tommaso.pdf · caricato oggi. Ti avvisiamo quando la segreteria lo registra.</span>
+          </sc-if>
+        </div>
+      </sc-if>
+      <sc-if value="{{showDocOk}}" hint-placeholder-val="{{false}}">
+        <span style="display:flex;align-items:center;gap:8px;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>Documenti di Tommaso in regola</span>
+      </sc-if>
+    </section>
+
+    <section aria-label="Avvisi dell'ente" style="display:flex;flex-direction:column;gap:10px">
+      <h2 style="margin:0;padding:0 4px;font-size:17px;font-weight:650">Avvisi dell'ente</h2>
+      <sc-for list="{{notices}}" as="n" hint-placeholder-count="2">
+        <article style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:18px;background:#FFFFFF;border:1px solid #EFE7DA;box-shadow:0 1px 2px rgba(22,22,22,0.03)">
+          <span style="align-self:flex-start;padding:3px 10px;border-radius:999px;background:{{n.tagBg}};font-size:12px;font-weight:600">{{n.tag}}</span>
+          <span style="display:flex;flex-direction:column;gap:3px">
+            <span style="font-size:15px;font-weight:650">{{n.title}}</span>
+            <span style="font-size:13px;color:#57524C;line-height:1.4">{{n.text}}</span>
+          </span>
+          <sc-if value="{{n.canRsvp}}" hint-placeholder-val="{{false}}">
+            <button type="button" aria-pressed="{{n.pressed}}" onClick="{{n.rsvp}}" style="{{n.btnStyle}}">{{n.btnLabel}}</button>
+          </sc-if>
+        </article>
+      </sc-for>
+    </section>
+
+    <a href="FamigliaTessera.dc.html" style="display:flex;align-items:center;gap:12px;padding:16px;border-radius:18px;background:#CDB8F5;text-decoration:none;color:#161616">
+      <span style="width:32px;height:32px;border-radius:10px;background:#161616;display:flex;align-items:center;justify-content:center;flex:0 0 auto"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"></rect><circle cx="8.5" cy="11" r="2"></circle><path d="M5.5 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 10h4.5M14 13.5h3"></path></svg></span>
+      <span style="flex:1;display:flex;flex-direction:column;gap:2px">
+        <span style="font-size:15px;font-weight:650">La tua tessera</span>
+        <span style="font-size:13px">n. 0412 · valida fino al 31/08/2028</span>
+      </span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
+    </a>
+  </main>
+
+  <nav aria-label="Navigazione principale" style="flex:0 0 auto;display:flex;padding:6px 8px 12px;background:#FFFFFF;border-top:1px solid #EFE7DA;box-shadow:0 -4px 16px rgba(22,22,22,0.04)">
+    <a href="FamigliaHome.dc.html" aria-current="page" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;text-decoration:none;color:#161616;font-size:12px;font-weight:650">
+      <span style="width:56px;height:30px;border-radius:999px;background:#161616;color:#FFFFFF;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"></path><path d="M5 10v10h14V10"></path><path d="M10 20v-6h4v6"></path></svg></span>Home
+    </a>
+    <a href="FamigliaIscrizione.dc.html" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;text-decoration:none;color:#57524C;font-size:12px;font-weight:500">
+      <span style="width:56px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="3"></rect><path d="M12 9v7M8.5 12.5h7"></path></svg></span>Iscrivi
+    </a>
+    <a href="FamigliaPagamenti.dc.html" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;text-decoration:none;color:#57524C;font-size:12px;font-weight:500">
+      <span style="width:56px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"></rect><path d="M2.5 10h19M6.5 15h4"></path></svg></span>Pagamenti
+    </a>
+    <a href="FamigliaTessera.dc.html" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;text-decoration:none;color:#57524C;font-size:12px;font-weight:500">
+      <span style="width:56px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"></rect><circle cx="8.5" cy="11" r="2"></circle><path d="M5.5 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 10h4.5M14 13.5h3"></path></svg></span>Tessera
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { kid: 'all', uploaded: false, going: false };
+  }
+  renderVals() {
+    const kid = this.state.kid;
+    const show = (k) => kid === 'all' || kid === k;
+    const kids = [
+      { k: 'all', label: 'Tutti', dot: '' },
+      { k: 'giulia', label: 'Giulia', dot: '#5B8FD9' },
+      { k: 'tommaso', label: 'Tommaso', dot: '#E9805A' }
+    ].map((x) => ({
+      label: x.label, dot: x.dot, hasDot: Boolean(x.dot),
+      pressed: kid === x.k ? 'true' : 'false',
+      pick: () => this.setState({ kid: x.k }),
+      style: 'display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;' + (kid === x.k ? 'background:#161616;color:#FFFFFF;border:1px solid #161616;' : 'background:#FFFFFF;color:#161616;border:1px solid #E6DDCF;')
+    }));
+    const acts = [
+      { who: 'giulia', day: '5', month: 'set', bg: '#AECBF4', title: 'Giulia · Pallavolo Under 12', when: 'Oggi alle 17:30 · poi lunedì 9 alle 17:30', where: 'Palestra Don Milani · con Chiara Fontana' },
+      { who: 'tommaso', day: '11', month: 'set', bg: '#F8AF8F', title: 'Tommaso · Pianoforte 30 minuti', when: 'Mercoledì 11 alle 16:00 · ogni mercoledì', where: 'Scuola di musica, Aula 2 · con Sara Pellegrini' }
+    ].filter((a) => show(a.who)).map((a, i) => ({ ...a, rowStyle: 'display:flex;gap:12px;align-items:flex-start;padding:12px 0;' + (i > 0 ? 'border-top:1px solid #F3EDE3;' : '') }));
+    const going = this.state.going;
+    const notices = [
+      { who: 'all', tag: 'Sabato 14 settembre', tagBg: '#F8E08E', title: 'Festa di inizio stagione', text: 'Dalle 16:00 al campo comunale: presentazione delle squadre e dei corsi, merenda per tutti. 120 prenotati su 200 posti.', canRsvp: true },
+      { who: 'giulia', tag: 'Domenica 22 settembre', tagBg: '#AECBF4', title: 'Torneo Under 12 pallavolo', text: 'Palestra Don Milani, ritrovo alle 9:00. Le convocazioni arrivano entro venerdì 20.', canRsvp: false }
+    ].filter((n) => show(n.who)).map((n) => ({
+      ...n,
+      pressed: going ? 'true' : 'false',
+      btnLabel: going ? 'Ci sarete · 4 persone prenotate' : 'Partecipiamo',
+      rsvp: () => this.setState({ going: !this.state.going }),
+      btnStyle: 'align-self:flex-start;min-height:44px;padding:0 16px;border-radius:999px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;color:#161616;' + (going ? 'background:#BFE3C8;border:1px solid #BFE3C8;' : 'background:#FFFFFF;border:1px solid #E6DDCF;')
+    }));
+    const uploaded = this.state.uploaded;
+    const pillBase = 'align-self:flex-start;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#161616;';
+    return {
+      kids,
+      showRata: show('tommaso'),
+      showNoRata: kid === 'giulia',
+      acts,
+      showDoc: show('giulia'),
+      showDocOk: kid === 'tommaso',
+      uploaded,
+      canUpload: !uploaded,
+      docPill: uploaded ? 'In verifica dalla segreteria' : 'Da consegnare entro il 30 settembre',
+      docPillStyle: pillBase + (uploaded ? 'background:#BFE3C8;' : 'background:#F8E08E;'),
+      upload: () => this.setState({ uploaded: true }),
+      notices
+    };
+  }
+}
+</script>
+</body>
+</html>

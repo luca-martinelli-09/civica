@@ -1,0 +1,117 @@
+//! Protezioni comuni a tutte le risposte (revisione di sicurezza F14): intestazioni HTTP di
+//! sicurezza e limiti di frequenza per indirizzo IP sui moduli pubblici che chiunque può chiamare
+//! senza accesso (attivazione di un ente, prenotazioni, recupero della password e link di accesso,
+//! che mandano email). Il login ha già il suo limite sui tentativi falliti.
+
+use crate::State;
+use axum::extract::Request;
+use axum::http::{HeaderValue, Method, header};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+
+use crate::AppState;
+use crate::error::AppError;
+
+/// Percorso, richieste ammesse, finestra in secondi.
+const LIMITS: &[(&str, i32, i32)] = &[
+    ("/api/platform/signup", 10, 3600),
+    ("/api/public/reservations", 30, 600),
+    ("/api/public/bookings", 30, 600),
+    ("/api/public/booking-payments", 30, 600),
+    ("/api/public/family-signup", 10, 3600),
+    ("/api/auth/password-reset", 10, 600),
+    ("/api/auth/magic-link", 10, 600),
+    // accessi: il limite per email c'è già, questo ferma chi prova tante email dallo stesso indirizzo
+    ("/api/auth/login", 30, 600),
+    ("/api/auth/2fa/verify", 30, 600),
+    ("/api/platform/login", 10, 900),
+    ("/api/oauth/register", 20, 3600),
+    ("/api/oauth/token", 60, 600),
+];
+
+/// Limite per indirizzo IP sui moduli pubblici; senza indirizzo (test in processo) non si conta.
+pub async fn limit(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    let exact = (req.method() == Method::POST)
+        .then(|| LIMITS.iter().find(|(p, _, _)| req.uri().path() == *p))
+        .flatten();
+    // i webhook in entrata: un lettore all'ingresso chiama spesso, ma non migliaia di volte
+    let hooks = req
+        .uri()
+        .path()
+        .starts_with("/api/hooks/")
+        .then_some(&("/api/hooks", 240, 60));
+    if let Some((path, max, window)) = exact.or(hooks)
+        && let Some(ip) = crate::tenancy::client_ip(&req, state.trust_proxy)
+    {
+        match hit(&state.pool, &format!("{path}|{ip}"), *window).await {
+            Ok(n) if n > *max => return AppError::RateLimited.into_response(),
+            Ok(_) => {}
+            // il contatore non deve fermare il servizio
+            Err(e) => tracing::error!(error = %e, "limite di frequenza"),
+        }
+    }
+    next.run(req).await
+}
+
+/// Conta una richiesta per la chiave nella finestra di `window` secondi; restituisce quante ne
+/// ha contate la finestra in corso.
+pub(crate) async fn hit(pool: &sqlx::PgPool, key: &str, window: i32) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar(
+        "insert into platform.rate_limit (key, window_started_at, hits) values ($1, now(), 1)
+         on conflict (key) do update set
+             hits = case when rate_limit.window_started_at > now() - make_interval(secs => $2)
+                         then rate_limit.hits + 1 else 1 end,
+             window_started_at = case when rate_limit.window_started_at > now() - make_interval(secs => $2)
+                                      then rate_limit.window_started_at else now() end
+         returning hits",
+    )
+    .bind(key)
+    .bind(f64::from(window))
+    .fetch_one(pool)
+    .await
+}
+
+/// Toglie i contatori più vecchi di un giorno e gli accessi falliti più vecchi di 30 giorni. La
+/// chiama il worker.
+pub async fn sweep(pool: &sqlx::PgPool) -> Result<u64, sqlx::Error> {
+    let counters = sqlx::query(
+        "delete from platform.rate_limit where window_started_at < now() - interval '1 day'",
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    let failures =
+        sqlx::query("delete from platform.login_failure where at < now() - interval '30 days'")
+            .execute(pool)
+            .await?
+            .rows_affected();
+    Ok(counters + failures)
+}
+
+/// Intestazioni di sicurezza su ogni risposta dell'API: niente sniffing del tipo, incorniciamento
+/// solo dallo stesso sito, niente cache dei dati, referrer ridotto e HSTS quando si serve in HTTPS.
+pub async fn headers(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    let h = res.headers_mut();
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::X_FRAME_OPTIONS,
+        HeaderValue::from_static("SAMEORIGIN"),
+    );
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("strict-origin-when-cross-origin"),
+    );
+    h.entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-store"));
+    if state.secure_cookies {
+        h.insert(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static("max-age=31536000; includeSubDomains"),
+        );
+    }
+    res
+}

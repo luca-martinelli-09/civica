@@ -1,0 +1,632 @@
+//! Server MCP dell'ente (trasporto Streamable HTTP, `POST /api/mcp`), per assistenti come Claude.
+//! Accesso con un token OAuth (`oauth.rs`). I tool non hanno una loro API: richiamano gli handler
+//! dell'API dentro il processo con l'account del token, così valgono RLS, permessi, sola lettura
+//! dell'ente e audit di sempre. Lo scope `read` ammette solo le GET.
+//!
+//! Il token vale solo qui: l'estrattore di `CurrentAccount` riconosce le richieste interne dal
+//! task-local `CALL`, che una richiesta da fuori non può impostare.
+
+use std::net::SocketAddr;
+use std::sync::LazyLock;
+
+use crate::State;
+use axum::body::{Body, to_bytes};
+use axum::extract::{ConnectInfo, Request};
+use axum::http::{HeaderValue, Method, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+
+use axum::{Json, Router};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::oauth::{Grant, issuer};
+use crate::tenancy::Tenant;
+
+tokio::task_local! {
+    static CALL: Call;
+}
+
+/// Richiesta interna fatta per un tool MCP.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Call {
+    pub account_id: Uuid,
+    pub write: bool,
+}
+
+/// La chiamata MCP in corso, se la richiesta arriva da un tool.
+pub(crate) fn current() -> Option<Call> {
+    CALL.try_with(|c| *c).ok()
+}
+
+/// Richieste al minuto per autorizzazione, come per le chiavi dell'API pubblica.
+const RATE_PER_MINUTE: i32 = 120;
+/// Oltre, la risposta di un tool si tronca: un assistente non legge di più.
+const MAX_TEXT: usize = 100_000;
+const PROTOCOLS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
+/// Percorsi mai raggiungibili via MCP: accesso e sicurezza dell'account, l'MCP stesso, pagine
+/// pubbliche, API a chiave e segnalazioni di tutela.
+const BLOCKED: [&str; 9] = [
+    "/auth",
+    "/oauth",
+    "/mcp",
+    "/.well-known",
+    "/public",
+    "/v1",
+    "/safeguarding",
+    "/safeguarding-reports",
+    "/sso",
+];
+
+/// Niente flusso dal server né sessioni: ogni POST ha la sua risposta.
+pub(crate) async fn no_stream() -> StatusCode {
+    StatusCode::METHOD_NOT_ALLOWED
+}
+
+fn blocked(method: &Method, path: &str) -> bool {
+    let under = |p: &str| path == p || path.starts_with(&format!("{p}/"));
+    BLOCKED.iter().any(|p| under(p)) || (under("/me") && method != Method::GET)
+}
+
+/// 401 o 403 con il puntatore ai metadati: i client MCP rifanno l'autorizzazione da soli.
+fn challenge(iss: &str, status: StatusCode, error: Option<&str>) -> Response {
+    let mut value =
+        format!(r#"Bearer resource_metadata="{iss}/.well-known/oauth-protected-resource""#);
+    match error {
+        Some("insufficient_scope") => {
+            value.push_str(r#", error="insufficient_scope", scope="write""#)
+        }
+        Some(e) => value.push_str(&format!(r#", error="{e}""#)),
+        None => {}
+    }
+    let mut res = status.into_response();
+    if let Ok(v) = HeaderValue::from_str(&value) {
+        res.headers_mut().insert(header::WWW_AUTHENTICATE, v);
+    }
+    res
+}
+
+fn rpc_result(id: &Value, result: Value) -> Response {
+    Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response()
+}
+
+fn rpc_error(id: &Value, code: i64, message: &str) -> Response {
+    Json(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }))
+        .into_response()
+}
+
+pub(crate) async fn handle(
+    State(state): State<AppState>,
+    tenant: Tenant,
+    req: Request,
+) -> Response {
+    let (parts, body) = req.into_parts();
+    let iss = issuer(&state, &parts.headers);
+    let token = parts
+        .headers
+        .get(header::AUTHORIZATION)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer "));
+    let Some(token) = token else {
+        return challenge(&iss, StatusCode::UNAUTHORIZED, None);
+    };
+    let grant = match authorize(&state, &tenant, token.trim()).await {
+        Ok(Some(g)) => g,
+        Ok(None) => return challenge(&iss, StatusCode::UNAUTHORIZED, Some("invalid_token")),
+        Err(e) => return e.into_response(),
+    };
+    match crate::guard::hit(&state.pool, &format!("mcp|{}", grant.id), 60).await {
+        Ok(n) if n > RATE_PER_MINUTE => return crate::error::AppError::RateLimited.into_response(),
+        Ok(_) => {}
+        Err(e) => tracing::error!(error = %e, "limite di frequenza MCP"),
+    }
+    let Ok(bytes) = to_bytes(body, 1 << 20).await else {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    };
+    let Ok(msg) = serde_json::from_slice::<Value>(&bytes) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            rpc_error(&Value::Null, -32700, "parse error"),
+        )
+            .into_response();
+    };
+    // notifiche e risposte del client: nulla da rispondere
+    let Some(id) = msg
+        .get("id")
+        .filter(|_| msg.get("method").is_some())
+        .cloned()
+    else {
+        return StatusCode::ACCEPTED.into_response();
+    };
+    let params = msg.get("params").cloned().unwrap_or(Value::Null);
+    let ctx = Ctx {
+        inner: crate::routes::tenant_router(),
+        parts: &parts,
+        grant,
+    };
+    match msg["method"].as_str().unwrap_or_default() {
+        "initialize" => {
+            let asked = params["protocolVersion"].as_str().unwrap_or_default();
+            let version = PROTOCOLS
+                .iter()
+                .find(|v| **v == asked)
+                .unwrap_or(&PROTOCOLS[1]);
+            rpc_result(
+                &id,
+                json!({
+                    "protocolVersion": version,
+                    "capabilities": { "tools": {} },
+                    "serverInfo": { "name": "gestionale", "title": tenant.name, "version": env!("CARGO_PKG_VERSION") },
+                    "instructions": INSTRUCTIONS,
+                }),
+            )
+        }
+        "ping" => rpc_result(&id, json!({})),
+        "tools/list" => rpc_result(&id, json!({ "tools": &*TOOLS })),
+        "tools/call" => {
+            let name = params["name"].as_str().unwrap_or_default();
+            let args = params.get("arguments").cloned().unwrap_or(json!({}));
+            match ctx.tool(name, &args).await {
+                Ok(Outcome::Done { text, error, audit }) => {
+                    if let Err(e) = record(&state, &tenant, &grant, name, audit).await {
+                        return e.into_response();
+                    }
+                    rpc_result(
+                        &id,
+                        json!({ "content": [{ "type": "text", "text": text }], "isError": error }),
+                    )
+                }
+                Ok(Outcome::NeedsWrite) => {
+                    if let Err(e) =
+                        record(&state, &tenant, &grant, name, json!({ "status": 403 })).await
+                    {
+                        return e.into_response();
+                    }
+                    let mut res =
+                        challenge(&iss, StatusCode::FORBIDDEN, Some("insufficient_scope"));
+                    *res.body_mut() = Body::from(
+                        json!({ "jsonrpc": "2.0", "id": id,
+                                "error": { "code": -32001, "message": "serve lo scope write" } })
+                        .to_string(),
+                    );
+                    res.headers_mut().insert(
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static("application/json"),
+                    );
+                    res
+                }
+                Err(message) => rpc_error(&id, -32602, &message),
+            }
+        }
+        _ => rpc_error(&id, -32601, "method not found"),
+    }
+}
+
+const INSTRUCTIONS: &str = "Gestionale di un'associazione (soci, iscrizioni, rate, eventi). \
+Per cose comuni ci sono tool dedicati; per il resto list_operations trova l'operazione, \
+describe_operation ne dà i parametri e call_operation la esegue con i permessi dell'account.";
+
+async fn authorize(
+    state: &AppState,
+    tenant: &Tenant,
+    token: &str,
+) -> Result<Option<Grant>, crate::error::AppError> {
+    let mut tx = crate::tenancy::begin(&state.pool, tenant.id).await?;
+    let grant = crate::oauth::bearer(&mut tx, token).await?;
+    tx.commit().await?;
+    Ok(grant)
+}
+
+/// Una riga `mcp` nel registro per ogni chiamata a un tool.
+async fn record(
+    state: &AppState,
+    tenant: &Tenant,
+    grant: &Grant,
+    tool: &str,
+    mut detail: Value,
+) -> Result<(), crate::error::AppError> {
+    detail["tool"] = json!(tool);
+    let mut tx = crate::tenancy::begin_as(&state.pool, tenant.id, Some(grant.account_id)).await?;
+    sqlx::query(
+        "insert into audit_log (account_id, ip, action, entity, entity_id, after)
+         values ($1, nullif(current_setting('app.ip', true), '')::inet, 'mcp', 'oauth_grant', $2, $3)",
+    )
+    .bind(grant.account_id)
+    .bind(grant.id)
+    .bind(detail)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+enum Outcome {
+    Done {
+        text: String,
+        error: bool,
+        audit: Value,
+    },
+    /// Il tool scriverebbe e il token ha solo `read`.
+    NeedsWrite,
+}
+
+struct Ctx<'a> {
+    inner: Router,
+    parts: &'a axum::http::request::Parts,
+    grant: Grant,
+}
+
+impl Ctx<'_> {
+    /// Richiesta interna all'API con l'account del token; restituisce stato e JSON.
+    async fn call(
+        &self,
+        method: Method,
+        path: &str,
+        query: &str,
+        body: Option<&Value>,
+    ) -> (u16, Value) {
+        let uri = if query.is_empty() {
+            path.to_owned()
+        } else {
+            format!("{path}?{query}")
+        };
+        let mut req = Request::builder().method(method).uri(uri);
+        // stesso ente e stesso IP (per l'audit) della richiesta MCP
+        for name in [
+            header::HOST,
+            header::HeaderName::from_static("x-forwarded-for"),
+        ] {
+            for value in self.parts.headers.get_all(&name) {
+                req = req.header(&name, value);
+            }
+        }
+        let mut req = match body {
+            Some(b) => req
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(b.to_string())),
+            None => req.body(Body::empty()),
+        }
+        .expect("richiesta interna valida");
+        if let Some(info) = self.parts.extensions.get::<ConnectInfo<SocketAddr>>() {
+            req.extensions_mut().insert(*info);
+        }
+        let call = Call {
+            account_id: self.grant.account_id,
+            write: self.grant.write,
+        };
+        let res = CALL
+            .scope(call, self.inner.clone().oneshot(req))
+            .await
+            .unwrap_or_else(|never| match never {});
+        let status = res.status().as_u16();
+        let kind = res
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_owned();
+        let bytes = to_bytes(res.into_body(), 20 << 20)
+            .await
+            .unwrap_or_default();
+        let value = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap_or_else(
+                |_| json!({ "content_type": kind, "bytes": bytes.len(), "note": "risposta non JSON: si scarica dal gestionale" }),
+            )
+        };
+        (status, value)
+    }
+
+    /// GET interna per i tool comodi.
+    async fn get(&self, path: &str, query: &str) -> Outcome {
+        let (status, value) = self.call(Method::GET, path, query, None).await;
+        done("GET", path, status, value)
+    }
+
+    async fn tool(&self, name: &str, args: &Value) -> Result<Outcome, String> {
+        let text = |key: &str| {
+            args[key]
+                .as_str()
+                .map(str::trim)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        Ok(match name {
+            "list_operations" => {
+                let found = operations(&text("query"), &text("tag"), self.grant.write);
+                Outcome::Done {
+                    text: Value::Array(found).to_string(),
+                    error: false,
+                    audit: json!({}),
+                }
+            }
+            "describe_operation" => {
+                let method = text("method").to_lowercase();
+                let path = text("path");
+                let op = SPEC["paths"][&path][&method].clone();
+                if op.is_null()
+                    || blocked(&method.to_uppercase().parse().unwrap_or(Method::GET), &path)
+                {
+                    return Err(format!("operazione sconosciuta: {method} {path}"));
+                }
+                let mut op = resolve(op, 0);
+                if let Some(params) = SPEC["paths"][&path].get("parameters") {
+                    op["path_parameters"] = resolve(params.clone(), 0);
+                }
+                Outcome::Done {
+                    text: op.to_string(),
+                    error: false,
+                    audit: json!({}),
+                }
+            }
+            "call_operation" => {
+                let method: Method = text("method")
+                    .to_uppercase()
+                    .parse()
+                    .map_err(|_| "metodo non valido".to_owned())?;
+                let path = text("path");
+                if !path.starts_with('/')
+                    || path.contains(['?', '#'])
+                    || path.split('/').any(|s| s == "..")
+                {
+                    return Err("percorso non valido: inizia con / e senza query".into());
+                }
+                if blocked(&method, &path) {
+                    return Err(format!("{path} non è raggiungibile dall'MCP"));
+                }
+                if !method.is_safe() && !self.grant.write {
+                    return Ok(Outcome::NeedsWrite);
+                }
+                let body = args.get("body").filter(|b| !b.is_null());
+                let (status, value) = self
+                    .call(method.clone(), &path, &query_string(&args["query"]), body)
+                    .await;
+                done(method.as_str(), &path, status, value)
+            }
+            "search_persons" => {
+                self.get("/persons", &query_string(&json!({ "q": text("q") })))
+                    .await
+            }
+            "get_person" => {
+                let id: Uuid = text("id").parse().map_err(|_| "id non valido".to_owned())?;
+                let (status, person) = self
+                    .call(Method::GET, &format!("/persons/{id}"), "", None)
+                    .await;
+                if status != 200 {
+                    return Ok(done("GET", &format!("/persons/{id}"), status, person));
+                }
+                let (_, charges) = self
+                    .call(Method::GET, &format!("/persons/{id}/charges"), "", None)
+                    .await;
+                done(
+                    "GET",
+                    &format!("/persons/{id}"),
+                    status,
+                    json!({ "person": person, "charges": charges }),
+                )
+            }
+            "overdue_installments" => {
+                let days = args["within_days"].as_i64().unwrap_or(0).clamp(0, 365);
+                self.get("/installments/due", &format!("within_days={days}"))
+                    .await
+            }
+            "list_bookable_spaces" => self.get("/bookable-spaces", "").await,
+            _ => return Err(format!("tool sconosciuto: {name}")),
+        })
+    }
+}
+
+fn done(method: &str, path: &str, status: u16, value: Value) -> Outcome {
+    let mut text = if (200..300).contains(&status) {
+        value.to_string()
+    } else {
+        format!("HTTP {status}: {value}")
+    };
+    if text.len() > MAX_TEXT {
+        let cut = (0..=MAX_TEXT)
+            .rev()
+            .find(|i| text.is_char_boundary(*i))
+            .unwrap_or(0);
+        text.truncate(cut);
+        text.push_str("\n[risposta troncata: restringere la richiesta]");
+    }
+    Outcome::Done {
+        text,
+        error: !(200..300).contains(&status),
+        audit: json!({ "method": method, "path": path, "status": status }),
+    }
+}
+
+/// `{"a": 1, "b": ["x", "y"]}` → `a=1&b=x&b=y`.
+fn query_string(q: &Value) -> String {
+    let Some(map) = q.as_object() else {
+        return String::new();
+    };
+    let scalar = |v: &Value| match v {
+        Value::String(s) => Some(s.clone()),
+        Value::Number(_) | Value::Bool(_) => Some(v.to_string()),
+        _ => None,
+    };
+    // in ordine di chiave: serde_json qui conserva l'ordine d'inserimento (preserve_order di Laravel)
+    map.iter()
+        .collect::<std::collections::BTreeMap<_, _>>()
+        .into_iter()
+        .flat_map(|(k, v)| {
+            match v {
+                Value::Array(items) => items.iter().filter_map(scalar).collect(),
+                _ => scalar(v).into_iter().collect::<Vec<_>>(),
+            }
+            .into_iter()
+            .map(move |v| {
+                format!(
+                    "{}={}",
+                    crate::domains::url_escape(k),
+                    crate::domains::url_escape(&v)
+                )
+            })
+        })
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+/// Il contratto OpenAPI delle rotte dell'ente, come JSON.
+static SPEC: LazyLock<Value> = LazyLock::new(|| {
+    serde_json::to_value(crate::routes::tenant_openapi()).expect("contratto OpenAPI")
+});
+
+/// Operazioni raggiungibili, filtrate per testo e tag; con `read` solo le GET.
+fn operations(query: &str, tag: &str, write: bool) -> Vec<Value> {
+    let query = query.to_lowercase();
+    let mut found = Vec::new();
+    for (path, item) in SPEC["paths"].as_object().into_iter().flatten() {
+        for (method, op) in item.as_object().into_iter().flatten() {
+            let Ok(m) = method.to_uppercase().parse::<Method>() else {
+                continue;
+            };
+            if m.as_str() == "PARAMETERS" || blocked(&m, path) || (!write && m != Method::GET) {
+                continue;
+            }
+            let summary = op["summary"].as_str().unwrap_or_default();
+            let tags: Vec<&str> = op["tags"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            let haystack = format!(
+                "{path} {summary} {} {}",
+                op["description"].as_str().unwrap_or_default(),
+                tags.join(" ")
+            )
+            .to_lowercase();
+            if (!tag.is_empty() && !tags.contains(&tag))
+                || (!query.is_empty() && !haystack.contains(&query))
+            {
+                continue;
+            }
+            found.push(
+                json!({ "method": m.as_str(), "path": path, "summary": summary, "tags": tags }),
+            );
+            if found.len() >= 200 {
+                return found;
+            }
+        }
+    }
+    found
+}
+
+/// Sostituisce i `$ref` agli schemi con gli schemi stessi, fino a qualche livello.
+fn resolve(value: Value, depth: usize) -> Value {
+    match value {
+        Value::Object(map) => {
+            if let Some(name) = map
+                .get("$ref")
+                .and_then(Value::as_str)
+                .and_then(|r| r.strip_prefix("#/components/schemas/"))
+            {
+                return if depth > 6 {
+                    json!({ "schema": name })
+                } else {
+                    resolve(SPEC["components"]["schemas"][name].clone(), depth + 1)
+                };
+            }
+            Value::Object(
+                map.into_iter()
+                    .map(|(k, v)| (k, resolve(v, depth)))
+                    .collect(),
+            )
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(|v| resolve(v, depth)).collect()),
+        other => other,
+    }
+}
+
+static TOOLS: LazyLock<Value> = LazyLock::new(|| {
+    let read = json!({ "readOnlyHint": true, "openWorldHint": false });
+    json!([
+        {
+            "name": "list_operations",
+            "title": "Operazioni del gestionale",
+            "description": "Elenca le operazioni dell'API del gestionale (metodo, percorso, riassunto). Con l'accesso in sola lettura solo le GET. Filtra per testo libero (query) o per tag.",
+            "inputSchema": { "type": "object", "properties": {
+                "query": { "type": "string", "description": "Testo da cercare in percorso e descrizione" },
+                "tag": { "type": "string", "description": "Area, per esempio persons, money, events" } } },
+            "annotations": read,
+        },
+        {
+            "name": "describe_operation",
+            "title": "Dettaglio di un'operazione",
+            "description": "Parametri, corpo e risposta di un'operazione trovata con list_operations.",
+            "inputSchema": { "type": "object", "required": ["method", "path"], "properties": {
+                "method": { "type": "string", "description": "GET, POST, PUT, PATCH o DELETE" },
+                "path": { "type": "string", "description": "Percorso come in list_operations, con i segnaposto {id}" } } },
+            "annotations": read,
+        },
+        {
+            "name": "call_operation",
+            "title": "Esegue un'operazione",
+            "description": "Esegue un'operazione dell'API con i permessi dell'account. Le scritture vogliono l'accesso in scrittura.",
+            "inputSchema": { "type": "object", "required": ["method", "path"], "properties": {
+                "method": { "type": "string" },
+                "path": { "type": "string", "description": "Percorso con i valori al posto dei segnaposto, senza query" },
+                "query": { "type": "object", "description": "Parametri della query" },
+                "body": { "description": "Corpo JSON della richiesta" } } },
+            "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false },
+        },
+        {
+            "name": "search_persons",
+            "title": "Cerca persone",
+            "description": "Cerca persone per nome, cognome, codice fiscale, email o telefono.",
+            "inputSchema": { "type": "object", "required": ["q"], "properties": { "q": { "type": "string" } } },
+            "annotations": read,
+        },
+        {
+            "name": "get_person",
+            "title": "Scheda di una persona",
+            "description": "Scheda di una persona con le sue rate.",
+            "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string", "format": "uuid" } } },
+            "annotations": read,
+        },
+        {
+            "name": "overdue_installments",
+            "title": "Rate scadute",
+            "description": "Rate da pagare già scadute, dalla più vecchia; con within_days anche quelle che scadono nei prossimi giorni.",
+            "inputSchema": { "type": "object", "properties": { "within_days": { "type": "integer", "minimum": 0, "maximum": 365 } } },
+            "annotations": read,
+        },
+        {
+            "name": "list_bookable_spaces",
+            "title": "Spazi ed eventi",
+            "description": "Spazi ed eventi che si prenotano adesso, con tipologia, luogo, tag e tariffe.",
+            "inputSchema": { "type": "object", "properties": {} },
+            "annotations": read,
+        },
+    ])
+});
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn percorsi_bloccati() {
+        assert!(blocked(&Method::GET, "/auth/2fa"));
+        assert!(blocked(&Method::POST, "/oauth/grants"));
+        assert!(blocked(&Method::PUT, "/me/locale"));
+        assert!(!blocked(&Method::GET, "/me"));
+        assert!(!blocked(&Method::GET, "/authors"));
+        assert!(blocked(&Method::GET, "/safeguarding-reports/1"));
+        assert!(!blocked(&Method::GET, "/persons"));
+    }
+
+    #[test]
+    fn query_dai_parametri() {
+        assert_eq!(
+            query_string(&json!({ "q": "rossi mario", "n": 2, "t": ["a", "b"] })),
+            "n=2&q=rossi%20mario&t=a&t=b"
+        );
+        assert_eq!(query_string(&Value::Null), "");
+    }
+}

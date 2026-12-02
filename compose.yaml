@@ -1,0 +1,37 @@
+# Ambiente di sviluppo: database e servizio PDF. Backend e frontend girano sull'host.
+services:
+  db:
+    image: postgres:18-alpine
+    # la rete predefinita di Docker: sulla macchina di sviluppo non ci sono più reti libere
+    network_mode: bridge
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: gestionale
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 30
+
+  # Servizio PDF isolato (Chromium in Gotenberg): JavaScript spento, nessun indirizzo raggiungibile
+  # tranne la pagina stessa, tempo e memoria limitati (piano F2).
+  pdf:
+    image: gotenberg/gotenberg:8
+    network_mode: bridge
+    command:
+      - gotenberg
+      - --chromium-disable-javascript=true
+      - --chromium-deny-list=^(?!file:///tmp/).*
+      - --api-timeout=30s
+      - --libreoffice-disable-routes=true
+      - --webhook-disable=true
+    ports:
+      - "127.0.0.1:3201:3000"
+    mem_limit: 1g
+
+volumes:
+  db-data:

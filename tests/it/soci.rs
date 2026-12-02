@@ -1,0 +1,1000 @@
+//! Stato del socio con le regole della banda: anno solare, passaggio al 1° ottobre, tolleranza
+//! di 5 mesi. Anteprima delle modifiche alle regole, stati manuali non sovrascritti, cessazione.
+
+use crate::common::{Ctx, login, send, setup};
+use app::membership::recompute;
+use app::tenancy::begin;
+use axum::http::StatusCode;
+use chrono::{Duration, NaiveDate};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+async fn call(
+    ctx: &Ctx,
+    cookie: &str,
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+) -> crate::common::Resp {
+    send(&ctx.app, method, &ctx.a, path, Some(cookie), body).await
+}
+
+fn ok(r: crate::common::Resp) -> Value {
+    assert!(r.status.is_success(), "{} {}", r.status, r.body);
+    r.body
+}
+
+pub(crate) fn rules(new_months: i32) -> Value {
+    json!([
+        {"code": "new", "label": "Nuovo", "start_anchor": "admission", "end_anchor": "admission",
+         "end_offset": {"months": new_months, "days": 0}, "counts_as_member": true, "portal_access": true, "sort": 1},
+        {"code": "current", "label": "In regola", "start_anchor": "period_start", "end_anchor": "period_end",
+         "counts_as_member": true, "can_vote": true, "portal_access": true, "card_valid": true, "sort": 2},
+        {"code": "grace", "label": "Tolleranza", "start_anchor": "period_end", "end_anchor": "period_end",
+         "end_offset": {"months": 5, "days": 0}, "counts_as_member": true, "can_vote": true, "sort": 3},
+        {"code": "expired", "label": "Scaduto", "start_anchor": "period_end", "start_offset": {"months": 5, "days": 0}, "sort": 4},
+        {"code": "honorary", "label": "Onorario", "is_manual": true, "counts_as_member": true, "can_vote": true,
+         "renewal_reminders": false},
+        {"code": "lapsed", "label": "Decaduto per morosità", "is_manual": true, "ends_membership": true, "end_reason_code": "lapse"}
+    ])
+}
+
+#[laravel::test]
+async fn regole_della_banda(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let entity = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "banda", "name": "Banda APS",
+        "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let socio = ok(call(&ctx, &c, "POST", "/api/membership-types", Some(json!({"legal_entity_id": entity, "code": "socio",
+        "name": "Socio", "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "rollover_day": "10-01",
+        "categories": [{"code": "ordinario", "name": "Ordinario"}, {"code": "allievo", "name": "Allievo"}], "admission_mode": "board_resolution"}))).await)["id"].as_str().unwrap().to_owned();
+    let path = format!("/api/legal-entities/{entity}/membership-status-rules");
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &path,
+        Some(json!({"rules": rules(3), "preview": false})),
+    )
+    .await);
+
+    let person = |first: &'static str| {
+        let c = c.clone();
+        let ctx = &ctx;
+        async move {
+            ok(call(
+                ctx,
+                &c,
+                "POST",
+                "/api/persons",
+                Some(json!({"first_name": first, "last_name": "Sole"})),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let (leo, ada) = (person("Leo").await, person("Ada").await);
+    let today = app::tenancy::today_offline();
+    let admit = |p: &str, on: NaiveDate| {
+        json!({"legal_entity_id": entity, "person_id": p, "membership_type_id": socio,
+        "category": "ordinario", "admitted_on": on, "admission_ref": "Delibera 3/2026"})
+    };
+    let leo_m = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/memberships",
+        Some(admit(&leo, today - Duration::days(30))),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let ada_m = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/memberships",
+        Some(admit(&ada, today - Duration::days(800))),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let again = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/memberships",
+        Some(admit(&leo, today)),
+    )
+    .await;
+    assert_eq!(again.body["error"]["code"], "membership.already_member");
+
+    let book = ok(call(&ctx, &c, "GET", "/api/memberships", None).await);
+    assert_eq!(
+        (
+            book[0]["member_number"].as_i64(),
+            book[0]["status_code"].as_str()
+        ),
+        (Some(1), Some("new"))
+    );
+    assert!(
+        book[1]["status_code"].is_null(),
+        "senza quota né ammissione recente nessuna regola vale"
+    );
+
+    // la quota pagata il 15 ottobre copre fino alla fine dell'anno dopo
+    let period = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/memberships/{ada_m}/periods"),
+        Some(json!({"paid_on": "2026-10-15"})),
+    )
+    .await);
+    assert_eq!(
+        (period["starts_on"].as_str(), period["ends_on"].as_str()),
+        (Some("2026-01-01"), Some("2027-12-31"))
+    );
+
+    // stato nel tempo, con lo stesso calcolo della notte (annullato alla fine)
+    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
+        .bind(&ctx.a)
+        .fetch_one(&ctx.owner)
+        .await
+        .unwrap();
+    let ada_id: Uuid = ada_m.parse().unwrap();
+    for (day, expected) in [
+        ("2027-06-01", "current"),
+        ("2028-03-01", "grace"),
+        ("2028-06-01", "expired"),
+    ] {
+        let mut tx = begin(&ctx.pool, tenant).await.unwrap();
+        recompute(&mut tx, Some(ada_id), day.parse().unwrap(), "prova")
+            .await
+            .unwrap();
+        let code: String = sqlx::query_scalar("select status_code from membership where id = $1")
+            .bind(ada_id)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(code, expected, "{day}");
+    }
+
+    // anteprima: "Nuovo" senza durata toglie lo stato a Leo, ma non salva nulla
+    let preview = ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &path,
+        Some(json!({"rules": rules(0), "preview": true})),
+    )
+    .await);
+    let changed: Vec<(&str, Option<&str>)> = preview
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["first_name"].as_str().unwrap(), c["to_code"].as_str()))
+        .collect();
+    assert_eq!(changed, [("Leo", None)]);
+    let leo_now = ok(call(&ctx, &c, "GET", &format!("/api/memberships/{leo_m}"), None).await);
+    assert_eq!(leo_now["member"]["status_code"], "new");
+
+    // uno stato manuale resta anche dopo il calcolo; una decadenza chiude il rapporto
+    let manual = |code: &str| json!({"code": code, "reason": "Delibera del consiglio", "ref": "Verbale 7/2026"});
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "PUT",
+            &format!("/api/memberships/{leo_m}/status"),
+            Some(manual("honorary"))
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
+    recompute(&mut tx, None, today, "calcolo automatico")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let leo_now = ok(call(&ctx, &c, "GET", &format!("/api/memberships/{leo_m}"), None).await);
+    assert_eq!(
+        (
+            leo_now["member"]["status_code"].as_str(),
+            leo_now["member"]["status_is_manual"].as_bool()
+        ),
+        (Some("honorary"), Some(true))
+    );
+    assert_eq!(leo_now["history"][0]["ref"], "Verbale 7/2026");
+    let unknown = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/memberships/{leo_m}/status"),
+        Some(manual("current")),
+    )
+    .await;
+    assert_eq!(
+        unknown.body["error"]["code"], "membership.invalid",
+        "solo stati manuali"
+    );
+
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/memberships/{ada_m}/status"),
+        Some(manual("lapsed")),
+    )
+    .await);
+    let book = ok(call(&ctx, &c, "GET", "/api/memberships", None).await);
+    assert_eq!(
+        book.as_array().unwrap().len(),
+        1,
+        "il rapporto cessato esce dal libro dei soci attivi"
+    );
+    let all = ok(call(&ctx, &c, "GET", "/api/memberships?include_ended=true", None).await);
+    let ada_row = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["first_name"] == "Ada")
+        .unwrap();
+    assert_eq!(
+        (ada_row["end_reason"].as_str(), ada_row["ended_on"].as_str()),
+        (Some("lapse"), Some(today.to_string().as_str()))
+    );
+}
+
+#[laravel::test]
+async fn domande_ratifica_e_decadenza(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let entity = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "pro-loco", "name": "Pro Loco APS",
+        "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let new_type = |code: &str, mode: &str| {
+        json!({"legal_entity_id": entity, "code": code, "name": code,
+        "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "categories": [{"code": "ordinario", "name": "Ordinario"}], "admission_mode": mode})
+    };
+    let socio = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-types",
+        Some(new_type("socio", "board_resolution")),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let sostenitore = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-types",
+        Some(new_type("sostenitore", "on_payment_with_ratification")),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/legal-entities/{entity}/membership-status-rules"),
+        Some(json!({"rules": rules(3), "preview": false})),
+    )
+    .await);
+    let person = |first: &'static str| {
+        let c = c.clone();
+        let ctx = &ctx;
+        async move {
+            ok(call(
+                ctx,
+                &c,
+                "POST",
+                "/api/persons",
+                Some(json!({"first_name": first, "last_name": "Rossi"})),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let apply = |p: String, t: String| json!({"person_id": p, "membership_type_id": t, "category": "ordinario"});
+    let today = app::tenancy::today_offline();
+
+    // delibera del consiglio: senza riferimento non si approva
+    let leo = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications",
+        Some(apply(person("Leo").await, socio.clone())),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let decide = |r: Option<&str>| json!({"approve": true, "decided_on": today, "decision_ref": r});
+    let no_ref = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{leo}/decision"),
+        Some(decide(None)),
+    )
+    .await;
+    assert_eq!(
+        no_ref.body["error"]["code"],
+        "membership.resolution_required"
+    );
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{leo}/decision"),
+        Some(decide(Some("Verbale 1/2026"))),
+    )
+    .await);
+    let pending = ok(call(&ctx, &c, "GET", "/api/membership-applications", None).await);
+    assert_eq!(pending, json!([]));
+
+    // respinta: serve il motivo
+    let ugo = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications",
+        Some(apply(person("Ugo").await, socio.clone())),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let reject = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{ugo}/decision"),
+        Some(json!({"approve": false, "decided_on": today})),
+    )
+    .await;
+    assert_eq!(reject.body["error"]["code"], "membership.invalid");
+
+    // al pagamento: socio subito, poi nell'elenco da ratificare
+    let ada = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications",
+        Some(apply(person("Ada").await, sostenitore)),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let member = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{ada}/payment"),
+        Some(json!({"paid_on": today})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let detail = ok(call(&ctx, &c, "GET", &format!("/api/memberships/{member}"), None).await);
+    assert_eq!(
+        detail["member"]["counts_as_member"], true,
+        "il pagamento rende socio"
+    );
+    let to_ratify = ok(call(&ctx, &c, "GET", "/api/memberships/to-ratify", None).await);
+    assert_eq!(to_ratify[0]["first_name"], "Ada");
+    let wrong = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{leo}/payment"),
+        Some(json!({"paid_on": today})),
+    )
+    .await;
+    assert_eq!(wrong.status, StatusCode::NOT_FOUND, "domanda già decisa");
+    let ratify = call(&ctx, &c, "POST", "/api/memberships/ratification",
+        Some(json!({"membership_ids": [member], "ratified_on": today, "decision_ref": "Verbale 2/2026"}))).await;
+    assert_eq!(ratify.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        ok(call(&ctx, &c, "GET", "/api/memberships/to-ratify", None).await),
+        json!([])
+    );
+
+    // morosità: scaduta oltre la tolleranza, proposta al consiglio; decade solo con la delibera
+    let eva = person("Eva").await;
+    let eva_m = ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "person_id": eva,
+        "membership_type_id": socio, "category": "ordinario", "admitted_on": "2019-03-01", "admission_ref": "Verbale 1/2019"}))).await)["id"]
+        .as_str().unwrap().to_owned();
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/memberships/{eva_m}/periods"),
+        Some(json!({"paid_on": "2020-02-01"})),
+    )
+    .await);
+    let lapsing = ok(call(&ctx, &c, "GET", "/api/memberships/lapsing", None).await);
+    let names: Vec<&str> = lapsing
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["first_name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Eva"], "chi è in regola o ammesso da poco non c'è");
+    let lapse = |r: Option<&str>| json!({"code": "lapsed", "reason": "Morosità", "ref": r});
+    let no_ref = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/memberships/{eva_m}/status"),
+        Some(lapse(None)),
+    )
+    .await;
+    assert_eq!(
+        no_ref.body["error"]["code"],
+        "membership.resolution_required"
+    );
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/memberships/{eva_m}/status"),
+        Some(lapse(Some("Verbale 3/2026"))),
+    )
+    .await);
+
+    // libro soci: tutti, anche chi è cessato, per numero
+    let book = send(
+        &ctx.app,
+        "GET",
+        &ctx.a,
+        &format!("/api/memberships/book?legal_entity_id={entity}&format=xlsx"),
+        Some(&c),
+        None,
+    )
+    .await;
+    assert_eq!(book.status, StatusCode::OK);
+    let rows = app::tabular::read(&book.raw).unwrap();
+    assert_eq!(rows.len(), 4, "intestazione e tre soci");
+    assert_eq!(rows[3][9], app::tabular::Cell::Text("lapse".into()));
+}
+
+/// La quota pagata come in CiviCRM: periodo, addebito «Quota associativa», incasso con la ricevuta;
+/// la quota del tipo di tessera è quella proposta, importo 0 = solo il periodo.
+#[laravel::test]
+async fn quota_registrata_come_incasso(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    let entity = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "banda", "name": "Banda APS",
+        "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1})),
+    )
+    .await));
+    let socio = id(ok(call(&ctx, &c, "POST", "/api/membership-types", Some(json!({"legal_entity_id": entity, "code": "socio",
+        "name": "Socio", "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "rollover_day": "10-01",
+        "categories": [{"code": "ordinario", "name": "Ordinario"}], "admission_mode": "board_resolution", "fee_cents": 500}))).await));
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/legal-entities/{entity}/membership-status-rules"),
+        Some(json!({"rules": rules(3), "preview": false})),
+    )
+    .await);
+    let types = ok(call(&ctx, &c, "GET", "/api/membership-types", None).await);
+    assert_eq!(types[0]["fee_cents"], 500);
+    let leo = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Leo", "last_name": "Sole"})),
+    )
+    .await));
+    let mum = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Pia", "last_name": "Sole"})),
+    )
+    .await));
+    let member = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/memberships",
+        Some(json!({"legal_entity_id": entity, "person_id": leo,
+        "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10", "admission_ref": "Delibera 1/2025"})),
+    )
+    .await));
+    let fee = |body: Value| {
+        let (ctx, c, path) = (&ctx, c.clone(), format!("/api/memberships/{member}/fees"));
+        async move { call(ctx, &c, "POST", &path, Some(body)).await }
+    };
+
+    // pagata dalla mamma in contanti a novembre: copre l'anno dopo, con la ricevuta
+    let paid = ok(fee(json!({"paid_on": "2025-11-05", "amount_cents": 500, "method": "cash", "payer_person_id": mum})).await);
+    assert_eq!(
+        paid["period"]["ends_on"], "2026-12-31",
+        "dal 1° ottobre copre anche l'anno dopo"
+    );
+    assert_eq!(paid["period"]["source"], "payment");
+    assert!(paid["receipt"]["number"].is_string(), "{paid}");
+    let charges = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{leo}/charges"),
+        None,
+    )
+    .await);
+    assert_eq!(charges[0]["description"], "Quota associativa 2026");
+    assert_eq!(charges[0]["installments"][0]["paid_cents"], 500);
+    let payments = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{mum}/payments"),
+        None,
+    )
+    .await);
+    assert_eq!(payments[0]["method"], "cash");
+
+    // lo stesso anno di nuovo: niente periodo doppio, ma l'incasso c'è
+    let again = ok(fee(json!({"paid_on": "2025-12-01", "amount_cents": 500, "method": "bank_transfer", "issue_receipt": false})).await);
+    assert!(
+        again["period"].is_null() && again["payment_id"].is_string() && again["receipt"].is_null()
+    );
+    // gratuita: solo il periodo, nessun addebito
+    let free = ok(fee(json!({"paid_on": "2027-02-01", "amount_cents": 0, "method": "cash"})).await);
+    assert_eq!(free["period"]["starts_on"], "2027-01-01");
+    assert!(free["payment_id"].is_null());
+    assert_eq!(
+        ok(call(
+            &ctx,
+            &c,
+            "GET",
+            &format!("/api/persons/{leo}/charges"),
+            None
+        )
+        .await)
+        .as_array()
+        .unwrap()
+        .len(),
+        2
+    );
+    let credit =
+        fee(json!({"paid_on": "2026-11-01", "amount_cents": 500, "method": "credit"})).await;
+    assert_eq!(credit.body["error"]["code"], "payment.invalid");
+
+    // cessata: lo storico fino alla cessazione sì, dopo no
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/memberships/{member}/status"),
+        Some(json!({"code": "lapsed",
+        "ended_on": "2026-06-30", "reason": "Decadenza per morosità", "ref": "Delibera 2/2026"})),
+    )
+    .await);
+    let late = fee(json!({"paid_on": "2026-07-01", "amount_cents": 500, "method": "cash"})).await;
+    assert_eq!(late.body["error"]["code"], "payment.invalid");
+    assert_eq!(
+        fee(json!({"paid_on": "2024-10-15", "amount_cents": 500, "method": "cash"}))
+            .await
+            .status,
+        StatusCode::CREATED
+    );
+}
+
+/// La tessera inclusa nell'iscrizione: la voce «Quota associativa» del listino, pagata per intero,
+/// copre l'anno a chi è socio e fa entrare da ratificare chi non lo è; il corso da solo no.
+#[laravel::test]
+async fn tessera_inclusa_nell_iscrizione(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    let (unit, kind) = crate::offerte::structure(&ctx, &c).await;
+    let entity = ok(call(&ctx, &c, "GET", "/api/structure", None).await)["legal_entities"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let socio = id(ok(call(&ctx, &c, "POST", "/api/membership-types", Some(json!({"legal_entity_id": entity, "code": "socio",
+        "name": "Socio", "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "rollover_day": "10-01",
+        "categories": [{"code": "musicista", "name": "Musicista"}, {"code": "allievo", "name": "Allievo"}], "admission_mode": "board_resolution"}))).await));
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/legal-entities/{entity}/membership-status-rules"),
+        Some(json!({"rules": rules(3), "preview": false})),
+    )
+    .await);
+    let offer = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/offers",
+        Some(json!({"code": "sarabanda", "name": "Sarabanda",
+        "offer_type_id": kind, "section_id": unit, "status": "published"})),
+    )
+    .await));
+    let prices = |quota: Value| {
+        json!([
+        {"code": "corso", "label": "Corso", "amount_cents": 27000, "revenue_nature": "specific_consideration"},
+        {"code": "quota", "label": "Quota associativa", "amount_cents": 500, "revenue_nature": "membership_fee",
+         "membership_type": quota, "membership_category": "allievo"}])
+    };
+    let wrong = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/offers/{offer}/prices"),
+        Some(prices(json!("tessera-x"))),
+    )
+    .await;
+    assert_eq!(wrong.body["error"]["code"], "price.invalid");
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/offers/{offer}/prices"),
+        Some(prices(json!("socio"))),
+    )
+    .await);
+    let listed = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/offers/{offer}/prices"),
+        None,
+    )
+    .await);
+    assert_eq!(listed[1]["membership_type"], "socio");
+
+    let person = |first: &'static str| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            ok(call(
+                ctx,
+                &c,
+                "POST",
+                "/api/persons",
+                Some(json!({"first_name": first, "last_name": "Note"})),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let (ada, leo) = (person("Ada").await, person("Leo").await);
+    let leo_m = id(ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "person_id": leo,
+        "membership_type_id": socio, "category": "musicista", "admitted_on": "2024-01-10", "admission_ref": "Delibera 1/2024"}))).await));
+    let installment = |p: String, label: &'static str| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            let charges =
+                ok(call(ctx, &c, "GET", &format!("/api/persons/{p}/charges"), None).await);
+            charges
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|ch| ch["description"] == label)
+                .unwrap()["installments"][0]["id"]
+                .clone()
+        }
+    };
+    let pay = |p: String, inst: Value, cents: i64| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            ok(call(
+                ctx,
+                &c,
+                "POST",
+                "/api/payments",
+                Some(json!({"payer_person_id": p, "method": "pos",
+                "amount_cents": cents, "received_on": "2025-09-20", "installment_ids": [inst]})),
+            )
+            .await)
+        }
+    };
+    for p in [&ada, &leo] {
+        ok(call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/offers/{offer}/enrollments"),
+            Some(json!({"person_id": p})),
+        )
+        .await);
+    }
+
+    // il corso pagato non tocca la tessera
+    pay(ada.clone(), installment(ada.clone(), "Corso").await, 27000).await;
+    let members = |q: &'static str| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move { ok(call(ctx, &c, "GET", q, None).await) }
+    };
+    assert!(
+        members("/api/memberships")
+            .await
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m["person_id"] != ada.as_str())
+    );
+    // metà quota nemmeno; pagata tutta, Ada entra come allieva da ratificare
+    let quota = installment(ada.clone(), "Quota associativa").await;
+    pay(ada.clone(), quota.clone(), 200).await;
+    assert!(
+        members("/api/memberships")
+            .await
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m["person_id"] != ada.as_str())
+    );
+    pay(ada.clone(), quota, 300).await;
+    let to_ratify = members("/api/memberships/to-ratify").await;
+    let new = to_ratify
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["person_id"] == ada.as_str())
+        .expect("da ratificare")
+        .clone();
+    assert_eq!(new["category"], "allievo");
+    assert_eq!(new["admitted_on"], "2025-09-20");
+    let detail = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/memberships/{}", new["id"].as_str().unwrap()),
+        None,
+    )
+    .await);
+    assert_eq!(detail["periods"][0]["ends_on"], "2025-12-31");
+
+    // Leo è già socio: l'anno coperto, nessuna tessera nuova
+    pay(
+        leo.clone(),
+        installment(leo.clone(), "Quota associativa").await,
+        500,
+    )
+    .await;
+    let leo_detail = ok(call(&ctx, &c, "GET", &format!("/api/memberships/{leo_m}"), None).await);
+    assert_eq!(leo_detail["periods"].as_array().unwrap().len(), 1);
+    assert_eq!(leo_detail["periods"][0]["source"], "payment");
+    assert_eq!(
+        members("/api/memberships")
+            .await
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["person_id"] == leo.as_str())
+            .count(),
+        1
+    );
+}
+
+/// Il numero socio si cambia a mano (la numerazione delle tessere di prima), unico nell'entità; i
+/// soci nuovi continuano dal più alto.
+#[laravel::test]
+async fn numero_socio_modificabile(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    let entity = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "banda", "name": "Banda APS",
+        "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1})),
+    )
+    .await));
+    let socio = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-types",
+        Some(json!({"legal_entity_id": entity, "code": "socio",
+        "name": "Socio", "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01",
+        "categories": [{"code": "ordinario", "name": "Ordinario"}], "admission_mode": "board_resolution"})),
+    )
+    .await));
+    let admit = |first: &'static str| {
+        let (ctx, c, entity, socio) = (&ctx, c.clone(), entity.clone(), socio.clone());
+        async move {
+            let p = ok(call(
+                ctx,
+                &c,
+                "POST",
+                "/api/persons",
+                Some(json!({"first_name": first, "last_name": "Tessera"})),
+            )
+            .await)["id"]
+                .clone();
+            ok(call(ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "person_id": p,
+                "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10", "admission_ref": "Delibera 1/2025"}))).await)["id"]
+                .as_str().unwrap().to_owned()
+        }
+    };
+    let (ada, leo) = (admit("Ada").await, admit("Leo").await);
+    let number = |m: String, n: i64| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            call(
+                ctx,
+                &c,
+                "PUT",
+                &format!("/api/memberships/{m}/number"),
+                Some(json!({"member_number": n})),
+            )
+            .await
+        }
+    };
+    assert_eq!(
+        number(ada.clone(), 1234).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let detail = ok(call(&ctx, &c, "GET", &format!("/api/memberships/{ada}"), None).await);
+    assert_eq!(detail["member"]["member_number"], 1234);
+    assert_eq!(detail["can_edit_number"], true);
+    assert_eq!(
+        number(leo.clone(), 1234).await.body["error"]["code"],
+        "membership.number_taken"
+    );
+    assert_eq!(
+        number(leo.clone(), 0).await.body["error"]["code"],
+        "membership.invalid"
+    );
+    let bea = admit("Bea").await;
+    let bea = ok(call(&ctx, &c, "GET", &format!("/api/memberships/{bea}"), None).await);
+    assert_eq!(
+        bea["member"]["member_number"], 1235,
+        "il prossimo dopo il più alto"
+    );
+}
+
+/// Categorie di un tipo di tessera con codice e nome; minorenni e categoria a 18 anni si scelgono
+/// fra quelle del tipo.
+#[laravel::test]
+async fn categorie_con_nome(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let entity = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "banda", "name": "Banda APS",
+        "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let body = |minor: Value, adult: Value| {
+        json!({"legal_entity_id": entity, "code": "socio", "name": "Socio", "period_kind": "fixed",
+            "duration_months": 12, "fixed_start": "01-01", "admission_mode": "board_resolution",
+            "categories": [{"code": "allievo", "name": "Allievo della scuola"}, {"code": "ordinario", "name": "Ordinario"}],
+            "minor_categories": minor, "adult_category": adult})
+    };
+    let wrong = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-types",
+        Some(body(json!(["bambino"]), json!("ordinario"))),
+    )
+    .await;
+    assert_eq!(
+        wrong.body["error"]["code"], "membership.invalid",
+        "minorenni fra le categorie del tipo"
+    );
+    let wrong = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-types",
+        Some(body(json!(["allievo"]), json!("adulto"))),
+    )
+    .await;
+    assert_eq!(
+        wrong.body["error"]["code"], "membership.invalid",
+        "categoria a 18 anni fra quelle del tipo"
+    );
+    let mut twice = body(json!([]), Value::Null);
+    twice["categories"] = json!([{"code": "a", "name": "A"}, {"code": "a", "name": "B"}]);
+    let wrong = call(&ctx, &c, "POST", "/api/membership-types", Some(twice)).await;
+    assert_eq!(
+        wrong.body["error"]["code"], "membership.invalid",
+        "codici diversi"
+    );
+
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-types",
+        Some(body(json!(["allievo"]), json!("ordinario"))),
+    )
+    .await);
+    let types = ok(call(&ctx, &c, "GET", "/api/membership-types", None).await);
+    let t = types
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["legal_entity_id"] == entity.as_str())
+        .unwrap();
+    assert_eq!(
+        t["categories"],
+        json!([{"code": "allievo", "name": "Allievo della scuola"},
+        {"code": "ordinario", "name": "Ordinario"}]),
+        "nell'ordine scritto"
+    );
+    assert_eq!(t["minor_categories"], json!(["allievo"]));
+    assert_eq!(t["adult_category"], "ordinario");
+}

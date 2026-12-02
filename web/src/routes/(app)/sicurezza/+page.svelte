@@ -1,0 +1,213 @@
+<script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
+	import ShieldAlertIcon from '@lucide/svelte/icons/shield-alert';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import ConnectedAppsCard from './connected-apps-card.svelte';
+	import PasskeysCard from './passkeys-card.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	/** Passi: stato → QR e codice → codici di recupero (mostrati una volta) → stato. */
+	let setup = $state<Schemas['TwoFactorSetup'] | null>(null);
+	let recoveryCodes = $state<string[] | null>(null);
+	let code = $state('');
+	let pending = $state(false);
+	let error = $state<string | null>(null);
+	let copied = $state(false);
+
+	async function run(action: () => Promise<void>) {
+		pending = true;
+		error = null;
+		try {
+			await action();
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : m.error_internal();
+		} finally {
+			pending = false;
+		}
+	}
+
+	const start = () =>
+		run(async () => {
+			setup = await api<Schemas['TwoFactorSetup']>('/auth/2fa/setup', { method: 'POST' });
+		});
+
+	function submitCode(path: '/auth/2fa/enable' | '/auth/2fa/recovery-codes') {
+		run(async () => {
+			const res = await api<Schemas['RecoveryCodes']>(path, {
+				method: 'POST',
+				body: { code } satisfies Schemas['CodeRequest']
+			});
+			recoveryCodes = res.recovery_codes;
+			setup = null;
+			code = '';
+		});
+	}
+
+	const disable = () =>
+		run(async () => {
+			await api('/auth/2fa/disable', {
+				method: 'POST',
+				body: { code } satisfies Schemas['CodeRequest']
+			});
+			code = '';
+			await invalidateAll();
+		});
+
+	/** Stesso codice per due azioni: decide il pulsante premuto. */
+	function manage(event: SubmitEvent) {
+		event.preventDefault();
+		const action = (event.submitter as HTMLButtonElement | null)?.value;
+		if (action === 'disable') disable();
+		else submitCode('/auth/2fa/recovery-codes');
+	}
+
+	async function copyCodes() {
+		await navigator.clipboard.writeText((recoveryCodes ?? []).join('\n'));
+		copied = true;
+	}
+
+	function downloadCodes() {
+		const blob = new Blob([(recoveryCodes ?? []).join('\n') + '\n'], { type: 'text/plain' });
+		const link = document.createElement('a');
+		link.href = URL.createObjectURL(blob);
+		link.download = `codici-di-recupero-${data.me.tenant_slug}.txt`;
+		link.click();
+		URL.revokeObjectURL(link.href);
+	}
+
+	async function closeRecovery() {
+		recoveryCodes = null;
+		copied = false;
+		await invalidateAll();
+	}
+</script>
+
+<svelte:head>
+	<title>{m.security_title()} · {m.app_name()}</title>
+</svelte:head>
+
+<div class="flex max-w-xl flex-col gap-4">
+	<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.security_title()}</h1>
+
+	{#if data.me.two_factor_setup_required && !recoveryCodes}
+		<Alert.Root>
+			<ShieldAlertIcon />
+			<Alert.Description>{m.security_required()}</Alert.Description>
+		</Alert.Root>
+	{/if}
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title><h2>{m.twofa_title()}</h2></Card.Title>
+			<Card.Description>
+				{#if recoveryCodes}
+					{m.twofa_on({ count: recoveryCodes.length })}
+				{:else if data.twoFactor.enabled}
+					{m.twofa_on({ count: data.twoFactor.recovery_codes_left })}
+				{:else}
+					{m.twofa_off()}
+				{/if}
+			</Card.Description>
+		</Card.Header>
+		<Card.Content class="flex flex-col gap-4">
+			{#if error}<ErrorAlert message={error} />{/if}
+
+			{#if recoveryCodes}
+				<Alert.Root>
+					<ShieldCheckIcon />
+					<Alert.Title>{m.twofa_recovery_title()}</Alert.Title>
+					<Alert.Description>{m.twofa_recovery_description()}</Alert.Description>
+				</Alert.Root>
+				<ul class="grid grid-cols-2 gap-2 rounded-md border p-3 font-mono text-sm">
+					{#each recoveryCodes as recovery (recovery)}<li>{recovery}</li>{/each}
+				</ul>
+				<div class="flex flex-wrap gap-2">
+					<Button variant="outline" onclick={copyCodes}>
+						{copied ? m.twofa_recovery_copied() : m.twofa_recovery_copy()}
+					</Button>
+					<Button variant="outline" onclick={downloadCodes}>{m.twofa_recovery_download()}</Button>
+					<Button onclick={closeRecovery}>{m.twofa_recovery_done()}</Button>
+				</div>
+			{:else if setup}
+				<p class="text-sm">{m.twofa_scan()}</p>
+				<div class="mx-auto w-48 rounded-md bg-white p-2 [&_svg]:h-auto [&_svg]:w-full">
+					<!-- SVG generato dal nostro backend dall'indirizzo otpauth: nessun contenuto esterno -->
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+					{@html setup.qr_svg}
+				</div>
+				<p class="text-sm text-muted-foreground">
+					{m.twofa_manual()} <code class="break-all">{setup.secret}</code>
+				</p>
+				<form
+					id="enable"
+					onsubmit={(e) => {
+						e.preventDefault();
+						submitCode('/auth/2fa/enable');
+					}}
+				>
+					<Field.Field>
+						<Field.FieldLabel for="code">{m.twofa_code_label()}</Field.FieldLabel>
+						<Input
+							id="code"
+							autocomplete="one-time-code"
+							inputmode="numeric"
+							required
+							bind:value={code}
+						/>
+					</Field.Field>
+				</form>
+				<Button type="submit" form="enable" disabled={pending}>
+					{#if pending}<Spinner data-icon="inline-start" />{/if}
+					{m.twofa_enable()}
+				</Button>
+			{:else if !data.twoFactor.enabled}
+				<Button onclick={start} disabled={pending}>
+					{#if pending}<Spinner data-icon="inline-start" />{/if}
+					{m.twofa_start()}
+				</Button>
+			{:else}
+				<form id="manage" class="flex flex-col gap-3" onsubmit={manage}>
+					<Field.Field>
+						<Field.FieldLabel for="manage-code">{m.twofa_code_label()}</Field.FieldLabel>
+						<Input id="manage-code" autocomplete="one-time-code" required bind:value={code} />
+						<Field.FieldDescription>{m.twofa_confirm_code()}</Field.FieldDescription>
+					</Field.Field>
+					<div class="flex flex-wrap gap-2">
+						<Button type="submit" value="regenerate" variant="outline" disabled={pending}>
+							{m.twofa_regenerate()}
+						</Button>
+						{#if !data.twoFactor.mandatory}
+							<Button type="submit" value="disable" variant="destructive" disabled={pending}>
+								{m.twofa_disable()}
+							</Button>
+						{/if}
+					</div>
+					{#if data.twoFactor.mandatory}
+						<p class="text-sm text-muted-foreground">{m.twofa_mandatory()}</p>
+					{/if}
+				</form>
+			{/if}
+		</Card.Content>
+	</Card.Root>
+
+	{#if !data.me.two_factor_setup_required}
+		<PasskeysCard passkeys={data.passkeys} />
+		<ConnectedAppsCard apps={data.apps} />
+	{/if}
+
+	{#if !data.me.two_factor_setup_required}
+		<Button variant="link" class="self-start" href={resolve('/(app)')}>{m.back_home()}</Button>
+	{/if}
+</div>

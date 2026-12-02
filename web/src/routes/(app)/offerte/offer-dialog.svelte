@@ -1,0 +1,215 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { api, type Schemas } from '#lib/api.js';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import Choice from '#lib/components/app/choice.svelte';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { slug } from '#lib/slug.js';
+	import { offerStatus } from './status.js';
+
+	let {
+		open = $bindable(false),
+		offer = null,
+		types,
+		units,
+		seasons
+	}: {
+		open: boolean;
+		offer?: Schemas['Offer'] | null;
+		types: Schemas['OfferType'][];
+		units: Schemas['Unit'][];
+		seasons: Schemas['Season'][];
+	} = $props();
+
+	let codeTouched = $state(false);
+	let form = $state(blank());
+
+	function blank() {
+		return {
+			code: '',
+			name: '',
+			offer_type_id: '',
+			section_id: '',
+			season_id: '',
+			capacity: '',
+			waitlist_enabled: true,
+			waitlist_offer_hours: null as number | null,
+			requires_approval: false,
+			status: 'draft',
+			starts_on: '',
+			ends_on: '',
+			guardian_signature_rule: ''
+		};
+	}
+
+	// a ogni apertura il modulo riparte dall'offerta (o vuoto)
+	$effect(() => {
+		if (!open) return;
+		codeTouched = !!offer;
+		form = offer
+			? {
+					code: offer.code ?? '',
+					name: offer.name,
+					offer_type_id: offer.offer_type_id ?? '',
+					section_id: offer.section_id,
+					season_id: offer.season_id ?? '',
+					capacity: offer.capacity?.toString() ?? '',
+					waitlist_enabled: offer.waitlist_enabled,
+					waitlist_offer_hours: offer.waitlist_offer_hours ?? null,
+					requires_approval: offer.requires_approval,
+					status: offer.status,
+					starts_on: offer.starts_on ?? '',
+					ends_on: offer.ends_on ?? '',
+					guardian_signature_rule: offer.guardian_signature_rule ?? ''
+				}
+			: {
+					...blank(),
+					offer_type_id: types[0]?.id ?? '',
+					section_id: units[0]?.id ?? '',
+					// una nuova offerta va nella stagione aperta più recente
+					season_id: seasons.find((s) => s.status === 'open')?.id ?? ''
+				};
+	});
+
+	async function save() {
+		const body = {
+			...form,
+			capacity: form.capacity ? Number(form.capacity) : null,
+			waitlist_offer_hours: form.waitlist_enabled ? form.waitlist_offer_hours || null : null,
+			starts_on: form.starts_on || null,
+			ends_on: form.ends_on || null,
+			guardian_signature_rule: form.guardian_signature_rule || null,
+			season_id: form.season_id || null,
+			enrollment_windows: offer?.enrollment_windows ?? []
+		} satisfies Schemas['OfferInput'];
+		if (offer) {
+			await api(`/offers/${offer.id}`, { method: 'PUT', body });
+		} else {
+			const { id } = await api<Schemas['Saved']>('/offers', { method: 'POST', body });
+			await goto(resolve('/(app)/offerte/[id]', { id }));
+		}
+	}
+</script>
+
+<FormDialog bind:open title={offer ? m.offers_edit() : m.offers_new()} onsubmit={save}>
+	<Field.FieldGroup>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="offer-name">{m.org_name()}</Field.FieldLabel>
+				<Input
+					id="offer-name"
+					required
+					bind:value={form.name}
+					oninput={() => !codeTouched && (form.code = slug(form.name))}
+				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="offer-code">{m.org_code()}</Field.FieldLabel>
+				<Input
+					id="offer-code"
+					class="font-mono"
+					required
+					bind:value={form.code}
+					oninput={() => (codeTouched = true)}
+				/>
+			</Field.Field>
+		</div>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="offer-type">{m.offers_type()}</Field.FieldLabel>
+				<Choice
+					id="offer-type"
+					required
+					items={types.map((t) => ({ value: t.id, label: t.name }))}
+					bind:value={form.offer_type_id}
+				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="offer-unit">{m.offers_unit()}</Field.FieldLabel>
+				<Choice
+					id="offer-unit"
+					required
+					items={units.map((u) => ({ value: u.id, label: u.name }))}
+					bind:value={form.section_id}
+				/>
+			</Field.Field>
+		</div>
+		{#if seasons.length}
+			<Field.Field>
+				<Field.FieldLabel for="offer-season">{m.offers_season()}</Field.FieldLabel>
+				<Choice
+					id="offer-season"
+					items={[
+						{ value: '', label: m.offers_season_none() },
+						...seasons.map((s) => ({ value: s.id, label: s.code }))
+					]}
+					bind:value={form.season_id}
+				/>
+				<Field.FieldDescription>{m.offers_season_hint()}</Field.FieldDescription>
+			</Field.Field>
+		{/if}
+		<div class="grid gap-4 sm:grid-cols-3">
+			<Field.Field>
+				<Field.FieldLabel for="offer-capacity">{m.offers_capacity()}</Field.FieldLabel>
+				<Input id="offer-capacity" type="number" min="1" bind:value={form.capacity} />
+				<Field.FieldDescription>{m.offers_capacity_hint()}</Field.FieldDescription>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="offer-starts">{m.offers_starts()}</Field.FieldLabel>
+				<Input id="offer-starts" type="date" bind:value={form.starts_on} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="offer-ends">{m.offers_ends()}</Field.FieldLabel>
+				<Input id="offer-ends" type="date" bind:value={form.ends_on} />
+			</Field.Field>
+		</div>
+		<Field.Field>
+			<Field.FieldLabel for="offer-status">{m.offers_status()}</Field.FieldLabel>
+			<Choice
+				id="offer-status"
+				items={Object.entries(offerStatus).map(([code, label]) => ({
+					value: code,
+					label: label()
+				}))}
+				bind:value={form.status}
+			/>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="offer-signatures">{m.signature_rule()}</Field.FieldLabel>
+			<Choice
+				id="offer-signatures"
+				items={[
+					{ value: '', label: m.signature_rule_inherit() },
+					{ value: 'one', label: m.signature_rule_one() },
+					{ value: 'one_with_declaration', label: m.signature_rule_one_with_declaration() },
+					{ value: 'both', label: m.signature_rule_both() }
+				]}
+				bind:value={form.guardian_signature_rule}
+			/>
+		</Field.Field>
+		<Field.Field orientation="horizontal">
+			<Field.FieldLabel for="offer-waitlist">{m.offers_waitlist()}</Field.FieldLabel>
+			<Switch id="offer-waitlist" bind:checked={form.waitlist_enabled} />
+		</Field.Field>
+		{#if form.waitlist_enabled}
+			<Field.Field>
+				<Field.FieldLabel for="offer-waitlist-hours">{m.offers_waitlist_hours()}</Field.FieldLabel>
+				<Input
+					id="offer-waitlist-hours"
+					type="number"
+					min="1"
+					bind:value={form.waitlist_offer_hours}
+				/>
+				<Field.FieldDescription>{m.offers_waitlist_hours_hint()}</Field.FieldDescription>
+			</Field.Field>
+		{/if}
+		<Field.Field orientation="horizontal">
+			<Field.FieldLabel for="offer-approval">{m.offers_approval()}</Field.FieldLabel>
+			<Switch id="offer-approval" bind:checked={form.requires_approval} />
+		</Field.Field>
+	</Field.FieldGroup>
+</FormDialog>

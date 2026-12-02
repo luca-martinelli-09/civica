@@ -1,0 +1,28 @@
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; color: #1f1d1a; }
+  h1 { font-size: 15pt; margin: 18pt 0 6pt; }
+  .muted { color: #6b655c; }
+  table { width: 100%; border-collapse: collapse; margin: 10pt 0; }
+  th { text-align: left; color: #6b655c; font-weight: normal; padding: 3pt 8pt 3pt 0; width: 35%; vertical-align: top; }
+  td { padding: 3pt 0; }
+  .terms { font-size: 9pt; margin-top: 12pt; }
+  .signatures { display: flex; justify-content: space-between; margin-top: 36pt; }
+  .signatures div { width: 45%; border-top: 0.5pt solid #1f1d1a; padding-top: 4pt; font-size: 9pt; }
+</style>
+<h1>Verbale di consegna</h1>
+<p>Il {{ loan.starts_on | date }} {{ org.name }} consegna a <strong>{{ person.full_name }}</strong>{% if person.tax_code %}, C.F. {{ person.tax_code }}{% endif %}{% if guardian %}, per il tramite di {{ guardian.full_name }}{% endif %}, a titolo di <strong>{{ loan.kind }}</strong>:</p>
+<table>
+  <tr><th>Bene</th><td>{{ loan.asset }}</td></tr>
+  <tr><th>Codice d'inventario</th><td>{{ loan.code }}</td></tr>
+  {% if loan.serial %}<tr><th>Matricola</th><td>{{ loan.serial }}</td></tr>{% endif %}
+  {% if loan.quantity > 1 %}<tr><th>Quantità</th><td>{{ loan.quantity }}</td></tr>{% endif %}
+  {% if loan.accessories %}<tr><th>Accessori</th><td>{{ loan.accessories | join(", ") }}</td></tr>{% endif %}
+  {% if loan.condition %}<tr><th>Condizione alla consegna</th><td>{{ loan.condition }}</td></tr>{% endif %}
+  {% if loan.due_on %}<tr><th>Da restituire entro</th><td>{{ loan.due_on | date }}</td></tr>{% endif %}
+  {% if loan.deposit %}<tr><th>Cauzione</th><td>{{ loan.deposit | money }}, restituita alla riconsegna del bene integro</td></tr>{% endif %}
+</table>
+<p class="terms">Chi riceve si impegna a custodire il bene con diligenza, a non cederlo ad altri e a restituirlo nelle stesse condizioni, salvo il normale uso, alla scadenza o alla cessazione dal corso o dalla qualità di socio. Danni e mancata restituzione possono essere addebitati.</p>
+<div class="signatures">
+  <div>Per {{ org.name }}</div>
+  <div>{% if guardian %}Il tutore{% else %}Chi riceve{% endif %}</div>
+</div>

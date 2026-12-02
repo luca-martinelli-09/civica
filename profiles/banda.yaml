@@ -1,0 +1,63 @@
+# Profilo «banda»: banda musicale APS con scuola di musica.
+format_version: "1"
+unit_types:
+  - { code: gruppo-musicale, name: Gruppo musicale, modules: [membership, register, inventory] }
+  - { code: scuola-di-musica, name: Scuola di musica, modules: [offers, register, inventory] }
+terms:
+  - { term: occurrence, labels: { it: [Prova, Prove] } }
+option_lists:
+  - code: strumenti
+    name: Strumenti
+    items:
+      - { code: flauto, label: Flauto, sort: 1 }
+      - { code: clarinetto, label: Clarinetto, sort: 2 }
+      - { code: sassofono, label: Sassofono, sort: 3 }
+      - { code: tromba, label: Tromba, sort: 4 }
+      - { code: trombone, label: Trombone, sort: 5 }
+      - { code: corno, label: Corno, sort: 6 }
+      - { code: euphonium, label: Euphonium, sort: 7 }
+      - { code: basso-tuba, label: Basso tuba, sort: 8 }
+      - { code: percussioni, label: Percussioni, sort: 9 }
+  - code: taglie-divisa
+    name: Taglie della divisa
+    items:
+      - { code: "44", label: "44", sort: 1 }
+      - { code: "46", label: "46", sort: 2 }
+      - { code: "48", label: "48", sort: 3 }
+      - { code: "50", label: "50", sort: 4 }
+      - { code: "52", label: "52", sort: 5 }
+custom_fields:
+  - code: dati-musicali
+    entity: person
+    name: Dati musicali
+    sort: 1
+    fields:
+      - { key: strumenti_suonati, label: Strumenti suonati, type: multi_choice, option_list: strumenti, privacy_class: common, sort: 1 }
+      - { key: taglia_divisa, label: Taglia della divisa, type: choice, option_list: taglie-divisa, privacy_class: common, sort: 2 }
+  - code: rapporto-volontario
+    entity: relationship
+    name: Volontariato
+    sort: 90
+    fields:
+      - { key: attivita_occasionale, label: Attività occasionale, type: boolean, privacy_class: common, sort: 1 }
+relationship_types:
+  - { code: maestro, name: Maestro, min_age: 18, active: true }
+  - { code: musicante, name: Musicante, active: true }
+  - { code: volontario, name: Volontario, min_age: 16, guardian_consent_under: 18, active: true }
+relation_types:
+  - { code: delega-ritiro, name: Delega al ritiro, target: person, requires_document: true, active: true }
+roles:
+  - { key: segreteria, name: Segreteria, permissions: [person.read, person.write, account.invite] }
+  - { key: maestro, name: Maestro, permissions: [person.read] }
+offer_types:
+  - code: lezione
+    name: Lezione individuale
+    delivery: individual
+    occurrence_states:
+      - { code: held, label: Svolta, counts_as_held: true, generates_recovery: false, counts_as_absence: false }
+      - { code: teacher_absent, label: Maestro assente, counts_as_held: false, generates_recovery: true, counts_as_absence: false }
+      - { code: student_absent, label: Allievo assente, counts_as_held: true, generates_recovery: false, counts_as_absence: true }
+      - { code: holiday, label: Festività, counts_as_held: false, generates_recovery: false, counts_as_absence: false }
+  - { code: corso-collettivo, name: Corso collettivo, delivery: group }
+  - { code: prova, name: Prova della banda, delivery: group }
+  - { code: tesseramento, name: Tesseramento, delivery: membership }

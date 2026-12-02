@@ -1,0 +1,21 @@
+<style>
+  body { margin: 0; font-family: "DejaVu Sans", sans-serif; color: #1f1d1a; }
+  .card { box-sizing: border-box; width: 85.6mm; height: 54mm; padding: 5mm; background: #faf7f2;
+          display: flex; flex-direction: column; justify-content: space-between; }
+  .org { font-size: 7pt; text-transform: uppercase; letter-spacing: 0.08em; color: #6b655c; }
+  .name { font-size: 13pt; font-weight: bold; }
+  .row { display: flex; justify-content: space-between; font-size: 7pt; }
+  .label { color: #6b655c; display: block; }
+  .card { position: relative; } .qr { position: absolute; top: 5mm; right: 5mm; width: 17mm; height: 17mm; }
+  .qr svg { width: 100%; height: 100%; }
+</style>
+<div class="card">
+  <div class="org">{{ org.name }} · Tessera {{ membership.year }}</div>
+  <div class="name">{{ person.full_name }}</div>
+  {% if verify_qr %}<div class="qr">{{ verify_qr }}</div>{% endif %}
+  <div class="row">
+    <div><span class="label">N. tessera</span>{{ membership.number }}</div>
+    <div><span class="label">Categoria</span>{{ membership.category }}</div>
+    <div><span class="label">Valida fino al</span>{{ membership.valid_until | date }}</div>
+  </div>
+</div>

@@ -1,0 +1,20 @@
+<style>
+  body { font-family: "DejaVu Serif", serif; font-size: 11pt; line-height: 1.5; color: #1f1d1a; }
+  .to { margin: 30pt 0 24pt 55%; }
+  .date { text-align: right; margin-bottom: 18pt; }
+  footer { margin-top: 40pt; font-size: 8pt; color: #6b655c; font-family: "DejaVu Sans", sans-serif; }
+</style>
+<div class="to">
+  {{ person.full_name }}<br>
+  {% if person.street %}{{ person.street }}<br>{% endif %}
+  {% if person.city %}{{ person.postal_code }} {{ person.city }}{% if person.province %} ({{ person.province }}){% endif %}{% endif %}
+</div>
+<div class="date">{{ today | date }}</div>
+<!-- testo: lettera -->
+<p>Gentile {{ person.first_name }},</p>
+<p>le scriviamo a nome di {{ org.name }}.</p>
+<!-- /testo -->
+<!-- testo: saluti -->
+<p>Cordiali saluti,<br>il Consiglio direttivo</p>
+<!-- /testo -->
+<footer>Codice di verifica {{ document.verification_code }}</footer>

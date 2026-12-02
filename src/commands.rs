@@ -1,0 +1,217 @@
+//! I comandi della console oltre a quelli di Laravel (`migrate`, `route:list`…).
+
+use laravel::console::{Console, command};
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
+
+use crate::{auth, backup, examples, seed, tenancy};
+
+fn env(name: &str) -> laravel::Result<String> {
+    std::env::var(name)
+        .map_err(|_| laravel::Error::msg(format!("variabile d'ambiente {name} mancante")))
+}
+
+fn fail(e: impl std::fmt::Display) -> laravel::Error {
+    laravel::Error::msg(e.to_string())
+}
+
+/// Il pool come `app_owner` (`DATABASE_URL`, la connessione di Laravel): fuori dalla RLS di un ente.
+async fn owner_pool() -> laravel::Result<PgPool> {
+    PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&env("DATABASE_URL")?)
+        .await
+        .map_err(fail)
+}
+
+/// Stampa il contratto OpenAPI (web/src/lib/api/openapi.json).
+#[command("openapi")]
+pub async fn openapi(console: &mut Console) -> laravel::Result<()> {
+    console.line(crate::openapi().to_pretty_json().map_err(fail)?);
+    Ok(())
+}
+
+/// Gli enti di sviluppo ente-a ed ente-b con l'account di DEV_SEED_EMAIL / DEV_SEED_PASSWORD.
+#[command("seed-dev")]
+pub async fn seed_dev(console: &mut Console) -> laravel::Result<()> {
+    let owner = owner_pool().await?;
+    let (email, password) = (env("DEV_SEED_EMAIL")?, env("DEV_SEED_PASSWORD")?);
+    for slug in ["ente-a", "ente-b"] {
+        seed::tenant_with_account(&owner, slug, &email, &password)
+            .await
+            .map_err(fail)?;
+        console.info(format!("ente di sviluppo {slug} pronto"));
+    }
+    Ok(())
+}
+
+/// Enti d'esempio dei quattro profili, con l'account di sviluppo come segreteria. Mai in produzione.
+#[command("seed-examples")]
+pub async fn seed_examples(console: &mut Console) -> laravel::Result<()> {
+    let app = crate::axum_app();
+    let (email, password) = (env("DEV_SEED_EMAIL")?, env("DEV_SEED_PASSWORD")?);
+    let domain = env("BASE_DOMAIN")?;
+    let owner = owner_pool().await?;
+    for example in examples::EXAMPLES {
+        match examples::build(&app, &domain, example, &email, &password)
+            .await
+            .map_err(fail)?
+        {
+            Some(built) => {
+                // in sviluppo si entra con la sola password, come negli enti di sviluppo
+                let mut tx = owner.begin().await.map_err(fail)?;
+                let tenant: uuid::Uuid = sqlx::query_scalar(
+                    "update platform.tenant set require_staff_2fa = false where slug = $1 returning id",
+                )
+                .bind(example.0)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(fail)?;
+                sqlx::query("select set_config('app.tenant_id', $1, true), set_config('timezone', 'Europe/Rome', true)")
+                    .bind(tenant.to_string())
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(fail)?;
+                sqlx::query("update account set totp_secret_enc = null, totp_enabled_at = null")
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(fail)?;
+                sqlx::query("delete from recovery_code")
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(fail)?;
+                tx.commit().await.map_err(fail)?;
+                console.info(format!("ente d'esempio creato: {built:?}"));
+            }
+            None => console.info(format!("ente d'esempio {} già presente", example.0)),
+        }
+    }
+    Ok(())
+}
+
+/// Un operatore della console della piattaforma, con la password in OPERATOR_PASSWORD.
+#[command("operator-add")]
+pub async fn operator_add(
+    email: String,
+    name: String,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let password = env("OPERATOR_PASSWORD")?;
+    if password.chars().count() < 12 {
+        return Err(fail("la password dell'operatore vuole almeno 12 caratteri"));
+    }
+    sqlx::query(
+        "insert into platform.operator (email, name, password_hash) values (lower($1), $2, $3)
+         on conflict (email) do update set name = excluded.name, password_hash = excluded.password_hash, active = true",
+    )
+    .bind(email.trim())
+    .bind(name.trim())
+    .bind(auth::hash_password(&password))
+    .execute(&owner_pool().await?)
+    .await
+    .map_err(fail)?;
+    console.info("operatore pronto");
+    Ok(())
+}
+
+/// Tutte le righe di un ente in un archivio.
+#[command("tenant-backup")]
+pub async fn tenant_backup(
+    slug: String,
+    file: String,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let owner = owner_pool().await?;
+    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
+        .bind(&slug)
+        .fetch_optional(&owner)
+        .await
+        .map_err(fail)?
+        .ok_or_else(|| fail("ente sconosciuto"))?;
+    let started = std::time::Instant::now();
+    let (bytes, counts) = backup::dump(&owner, tenant).await.map_err(fail)?;
+    std::fs::write(&file, &bytes).map_err(fail)?;
+    console.info(format!(
+        "backup di {slug} in {file}: {} tabelle, {} righe, {} byte, {:.1} secondi",
+        counts.len(),
+        counts.values().sum::<usize>(),
+        bytes.len(),
+        started.elapsed().as_secs_f64()
+    ));
+    Ok(())
+}
+
+/// Un archivio per ogni ente (o per quelli il cui indirizzo comincia col prefisso),
+/// `<ente>-<data>.zip`, e via gli archivi più vecchi dei giorni da tenere. Si lancia ogni notte; la
+/// cartella va copiata fuori sede (montata in rete o sincronizzata dopo il comando).
+#[command("backup-all")]
+pub async fn backup_all(
+    dir: String,
+    #[arg(default_value_t = 14)] keep: i64,
+    #[arg(default_value = "")] prefix: String,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    std::fs::create_dir_all(&dir).map_err(fail)?;
+    let owner = owner_pool().await?;
+    let tenants: Vec<(uuid::Uuid, String)> = sqlx::query_as(
+        "select id, slug from platform.tenant where starts_with(slug, $1) order by slug",
+    )
+    .bind(&prefix)
+    .fetch_all(&owner)
+    .await
+    .map_err(fail)?;
+    let today = tenancy::today_offline();
+    let started = std::time::Instant::now();
+    let mut failed = 0;
+    for (id, slug) in &tenants {
+        match backup::dump(&owner, *id).await {
+            Ok((bytes, _)) => {
+                std::fs::write(format!("{dir}/{slug}-{today}.zip"), bytes).map_err(fail)?
+            }
+            Err(e) => {
+                failed += 1;
+                tracing::error!(slug, error = %e, "backup dell'ente non riuscito");
+            }
+        }
+    }
+    let mut removed = 0;
+    for entry in std::fs::read_dir(&dir).map_err(fail)? {
+        let path = entry.map_err(fail)?.path();
+        // il nome finisce con -AAAA-MM-GG.zip
+        let date = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.get(s.len().saturating_sub(10)..))
+            .and_then(|d| d.parse::<chrono::NaiveDate>().ok());
+        if date.is_some_and(|d| (today - d).num_days() > keep) {
+            std::fs::remove_file(&path).map_err(fail)?;
+            removed += 1;
+        }
+    }
+    console.info(format!(
+        "backup notturno in {dir}: {} enti, {failed} falliti, {removed} rimossi, {:.1} secondi",
+        tenants.len(),
+        started.elapsed().as_secs_f64()
+    ));
+    if failed > 0 {
+        console.error(format!("{failed} backup non riusciti"));
+        return Ok(1);
+    }
+    Ok(0)
+}
+
+/// Riporta l'ente del backup a quel momento, senza toccare gli altri.
+#[command("tenant-restore")]
+pub async fn tenant_restore(file: String, console: &mut Console) -> laravel::Result<()> {
+    let owner = owner_pool().await?;
+    let bytes = std::fs::read(&file).map_err(fail)?;
+    let started = std::time::Instant::now();
+    let counts = backup::restore(&owner, &bytes).await.map_err(fail)?;
+    console.info(format!(
+        "ripristino da {file}: {} tabelle, {} righe, {:.1} secondi",
+        counts.len(),
+        counts.values().sum::<usize>(),
+        started.elapsed().as_secs_f64()
+    ));
+    Ok(())
+}

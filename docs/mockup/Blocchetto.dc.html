@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Sportello di stasera — direzione Blocchetto</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400..800&amp;family=Atkinson+Hyperlegible+Mono:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF;color:#1C1C1C;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif}
+::selection{background:#2E3192;color:#FFFFFF}
+a{color:#2E3192;text-underline-offset:3px}a:hover{color:#1B1D66}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #C8102E;outline-offset:2px}
+.mono{font-family:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font-feature-settings:"tnum" 1}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:900px;width:100%;background:#FFFFFF">
+
+  <nav aria-label="Navigazione principale" style="flex:1 1 236px;max-width:100%;background:#3A4250;color:#FFFFFF;padding:24px 16px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px">
+    <div style="background:#FFFFFF;color:#1C1C1C;border-radius:3px;padding:14px 14px 12px;display:flex;flex-direction:column;gap:6px">
+      <span style="font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#5A6470">Ente</span>
+      <span style="font-weight:800;font-size:18px;line-height:1.15">Polisportiva Riva Verde ASD</span>
+      <span style="border-top:1px solid #D7E2EA;padding-top:6px;display:flex;justify-content:space-between;font-size:13px;color:#5A6470"><span>Stagione</span><span class="mono" style="color:#2E3192;font-weight:700">2027/28</span></span>
+    </div>
+    <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px">
+      <sc-for list="{{nav}}" as="item" hint-placeholder-count="11"><li><a href="#" style="{{item.style}}">{{item.label}}</a></li></sc-for>
+    </ul>
+    <div style="margin-top:auto;font-size:14px;color:#D4DAE2;display:flex;flex-direction:column;gap:2px">
+      <span style="color:#FFFFFF;font-weight:700">Marta Bellini</span><span>Segreteria</span>
+    </div>
+  </nav>
+
+  <main style="flex:999 1 560px;min-width:0;padding:28px 40px 48px;box-sizing:border-box;display:flex;flex-direction:column;gap:30px">
+    <header style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:18px;border-bottom:2px solid #1C1C1C">
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <span style="font-size:13px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#5A6470">Giovedì 5 settembre · sportello 18:00–20:30</span>
+        <h1 style="margin:0;font-size:40px;font-weight:800;letter-spacing:-0.02em;line-height:1.05">Sportello di stasera</h1>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+        <span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
+          <span style="font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#5A6470">Prossima ricevuta</span>
+          <span class="mono" style="font-size:22px;font-weight:700;color:#C8102E">N. {{nextNo}}</span>
+        </span>
+        <button type="button" onClick="{{issue}}" style="height:46px;padding:0 18px;border:0;border-radius:3px;background:#2E3192;color:#FFFFFF;font:inherit;font-weight:700;font-size:16px;cursor:pointer;display:flex;align-items:center;gap:8px">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path><path d="M9 8h6M9 12h6"></path></svg>
+          Registra incasso
+        </button>
+        <button type="button" style="height:46px;padding:0 16px;border:2px solid #1C1C1C;border-radius:3px;background:#FFFFFF;color:#1C1C1C;font:inherit;font-weight:700;font-size:16px;cursor:pointer">Nuova iscrizione</button>
+      </div>
+    </header>
+
+    <div style="display:flex;flex-wrap:wrap;gap:40px">
+      <div style="flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:30px">
+
+        <section aria-labelledby="dafare" style="display:flex;flex-direction:column;gap:10px">
+          <h2 id="dafare" style="margin:0;font-size:22px;font-weight:800">Da fare stasera</h2>
+          <sc-for list="{{todo}}" as="t" hint-placeholder-count="4">
+            <div style="display:grid;grid-template-columns:88px 1px minmax(0,1fr) auto;align-items:stretch;border:1px solid #D7E2EA;border-radius:3px;background:#FFFFFF">
+              <span style="display:flex;flex-direction:column;justify-content:center;align-items:center;padding:12px 0;background:#F6F8FA">
+                <span class="mono" style="font-size:30px;font-weight:700;color:{{t.color}};line-height:1">{{t.n}}</span>
+              </span>
+              <span style="border-left:2px dashed #B9C6D1" aria-hidden="true"></span>
+              <span style="display:flex;flex-direction:column;justify-content:center;gap:3px;padding:12px 18px;min-width:0">
+                <span style="font-weight:750;font-size:17px">{{t.title}}</span>
+                <span style="font-size:14px;color:#5A6470">{{t.detail}}</span>
+              </span>
+              <span style="display:flex;align-items:center;padding-right:12px">
+                <a href="#" style="height:44px;display:inline-flex;align-items:center;padding:0 14px;border-radius:3px;border:1.5px solid #2E3192;color:#2E3192;text-decoration:none;font-weight:700;font-size:15px;white-space:nowrap">{{t.action}}</a>
+              </span>
+            </div>
+          </sc-for>
+        </section>
+
+        <section aria-labelledby="matrici" style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px">
+            <h2 id="matrici" style="margin:0;font-size:22px;font-weight:800">Ultime operazioni</h2>
+            <span style="font-size:14px;color:#5A6470">In blu i dati inseriti, in grigio le etichette</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <sc-for list="{{ops}}" as="o" hint-placeholder-count="5">
+              <div style="display:grid;grid-template-columns:104px 1px minmax(0,1fr);border:1px solid #D7E2EA;border-radius:3px;background:{{o.bg}}">
+                <span style="display:flex;flex-direction:column;justify-content:center;gap:4px;padding:10px 12px;background:#F6F8FA">
+                  <span class="mono" style="font-size:15px;font-weight:700;color:#C8102E">{{o.no}}</span>
+                  <span class="mono" style="font-size:13px;color:#5A6470">{{o.when}}</span>
+                </span>
+                <span style="border-left:2px dashed #B9C6D1" aria-hidden="true"></span>
+                <span style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:16px;align-items:center;padding:10px 16px;min-width:0">
+                  <span style="display:flex;flex-direction:column;gap:2px;min-width:0">
+                    <span style="font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#5A6470">{{o.kindLabel}}</span>
+                    <span style="font-weight:700;color:#2E3192">{{o.name}}</span>
+                  </span>
+                  <span style="display:flex;flex-direction:column;gap:2px;min-width:0">
+                    <span style="font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#5A6470">{{o.section}}</span>
+                    <span style="color:#2E3192">{{o.offer}}</span>
+                  </span>
+                  <span style="{{o.badge}}">{{o.status}}</span>
+                  <span class="mono" style="font-weight:700;font-size:16px;color:#1C1C1C;text-align:right">{{o.amount}}</span>
+                </span>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </div>
+
+      <aside style="flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:30px">
+        <section aria-labelledby="inc" style="border:1px solid #D7E2EA;border-radius:3px;display:flex;flex-direction:column">
+          <div style="padding:14px 16px;border-bottom:2px dashed #B9C6D1;display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+            <h2 id="inc" style="margin:0;font-size:18px;font-weight:800">Incassato in settimana</h2>
+            <span class="mono" style="font-weight:700;font-size:20px;color:#2E3192">12.050,00</span>
+          </div>
+          <sc-for list="{{income}}" as="i" hint-placeholder-count="4">
+            <div style="display:flex;justify-content:space-between;padding:10px 16px;border-bottom:1px solid #EDF2F6;font-size:15px">
+              <span>{{i.label}}</span><span class="mono" style="color:#2E3192;font-weight:700">{{i.amount}}</span>
+            </div>
+          </sc-for>
+          <a href="#" style="padding:12px 16px;font-weight:700;font-size:14px">Apri la prima nota</a>
+        </section>
+
+        <section aria-labelledby="cal" style="display:flex;flex-direction:column;gap:10px">
+          <h2 id="cal" style="margin:0;font-size:18px;font-weight:800">Prossimi appuntamenti</h2>
+          <sc-for list="{{events}}" as="e" hint-placeholder-count="3">
+            <a href="#" style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #D7E2EA;color:#1C1C1C;text-decoration:none">
+              <span style="display:flex;flex-direction:column;align-items:center;border:1.5px solid #1C1C1C;border-radius:3px;padding:4px 0">
+                <span style="font-size:11px;font-weight:700;letter-spacing:0.08em">{{e.dow}}</span>
+                <span class="mono" style="font-size:24px;font-weight:700;line-height:1;color:#C8102E">{{e.day}}</span>
+              </span>
+              <span style="display:flex;flex-direction:column;gap:2px">
+                <span style="font-weight:700">{{e.title}}</span>
+                <span style="font-size:14px;color:#5A6470">{{e.where}}</span>
+              </span>
+            </a>
+          </sc-for>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { issued: 0 };
+  }
+  renderVals() {
+    const labels = ['Sportello', 'Persone', 'Soci e tessere', 'Offerte e iscrizioni', 'Registro', 'Pagamenti', 'Calendario', 'Eventi', 'Inventario', 'Comunicazioni', 'Impostazioni'];
+    const nav = labels.map((label, i) => ({ label, style: 'display:flex;align-items:center;min-height:44px;padding:0 12px;border-radius:3px;text-decoration:none;font-weight:700;font-size:15px;' + (i === 0 ? 'background:#FFFFFF;color:#2E3192;' : 'color:#E8ECF1;') }));
+    const badge = (fg, bg) => 'justify-self:start;display:inline-block;padding:4px 10px;border-radius:3px;font-size:13px;font-weight:700;white-space:nowrap;color:' + fg + ';background:' + bg + ';border:1.5px solid ' + fg;
+    const base = [
+      { no: 'N. 0417', when: '18:42', kindLabel: 'Iscrizione', name: 'Giulia Ferrari', section: 'Pallavolo', offer: 'Under 12 · lun e gio', status: 'Da pagare', badge: badge('#1C1C1C', '#FFFFFF'), amount: '420,00' },
+      { no: 'ISC 2093', when: '18:15', kindLabel: 'Iscrizione', name: 'Matteo Rinaldi', section: 'Scuola di musica', offer: 'Chitarra 45 minuti', status: 'Da approvare', badge: badge('#FFFFFF', '#2E3192'), amount: '640,00' },
+      { no: 'N. 0416', when: '17:58', kindLabel: 'Incasso · contanti', name: 'Davide Moretti', section: 'Calcio', offer: 'Rata 1 di 3 · Luca Moretti', status: 'Ricevuta emessa', badge: badge('#2E3192', '#FFFFFF'), amount: '165,00' },
+      { no: 'ISC 2091', when: 'ieri', kindLabel: 'Iscrizione', name: 'Luca Moretti', section: 'Calcio', offer: 'Under 14 · mar e ven', status: 'Manca certificato', badge: badge('#C8102E', '#FFFFFF'), amount: '495,00' }
+    ];
+    const extra = [];
+    for (let k = 0; k < this.state.issued; k++) {
+      const n = 418 + k;
+      extra.unshift({ no: 'N. 0' + n, when: 'ora', kindLabel: 'Incasso · POS', name: 'Laura Bassi', section: 'Nuoto', offer: 'Rata 2 di 2 · Sofia Conti', status: 'Ricevuta staccata', badge: badge('#FFFFFF', '#C8102E'), amount: '155,00', fresh: true });
+    }
+    const ops = extra.concat(base).map((o) => ({ ...o, bg: o.fresh ? '#F3F4FF' : '#FFFFFF' }));
+    return {
+      nav,
+      ops,
+      nextNo: '0' + (418 + this.state.issued),
+      issue: () => this.setState({ issued: this.state.issued + 1 }),
+      todo: [
+        { n: '07', color: '#2E3192', title: 'Iscrizioni da approvare', detail: 'Under 14 calcio (3), chitarra (2), nuoto adulti (2)', action: 'Apri la coda' },
+        { n: '12', color: '#1C1C1C', title: 'Certificati in scadenza entro 15 giorni', detail: '3 già scaduti con iscrizione attiva', action: 'Vedi elenco' },
+        { n: '23', color: '#C8102E', title: 'Rate scadute', detail: '2.840,00 € da incassare · 9 famiglie', action: 'Prepara solleciti' },
+        { n: '04', color: '#1C1C1C', title: 'Moduli firmati da ricevere', detail: 'Iscrizioni online della settimana', action: 'Stampa moduli' }
+      ],
+      income: [
+        { label: 'Calcio', amount: '4.120,00' },
+        { label: 'Scuola di musica', amount: '3.310,00' },
+        { label: 'Pallavolo', amount: '2.640,00' },
+        { label: 'Nuoto', amount: '1.980,00' }
+      ],
+      events: [
+        { dow: 'SAB', day: '14', title: 'Festa di inizio stagione', where: 'Campo comunale · 120 prenotati' },
+        { dow: 'MAR', day: '17', title: 'Consiglio direttivo', where: 'Sede, ore 21:00' },
+        { dow: 'DOM', day: '22', title: 'Torneo under 12 di pallavolo', where: 'Palestra Don Milani' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

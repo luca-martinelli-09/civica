@@ -1,0 +1,55 @@
+# Profilo «oratorio»: grest, catechismo e campi scuola, con animatori minorenni.
+format_version: "1"
+unit_types:
+  - { code: attivita-oratorio, name: Attività dell'oratorio, modules: [offers, register] }
+terms:
+  - { term: participant, labels: { it: [Ragazzo, Ragazzi] } }
+  - { term: staff, labels: { it: [Animatore, Animatori] } }
+option_lists:
+  - code: classi
+    name: Classi
+    items:
+      - { code: elem-1, label: Prima elementare, sort: 1 }
+      - { code: elem-2, label: Seconda elementare, sort: 2 }
+      - { code: elem-3, label: Terza elementare, sort: 3 }
+      - { code: elem-4, label: Quarta elementare, sort: 4 }
+      - { code: elem-5, label: Quinta elementare, sort: 5 }
+      - { code: media-1, label: Prima media, sort: 6 }
+      - { code: media-2, label: Seconda media, sort: 7 }
+      - { code: media-3, label: Terza media, sort: 8 }
+custom_fields:
+  - code: scuola
+    entity: person
+    name: Scuola
+    sort: 1
+    fields:
+      - { key: classe, label: Classe frequentata, type: choice, option_list: classi, privacy_class: common, sort: 1 }
+  - code: scheda-sanitaria
+    entity: person
+    name: Scheda sanitaria
+    sort: 2
+    fields:
+      - { key: allergie, label: Allergie e intolleranze, type: long_text, privacy_class: special, sort: 1 }
+      - { key: farmaci, label: Farmaci da somministrare, type: long_text, privacy_class: special, sort: 2 }
+relationship_types:
+  - { code: animatore, name: Animatore, min_age: 14, guardian_consent_under: 18, active: true }
+  - { code: responsabile, name: Responsabile, min_age: 18, active: true }
+relation_types:
+  - { code: delega-ritiro, name: Delega al ritiro, target: person, requires_document: true, active: true }
+document_types:
+  - { code: casellario, name: Certificato del casellario, has_expiry: true, privacy_class: common, needs_verification: true, reminder_days: [30], active: true }
+roles:
+  - { key: segreteria, name: Segreteria, permissions: [person.read, person.write, account.invite] }
+  - { key: animatore, name: Animatore, permissions: [person.read] }
+offer_types:
+  - { code: grest, name: Grest, delivery: group }
+  - { code: catechismo, name: Catechismo, delivery: group }
+  - { code: campo-scuola, name: Campo scuola, delivery: group }
+consistency_checks:
+  - code: responsabile-senza-casellario
+    name: Responsabile senza casellario valido
+    condition:
+      all:
+        - { field: person.relationships, op: contains, value: responsabile }
+        - { field: person.has_valid_document, op: eq, value: false, params: { document_type: casellario } }
+    message: Manca il certificato del casellario valido

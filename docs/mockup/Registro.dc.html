@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Sportello di stasera — direzione Registro</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400..800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF;color:#13294B;font-family:'Albert Sans',system-ui,sans-serif;font-feature-settings:"tnum" 1}
+::selection{background:#13294B;color:#FFFFFF}
+a{color:#13294B;text-underline-offset:3px}a:hover{color:#0A1830}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #D33A2C;outline-offset:2px}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:900px;width:100%;background:#FFFFFF">
+
+  <nav aria-label="Navigazione principale" style="flex:1 1 228px;max-width:100%;background:#1F5C45;color:#FFFFFF;padding:24px 0;box-sizing:border-box;display:flex;flex-direction:column;gap:22px">
+    <div style="padding:0 22px;display:flex;flex-direction:column;gap:4px">
+      <span style="font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#CFE6DA">Registro dell'ente</span>
+      <span style="font-weight:800;font-size:20px;line-height:1.15">Polisportiva Riva Verde</span>
+      <span style="font-size:14px;color:#CFE6DA">ASD · 2027/28</span>
+    </div>
+    <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column">
+      <sc-for list="{{nav}}" as="item" hint-placeholder-count="11"><li><a href="#" style="{{item.style}}">{{item.label}}</a></li></sc-for>
+    </ul>
+  </nav>
+
+  <main style="flex:999 1 560px;min-width:0;padding:28px 40px 48px 0;box-sizing:border-box;display:flex;flex-direction:column;gap:28px;background-image:linear-gradient(#FFFFFF,#FFFFFF)">
+    <header style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;padding-left:40px;border-left:2px solid #D33A2C;margin-left:24px">
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <span style="font-size:14px;font-weight:600;color:#4A5B78">Giovedì 5 settembre · settimana 36</span>
+        <h1 style="margin:0;font-size:40px;font-weight:800;letter-spacing:-0.02em;line-height:1.05">Sportello di stasera</h1>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button type="button" style="height:44px;padding:0 16px;border:1.5px solid #13294B;border-radius:6px;background:#FFFFFF;color:#13294B;font:inherit;font-weight:700;cursor:pointer">Registra incasso</button>
+        <button type="button" style="height:44px;padding:0 18px;border:0;border-radius:6px;background:#13294B;color:#FFFFFF;font:inherit;font-weight:700;cursor:pointer">Nuova iscrizione</button>
+      </div>
+    </header>
+
+    <section aria-labelledby="sett" style="margin-left:24px;padding-left:40px;border-left:2px solid #D33A2C;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline">
+        <h2 id="sett" style="margin:0;font-size:22px;font-weight:800">Il registro della settimana</h2>
+        <span style="font-size:14px;color:#4A5B78">Tocca una casella per segnare il registro come compilato</span>
+      </div>
+      <div style="overflow-x:auto">
+        <table style="border-collapse:collapse;min-width:720px;width:100%;font-size:15px">
+          <thead>
+            <tr>
+              <th scope="col" style="text-align:left;padding:8px 10px 8px 0;border-bottom:2px solid #13294B;font-size:13px;letter-spacing:0.06em;text-transform:uppercase">Attività</th>
+              <sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+                <th scope="col" style="{{d.style}}">{{d.label}}</th>
+              </sc-for>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{grid}}" as="g" hint-placeholder-count="6">
+              <tr>
+                <th scope="row" style="text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid #C9D4E0;font-weight:600">
+                  <span style="display:flex;flex-direction:column"><span>{{g.name}}</span><span style="font-size:13px;font-weight:500;color:#4A5B78">{{g.staff}}</span></span>
+                </th>
+                <sc-for list="{{g.cells}}" as="c" hint-placeholder-count="7">
+                  <td style="border:1px solid #C9D4E0;padding:0;width:72px;height:52px;text-align:center;background:{{c.bg}}">
+                    <sc-if value="{{c.active}}" hint-placeholder-val="{{true}}">
+                      <button type="button" onClick="{{c.toggle}}" aria-label="{{c.aria}}" style="width:100%;height:52px;border:0;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:{{c.fg}};font:inherit;font-size:13px;font-weight:700">
+                        <sc-if value="{{c.done}}" hint-placeholder-val="{{true}}">
+                          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1F5C45" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+                        </sc-if>
+                        <sc-if value="{{c.todo}}" hint-placeholder-val="{{false}}">
+                          <span>{{c.time}}</span>
+                        </sc-if>
+                      </button>
+                    </sc-if>
+                  </td>
+                </sc-for>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div style="display:flex;flex-wrap:wrap;gap:36px;margin-left:24px;padding-left:40px;border-left:2px solid #D33A2C">
+      <section aria-labelledby="todo" style="flex:1 1 320px;min-width:0;display:flex;flex-direction:column">
+        <h2 id="todo" style="margin:0 0 6px;font-size:22px;font-weight:800">Da fare</h2>
+        <sc-for list="{{todo}}" as="t" hint-placeholder-count="4">
+          <label style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:52px;border-bottom:1px solid #C9D4E0;cursor:pointer">
+            <input type="checkbox" style="width:20px;height:20px;accent-color:#1F5C45">
+            <span style="display:flex;flex-direction:column"><span style="font-weight:700">{{t.title}}</span><span style="font-size:14px;color:#4A5B78">{{t.detail}}</span></span>
+            <span style="font-size:24px;font-weight:800;color:{{t.color}}">{{t.n}}</span>
+          </label>
+        </sc-for>
+      </section>
+      <section aria-labelledby="isc" style="flex:1 1 360px;min-width:0;display:flex;flex-direction:column">
+        <h2 id="isc" style="margin:0 0 6px;font-size:22px;font-weight:800">Ultime iscrizioni</h2>
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
+          <a href="#" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px;border-bottom:1px solid #C9D4E0;color:#13294B;text-decoration:none">
+            <span style="display:flex;flex-direction:column"><span style="font-weight:700">{{r.name}}</span><span style="font-size:14px;color:#4A5B78">{{r.offer}}</span></span>
+            <span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px"><span style="font-weight:700">{{r.amount}}</span><span style="font-size:13px;font-weight:700;color:{{r.color}}">{{r.status}}</span></span>
+          </a>
+        </sc-for>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { done: { '0-0': true, '0-3': false, '1-1': true, '2-1': true, '3-0': true, '3-2': true, '4-1': true, '5-4': false } };
+  }
+  renderVals() {
+    const labels = ['Sportello', 'Persone', 'Soci e tessere', 'Offerte e iscrizioni', 'Registro', 'Pagamenti', 'Calendario', 'Eventi', 'Inventario', 'Comunicazioni', 'Impostazioni'];
+    const nav = labels.map((label, i) => ({ label, style: 'display:flex;align-items:center;min-height:44px;padding:0 22px;text-decoration:none;font-weight:600;font-size:15px;' + (i === 0 ? 'background:#FFFFFF;color:#1F5C45;font-weight:800;' : 'color:#FFFFFF;') }));
+    const dayNames = ['Lun 2', 'Mar 3', 'Mer 4', 'Gio 5', 'Ven 6', 'Sab 7', 'Dom 8'];
+    const today = 3;
+    const days = dayNames.map((label, i) => ({ label, style: 'padding:8px 4px;border-bottom:2px solid #13294B;font-size:13px;font-weight:700;' + (i === today ? 'color:#D33A2C;' : 'color:#13294B;') }));
+    const acts = [
+      { name: 'Under 12 pallavolo', staff: 'Allenatrice: Chiara Fontana', on: { 0: '17:30', 3: '17:30' } },
+      { name: 'Under 14 calcio', staff: 'Allenatore: Marco Testa', on: { 1: '18:30', 4: '18:30' } },
+      { name: 'Nuoto bambini', staff: 'Istruttore: Paolo Riva', on: { 1: '18:00', 3: '18:00' } },
+      { name: 'Chitarra · 6 allievi', staff: 'Maestro: Andrea Ricci', on: { 0: '15:00', 2: '15:00', 3: '16:00' } },
+      { name: 'Teoria e solfeggio 1', staff: 'Maestra: Elisa Neri', on: { 1: '17:00' } },
+      { name: 'Banda giovanile', staff: 'Direttore: Luigi Sartori', on: { 4: '20:45' } }
+    ];
+    const grid = acts.map((a, r) => ({
+      name: a.name,
+      staff: a.staff,
+      cells: dayNames.map((_, c) => {
+        const key = r + '-' + c;
+        const active = Boolean(a.on[c]);
+        const done = active && Boolean(this.state.done[key]);
+        const past = c < today;
+        return {
+          active,
+          done,
+          todo: active && !done,
+          time: a.on[c] || '',
+          fg: past && active && !done ? '#D33A2C' : '#13294B',
+          bg: !active ? '#F7F9FB' : (done ? '#E6F2EC' : (past ? '#FCEBE9' : (c === today ? '#FFF7D6' : '#FFFFFF'))),
+          aria: a.name + ', ' + dayNames[c] + (done ? ': registro compilato' : ': da compilare'),
+          toggle: () => this.setState({ done: { ...this.state.done, [key]: !this.state.done[key] } })
+        };
+      })
+    }));
+    return {
+      nav,
+      days,
+      grid,
+      todo: [
+        { title: 'Iscrizioni da approvare', detail: 'Calcio, chitarra, nuoto adulti', n: '7', color: '#13294B' },
+        { title: 'Certificati in scadenza', detail: '3 già scaduti', n: '12', color: '#13294B' },
+        { title: 'Rate scadute', detail: '2.840,00 € · 9 famiglie', n: '23', color: '#D33A2C' },
+        { title: 'Moduli firmati da ricevere', detail: 'Iscrizioni online', n: '4', color: '#13294B' }
+      ],
+      rows: [
+        { name: 'Giulia Ferrari', offer: 'Pallavolo · Under 12', amount: '420,00 €', status: 'Da pagare', color: '#13294B' },
+        { name: 'Matteo Rinaldi', offer: 'Scuola di musica · Chitarra 45 minuti', amount: '640,00 €', status: 'Da approvare', color: '#1F5C45' },
+        { name: 'Sofia Conti', offer: 'Nuoto · bambini', amount: '310,00 €', status: 'Attiva', color: '#1F5C45' },
+        { name: 'Luca Moretti', offer: 'Calcio · Under 14', amount: '495,00 €', status: 'Manca certificato', color: '#D33A2C' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

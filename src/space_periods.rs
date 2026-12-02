@@ -1,0 +1,397 @@
+//! Periodi di apertura e di chiusura degli spazi. L'orario normale dello spazio vale tutto l'anno;
+//! un periodo di apertura lo sostituisce nei giorni che copre, con le sue fasce (durata del turno,
+//! capienza e tariffario per fascia), e un periodo di chiusura toglie i turni, come le festività
+//! dell'ente se lo spazio le segue. Le date valgono con l'anno o ogni anno (conta solo giorno e
+//! mese, anche a cavallo d'anno: dal 1/11 al 31/3). Fra più periodi vince il primo in elenco.
+
+use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::error::AppError;
+
+#[derive(Serialize, Deserialize, Clone, sqlx::FromRow, utoipa::ToSchema)]
+pub struct SpacePeriod {
+    pub code: String,
+    pub name: String,
+    /// `open` o `closed`.
+    pub kind: String,
+    pub starts_on: NaiveDate,
+    pub ends_on: NaiveDate,
+    /// Ogni anno: contano solo giorno e mese.
+    #[serde(default)]
+    pub yearly: bool,
+    /// Per l'apertura: `{"mo": [{"from": "09:00", "to": "12:00", "minutes": 30, "capacity": 20,
+    /// "price_list": "museo"}]}`; durata, capienza e tariffario facoltativi.
+    #[serde(default)]
+    #[schema(value_type = Object)]
+    pub hours: Value,
+    /// Il tariffario del periodo (codice), per le fasce che non ne hanno uno.
+    #[serde(default)]
+    pub price_list: Option<String>,
+}
+
+/// Una fascia di un giorno, con le regole già risolte.
+#[derive(Clone)]
+pub(crate) struct Band {
+    pub from: NaiveTime,
+    pub to: NaiveTime,
+    pub minutes: i64,
+    /// Posti per turno, se lo spazio è condiviso.
+    pub capacity: Option<i32>,
+    pub price_list: Option<String>,
+}
+
+impl Band {
+    /// Gli inizi dei turni della fascia, in ora locale.
+    pub fn starts(&self, day: NaiveDate) -> Vec<NaiveDateTime> {
+        let (mut at, end) = (day.and_time(self.from), day.and_time(self.to));
+        let step = Duration::minutes(self.minutes.max(5));
+        let mut out = vec![];
+        while at + step <= end {
+            out.push(at);
+            at += step;
+        }
+        out
+    }
+}
+
+const DAYS: [&str; 7] = ["mo", "tu", "we", "th", "fr", "sa", "su"];
+
+fn time(v: &Value) -> Option<NaiveTime> {
+    NaiveTime::parse_from_str(v.as_str()?, "%H:%M").ok()
+}
+
+/// Le fasce di un giorno da un orario: `[["09:00", "12:00"]]` (l'orario normale) o con gli
+/// oggetti dei periodi.
+fn bands_of<'a>(hours: &'a Value, key: &str) -> Vec<(NaiveTime, NaiveTime, &'a Value)> {
+    hours
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|b| match b {
+                    Value::Array(pair) => Some((time(pair.first()?)?, time(pair.get(1)?)?, b)),
+                    Value::Object(o) => Some((time(o.get("from")?)?, time(o.get("to")?)?, b)),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Il periodo copre il giorno: con l'anno fra le due date, ogni anno fra giorno e mese.
+pub(crate) fn covers(starts: NaiveDate, ends: NaiveDate, yearly: bool, day: NaiveDate) -> bool {
+    if !yearly {
+        return starts <= day && day <= ends;
+    }
+    let md = |d: NaiveDate| (d.month(), d.day());
+    let (from, to, d) = (md(starts), md(ends), md(day));
+    if from <= to {
+        from <= d && d <= to
+    } else {
+        d >= from || d <= to
+    }
+}
+
+type SpaceRow = (bool, Option<Value>, Option<i32>, bool, Option<String>);
+type PeriodRow = (String, NaiveDate, NaiveDate, bool, Value, Option<String>);
+
+/// Le fasce del giorno: niente se lo spazio non si prenota, è chiuso per un periodo o per una
+/// festività; altrimenti quelle del primo periodo di apertura che lo copre, o l'orario normale.
+pub(crate) async fn day_plan(
+    conn: &mut PgConnection,
+    space: Uuid,
+    day: NaiveDate,
+    slot_minutes: i64,
+) -> Result<Vec<Band>, AppError> {
+    let Some((bookable, normal, shared, holidays, space_list)): Option<SpaceRow> = sqlx::query_as(
+        "select s.booking_status in ('published', 'hidden'), s.opening_hours, s.shared_capacity, s.closed_on_holidays,
+                (select l.code from price_list l where l.id = s.price_list_id)
+         from space s where s.id = $1",
+    )
+    .bind(space)
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(vec![]);
+    };
+    if !bookable {
+        return Ok(vec![]);
+    }
+    if holidays {
+        let closed: bool = sqlx::query_scalar(
+            "select exists (select 1 from holiday where $1 between starts_on and ends_on)",
+        )
+        .bind(day)
+        .fetch_one(&mut *conn)
+        .await?;
+        if closed {
+            return Ok(vec![]);
+        }
+    }
+    let periods: Vec<PeriodRow> = sqlx::query_as(
+        "select p.kind, p.starts_on, p.ends_on, p.yearly, p.hours,
+                (select l.code from price_list l where l.id = p.price_list_id)
+         from space_period p where p.space_id = $1 order by p.sort, p.code",
+    )
+    .bind(space)
+    .fetch_all(&mut *conn)
+    .await?;
+    let covering: Vec<PeriodRow> = periods
+        .into_iter()
+        .filter(|p| covers(p.1, p.2, p.3, day))
+        .collect();
+    if covering.iter().any(|p| p.0 == "closed") {
+        return Ok(vec![]);
+    }
+    let key = DAYS[day.weekday().num_days_from_monday() as usize];
+    let (hours, period_list) = match covering.into_iter().find(|p| p.0 == "open") {
+        Some(p) => (p.4, p.5),
+        None => (normal.unwrap_or_default(), None),
+    };
+    Ok(bands_of(&hours, key)
+        .into_iter()
+        .filter(|(from, to, _)| from < to)
+        .map(|(from, to, b)| Band {
+            from,
+            to,
+            minutes: b
+                .get("minutes")
+                .and_then(Value::as_i64)
+                .unwrap_or(slot_minutes),
+            // la capienza della fascia vale solo per gli spazi condivisi
+            capacity: shared.map(|cap| {
+                b.get("capacity")
+                    .and_then(Value::as_i64)
+                    .map_or(cap, |c| c as i32)
+            }),
+            price_list: b
+                .get("price_list")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .or_else(|| period_list.clone())
+                .or_else(|| space_list.clone()),
+        })
+        .collect())
+}
+
+/// La fascia che contiene l'inizio di un turno.
+pub(crate) fn band_at(plan: &[Band], local: NaiveDateTime) -> Option<&Band> {
+    let t = local.time();
+    plan.iter().find(|b| b.from <= t && t < b.to)
+}
+
+/// I periodi dello spazio, nell'ordine in cui contano.
+pub(crate) async fn of_space(
+    conn: &mut PgConnection,
+    space: Uuid,
+) -> Result<Vec<SpacePeriod>, AppError> {
+    Ok(sqlx::query_as(
+        "select p.code, p.name, p.kind, p.starts_on, p.ends_on, p.yearly, p.hours,
+                (select l.code from price_list l where l.id = p.price_list_id) as price_list
+         from space_period p where p.space_id = $1 order by p.sort, p.code",
+    )
+    .bind(space)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Periodi validi: codici, date, fasce in ordine con durata, capienza e tariffari che esistono.
+pub(crate) fn check(periods: &[SpacePeriod], lists: &[String]) -> Result<(), String> {
+    for (n, p) in periods.iter().enumerate() {
+        let slug = !p.code.is_empty()
+            && p.code
+                .chars()
+                .all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '-' || x == '_');
+        if !slug || p.name.trim().is_empty() || periods[..n].iter().any(|x| x.code == p.code) {
+            return Err(format!("periodo {}: codice e nome", n + 1));
+        }
+        if !["open", "closed"].contains(&p.kind.as_str()) {
+            return Err(format!("periodo {}: apertura o chiusura", p.name));
+        }
+        if !p.yearly && p.ends_on < p.starts_on {
+            return Err(format!("periodo {}: la fine prima dell'inizio", p.name));
+        }
+        let known = |code: &str| lists.iter().any(|l| l == code);
+        if p.price_list.as_deref().is_some_and(|c| !known(c)) {
+            return Err(format!("periodo {}: tariffario sconosciuto", p.name));
+        }
+        if p.kind == "closed" {
+            continue;
+        }
+        let Some(hours) = p.hours.as_object() else {
+            return Err(format!("periodo {}: fasce", p.name));
+        };
+        for (key, list) in hours {
+            if !DAYS.contains(&key.as_str()) {
+                return Err(format!("periodo {}: giorno {key}", p.name));
+            }
+            let bands = list
+                .as_array()
+                .ok_or(format!("periodo {}: fasce", p.name))?;
+            let mut last: Option<NaiveTime> = None;
+            for b in bands {
+                let (Some(from), Some(to)) =
+                    (b.get("from").and_then(time), b.get("to").and_then(time))
+                else {
+                    return Err(format!("periodo {}: orari della fascia", p.name));
+                };
+                if from >= to || last.is_some_and(|l| from < l) {
+                    return Err(format!(
+                        "periodo {}: fasce in ordine e senza sovrapporsi",
+                        p.name
+                    ));
+                }
+                last = Some(to);
+                let minutes = b.get("minutes").and_then(Value::as_i64);
+                if minutes.is_some_and(|m| !(5..=1440).contains(&m)) {
+                    return Err(format!("periodo {}: durata del turno", p.name));
+                }
+                if b.get("capacity")
+                    .and_then(Value::as_i64)
+                    .is_some_and(|c| c < 1)
+                {
+                    return Err(format!("periodo {}: capienza", p.name));
+                }
+                if b.get("price_list")
+                    .and_then(Value::as_str)
+                    .is_some_and(|c| !known(c))
+                {
+                    return Err(format!("periodo {}: tariffario sconosciuto", p.name));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Sostituisce i periodi dello spazio con questi, in quest'ordine.
+pub(crate) async fn save(
+    conn: &mut PgConnection,
+    space: Uuid,
+    periods: &[SpacePeriod],
+) -> Result<(), AppError> {
+    sqlx::query("delete from space_period where space_id = $1")
+        .bind(space)
+        .execute(&mut *conn)
+        .await?;
+    for (sort, p) in periods.iter().enumerate() {
+        sqlx::query(
+            "insert into space_period (space_id, code, name, kind, starts_on, ends_on, yearly, hours, price_list_id, sort)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, (select id from price_list where code = $9), $10)",
+        )
+        .bind(space)
+        .bind(&p.code)
+        .bind(p.name.trim())
+        .bind(&p.kind)
+        .bind(p.starts_on)
+        .bind(p.ends_on)
+        .bind(p.yearly)
+        .bind(if p.kind == "open" {
+            p.hours.clone()
+        } else {
+            serde_json::json!({})
+        })
+        .bind(&p.price_list)
+        .bind(sort as i16)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn d(s: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+    }
+
+    #[test]
+    fn periodi_con_l_anno_e_ogni_anno() {
+        assert!(covers(
+            d("2026-05-10"),
+            d("2039-12-31"),
+            false,
+            d("2030-01-01")
+        ));
+        assert!(!covers(
+            d("2026-05-10"),
+            d("2039-12-31"),
+            false,
+            d("2026-05-09")
+        ));
+        // l'estate, ogni anno
+        assert!(covers(
+            d("2000-06-01"),
+            d("2000-09-30"),
+            true,
+            d("2031-07-15")
+        ));
+        assert!(!covers(
+            d("2000-06-01"),
+            d("2000-09-30"),
+            true,
+            d("2031-10-01")
+        ));
+        // l'inverno a cavallo d'anno
+        assert!(covers(
+            d("2000-11-01"),
+            d("2000-03-31"),
+            true,
+            d("2027-01-10")
+        ));
+        assert!(covers(
+            d("2000-11-01"),
+            d("2000-03-31"),
+            true,
+            d("2026-12-31")
+        ));
+        assert!(!covers(
+            d("2000-11-01"),
+            d("2000-03-31"),
+            true,
+            d("2027-04-01")
+        ));
+    }
+
+    #[test]
+    fn fasce_dei_periodi() {
+        let hours =
+            json!({"mo": [{"from": "09:00", "to": "10:00", "minutes": 30}, ["15:00", "16:00"]]});
+        let bands = bands_of(&hours, "mo");
+        assert_eq!(bands.len(), 2);
+        let band = Band {
+            from: bands[0].0,
+            to: bands[0].1,
+            minutes: 30,
+            capacity: None,
+            price_list: None,
+        };
+        assert_eq!(band.starts(d("2026-11-09")).len(), 2);
+        let period = |hours: Value| SpacePeriod {
+            code: "estate".into(),
+            name: "Estate".into(),
+            kind: "open".into(),
+            starts_on: d("2026-06-01"),
+            ends_on: d("2026-09-30"),
+            yearly: false,
+            hours,
+            price_list: None,
+        };
+        // nei periodi le fasce sono oggetti
+        assert!(check(&[period(hours)], &[]).is_err());
+        let hours = json!({"mo": [{"from": "09:00", "to": "10:00", "minutes": 30, "capacity": 4}]});
+        assert!(check(&[period(hours)], &[]).is_ok());
+        let overlapping =
+            json!({"mo": [{"from": "09:00", "to": "11:00"}, {"from": "10:00", "to": "12:00"}]});
+        assert!(check(&[period(overlapping)], &[]).is_err());
+        let unknown = json!({"mo": [{"from": "09:00", "to": "11:00", "price_list": "boh"}]});
+        assert!(check(&[period(unknown)], &[]).is_err());
+    }
+}

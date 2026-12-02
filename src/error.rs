@@ -1,0 +1,654 @@
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+
+/// Errori dell'API. Il client riceve solo un codice stabile, che il frontend traduce.
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("ente non trovato")]
+    TenantNotFound,
+    #[error("non autenticato")]
+    Unauthenticated,
+    #[error("credenziali non valide")]
+    InvalidCredentials,
+    #[error("troppi tentativi")]
+    TooManyAttempts,
+    #[error("permesso mancante: {0}")]
+    Forbidden(&'static str),
+    #[error("link scaduto, già usato o non valido")]
+    TokenInvalid,
+    #[error("password troppo corta")]
+    PasswordTooShort,
+    #[error("non trovato")]
+    NotFound,
+    #[error("la persona non ha un'email")]
+    PersonWithoutEmail,
+    #[error("l'account è già attivo")]
+    AccountAlreadyActive,
+    #[error("serve attivare la verifica in due passaggi")]
+    TwoFactorSetupRequired,
+    #[error("codice non valido")]
+    InvalidCode,
+    #[error("verifica in due passaggi già attiva")]
+    TwoFactorAlreadyEnabled,
+    #[error("verifica in due passaggi obbligatoria")]
+    TwoFactorMandatory,
+    #[error("nome di dominio non valido")]
+    DomainInvalid,
+    #[error("dominio già attivo per un altro ente")]
+    DomainTaken,
+    #[error("record TXT di verifica assente o diverso")]
+    DomainVerificationFailed,
+    #[error("il back-office non si apre da questo dominio")]
+    BackofficeElsewhere,
+    #[error("nome e cognome obbligatori")]
+    PersonNameRequired,
+    #[error("codice fiscale non valido")]
+    TaxCodeInvalid,
+    #[error("il codice fiscale non corrisponde a data di nascita o sesso")]
+    TaxCodeMismatch,
+    #[error("codice fiscale già presente")]
+    TaxCodeTaken,
+    #[error("telefono non valido")]
+    PhoneInvalid,
+    #[error("email non valida")]
+    EmailInvalid,
+    #[error("codice del paese non valido")]
+    CountryInvalid,
+    #[error("una persona non può essere tutore di sé stessa")]
+    GuardianshipSelf,
+    #[error("tutela già in corso")]
+    GuardianshipExists,
+    #[error("dal portale si aggiungono solo figli minorenni")]
+    FamilyNotMinor,
+    #[error("questo spazio non è prenotabile da questa persona")]
+    SpaceNotAllowed(String),
+    #[error("widget non valido")]
+    WidgetInvalid(String),
+    #[error("file non valido")]
+    FileInvalid(String),
+    #[error("codice non valido: lettere minuscole, cifre, - e _")]
+    CodeInvalid,
+    #[error("codice già usato")]
+    CodeTaken,
+    #[error("nome obbligatorio")]
+    NameRequired,
+    #[error("codice fiscale dell'ente non valido")]
+    EntityTaxCodeInvalid,
+    #[error("partita IVA non valida")]
+    VatNumberInvalid,
+    #[error("date non valide")]
+    DatesInvalid,
+    #[error("permesso sconosciuto")]
+    PermissionUnknown,
+    #[error("il ruolo di sistema non si modifica")]
+    RoleSystem,
+    #[error("ambito non valido per il ruolo: la sezione o il gruppo come chiede il suo limite")]
+    ScopeInvalid,
+    #[error("permesso che non si dà a un ruolo limitato")]
+    ReachPermission,
+    #[error("non si toglie l'ultimo amministratore")]
+    LastAdmin,
+    #[error("nota vuota")]
+    NoteEmpty,
+    #[error("la persona ha un account attivo")]
+    PersonHasAccount,
+    #[error("colonna da esportare sconosciuta")]
+    ColumnUnknown,
+    #[error("file illeggibile: serve un CSV o un XLSX")]
+    ImportUnreadable,
+    #[error("il file non ha le colonne Nome e Cognome")]
+    ImportNoNames,
+    #[error("data illeggibile")]
+    DateUnreadable,
+    #[error("non si unisce una scheda con sé stessa")]
+    MergeSame,
+    #[error("campo della fusione sconosciuto")]
+    MergeFieldUnknown,
+    #[error("entrambe le schede hanno un account")]
+    MergeBothAccounts,
+    #[error("i collegamenti delle due schede sono in conflitto")]
+    MergeConflict,
+    #[error("età non valida")]
+    AgeInvalid,
+    #[error("troppo giovane per questo rapporto")]
+    TooYoung,
+    #[error("serve la data di nascita")]
+    BirthDateRequired,
+    #[error("serve l'autorizzazione di un tutore")]
+    GuardianConsentRequired,
+    #[error("il tipo di relazione chiede una persona oppure un'organizzazione")]
+    RelationTargetMismatch,
+    #[error(
+        "per calcolare il codice fiscale servono nome, cognome, data, sesso e luogo di nascita"
+    )]
+    TaxCodeDataMissing,
+    #[error("luogo di nascita sconosciuto")]
+    PlaceUnknown,
+    #[error("termine del vocabolario sconosciuto")]
+    TermUnknown,
+    #[error("la nota per un ruolo va scritta per uno dei propri ruoli")]
+    NoteRoleNotHeld,
+    #[error("accesso con il fornitore non riuscito")]
+    SsoFailed,
+    #[error("nessun account dell'ente per questa identità")]
+    SsoNoAccount,
+    #[error("i campi a scelta vogliono un elenco di opzioni, gli altri no")]
+    FieldListMismatch,
+    #[error("valore non valido per il campo")]
+    CustomValueInvalid,
+    #[error("tipo di documento non valido")]
+    DocumentTypeInvalid,
+    #[error("per questo tipo di documento serve la scadenza")]
+    ExpiryRequired,
+    #[error("servizio PDF non disponibile")]
+    PdfUnavailable,
+    #[error("modello non valido: {0}")]
+    TemplateInvalid(String),
+    #[error("campi del documento non validi: {0}")]
+    TemplateValuesInvalid(String),
+    #[error("dati del socio o del tipo di tessera non validi")]
+    MembershipInvalid,
+    #[error("offerta non valida: {0}")]
+    OfferInvalid(String),
+    #[error("una scelta tolta è usata da qualche iscrizione")]
+    ChoiceInUse,
+    #[error("l'offerta non accetta iscrizioni")]
+    OfferClosed,
+    #[error("posti esauriti e niente lista d'attesa")]
+    OfferFull,
+    #[error("iscrizioni chiuse in questo momento")]
+    EnrollmentWindowClosed,
+    #[error("requisito non soddisfatto: {0}")]
+    RequirementFailed(String),
+    #[error("scelte non valide: {0}")]
+    ChoicesInvalid(String),
+    #[error("non è un tutore che può firmare per questa persona")]
+    SignatureNotAllowed,
+    #[error("posizione non presente nell'elenco del gruppo")]
+    PositionInvalid,
+    #[error("la persona fa già parte del gruppo")]
+    AlreadyInGroup,
+    #[error("informativa incompleta o non valida")]
+    NoticeInvalid,
+    #[error("operazione in blocco non valida")]
+    BulkInvalid,
+    #[error("voce di listino non valida: {0}")]
+    PriceInvalid(String),
+    #[error("voce di listino già addebitata: non si toglie")]
+    PriceInUse,
+    #[error("incasso non valido: {0}")]
+    PaymentInvalid(String),
+    #[error("fattura non valida: {0}")]
+    InvoiceInvalid(String),
+    #[error("l'incasso ha già la sua ricevuta")]
+    ReceiptExists,
+    #[error("spazio già occupato in quell'orario")]
+    SpaceBusy,
+    #[error("spazio non valido: {0}")]
+    SpaceInvalid(String),
+    #[error("l'insegnante ha già un'altra occorrenza in quell'orario")]
+    StaffBusy,
+    #[error("registro non valido: {0}")]
+    OccurrenceInvalid(String),
+    #[error("bene non valido: {0}")]
+    AssetInvalid(String),
+    #[error("il bene è già in consegna")]
+    AssetOnLoan,
+    #[error("dati degli organi non validi: {0}")]
+    GovernanceInvalid(String),
+    #[error("dati dello staff non validi: {0}")]
+    StaffInvalid(String),
+    #[error("dati della tutela non validi: {0}")]
+    SafeguardingInvalid(String),
+    #[error("dati della contabilità non validi: {0}")]
+    LedgerInvalid(String),
+    #[error("pratica non valida: {0}")]
+    PracticeInvalid(String),
+    #[error("esportazione non valida: {0}")]
+    ExportInvalid(String),
+    #[error("richiesta non valida: {0}")]
+    RequestInvalid(String),
+    #[error("notifica non valida: {0}")]
+    NotificationInvalid(String),
+    #[error("webhook non valido: {0}")]
+    WebhookInvalid(String),
+    #[error("chiave API non valida: {0}")]
+    ApiKeyInvalid(String),
+    #[error("richiesta della console non valida: {0}")]
+    ConsoleInvalid(String),
+    #[error("ente disattivato: sola lettura")]
+    TenantReadOnly,
+    #[error("iscrizione dell'ente non valida: {0}")]
+    SignupInvalid(String),
+    #[error("indirizzo già in uso")]
+    SlugTaken,
+    #[error("recupero dell'accesso non valido: {0}")]
+    RecoveryInvalid(String),
+    #[error("recupero dell'accesso in attesa")]
+    RecoveryWaiting,
+    #[error("recupero dell'accesso con opposizione")]
+    RecoveryObjected,
+    #[error("riga dell'import non valida: {0}")]
+    ImportInvalid(String),
+    #[error("l'import non si può più annullare: {0}")]
+    ImportUndoBlocked(String),
+    #[error("rete non valida: {0}")]
+    NetworkInvalid(String),
+    #[error("lingua non disponibile")]
+    LocaleUnsupported,
+    #[error("troppe richieste con questa chiave")]
+    RateLimited,
+    #[error("per anonimizzare va riscritto il nome della persona")]
+    EraseNotConfirmed,
+    #[error("sospensione non valida: {0}")]
+    SuspensionInvalid(String),
+    #[error("un add-on si prende solo con l'iscrizione principale")]
+    AddonParentRequired,
+    #[error("iscrizione principale non valida per questo add-on")]
+    AddonParentInvalid,
+    #[error("esiste già questa versione dell'informativa in questa lingua")]
+    NoticeVersionTaken,
+    #[error("informativa già pubblicata: se ne fa una nuova versione")]
+    NoticePublished,
+    #[error("informativa non pubblicata")]
+    NoticeNotPublished,
+    #[error("finché la persona non ha l'età per decidere da sé il consenso lo dà un tutore")]
+    ConsentGuardianRequired,
+    #[error("serve la dichiarazione che l'altro tutore è d'accordo")]
+    ConsentDeclarationRequired,
+    #[error("la persona è già iscritta a questa offerta")]
+    AlreadyEnrolled,
+    #[error("serve il riferimento alla delibera del consiglio")]
+    ResolutionRequired,
+    #[error("la persona è già socia di questa entità")]
+    AlreadyMember,
+    #[error("numero socio già usato nell'entità")]
+    MemberNumberTaken,
+    #[error("configurazione non valida: {0}")]
+    ConfigInvalid(String),
+    #[error("tipo di offerta non valido: modalità o stati")]
+    OfferTypeInvalid,
+    #[error("questa configurazione non si imposta a questo livello")]
+    LevelNotAllowed,
+    #[error("livello o operazioni del controllo non validi")]
+    CheckInvalid,
+    #[error("bloccato da un controllo: {0}")]
+    CheckBlocked(String),
+    #[error("colore non valido: serve #rrggbb")]
+    ColorInvalid,
+    #[error("il colore principale si legge poco sulla carta bianca")]
+    ContrastLow,
+    #[error("logo non valido: PNG, JPEG, WebP o SVG senza script, al massimo 512 KB")]
+    LogoInvalid,
+    #[error("modulo sconosciuto")]
+    ModuleUnknown,
+    #[error("questo tipo di modello si emette dalla sua funzione (ricevute, tessere, biglietti)")]
+    TemplateNotIssuable,
+    #[error("passkey non riconosciuta o cerimonia non valida")]
+    PasskeyFailed,
+    #[error("errore interno: {0}")]
+    Internal(String),
+    #[error(transparent)]
+    Db(#[from] sqlx::Error),
+}
+
+impl AppError {
+    /// Dettaglio non tradotto per chi corregge, dove c'è.
+    pub fn detail(&self) -> Option<String> {
+        match self {
+            Self::TemplateInvalid(d)
+            | Self::TemplateValuesInvalid(d)
+            | Self::CheckBlocked(d)
+            | Self::ConfigInvalid(d)
+            | Self::OfferInvalid(d)
+            | Self::PriceInvalid(d)
+            | Self::PaymentInvalid(d)
+            | Self::InvoiceInvalid(d)
+            | Self::SpaceInvalid(d)
+            | Self::OccurrenceInvalid(d)
+            | Self::AssetInvalid(d)
+            | Self::GovernanceInvalid(d)
+            | Self::StaffInvalid(d)
+            | Self::SafeguardingInvalid(d)
+            | Self::LedgerInvalid(d)
+            | Self::PracticeInvalid(d)
+            | Self::ExportInvalid(d)
+            | Self::RequestInvalid(d)
+            | Self::NotificationInvalid(d)
+            | Self::WebhookInvalid(d)
+            | Self::ApiKeyInvalid(d)
+            | Self::ConsoleInvalid(d)
+            | Self::SignupInvalid(d)
+            | Self::RecoveryInvalid(d)
+            | Self::ImportInvalid(d)
+            | Self::ImportUndoBlocked(d)
+            | Self::NetworkInvalid(d)
+            | Self::SuspensionInvalid(d)
+            | Self::RequirementFailed(d)
+            | Self::ChoicesInvalid(d)
+            | Self::SpaceNotAllowed(d)
+            | Self::WidgetInvalid(d)
+            | Self::FileInvalid(d) => Some(d.clone()),
+            _ => None,
+        }
+    }
+
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::TenantNotFound => "tenant.not_found",
+            Self::Unauthenticated => "auth.unauthenticated",
+            Self::InvalidCredentials => "auth.invalid_credentials",
+            Self::TooManyAttempts => "auth.too_many_attempts",
+            Self::Forbidden(_) => "auth.forbidden",
+            Self::TokenInvalid => "auth.token_invalid",
+            Self::PasswordTooShort => "auth.password_too_short",
+            Self::NotFound => "not_found",
+            Self::PersonWithoutEmail => "person.without_email",
+            Self::AccountAlreadyActive => "account.already_active",
+            Self::TwoFactorSetupRequired => "auth.two_factor_setup_required",
+            Self::InvalidCode => "auth.invalid_code",
+            Self::TwoFactorAlreadyEnabled => "auth.two_factor_already_enabled",
+            Self::TwoFactorMandatory => "auth.two_factor_mandatory",
+            Self::DomainInvalid => "domain.invalid",
+            Self::DomainTaken => "domain.taken",
+            Self::DomainVerificationFailed => "domain.verification_failed",
+            Self::PasskeyFailed => "auth.passkey_failed",
+            Self::BackofficeElsewhere => "auth.backoffice_elsewhere",
+            Self::PersonNameRequired => "person.name_required",
+            Self::TaxCodeInvalid => "person.tax_code_invalid",
+            Self::TaxCodeMismatch => "person.tax_code_mismatch",
+            Self::TaxCodeTaken => "person.tax_code_taken",
+            Self::PhoneInvalid => "person.phone_invalid",
+            Self::EmailInvalid => "person.email_invalid",
+            Self::CountryInvalid => "person.country_invalid",
+            Self::GuardianshipSelf => "guardianship.self",
+            Self::FamilyNotMinor => "family.not_minor",
+            Self::SpaceNotAllowed(_) => "space.not_allowed",
+            Self::WidgetInvalid(_) => "widget.invalid",
+            Self::FileInvalid(_) => "document.file_invalid",
+            Self::CodeInvalid => "structure.code_invalid",
+            Self::CodeTaken => "structure.code_taken",
+            Self::NameRequired => "structure.name_required",
+            Self::EntityTaxCodeInvalid => "legal_entity.tax_code_invalid",
+            Self::VatNumberInvalid => "legal_entity.vat_number_invalid",
+            Self::DatesInvalid => "structure.dates_invalid",
+            Self::PermissionUnknown => "role.permission_unknown",
+            Self::RoleSystem => "role.system",
+            Self::ScopeInvalid => "role.scope_invalid",
+            Self::ReachPermission => "role.reach_permission",
+            Self::LastAdmin => "role.last_admin",
+            Self::NoteEmpty => "note.empty",
+            Self::PersonHasAccount => "person.has_account",
+            Self::ColumnUnknown => "export.column_unknown",
+            Self::ImportUnreadable => "import.unreadable",
+            Self::ImportNoNames => "import.no_name_columns",
+            Self::DateUnreadable => "import.date_unreadable",
+            Self::MergeSame => "merge.same_person",
+            Self::MergeFieldUnknown => "merge.field_unknown",
+            Self::MergeBothAccounts => "merge.both_accounts",
+            Self::MergeConflict => "merge.conflict",
+            Self::AgeInvalid => "relationship.age_invalid",
+            Self::TooYoung => "relationship.too_young",
+            Self::BirthDateRequired => "relationship.birth_date_required",
+            Self::GuardianConsentRequired => "relationship.guardian_consent_required",
+            Self::RelationTargetMismatch => "relation.target_mismatch",
+            Self::TaxCodeDataMissing => "tax_code.data_missing",
+            Self::PlaceUnknown => "tax_code.place_unknown",
+            Self::TermUnknown => "term.unknown",
+            Self::NoteRoleNotHeld => "note.role_not_held",
+            Self::SsoFailed => "sso.failed",
+            Self::SsoNoAccount => "sso.no_account",
+            Self::FieldListMismatch => "custom.list_mismatch",
+            Self::CustomValueInvalid => "custom.value_invalid",
+            Self::DocumentTypeInvalid => "document.type_invalid",
+            Self::ExpiryRequired => "document.expiry_required",
+            Self::PdfUnavailable => "pdf.unavailable",
+            Self::TemplateInvalid(_) => "template.invalid",
+            Self::TemplateValuesInvalid(_) => "template.values_invalid",
+            Self::TemplateNotIssuable => "template.not_issuable",
+            Self::LevelNotAllowed => "level.not_allowed",
+            Self::OfferTypeInvalid => "offer_type.invalid",
+            Self::ConfigInvalid(_) => "config.invalid",
+            Self::MembershipInvalid => "membership.invalid",
+            Self::AlreadyMember => "membership.already_member",
+            Self::MemberNumberTaken => "membership.number_taken",
+            Self::ResolutionRequired => "membership.resolution_required",
+            Self::OfferInvalid(_) => "offer.invalid",
+            Self::ChoiceInUse => "offer.choice_in_use",
+            Self::OfferClosed => "offer.closed",
+            Self::OfferFull => "offer.full",
+            Self::EnrollmentWindowClosed => "enrollment.window_closed",
+            Self::RequirementFailed(_) => "enrollment.requirement_failed",
+            Self::ChoicesInvalid(_) => "enrollment.choices_invalid",
+            Self::AlreadyEnrolled => "enrollment.already_enrolled",
+            Self::PositionInvalid => "group.position_invalid",
+            Self::SignatureNotAllowed => "enrollment.signature_not_allowed",
+            Self::AlreadyInGroup => "group.already_member",
+            Self::NoticeInvalid => "notice.invalid",
+            Self::BulkInvalid => "enrollment.bulk_invalid",
+            Self::PriceInvalid(_) => "price.invalid",
+            Self::PriceInUse => "price.in_use",
+            Self::PaymentInvalid(_) => "payment.invalid",
+            Self::InvoiceInvalid(_) => "invoice.invalid",
+            Self::ReceiptExists => "receipt.exists",
+            Self::SpaceBusy => "space.busy",
+            Self::SpaceInvalid(_) => "space.invalid",
+            Self::StaffBusy => "occurrence.staff_busy",
+            Self::OccurrenceInvalid(_) => "occurrence.invalid",
+            Self::AssetInvalid(_) => "asset.invalid",
+            Self::AssetOnLoan => "asset.on_loan",
+            Self::GovernanceInvalid(_) => "governance.invalid",
+            Self::StaffInvalid(_) => "staff.invalid",
+            Self::SafeguardingInvalid(_) => "safeguarding.invalid",
+            Self::LedgerInvalid(_) => "ledger.invalid",
+            Self::PracticeInvalid(_) => "practice.invalid",
+            Self::ExportInvalid(_) => "export.invalid",
+            Self::RequestInvalid(_) => "request.invalid",
+            Self::NotificationInvalid(_) => "notification.invalid",
+            Self::WebhookInvalid(_) => "webhook.invalid",
+            Self::ApiKeyInvalid(_) => "api_key.invalid",
+            Self::ConsoleInvalid(_) => "console.invalid",
+            Self::TenantReadOnly => "tenant.read_only",
+            Self::SignupInvalid(_) => "signup.invalid",
+            Self::SlugTaken => "signup.slug_taken",
+            Self::RecoveryInvalid(_) => "recovery.invalid",
+            Self::RecoveryWaiting => "recovery.waiting",
+            Self::RecoveryObjected => "recovery.objected",
+            Self::ImportInvalid(_) => "import.invalid",
+            Self::ImportUndoBlocked(_) => "import.undo_blocked",
+            Self::NetworkInvalid(_) => "network.invalid",
+            Self::LocaleUnsupported => "locale.unsupported",
+            Self::RateLimited => "api_key.rate_limited",
+            Self::EraseNotConfirmed => "person.erase_not_confirmed",
+            Self::SuspensionInvalid(_) => "enrollment.suspension_invalid",
+            Self::AddonParentRequired => "enrollment.addon_parent_required",
+            Self::AddonParentInvalid => "enrollment.addon_invalid",
+            Self::NoticeVersionTaken => "notice.version_taken",
+            Self::NoticePublished => "notice.published",
+            Self::NoticeNotPublished => "notice.not_published",
+            Self::ConsentGuardianRequired => "consent.guardian_required",
+            Self::ConsentDeclarationRequired => "consent.declaration_required",
+            Self::CheckInvalid => "check.invalid",
+            Self::CheckBlocked(_) => "check.blocked",
+            Self::ColorInvalid => "branding.color_invalid",
+            Self::ContrastLow => "branding.contrast_low",
+            Self::LogoInvalid => "branding.logo_invalid",
+            Self::ModuleUnknown => "structure.module_unknown",
+            Self::GuardianshipExists => "guardianship.exists",
+            Self::Internal(_) | Self::Db(_) => "internal",
+        }
+    }
+
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::TenantNotFound => StatusCode::NOT_FOUND,
+            Self::Unauthenticated | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
+            Self::TooManyAttempts | Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            Self::Forbidden(_) => StatusCode::FORBIDDEN,
+            Self::TenantReadOnly => StatusCode::FORBIDDEN,
+            Self::SlugTaken
+            | Self::RecoveryWaiting
+            | Self::RecoveryObjected
+            | Self::ImportUndoBlocked(_) => StatusCode::CONFLICT,
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::AccountAlreadyActive | Self::TwoFactorAlreadyEnabled => StatusCode::CONFLICT,
+            Self::TwoFactorSetupRequired | Self::TwoFactorMandatory | Self::BackofficeElsewhere => {
+                StatusCode::FORBIDDEN
+            }
+            Self::SpaceNotAllowed(_) => StatusCode::FORBIDDEN,
+            Self::InvalidCode
+            | Self::DomainInvalid
+            | Self::DomainVerificationFailed
+            | Self::PasskeyFailed => StatusCode::BAD_REQUEST,
+            Self::DomainTaken | Self::TaxCodeTaken | Self::GuardianshipExists | Self::CodeTaken => {
+                StatusCode::CONFLICT
+            }
+            Self::PersonNameRequired
+            | Self::TaxCodeInvalid
+            | Self::TaxCodeMismatch
+            | Self::PhoneInvalid
+            | Self::EmailInvalid
+            | Self::CountryInvalid
+            | Self::GuardianshipSelf
+            | Self::FamilyNotMinor
+            | Self::FileInvalid(_)
+            | Self::CodeInvalid
+            | Self::NameRequired
+            | Self::EntityTaxCodeInvalid
+            | Self::VatNumberInvalid
+            | Self::DatesInvalid
+            | Self::PermissionUnknown
+            | Self::RoleSystem
+            | Self::ScopeInvalid
+            | Self::ReachPermission
+            | Self::LastAdmin
+            | Self::NoteEmpty
+            | Self::PersonHasAccount
+            | Self::ColumnUnknown
+            | Self::ImportUnreadable
+            | Self::ImportNoNames
+            | Self::DateUnreadable
+            | Self::MergeSame
+            | Self::MergeFieldUnknown
+            | Self::MergeBothAccounts
+            | Self::MergeConflict
+            | Self::AgeInvalid
+            | Self::TooYoung
+            | Self::BirthDateRequired
+            | Self::GuardianConsentRequired
+            | Self::RelationTargetMismatch
+            | Self::TaxCodeDataMissing
+            | Self::PlaceUnknown
+            | Self::TermUnknown
+            | Self::NoteRoleNotHeld
+            | Self::SsoFailed
+            | Self::SsoNoAccount
+            | Self::FieldListMismatch
+            | Self::CustomValueInvalid
+            | Self::DocumentTypeInvalid
+            | Self::ExpiryRequired
+            | Self::TemplateInvalid(_)
+            | Self::TemplateValuesInvalid(_)
+            | Self::TemplateNotIssuable
+            | Self::ColorInvalid
+            | Self::ContrastLow
+            | Self::WidgetInvalid(_)
+            | Self::LogoInvalid
+            | Self::ModuleUnknown
+            | Self::CheckInvalid
+            | Self::LevelNotAllowed
+            | Self::OfferTypeInvalid
+            | Self::ConfigInvalid(_)
+            | Self::MembershipInvalid
+            | Self::ResolutionRequired
+            | Self::OfferInvalid(_)
+            | Self::EnrollmentWindowClosed
+            | Self::RequirementFailed(_)
+            | Self::ChoicesInvalid(_)
+            | Self::PositionInvalid
+            | Self::SignatureNotAllowed => StatusCode::BAD_REQUEST,
+            Self::ChoiceInUse
+            | Self::OfferClosed
+            | Self::OfferFull
+            | Self::AlreadyEnrolled
+            | Self::AlreadyInGroup
+            | Self::NoticeVersionTaken
+            | Self::NoticePublished
+            | Self::PriceInUse
+            | Self::ReceiptExists
+            | Self::SpaceBusy
+            | Self::StaffBusy
+            | Self::AssetOnLoan => StatusCode::CONFLICT,
+            Self::NoticeInvalid
+            | Self::BulkInvalid
+            | Self::PriceInvalid(_)
+            | Self::PaymentInvalid(_)
+            | Self::InvoiceInvalid(_)
+            | Self::SpaceInvalid(_)
+            | Self::OccurrenceInvalid(_)
+            | Self::AssetInvalid(_)
+            | Self::GovernanceInvalid(_)
+            | Self::StaffInvalid(_)
+            | Self::SafeguardingInvalid(_)
+            | Self::LedgerInvalid(_)
+            | Self::PracticeInvalid(_)
+            | Self::ExportInvalid(_)
+            | Self::RequestInvalid(_)
+            | Self::NotificationInvalid(_)
+            | Self::WebhookInvalid(_)
+            | Self::ApiKeyInvalid(_)
+            | Self::ConsoleInvalid(_)
+            | Self::SignupInvalid(_)
+            | Self::RecoveryInvalid(_)
+            | Self::ImportInvalid(_)
+            | Self::NetworkInvalid(_)
+            | Self::LocaleUnsupported
+            | Self::EraseNotConfirmed
+            | Self::SuspensionInvalid(_)
+            | Self::AddonParentRequired
+            | Self::AddonParentInvalid
+            | Self::NoticeNotPublished
+            | Self::ConsentGuardianRequired
+            | Self::ConsentDeclarationRequired => StatusCode::BAD_REQUEST,
+            Self::AlreadyMember | Self::MemberNumberTaken => StatusCode::CONFLICT,
+            Self::CheckBlocked(_) => StatusCode::CONFLICT,
+            Self::TokenInvalid | Self::PasswordTooShort | Self::PersonWithoutEmail => {
+                StatusCode::BAD_REQUEST
+            }
+            Self::PdfUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Internal(_) | Self::Db(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+
+/// Corpo di ogni risposta di errore: solo un codice stabile, tradotto dal frontend.
+#[derive(serde::Serialize, utoipa::ToSchema)]
+pub struct ErrorBody {
+    pub error: ErrorCode,
+}
+
+#[derive(serde::Serialize, utoipa::ToSchema)]
+pub struct ErrorCode {
+    /// Es. `auth.invalid_credentials`; i testi stanno in `web/messages/*.json` (`error_<codice con _>`).
+    pub code: String,
+    /// Dettaglio non tradotto, solo dove aiuta chi corregge (riga e motivo dell'errore di un modello).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let status = self.status();
+        if status.is_server_error() {
+            tracing::error!(error = %self, "errore interno");
+        }
+        let body = ErrorBody {
+            error: ErrorCode {
+                code: self.code().to_owned(),
+                detail: self.detail(),
+            },
+        };
+        (status, Json(body)).into_response()
+    }
+}

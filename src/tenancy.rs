@@ -1,0 +1,296 @@
+//! Risoluzione dell'ente dal sottodominio e transazioni con l'ente impostato per la RLS.
+
+use std::net::{IpAddr, SocketAddr};
+
+use crate::State;
+use axum::extract::{ConnectInfo, FromRequestParts, Request};
+use axum::http::header;
+use axum::http::request::Parts;
+use axum::middleware::Next;
+use axum::response::Response;
+use sqlx::{PgPool, Postgres, Transaction};
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::AppError;
+
+#[derive(Clone, Debug, sqlx::FromRow)]
+pub struct Tenant {
+    pub id: Uuid,
+    pub slug: String,
+    pub name: String,
+    pub default_locale: String,
+    /// Verifica in due passaggi obbligatoria per gli account con un ruolo.
+    pub require_staff_2fa: bool,
+    /// Il back-office si apre da questo dominio: sempre sul sottodominio della piattaforma, sui
+    /// domini propri solo se l'ente lo consente (analisi §13.13).
+    pub backoffice: bool,
+    /// Ente disattivato dalla console: si legge e si esporta, non si modifica.
+    pub read_only: bool,
+    /// Le famiglie si registrano da sole dal portale.
+    pub family_signup: bool,
+}
+
+/// Nome host senza porta, in minuscolo.
+pub fn host_name(host: &str) -> String {
+    host.rsplit_once(':')
+        .map_or(host, |(name, _port)| name)
+        .to_ascii_lowercase()
+}
+
+/// `ente-a.esempio.it:443` con dominio base `esempio.it` → `ente-a`. Un solo livello di sottodominio.
+pub fn slug_from_host(host: &str, base_domain: &str) -> Option<String> {
+    let host = host_name(host);
+    let slug = host.strip_suffix(base_domain)?.strip_suffix('.')?;
+    (!slug.is_empty() && !slug.contains('.')).then(|| slug.to_owned())
+}
+
+/// L'Host della richiesta come si può rimettere in un link: nome (lettere, cifre, `.`, `-`) e porta
+/// solo se numerica. `ente-a.esempio.it:443@altro.it` risolve l'ente ma, copiato in un link, lo
+/// manderebbe ad `altro.it`.
+pub fn link_host(headers: &axum::http::HeaderMap) -> String {
+    let host = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default();
+    let (name, port) = host.rsplit_once(':').unwrap_or((host, ""));
+    let name = name.to_ascii_lowercase();
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
+    {
+        return String::new();
+    }
+    match port {
+        p if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => format!("{name}:{p}"),
+        _ => name,
+    }
+}
+
+/// Solo la porta di `link_host` (`:5173`, o niente): per i link verso un altro sottodominio.
+pub fn link_port(headers: &axum::http::HeaderMap) -> String {
+    link_host(headers)
+        .rsplit_once(':')
+        .map(|(_, p)| format!(":{p}"))
+        .unwrap_or_default()
+}
+
+tokio::task_local! {
+    /// IP del client della richiesta in corso: `begin_as` lo passa al database (`app.ip`) per audit,
+    /// sessioni e tentativi di accesso.
+    static CLIENT_IP: Option<IpAddr>;
+}
+
+/// Dietro il proxy fidato (`TRUST_PROXY=true`) l'ultimo indirizzo di `X-Forwarded-For`, aggiunto
+/// dal proxy stesso; altrimenti l'indirizzo della connessione. I valori prima dell'ultimo li scrive
+/// il client e non valgono nulla.
+pub fn client_ip(req: &Request, trust_proxy: bool) -> Option<IpAddr> {
+    if trust_proxy {
+        return req
+            .headers()
+            .get_all("x-forwarded-for")
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|v| v.split(','))
+            .next_back()
+            .and_then(|ip| ip.trim().parse().ok());
+    }
+    req.extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(addr)| addr.ip())
+}
+
+/// Middleware: ogni richiesta sotto /api appartiene a un ente, risolto prima dell'autenticazione.
+pub async fn resolve_tenant(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, AppError> {
+    let host = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default();
+    // Prima il sottodominio della piattaforma, poi i domini propri attivi (analisi §13.13).
+    let slug = slug_from_host(host, &state.base_domain);
+    let tenant = sqlx::query_as::<_, Tenant>(
+        "select t.id, t.slug, t.name, t.default_locale, t.require_staff_2fa, t.family_signup,
+                coalesce(d.allow_backoffice, true) as backoffice, t.status = 'inactive' as read_only
+         from platform.tenant t
+         left join platform.tenant_domain d on d.tenant_id = t.id and d.host = $2 and d.status = 'active'
+         where t.slug = $1 or d.host is not null
+         order by t.slug = $1 desc
+         limit 1",
+    )
+    .bind(slug)
+    .bind(host_name(host))
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::TenantNotFound)?;
+    // un ente disattivo è in sola lettura: passano le letture e l'accesso
+    let path = req.uri().path();
+    let path = path.strip_prefix("/api").unwrap_or(path);
+    if tenant.read_only && !req.method().is_safe() && !path.starts_with("/auth/") {
+        return Err(AppError::TenantReadOnly);
+    }
+    req.extensions_mut().insert(tenant);
+    let ip = client_ip(&req, state.trust_proxy);
+    Ok(CLIENT_IP.scope(ip, next.run(req)).await)
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Tenant {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        parts
+            .extensions
+            .get::<Tenant>()
+            .cloned()
+            .ok_or(AppError::TenantNotFound)
+    }
+}
+
+/// L'ente per id (console della piattaforma).
+pub async fn by_id(pool: &PgPool, id: Uuid) -> Result<Option<Tenant>, AppError> {
+    Ok(sqlx::query_as(
+        "select t.id, t.slug, t.name, t.default_locale, t.require_staff_2fa, t.family_signup, true as backoffice,
+                t.status = 'inactive' as read_only
+         from platform.tenant t where t.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?)
+}
+
+/// L'ente di un account Stripe collegato (webhook della piattaforma, fuori dal sottodominio).
+pub async fn by_stripe_account(pool: &PgPool, account: &str) -> Result<Option<Tenant>, AppError> {
+    Ok(sqlx::query_as(
+        "select t.id, t.slug, t.name, t.default_locale, t.require_staff_2fa, t.family_signup, true as backoffice, t.status = 'inactive' as read_only
+         from platform.stripe_account s join platform.tenant t on t.id = s.tenant_id
+         where s.account_id = $1",
+    )
+    .bind(account)
+    .fetch_optional(pool)
+    .await?)
+}
+
+/// Apre una transazione in cui la RLS vede solo le righe dell'ente.
+pub async fn begin(
+    pool: &PgPool,
+    tenant_id: Uuid,
+) -> Result<Transaction<'static, Postgres>, AppError> {
+    begin_as(pool, tenant_id, None).await
+}
+
+/// Come `begin`, con l'account che agisce: l'audit automatico (migrazione 0011) e gli eventi
+/// di dominio lo registrano come autore delle scritture, con l'IP del client.
+pub async fn begin_as(
+    pool: &PgPool,
+    tenant_id: Uuid,
+    account_id: Option<Uuid>,
+) -> Result<Transaction<'static, Postgres>, AppError> {
+    begin_by(pool, tenant_id, account_id, None).await
+}
+
+/// Come `begin_as`, con l'operatore della piattaforma che agisce per assistenza: l'audit lo registra.
+pub async fn begin_by(
+    pool: &PgPool,
+    tenant_id: Uuid,
+    account_id: Option<Uuid>,
+    operator_id: Option<Uuid>,
+) -> Result<Transaction<'static, Postgres>, AppError> {
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "select set_config('app.tenant_id', $1, true), set_config('app.account_id', coalesce($2, ''), true),
+                set_config('app.ip', coalesce($3, ''), true), set_config('app.operator_id', coalesce($4, ''), true),
+                set_config('timezone', 'Europe/Rome', true)",
+    )
+    .bind(tenant_id.to_string())
+    .bind(account_id.map(|id| id.to_string()))
+    .bind(CLIENT_IP.try_with(|ip| *ip).ok().flatten().map(|ip| ip.to_string()))
+    .bind(operator_id.map(|id| id.to_string()))
+    .execute(&mut *tx)
+    .await?;
+    // le persone che un ruolo limitato può vedere: le policy `reach` nascondono le altre
+    if account_id.is_some() {
+        sqlx::query("select set_config('app.reach', coalesce(app_reach(), ''), true)")
+            .execute(&mut *tx)
+            .await?;
+    }
+    // I piani in cache della connessione stimano le righe sull'ente per cui sono nati (la RLS
+    // legge `app.tenant_id`); una query senza parametri non si ripianifica mai, e un piano fatto
+    // per un ente vuoto su un ente con migliaia di rate non finisce più. Si ripianifica qui.
+    sqlx::query("discard plans")
+        .persistent(false)
+        .execute(&mut *tx)
+        .await?;
+    Ok(tx)
+}
+
+/// Apre un'operazione nella transazione: le sue scritture hanno lo stesso `operation_id`
+/// nell'audit e si possono annullare insieme (`undo_operation`).
+pub async fn start_operation(conn: &mut sqlx::PgConnection) -> Result<Uuid, AppError> {
+    let id: String =
+        sqlx::query_scalar("select set_config('app.operation_id', uuidv7()::text, true)")
+            .fetch_one(conn)
+            .await?;
+    Uuid::parse_str(&id).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+/// L'esito del lavoro periodico su un ente: un errore si registra e il giro passa all'ente dopo,
+/// così un ente con un dato rotto non ferma scadenze e avvisi di tutti gli altri.
+pub fn logged<T: Default>(tenant: Uuid, what: &str, result: Result<T, AppError>) -> T {
+    result.unwrap_or_else(|e| {
+        tracing::error!(%tenant, error = %e, "{what}");
+        T::default()
+    })
+}
+
+/// Il giorno di oggi in Italia: le scadenze dei nostri enti non cambiano a mezzanotte UTC.
+pub async fn today(conn: &mut sqlx::PgConnection) -> Result<chrono::NaiveDate, sqlx::Error> {
+    sqlx::query_scalar("select (now() at time zone 'Europe/Rome')::date")
+        .fetch_one(conn)
+        .await
+}
+
+/// Come `today`, dove non c'è una connessione a portata di mano.
+pub fn today_offline() -> chrono::NaiveDate {
+    chrono::Utc::now()
+        .with_timezone(&chrono_tz::Europe::Rome)
+        .date_naive()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{link_host, slug_from_host};
+
+    #[test]
+    fn host_per_i_link() {
+        let h = |v: &str| {
+            let mut m = axum::http::HeaderMap::new();
+            m.insert(axum::http::header::HOST, v.parse().unwrap());
+            link_host(&m)
+        };
+        assert_eq!(h("Ente-A.localhost:5173"), "ente-a.localhost:5173");
+        assert_eq!(h("ente-a.esempio.it"), "ente-a.esempio.it");
+        assert_eq!(h("ente-a.esempio.it:443@altro.it"), "ente-a.esempio.it");
+        assert_eq!(h("altro.it@ente-a.esempio.it"), "");
+    }
+
+    #[test]
+    fn slug_dal_sottodominio() {
+        assert_eq!(
+            slug_from_host("ente-a.localhost:5173", "localhost").as_deref(),
+            Some("ente-a")
+        );
+        assert_eq!(
+            slug_from_host("Ente-A.Esempio.it", "esempio.it").as_deref(),
+            Some("ente-a")
+        );
+        assert_eq!(slug_from_host("esempio.it", "esempio.it"), None);
+        assert_eq!(slug_from_host("a.b.esempio.it", "esempio.it"), None);
+        assert_eq!(slug_from_host("ente-aesempio.it", "esempio.it"), None);
+        assert_eq!(slug_from_host("ente-a.altro.it", "esempio.it"), None);
+        assert_eq!(slug_from_host("", "esempio.it"), None);
+    }
+}

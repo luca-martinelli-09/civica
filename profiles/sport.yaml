@@ -1,0 +1,64 @@
+# Profilo «sport»: ASD o SSD con sezioni, certificati medici e allenamenti.
+format_version: "1"
+unit_types:
+  - { code: sezione-sportiva, name: Sezione sportiva, modules: [offers, register, documents] }
+terms:
+  - { term: participant, labels: { it: [Atleta, Atleti] } }
+  - { term: staff, labels: { it: [Istruttore, Istruttori] } }
+  - { term: occurrence, labels: { it: [Allenamento, Allenamenti] } }
+option_lists:
+  - code: taglie
+    name: Taglie
+    items:
+      - { code: xs, label: XS, sort: 1 }
+      - { code: s, label: S, sort: 2 }
+      - { code: m, label: M, sort: 3 }
+      - { code: l, label: L, sort: 4 }
+      - { code: xl, label: XL, sort: 5 }
+custom_fields:
+  - code: sport
+    entity: person
+    name: Sport
+    sort: 1
+    fields:
+      - { key: taglia_divisa, label: Taglia della divisa, type: choice, option_list: taglie, privacy_class: common, sort: 1 }
+      - { key: numero_maglia, label: Numero di maglia, type: number, privacy_class: common, sort: 2 }
+  - code: scheda-sanitaria
+    entity: person
+    name: Scheda sanitaria
+    sort: 2
+    fields:
+      - { key: allergie, label: Allergie e intolleranze, type: long_text, privacy_class: special, sort: 1 }
+  - code: rapporto-volontario
+    entity: relationship
+    name: Volontariato
+    sort: 90
+    fields:
+      - { key: attivita_occasionale, label: Attività occasionale, type: boolean, privacy_class: common, sort: 1 }
+relationship_types:
+  - { code: istruttore, name: Istruttore, min_age: 18, active: true }
+  - { code: volontario, name: Volontario, min_age: 16, guardian_consent_under: 18, active: true }
+document_types:
+  - { code: certificato-medico, name: Certificato medico sportivo, has_expiry: true, privacy_class: special, needs_verification: true, reminder_days: [30, 15, 0], active: true }
+  - { code: brevetto, name: Brevetto o qualifica tecnica, has_expiry: true, privacy_class: common, reminder_days: [60], active: true }
+roles:
+  - { key: segreteria, name: Segreteria, permissions: [person.read, person.write, account.invite] }
+  - { key: istruttore, name: Istruttore, permissions: [person.read] }
+offer_types:
+  - code: corso
+    name: Corso
+    delivery: group
+  - code: squadra
+    name: Squadra
+    delivery: group
+    attendance_states:
+      - { code: present, label: Presente, counts_as_present: true, counts_as_absence: false }
+      - { code: absent, label: Assente, counts_as_present: false, counts_as_absence: true }
+      - { code: injured, label: Infortunato, counts_as_present: false, counts_as_absence: false }
+consistency_checks:
+  - code: certificato-scaduto
+    name: Certificato medico mancante o scaduto
+    condition: { field: person.has_valid_document, op: eq, value: false, params: { document_type: certificato-medico } }
+    severity: warn
+    enforce_on: [enrollment, attendance]
+    message: Certificato medico mancante o scaduto

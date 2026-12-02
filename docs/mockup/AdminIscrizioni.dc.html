@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Iscrizioni</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBF4E6;color:#161616;font-family:'Geist',system-ui,sans-serif;font-feature-settings:"tnum" 1}
+::selection{background:#CDB8F5;color:#161616}
+a{color:#161616;text-underline-offset:3px}a:hover{color:#3A3A3A}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #161616;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height:900px;width:100%;box-sizing:border-box;padding:16px;background:linear-gradient(135deg,#FBF4E6 0%,#F7EEDF 55%,#F3ECE6 100%);display:flex;flex-wrap:wrap;gap:16px">
+
+  <nav aria-label="Navigazione principale" style="flex:1 1 236px;max-width:100%;background:#FFFFFF;border-radius:20px;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px 14px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px">
+    <div style="display:flex;flex-direction:column;gap:2px;padding:0 8px">
+      <span style="font-size:19px;font-weight:700;letter-spacing:-0.01em">Riva Verde</span>
+      <span style="font-size:13px;color:#6B6660">Polisportiva ASD · 2027/28</span>
+    </div>
+    <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px">
+      <sc-for list="{{nav}}" as="item" hint-placeholder-count="10">
+        <li><a href="{{item.href}}" aria-current="{{item.current}}" style="{{item.style}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"></rect></svg>{{item.label}}</a></li>
+      </sc-for>
+    </ul>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <span style="font-size:14px;font-weight:600;padding:0 8px">Sezioni</span>
+      <sc-for list="{{sections}}" as="s" hint-placeholder-count="4">
+        <a href="AdminPersone.dc.html" style="display:flex;align-items:center;gap:10px;min-height:38px;padding:0 10px;border-radius:10px;text-decoration:none;color:#2B2926;font-size:14px">
+          <span style="width:10px;height:10px;border-radius:50%;background:{{s.color}}" aria-hidden="true"></span>{{s.label}}<span style="margin-left:auto;font-size:13px;color:#6B6660">{{s.count}}</span>
+        </a>
+      </sc-for>
+    </div>
+    <div style="margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 8px 0;border-top:1px solid #EFE7DA">
+      <span style="width:34px;height:34px;border-radius:50%;background:#F6C1D9;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700" aria-hidden="true">MB</span>
+      <span style="display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">Marta Bellini</span><span style="font-size:12px;color:#6B6660">Segreteria</span></span>
+    </div>
+  </nav>
+
+  <main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px;padding:8px 8px 24px;box-sizing:border-box">
+    <header style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <h1 style="margin:0;font-size:28px;font-weight:650;letter-spacing:-0.02em">Iscrizioni 2027/28</h1>
+        <div role="tablist" aria-label="Vista" style="display:flex;gap:6px">
+          <sc-for list="{{views}}" as="v" hint-placeholder-count="2">
+            <button type="button" role="tab" aria-selected="{{v.selected}}" onClick="{{v.pick}}" style="{{v.style}}">{{v.label}}</button>
+          </sc-for>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:8px;height:42px;padding:0 14px;border-radius:999px;background:#FFFFFF;border:1px solid #E6DDCF;min-width:240px;box-sizing:border-box">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B6660" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+          <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Cerca persona</span>
+          <input type="search" value="{{q}}" onInput="{{onSearch}}" placeholder="Cerca persona" style="border:0;outline:none;background:transparent;font:inherit;font-size:14px;flex:1;color:#161616">
+        </label>
+        <button type="button" style="height:42px;padding:0 16px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Nuova iscrizione</button>
+      </div>
+    </header>
+
+    <section aria-label="Riepilogo" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">
+      <sc-for list="{{stats}}" as="k" hint-placeholder-count="3">
+        <a href="{{k.href}}" style="display:flex;flex-direction:column;gap:20px;padding:18px;border-radius:18px;background:{{k.bg}};color:#161616;text-decoration:none">
+          <span style="display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600">
+            <span style="width:32px;height:32px;border-radius:10px;background:#161616;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"></path></svg></span>
+            {{k.label}}
+          </span>
+          <span style="display:flex;align-items:baseline;gap:10px"><span style="font-size:34px;font-weight:600;letter-spacing:-0.02em">{{k.value}}</span><span style="font-size:13px">{{k.detail}}</span></span>
+        </a>
+      </sc-for>
+    </section>
+
+    <div role="group" aria-label="Filtra per sezione" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      <sc-for list="{{filters}}" as="f" hint-placeholder-count="5">
+        <button type="button" aria-pressed="{{f.pressed}}" onClick="{{f.pick}}" style="{{f.style}}"><sc-if value="{{f.hasDot}}" hint-placeholder-val="{{true}}"><span style="width:9px;height:9px;border-radius:50%;background:{{f.dot}}" aria-hidden="true"></span></sc-if>{{f.label}}</button>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}">
+      <div role="status" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;border-radius:14px;background:#161616;color:#FFFFFF;font-size:14px">
+        <span style="flex:1">{{toast}}</span>
+        <button type="button" onClick="{{undo}}" style="height:32px;padding:0 12px;border-radius:999px;border:1px solid #FFFFFF;background:transparent;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer">Annulla</button>
+      </div>
+    </sc-if>
+
+    <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+      <div style="flex:999 1 480px;min-width:0;display:flex;flex-direction:column;gap:14px">
+        <sc-if value="{{isBoard}}" hint-placeholder-val="{{true}}">
+          <span id="board-hint" style="font-size:13px;color:#57524C">Trascina una scheda in un'altra colonna per cambiarne lo stato, oppure usa «Sposta».</span>
+          <section aria-label="Bacheca delle iscrizioni" aria-describedby="board-hint" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;align-items:start">
+            <sc-for list="{{columns}}" as="col" hint-placeholder-count="4">
+              <div onDragOver="{{col.onDragOver}}" onDragLeave="{{col.onDragLeave}}" onDrop="{{col.onDrop}}" style="{{col.zoneStyle}}">
+                <h2 style="margin:0;padding:0 4px;font-size:15px;font-weight:600">{{col.title}} <span style="color:#6B6660;font-weight:500">({{col.count}})</span></h2>
+                <sc-for list="{{col.cards}}" as="c" hint-placeholder-count="2">
+                  <article draggable="true" onDragStart="{{c.onDragStart}}" onDragEnd="{{c.onDragEnd}}" style="{{c.cardStyle}}">
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                      <span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:{{c.tagBg}}">{{c.section}}</span>
+                      <sc-if value="{{c.hasFlag}}" hint-placeholder-val="{{false}}"><span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:{{c.flagBg}};color:{{c.flagColor}}">{{c.flag}}</span></sc-if>
+                      <span style="margin-left:auto;display:flex;color:#6B6660"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="5" r="1"></circle><circle cx="9" cy="12" r="1"></circle><circle cx="9" cy="19" r="1"></circle><circle cx="15" cy="5" r="1"></circle><circle cx="15" cy="12" r="1"></circle><circle cx="15" cy="19" r="1"></circle></svg></span>
+                    </div>
+                    <button type="button" onClick="{{c.open}}" aria-label="{{c.openLabel}}" style="border:0;background:transparent;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px;border-radius:8px">
+                      <span style="font-size:15px;font-weight:650">{{c.name}}</span>
+                      <span style="font-size:13px;color:#57524C;line-height:1.4">{{c.offer}}</span>
+                    </button>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                      <span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#57524C;border:1px solid #EFE7DA;border-radius:8px;padding:4px 8px">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#57524C" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"></rect><path d="M8 3v4M16 3v4M4 10h16"></path></svg>{{c.date}}
+                      </span>
+                      <span style="font-size:14px;font-weight:650">{{c.amount}}</span>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px">
+                      <span style="width:28px;height:28px;border-radius:50%;background:{{c.avBg}};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700" title="{{c.guardianName}}">{{c.ini}}</span>
+                      <span style="display:flex;gap:6px;flex-wrap:wrap">
+                        <button type="button" onClick="{{c.toggleMenu}}" aria-expanded="{{c.menuExpanded}}" aria-label="{{c.menuLabel}}" style="height:32px;padding:0 12px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:13px;font-weight:600;cursor:pointer">Sposta</button>
+                        <sc-if value="{{c.canApprove}}" hint-placeholder-val="{{false}}">
+                          <button type="button" onClick="{{c.approve}}" style="height:32px;padding:0 12px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:13px;font-weight:600;cursor:pointer">Approva</button>
+                        </sc-if>
+                      </span>
+                    </div>
+                    <sc-if value="{{c.menuOpen}}" hint-placeholder-val="{{false}}">
+                      <div role="group" aria-label="{{c.menuLabel}}" style="display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:1px solid #F3EDE3">
+                        <span style="font-size:12px;font-weight:600;color:#57524C">Sposta in…</span>
+                        <sc-for list="{{c.moveOpts}}" as="o" hint-placeholder-count="3">
+                          <button type="button" onClick="{{o.pick}}" style="min-height:34px;padding:0 10px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer">{{o.label}}</button>
+                        </sc-for>
+                      </div>
+                    </sc-if>
+                  </article>
+                </sc-for>
+                <sc-if value="{{col.empty}}" hint-placeholder-val="{{false}}">
+                  <span style="padding:14px;border:1px dashed #D9CFBF;border-radius:16px;font-size:13px;color:#57524C">Nessuna iscrizione</span>
+                </sc-if>
+              </div>
+            </sc-for>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{isList}}" hint-placeholder-val="{{false}}">
+          <section aria-label="Elenco delle iscrizioni" style="background:#FFFFFF;border-radius:18px;border:1px solid #EFE7DA;overflow-x:auto">
+            <table style="width:100%;border-collapse:collapse;font-size:14px;min-width:600px">
+              <thead><tr style="text-align:left;color:#6B6660">
+                <th scope="col" style="padding:14px 18px;font-weight:500">Persona</th><th scope="col" style="padding:14px 18px;font-weight:500">Offerta</th><th scope="col" style="padding:14px 18px;font-weight:500">Stato</th><th scope="col" style="padding:14px 18px;font-weight:500;text-align:right">Importo</th>
+              </tr></thead>
+              <tbody>
+                <sc-for list="{{flat}}" as="f" hint-placeholder-count="6">
+                  <tr style="border-top:1px solid #F3EDE3">
+                    <td style="padding:12px 18px"><button type="button" onClick="{{f.open}}" style="border:0;background:transparent;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;font-weight:600;text-decoration:underline;text-underline-offset:3px">{{f.name}}</button></td>
+                    <td style="padding:12px 18px;color:#57524C">{{f.offer}}</td>
+                    <td style="padding:12px 18px"><span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:{{f.stateBg}}">{{f.state}}</span></td>
+                    <td style="padding:12px 18px;text-align:right;font-weight:600">{{f.amount}}</td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+            <sc-if value="{{flatEmpty}}" hint-placeholder-val="{{false}}">
+              <p style="margin:0;padding:18px;font-size:14px;color:#57524C">Nessuna iscrizione corrisponde ai filtri.</p>
+            </sc-if>
+          </section>
+        </sc-if>
+      </div>
+
+      <sc-if value="{{hasSel}}" hint-placeholder-val="{{false}}">
+        <aside aria-label="Dettaglio dell'iscrizione" style="flex:1 1 340px;min-width:0;max-width:100%;background:#FFFFFF;border-radius:20px;box-shadow:0 1px 2px rgba(22,22,22,0.04),0 8px 24px rgba(22,22,22,0.05);padding:20px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px">
+          <div style="display:flex;align-items:flex-start;gap:12px">
+            <span style="width:44px;height:44px;border-radius:50%;background:{{d.avBg}};display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;flex:none" aria-hidden="true">{{d.selfIni}}</span>
+            <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:0">
+              <h2 style="margin:0;font-size:18px;font-weight:650">{{d.name}}</h2>
+              <span style="font-size:13px;color:#57524C">{{d.age}}</span>
+              <span style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+                <span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:{{d.tagBg}}">{{d.section}}</span>
+                <span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:{{d.stateBg}}">{{d.state}}</span>
+              </span>
+            </div>
+            <button type="button" onClick="{{closeSel}}" aria-label="Chiudi il dettaglio" style="width:36px;height:36px;border-radius:10px;border:1px solid #E6DDCF;background:#FFFFFF;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#161616;flex:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:4px;padding-top:14px;border-top:1px solid #F3EDE3">
+            <h3 style="margin:0;font-size:13px;font-weight:600;color:#57524C">Tutore</h3>
+            <span style="font-size:14px;font-weight:600">{{d.guardianName}}</span>
+            <span style="font-size:13px;color:#57524C">{{d.guardianInfo}}</span>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;padding-top:14px;border-top:1px solid #F3EDE3">
+            <h3 style="margin:0;font-size:13px;font-weight:600;color:#57524C">Offerta e opzioni scelte</h3>
+            <span style="font-size:14px;font-weight:600;line-height:1.4">{{d.offerLong}}</span>
+            <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px;font-size:13px;color:#2B2926">
+              <sc-for list="{{d.options}}" as="o" hint-placeholder-count="3"><li>{{o.text}}</li></sc-for>
+            </ul>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:2px;padding-top:14px;border-top:1px solid #F3EDE3">
+            <h3 style="margin:0 0 4px;font-size:13px;font-weight:600;color:#57524C">Requisiti</h3>
+            <sc-for list="{{d.reqs}}" as="r" hint-placeholder-count="3">
+              <div style="display:flex;align-items:center;gap:10px;padding:6px 0">
+                <span style="display:flex;flex-direction:column;gap:1px;flex:1;min-width:0"><span style="font-size:14px;font-weight:600;color:{{r.textColor}}">{{r.label}}</span><span style="font-size:12px;color:{{r.subColor}}">{{r.detail}}</span></span>
+                <span style="flex:none;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:{{r.bg}};color:{{r.color}}">{{r.tag}}</span>
+              </div>
+            </sc-for>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:2px;padding-top:14px;border-top:1px solid #F3EDE3">
+            <h3 style="margin:0 0 4px;font-size:13px;font-weight:600;color:#57524C">Prezzo calcolato</h3>
+            <sc-for list="{{d.price}}" as="p" hint-placeholder-count="3">
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:4px 0;font-size:14px">
+                <span style="display:flex;flex-direction:column;gap:1px"><span>{{p.label}}</span><sc-if value="{{p.hasNote}}" hint-placeholder-val="{{false}}"><span style="font-size:12px;color:#57524C">{{p.note}}</span></sc-if></span>
+                <span style="font-weight:600;white-space:nowrap">{{p.amount}}</span>
+              </div>
+            </sc-for>
+            <div style="display:flex;justify-content:space-between;padding-top:8px;margin-top:4px;border-top:1px solid #F3EDE3;font-size:15px;font-weight:700"><span>Totale</span><span>{{d.total}}</span></div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:2px;padding-top:14px;border-top:1px solid #F3EDE3">
+            <h3 style="margin:0 0 4px;font-size:13px;font-weight:600;color:#57524C">Piano rate</h3>
+            <sc-for list="{{d.rates}}" as="t" hint-placeholder-count="2">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;font-size:14px">
+                <span style="display:flex;flex-direction:column;gap:1px"><span style="font-weight:600">{{t.label}}</span><span style="font-size:12px;color:#57524C">{{t.due}}</span></span>
+                <span style="display:flex;align-items:center;gap:8px"><sc-if value="{{t.paid}}" hint-placeholder-val="{{false}}"><span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#BFE3C8">Pagata</span></sc-if><span style="font-weight:600">{{t.amount}}</span></span>
+              </div>
+            </sc-for>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:14px;border-top:1px solid #F3EDE3">
+            <sc-if value="{{d.canApprove}}" hint-placeholder-val="{{true}}">
+              <button type="button" onClick="{{d.approve}}" style="height:42px;padding:0 18px;border-radius:999px;border:0;background:#161616;color:#FFFFFF;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Approva</button>
+            </sc-if>
+            <sc-if value="{{d.canAsk}}" hint-placeholder-val="{{true}}">
+              <button type="button" onClick="{{d.ask}}" style="height:42px;padding:0 16px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#161616;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Chiedi documento</button>
+            </sc-if>
+            <sc-if value="{{d.canReject}}" hint-placeholder-val="{{true}}">
+              <button type="button" onClick="{{d.reject}}" style="height:42px;padding:0 16px;border-radius:999px;border:1px solid #E6DDCF;background:#FFFFFF;color:#9F1D12;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Rifiuta</button>
+            </sc-if>
+            <sc-if value="{{d.noActions}}" hint-placeholder-val="{{false}}">
+              <span style="font-size:13px;color:#57524C">{{d.noActionsText}}</span>
+            </sc-if>
+          </div>
+        </aside>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1250}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { view: 'board', section: 'all', q: '', cols: {}, sel: null, toast: '', undo: null, dragId: null, over: null, menu: null };
+  }
+
+  navVals(active) {
+    const items = [['Home', 'AdminHome.dc.html'], ['Iscrizioni', 'AdminIscrizioni.dc.html'], ['Persone', 'AdminPersone.dc.html'], ['Incassi', 'AdminIncasso.dc.html'], ['Calendario e registro', 'AdminCalendario.dc.html'], ['Eventi', 'AdminEventi.dc.html'], ['Inventario', 'AdminInventario.dc.html'], ['Esportazioni', 'AdminEsportazioni.dc.html'], ['Documenti e identità', 'AdminDocumenti.dc.html'], ['Impostazioni', 'AdminImpostazioni.dc.html']];
+    return {
+      nav: items.map(([label, href], i) => ({ label, href, current: i === active ? 'page' : 'false', style: 'display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border-radius:10px;text-decoration:none;font-size:14px;' + (i === active ? 'background:#F4EEE4;color:#161616;font-weight:650;' : 'color:#2B2926;') })),
+      sections: [
+        { label: 'Calcio', color: '#5DB076', count: '142' },
+        { label: 'Pallavolo', color: '#5B8FD9', count: '96' },
+        { label: 'Nuoto', color: '#9A79E0', count: '61' },
+        { label: 'Scuola di musica', color: '#E9805A', count: '48' }
+      ]
+    };
+  }
+
+  data() {
+    const ok = (label, detail) => ({ label, detail, tone: 'ok' });
+    const ko = (label, detail) => ({ label, detail, tone: 'err' });
+    const warn = (label, detail) => ({ label, detail, tone: 'warn' });
+    const pend = (label, detail) => ({ label, detail, tone: 'pend' });
+    // il requisito «socio in regola» è del partecipante: la sua quota associativa è inclusa nella retta (scuola di musica) o si aggiunge (sport)
+    const quota = (first) => ({ label: 'Quota associativa 2027/28 di ' + first, amount: '40 €', note: 'non scontabile' });
+    const incl = 'quota associativa 2027/28 inclusa';
+    return [
+      { id: 1, col: 'approve', name: 'Matteo Rinaldi', age: '17 anni · nato il 14/03/2010', section: 'Scuola di musica', date: '5 set', amount: '640 €',
+        guardianName: 'Elena Rinaldi', guardianInfo: 'Madre · elena.rinaldi@example.org · può iscrivere e pagare',
+        offer: 'Chitarra, lezione da 45 minuti · martedì', offerLong: 'Chitarra · lezione individuale di 45 minuti con Andrea Ricci · martedì 15:00 · Aula 1',
+        options: ['Durata: 45 minuti', 'Insegnante richiesto: Andrea Ricci', 'Noleggio strumento: no', 'Saggio di fine anno: sì'],
+        reqs: [ok('Età', '17 anni, ammessi dagli 8 anni'), pend('Socio in regola', 'Matteo Rinaldi · quota associativa 2027/28 inclusa nella retta: socio con il pagamento della 1ª rata'), ok('Posto disponibile', 'Andrea Ricci ha 1 posto libero il martedì alle 15:00'), ok('Certificato medico', 'Non richiesto per la scuola di musica')],
+        price: [{ label: 'Retta chitarra 45 minuti', amount: '640 €', note: incl }], total: '640 €',
+        rates: [{ label: '1ª rata', due: 'entro il 30 set', amount: '240 €' }, { label: '2ª rata', due: 'entro il 15 dic', amount: '200 €' }, { label: '3ª rata', due: 'entro il 15 mar', amount: '200 €' }] },
+      { id: 2, col: 'approve', name: 'Pietro Sala', age: '13 anni · nato il 22/06/2014', section: 'Calcio', date: '5 set', amount: '495 €', flag: 'Certificato medico', flagTone: 'err',
+        guardianName: 'Anna Sala', guardianInfo: 'Madre · anna.sala@example.org · può iscrivere e pagare',
+        offer: 'Under 14 · martedì e venerdì 18:30', offerLong: 'Calcio Under 14 · martedì e venerdì 18:30 · Campo comunale · allenatore Marco Testa',
+        options: ['Kit allenamento: taglia M', 'Tesseramento federale: sì', 'Trasporto alle partite: no'],
+        reqs: [ok('Età', '13 anni, Under 14 per i nati nel 2014 e 2015'), pend('Socio in regola', 'Pietro Sala · quota associativa 2027/28 da pagare con la 1ª rata'), ko('Certificato medico agonistico', 'Mancante: serve prima del primo allenamento')],
+        price: [{ label: 'Retta Under 14 calcio', amount: '455 €' }, quota('Pietro')], total: '495 €',
+        rates: [{ label: '1ª rata', due: 'entro il 30 set', amount: '165 €' }, { label: '2ª rata', due: 'entro il 15 dic', amount: '165 €' }, { label: '3ª rata', due: 'entro il 15 mar', amount: '165 €' }] },
+      { id: 3, col: 'pay', name: 'Giulia Ferrari', age: '11 anni · nata il 9/05/2016', section: 'Pallavolo', date: '2 set', amount: '420 €', flag: '2 rate', flagTone: 'warn',
+        guardianName: 'Paolo Ferrari', guardianInfo: 'Padre · paolo.ferrari@example.org · tessera socio n. 0412',
+        offer: 'Under 12 · lunedì e giovedì 17:30', offerLong: 'Pallavolo Under 12 · lunedì e giovedì 17:30 · Palestra Don Milani · allenatrice Chiara Fontana',
+        options: ['Maglia: taglia S, numero 7', 'Tesseramento federale: sì'],
+        reqs: [ok('Età', '11 anni, Under 12 per i nati dal 2016'), ok('Socio in regola', 'Giulia Ferrari · quota associativa 2027/28 pagata il 2 set con la 1ª rata · tessera n. 0413'), ok('Certificato medico', 'Non agonistico, valido fino al 12/03/2028')],
+        price: [{ label: 'Retta Under 12 pallavolo', amount: '380 €' }, quota('Giulia')], total: '420 €',
+        rates: [{ label: '1ª rata', due: 'pagata il 2 set', amount: '210 €', paid: true }, { label: '2ª rata', due: 'entro il 15 dic', amount: '210 €' }] },
+      { id: 4, col: 'pay', name: 'Tommaso Ferrari', age: '9 anni · nato il 18/10/2018', section: 'Scuola di musica', date: '2 set', amount: '450 €',
+        guardianName: 'Paolo Ferrari', guardianInfo: 'Padre · paolo.ferrari@example.org · tessera socio n. 0412',
+        offer: 'Pianoforte, lezione da 30 minuti · mercoledì', offerLong: 'Pianoforte · lezione individuale di 30 minuti con Sara Pellegrini · mercoledì 16:00 · Aula 2',
+        options: ['Durata: 30 minuti', 'Insegnante richiesto: Sara Pellegrini', 'Saggio di fine anno: sì'],
+        reqs: [ok('Età', '9 anni, ammessi dai 6 anni'), pend('Socio in regola', 'Tommaso Ferrari · quota associativa 2027/28 inclusa nella retta: socio con il pagamento della 1ª rata · tessera n. 0386'), ok('Certificato medico', 'Non richiesto per la scuola di musica')],
+        price: [{ label: 'Retta pianoforte 30 minuti', amount: '450 €', note: incl }, { label: 'Sconto fratelli', amount: '—', note: 'Non si applica: Giulia è iscritta in un\'altra sezione' }], total: '450 €',
+        rates: [{ label: '1ª rata', due: 'entro il 30 set', amount: '225 €' }, { label: '2ª rata', due: 'entro il 15 dic', amount: '225 €' }] },
+      { id: 5, col: 'pay', name: 'Nora Valli', age: '34 anni · maggiorenne', section: 'Nuoto', date: '4 set', amount: '280 €',
+        guardianName: 'Nessun tutore', guardianInfo: 'Maggiorenne · paga in proprio · nora.valli@example.org',
+        offer: 'Nuoto adulti · mercoledì 20:00', offerLong: 'Nuoto adulti · mercoledì 20:00 · Piscina corsia 3 · istruttore Paolo Riva',
+        options: ['Livello: intermedio', 'Cuffia con logo: sì'],
+        reqs: [ok('Età', '34 anni, corso per maggiorenni'), pend('Socio in regola', 'Nora Valli · quota associativa 2027/28 da pagare con la rata unica'), ok('Certificato medico', 'Non agonistico, valido fino al 20/05/2028')],
+        price: [{ label: 'Retta nuoto adulti', amount: '240 €' }, quota('Nora')], total: '280 €',
+        rates: [{ label: 'Rata unica', due: 'entro il 15 set', amount: '280 €' }] },
+      { id: 6, col: 'doc', name: 'Luca Moretti', age: '13 anni · nato il 3/02/2014', section: 'Calcio', date: '4 set', amount: '495 €', flag: 'Certificato medico', flagTone: 'err',
+        guardianName: 'Davide Moretti', guardianInfo: 'Padre · davide.moretti@example.org · può iscrivere e pagare',
+        offer: 'Under 14 · martedì e venerdì 18:30', offerLong: 'Calcio Under 14 · martedì e venerdì 18:30 · Campo comunale · allenatore Marco Testa',
+        options: ['Kit allenamento: taglia L', 'Tesseramento federale: sì'],
+        reqs: [ok('Età', '13 anni, Under 14 per i nati nel 2014 e 2015'), ok('Socio in regola', 'Luca Moretti · quota associativa 2027/28 pagata il 5 set con la 1ª rata · ricevuta 0416'), ko('Certificato medico agonistico', 'Mancante: richiesto il 4 set, nessun file caricato')],
+        price: [{ label: 'Retta Under 14 calcio', amount: '455 €' }, quota('Luca')], total: '495 €',
+        rates: [{ label: '1ª rata', due: 'pagata il 5 set in contanti · ricevuta 0416', amount: '165 €', paid: true }, { label: '2ª rata', due: 'entro il 15 dic', amount: '165 €' }, { label: '3ª rata', due: 'entro il 15 mar', amount: '165 €' }] },
+      { id: 7, col: 'active', name: 'Sofia Conti', age: '8 anni · nata il 30/07/2019', section: 'Nuoto', date: '3 set', amount: '310 €',
+        guardianName: 'Laura Bassi', guardianInfo: 'Madre · laura.bassi@example.org · può iscrivere e pagare',
+        offer: 'Nuoto bambini · martedì 18:00', offerLong: 'Nuoto bambini · martedì 18:00 · Piscina corsia 3 · istruttore Paolo Riva',
+        options: ['Livello: principianti', 'Cuffia con logo: sì'],
+        reqs: [ok('Età', '8 anni, corso dai 6 ai 10 anni'), ok('Socio in regola', 'Sofia Conti · socia dal 2026, quota 2027/28 nella rata unica: fino al pagamento resta socia nel periodo di tolleranza'), warn('Certificato medico', 'Non agonistico, scade il 20/09/2027')],
+        price: [{ label: 'Retta nuoto bambini', amount: '270 €' }, quota('Sofia')], total: '310 €',
+        rates: [{ label: 'Rata unica', due: 'entro il 30 set', amount: '310 €' }] },
+      { id: 8, col: 'active', name: 'Elia Marchi', age: '10 anni · nato il 11/11/2016', section: 'Scuola di musica', date: '2 set', amount: '180 €',
+        guardianName: 'Sara Marchi', guardianInfo: 'Madre · sara.marchi@example.org · può iscrivere e pagare',
+        offer: 'Teoria e solfeggio, livello 1', offerLong: 'Teoria e solfeggio livello 1 · martedì 17:00 · Aula 2 · maestra Elisa Neri',
+        options: ['Corso collettivo', 'Libro di testo: acquistato in sede'],
+        reqs: [ok('Età', '10 anni, ammessi dagli 8 anni'), ok('Socio in regola', 'Elia Marchi · quota associativa 2027/28 inclusa nella retta, pagata il 2 set'), ok('Certificato medico', 'Non richiesto per la scuola di musica')],
+        price: [{ label: 'Retta teoria e solfeggio', amount: '180 €', note: incl }], total: '180 €',
+        rates: [{ label: 'Rata unica', due: 'pagata il 2 set', amount: '180 €', paid: true }] }
+    ];
+  }
+
+  moveTo(c, col, msg) {
+    this.setState({ cols: { ...this.state.cols, [c.id]: col }, toast: msg, undo: { id: c.id, col: c.col }, sel: col === 'rejected' ? null : this.state.sel, dragId: null, over: null, menu: null });
+  }
+
+  // Trascinamento e menu «Sposta»: stesso effetto dei pulsanti (stato, conteggi, avviso con Annulla)
+  dropTo(c, key) {
+    if (!c || c.col === key) return this.setState({ dragId: null, over: null, menu: null });
+    const titles = { approve: 'Da approvare', pay: 'Da pagare', doc: 'Manca un documento', active: 'Attive' };
+    let msg = c.name + ': iscrizione spostata in ' + titles[key] + '.';
+    if (key === 'pay' && c.col === 'approve') msg = c.name + ': iscrizione approvata, spostata in Da pagare.';
+    if (key === 'doc') msg = c.name + ': richiesta del documento inviata a ' + c.guardianName + ', spostata in Manca un documento.';
+    this.moveTo(c, key, msg);
+  }
+
+  renderVals() {
+    const tag = { 'Calcio': '#BFE3C8', 'Pallavolo': '#AECBF4', 'Nuoto': '#CDB8F5', 'Scuola di musica': '#F8AF8F' };
+    const dots = { 'Calcio': '#5DB076', 'Pallavolo': '#5B8FD9', 'Nuoto': '#9A79E0', 'Scuola di musica': '#E9805A' };
+    const tones = { ok: ['#BFE3C8', '#161616', 'Ok'], err: ['#FCE3DE', '#9F1D12', 'Mancante'], warn: ['#F8E08E', '#161616', 'In scadenza'], pend: ['#F8E08E', '#161616', 'Con il pagamento'] };
+    const stateLabel = { approve: 'Da approvare', pay: 'Da pagare', doc: 'Manca un documento', active: 'Attiva', rejected: 'Rifiutata' };
+    const stateBg = { approve: '#CDB8F5', pay: '#F8AF8F', doc: '#F8E08E', active: '#BFE3C8', rejected: '#F6C1D9' };
+    const av = ['#F6C1D9', '#AECBF4', '#BFE3C8', '#F8E08E', '#CDB8F5'];
+    const ini = (n) => n.split(' ').map((w) => w[0]).join('').slice(0, 2);
+    const q = this.state.q.trim().toLowerCase();
+    const defs = [
+      { key: 'approve', title: 'Da approvare', base: 5 },
+      { key: 'pay', title: 'Da pagare', base: 9 },
+      { key: 'doc', title: 'Manca un documento', base: 4 },
+      { key: 'active', title: 'Attive', base: 316 }
+    ];
+    const all = this.data().map((c, i) => {
+      const col = this.state.cols[c.id] || c.col;
+      const t = tones[c.flagTone || 'warn'];
+      const cur = { ...c, col };
+      return {
+        ...c, col,
+        ini: c.guardianName === 'Nessun tutore' ? ini(c.name) : ini(c.guardianName),
+        avBg: av[i % av.length], tagBg: tag[c.section], hasFlag: Boolean(c.flag) && col !== 'active', flagBg: t[0], flagColor: t[1],
+        canApprove: col === 'approve',
+        openLabel: 'Apri il dettaglio di ' + c.name,
+        cardStyle: 'background:#FFFFFF;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:0 1px 2px rgba(22,22,22,0.03);cursor:grab;' + (this.state.sel === c.id ? 'border:1.5px solid #161616;' : 'border:1px solid #EFE7DA;') + (this.state.dragId === c.id ? 'opacity:0.5;' : ''),
+        open: () => this.setState({ sel: c.id }),
+        onDragStart: (e) => { e.dataTransfer.setData('text/plain', String(c.id)); e.dataTransfer.effectAllowed = 'move'; this.setState({ dragId: c.id, menu: null }); },
+        onDragEnd: () => this.setState({ dragId: null, over: null }),
+        menuOpen: this.state.menu === c.id,
+        menuExpanded: this.state.menu === c.id ? 'true' : 'false',
+        menuLabel: 'Sposta ' + c.name + " in un'altra colonna",
+        toggleMenu: () => this.setState({ menu: this.state.menu === c.id ? null : c.id }),
+        moveOpts: defs.filter((d) => d.key !== col).map((d) => ({ label: d.title, pick: () => this.dropTo(cur, d.key) })),
+        approve: () => this.moveTo(cur, 'pay', c.name + ': iscrizione approvata, spostata in Da pagare.')
+      };
+    });
+    const visible = all.filter((c) => (this.state.section === 'all' || c.section === this.state.section) && (!q || c.name.toLowerCase().includes(q)));
+    const filtered = this.state.section !== 'all' || q !== '';
+    const columns = defs.map((d) => {
+      const list = visible.filter((c) => c.col === d.key);
+      const over = this.state.dragId !== null && this.state.over === d.key;
+      return {
+        title: d.title, count: filtered ? list.length : d.base + list.length, cards: list, empty: list.length === 0,
+        zoneStyle: 'display:flex;flex-direction:column;gap:10px;padding:4px;margin:-6px;min-height:120px;border-radius:20px;' + (over ? 'border:2px dashed #161616;background:#F4EEE4;' : 'border:2px solid transparent;'),
+        onDragOver: (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (this.state.over !== d.key) this.setState({ over: d.key }); },
+        onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget) && this.state.over === d.key) this.setState({ over: null }); },
+        onDrop: (e) => {
+          e.preventDefault();
+          const id = this.state.dragId !== null ? this.state.dragId : Number(e.dataTransfer.getData('text/plain'));
+          this.dropTo(all.find((c) => c.id === id), d.key);
+        }
+      };
+    });
+    const views = [['board', 'Bacheca'], ['list', 'Elenco']].map(([k, label]) => ({
+      label, selected: this.state.view === k ? 'true' : 'false',
+      pick: () => this.setState({ view: k }),
+      style: 'height:36px;padding:0 14px;border-radius:999px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;' + (this.state.view === k ? 'background:#161616;color:#FFFFFF;border:1px solid #161616;' : 'background:#FFFFFF;color:#161616;border:1px solid #E6DDCF;')
+    }));
+    const filters = [['all', 'Tutte'], ['Calcio', 'Calcio'], ['Pallavolo', 'Pallavolo'], ['Nuoto', 'Nuoto'], ['Scuola di musica', 'Scuola di musica']].map(([k, label]) => {
+      const on = this.state.section === k;
+      return {
+        label, pressed: on ? 'true' : 'false', hasDot: k !== 'all', dot: dots[k] || '',
+        pick: () => this.setState({ section: k }),
+        style: 'height:36px;padding:0 14px;border-radius:999px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;' + (on ? 'background:#161616;color:#FFFFFF;border:1px solid #161616;' : 'background:#FFFFFF;color:#161616;border:1px solid #E6DDCF;')
+      };
+    });
+    const selCard = all.find((c) => c.id === this.state.sel);
+    let d = {};
+    if (selCard) {
+      const col = selCard.col;
+      const canApprove = col === 'approve';
+      const canAsk = col === 'approve' || col === 'pay';
+      const canReject = col === 'approve' || col === 'doc' || col === 'pay';
+      d = {
+        ...selCard,
+        selfIni: ini(selCard.name),
+        state: stateLabel[col], stateBg: stateBg[col],
+        options: selCard.options.map((text) => ({ text })),
+        reqs: selCard.reqs.map((r) => ({ ...r, bg: tones[r.tone][0], color: tones[r.tone][1], tag: tones[r.tone][2], textColor: r.tone === 'err' ? '#9F1D12' : '#161616', subColor: r.tone === 'err' ? '#9F1D12' : '#57524C' })),
+        price: selCard.price.map((p) => ({ ...p, hasNote: Boolean(p.note), note: p.note || '' })),
+        rates: selCard.rates.map((t) => ({ ...t, paid: Boolean(t.paid) })),
+        canApprove, canAsk, canReject,
+        noActions: !canApprove && !canAsk && !canReject,
+        noActionsText: col === 'active' ? 'Iscrizione attiva: nessuna azione in sospeso.' : 'Nessuna azione disponibile.',
+        approve: () => this.moveTo(selCard, 'pay', selCard.name + ': iscrizione approvata, spostata in Da pagare.'),
+        ask: () => this.moveTo(selCard, 'doc', selCard.name + ': richiesta del documento inviata a ' + selCard.guardianName + ', spostata in Manca un documento.'),
+        reject: () => this.moveTo(selCard, 'rejected', selCard.name + ': iscrizione rifiutata.')
+      };
+    }
+    const approveCount = all.filter((c) => c.col === 'approve').length;
+    return {
+      ...this.navVals(1),
+      views,
+      filters,
+      q: this.state.q,
+      onSearch: (e) => this.setState({ q: e.target.value }),
+      isBoard: this.state.view === 'board',
+      isList: this.state.view === 'list',
+      columns,
+      flat: visible.map((c) => ({ name: c.name, offer: c.section + ' · ' + c.offer, state: stateLabel[c.col], stateBg: stateBg[c.col], amount: c.amount, open: () => this.setState({ sel: c.id }) })),
+      flatEmpty: visible.length === 0,
+      hasSel: Boolean(selCard),
+      d,
+      closeSel: () => this.setState({ sel: null }),
+      hasToast: this.state.toast !== '',
+      toast: this.state.toast,
+      undo: () => {
+        const u = this.state.undo;
+        if (!u) return;
+        this.setState({ cols: { ...this.state.cols, [u.id]: u.col }, toast: '', undo: null });
+      },
+      stats: [
+        { label: 'Da approvare', value: String(5 + approveCount), detail: '+3 da ieri', bg: '#CDB8F5', href: 'AdminIscrizioni.dc.html' },
+        { label: 'Rate scadute', value: '2.840 €', detail: '9 famiglie', bg: '#F8AF8F', href: 'AdminIncasso.dc.html' },
+        { label: 'Certificati in scadenza', value: '12', detail: '3 già scaduti', bg: '#AECBF4', href: 'AdminPersone.dc.html' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

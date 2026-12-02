@@ -1,0 +1,29 @@
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; color: #1f1d1a; }
+  .number { text-align: right; }
+  h1 { font-size: 15pt; margin: 18pt 0 4pt; }
+  .muted { color: #6b655c; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14pt; }
+  th { text-align: left; border-bottom: 1pt solid #1f1d1a; padding: 4pt; }
+  td { padding: 4pt; border-bottom: 0.5pt solid #e5e0d8; }
+  .amount { text-align: right; white-space: nowrap; }
+  tfoot td { font-weight: bold; border-bottom: none; }
+  footer { margin-top: 28pt; font-size: 8pt; }
+  .deduction { font-size: 9pt; }
+  .qr svg { width: 22mm; height: 22mm; }
+</style>
+<div class="muted number">Ricevuta n. {{ receipt.number }} del {{ receipt.date | date }}{% if receipt.replaces %} · sostituisce la n. {{ receipt.replaces }}{% endif %}</div>
+<h1>Ricevuta</h1>
+<p>Ricevuto da <strong>{{ person.full_name }}</strong>{% if person.tax_code %}, C.F. {{ person.tax_code }}{% endif %}</p>
+{% if beneficiary %}<p>Per <strong>{{ beneficiary.full_name }}</strong>{% if beneficiary.tax_code %}, C.F. {{ beneficiary.tax_code }}{% endif %}</p>{% endif %}
+<table>
+  <thead><tr><th>Descrizione</th><th class="amount">Importo</th></tr></thead>
+  <tbody>
+  {% for item in receipt.items %}<tr><td>{{ item.description }}</td><td class="amount">{{ item.amount | money }}</td></tr>{% endfor %}
+  </tbody>
+  <tfoot><tr><td>Totale</td><td class="amount">{{ receipt.total | money }}</td></tr></tfoot>
+</table>
+<p class="muted">Pagamento: {{ receipt.method }}</p>
+{% for d in deductions %}<p class="deduction">{{ d.wording }}</p>{% endfor %}
+{% if stamp_duty %}<p class="deduction">{{ stamp_duty.wording }}</p>{% endif %}
+<footer class="muted">{% if verify_qr %}<div class="qr">{{ verify_qr }}</div>{% endif %}Codice di verifica {{ document.verification_code }}{% if document.verify_url %} · {{ document.verify_url }}{% endif %}</footer>

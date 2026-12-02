@@ -1,0 +1,25 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { api, type Schemas } from '#lib/api.js';
+	import PersonForm from '#lib/components/person/person-form.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+	const detail = $derived(resolve('/(app)/persone/[id]', { id: data.person.id }));
+
+	async function update(input: Schemas['PersonInput']) {
+		await api(`/persons/${data.person.id}`, { method: 'PUT', body: input });
+		await goto(detail, { invalidateAll: true });
+	}
+</script>
+
+<svelte:head>
+	<title>{data.person.last_name} {data.person.first_name} · {m.app_name()}</title>
+</svelte:head>
+
+<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">
+	{m.person_edit({ name: `${data.person.first_name} ${data.person.last_name}` })}
+</h1>
+<PersonForm initial={data.person} submitLabel={m.save()} cancelHref={detail} onsubmit={update} />

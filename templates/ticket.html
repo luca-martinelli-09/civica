@@ -1,0 +1,32 @@
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; color: #1f1d1a; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8pt; }
+  .org { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.08em; color: #6b655c; }
+  .logo { height: 28pt; width: auto; }
+  h1 { font-size: 16pt; margin: 6pt 0; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 3pt 10pt; margin: 10pt 0; }
+  dt { color: #6b655c; }
+  dd { margin: 0; font-weight: bold; }
+  .entry { display: flex; align-items: center; gap: 10pt; border: 1pt dashed #1f1d1a; padding: 6pt; margin-top: 10pt; }
+  .qr svg { width: 30mm; height: 30mm; }
+  .code { font-family: "DejaVu Sans Mono", monospace; font-size: 13pt; letter-spacing: 0.1em; }
+  .sponsors { margin-top: 10pt; font-size: 7.5pt; color: #6b655c; }
+</style>
+<div class="head">
+  <div class="org">{{ org.name }}</div>
+  {% if org.logo %}<img class="logo" src="{{ org.logo }}" alt="">{% endif %}
+</div>
+<h1>{{ event.title }}</h1>
+<dl>
+  <dt>Data</dt><dd>{{ event.date | date }} · {{ event.time }}</dd>
+  {% if event.place %}<dt>Luogo</dt><dd>{{ event.place }}</dd>{% endif %}
+  <dt>Biglietto</dt><dd>{{ ticket.type }}</dd>
+  <dt>Intestato a</dt><dd>{{ person.full_name }}</dd>
+  {% if ticket.seat %}<dt>Posto</dt><dd>{{ ticket.seat }}</dd>{% endif %}
+  <dt>Prezzo</dt><dd>{{ ticket.price | money }}</dd>
+</dl>
+<div class="entry">
+  {% if verify_qr %}<div class="qr">{{ verify_qr }}</div>{% endif %}
+  <div><div class="org">Da mostrare all'ingresso</div><div class="code">{{ ticket.code }}</div></div>
+</div>
+{% if event.sponsors %}<div class="sponsors">Con il sostegno di {{ event.sponsors | join(", ") }}</div>{% endif %}
