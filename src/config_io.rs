@@ -1579,7 +1579,7 @@ async fn validate_checks(current: &CurrentAccount) -> Result<(), AppError> {
         .await?;
     for (code, condition, script) in requirements {
         match script {
-            Some(script) => crate::enrollment_rules::check(&script, &catalog)
+            Some(script) => crate::actions::enrollment_rules::check(&script, &catalog)
                 .map_err(|e| invalid("offer_types", &code, e))?,
             None => conditions::validate(&condition, &catalog)
                 .map_err(|e| invalid("offer_types", &code, format!("{} {}", e.path, e.code)))?,

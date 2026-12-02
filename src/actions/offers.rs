@@ -341,7 +341,7 @@ pub(crate) async fn save_requirements(
             current.require(crate::permissions::RULE_SCRIPT).await?;
             let catalog =
                 crate::actions::conditions::catalog(&current.tenant.default_locale).await?;
-            crate::enrollment_rules::check(script, &catalog)
+            crate::actions::enrollment_rules::check(script, &catalog)
                 .map_err(|e| AppError::OfferInvalid(format!("{}: {e}", r.name)))?;
         } else {
             check_condition(current, &r.condition).await?;

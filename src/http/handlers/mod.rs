@@ -55,6 +55,7 @@ pub mod notices;
 pub mod offer_enrollments;
 pub mod offer_options;
 pub mod offer_requirements;
+pub mod offer_rule_previews;
 pub mod offer_type_requirements;
 pub mod offer_types;
 pub mod offers;

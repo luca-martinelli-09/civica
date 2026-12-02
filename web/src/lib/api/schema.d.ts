@@ -4582,7 +4582,7 @@ export interface paths {
          * Prova una regola scritta, senza salvarla, sulle ultime 30 iscrizioni vive dell'offerta: chi la
          *     rispetterebbe e chi no. Permesso `offer.manage`.
          */
-        post: operations["enrollment_rules.preview"];
+        post: operations["offer_rule_previews.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -24302,7 +24302,7 @@ export interface operations {
             };
         };
     };
-    "enrollment_rules.preview": {
+    "offer_rule_previews.store": {
         parameters: {
             query?: never;
             header?: never;

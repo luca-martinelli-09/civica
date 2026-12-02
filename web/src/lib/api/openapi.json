@@ -15165,7 +15165,7 @@
           "offers"
         ],
         "summary": "Prova una regola scritta, senza salvarla, sulle ultime 30 iscrizioni vive dell'offerta: chi la\nrispetterebbe e chi no. Permesso `offer.manage`.",
-        "operationId": "enrollment_rules.preview",
+        "operationId": "offer_rule_previews.store",
         "parameters": [
           {
             "name": "offer",

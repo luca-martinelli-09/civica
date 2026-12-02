@@ -12,6 +12,7 @@ pub mod document_templates;
 pub mod documents;
 pub mod domains;
 pub mod emails;
+pub mod enrollment_rules;
 pub mod enrollments;
 pub mod families;
 pub mod gdpr;

@@ -86,10 +86,10 @@ struct OfferRow {
 fn script_holds(
     r: &crate::actions::offers::Requirement,
     facts: &Facts,
-    picked: &[crate::enrollment_rules::Picked],
+    picked: &[crate::actions::enrollment_rules::Picked],
 ) -> bool {
     let script = r.script.as_deref().unwrap_or_default();
-    crate::enrollment_rules::passes(script, facts, picked).unwrap_or_else(|e| {
+    crate::actions::enrollment_rules::passes(script, facts, picked).unwrap_or_else(|e| {
         tracing::warn!(rule = %r.code, error = %e, "regola d'iscrizione non calcolabile");
         false
     })
@@ -346,7 +346,7 @@ pub async fn enroll(
     }
     let options = options_of(locale, offer).await?;
     check_choices(&options, &input.choices).map_err(AppError::ChoicesInvalid)?;
-    let picked = crate::enrollment_rules::picked(&options, &input.choices);
+    let picked = crate::actions::enrollment_rules::picked(&options, &input.choices);
     for r in scripted {
         if script_holds(&r, &facts, &picked) {
             continue;
@@ -501,7 +501,7 @@ pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String,
                     script_holds(
                         &r,
                         &facts,
-                        &crate::enrollment_rules::picked(&options, &chosen),
+                        &crate::actions::enrollment_rules::picked(&options, &chosen),
                     )
                 }
             };
