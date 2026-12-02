@@ -66,6 +66,15 @@ impl Enrollment {
     pub fn takes_place() -> laravel::db::Condition {
         Enrollment::status.is_in(ALIVE)
     }
+
+    /// Stati di chi frequenta le lezioni: attiva, in prova, sospesa. Anche l'SQL del registro e
+    /// dell'insegnante legge questo elenco (legato come array), non una copia.
+    pub const ATTENDING: [&str; 3] = ["active", "trial", "suspended"];
+
+    /// Frequenta le lezioni (`ATTENDING`).
+    pub fn attends() -> laravel::db::Condition {
+        Enrollment::status.is_in(Self::ATTENDING)
+    }
 }
 
 pub struct EnrollmentPolicy;

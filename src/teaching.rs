@@ -7,12 +7,15 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDateTime;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{OFFER_MANAGE, PERSON_READ, has};
+use crate::models::{Enrollment, OfferPolicy};
+use crate::permissions::{OFFER_MANAGE, has};
 
 /// `offer.manage`, o l'insegnante del corso che lavora per sé (orari, lezioni dal calendario).
 pub(crate) async fn require_course(
@@ -23,13 +26,10 @@ pub(crate) async fn require_course(
     if has(current.id, OFFER_MANAGE).await? {
         return Ok(());
     }
-    let teaches: bool = crate::sql::query(
-        "select exists (select 1 from offer_teacher where offer_id = $1 and person_id = $2)",
-    )
-    .bind(offer)
-    .bind(current.person_id)
-    .scalar_one()
-    .await?;
+    let teaches = db::table("offer_teacher")
+        .filter(col("offer_id").eq(offer) & col("person_id").eq(current.person_id))
+        .exists()
+        .await?;
     if teaches && staff == Some(current.person_id) {
         Ok(())
     } else {
@@ -37,7 +37,7 @@ pub(crate) async fn require_course(
     }
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct Teacher {
     pub person_id: Uuid,
     pub name: String,
@@ -50,15 +50,16 @@ pub async fn teachers(
     current: CurrentAccount,
     Path(offer): Path<Uuid>,
 ) -> Result<Json<Vec<Teacher>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select p.id as person_id, concat_ws(' ', p.first_name, p.last_name) as name
-         from offer_teacher t join person p on p.tenant_id = t.tenant_id and p.id = t.person_id
-         where t.offer_id = $1 order by p.last_name, p.first_name",
-    )
-    .bind(offer)
-    .all()
-    .await?;
+    current.authorize(OfferPolicy::view_any, ()).await?;
+    let rows = db::table("offer_teacher as t")
+        .join("person as p", col("p.id").eq(col("t.person_id")))
+        .select(["p.id as person_id"])
+        .add_select([db::raw!("concat_ws(' ', p.first_name, p.last_name)").alias("name")])
+        .filter(col("t.offer_id").eq(offer))
+        .order_by("p.last_name")
+        .order_by("p.first_name")
+        .get()
+        .await?;
     Ok(Json(rows))
 }
 
@@ -77,22 +78,26 @@ pub async fn set_teachers(
     Path(offer): Path<Uuid>,
     Json(t): Json<TeachersInput>,
 ) -> Result<StatusCode, AppError> {
-    current.require(OFFER_MANAGE).await?;
-    crate::sql::query("delete from offer_teacher where offer_id = $1 and person_id <> all($2)")
-        .bind(offer)
-        .bind(&t.person_ids)
-        .exec()
+    current.authorize(OfferPolicy::manage, ()).await?;
+    db::table("offer_teacher")
+        .filter(col("offer_id").eq(offer) & col("person_id").is_not_in(&t.person_ids))
+        .delete()
         .await?;
-    crate::sql::query(
-        "insert into offer_teacher (offer_id, person_id) select $1, unnest($2::uuid[]) on conflict do nothing",
-    )
-    .bind(offer)
-    .bind(&t.person_ids).exec()
-    .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
-        _ => e.into(),
-    })?;
+    if !t.person_ids.is_empty() {
+        // quelli che ci sono già restano (`on conflict do nothing`)
+        let rows: Vec<_> = t
+            .person_ids
+            .iter()
+            .map(|person| values! { offer_id: offer, person_id: *person })
+            .collect();
+        db::table("offer_teacher")
+            .insert_or_ignore(rows)
+            .await
+            .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+                true => AppError::NotFound,
+                false => e.into(),
+            })?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -108,7 +113,7 @@ pub struct TaughtPupil {
     pub rrule: Option<String>,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct TaughtCourse {
     pub offer_id: Uuid,
     pub offer_name: String,
@@ -131,6 +136,8 @@ pub struct Teaching {
     responses((status = 200, body = Teaching)))]
 pub async fn mine(current: CurrentAccount) -> Result<Json<Teaching>, AppError> {
     let locale = &current.tenant.default_locale;
+    // SQL: la durata è un `interval` e l'orario un `timestamp` del contratto (chrono), che il
+    // query builder non legge
     let pupils = crate::sql::query(
         "select e.id as enrollment_id, o.id as offer_id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it', o.code) as offer_name,
                 concat_ws(' ', p.first_name, p.last_name) as person_name, a.dtstart,
@@ -139,22 +146,32 @@ pub async fn mine(current: CurrentAccount) -> Result<Json<Teaching>, AppError> {
          join enrollment e on e.tenant_id = a.tenant_id and e.id = a.enrollment_id
          join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
          join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
-         where a.staff_person_id = $1 and a.valid_to is null and e.status in ('active', 'trial', 'suspended')
+         where a.staff_person_id = $1 and a.valid_to is null and e.status = any($3)
          order by a.dtstart is not null, p.last_name, p.first_name",
     )
     .bind(current.person_id)
-    .bind(locale).all()
+    .bind(locale)
+    .bind(Enrollment::ATTENDING.to_vec())
+    .all()
     .await?;
-    let courses = crate::sql::query(
-        "select o.id as offer_id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it', o.code) as offer_name,
-                (select count(*) from enrollment e where e.offer_id = o.id and e.status in ('active', 'trial', 'suspended')) as enrolled,
-                (select count(*) from offer_schedule c where c.offer_id = o.id) as schedules
-         from offer_teacher t join offer o on o.tenant_id = t.tenant_id and o.id = t.offer_id
-         where t.person_id = $1 and o.deleted_at is null order by offer_name",
-    )
-    .bind(current.person_id)
-    .bind(locale).all()
-    .await?;
+    let enrolled = db::table("enrollment as e")
+        .select([col("*").count()])
+        .filter(col("e.offer_id").eq(col("o.id")) & col("e.status").is_in(Enrollment::ATTENDING));
+    let schedules = db::table("offer_schedule as c")
+        .select([col("*").count()])
+        .filter(col("c.offer_id").eq(col("o.id")));
+    let courses = db::table("offer_teacher as t")
+        .join("offer as o", col("o.id").eq(col("t.offer_id")))
+        .select(["o.id as offer_id"])
+        .add_select([
+            db::raw!("coalesce(o.name_i18n ->> {locale}, o.name_i18n ->> 'it', o.code)")
+                .alias("offer_name"),
+        ])
+        .add_select([enrolled.alias("enrolled"), schedules.alias("schedules")])
+        .filter(col("t.person_id").eq(current.person_id) & col("o.deleted_at").is_null())
+        .order_by("offer_name")
+        .get()
+        .await?;
     Ok(Json(Teaching {
         person_id: current.person_id,
         pupils,
