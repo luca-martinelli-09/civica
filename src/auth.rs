@@ -284,6 +284,12 @@ pub enum LoginOutcome {
     SecondStep(Json<SecondStep>),
 }
 
+impl laravel::http::IntoResponse for LoginOutcome {
+    fn into_response(self) -> laravel::http::Response {
+        laravel::http::Response::new(axum::response::IntoResponse::into_response(self))
+    }
+}
+
 impl IntoResponse for LoginOutcome {
     fn into_response(self) -> Response {
         match self {

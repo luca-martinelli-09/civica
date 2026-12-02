@@ -85,6 +85,12 @@ impl OAuthError {
     }
 }
 
+impl laravel::http::IntoResponse for OAuthError {
+    fn into_response(self) -> laravel::http::Response {
+        laravel::http::Response::new(axum::response::IntoResponse::into_response(self))
+    }
+}
+
 impl IntoResponse for OAuthError {
     fn into_response(self) -> Response {
         (

@@ -2,20 +2,22 @@
 //! Laravel (`/api/…`), nel contratto OpenAPI da cui il frontend genera i tipi, e in un router axum
 //! uguale che si chiama dentro il processo (tool MCP ed enti d'esempio).
 //!
-//! Gli handler restano handler axum (`State<AppState>`, `Json`, `AppError`): `Axum` li adatta al
-//! router di Laravel, che li monta così come sono.
+//! Gli handler sono handler di Laravel (`laravel::routing::Handler`): Laravel li monta da sé, e il
+//! router axum interno usa lo stesso `into_method_router` di Laravel.
 
-use std::marker::PhantomData;
 use std::sync::OnceLock;
 
 use axum::extract::DefaultBodyLimit;
 use axum::http::Method;
-use axum::routing::{MethodFilter, MethodRouter};
+use axum::routing::MethodRouter;
 use laravel::http::layer;
 use laravel::http::middleware::{LimitBody, LimitUploads};
 use laravel::routing::Router;
+use utoipa::__dev::{SchemaReferences, Tags};
 use utoipa::OpenApi;
-use utoipa::openapi::path::PathItem;
+use utoipa::openapi::path::{PathItem, Paths};
+use utoipa::openapi::{RefOr, schema::Schema};
+use utoipa_axum::PathItemExt;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouter};
 
 use crate::*;
@@ -23,34 +25,6 @@ use crate::*;
 /// Una registrazione nel router di Laravel, fatta quando Laravel costruisce le rotte.
 /// La registrazione di un handler: `tenant` dice se la rotta è di un ente (con la sua transazione).
 pub(crate) type Register = Box<dyn FnOnce(&mut Router, bool) + Send>;
-
-/// Un handler axum montato nel router di Laravel così com'è.
-pub struct Axum<H, T>(H, PhantomData<fn() -> T>);
-
-impl<H: Clone, T> Clone for Axum<H, T> {
-    fn clone(&self) -> Self {
-        Self(self.0.clone(), PhantomData)
-    }
-}
-
-/// Il segnaposto che distingue gli handler axum da quelli di Laravel.
-pub struct ViaAxum<T>(PhantomData<T>);
-
-impl<H, T> laravel::routing::Handler<ViaAxum<T>> for Axum<H, T>
-where
-    H: axum::handler::Handler<T, ()>,
-    T: 'static,
-{
-    fn into_method_router(self, filter: MethodFilter) -> MethodRouter {
-        axum::routing::on(filter, self.0)
-    }
-}
-
-impl<H, T> Axum<H, T> {
-    pub fn new(handler: H) -> Self {
-        Self(handler, PhantomData)
-    }
-}
 
 /// I metodi di un percorso, ognuno con l'indicazione se usa la sessione di Laravel.
 fn methods(path: &str, item: &PathItem) -> Vec<(Method, bool)> {
@@ -78,23 +52,57 @@ fn uses_session(path: &str, op: &utoipa::openapi::path::Operation) -> bool {
         })
 }
 
-/// La registrazione di un handler nel router di Laravel, col percorso e i metodi del suo
-/// `#[utoipa::path]`.
-pub(crate) fn register<H, T>(documented: UtoipaMethodRouter, handler: H) -> Register
+/// Un handler di Laravel col suo `#[utoipa::path]` (`P`): entra nel contratto (`paths`,
+/// `schemas`), nel router axum che si chiama dentro il processo e nel router di Laravel.
+pub(crate) fn document<P, H, T>(
+    handler: H,
+    paths: &mut Paths,
+    schemas: &mut Vec<(String, RefOr<Schema>)>,
+) -> (MethodRouter, Register)
 where
-    H: axum::handler::Handler<T, ()>,
+    P: utoipa::Path + SchemaReferences + for<'t> Tags<'t>,
+    H: laravel::routing::Handler<T>,
     T: 'static,
 {
-    let (_, paths, _) = documented;
+    let path = P::path();
+    let mut operation = P::operation();
+    let tags = P::tags();
+    if !tags.is_empty() {
+        let operation_tags = operation.tags.get_or_insert(Vec::new());
+        operation_tags.extend(tags.iter().map(ToString::to_string));
+    }
+    P::schemas(schemas);
+    let types = P::methods();
+
+    let mut own = Paths::new();
+    own.add_path_operation(&path, types.clone(), operation.clone());
+    paths.add_path_operation(&path, types.clone(), operation);
+
+    let router = types.iter().fold(MethodRouter::new(), |router, method| {
+        router.merge(
+            handler
+                .clone()
+                .into_method_router(method.to_method_filter()),
+        )
+    });
+    (router, register(own, handler))
+}
+
+/// La registrazione di un handler nel router di Laravel, col percorso e i metodi del suo
+/// `#[utoipa::path]`.
+fn register<H, T>(paths: Paths, handler: H) -> Register
+where
+    H: laravel::routing::Handler<T>,
+    T: 'static,
+{
     Box::new(move |route, tenant| {
         for (path, item) in paths.paths {
             for (method, session) in methods(&path, &item) {
-                let h = Axum::new(handler.clone());
                 // `get` risponde anche a HEAD, come faceva axum
                 let registered = if method == Method::GET {
-                    route.get(&path, h)
+                    route.get(&path, handler.clone())
                 } else {
-                    route.on(&[method], &path, h)
+                    route.on(&[method], &path, handler.clone())
                 };
                 // la sessione fuori dalla transazione dell'ente: si salva anche se la richiesta
                 // finisce con un errore che ha annullato la transazione
@@ -111,14 +119,27 @@ where
     })
 }
 
-/// `routes!(a::b, c::d)`: come quello di utoipa-axum, più la registrazione in Laravel.
+/// `routes!(persons::index, persons::store)`: gli handler di un percorso, coi metodi e il percorso
+/// del loro `#[utoipa::path]`.
 macro_rules! routes {
-    ($( $($seg:ident)::+ ),+ $(,)?) => {
-        (
-            utoipa_axum::routes!($( $($seg)::+ ),+),
-            vec![$( crate::routes::register(utoipa_axum::routes!($($seg)::+), $($seg)::+) ),+],
-        )
-    };
+    ($( $module:ident :: $handler:ident ),+ $(,)?) => {{
+        let mut paths = utoipa::openapi::path::Paths::new();
+        let mut schemas = Vec::new();
+        let mut router = axum::routing::MethodRouter::new();
+        let mut laravel = Vec::new();
+        $(
+            let (one, register) = utoipa_axum::paste! {
+                crate::routes::document::<$module::[<__path_ $handler>], _, _>(
+                    $module::$handler,
+                    &mut paths,
+                    &mut schemas,
+                )
+            };
+            router = router.merge(one);
+            laravel.push(register);
+        )+
+        ((schemas, paths, router), laravel)
+    }};
 }
 pub(crate) use routes;
 
@@ -833,24 +854,24 @@ pub fn api(route: &mut Router) {
     route.middleware(in_tenant()).group(|route| {
         route.get(
             "/.well-known/oauth-authorization-server",
-            Axum::new(oauth::server_metadata),
+            oauth::server_metadata,
         );
         route.get(
             "/.well-known/oauth-protected-resource",
-            Axum::new(oauth::resource_metadata),
+            oauth::resource_metadata,
         );
-        route.post("/oauth/register", Axum::new(oauth::register));
-        route.post("/oauth/token", Axum::new(oauth::token));
-        route.post("/oauth/revoke", Axum::new(oauth::revoke));
-        route.post("/mcp", Axum::new(mcp::handle));
-        route.get("/mcp", Axum::new(mcp::no_stream));
-        route.delete("/mcp", Axum::new(mcp::no_stream));
+        route.post("/oauth/register", oauth::register);
+        route.post("/oauth/token", oauth::token);
+        route.post("/oauth/revoke", oauth::revoke);
+        route.post("/mcp", mcp::handle);
+        route.get("/mcp", mcp::no_stream);
+        route.delete("/mcp", mcp::no_stream);
     });
     // fuori dall'ente: webhook dei provider, SSO, console della piattaforma, documentazione
     platform_routes().register(route, false);
-    route.post("/sso/dev/authorize", Axum::new(sso::dev_login));
-    route.get("/docs", Axum::new(docs_page));
-    route.get("/openapi.json", Axum::new(openapi_json));
+    route.post("/sso/dev/authorize", sso::dev_login);
+    route.get("/docs", docs_page);
+    route.get("/openapi.json", openapi_json);
 }
 
 /// L'ente della richiesta dal dominio, con la sua transazione (`tenancy::resolve_tenant`).
@@ -873,15 +894,17 @@ async fn docs_page() -> axum::response::Html<String> {
 }
 
 /// Il contratto (`/api/openapi.json`).
-async fn openapi_json() -> impl axum::response::IntoResponse {
+async fn openapi_json() -> axum::response::Response {
+    use axum::response::IntoResponse;
     static JSON: OnceLock<String> = OnceLock::new();
+    let json = JSON.get_or_init(|| {
+        openapi()
+            .to_json()
+            .expect("contratto OpenAPI serializzabile")
+    });
     (
         [(axum::http::header::CONTENT_TYPE, "application/json")],
-        JSON.get_or_init(|| {
-            openapi()
-                .to_json()
-                .expect("contratto OpenAPI serializzabile")
-        })
-        .clone(),
+        json.clone(),
     )
+        .into_response()
 }

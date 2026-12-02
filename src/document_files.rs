@@ -324,8 +324,8 @@ pub async fn portal_download(
 pub fn routes() -> crate::routes::Api {
     use crate::routes::routes;
     crate::routes::Api::new()
-        .routes(routes!(upload, download))
-        .routes(routes!(portal_upload, portal_download))
+        .routes(routes!(self::upload, self::download))
+        .routes(routes!(self::portal_upload, self::portal_download))
         .body_limit(MAX_BYTES + (64 << 10))
 }
 

@@ -666,6 +666,13 @@ impl IntoResponse for AppError {
     }
 }
 
+/// Gli handler di Laravel rispondono coi loro errori di dominio come con quelli del framework.
+impl laravel::http::IntoResponse for AppError {
+    fn into_response(self) -> laravel::http::Response {
+        laravel::http::Response::new(IntoResponse::into_response(self))
+    }
+}
+
 /// Segna la risposta di un errore: la transazione della richiesta si annulla (`tenancy`). Le
 /// risposte con uno stato d'errore scelte dall'handler (es. 409 di un biglietto già usato) no.
 #[derive(Clone, Copy)]

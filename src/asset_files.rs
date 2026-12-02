@@ -163,7 +163,7 @@ pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Sta
 pub fn routes() -> crate::routes::Api {
     use crate::routes::routes;
     crate::routes::Api::new()
-        .routes(routes!(list, upload))
-        .routes(routes!(download, remove))
+        .routes(routes!(self::list, self::upload))
+        .routes(routes!(self::download, self::remove))
         .body_limit(MAX_BYTES + (64 << 10))
 }
