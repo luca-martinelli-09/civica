@@ -17250,7 +17250,7 @@
           "roles"
         ],
         "summary": "Account e ruoli di una persona. Permesso `person.read`.",
-        "operationId": "roles.access",
+        "operationId": "person_access.show",
         "parameters": [
           {
             "name": "person",
@@ -23394,7 +23394,7 @@
           "roles"
         ],
         "summary": "Assegna un ruolo a un account. Permesso `role.manage`.",
-        "operationId": "roles.assign",
+        "operationId": "role_assignments.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23450,7 +23450,7 @@
           "roles"
         ],
         "summary": "Toglie un ruolo da oggi: l'assegnazione resta nello storico con la data di fine (o sparisce se\nnon era ancora cominciata). L'ultimo amministratore non si toglie. Permesso `role.manage`.",
-        "operationId": "roles.end",
+        "operationId": "role_assignments.end",
         "parameters": [
           {
             "name": "role_assignment",
@@ -23500,7 +23500,7 @@
           "roles"
         ],
         "summary": "Ruoli dell'ente, permessi disponibili e ambiti. Permesso `role.manage`.",
-        "operationId": "roles.list",
+        "operationId": "roles.index",
         "responses": {
           "200": {
             "description": "",
@@ -23534,7 +23534,7 @@
           "roles"
         ],
         "summary": "Nuovo ruolo. Permesso `role.manage`.",
-        "operationId": "roles.create",
+        "operationId": "roles.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23590,7 +23590,7 @@
           "roles"
         ],
         "summary": "Un ruolo con chi lo ha. Permesso `role.manage`.",
-        "operationId": "roles.get",
+        "operationId": "roles.show",
         "parameters": [
           {
             "name": "role",

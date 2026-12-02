@@ -5186,7 +5186,7 @@ export interface paths {
             cookie?: never;
         };
         /** Account e ruoli di una persona. Permesso `person.read`. */
-        get: operations["roles.access"];
+        get: operations["person_access.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7304,7 +7304,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Assegna un ruolo a un account. Permesso `role.manage`. */
-        post: operations["roles.assign"];
+        post: operations["role_assignments.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7324,7 +7324,7 @@ export interface paths {
          * Toglie un ruolo da oggi: l'assegnazione resta nello storico con la data di fine (o sparisce se
          *     non era ancora cominciata). L'ultimo amministratore non si toglie. Permesso `role.manage`.
          */
-        post: operations["roles.end"];
+        post: operations["role_assignments.end"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7339,10 +7339,10 @@ export interface paths {
             cookie?: never;
         };
         /** Ruoli dell'ente, permessi disponibili e ambiti. Permesso `role.manage`. */
-        get: operations["roles.list"];
+        get: operations["roles.index"];
         put?: never;
         /** Nuovo ruolo. Permesso `role.manage`. */
-        post: operations["roles.create"];
+        post: operations["roles.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7357,7 +7357,7 @@ export interface paths {
             cookie?: never;
         };
         /** Un ruolo con chi lo ha. Permesso `role.manage`. */
-        get: operations["roles.get"];
+        get: operations["roles.show"];
         /** Modifica nome e permessi di un ruolo (non il ruolo di sistema). Permesso `role.manage`. */
         put: operations["roles.update"];
         post?: never;
@@ -25663,7 +25663,7 @@ export interface operations {
             };
         };
     };
-    "roles.access": {
+    "person_access.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -29632,7 +29632,7 @@ export interface operations {
             };
         };
     };
-    "roles.assign": {
+    "role_assignments.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -29673,7 +29673,7 @@ export interface operations {
             };
         };
     };
-    "roles.end": {
+    "role_assignments.end": {
         parameters: {
             query?: never;
             header?: never;
@@ -29711,7 +29711,7 @@ export interface operations {
             };
         };
     };
-    "roles.list": {
+    "roles.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -29739,7 +29739,7 @@ export interface operations {
             };
         };
     };
-    "roles.create": {
+    "roles.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -29780,7 +29780,7 @@ export interface operations {
             };
         };
     };
-    "roles.get": {
+    "roles.show": {
         parameters: {
             query?: never;
             header?: never;

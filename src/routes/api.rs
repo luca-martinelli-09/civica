@@ -11,13 +11,13 @@ use crate::http::handlers::{
     children, co_guardians, custom_field_groups, custom_fields, deceased, document_files,
     document_requests, document_types, documents, duplicates, family_signups, guardianships,
     holidays, issued_document_signatures, legal_entities, merges, my_locale, national_holidays,
-    not_duplicates, notes, notices, option_lists, organizations, person_anonymizations,
-    person_consents, person_custom_values, person_data_exports, person_documents, person_exports,
-    person_imports, person_labels, person_relations, person_relationships, person_standing_groups,
-    persons, portal_document_files, portal_document_requests, relation_types, relationship_types,
-    resolved_terms, search, seasons, standing_group_members, standing_groups, structure,
-    tenant_exports, tenant_language, tenant_modules, terms, timeline, trashed_persons, unit_types,
-    units,
+    not_duplicates, notes, notices, option_lists, organizations, person_access,
+    person_anonymizations, person_consents, person_custom_values, person_data_exports,
+    person_documents, person_exports, person_imports, person_labels, person_relations,
+    person_relationships, person_standing_groups, persons, portal_document_files,
+    portal_document_requests, relation_types, relationship_types, resolved_terms, role_assignments,
+    roles, search, seasons, standing_group_members, standing_groups, structure, tenant_exports,
+    tenant_language, tenant_modules, terms, timeline, trashed_persons, unit_types, units,
 };
 use crate::*;
 
@@ -543,11 +543,11 @@ fn routes_5() -> Api {
         .routes(routes!(units::update))
         .routes(routes!(seasons::index, seasons::store))
         .routes(routes!(seasons::update))
-        .routes(routes!(roles::list, roles::create))
-        .routes(routes!(roles::get, roles::update))
-        .routes(routes!(roles::access))
-        .routes(routes!(roles::assign))
-        .routes(routes!(roles::end))
+        .routes(routes!(roles::index, roles::store))
+        .routes(routes!(roles::show, roles::update))
+        .routes(routes!(person_access::show))
+        .routes(routes!(role_assignments::store))
+        .routes(routes!(role_assignments::end))
         .routes(routes!(
             relationship_types::index,
             relationship_types::store

@@ -95,7 +95,6 @@ pub mod receipts;
 pub mod recoveries;
 pub mod recovery;
 pub mod register;
-pub mod roles;
 pub mod routes;
 pub mod safeguarding;
 mod schedule;
