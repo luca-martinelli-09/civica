@@ -3,12 +3,13 @@
 
 use chrono::{DateTime, Utc};
 use laravel::http::Json;
+use laravel::prelude::Params;
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
-use crate::models::{Person, Visibility};
+use crate::models::Visibility;
 use crate::permissions::PERSON_READ;
 use crate::sql::Fetch as _;
 
@@ -37,7 +38,7 @@ pub struct TimelineItem {
     responses((status = 200, body = Vec<TimelineItem>), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn index(
     current: CurrentAccount,
-    person: Person,
+    Params(person): Params<Uuid>,
 ) -> laravel::Result<Json<Vec<TimelineItem>>> {
     current.require(PERSON_READ).await?;
     let author = |account: &str| {
@@ -73,7 +74,7 @@ pub async fn index(
         author("n.author_account_id"),
         author("e.account_id"),
     ))
-    .bind(person.id)
+    .bind(person)
     .bind(current.id)
     .bind(&current.tenant.default_locale)
     .all()

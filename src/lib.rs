@@ -57,7 +57,6 @@ pub mod gdpr;
 pub mod governance;
 pub mod groups;
 pub mod guard;
-pub mod guardianships;
 pub mod holidays;
 pub mod home;
 pub mod http;

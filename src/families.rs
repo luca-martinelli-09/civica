@@ -21,7 +21,7 @@ use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
-use crate::guardianships::Created;
+use crate::http::handlers::guardianships::Created;
 use crate::http::handlers::persons::{PersonInput, Sex};
 use crate::models::{Account, GuardianKind, Guardianship, Person};
 use crate::permissions::STRUCTURE_MANAGE;

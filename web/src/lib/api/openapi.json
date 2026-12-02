@@ -8285,7 +8285,7 @@
           "persons"
         ],
         "summary": "Nuova tutela. Permesso `person.write`.",
-        "operationId": "guardianships.create",
+        "operationId": "guardianships.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -18175,7 +18175,7 @@
           "persons"
         ],
         "summary": "Tutori e minori di una persona, prima le tutele in corso. Permesso `person.read`.",
-        "operationId": "guardianships.family",
+        "operationId": "guardianships.index",
         "parameters": [
           {
             "name": "person",

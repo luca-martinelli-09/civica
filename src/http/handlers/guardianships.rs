@@ -1,15 +1,10 @@
 //! Tutele (analisi §13.3.1): chi è tutore di chi, con i permessi del tutore sul minore. Si
 //! chiudono con una data e un motivo, mai cancellate: restano nello storico e nell'audit.
 
-use crate::sql::Fetch as _;
-use laravel::model::{create, update};
-
-use crate::models::{Guardianship, GuardianshipPolicy};
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
 use chrono::NaiveDate;
-use laravel::auth::Authorizable as _;
+use laravel::http::{self, Json, NoContent};
+use laravel::model::{create, update};
+use laravel::prelude::{Authorizable as _, Params, Request, Valid};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -17,11 +12,15 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
+use crate::models::{Guardianship, GuardianshipPolicy};
+use crate::sql::Fetch as _;
 
 pub use crate::models::{EndReason, GuardianKind};
 
 /// Permessi del tutore sul minore.
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct GuardianRights {
     pub kind: GuardianKind,
     pub can_view: bool,
@@ -33,6 +32,7 @@ pub struct GuardianRights {
     pub restriction_note: Option<String>,
 }
 
+// `flatten` non c'è negli input di Laravel: si legge dal JSON della richiesta (`store`)
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct NewGuardianship {
     pub guardian_id: Uuid,
@@ -77,10 +77,10 @@ const LINK_COLUMNS: &str = "g.id, p.id as person_id, p.first_name, p.last_name, 
 #[utoipa::path(get, path = "/persons/{person}/family", tag = "persons", params(("person" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 200, body = Family), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
-pub async fn family(
+pub async fn index(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<Json<Family>, AppError> {
+    Params(person): Params<Uuid>,
+) -> laravel::Result<Json<Family>> {
     current.authorize(GuardianshipPolicy::view_any, ()).await?;
     // SQL: join con la persona, `nulls last` e date chrono del contratto
     let links = |other: &str, this: &str| {
@@ -92,11 +92,11 @@ pub async fn family(
         )
     };
     let guardians = crate::sql::query_built(&links("guardian_id", "ward_id"))
-        .bind(id)
+        .bind(person)
         .all()
         .await?;
     let wards = crate::sql::query_built(&links("ward_id", "guardian_id"))
-        .bind(id)
+        .bind(person)
         .all()
         .await?;
     Ok(Json(Family { guardians, wards }))
@@ -123,12 +123,14 @@ pub struct Created {
               (status = 400, body = ErrorBody, description = "`guardianship.self`"),
               (status = 404, body = ErrorBody, description = "`not_found`: una delle due persone non esiste"),
               (status = 409, body = ErrorBody, description = "`guardianship.exists`: tutela già in corso")))]
-pub async fn create(
+pub async fn store(
     current: CurrentAccount,
-    Json(req): Json<NewGuardianship>,
-) -> Result<(StatusCode, Json<Created>), AppError> {
+    request: Request,
+) -> laravel::Result<http::Created<Created>> {
+    let req: NewGuardianship = serde_json::from_value(request.json()?)
+        .map_err(|e| AppError::RequestInvalid(e.to_string()))?;
     if req.guardian_id == req.ward_id {
-        return Err(AppError::GuardianshipSelf);
+        return Err(AppError::GuardianshipSelf.into());
     }
     current.authorize(GuardianshipPolicy::create, ()).await?;
     let r = &req.rights;
@@ -157,7 +159,7 @@ pub async fn create(
         json!({"guardian_id": req.guardian_id, "ward_id": req.ward_id}),
     )
     .await?;
-    Ok((StatusCode::CREATED, Json(Created { id })))
+    Ok(http::Created(Created { id }))
 }
 
 /// Cambia tipo e permessi di una tutela in corso (anche limitazioni). Permesso `person.write`.
@@ -167,11 +169,12 @@ pub async fn create(
               (status = 404, body = ErrorBody, description = "`not_found`: inesistente o già chiusa")))]
 pub async fn update(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(r): Json<GuardianRights>,
-) -> Result<StatusCode, AppError> {
+    guardianship: Guardianship,
+    Valid(r): Valid<GuardianRights>,
+) -> laravel::Result<NoContent> {
     current.authorize(GuardianshipPolicy::update, ()).await?;
-    let mut guardianship = open(id).await?;
+    let mut guardianship = open(guardianship)?;
+    let id = guardianship.id;
     update!(guardianship {
         kind: r.kind,
         can_view: r.can_view,
@@ -183,10 +186,12 @@ pub async fn update(
     })
     .await?;
     events::emit("guardianship.updated", "guardianship", id, json!({})).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct EndGuardianship {
     pub end_reason: EndReason,
 }
@@ -198,11 +203,12 @@ pub struct EndGuardianship {
               (status = 404, body = ErrorBody, description = "`not_found`: inesistente o già chiusa")))]
 pub async fn end(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(req): Json<EndGuardianship>,
-) -> Result<StatusCode, AppError> {
+    guardianship: Guardianship,
+    Valid(req): Valid<EndGuardianship>,
+) -> laravel::Result<NoContent> {
     current.authorize(GuardianshipPolicy::update, ()).await?;
-    let mut guardianship = open(id).await?;
+    let mut guardianship = open(guardianship)?;
+    let id = guardianship.id;
     let today = crate::support::time::from_naive(crate::tenancy::today().await?);
     let valid_to = today.max(guardianship.valid_from);
     update!(guardianship {
@@ -217,14 +223,13 @@ pub async fn end(
         json!({"end_reason": req.end_reason}),
     )
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// Una tutela in corso: quelle chiuse non si toccano più.
-async fn open(id: Uuid) -> Result<Guardianship, AppError> {
-    Guardianship::query()
-        .filter(Guardianship::id.eq(id) & Guardianship::is_open())
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)
+fn open(guardianship: Guardianship) -> Result<Guardianship, AppError> {
+    match guardianship.valid_to {
+        None => Ok(guardianship),
+        Some(_) => Err(AppError::NotFound),
+    }
 }

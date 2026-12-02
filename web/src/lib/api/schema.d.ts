@@ -2639,7 +2639,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuova tutela. Permesso `person.write`. */
-        post: operations["guardianships.create"];
+        post: operations["guardianships.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5463,7 +5463,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tutori e minori di una persona, prima le tutele in corso. Permesso `person.read`. */
-        get: operations["guardianships.family"];
+        get: operations["guardianships.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -20062,7 +20062,7 @@ export interface operations {
             };
         };
     };
-    "guardianships.create": {
+    "guardianships.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -26237,7 +26237,7 @@ export interface operations {
             };
         };
     };
-    "guardianships.family": {
+    "guardianships.index": {
         parameters: {
             query?: never;
             header?: never;
