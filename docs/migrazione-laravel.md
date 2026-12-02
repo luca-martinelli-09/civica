@@ -164,6 +164,7 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 | Relazioni, rapporti, famiglie, campi personalizzati, documenti (e file e richieste), consensi, firme, fusione e decesso, import/export delle persone, GDPR, gruppi stabili, cestino | fatta: un modello per tabella con la sua policy (`RelationType`, `PersonRelationship`, `OptionList`/`OptionItem`, `CustomFieldGroup`, `PersonDocument`, `DocumentRequest`, `Notice`, `Consent`, `GuardianSignature`, `PersonMerge`, `StandingGroup`…), query builder per join e conteggi; restano in `sql::query`, ognuna con `// SQL: perché`, CTE, funzioni di finestra, `distinct on`, `to_jsonb`, catalogo, upsert che fondono jsonb, funzioni del database; test, clippy e contratto verdi, browser da fare |
 | Struttura (entità, registri, tipi di unità, unità, stagioni), vocabolario, lingue, festività, ruoli e assegnazioni, identità visiva, domini propri e passaggio fra domini, template e modelli di documento ed email, documenti emessi, profili, widget, controlli, condizioni, import/export della configurazione | fatta: modelli `LegalEntity` (con `registrations` e `branding`), `LegalEntityRegistration`, `LegalForm` (`platform.legal_form`), `UnitType`, `Section`, `Season`, `TermLabel`, `Holiday`, `Role`, `RoleAssignment`, `Branding`, `BrandAsset` (chiave `sha256`), `TenantDomain` (`platform.tenant_domain`, chiave `host`), `AuthToken`, `DocumentTemplate` (con `issued`), `IssuedDocument`, `TenantProfile`, `Widget`, `WidgetOrigin`; policy `LegalEntityPolicy`, `SectionPolicy`, `SeasonPolicy`, `TermLabelPolicy`, `HolidayPolicy`, `RolePolicy`, `TenantDomainPolicy`, `DocumentTemplatePolicy`, `WidgetPolicy`; restano 21 `sql::query`, ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 | Soci (tipi di tessera, regole di stato, libro soci, quote, stati manuali), stato dei soci, tessera inclusa nell'iscrizione, ammissioni e strumenti del consiglio, affiliazioni e tessere, tipi di offerta, offerte (opzioni, scelte, requisiti), iscrizioni (anche in blocco, regole scritte, riepilogo), add-on, lista d'attesa, sospensioni, trasferimenti, listini, tariffari, regole di prezzo | fatta: modelli `Membership` (con `person`, `periods`, `status_changes`), `MembershipPeriod`, `MembershipStatusChange`, `MembershipApplication`, `AffiliationBody`, `Card`, `OfferType`, `Offer`, `OfferOption`, `OfferOptionChoice`, `RequirementRule`, `Enrollment` (con `person`), `EnrollmentSuspension`, `OfferAddon`, `OfferPrice`, `PriceList` (con `items`), `PriceListItem`, `PriceRule`; policy `MembershipPolicy`, `AffiliationBodyPolicy`, `CardPolicy`, `OfferTypePolicy`, `OfferPolicy`, `EnrollmentPolicy`, `PricePolicy`; restano 62 `sql::query` (erano 181), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
+| Economia: addebiti e piani rate, incassi e annulli, cassa, prima nota (conti, giroconti, movimenti, spese, tag, centri di costo), estratto conto e righe assegnate a mano, ritiri, rimborsi e credito, solleciti, ricevute, note di credito e riepilogo per il 730, fatture, preventivi, erogazioni liberali, incassi per sezione, incassi online e Stripe | fatta: modelli `Charge`, `ChargeAdjustment`, `Installment`, `InstallmentPlan`, `Payment`, `Refund`, `CashClosing`, `PrepaidAccount`, `PrepaidEntry`, `FiscalDocument`, `BankTransaction`, `CashEntry`, `CashTransfer`, `Expense`, `ExpenseAttachment`, `Tag`, `CostCenter`, `Estimate`; policy `PaymentPolicy` (lettura, incassi, annulli, rimborsi, credito) e `LedgerPolicy`; anche la quota registrata come incasso (soci) scrive coi modelli; restano 68 `sql::query` (erano 180), ognuna con `// SQL: perché`; test, clippy e contratto verdi, browser da fare |
 
 Note dell'area persone: `nulls last` non c'è nel query builder (solo `asc`/`desc`): si ordina prima
 su `colonna is null`. Le funzioni `persons::insert`/`overwrite`/`validate` restano in sqlx per
@@ -310,6 +311,28 @@ Note delle aree di soci, offerte e iscrizioni (2/12/2026):
   `PriceRule`, `AffiliationBody`, `OfferPrice`) restano negli handler: il modello si chiama con
   `models::…`;
 - i `Vec<&str>` si passano a `is_in`/`is_not_in` per valore (`codes.clone()`), non per riferimento.
+
+Note delle aree dell'economia (2/12/2026):
+- gli importi restano in centesimi interi (`i64`); le somme del query builder (`sum`) di colonne
+  `bigint` arrivano come `numeric` e Laravel le decodifica in `i64` intero;
+- le chiavi uuid nuove le genera `create!` (v7, come `uuidv7()` del database): niente più SQL solo
+  per avere l'id di un addebito, una rata o un incasso; `payment_allocation`,
+  `installment_plan_line`, `cost_center_link`, `tag_link` e `dunning_log` (chiavi composte o solo
+  inserimenti) passano dal query builder; `payments::allocate_to` scrive le ripartizioni;
+- restano SQL, perché sono una sola istruzione che non va spezzata: i numeri dei documenti
+  (`next_document_number`, upsert atomico), i lucchetti sulle rate col residuo (`for update of i`
+  insieme alla somma degli incassi validi), il conto di credito (upsert che restituisce l'id),
+  l'abbinamento automatico dell'estratto (`update … from` con ordine e limite), l'impronta delle
+  righe importate (`on conflict do nothing returning id`), la rata della mora (`insert … select`
+  col numero successivo), i tag sul nome in minuscolo (indice parziale), le operazioni da array
+  (`unnest`); le letture con lucchetto su una riga sola passano dal modello con `lock_for_update`;
+- `cash_account` (`methods text[]`) e `platform.tax_rule` (`requires_registration text[]`) restano
+  senza modello: si leggono col query builder dove non servono gli array;
+- la rettifica fatta da un ritiro o da un annullo prende l'account della richiesta dal database
+  (`db::raw!("nullif(current_setting('app.account_id', true), '')::uuid")`), come prima;
+- `now()` del database nelle scritture è diventato `laravel::now()` (`voided_at`, `matched_at`,
+  `cancelled_at` delle rate, `processed_at` dei webhook): l'ora del server invece dell'inizio della
+  transazione.
 
 Restano su `sql::query` (connessione e transazione di Laravel, ma SQL scritto a mano) le aree non
 ancora passate da qui: `grep -c 'crate::sql::query' src/*.rs` dà la mappa.
