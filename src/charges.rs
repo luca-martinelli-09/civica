@@ -155,16 +155,16 @@ pub(crate) async fn matching_rules(
     enrolled_on: NaiveDate,
 ) -> Result<
     (
-        Vec<crate::price_rules::Rule>,
+        Vec<crate::actions::price_rules::Rule>,
         crate::actions::conditions::Facts,
     ),
     AppError,
 > {
-    let rules = crate::price_rules::applicable(locale, enrolled_on).await?;
+    let rules = crate::actions::price_rules::applicable(locale, enrolled_on).await?;
     if rules.is_empty() {
         return Ok((rules, Default::default()));
     }
-    let facts = crate::price_rules::enrollment_facts(enrollment, enrolled_on).await?;
+    let facts = crate::actions::price_rules::enrollment_facts(enrollment, enrolled_on).await?;
     let rules = rules
         .into_iter()
         .filter(|r| crate::actions::conditions::evaluate(&r.condition, &facts))
@@ -174,19 +174,19 @@ pub(crate) async fn matching_rules(
 
 /// Sconti e rincari delle regole su un importo scontabile: (codice, nome, importo).
 pub(crate) fn adjustments(
-    rules: &[crate::price_rules::Rule],
+    rules: &[crate::actions::price_rules::Rule],
     facts: &crate::actions::conditions::Facts,
     amount: i64,
 ) -> Vec<(String, String, i64)> {
     let candidates: Vec<(String, String, i64, bool)> = rules
         .iter()
         .map(|r| {
-            let d = crate::price_rules::delta(&r.effect, amount, facts);
+            let d = crate::actions::price_rules::delta(&r.effect, amount, facts);
             (r.code.clone(), r.name.clone(), d, r.combinable)
         })
         .filter(|c| c.2 != 0)
         .collect();
-    crate::price_rules::combine(amount, &candidates)
+    crate::actions::price_rules::combine(amount, &candidates)
 }
 
 /// Le rettifiche delle regole sull'addebito, una per regola applicata.

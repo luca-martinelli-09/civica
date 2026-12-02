@@ -130,7 +130,7 @@ pub fn check(rates: &[Rate], may_formula: bool) -> Result<(), String> {
         }
         match (r.pricing_mode.as_str(), r.formula.as_deref()) {
             ("formula", Some(formula)) if may_formula => {
-                crate::price_rules::check_formula(formula, &catalog)
+                crate::actions::price_rules::check_formula(formula, &catalog)
                     .map_err(|e| format!("tariffa {}: {e}", r.code))?;
             }
             ("formula", Some(_)) => {
@@ -206,7 +206,7 @@ pub fn price(rate: Option<&Rate>, party: i32, facts: &Facts) -> i64 {
     let Some(r) = rate else { return 0 };
     let raw = match r.pricing_mode.as_str() {
         "per_person" => r.amount_cents * i64::from(party),
-        "formula" => crate::price_rules::eval_formula(
+        "formula" => crate::actions::price_rules::eval_formula(
             r.formula.as_deref().unwrap_or("0"),
             r.amount_cents,
             facts,

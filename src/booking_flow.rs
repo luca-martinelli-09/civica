@@ -352,7 +352,7 @@ fn list_price(
         ("formula", Some(formula)) => {
             let mut facts = crate::space_rates::facts(run[0].0, whole, party, member);
             facts.insert("booking.slots".into(), json!(n));
-            crate::price_rules::eval_formula(formula, per_slot * n, &facts).max(0)
+            crate::actions::price_rules::eval_formula(formula, per_slot * n, &facts).max(0)
         }
         _ => per_slot * n,
     }

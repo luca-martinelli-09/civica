@@ -25,11 +25,11 @@ use crate::http::handlers::{
     person_conditions, person_consents, person_custom_values, person_data_exports,
     person_documents, person_exports, person_imports, person_issued_documents, person_labels,
     person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
-    portal_document_requests, price_lists, profiles, public_widget_origins, public_widgets,
-    relation_types, relationship_types, resolved_terms, revenue_categories, revenue_natures,
-    role_assignments, roles, search, seasons, site, standing_group_members, standing_groups,
-    structure, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
-    trashed_persons, unit_types, units, widget_origins, widgets,
+    portal_document_requests, price_lists, price_rules, profiles, public_widget_origins,
+    public_widgets, relation_types, relationship_types, resolved_terms, revenue_categories,
+    revenue_natures, role_assignments, roles, search, seasons, site, standing_group_members,
+    standing_groups, structure, tenant_exports, tenant_language, tenant_modules, terms, timeline,
+    tls_ask, trashed_persons, unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -486,10 +486,10 @@ fn routes_4() -> Api {
         .routes(routes!(dunning::due))
         .routes(routes!(credit::of_person))
         .routes(routes!(credit::refund))
-        .routes(routes!(price_rules::list, price_rules::put))
+        .routes(routes!(price_rules::index, price_rules::update))
         .routes(routes!(price_rules::catalog))
         .routes(routes!(price_rules::preview))
-        .routes(routes!(price_rules::delete))
+        .routes(routes!(price_rules::destroy))
         .routes(routes!(enrollment_transfers::store))
         .routes(routes!(enrollment_suspensions::store))
         .routes(routes!(enrollment_suspensions::destroy))

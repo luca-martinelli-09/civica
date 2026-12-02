@@ -24,6 +24,7 @@ pub mod offers;
 pub mod person_io;
 pub mod persons;
 pub mod price_lists;
+pub mod price_rules;
 pub mod prices;
 pub mod profiles;
 pub mod relationships;

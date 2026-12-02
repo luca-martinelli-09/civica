@@ -364,7 +364,7 @@ pub async fn save_settings(
         if !may_formula {
             return Err(invalid("le formule vogliono il permesso rate.formula"));
         }
-        crate::price_rules::check_formula(formula, &run_catalog())
+        crate::actions::price_rules::check_formula(formula, &run_catalog())
             .map_err(|e| invalid(format!("prezzo di più turni: {e}")))?;
     }
     let price_list: Option<Uuid> = match s.price_list.as_deref().filter(|c| !c.is_empty()) {
@@ -982,7 +982,7 @@ pub(crate) fn run_price<'a>(
         ("formula", Some(formula)) => {
             let mut facts = crate::space_rates::facts(run[0].0, whole, party, member);
             facts.insert("booking.slots".into(), json!(run.len()));
-            let price = crate::price_rules::eval_formula(formula, sum, &facts).max(0);
+            let price = crate::actions::price_rules::eval_formula(formula, sum, &facts).max(0);
             (first.0, price)
         }
         _ => (first.0, sum),

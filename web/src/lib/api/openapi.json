@@ -21440,7 +21440,7 @@
           "money"
         ],
         "summary": "Regole di prezzo dell'ente. Permesso `person.read`.",
-        "operationId": "price_rules.list",
+        "operationId": "price_rules.index",
         "responses": {
           "200": {
             "description": "",
@@ -21467,7 +21467,7 @@
           "money"
         ],
         "summary": "Nuova regola di prezzo, o modifica di quella con lo stesso codice: vale per gli addebiti futuri.\nPermesso `offer.manage`.",
-        "operationId": "price_rules.put",
+        "operationId": "price_rules.update",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21584,7 +21584,7 @@
           "money"
         ],
         "summary": "Elimina una regola: gli addebiti già creati conservano le loro rettifiche. Permesso `offer.manage`.",
-        "operationId": "price_rules.delete",
+        "operationId": "price_rules.destroy",
         "parameters": [
           {
             "name": "code",

@@ -6574,12 +6574,12 @@ export interface paths {
             cookie?: never;
         };
         /** Regole di prezzo dell'ente. Permesso `person.read`. */
-        get: operations["price_rules.list"];
+        get: operations["price_rules.index"];
         /**
          * Nuova regola di prezzo, o modifica di quella con lo stesso codice: vale per gli addebiti futuri.
          *     Permesso `offer.manage`.
          */
-        put: operations["price_rules.put"];
+        put: operations["price_rules.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6638,7 +6638,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Elimina una regola: gli addebiti già creati conservano le loro rettifiche. Permesso `offer.manage`. */
-        delete: operations["price_rules.delete"];
+        delete: operations["price_rules.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -28330,7 +28330,7 @@ export interface operations {
             };
         };
     };
-    "price_rules.list": {
+    "price_rules.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -28349,7 +28349,7 @@ export interface operations {
             };
         };
     };
-    "price_rules.put": {
+    "price_rules.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -28430,7 +28430,7 @@ export interface operations {
             };
         };
     };
-    "price_rules.delete": {
+    "price_rules.destroy": {
         parameters: {
             query?: never;
             header?: never;

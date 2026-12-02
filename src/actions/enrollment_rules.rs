@@ -119,7 +119,7 @@ fn env(choices: Arc<Vec<Picked>>, enrolled: Arc<Vec<String>>) -> minijinja::Envi
 
 /// Variabili della regola: i fatti come oggetti annidati e le scelte.
 fn context(facts: &Facts, choices: &[Picked]) -> Value {
-    let mut ctx = crate::price_rules::nested(facts);
+    let mut ctx = crate::actions::price_rules::nested(facts);
     ctx.insert("choices".into(), json!(choices));
     Value::Object(ctx)
 }
