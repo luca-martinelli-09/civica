@@ -18,7 +18,7 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<laravel::model::Users<crate::models::Account>>();
         })
         .with_routing(|routing, _| {
-            routing.api(crate::routes::api).health("/health");
+            routing.api(crate::routes::api::routes).health("/health");
         })
         .with_middleware(|middleware, _| {
             // L'API ha già le sue intestazioni di sicurezza (guard.rs), che lasciano incorniciare i
