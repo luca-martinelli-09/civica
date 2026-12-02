@@ -10,6 +10,9 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode};
 use chrono::{Months, NaiveDate};
+use laravel::db::{self, col, values};
+use laravel::model::create;
+use laravel::prelude::Valid;
 use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
@@ -19,6 +22,7 @@ use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::guardianships::Created;
+use crate::models::{Account, GuardianKind, Guardianship, Person};
 use crate::permissions::STRUCTURE_MANAGE;
 use crate::persons::{PersonInput, Sex};
 use crate::recovery::{invite_person, origin, remind};
@@ -37,10 +41,9 @@ pub async fn set_signup(
     Json(s): Json<FamilySignupSetting>,
 ) -> Result<StatusCode, AppError> {
     current.require(STRUCTURE_MANAGE).await?;
-    crate::sql::query("update platform.tenant set family_signup = $2 where id = $1")
-        .bind(current.tenant.id)
-        .bind(s.enabled)
-        .exec()
+    db::table("platform.tenant")
+        .filter(col("id").eq(current.tenant.id))
+        .update(values! { family_signup: s.enabled })
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -82,6 +85,7 @@ pub async fn set_modules(
         return Err(AppError::ModuleUnknown);
     }
     current.require(STRUCTURE_MANAGE).await?;
+    // SQL: `hidden_modules` è un array di testo, che i valori del query builder non legano
     crate::sql::query("update platform.tenant set hidden_modules = $2 where id = $1")
         .bind(current.tenant.id)
         .bind(&s.hidden)
@@ -90,9 +94,13 @@ pub async fn set_modules(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct FamilySignup {
+    #[validate(required.message("person.name_required"))]
     pub first_name: String,
+    #[validate(required.message("person.name_required"))]
     pub last_name: String,
     pub email: String,
 }
@@ -121,16 +129,16 @@ pub(crate) fn adult(
 /// La persona con questa email, nome e cognome; se manca nasce. Così chi la segreteria ha già in
 /// anagrafica ritrova la sua scheda, e un'email di famiglia condivisa non confonde le persone.
 pub(crate) async fn person_for(p: PersonInput) -> Result<Uuid, AppError> {
-    let found: Option<Uuid> = crate::sql::query(
-        "select id from person
-         where lower(email) = lower($1) and lower(first_name) = lower($2) and lower(last_name) = lower($3)
-           and deleted_at is null and merged_into_person_id is null
-         order by created_at limit 1",
-    )
-    .bind(&p.email)
-    .bind(&p.first_name)
-    .bind(&p.last_name).scalar_optional()
-    .await?;
+    let (email, first, last) = (p.email.as_deref(), &p.first_name, &p.last_name);
+    let found = Person::query()
+        .filter(db::raw!(
+            "lower(email) = lower({email}) and lower(first_name) = lower({first})
+             and lower(last_name) = lower({last})"
+        ))
+        .filter(Person::deleted_at.is_null() & Person::merged_into_person_id.is_null())
+        .order_by(Person::created_at)
+        .value(Person::id)
+        .await?;
     if let Some(id) = found {
         return Ok(id);
     }
@@ -149,7 +157,7 @@ pub async fn signup(
     State(state): State<AppState>,
     tenant: Tenant,
     headers: HeaderMap,
-    Json(r): Json<FamilySignup>,
+    Valid(r): Valid<FamilySignup>,
 ) -> Result<StatusCode, AppError> {
     if !tenant.family_signup {
         return Err(AppError::NotFound);
@@ -157,12 +165,11 @@ pub async fn signup(
     let input = adult(r.first_name, r.last_name, r.email)?;
     let email = input.email.clone().unwrap_or_default();
     let origin = origin(&headers, state.secure_cookies);
-    let account: Option<(Uuid, Uuid, String)> = crate::sql::query(
-        "select id, person_id, status from account where lower(email) = lower($1)",
-    )
-    .bind(&email)
-    .optional()
-    .await?;
+    let account = Account::query()
+        .filter(email_is(&email))
+        .first()
+        .await?
+        .map(|a| (a.id, a.person_id, a.status));
     match account {
         Some((id, _, status)) if status == "active" => remind(&tenant, id, &origin).await?,
         Some((_, person, status)) if status == "invited" => {
@@ -188,21 +195,29 @@ pub struct NewChild {
     pub sex: Option<Sex>,
 }
 
+/// L'account con questa email, senza badare alle maiuscole.
+fn email_is(email: &str) -> db::Condition {
+    db::raw!("lower(email) = lower({email})").into()
+}
+
 /// Nuova tutela da genitore, con tutti i permessi.
 async fn parent_of(guardian: Uuid, ward: Uuid) -> Result<Uuid, AppError> {
-    let id: Uuid = crate::sql::query(
-        "insert into guardianship (guardian_id, ward_id, kind, can_view, can_enroll, can_pay,
-                                   receives_communications, can_sign)
-         values ($1, $2, 'parent', true, true, true, true, true) returning id",
-    )
-    .bind(guardian)
-    .bind(ward)
-    .scalar_one()
+    let id = create!(Guardianship {
+        guardian_id: guardian,
+        ward_id: ward,
+        kind: GuardianKind::Parent,
+        can_view: true,
+        can_enroll: true,
+        can_pay: true,
+        receives_communications: true,
+        can_sign: true,
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.constraint() == Some("guardianship_active") => AppError::GuardianshipExists,
+    .map_err(|e| match crate::sql::constraint(&e) {
+        Some("guardianship_active") => AppError::GuardianshipExists,
         _ => e.into(),
-    })?;
+    })?
+    .id;
     events::emit(
         "guardianship.created",
         "guardianship",
@@ -253,9 +268,13 @@ pub async fn add_child(
     Ok((StatusCode::CREATED, Json(Created { id: child })))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct CoGuardianInput {
+    #[validate(required.message("person.name_required"))]
     pub first_name: String,
+    #[validate(required.message("person.name_required"))]
     pub last_name: String,
     pub email: String,
 }
@@ -275,7 +294,7 @@ pub async fn invite_guardian(
     current: CurrentAccount,
     headers: HeaderMap,
     Path(ward): Path<Uuid>,
-    Json(g): Json<CoGuardianInput>,
+    Valid(g): Valid<CoGuardianInput>,
 ) -> Result<(StatusCode, Json<Created>), AppError> {
     let input = adult(g.first_name, g.last_name, g.email)?;
     let email = input.email.clone().unwrap_or_default();
@@ -284,14 +303,19 @@ pub async fn invite_guardian(
         return Err(AppError::NotFound);
     }
     // il nuovo tutore ha tutti i permessi: invita solo chi li ha già (una tutela limitata non si allarga)
-    let full: bool = crate::sql::query(
-        "select exists (select 1 from guardianship where guardian_id = $1 and ward_id = $2
-                        and can_sign and can_enroll and can_pay
-                        and valid_from <= current_date and (valid_to is null or valid_to >= current_date))",
-    )
-    .bind(current.person_id)
-    .bind(ward).scalar_one()
-    .await?;
+    let today = crate::support::time::from_naive(crate::tenancy::today().await?);
+    let full = Guardianship::query()
+        .filter(Guardianship::guardian_id.eq(current.person_id))
+        .filter(Guardianship::ward_id.eq(ward))
+        .filter(
+            Guardianship::can_sign.eq(true)
+                & Guardianship::can_enroll.eq(true)
+                & Guardianship::can_pay.eq(true),
+        )
+        .filter(Guardianship::valid_from.le(today))
+        .filter(Guardianship::valid_to.is_null() | Guardianship::valid_to.ge(today))
+        .exists()
+        .await?;
     if !full {
         return Err(AppError::Forbidden("guardianship.limited"));
     }
@@ -300,16 +324,11 @@ pub async fn invite_guardian(
         return Err(AppError::GuardianshipSelf);
     }
     let id = parent_of(guardian, ward).await?;
-    let has_account: bool =
-        crate::sql::query("select exists (select 1 from account where person_id = $1)")
-            .bind(guardian)
-            .scalar_one()
-            .await?;
-    let taken: bool =
-        crate::sql::query("select exists (select 1 from account where lower(email) = lower($1))")
-            .bind(&email)
-            .scalar_one()
-            .await?;
+    let has_account = Account::query()
+        .filter(Account::person_id.eq(guardian))
+        .exists()
+        .await?;
+    let taken = Account::query().filter(email_is(&email)).exists().await?;
     // l'email di un altro account non si riusa: la tutela resta, l'accesso lo dà la segreteria
     if has_account || !taken {
         let origin = origin(&headers, state.secure_cookies);
