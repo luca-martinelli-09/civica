@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use laravel::auth::Authorizable as _;
-use laravel::db::{self, col};
+use laravel::db::{self, col, values};
 use laravel::model::{create, update};
 use laravel::time::{Dates as _, ToSpan as _};
 
@@ -171,22 +171,24 @@ pub async fn verify(
     let found = records
         .iter()
         .any(|r| r.trim() == domain.verification_token);
-    // il primo dominio attivo diventa il principale
-    let primary = found
-        && !TenantDomain::query()
-            .filter(TenantDomain::tenant_id.eq(current.tenant.id))
-            .filter(TenantDomain::is_primary.eq(true))
-            .filter(TenantDomain::host.ne(&domain.host))
-            .exists()
-            .await?;
-    let now = laravel::now().timestamp();
-    update!(domain {
-        last_checked_at: now,
-        status: if found { "active" } else { "failed" },
-        verified_at: if found { Some(now) } else { domain.verified_at },
-        is_primary: primary,
-    })
-    .await?;
+    // il primo dominio attivo diventa il principale, nella stessa istruzione che lo segna
+    let (tenant, host) = (current.tenant.id, domain.host.clone());
+    let verified_at = if found {
+        db::raw!("now()")
+    } else {
+        db::raw!("verified_at")
+    };
+    domain
+        .update_values(values! {
+            last_checked_at: db::raw!("now()"),
+            status: if found { "active" } else { "failed" },
+            verified_at: verified_at,
+            is_primary: db::raw!(
+                "{found} and not exists (select 1 from platform.tenant_domain p
+                                         where p.tenant_id = {tenant} and p.is_primary and p.host <> {host})"
+            ),
+        })
+        .await?;
     let domain = Domain::from(domain);
     if found {
         Ok(Json(domain))
@@ -397,19 +399,28 @@ pub async fn handoff_redeem(
     jar: CookieJar,
     Query(q): Query<HandoffRedeem>,
 ) -> Result<Response, AppError> {
-    let mut handoff = AuthToken::query()
-        .filter(AuthToken::token_hash.eq(token_hash(&q.token)))
-        .filter(AuthToken::purpose.eq("handoff") & AuthToken::used_at.is_null())
-        .filter(AuthToken::expires_at.is_future())
-        .lock_for_update()
-        .first()
+    let hash = token_hash(&q.token);
+    let handoff = || {
+        AuthToken::query()
+            .filter(AuthToken::token_hash.eq(&hash))
+            .filter(AuthToken::purpose.eq("handoff"))
+    };
+    // si segna usato nella stessa istruzione che lo controlla: vale una volta sola
+    let usable = handoff()
+        .filter(AuthToken::used_at.is_null())
+        .filter(AuthToken::expires_at.is_future());
+    if update!(usable {
+        used_at: laravel::now()
+    })
+    .await?
+        == 0
+    {
+        return Err(AppError::TokenInvalid);
+    }
+    let account_id = handoff()
+        .value(AuthToken::account_id)
         .await?
         .ok_or(AppError::TokenInvalid)?;
-    update!(handoff {
-        used_at: laravel::now(),
-    })
-    .await?;
-    let account_id = handoff.account_id;
     crate::auth::log_in(&auth, account_id).await?;
     let mut response = (jar, Redirect::to(&safe_next(q.next.as_deref()))).into_response();
     // il token nell'indirizzo non deve finire nei log di altri siti
