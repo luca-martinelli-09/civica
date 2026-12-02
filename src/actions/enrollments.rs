@@ -413,7 +413,7 @@ pub async fn enroll(
                 .filter_map(|c| c.id.map(|id| (id, c.price_cents)))
         })
         .collect();
-    let base = crate::transfers::list_total(offer, category).await?;
+    let base = crate::actions::transfers::list_total(offer, category).await?;
     // con gli addebiti già nati vale il loro totale, sconti e maggiorazioni compresi
     // SQL: somma degli addebiti con le loro rettifiche da una sottoquery correlata
     let charged: Option<i64> = crate::sql::query(

@@ -165,9 +165,10 @@ async fn apply(
         .map(|e| e - starts_on + Duration::days(1))
         .unwrap_or_default();
     for (id, charge, due, amount) in &unpaid {
-        crate::transfers::cancel_installment(*id, &format!("Sospensione: {reason}")).await?;
+        crate::actions::transfers::cancel_installment(*id, &format!("Sospensione: {reason}"))
+            .await?;
         if effect == "shift" {
-            let next = crate::transfers::next_seq(*charge).await?;
+            let next = crate::actions::transfers::next_seq(*charge).await?;
             db::table("installment")
                 .insert(values! {
                     charge_id: *charge,

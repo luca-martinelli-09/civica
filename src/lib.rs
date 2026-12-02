@@ -103,7 +103,6 @@ pub mod template_texts;
 pub mod templates;
 pub mod tenancy;
 pub mod testing;
-pub mod transfers;
 pub mod twofa;
 pub mod webhooks;
 

@@ -6761,7 +6761,7 @@
           "offers"
         ],
         "summary": "Trasferisce un'iscrizione a un'altra offerta. Permesso `enrollment.write`.",
-        "operationId": "transfers.transfer",
+        "operationId": "enrollment_transfers.store",
         "parameters": [
           {
             "name": "enrollment",

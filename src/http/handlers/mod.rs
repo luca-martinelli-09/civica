@@ -28,6 +28,7 @@ pub mod email_notices;
 pub mod enrollment_acceptances;
 pub mod enrollment_approvals;
 pub mod enrollment_signatures;
+pub mod enrollment_transfers;
 pub mod enrollment_withdrawals;
 pub mod family_signups;
 pub mod guardianships;

@@ -2163,7 +2163,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Trasferisce un'iscrizione a un'altra offerta. Permesso `enrollment.write`. */
-        post: operations["transfers.transfer"];
+        post: operations["enrollment_transfers.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19143,7 +19143,7 @@ export interface operations {
             };
         };
     };
-    "transfers.transfer": {
+    "enrollment_transfers.store": {
         parameters: {
             query?: never;
             header?: never;

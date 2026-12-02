@@ -26,5 +26,6 @@ pub mod persons;
 pub mod profiles;
 pub mod relationships;
 pub mod signatures;
+pub mod transfers;
 pub mod trash;
 pub mod waitlist;

@@ -4,26 +4,29 @@
 //! rate non ancora pagate (si annullano e si ricreano), o una rata nuova se non ce ne sono.
 
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
 use chrono::NaiveDate;
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col, values};
-use serde::{Deserialize, Serialize};
+use laravel::http::Json;
+use laravel::prelude::{Authorizable as _, Params, Valid};
+use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::enrollments::{EnrollInput, enroll};
+use crate::actions::transfers::{cancel_installment, list_total, next_seq};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::EnrollmentPolicy;
-use crate::support::time::from_naive;
+use crate::support::time::{from_naive, to_naive};
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct TransferInput {
     pub offer_id: Uuid,
     /// Data del passaggio (predefinita oggi): conta per le rate da ricalcolare.
     #[serde(default)]
-    pub effective_on: Option<NaiveDate>,
+    #[schema(value_type = Option<NaiveDate>)]
+    pub effective_on: Option<laravel::time::civil::Date>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -35,33 +38,6 @@ pub struct TransferOutcome {
     pub difference_cents: i64,
     /// Già pagato che torna libero sugli incassi, da rimborsare o mettere a credito.
     pub released_cents: i64,
-}
-
-/// Listino obbligatorio di un'offerta per una categoria di partecipante.
-pub(crate) async fn list_total(offer: Uuid, category: Option<&str>) -> laravel::Result<i64> {
-    Ok(db::table("offer_price")
-        .filter(col("offer_id").eq(offer) & col("mandatory").eq(true))
-        .filter(col("participant_category").is_null() | col("participant_category").eq(category))
-        .sum("amount_cents")
-        .await?
-        .unwrap_or(0))
-}
-
-/// Annulla una rata col suo motivo.
-pub(crate) async fn cancel_installment(id: Uuid, reason: &str) -> laravel::Result<u64> {
-    db::table("installment")
-        .filter(col("id").eq(id))
-        .update(values! { cancelled_at: laravel::now().timestamp(), cancel_reason: reason })
-        .await
-}
-
-/// Il numero della prossima rata di un addebito.
-pub(crate) async fn next_seq(charge: Uuid) -> laravel::Result<i16> {
-    let last: Option<i16> = db::table("installment")
-        .filter(col("charge_id").eq(charge))
-        .max("seq")
-        .await?;
-    Ok(last.unwrap_or(0) + 1)
 }
 
 /// Una rettifica `transfer` su un addebito.
@@ -246,12 +222,15 @@ async fn reduce_paid(
     request_body = TransferInput, security(("session" = [])),
     responses((status = 200, body = TransferOutcome), (status = 404, body = ErrorBody),
               (status = 409, body = ErrorBody, description = "`offer.full`: nessun posto nell'offerta di arrivo")))]
-pub async fn transfer(
+pub async fn store(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(t): Json<TransferInput>,
-) -> Result<Json<TransferOutcome>, AppError> {
-    let effective_on = t.effective_on.unwrap_or_else(crate::tenancy::today_offline);
+    Params(id): Params<Uuid>,
+    Valid(t): Valid<TransferInput>,
+) -> laravel::Result<Json<TransferOutcome>> {
+    let effective_on = t
+        .effective_on
+        .map(to_naive)
+        .unwrap_or_else(crate::tenancy::today_offline);
     current.authorize(EnrollmentPolicy::write, ()).await?;
     // SQL: `update … from … returning` col nome dell'offerta d'arrivo, in una sola istruzione
     let (person, from_offer, category): (Uuid, Uuid, Option<String>) = crate::sql::query(
@@ -284,7 +263,7 @@ pub async fn transfer(
     )
     .await?;
     if outcome.status == "waitlisted" {
-        return Err(AppError::OfferFull);
+        return Err(AppError::OfferFull.into());
     }
     db::table("charge")
         .filter(col("enrollment_id").eq(id) & col("cancelled_at").is_null())
