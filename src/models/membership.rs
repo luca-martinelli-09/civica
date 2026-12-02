@@ -1,10 +1,10 @@
 use laravel::auth::{Access, policy};
-use laravel::model::{HasMany, model};
+use laravel::model::{BelongsTo, HasMany, model};
 use laravel::str::Uuid;
 use laravel::time::civil::Date;
 
 use crate::auth::CurrentAccount;
-use crate::models::{MembershipPeriod, MembershipStatusChange};
+use crate::models::{MembershipPeriod, MembershipStatusChange, Person};
 use crate::permissions::{MEMBERSHIP_ADMIT, MEMBERSHIP_STATUS_SET, PERSON_READ, STRUCTURE_MANAGE};
 
 /// Un socio nel libro soci di un'entità: il numero resta unico nell'entità, anche dopo la cessazione.
@@ -34,6 +34,8 @@ pub struct Membership {
     pub ratified_on: Option<Date>,
     pub card_code: Option<String>,
 
+    #[belongs_to]
+    pub person: BelongsTo<Person>,
     #[has_many]
     pub periods: HasMany<MembershipPeriod>,
     #[has_many]

@@ -10,6 +10,9 @@ use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use axum::response::Response;
 use chrono::{DateTime, NaiveDate, Utc};
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -18,7 +21,11 @@ use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::members::{MEMBER_SELECT, Member, NewMembership, Saved, insert_membership};
 use crate::membership::{self, Duration};
-use crate::permissions::{MEMBERSHIP_ADMIT, PERSON_READ, PERSON_WRITE};
+use crate::models::{
+    LegalEntity, Membership, MembershipApplication, MembershipPeriod, MembershipPolicy,
+};
+use crate::permissions::PERSON_WRITE;
+use crate::support::time::{from_naive, to_naive};
 use crate::tabular::{Cell, FileFormat, Table};
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -68,7 +75,8 @@ pub async fn list(
     current: CurrentAccount,
     Query(q): Query<ApplicationsQuery>,
 ) -> Result<Json<Vec<Application>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(MembershipPolicy::view_any, ()).await?;
+    // SQL: join con persona e tipo (nome nella lingua), righe coi tipi chrono del contratto
     let rows = crate::sql::query_built(&format!(
         "{APPLICATION_SELECT} where a.status = coalesce($2, 'pending') order by a.submitted_at"
     ))
@@ -94,33 +102,28 @@ pub async fn create(
         return Err(AppError::MembershipInvalid);
     }
     current.require(PERSON_WRITE).await?;
-    let entity: Uuid =
-        crate::sql::query("select legal_entity_id from membership_type where id = $1 and active")
-            .bind(a.membership_type_id)
-            .scalar_optional()
-            .await?
-            .ok_or(AppError::MembershipInvalid)?;
-    let member: bool = crate::sql::query(
-        "select exists (select 1 from membership where legal_entity_id = $1 and person_id = $2 and ended_on is null)",
-    )
-    .bind(entity)
-    .bind(a.person_id).scalar_one()
-    .await?;
+    let entity: Uuid = db::table("membership_type")
+        .filter(col("id").eq(a.membership_type_id) & col("active").eq(true))
+        .value("legal_entity_id")
+        .await?
+        .ok_or(AppError::MembershipInvalid)?;
+    let member = Membership::query()
+        .filter(Membership::legal_entity_id.eq(entity) & Membership::person_id.eq(a.person_id))
+        .filter(Membership::is_active())
+        .exists()
+        .await?;
     if member {
         return Err(AppError::AlreadyMember);
     }
-    let id = crate::sql::query(
-        "insert into membership_application (legal_entity_id, person_id, membership_type_id, category,
-                                             submitted_by_account_id)
-         values ($1, $2, $3, $4, $5) returning id",
-    )
-    .bind(entity)
-    .bind(a.person_id)
-    .bind(a.membership_type_id)
-    .bind(a.category.trim())
-    .bind(current.id).scalar_one()
+    let application = create!(MembershipApplication {
+        legal_entity_id: entity,
+        person_id: a.person_id,
+        membership_type_id: a.membership_type_id,
+        category: a.category.trim(),
+        submitted_by_account_id: current.id,
+    })
     .await?;
-    Ok((StatusCode::CREATED, Json(Saved { id })))
+    Ok((StatusCode::CREATED, Json(Saved { id: application.id })))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -133,15 +136,22 @@ pub struct Decision {
     pub rejection_reason: Option<String>,
 }
 
-pub(crate) async fn pending(id: Uuid) -> Result<(Uuid, Uuid, Uuid, String, String), AppError> {
-    crate::sql::query(
-        "select a.legal_entity_id, a.person_id, a.membership_type_id, coalesce(a.category, ''), t.admission_mode
-         from membership_application a join membership_type t on t.tenant_id = a.tenant_id and t.id = a.membership_type_id
-         where a.id = $1 and a.status = 'pending' for update of a",
-    )
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)
+/// La domanda in attesa, bloccata fino alla fine della transazione, con la modalità d'ammissione
+/// del suo tipo di tessera.
+pub(crate) async fn pending(id: Uuid) -> Result<(MembershipApplication, Uuid, String), AppError> {
+    let application = MembershipApplication::query()
+        .filter(MembershipApplication::id.eq(id) & MembershipApplication::is_pending())
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let type_id = application.membership_type_id.ok_or(AppError::NotFound)?;
+    let mode: String = db::table("membership_type")
+        .filter(col("id").eq(type_id))
+        .value("admission_mode")
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok((application, type_id, mode))
 }
 
 /// Decide una domanda: approvata, il socio entra nel libro con la data e la delibera; respinta,
@@ -161,36 +171,37 @@ pub async fn decide(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    current.require(MEMBERSHIP_ADMIT).await?;
-    let (entity, person, type_id, category, mode) = pending(id).await?;
+    current.authorize(MembershipPolicy::admit, ()).await?;
+    let (mut application, type_id, mode) = pending(id).await?;
     if !d.approve {
         let reason = d
             .rejection_reason
             .as_deref()
             .map(str::trim)
-            .filter(|s| !s.is_empty());
-        crate::sql::query(
-            "update membership_application set status = 'rejected', decided_on = $2, decision_ref = $3,
-                    rejection_reason = $4 where id = $1",
-        )
-        .bind(id)
-        .bind(d.decided_on)
-        .bind(reference)
-        .bind(reason.ok_or(AppError::MembershipInvalid)?).exec()
+            .filter(|s| !s.is_empty())
+            .ok_or(AppError::MembershipInvalid)?;
+        update!(application {
+            status: "rejected",
+            decided_on: from_naive(d.decided_on),
+            decision_ref: reference,
+            rejection_reason: reason,
+        })
         .await?;
         return Ok(Json(Saved { id }));
     }
     if mode == "board_resolution" && reference.is_none() {
         return Err(AppError::ResolutionRequired);
     }
-    crate::sql::query("update membership_application set status = 'approved', decided_on = $2, decision_ref = $3 where id = $1")
-        .bind(id)
-        .bind(d.decided_on)
-        .bind(reference).exec()
-        .await?;
+    update!(application {
+        status: "approved",
+        decided_on: from_naive(d.decided_on),
+        decision_ref: reference,
+    })
+    .await?;
+    let category = application.category.clone().unwrap_or_default();
     let member = insert_membership(&NewMembership {
-        legal_entity_id: entity,
-        person_id: person,
+        legal_entity_id: application.legal_entity_id,
+        person_id: application.person_id,
         membership_type_id: type_id,
         category: &category,
         admitted_on: d.decided_on,
@@ -219,21 +230,20 @@ pub async fn pay(
     Path(id): Path<Uuid>,
     Json(p): Json<Payment>,
 ) -> Result<Json<Saved>, AppError> {
-    current.require(MEMBERSHIP_ADMIT).await?;
-    let (entity, person, type_id, category, mode) = pending(id).await?;
+    current.authorize(MembershipPolicy::admit, ()).await?;
+    let (mut application, type_id, mode) = pending(id).await?;
     if mode != "on_payment_with_ratification" {
         return Err(AppError::MembershipInvalid);
     }
-    crate::sql::query(
-        "update membership_application set status = 'approved', decided_on = $2 where id = $1",
-    )
-    .bind(id)
-    .bind(p.paid_on)
-    .exec()
+    update!(application {
+        status: "approved",
+        decided_on: from_naive(p.paid_on),
+    })
     .await?;
+    let category = application.category.clone().unwrap_or_default();
     let member = insert_membership(&NewMembership {
-        legal_entity_id: entity,
-        person_id: person,
+        legal_entity_id: application.legal_entity_id,
+        person_id: application.person_id,
         membership_type_id: type_id,
         category: &category,
         admitted_on: p.paid_on,
@@ -242,6 +252,7 @@ pub async fn pay(
         application_id: Some(id),
     })
     .await?;
+    // SQL: durata del tipo di tessera da un `interval`
     let (kind, months, days, fixed_start, rollover): (String, i32, i32, Option<String>, Option<String>) = crate::sql::query(
         "select period_kind, (extract(year from duration) * 12 + extract(month from duration))::int,
                 extract(day from duration)::int, fixed_start, rollover_day from membership_type where id = $1",
@@ -256,14 +267,13 @@ pub async fn pay(
         p.paid_on,
     )
     .ok_or(AppError::MembershipInvalid)?;
-    crate::sql::query(
-        "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, source)
-         values ($1, $2, $3, $4, 'payment')",
-    )
-    .bind(member)
-    .bind(type_id)
-    .bind(starts_on)
-    .bind(ends_on).exec()
+    create!(MembershipPeriod {
+        membership_id: member,
+        membership_type_id: type_id,
+        starts_on: from_naive(starts_on),
+        ends_on: from_naive(ends_on),
+        source: "payment",
+    })
     .await?;
     let today = crate::tenancy::today().await?;
     membership::recompute(Some(member), today, "pagamento della quota").await?;
@@ -281,7 +291,8 @@ async fn members_where(
     entity: Option<Uuid>,
     filter: &'static str,
 ) -> Result<Vec<Member>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(MembershipPolicy::view_any, ()).await?;
+    // SQL: come nel libro soci (stato dalla regola con una `lateral`)
     let rows = crate::sql::query_built(&format!(
         "{MEMBER_SELECT} where ($2::uuid is null or m.legal_entity_id = $2) and m.ended_on is null and {filter}
          order by m.legal_entity_id, m.member_number"
@@ -346,15 +357,14 @@ pub async fn ratify(
     if reference.is_empty() {
         return Err(AppError::ResolutionRequired);
     }
-    current.require(MEMBERSHIP_ADMIT).await?;
-    crate::sql::query(
-        "update membership set ratified_on = $2, admission_ref = $3
-         where id = any($1) and ratified_on is null and ended_on is null",
-    )
-    .bind(&r.membership_ids)
-    .bind(r.ratified_on)
-    .bind(reference)
-    .exec()
+    current.authorize(MembershipPolicy::admit, ()).await?;
+    let to_ratify = Membership::query()
+        .filter(Membership::id.is_in(&r.membership_ids))
+        .filter(Membership::ratified_on.is_null() & Membership::is_active());
+    update!(to_ratify {
+        ratified_on: from_naive(r.ratified_on),
+        admission_ref: reference,
+    })
     .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -372,33 +382,18 @@ pub(crate) async fn members_book_table(
     _locale: &str,
     legal_entity_id: Uuid,
 ) -> Result<Table, AppError> {
-    let _entity: String = crate::sql::query("select name from legal_entity where id = $1")
-        .bind(legal_entity_id)
-        .scalar_optional()
+    LegalEntity::find(legal_entity_id)
         .await?
         .ok_or(AppError::NotFound)?;
-    type Row = (
-        i32,
-        String,
-        String,
-        Option<String>,
-        Option<NaiveDate>,
-        Option<NaiveDate>,
-        Option<i16>,
-        Option<String>,
-        String,
-        Option<NaiveDate>,
-        Option<String>,
-    );
-    let rows: Vec<Row> = crate::sql::query(
-        "select m.member_number, p.last_name, p.first_name, p.tax_code, p.birth_date, m.admitted_on,
-                m.admitted_year, m.admission_ref, m.category, m.ended_on, m.end_reason
-         from membership m join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
-         where m.legal_entity_id = $1 order by m.member_number",
-    )
-    .bind(legal_entity_id).all()
-    .await?;
+    let members = Membership::query()
+        .filter(Membership::legal_entity_id.eq(legal_entity_id))
+        .order_by(Membership::member_number)
+        .with(Membership::person)
+        .get()
+        .await?;
     let text = |v: Option<String>| v.map_or(Cell::Empty, Cell::Text);
+    let date =
+        |d: Option<laravel::time::civil::Date>| d.map_or(Cell::Empty, |d| Cell::Date(to_naive(d)));
     Ok(Table {
         name: format!("libro-soci-{}", crate::tenancy::today_offline()),
         headers: [
@@ -415,24 +410,26 @@ pub(crate) async fn members_book_table(
         ]
         .map(String::from)
         .to_vec(),
-        rows: rows
+        rows: members
             .into_iter()
-            .map(
-                |(n, last, first, cf, birth, on, year, reference, category, ended, reason)| {
-                    vec![
-                        Cell::Text(n.to_string()),
-                        Cell::Text(last),
-                        Cell::Text(first),
-                        text(cf),
-                        birth.map_or(Cell::Empty, Cell::Date),
-                        on.map_or_else(|| text(year.map(|y| y.to_string())), Cell::Date),
-                        text(reference),
-                        Cell::Text(category),
-                        ended.map_or(Cell::Empty, Cell::Date),
-                        text(reason),
-                    ]
-                },
-            )
+            .map(|m| {
+                let person = &*m.person;
+                vec![
+                    Cell::Text(m.member_number.to_string()),
+                    Cell::Text(person.last_name.clone()),
+                    Cell::Text(person.first_name.clone()),
+                    text(person.tax_code.clone()),
+                    date(person.birth_date),
+                    match m.admitted_on {
+                        Some(on) => Cell::Date(to_naive(on)),
+                        None => text(m.admitted_year.map(|y| y.to_string())),
+                    },
+                    text(m.admission_ref),
+                    Cell::Text(m.category),
+                    date(m.ended_on),
+                    text(m.end_reason),
+                ]
+            })
             .collect(),
         archival: true,
     })
@@ -448,12 +445,9 @@ pub async fn book(
     current: CurrentAccount,
     Query(q): Query<BookQuery>,
 ) -> Result<Response, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(MembershipPolicy::view_any, ()).await?;
     let table = members_book_table(&current.tenant.default_locale, q.legal_entity_id).await?;
-    let entity: String = crate::sql::query("select name from legal_entity where id = $1")
-        .bind(q.legal_entity_id)
-        .scalar_one()
-        .await?;
+    let entity = LegalEntity::find_or_fail(q.legal_entity_id).await?.name;
     table
         .download(
             q.format.unwrap_or(FileFormat::Pdf),
@@ -483,7 +477,8 @@ pub async fn coming_of_age(
     current: CurrentAccount,
     Query(q): Query<EntityFilter>,
 ) -> Result<Json<Vec<ComingOfAge>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(MembershipPolicy::view_any, ()).await?;
+    // SQL: categoria dentro un `text[]` del tipo e maggiore età con un `interval`
     let rows = crate::sql::query(
         "select m.id as membership_id, m.member_number, p.first_name, p.last_name, p.birth_date, m.category,
                 t.adult_category as proposed_category
@@ -518,13 +513,12 @@ pub async fn change_category(
     if category.is_empty() {
         return Err(AppError::MembershipInvalid);
     }
-    current.require(MEMBERSHIP_ADMIT).await?;
+    current.authorize(MembershipPolicy::admit, ()).await?;
     let done =
-        crate::sql::query("update membership set category = $2 where id = $1 and ended_on is null")
-            .bind(id)
-            .bind(category)
-            .exec()
-            .await?;
+        update!(Membership::query().filter(Membership::id.eq(id) & Membership::is_active()) {
+            category,
+        })
+        .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
@@ -558,12 +552,13 @@ pub async fn renew(
     current: CurrentAccount,
     Json(r): Json<Renewal>,
 ) -> Result<Json<RenewalOutcome>, AppError> {
-    current.require(MEMBERSHIP_ADMIT).await?;
+    current.authorize(MembershipPolicy::admit, ()).await?;
     let mut out = RenewalOutcome {
         renewed: 0,
         skipped: vec![],
     };
     for id in &r.membership_ids {
+        // SQL: durata del tipo di tessera da un `interval`
         let row: Option<RenewalRow> = crate::sql::query(
             "select t.id, t.period_kind, (extract(year from t.duration) * 12 + extract(month from t.duration))::int,
                     extract(day from t.duration)::int, t.fixed_start, t.rollover_day,
@@ -591,14 +586,13 @@ pub async fn renew(
             r.paid_on,
         )
         .ok_or(AppError::MembershipInvalid)?;
-        crate::sql::query(
-            "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, source)
-             values ($1, $2, $3, $4, 'manual')",
-        )
-        .bind(id)
-        .bind(type_id)
-        .bind(starts_on)
-        .bind(ends_on).exec()
+        create!(MembershipPeriod {
+            membership_id: *id,
+            membership_type_id: type_id,
+            starts_on: from_naive(starts_on),
+            ends_on: from_naive(ends_on),
+            source: "manual",
+        })
         .await?;
         let today = crate::tenancy::today().await?;
         membership::recompute(Some(*id), today, "rinnovo").await?;
