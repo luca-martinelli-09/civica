@@ -4,7 +4,6 @@
 //! tengono le colonne scelte, nell'ordine scelto. Le colonne si riconoscono dall'intestazione.
 //! I modelli salvati (`exports`) usano lo stesso catalogo.
 
-use crate::sql::Fetch as _;
 use std::cmp::Ordering;
 
 use crate::State;
@@ -310,7 +309,7 @@ async fn scoped(code: &str, p: &ListParams) -> Result<Table, AppError> {
                  join offer f on f.tenant_id = en.tenant_id and f.id = en.offer_id
                  join section s on s.tenant_id = f.tenant_id and s.id = f.section_id
                  left join season se on se.tenant_id = f.tenant_id and se.id = f.season_id
-                 where en.status in ('active', 'trial', 'suspended') and p.deleted_at is null
+                 where en.status = any($3) and p.deleted_at is null
                    and ($1::uuid is null or f.section_id = $1) and ($2::uuid is null or f.season_id = $2)
                  order by section, offer, p.last_name, p.first_name"
             ),
@@ -321,11 +320,12 @@ async fn scoped(code: &str, p: &ListParams) -> Result<Table, AppError> {
     } else {
         (p.section_id, p.season_id)
     };
-    let rows = crate::sql::query_built(&sql)
-        .bind(first)
-        .bind(second)
-        .select()
-        .await?;
+    // SQL: colonne scelte per elenco, lette per nome (anche le date del contratto)
+    let mut query = crate::sql::query_built(&sql).bind(first).bind(second);
+    if code != "members" {
+        query = query.bind(crate::models::Enrollment::ATTENDING.to_vec());
+    }
+    let rows = query.select().await?;
     Ok(Table {
         name: if code == "members" {
             "soci".into()
@@ -549,12 +549,14 @@ pub async fn file(
     Query(f): Query<FileQuery>,
 ) -> Result<Response, AppError> {
     let (table, _) = prepare(&state, &current, &code, &p).await?;
-    crate::sql::query(
-        "insert into audit_log (account_id, action, entity, after) values ($1, 'export', 'list', $2)",
-    )
-    .bind(current.id)
-    .bind(json!({"list": code, "rows": table.rows.len(), "filters": p})).exec()
-    .await?;
+    laravel::db::table("audit_log")
+        .insert(laravel::db::values! {
+            account_id: current.id,
+            action: "export",
+            entity: "list",
+            after: json!({"list": code, "rows": table.rows.len(), "filters": p}),
+        })
+        .await?;
     let label = info(&code)?.label;
     table
         .download(
