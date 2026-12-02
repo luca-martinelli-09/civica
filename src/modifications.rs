@@ -6,13 +6,17 @@
 use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
-use chrono::NaiveDate;
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::create;
+use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::ENROLLMENT_WRITE;
+use crate::models::{self, Enrollment, EnrollmentPolicy, OfferOptionChoice};
+use crate::support::time::{from_naive, to_utc};
 
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct ChoicesInput {
@@ -43,22 +47,16 @@ pub async fn change(
     Json(c): Json<ChoicesInput>,
 ) -> Result<Json<Modified>, AppError> {
     let locale = &current.tenant.default_locale;
-    current.require(ENROLLMENT_WRITE).await?;
-    let offer: Uuid = crate::sql::query(
-        "select offer_id from enrollment
-         where id = $1 and status not in ('withdrawn', 'rejected', 'transferred') for update",
-    )
-    .bind(id)
-    .scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let options = crate::offers::options_of(locale, offer).await?;
+    current.authorize(EnrollmentPolicy::write, ()).await?;
+    let enrollment = Enrollment::query()
+        .filter(Enrollment::id.eq(id) & Enrollment::is_open())
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let options = crate::offers::options_of(locale, enrollment.offer_id).await?;
     crate::enrollments::check_choices(&options, &c.choices).map_err(AppError::ChoicesInvalid)?;
-    let now: Vec<Uuid> = crate::sql::query(
-        "select offer_option_choice_id from enrollment_option where enrollment_id = $1 and removed_at is null",
-    )
-    .bind(id).scalar_all()
-    .await?;
+    let now = crate::enrollments::chosen_choices(id).await?;
     let removed: Vec<Uuid> = now
         .iter()
         .filter(|x| !c.choices.contains(x))
@@ -74,51 +72,50 @@ pub async fn change(
     if !crate::enrollments::fits(Uuid::nil(), None, &added).await? {
         return Err(AppError::OfferFull);
     }
-    crate::sql::query(
-        "update enrollment_option set removed_at = now()
-         where enrollment_id = $1 and offer_option_choice_id = any($2) and removed_at is null",
-    )
-    .bind(id)
-    .bind(&removed)
-    .exec()
-    .await?;
+    db::table("enrollment_option")
+        .filter(col("enrollment_id").eq(id) & col("removed_at").is_null())
+        .filter(col("offer_option_choice_id").is_in(&removed))
+        .update(values! { removed_at: laravel::now().timestamp() })
+        .await?;
     let mut out = Modified {
         added_cents: 0,
         removed_cents: 0,
         released_cents: 0,
     };
-    let charges: Vec<Uuid> = crate::sql::query(
-        "select id from charge where enrollment_id = $1 and offer_option_choice_id = any($2) and cancelled_at is null",
-    )
-    .bind(id)
-    .bind(&removed).scalar_all()
-    .await?;
+    let charges = models::Charge::query()
+        .filter(models::Charge::enrollment_id.eq(id) & models::Charge::cancelled_at.is_null())
+        .filter(models::Charge::offer_option_choice_id.is_in(removed.clone()))
+        .pluck(models::Charge::id)
+        .await?;
     for charge in charges {
         let (gone, freed) =
             crate::credit::cancel_charge(charge, "modification", "Scelta tolta").await?;
         out.removed_cents += gone;
         out.released_cents += freed;
     }
+    // il giorno dell'iscrizione in ora italiana, e oggi per la rata
+    let enrolled_on = crate::booking_flow::day_of(to_utc(enrollment.created_at));
+    let today = from_naive(crate::tenancy::today().await?);
     for choice in &added {
-        crate::sql::query(
-            "insert into enrollment_option (enrollment_id, offer_option_choice_id) values ($1, $2)
-             on conflict (tenant_id, enrollment_id, offer_option_choice_id) do update set removed_at = null",
-        )
-        .bind(id)
-        .bind(choice).exec()
-        .await?;
+        // tolta e rimessa: torna la stessa riga
+        db::table("enrollment_option")
+            .upsert(
+                values! {
+                    enrollment_id: id,
+                    offer_option_choice_id: *choice,
+                    removed_at: None::<Timestamp>,
+                },
+                ["tenant_id", "enrollment_id", "offer_option_choice_id"],
+                ["removed_at"],
+            )
+            .await?;
         // il supplemento con entità, sezione, stagione ed esercizio dell'iscrizione, e gli stessi
         // sconti che avrebbe avuto scelto all'iscrizione (charges::ensure_for_enrollment)
-        let row: Option<(i64, NaiveDate)> = crate::sql::query(
-            "select c.price_cents, (e.created_at at time zone 'Europe/Rome')::date
-             from enrollment e join offer_option_choice c on c.tenant_id = e.tenant_id and c.id = $2
-             where e.id = $1 and c.price_cents > 0",
-        )
-        .bind(id)
-        .bind(choice)
-        .optional()
-        .await?;
-        let Some((price, enrolled_on)) = row else {
+        let priced = OfferOptionChoice::query()
+            .filter(OfferOptionChoice::id.eq(*choice) & OfferOptionChoice::price_cents.gt(0))
+            .value(OfferOptionChoice::price_cents)
+            .await?;
+        let Some(price) = priced else {
             continue;
         };
         let (rules, facts) = crate::charges::matching_rules(locale, id, enrolled_on).await?;
@@ -127,6 +124,7 @@ pub async fn change(
             .iter()
             .map(|(code, name, d)| serde_json::json!({"code": code, "name": name, "amount_cents": d}))
             .collect();
+        // SQL: `insert … select` con entità, sezione, stagione ed esercizio presi dall'offerta
         let charge: Uuid = crate::sql::query(
             "insert into charge (legal_entity_id, section_id, person_id, enrollment_id, source, description, season_id,
                                  fiscal_year, list_amount_cents, created_by_account_id, revenue_nature_code,
@@ -153,11 +151,12 @@ pub async fn change(
         .await?;
         crate::charges::record_adjustments(charge, &applied, current.id).await?;
         let total = price + applied.iter().map(|a| a.2).sum::<i64>();
-        crate::sql::query(
-            "insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, current_date, $2)",
-        )
-        .bind(charge)
-        .bind(total).exec()
+        create!(models::Installment {
+            charge_id: charge,
+            seq: 1_i16,
+            due_date: today,
+            amount_cents: total,
+        })
         .await?;
         out.added_cents += total;
     }
