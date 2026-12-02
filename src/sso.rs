@@ -16,6 +16,7 @@ use axum::http::HeaderMap;
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use laravel::db::{self, col, values};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -239,21 +240,21 @@ pub async fn start(
 ) -> Result<Redirect, AppError> {
     let p = state.sso.provider(&provider).ok_or(AppError::NotFound)?;
     let (state_token, nonce, verifier) = (new_token(), new_token(), new_token());
-    crate::sql::query("delete from platform.sso_state where expires_at < now()")
-        .exec()
+    db::table("platform.sso_state")
+        .filter(db::raw!("expires_at < now()"))
+        .delete()
         .await?;
-    crate::sql::query(
-        "insert into platform.sso_state (state_hash, tenant_id, provider, nonce, code_verifier, return_origin, next_path)
-         values ($1, $2, $3, $4, $5, $6, $7)",
-    )
-    .bind(token_hash(&state_token))
-    .bind(tenant.id)
-    .bind(p.id)
-    .bind(&nonce)
-    .bind(&verifier)
-    .bind(origin(&headers, state.secure_cookies))
-    .bind(safe_next(q.next.as_deref())).exec()
-    .await?;
+    db::table("platform.sso_state")
+        .insert(values! {
+            state_hash: token_hash(&state_token),
+            tenant_id: tenant.id,
+            provider: p.id,
+            nonce: &nonce,
+            code_verifier: &verifier,
+            return_origin: origin(&headers, state.secure_cookies),
+            next_path: safe_next(q.next.as_deref()),
+        })
+        .await?;
     let url = format!(
         "{}?response_type=code&scope=openid%20email%20profile&client_id={}&redirect_uri={}&state={state_token}&nonce={nonce}&code_challenge={}&code_challenge_method=S256&prompt=select_account",
         p.authorize_url,
@@ -295,6 +296,7 @@ pub async fn callback(
     let Some(state_token) = q.state else {
         return Err(AppError::SsoFailed);
     };
+    // SQL: `delete … returning`: lo stato si consuma nella stessa istruzione che lo legge
     let pending: Pending = crate::sql::query(
         "delete from platform.sso_state where state_hash = $1 and expires_at > now()
          returning tenant_id, provider, nonce, code_verifier, return_origin, next_path",
@@ -361,59 +363,69 @@ async fn login_from_provider(
     let identity = check_claims(p, &claims, &pending.nonce, chrono::Utc::now().timestamp())?;
 
     crate::tenancy::run(pending.tenant_id, async || {
-    let linked: Option<(Uuid, bool)> = crate::sql::query(
-        "select a.id, a.totp_enabled_at is not null from account_identity i
-         join account a on a.tenant_id = i.tenant_id and a.id = i.account_id
-         where i.provider = $1 and i.subject = $2 and a.status = 'active'",
-    )
-    .bind(p.id)
-    .bind(&identity.subject).optional()
-    .await?;
-    let (account_id, two_factor) = match linked {
-        Some(found) => found,
-        None => {
-            let email = identity
-                .email
-                .as_deref()
-                .filter(|_| identity.email_verified)
-                .ok_or(AppError::SsoNoAccount)?;
-            let found: (Uuid, bool) = crate::sql::query(
-                "select id, totp_enabled_at is not null from account where lower(email) = $1 and status = 'active'",
+        let two_factor = || db::raw!("totp_enabled_at is not null").alias("two_factor");
+        let linked: Option<(Uuid, bool)> = db::table("account_identity as i")
+            .join(
+                "account as a",
+                col("a.tenant_id").eq(col("i.tenant_id")) & col("a.id").eq(col("i.account_id")),
             )
-            .bind(email).optional()
-            .await?
-            .ok_or(AppError::SsoNoAccount)?;
-            crate::sql::query("insert into account_identity (account_id, provider, subject, email) values ($1, $2, $3, $4)")
-                .bind(found.0)
-                .bind(p.id)
-                .bind(&identity.subject)
-                .bind(email).exec()
+            .select(("a.id", two_factor()))
+            .filter(
+                col("i.provider").eq(p.id)
+                    & col("i.subject").eq(&identity.subject)
+                    & col("a.status").eq("active"),
+            )
+            .first()
+            .await?;
+        let (account_id, two_factor) = match linked {
+            Some(found) => found,
+            None => {
+                let email = identity
+                    .email
+                    .as_deref()
+                    .filter(|_| identity.email_verified)
+                    .ok_or(AppError::SsoNoAccount)?;
+                let found: (Uuid, bool) = db::table("account")
+                    .select(("id", two_factor()))
+                    .filter(db::raw!("lower(email) = {email}") & col("status").eq("active"))
+                    .first()
+                    .await?
+                    .ok_or(AppError::SsoNoAccount)?;
+                db::table("account_identity")
+                    .insert(values! {
+                        account_id: found.0,
+                        provider: p.id,
+                        subject: &identity.subject,
+                        email: email,
+                    })
+                    .await?;
+                found
+            }
+        };
+        let url = if two_factor {
+            // il fornitore non sostituisce il codice dell'app: si chiede come dopo la password
+            let challenge = crate::twofa::start_challenge(account_id).await?;
+            format!("{}/login?challenge={challenge}", pending.return_origin)
+        } else {
+            let token = new_token();
+            let seconds = HANDOFF_SECONDS;
+            db::table("auth_token")
+                .insert(values! {
+                    account_id: account_id,
+                    purpose: "handoff",
+                    token_hash: token_hash(&token),
+                    expires_at: db::raw!("now() + make_interval(secs => {seconds}::float8)"),
+                })
                 .await?;
-            found
-        }
-    };
-    let url = if two_factor {
-        // il fornitore non sostituisce il codice dell'app: si chiede come dopo la password
-        let challenge = crate::twofa::start_challenge(account_id).await?;
-        format!("{}/login?challenge={challenge}", pending.return_origin)
-    } else {
-        let token = new_token();
-        crate::sql::query(
-            "insert into auth_token (account_id, purpose, token_hash, expires_at)
-             values ($1, 'handoff', $2, now() + make_interval(secs => $3))",
-        )
-        .bind(account_id)
-        .bind(token_hash(&token))
-        .bind(f64::from(HANDOFF_SECONDS)).exec()
-        .await?;
-        format!(
-            "{}/api/auth/handoff?token={token}&next={}",
-            pending.return_origin,
-            url_escape(&pending.next_path)
-        )
-    };
-    Ok(url)
-}).await
+            format!(
+                "{}/api/auth/handoff?token={token}&next={}",
+                pending.return_origin,
+                url_escape(&pending.next_path)
+            )
+        };
+        Ok(url)
+    })
+    .await
 }
 
 // ───────────────────────── Fornitore finto di sviluppo ─────────────────────────
