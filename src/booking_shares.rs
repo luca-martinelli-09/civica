@@ -3,12 +3,15 @@
 //! tessera e il cognome, la segreteria li sceglie. Con la quota divisa ognuno ha il suo addebito
 //! (il resto dei centesimi a chi prenota) e la prenotazione è pagata quando lo sono tutte.
 
-use crate::sql::Fetch as _;
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
+use laravel::db::{self, col};
+use laravel::model::create;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::error::AppError;
+use crate::models;
+use crate::support::time::from_naive;
 
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct ParticipantInput {
@@ -52,18 +55,25 @@ pub(crate) async fn resolve(
     for p in list {
         let person = match (p.person_id, p.member_number, p.last_name.as_deref()) {
             (Some(id), _, _) if office || family.contains(&id) => id,
-            (Some(_), _, _) => return Err(invalid("i partecipanti si indicano col numero di tessera")),
-            (None, Some(number), Some(last)) => crate::sql::query(
-                "select m.person_id from membership m join person x on x.tenant_id = m.tenant_id and x.id = m.person_id
-                 where m.legal_entity_id = $1 and m.member_number = $2 and m.ended_on is null
-                   and lower(x.last_name) = lower(trim($3))",
-            )
-            .bind(entity)
-            .bind(number)
-            .bind(last).scalar_optional()
-            .await?
-            .ok_or_else(|| invalid("socio non trovato: numero di tessera e cognome"))?,
-            _ => return Err(invalid("partecipante: persona o numero di tessera e cognome")),
+            (Some(_), _, _) => {
+                return Err(invalid("i partecipanti si indicano col numero di tessera"));
+            }
+            (None, Some(number), Some(last)) => db::table("membership as m")
+                .join(
+                    "person as x",
+                    col("x.tenant_id").eq(col("m.tenant_id")) & col("x.id").eq(col("m.person_id")),
+                )
+                .filter(col("m.legal_entity_id").eq(entity) & col("m.member_number").eq(number))
+                .filter(col("m.ended_on").is_null())
+                .filter(db::raw!("lower(x.last_name) = lower(trim({last}))"))
+                .value("m.person_id")
+                .await?
+                .ok_or_else(|| invalid("socio non trovato: numero di tessera e cognome"))?,
+            _ => {
+                return Err(invalid(
+                    "partecipante: persona o numero di tessera e cognome",
+                ));
+            }
         };
         if person == booker || out.contains(&person) {
             return Err(invalid("un partecipante compare una volta sola"));
@@ -94,25 +104,26 @@ pub(crate) async fn charge(
     nature: &str,
     account: Option<Uuid>,
 ) -> Result<Uuid, AppError> {
-    let charge: Uuid = crate::sql::query(
-        "insert into charge (legal_entity_id, section_id, person_id, source, description, fiscal_year,
-                             list_amount_cents, revenue_nature_code, created_by_account_id)
-         values ($1, $2, $3, $9, $4, extract(year from $5::date)::smallint, $6, $7, $8) returning id",
-    )
-    .bind(entity)
-    .bind(section)
-    .bind(person)
-    .bind(description)
-    .bind(day)
-    .bind(amount)
-    .bind(nature)
-    .bind(account)
-    .bind(source).scalar_one()
+    let charge = create!(models::Charge {
+        legal_entity_id: entity,
+        section_id: section,
+        person_id: person,
+        source,
+        description,
+        fiscal_year: day.year() as i16,
+        list_amount_cents: amount,
+        revenue_nature_code: nature,
+        created_by_account_id: account,
+    })
+    .await?
+    .id;
+    create!(models::Installment {
+        charge_id: charge,
+        seq: 1_i16,
+        due_date: from_naive(crate::tenancy::today().await?),
+        amount_cents: amount,
+    })
     .await?;
-    crate::sql::query("insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, current_date, $2)")
-        .bind(charge)
-        .bind(amount).exec()
-        .await?;
     Ok(charge)
 }
 
