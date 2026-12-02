@@ -12,9 +12,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col, values};
+use laravel::model::create;
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{OFFER_MANAGE, PAYMENT_RECORD, PERSON_READ};
+use crate::models::{self, PaymentPolicy, PricePolicy};
+use crate::support::time::from_naive;
 
 /// Date di scadenza di una riga del piano: `{kind: fixed, date}`, `{kind: after_enrollment, days}`
 /// o `{kind: monthly, day_of_month, count}` (dal primo giorno del mese utile dopo l'iscrizione).
@@ -122,14 +127,16 @@ struct PriceRow {
     discountable: bool,
     /// Scelta dell'iscrizione da cui viene un supplemento.
     choice_id: Option<Uuid>,
+    section_split: Option<Value>,
 }
 
 async fn plan_lines(plan: Uuid) -> Result<Vec<PlanLine>, AppError> {
-    let rows: Vec<(i32, Value, Option<i64>)> = crate::sql::query(
-        "select share_bp, due_rule, min_amount_cents from installment_plan_line where plan_id = $1 order by seq",
-    )
-    .bind(plan).all()
-    .await?;
+    let rows: Vec<(i32, Value, Option<i64>)> = db::table("installment_plan_line")
+        .select(["share_bp", "due_rule", "min_amount_cents"])
+        .filter(col("plan_id").eq(plan))
+        .order_by("seq")
+        .get()
+        .await?;
     Ok(rows
         .into_iter()
         .map(|(share_bp, due_rule, min_amount_cents)| PlanLine {
@@ -183,15 +190,13 @@ pub(crate) async fn record_adjustments(
     account: Uuid,
 ) -> Result<(), AppError> {
     for (_, name, d) in applied {
-        crate::sql::query(
-            "insert into charge_adjustment (charge_id, kind, amount_cents, reason, created_by_account_id)
-             values ($1, $2, $3, $4, $5)",
-        )
-        .bind(charge)
-        .bind(if *d < 0 { "discount" } else { "surcharge" })
-        .bind(d)
-        .bind(name)
-        .bind(account).exec()
+        create!(models::ChargeAdjustment {
+            charge_id: charge,
+            kind: if *d < 0 { "discount" } else { "surcharge" },
+            amount_cents: *d,
+            reason: name,
+            created_by_account_id: account,
+        })
         .await?;
     }
     Ok(())
@@ -203,16 +208,20 @@ pub(crate) async fn ensure_for_enrollment(
     enrollment: Uuid,
 ) -> Result<(), AppError> {
     // un trasferimento porta con sé gli addebiti dell'iscrizione di prima
-    let exists: bool = crate::sql::query(
-        "select exists (select 1 from charge where enrollment_id = $1)
-             or exists (select 1 from enrollment where id = $1 and transferred_from_enrollment_id is not null)",
-    )
-    .bind(enrollment).scalar_one()
-    .await?;
+    let exists = models::Charge::query()
+        .filter(models::Charge::enrollment_id.eq(enrollment))
+        .exists()
+        .await?
+        || models::Enrollment::query()
+            .filter(models::Enrollment::id.eq(enrollment))
+            .filter(models::Enrollment::transferred_from_enrollment_id.is_not_null())
+            .exists()
+            .await?;
     if exists {
         return Ok(());
     }
     let locale = &current.tenant.default_locale;
+    // SQL: join di quattro tabelle con la data nel fuso dell'ente
     let (person, offer, category, enrolled_on, entity, section, season, start_month): (
         Uuid,
         Uuid,
@@ -239,18 +248,33 @@ pub(crate) async fn ensure_for_enrollment(
     } else {
         enrolled_on.year() - 1
     };
-    let mut prices: Vec<PriceRow> = crate::sql::query(
-        "select id, coalesce(label_i18n ->> $3, label_i18n ->> 'it') as label, amount_cents,
-                revenue_category_id, revenue_nature_code, installment_plan_id, discountable, null::uuid as choice_id
-         from offer_price
-         where offer_id = $1 and mandatory and (participant_category is null or participant_category = $2)
-         order by sort, code",
-    )
-    .bind(offer)
-    .bind(&category)
-    .bind(locale).all()
-    .await?;
+    let for_category = match &category {
+        Some(c) => models::OfferPrice::participant_category.eq(c.clone()),
+        None => models::OfferPrice::participant_category.is_null(),
+    };
+    let mut prices: Vec<PriceRow> = models::OfferPrice::query()
+        .filter(models::OfferPrice::offer_id.eq(offer))
+        .filter(models::OfferPrice::mandatory.eq(true))
+        .filter(models::OfferPrice::participant_category.is_null() | for_category)
+        .order_by(models::OfferPrice::sort)
+        .order_by(models::OfferPrice::code)
+        .get()
+        .await?
+        .into_iter()
+        .map(|p| PriceRow {
+            label: models::localized(&p.label_i18n, locale).unwrap_or_default(),
+            id: p.id,
+            amount_cents: p.amount_cents,
+            revenue_category_id: p.revenue_category_id,
+            revenue_nature_code: p.revenue_nature_code,
+            installment_plan_id: p.installment_plan_id,
+            discountable: p.discountable,
+            choice_id: None,
+            section_split: p.section_split,
+        })
+        .collect();
     // supplementi delle scelte: corrispettivo, in un'unica rata
+    // SQL: join con l'etichetta nella lingua dal jsonb
     let supplements: Vec<(String, i64, Uuid)> = crate::sql::query(
         "select coalesce(c.label_i18n ->> $2, c.label_i18n ->> 'it'), c.price_cents, c.id
          from enrollment_option x join offer_option_choice c on c.tenant_id = x.tenant_id and c.id = x.offer_option_choice_id
@@ -272,6 +296,7 @@ pub(crate) async fn ensure_for_enrollment(
                 installment_plan_id: None,
                 discountable: true,
                 choice_id: Some(choice),
+                section_split: None,
             }),
     );
     // regole di prezzo: condizione sulla persona e sull'iscrizione, effetto sulle voci scontabili
@@ -292,36 +317,36 @@ pub(crate) async fn ensure_for_enrollment(
             .iter()
             .map(|(code, name, d)| serde_json::json!({"code": code, "name": name, "amount_cents": d}))
             .collect();
-        let charge: Uuid = crate::sql::query(
-            "insert into charge (legal_entity_id, section_id, person_id, enrollment_id, source, description, season_id,
-                                 fiscal_year, list_amount_cents, created_by_account_id, revenue_category_id,
-                                 revenue_nature_code, offer_price_id, applied_rules, offer_option_choice_id, section_split)
-             values ($1, $2, $3, $4, 'enrollment', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-                     (select section_split from offer_price where id = $12)) returning id",
-        )
-        .bind(entity)
-        .bind(section)
-        .bind(person)
-        .bind(enrollment)
-        .bind(&p.label)
-        .bind(season)
-        .bind(fiscal_year as i16)
-        .bind(p.amount_cents)
-        .bind(current.id)
-        .bind(p.revenue_category_id)
-        .bind(&p.revenue_nature_code)
-        .bind(Some(p.id).filter(|id| !id.is_nil()))
-        .bind(Value::Array(applied_json))
-        .bind(p.choice_id).scalar_one()
-        .await?;
+        let applied_rules = Value::Array(applied_json);
+        let charge = create!(models::Charge {
+            legal_entity_id: entity,
+            section_id: section,
+            person_id: person,
+            enrollment_id: enrollment,
+            source: "enrollment",
+            description: &p.label,
+            season_id: season,
+            fiscal_year: fiscal_year as i16,
+            list_amount_cents: p.amount_cents,
+            created_by_account_id: current.id,
+            revenue_category_id: p.revenue_category_id,
+            revenue_nature_code: p.revenue_nature_code.clone(),
+            offer_price_id: Some(p.id).filter(|id| !id.is_nil()),
+            applied_rules,
+            offer_option_choice_id: p.choice_id,
+            section_split: p.section_split.clone(),
+        })
+        .await?
+        .id;
         record_adjustments(charge, &applied, current.id).await?;
         for (seq, (due, amount)) in rates.into_iter().enumerate() {
-            crate::sql::query("insert into installment (charge_id, seq, due_date, amount_cents) values ($1, $2, $3, $4)")
-                .bind(charge)
-                .bind(seq as i16 + 1)
-                .bind(due)
-                .bind(amount).exec()
-                .await?;
+            create!(models::Installment {
+                charge_id: charge,
+                seq: seq as i16 + 1,
+                due_date: from_naive(due),
+                amount_cents: amount,
+            })
+            .await?;
         }
     }
     Ok(())
@@ -338,16 +363,20 @@ pub struct InstallmentPlan {
 #[utoipa::path(get, path = "/installment-plans", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<InstallmentPlan>)))]
 pub async fn plans(current: CurrentAccount) -> Result<Json<Vec<InstallmentPlan>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows: Vec<(Uuid, String, String)> = crate::sql::query(
-        "select id, code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') from installment_plan order by 3",
-    )
-    .bind(&current.tenant.default_locale).all()
-    .await?;
+    current.authorize(PricePolicy::view_any, ()).await?;
+    let locale = &current.tenant.default_locale;
+    let rows = models::InstallmentPlan::query()
+        .order_by(models::name_in(locale))
+        .get()
+        .await?;
     let mut out = vec![];
-    for (id, code, name) in rows {
-        let lines = plan_lines(id).await?;
-        out.push(InstallmentPlan { code, name, lines });
+    for plan in rows {
+        let lines = plan_lines(plan.id).await?;
+        out.push(InstallmentPlan {
+            name: models::localized(&plan.name_i18n, locale).unwrap_or_default(),
+            code: plan.code,
+            lines,
+        });
     }
     Ok(Json(out))
 }
@@ -365,6 +394,7 @@ pub(crate) async fn save_plan(locale: &str, p: &InstallmentPlan) -> Result<(), A
     }
     // un piano si valida provandolo: deve dividere un importo qualsiasi
     split(100_000, &p.lines, crate::tenancy::today().await?).map_err(AppError::PriceInvalid)?;
+    // SQL: upsert che fonde il nome nella lingua col jsonb delle altre e restituisce l'id
     let id: Uuid = crate::sql::query(
         "insert into installment_plan (code, name_i18n) values ($1, jsonb_build_object($2::text, $3::text))
          on conflict (tenant_id, code) do update set name_i18n = installment_plan.name_i18n || excluded.name_i18n
@@ -374,23 +404,25 @@ pub(crate) async fn save_plan(locale: &str, p: &InstallmentPlan) -> Result<(), A
     .bind(locale)
     .bind(p.name.trim()).scalar_one()
     .await?;
-    crate::sql::query("delete from installment_plan_line where plan_id = $1")
-        .bind(id)
-        .exec()
+    db::table("installment_plan_line")
+        .filter(col("plan_id").eq(id))
+        .delete()
         .await?;
-    for (seq, l) in p.lines.iter().enumerate() {
-        crate::sql::query(
-            "insert into installment_plan_line (plan_id, seq, share_bp, due_rule, min_amount_cents)
-             values ($1, $2, $3, $4, $5)",
-        )
-        .bind(id)
-        .bind(seq as i16 + 1)
-        .bind(l.share_bp)
-        .bind(&l.due_rule)
-        .bind(l.min_amount_cents)
-        .exec()
-        .await?;
-    }
+    let lines: Vec<_> = p
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(seq, l)| {
+            values! {
+                plan_id: id,
+                seq: seq as i16 + 1,
+                share_bp: l.share_bp,
+                due_rule: l.due_rule.clone(),
+                min_amount_cents: l.min_amount_cents,
+            }
+        })
+        .collect();
+    db::table("installment_plan_line").insert(lines).await?;
     Ok(())
 }
 
@@ -403,7 +435,7 @@ pub async fn put_plan(
     current: CurrentAccount,
     Json(p): Json<InstallmentPlan>,
 ) -> Result<StatusCode, AppError> {
-    current.require(OFFER_MANAGE).await?;
+    current.authorize(PricePolicy::manage, ()).await?;
     save_plan(&current.tenant.default_locale, &p).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -473,49 +505,48 @@ pub async fn create_manual(
             "serve una voce d'entrata o una natura".into(),
         ));
     }
-    current.require(PAYMENT_RECORD).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
     let due = match c.due_on {
         Some(d) => d,
         None => crate::tenancy::today().await?,
     };
     let category: Option<Uuid> = match &c.revenue_category {
         Some(code) => Some(
-            crate::sql::query("select id from revenue_category where code = $1")
-                .bind(code)
-                .scalar_optional()
+            db::table("revenue_category")
+                .filter(col("code").eq(code.as_str()))
+                .value("id")
                 .await?
                 .ok_or_else(|| AppError::PaymentInvalid(format!("voce d'entrata {code}")))?,
         ),
         None => None,
     };
-    let id: Uuid = crate::sql::query(
-        "insert into charge (legal_entity_id, section_id, person_id, source, description, fiscal_year,
-                             list_amount_cents, revenue_category_id, revenue_nature_code, created_by_account_id)
-         values ($1, $2, $3, 'manual', $4, $5, $6, $7, $8, $9) returning id",
-    )
-    .bind(c.legal_entity_id)
-    .bind(c.section_id)
-    .bind(person)
-    .bind(description)
-    .bind(due.year() as i16)
-    .bind(c.amount_cents)
-    .bind(category)
-    .bind(&c.revenue_nature)
-    .bind(current.id).scalar_one()
+    let id = create!(models::Charge {
+        legal_entity_id: c.legal_entity_id,
+        section_id: c.section_id,
+        person_id: person,
+        source: "manual",
+        description,
+        fiscal_year: due.year() as i16,
+        list_amount_cents: c.amount_cents,
+        revenue_category_id: category,
+        revenue_nature_code: c.revenue_nature.clone(),
+        created_by_account_id: current.id,
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_foreign_key_violation() => {
+    .map_err(|e| {
+        if crate::sql::is_foreign_key_violation(&e) {
             AppError::PaymentInvalid("entità, sezione, persona o natura".into())
+        } else {
+            e.into()
         }
-        _ => e.into(),
-    })?;
-    crate::sql::query(
-        "insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, $2, $3)",
-    )
-    .bind(id)
-    .bind(due)
-    .bind(c.amount_cents)
-    .exec()
+    })?
+    .id;
+    create!(models::Installment {
+        charge_id: id,
+        seq: 1_i16,
+        due_date: from_naive(due),
+        amount_cents: c.amount_cents,
+    })
     .await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
@@ -527,13 +558,14 @@ pub async fn of_person(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<Charge>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(PaymentPolicy::view_any, ()).await?;
     let rows = list(person, &current.tenant.default_locale).await?;
     Ok(Json(rows))
 }
 
 /// Addebiti di una persona con le rate: dal back-office o dal portale.
 pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<Charge>, AppError> {
+    // SQL: quattro join, nomi nella lingua dal jsonb e la somma delle rettifiche
     let mut rows: Vec<Charge> = crate::sql::query(
         "select c.id, c.description, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it') as offer_name,
                 coalesce(coalesce(rc.name_i18n, n.name_i18n) ->> $2, coalesce(rc.name_i18n, n.name_i18n) ->> 'it') as revenue_name,
@@ -551,6 +583,7 @@ pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<Charge>, AppE
     .bind(locale).all()
     .await?;
     for c in &mut rows {
+        // SQL: l'incassato di ogni rata, solo dagli incassi né falliti né annullati
         c.installments = crate::sql::query(
             "select i.id, i.seq, i.due_date, i.amount_cents,
                     coalesce((select sum(pa.amount_cents) from payment_allocation pa
