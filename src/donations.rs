@@ -14,10 +14,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::model::create;
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::PAYMENT_RECORD;
+use crate::models::{self, PaymentPolicy};
+use crate::support::time::from_naive;
 
 /// Modello interno della ricevuta per erogazione liberale.
 pub const DONATION_HTML: &str = r#"<style>
@@ -71,48 +75,46 @@ pub async fn record(
         ));
     }
     let day = d.received_on.unwrap_or_else(crate::tenancy::today_offline);
-    current.require(PAYMENT_RECORD).await?;
-    let charge: Uuid = crate::sql::query(
-        "insert into charge (legal_entity_id, person_id, source, description, fiscal_year, list_amount_cents,
-                             revenue_nature_code, created_by_account_id)
-         values ($1, $2, 'manual', 'Erogazione liberale', $3, $4, 'donation', $5) returning id",
-    )
-    .bind(d.legal_entity_id)
-    .bind(d.donor_person_id)
-    .bind(day.year() as i16)
-    .bind(d.amount_cents)
-    .bind(current.id).scalar_one()
+    current.authorize(PaymentPolicy::record, ()).await?;
+    let charge = create!(models::Charge {
+        legal_entity_id: d.legal_entity_id,
+        person_id: d.donor_person_id,
+        source: "manual",
+        description: "Erogazione liberale",
+        fiscal_year: day.year() as i16,
+        list_amount_cents: d.amount_cents,
+        revenue_nature_code: "donation",
+        created_by_account_id: current.id,
+    })
     .await
-    .map_err(|_| AppError::NotFound)?;
-    let installment: Uuid = crate::sql::query(
-        "insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, $2, $3) returning id",
-    )
-    .bind(charge)
-    .bind(day)
-    .bind(d.amount_cents).scalar_one()
-    .await?;
-    let payment: Uuid = crate::sql::query(
-        "insert into payment (legal_entity_id, payer_person_id, method, amount_cents, status, received_on,
-                              recorded_by_account_id)
-         values ($1, $2, $3, $4, 'succeeded', $5, $6) returning id",
-    )
-    .bind(d.legal_entity_id)
-    .bind(d.donor_person_id)
-    .bind(&d.method)
-    .bind(d.amount_cents)
-    .bind(day)
-    .bind(current.id).scalar_one()
-    .await?;
-    crate::sql::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
-        .bind(payment)
-        .bind(installment)
-        .bind(d.amount_cents).exec()
-        .await?;
+    .map_err(|_| AppError::NotFound)?
+    .id;
+    let installment = create!(models::Installment {
+        charge_id: charge,
+        seq: 1_i16,
+        due_date: from_naive(day),
+        amount_cents: d.amount_cents,
+    })
+    .await?
+    .id;
+    let payment = create!(models::Payment {
+        legal_entity_id: d.legal_entity_id,
+        payer_person_id: d.donor_person_id,
+        method: &d.method,
+        amount_cents: d.amount_cents,
+        status: "succeeded",
+        received_on: from_naive(day),
+        recorded_by_account_id: current.id,
+    })
+    .await?
+    .id;
+    crate::payments::allocate_to(payment, &[(installment, d.amount_cents)]).await?;
 
     // la regola dell'entità: ETS prima di ASD; in contanti nessuna
     let rule: Option<(String, String)> = if d.method == "cash" {
         None
     } else {
+        // SQL: registrazioni dell'entità fra quelle richieste dalla regola (`any` su un array)
         crate::sql::query(
             "select r.code, r.wording from platform.tax_rule r
              where r.code in ('donation_ets', 'donation_asd')
@@ -127,6 +129,7 @@ pub async fn record(
         .await?
     };
     let year = day.year() as i16;
+    // SQL: il numero successivo della serie da `next_document_number`, un upsert atomico
     let number: i32 =
         crate::sql::query("select next_document_number($1, 'donation_receipt', '', $2)")
             .bind(d.legal_entity_id)
@@ -157,23 +160,22 @@ pub async fn record(
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
     crate::receipts::add_verification(&mut data, &origin, &code)?;
     crate::layouts::on_letterhead(DONATION_HTML, &data, None).await?;
-    let id: Uuid = crate::sql::query(
-        "insert into fiscal_document (legal_entity_id, kind, year, number, issued_on, payment_id, issuer, recipient,
-                                      lines, total_cents, data, verification_code)
-         values ($1, 'donation_receipt', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id",
-    )
-    .bind(d.legal_entity_id)
-    .bind(year)
-    .bind(number)
-    .bind(day)
-    .bind(payment)
-    .bind(&data["org"])
-    .bind(&data["person"])
-    .bind(&items)
-    .bind(d.amount_cents)
-    .bind(&data)
-    .bind(&code).scalar_one()
-    .await?;
+    let id = create!(models::FiscalDocument {
+        legal_entity_id: d.legal_entity_id,
+        kind: "donation_receipt",
+        year,
+        number,
+        issued_on: from_naive(day),
+        payment_id: payment,
+        issuer: &data["org"],
+        recipient: &data["person"],
+        lines: &items,
+        total_cents: d.amount_cents,
+        data: &data,
+        verification_code: &code,
+    })
+    .await?
+    .id;
     Ok((
         StatusCode::CREATED,
         Json(Donation {
