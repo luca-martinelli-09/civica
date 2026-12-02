@@ -2,10 +2,14 @@
 //! chiudono con una data e un motivo, mai cancellate: restano nello storico e nell'audit.
 
 use crate::sql::Fetch as _;
+use laravel::model::{create, update};
+
+use crate::models::{Guardianship, GuardianshipPolicy};
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::NaiveDate;
+use laravel::auth::Authorizable as _;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -13,26 +17,8 @@ use uuid::Uuid;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
-use crate::permissions::{PERSON_READ, PERSON_WRITE};
 
-#[derive(Clone, Copy, Serialize, Deserialize, sqlx::Type, utoipa::ToSchema)]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
-#[serde(rename_all = "snake_case")]
-pub enum GuardianKind {
-    Parent,
-    LegalGuardian,
-    Other,
-}
-
-#[derive(Clone, Copy, Serialize, Deserialize, sqlx::Type, utoipa::ToSchema)]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
-#[serde(rename_all = "snake_case")]
-pub enum EndReason {
-    Majority,
-    Restriction,
-    Death,
-    Other,
-}
+pub use crate::models::{EndReason, GuardianKind};
 
 /// Permessi del tutore sul minore.
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -95,7 +81,7 @@ pub async fn family(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Family>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(GuardianshipPolicy::view_any, ()).await?;
     let links = |other: &str, this: &str| {
         format!(
             "select {LINK_COLUMNS} from guardianship g
@@ -143,29 +129,26 @@ pub async fn create(
     if req.guardian_id == req.ward_id {
         return Err(AppError::GuardianshipSelf);
     }
-    current.require(PERSON_WRITE).await?;
+    current.authorize(GuardianshipPolicy::create, ()).await?;
     let r = &req.rights;
-    let id: Uuid = crate::sql::query(
-        "insert into guardianship (guardian_id, ward_id, kind, can_view, can_enroll, can_pay,
-                                   receives_communications, can_sign, restriction_note)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id",
-    )
-    .bind(req.guardian_id)
-    .bind(req.ward_id)
-    .bind(r.kind)
-    .bind(r.can_view)
-    .bind(r.can_enroll)
-    .bind(r.can_pay)
-    .bind(r.receives_communications)
-    .bind(r.can_sign)
-    .bind(note(r))
-    .scalar_one()
+    let guardianship = create!(Guardianship {
+        guardian_id: req.guardian_id,
+        ward_id: req.ward_id,
+        kind: r.kind,
+        can_view: r.can_view,
+        can_enroll: r.can_enroll,
+        can_pay: r.can_pay,
+        receives_communications: r.receives_communications,
+        can_sign: r.can_sign,
+        restriction_note: note(r),
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.constraint() == Some("guardianship_active") => AppError::GuardianshipExists,
-        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
+    .map_err(|e| match crate::sql::constraint(&e) {
+        Some("guardianship_active") => AppError::GuardianshipExists,
+        _ if crate::sql::is_foreign_key_violation(&e) => AppError::NotFound,
         _ => e.into(),
     })?;
+    let id = guardianship.id;
     events::emit(
         "guardianship.created",
         "guardianship",
@@ -186,25 +169,18 @@ pub async fn update(
     Path(id): Path<Uuid>,
     Json(r): Json<GuardianRights>,
 ) -> Result<StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
-    let updated = crate::sql::query(
-        "update guardianship set kind = $2, can_view = $3, can_enroll = $4, can_pay = $5,
-                receives_communications = $6, can_sign = $7, restriction_note = $8
-         where id = $1 and valid_to is null",
-    )
-    .bind(id)
-    .bind(r.kind)
-    .bind(r.can_view)
-    .bind(r.can_enroll)
-    .bind(r.can_pay)
-    .bind(r.receives_communications)
-    .bind(r.can_sign)
-    .bind(note(&r))
-    .exec()
+    current.authorize(GuardianshipPolicy::update, ()).await?;
+    let mut guardianship = open(id).await?;
+    update!(guardianship {
+        kind: r.kind,
+        can_view: r.can_view,
+        can_enroll: r.can_enroll,
+        can_pay: r.can_pay,
+        receives_communications: r.receives_communications,
+        can_sign: r.can_sign,
+        restriction_note: note(&r),
+    })
     .await?;
-    if updated == 0 {
-        return Err(AppError::NotFound);
-    }
     events::emit("guardianship.updated", "guardianship", id, json!({})).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -224,18 +200,15 @@ pub async fn end(
     Path(id): Path<Uuid>,
     Json(req): Json<EndGuardianship>,
 ) -> Result<StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
-    let ended = crate::sql::query(
-        "update guardianship set valid_to = greatest(current_date, valid_from), end_reason = $2
-         where id = $1 and valid_to is null",
-    )
-    .bind(id)
-    .bind(req.end_reason)
-    .exec()
+    current.authorize(GuardianshipPolicy::update, ()).await?;
+    let mut guardianship = open(id).await?;
+    let today = crate::support::time::from_naive(crate::tenancy::today().await?);
+    let valid_to = today.max(guardianship.valid_from);
+    update!(guardianship {
+        valid_to,
+        end_reason: req.end_reason,
+    })
     .await?;
-    if ended == 0 {
-        return Err(AppError::NotFound);
-    }
     events::emit(
         "guardianship.ended",
         "guardianship",
@@ -244,4 +217,13 @@ pub async fn end(
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Una tutela in corso: quelle chiuse non si toccano più.
+async fn open(id: Uuid) -> Result<Guardianship, AppError> {
+    Guardianship::query()
+        .filter(Guardianship::id.eq(id) & Guardianship::is_open())
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)
 }

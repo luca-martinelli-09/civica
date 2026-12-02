@@ -9,11 +9,26 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::model::{create, update};
+use laravel::prelude::Valid;
+
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{PERSON_READ, PERSON_WRITE};
+use crate::models::{PersonNote, PersonNotePolicy};
+use crate::permissions::PERSON_READ;
 
-#[derive(Clone, Copy, Serialize, Deserialize, sqlx::Type, utoipa::ToSchema)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Serialize,
+    Deserialize,
+    laravel::prelude::Enum,
+    sqlx::Type,
+    utoipa::ToSchema,
+)]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 pub enum Visibility {
@@ -92,7 +107,9 @@ pub async fn timeline(
     Ok(Json(items))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct NoteInput {
     pub body: String,
     pub visibility: Visibility,
@@ -146,28 +163,25 @@ pub struct NoteSaved {
 pub async fn create(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
-    Json(input): Json<NoteInput>,
+    Valid(input): Valid<NoteInput>,
 ) -> Result<(StatusCode, Json<NoteSaved>), AppError> {
     let text = body(&input)?;
-    current.require(PERSON_WRITE).await?;
-    let role = check_role(current.id, &input).await?;
-    let id = crate::sql::query(
-        "insert into person_note (person_id, author_account_id, body, visibility, role_id, pinned)
-         values ($1, $2, $3, $4, $5, $6) returning id",
-    )
-    .bind(person)
-    .bind(current.id)
-    .bind(text)
-    .bind(input.visibility)
-    .bind(role)
-    .bind(input.pinned)
-    .scalar_one()
+    current.authorize(PersonNotePolicy::create, ()).await?;
+    let role_id = check_role(current.id, &input).await?;
+    let note = create!(PersonNote {
+        person_id: person,
+        author_account_id: current.id,
+        body: text,
+        visibility: input.visibility,
+        role_id,
+        pinned: input.pinned,
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
-        _ => e.into(),
+    .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+        true => AppError::NotFound,
+        false => e.into(),
     })?;
-    Ok((StatusCode::CREATED, Json(NoteSaved { id })))
+    Ok((StatusCode::CREATED, Json(NoteSaved { id: note.id })))
 }
 
 /// Modifica una propria nota. Permesso `person.write`.
@@ -178,27 +192,21 @@ pub async fn create(
 pub async fn update(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
-    Json(input): Json<NoteInput>,
+    Valid(input): Valid<NoteInput>,
 ) -> Result<StatusCode, AppError> {
     let text = body(&input)?;
-    current.require(PERSON_WRITE).await?;
-    let role = check_role(current.id, &input).await?;
-    let updated = crate::sql::query(
-        "update person_note set body = $3, visibility = $4, role_id = $5, pinned = $6, updated_at = now()
-         where id = $1 and author_account_id = $2",
-    )
-    .bind(id)
-    .bind(current.id)
-    .bind(text)
-    .bind(input.visibility)
-    .bind(role)
-    .bind(input.pinned).exec()
+    let mut note = PersonNote::find_or_fail(id).await?;
+    current.authorize(PersonNotePolicy::update, &note).await?;
+    let role_id = check_role(current.id, &input).await?;
+    update!(note {
+        body: text,
+        visibility: input.visibility,
+        role_id,
+        pinned: input.pinned,
+        edited_at: laravel::now(),
+    })
     .await?;
-    if updated == 0 {
-        Err(AppError::NotFound)
-    } else {
-        Ok(StatusCode::NO_CONTENT)
-    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Toglie una propria nota. Permesso `person.write`.
@@ -207,16 +215,8 @@ pub async fn update(
     responses((status = 204, description = "Tolta"),
               (status = 404, body = ErrorBody, description = "`not_found`: inesistente o di un altro autore")))]
 pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
-    let removed =
-        crate::sql::query("delete from person_note where id = $1 and author_account_id = $2")
-            .bind(id)
-            .bind(current.id)
-            .exec()
-            .await?;
-    if removed == 0 {
-        Err(AppError::NotFound)
-    } else {
-        Ok(StatusCode::NO_CONTENT)
-    }
+    let note = PersonNote::find_or_fail(id).await?;
+    current.authorize(PersonNotePolicy::update, &note).await?;
+    note.delete().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
