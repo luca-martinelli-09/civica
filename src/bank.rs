@@ -16,10 +16,15 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::model::{create, update};
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::PAYMENT_RECORD;
+use crate::models::{self, PaymentPolicy};
+use crate::support::time::{from_naive, to_naive};
 use crate::tabular::{Cell, parse_date, read};
 
 /// Importo scritto dalla banca: `1.234,56`, `-12,00`, `1234.56`, `1.500`, con o senza `€`. Il
@@ -95,9 +100,9 @@ pub struct ImportQuery {
 
 /// L'entità di un conto bancario.
 pub(crate) async fn bank_entity(account: Uuid) -> Result<Uuid, AppError> {
-    crate::sql::query("select legal_entity_id from cash_account where id = $1 and kind = 'bank'")
-        .bind(account)
-        .scalar_optional()
+    db::table("cash_account")
+        .filter(col("id").eq(account) & col("kind").eq("bank"))
+        .value("legal_entity_id")
         .await?
         .ok_or(AppError::NotFound)
 }
@@ -113,6 +118,8 @@ pub struct BankImport {
 /// Abbina un'entrata a un bonifico già registrato: stesso importo, stessa entità, data entro una
 /// settimana prima o tre giorni dopo, non ancora abbinato.
 async fn auto_match(id: Uuid) -> Result<bool, AppError> {
+    // SQL: sceglie e abbina l'incasso in una sola istruzione (`update … from` con ordine e limite),
+    // così due importazioni insieme non abbinano lo stesso bonifico a due righe
     let done = crate::sql::query(
         "update bank_transaction t set payment_id = p.id, matched_at = now()
          from (select p.id from payment p, bank_transaction b
@@ -127,6 +134,7 @@ async fn auto_match(id: Uuid) -> Result<bool, AppError> {
     .bind(id).exec()
     .await?;
     // l'incasso registrato a mano ora sa su quale conto è arrivato
+    // SQL: `update … from` con la riga dell'estratto, in una sola istruzione
     crate::sql::query(
         "update payment p set cash_account_id = t.cash_account_id from bank_transaction t
          where t.id = $1 and p.id = t.payment_id and p.cash_account_id is null",
@@ -148,7 +156,7 @@ pub async fn import(
     body: Bytes,
 ) -> Result<Json<BankImport>, AppError> {
     // il permesso prima di leggere il file: leggerlo costa
-    current.require(PAYMENT_RECORD).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
     let table = read(&body)?;
     let Some((head, rows)) = table.split_first() else {
         return Err(AppError::ImportUnreadable);
@@ -197,6 +205,7 @@ pub async fn import(
             .and_modify(|n| *n += 1)
             .or_insert(0);
         let repeat = *repeat;
+        // SQL: impronta calcolata dal database e `on conflict do nothing … returning id`
         let id: Option<Uuid> = crate::sql::query(
             "insert into bank_transaction (legal_entity_id, cash_account_id, booked_on, amount_cents, description,
                                            counterparty, fingerprint)
@@ -239,13 +248,24 @@ pub struct BankAccount {
 #[utoipa::path(get, path = "/bank/accounts", tag = "money", security(("session" = [])),
     responses((status = 200, body = Vec<BankAccount>)))]
 pub async fn accounts(current: CurrentAccount) -> Result<Json<Vec<BankAccount>>, AppError> {
-    current.require(PAYMENT_RECORD).await?;
-    let rows = crate::sql::query(
-        "select id, legal_entity_id, kind, name from cash_account where active order by kind, name",
-    )
-    .all()
-    .await?;
-    Ok(Json(rows))
+    current.authorize(PaymentPolicy::record, ()).await?;
+    let rows: Vec<(Uuid, Uuid, String, String)> = db::table("cash_account")
+        .select(["id", "legal_entity_id", "kind", "name"])
+        .filter(col("active").eq(true))
+        .order_by("kind")
+        .order_by("name")
+        .get()
+        .await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|(id, legal_entity_id, kind, name)| BankAccount {
+                id,
+                legal_entity_id,
+                kind,
+                name,
+            })
+            .collect(),
+    ))
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -305,8 +325,9 @@ pub async fn list(
     current: CurrentAccount,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Vec<BankTransaction>>, AppError> {
-    current.require(PAYMENT_RECORD).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
     let entity = bank_entity(q.cash_account_id).await?;
+    // SQL: sei join per dire cosa è diventata ogni riga
     let rows: Vec<TransactionRow> = crate::sql::query(
         "select t.id, t.booked_on, t.amount_cents, t.description, t.counterparty, t.payment_id,
                 num_nonnulls(t.payment_id, t.expense_id, t.cash_entry_id, t.cash_transfer_id) > 0,
@@ -389,6 +410,7 @@ fn propose(candidates: Vec<Suggestion>, amount: i64) -> (Vec<Suggestion>, Vec<Su
 /// Rate aperte dell'entità, dalla più vecchia, la cui persona (o un suo tutore che paga) ha il
 /// cognome nella causale.
 async fn candidates(entity: Uuid, text: &str) -> Result<Vec<Suggestion>, AppError> {
+    // SQL: sottoquery sul residuo e sui tutori col cognome nella causale (`ilike`)
     Ok(crate::sql::query(
         "select * from (
              select i.id as installment_id, c.person_id, pe.first_name || ' ' || pe.last_name as person_name,
@@ -438,20 +460,23 @@ pub async fn confirm(
     Json(m): Json<MatchInput>,
 ) -> Result<(axum::http::StatusCode, Json<Matched>), AppError> {
     let invalid = |d: &str| AppError::PaymentInvalid(d.into());
-    current.require(PAYMENT_RECORD).await?;
-    let (entity, account, booked_on, amount, matched): (Uuid, Uuid, NaiveDate, i64, bool) =
-        crate::sql::query(
-            "select legal_entity_id, cash_account_id, booked_on, amount_cents,
-                num_nonnulls(payment_id, expense_id, cash_entry_id, cash_transfer_id) > 0
-         from bank_transaction where id = $1 for update",
-        )
-        .bind(id)
-        .optional()
+    current.authorize(PaymentPolicy::record, ()).await?;
+    let row = models::BankTransaction::query()
+        .filter(models::BankTransaction::id.eq(id))
+        .lock_for_update()
+        .first()
         .await?
         .ok_or(AppError::NotFound)?;
-    if matched || amount <= 0 {
+    let (entity, account, booked_on, amount) = (
+        row.legal_entity_id,
+        row.cash_account_id,
+        to_naive(row.booked_on),
+        row.amount_cents,
+    );
+    if row.assigned() || amount <= 0 {
         return Err(invalid("movimento già abbinato o in uscita"));
     }
+    // SQL: lucchetto sulle rate (`for update of i`) col residuo dagli incassi validi
     let open: Vec<(Uuid, i64)> = crate::sql::query(
         "select i.id,
                 i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
@@ -468,31 +493,24 @@ pub async fn confirm(
         return Err(invalid("rate dell'entità"));
     }
     let parts = crate::payments::allocate(amount, &open).map_err(AppError::PaymentInvalid)?;
-    let payment: Uuid = crate::sql::query(
-        "insert into payment (legal_entity_id, payer_person_id, method, amount_cents, status, received_on,
-                              recorded_by_account_id, note, cash_account_id)
-         values ($1, $2, 'bank_transfer', $3, 'succeeded', $4, $5, 'Da estratto conto', $6) returning id",
-    )
-    .bind(entity)
-    .bind(m.payer_person_id)
-    .bind(amount)
-    .bind(booked_on)
-    .bind(current.id)
-    .bind(account).scalar_one()
-    .await?;
-    for (installment, part) in &parts {
-        crate::sql::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2, $3)")
-            .bind(payment)
-            .bind(installment)
-            .bind(part).exec()
-            .await?;
-    }
-    crate::sql::query(
-        "update bank_transaction set payment_id = $2, matched_at = now() where id = $1",
-    )
-    .bind(id)
-    .bind(payment)
-    .exec()
+    let payment = create!(models::Payment {
+        legal_entity_id: entity,
+        payer_person_id: m.payer_person_id,
+        method: "bank_transfer",
+        amount_cents: amount,
+        status: "succeeded",
+        received_on: from_naive(booked_on),
+        recorded_by_account_id: current.id,
+        note: "Da estratto conto",
+        cash_account_id: account,
+    })
+    .await?
+    .id;
+    crate::payments::allocate_to(payment, &parts).await?;
+    update!(models::BankTransaction::query().filter(models::BankTransaction::id.eq(id)) {
+        payment_id: payment,
+        matched_at: laravel::now().timestamp(),
+    })
     .await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
     let receipt = crate::receipts::issue(&current.tenant, payment, &origin).await?;

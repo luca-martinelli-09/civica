@@ -4,6 +4,7 @@
 mod account;
 mod affiliation_body;
 mod auth_token;
+mod bank_transaction;
 mod brand_asset;
 mod branding;
 mod card;
@@ -66,6 +67,7 @@ mod widget;
 pub use account::Account;
 pub use affiliation_body::{AffiliationBody, AffiliationBodyPolicy};
 pub use auth_token::AuthToken;
+pub use bank_transaction::BankTransaction;
 pub use brand_asset::BrandAsset;
 pub use branding::Branding;
 pub use card::{Card, CardPolicy};
