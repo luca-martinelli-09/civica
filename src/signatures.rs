@@ -3,30 +3,32 @@
 //! dichiarazione che l'altro è d'accordo, o servono entrambi. Firmano i tutori con tutela in corso
 //! e `can_sign`; ogni firma si registra per tutore, solo in aggiunta.
 
-use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
+use laravel::db::{self, col, values};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::enrollments::SignatureInput;
 use crate::error::{AppError, ErrorBody};
+use crate::models::{GuardianSignature, Guardianship};
 use crate::permissions::PERSON_WRITE;
+use crate::support::time::to_utc;
 
 pub const RULES: [&str; 3] = ["one", "one_with_declaration", "both"];
 
 /// Tutori che oggi possono firmare per il minore.
 pub(crate) async fn signing_guardians(ward: Uuid) -> Result<Vec<Uuid>, AppError> {
-    Ok(crate::sql::query(
-        "select guardian_id from guardianship where ward_id = $1 and can_sign
-           and valid_from <= current_date and (valid_to is null or valid_to >= current_date)",
-    )
-    .bind(ward)
-    .scalar_all()
-    .await?)
+    Ok(Guardianship::query()
+        .filter(Guardianship::ward_id.eq(ward) & Guardianship::can_sign.eq(true))
+        .filter(db::raw!(
+            "valid_from <= current_date and (valid_to is null or valid_to >= current_date)"
+        ))
+        .pluck(Guardianship::guardian_id)
+        .await?)
 }
 
 /// Le firme raccolte (tutore, dichiarazione) bastano per la regola?
@@ -52,22 +54,21 @@ pub(crate) async fn record(
     if !signing_guardians(ward).await?.contains(&sig.guardian_id) {
         return Err(AppError::SignatureNotAllowed);
     }
-    crate::sql::query(
-        "insert into guardian_signature (person_id, guardian_id, subject_table, subject_id, declaration, channel)
-         values ($1, $2, $3, $4, $5, $6)
-         on conflict (tenant_id, subject_table, subject_id, guardian_id) do nothing",
-    )
-    .bind(ward)
-    .bind(sig.guardian_id)
-    .bind(subject_table)
-    .bind(subject)
-    .bind(sig.declaration)
-    .bind(channel).exec()
-    .await?;
+    // una firma già data resta com'è: l'unico vincolo unico oltre alla chiave è tutore e soggetto
+    db::table("guardian_signature")
+        .insert_or_ignore(values! {
+            person_id: ward,
+            guardian_id: sig.guardian_id,
+            subject_table: subject_table,
+            subject_id: subject,
+            declaration: sig.declaration,
+            channel: channel,
+        })
+        .await?;
     Ok(())
 }
 
-#[derive(Serialize, Default, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, Default, utoipa::ToSchema)]
 pub struct Signature {
     pub guardian_id: Uuid,
     pub name: String,
@@ -86,7 +87,7 @@ pub struct DocumentSignatures {
     pub complete: bool,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct GuardianRef {
     pub id: Uuid,
     pub name: String,
@@ -103,23 +104,36 @@ pub(crate) async fn of_document(
             ..Default::default()
         });
     };
-    let signed: Vec<Signature> = crate::sql::query(
-        "select s.guardian_id, g.first_name || ' ' || g.last_name as name, s.declaration, s.signed_at
-         from guardian_signature s join person g on g.tenant_id = s.tenant_id and g.id = s.guardian_id
-         where s.subject_table = 'issued_document' and s.subject_id = $1 order by s.signed_at",
-    )
-    .bind(document).all()
-    .await?;
-    let guardians: Vec<GuardianRef> = crate::sql::query(
-        "select g.id, g.first_name || ' ' || g.last_name as name
-         from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
-         where t.ward_id = $1 and t.can_sign
-           and t.valid_from <= current_date and (t.valid_to is null or t.valid_to >= current_date)
-         order by g.last_name, g.first_name",
-    )
-    .bind(ward)
-    .all()
-    .await?;
+    let signed: Vec<Signature> = GuardianSignature::query()
+        .filter(GuardianSignature::subject_table.eq("issued_document"))
+        .filter(GuardianSignature::subject_id.eq(document))
+        .with(GuardianSignature::guardian)
+        .order_by(GuardianSignature::signed_at)
+        .get()
+        .await?
+        .into_iter()
+        .map(|s| Signature {
+            guardian_id: s.guardian_id,
+            name: format!("{} {}", s.guardian.first_name, s.guardian.last_name),
+            declaration: s.declaration,
+            signed_at: to_utc(s.signed_at),
+        })
+        .collect();
+    let guardians: Vec<GuardianRef> = db::table("guardianship as t")
+        .join(
+            "person as g",
+            col("g.tenant_id").eq(col("t.tenant_id")) & col("g.id").eq(col("t.guardian_id")),
+        )
+        .select(["g.id"])
+        .add_select([db::raw!("g.first_name || ' ' || g.last_name").alias("name")])
+        .filter(col("t.ward_id").eq(ward) & col("t.can_sign").eq(true))
+        .filter(db::raw!(
+            "t.valid_from <= current_date and (t.valid_to is null or t.valid_to >= current_date)"
+        ))
+        .order_by("g.last_name")
+        .order_by("g.first_name")
+        .get()
+        .await?;
     let ids: Vec<Uuid> = guardians.iter().map(|g| g.id).collect();
     let pairs: Vec<(Uuid, bool)> = signed
         .iter()
@@ -148,13 +162,11 @@ pub async fn sign_document(
     Json(sig): Json<SignatureInput>,
 ) -> Result<StatusCode, AppError> {
     current.require(PERSON_WRITE).await?;
-    let ward: Option<Uuid> = crate::sql::query(
-        "select person_id from issued_document where id = $1 and person_id is not null",
-    )
-    .bind(id)
-    .scalar_optional()
-    .await?;
-    let ward = ward.ok_or(AppError::NotFound)?;
+    let ward: Uuid = db::table("issued_document")
+        .filter(col("id").eq(id) & col("person_id").is_not_null())
+        .value("person_id")
+        .await?
+        .ok_or(AppError::NotFound)?;
     record("issued_document", id, ward, &sig, "desk").await?;
     Ok(StatusCode::NO_CONTENT)
 }
