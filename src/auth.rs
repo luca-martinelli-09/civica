@@ -117,7 +117,6 @@ impl CurrentAccount {
     ) -> Result<T, E> {
         crate::tenancy::run_by(self.tenant.id, Some(self.id), self.operator_id, work).await
     }
-
 }
 
 impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
