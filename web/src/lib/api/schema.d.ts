@@ -4722,10 +4722,10 @@ export interface paths {
             cookie?: never;
         };
         /** Organizzazioni dell'ente, cercate per nome o codice fiscale. Permesso `person.read`. */
-        get: operations["relations.organizations"];
+        get: operations["organizations.index"];
         put?: never;
         /** Nuova organizzazione. Permesso `person.write`. */
-        post: operations["relations.create_organization"];
+        post: operations["organizations.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4741,7 +4741,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un'organizzazione. Permesso `person.write`. */
-        put: operations["relations.update_organization"];
+        put: operations["organizations.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4952,7 +4952,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuova relazione. Permesso `person.write`. */
-        post: operations["relations.create"];
+        post: operations["person_relations.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4969,7 +4969,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiude oggi una relazione in corso. Permesso `person.write`. */
-        post: operations["relations.end"];
+        post: operations["person_relations.end"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5611,7 +5611,7 @@ export interface paths {
             cookie?: never;
         };
         /** Relazioni di una persona, nei due versi. Permesso `person.read`. */
-        get: operations["relations.of_person"];
+        get: operations["person_relations.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7160,10 +7160,10 @@ export interface paths {
             cookie?: never;
         };
         /** Tipi di relazione dell'ente. Permesso `person.read`. */
-        get: operations["relations.relation_types"];
+        get: operations["relation_types.index"];
         put?: never;
         /** Nuovo tipo di relazione. Permesso `structure.manage`. */
-        post: operations["relations.create_relation_type"];
+        post: operations["relation_types.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -24619,7 +24619,7 @@ export interface operations {
             };
         };
     };
-    "relations.organizations": {
+    "organizations.index": {
         parameters: {
             query?: {
                 q?: string;
@@ -24640,7 +24640,7 @@ export interface operations {
             };
         };
     };
-    "relations.create_organization": {
+    "organizations.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -24672,7 +24672,7 @@ export interface operations {
             };
         };
     };
-    "relations.update_organization": {
+    "organizations.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -25042,7 +25042,7 @@ export interface operations {
             };
         };
     };
-    "relations.create": {
+    "person_relations.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -25083,7 +25083,7 @@ export interface operations {
             };
         };
     };
-    "relations.end": {
+    "person_relations.end": {
         parameters: {
             query?: never;
             header?: never;
@@ -26543,7 +26543,7 @@ export interface operations {
             };
         };
     };
-    "relations.of_person": {
+    "person_relations.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -29333,7 +29333,7 @@ export interface operations {
             };
         };
     };
-    "relations.relation_types": {
+    "relation_types.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -29352,7 +29352,7 @@ export interface operations {
             };
         };
     };
-    "relations.create_relation_type": {
+    "relation_types.store": {
         parameters: {
             query?: never;
             header?: never;

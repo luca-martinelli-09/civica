@@ -15677,7 +15677,7 @@
           "persons"
         ],
         "summary": "Organizzazioni dell'ente, cercate per nome o codice fiscale. Permesso `person.read`.",
-        "operationId": "relations.organizations",
+        "operationId": "organizations.index",
         "parameters": [
           {
             "name": "q",
@@ -15714,7 +15714,7 @@
           "persons"
         ],
         "summary": "Nuova organizzazione. Permesso `person.write`.",
-        "operationId": "relations.create_organization",
+        "operationId": "organizations.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -15760,7 +15760,7 @@
           "persons"
         ],
         "summary": "Modifica un'organizzazione. Permesso `person.write`.",
-        "operationId": "relations.update_organization",
+        "operationId": "organizations.update",
         "parameters": [
           {
             "name": "organization",
@@ -16329,7 +16329,7 @@
           "persons"
         ],
         "summary": "Nuova relazione. Permesso `person.write`.",
-        "operationId": "relations.create",
+        "operationId": "person_relations.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16385,7 +16385,7 @@
           "persons"
         ],
         "summary": "Chiude oggi una relazione in corso. Permesso `person.write`.",
-        "operationId": "relations.end",
+        "operationId": "person_relations.end",
         "parameters": [
           {
             "name": "person_relation",
@@ -18686,7 +18686,7 @@
           "persons"
         ],
         "summary": "Relazioni di una persona, nei due versi. Permesso `person.read`.",
-        "operationId": "relations.of_person",
+        "operationId": "person_relations.index",
         "parameters": [
           {
             "name": "person",
@@ -22873,7 +22873,7 @@
           "persons"
         ],
         "summary": "Tipi di relazione dell'ente. Permesso `person.read`.",
-        "operationId": "relations.relation_types",
+        "operationId": "relation_types.index",
         "responses": {
           "200": {
             "description": "",
@@ -22900,7 +22900,7 @@
           "persons"
         ],
         "summary": "Nuovo tipo di relazione. Permesso `structure.manage`.",
-        "operationId": "relations.create_relation_type",
+        "operationId": "relation_types.store",
         "requestBody": {
           "content": {
             "application/json": {
