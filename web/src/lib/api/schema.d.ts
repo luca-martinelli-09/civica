@@ -4243,10 +4243,10 @@ export interface paths {
             cookie?: never;
         };
         /** Tipi di offerta dell'ente, con gli stati validi e da dove vengono. Permesso `person.read`. */
-        get: operations["offer_types.list"];
+        get: operations["offer_types.index"];
         put?: never;
         /** Nuovo tipo di offerta. Permesso `structure.manage`. */
-        post: operations["offer_types.create"];
+        post: operations["offer_types.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -23464,7 +23464,7 @@ export interface operations {
             };
         };
     };
-    "offer_types.list": {
+    "offer_types.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -23483,7 +23483,7 @@ export interface operations {
             };
         };
     };
-    "offer_types.create": {
+    "offer_types.store": {
         parameters: {
             query?: never;
             header?: never;

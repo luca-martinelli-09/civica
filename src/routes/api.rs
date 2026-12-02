@@ -17,7 +17,7 @@ use crate::http::handlers::{
     legal_entities, membership_applications, membership_book, membership_categories,
     membership_fees, membership_periods, membership_ratifications, membership_renewals,
     membership_status_rules, membership_types, memberships, merges, my_locale, national_holidays,
-    not_duplicates, notes, notices, option_lists, organizations, person_access,
+    not_duplicates, notes, notices, offer_types, option_lists, organizations, person_access,
     person_anonymizations, person_cards, person_checks, person_conditions, person_consents,
     person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
     person_issued_documents, person_labels, person_relations, person_relationships,
@@ -299,7 +299,7 @@ fn routes_1() -> Api {
         .routes(routes!(person_conditions::check))
         .routes(routes!(terms::index, terms::update))
         .routes(routes!(resolved_terms::index))
-        .routes(routes!(offer_types::list, offer_types::create))
+        .routes(routes!(offer_types::index, offer_types::store))
         .routes(routes!(offer_types::update))
         .routes(routes!(offer_types::inherited))
         .routes(routes!(config_exports::show))

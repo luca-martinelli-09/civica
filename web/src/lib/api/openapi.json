@@ -13860,7 +13860,7 @@
           "structure"
         ],
         "summary": "Tipi di offerta dell'ente, con gli stati validi e da dove vengono. Permesso `person.read`.",
-        "operationId": "offer_types.list",
+        "operationId": "offer_types.index",
         "responses": {
           "200": {
             "description": "",
@@ -13887,7 +13887,7 @@
           "structure"
         ],
         "summary": "Nuovo tipo di offerta. Permesso `structure.manage`.",
-        "operationId": "offer_types.create",
+        "operationId": "offer_types.store",
         "requestBody": {
           "content": {
             "application/json": {

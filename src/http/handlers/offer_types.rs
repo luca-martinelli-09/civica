@@ -3,118 +3,23 @@
 //! recupero, un allenamento saltato per infortunio non conta né come presenza né come assenza.
 //! Un tipo senza stati propri eredita quelli predefiniti, con il risolutore dei livelli.
 
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, values};
+use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
-use serde::{Deserialize, Serialize};
+use laravel::prelude::{Authorizable as _, Valid};
+use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::actions::offer_types::{
+    AttendanceState, OccurrencePolicy, OccurrenceState, default_attendance, default_occurrence,
+};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::levels::{self, Level, Origin};
 use crate::models::{self, OfferTypePolicy};
+
 const DELIVERIES: [&str; 4] = ["group", "individual", "shifts", "membership"];
-
-#[derive(Serialize, Deserialize, Clone, utoipa::ToSchema)]
-pub struct AttendanceState {
-    pub code: String,
-    pub label: String,
-    pub counts_as_present: bool,
-    pub counts_as_absence: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, utoipa::ToSchema)]
-pub struct OccurrenceState {
-    pub code: String,
-    pub label: String,
-    /// La lezione o l'allenamento conta come svolto (monte ore, compenso del maestro).
-    pub counts_as_held: bool,
-    /// Dà diritto a un recupero.
-    pub generates_recovery: bool,
-    /// Conta come assenza di chi partecipa.
-    pub counts_as_absence: bool,
-}
-
-/// Regola del registro (analisi §15.4.1): il recupero per assenza.
-#[derive(Serialize, Deserialize, Clone, utoipa::ToSchema)]
-pub struct OccurrencePolicy {
-    /// Un'assenza avvisata in tempo dà diritto al recupero.
-    #[serde(default)]
-    pub absence_recovery: bool,
-    /// Ore di preavviso minimo della famiglia.
-    #[serde(default = "day")]
-    pub notice_hours: i32,
-    /// Recuperi per assenza al massimo per periodo; assente = senza limite.
-    pub max_per_period: Option<i32>,
-    /// Durata del periodo in mesi dall'inizio dell'anno (4 = quadrimestri).
-    #[serde(default = "four")]
-    pub period_months: i32,
-    /// Il recupero va fatto entro la fine del periodo, poi decade.
-    #[serde(default = "yes")]
-    pub expires_at_period_end: bool,
-}
-
-fn day() -> i32 {
-    24
-}
-
-fn four() -> i32 {
-    4
-}
-
-impl Default for OccurrencePolicy {
-    fn default() -> Self {
-        serde_json::from_value(serde_json::json!({})).expect("predefiniti")
-    }
-}
-
-/// Predefiniti della piattaforma (livello `platform`).
-pub(crate) fn default_attendance() -> Vec<AttendanceState> {
-    let s = |code: &str, label: &str, present, absence| AttendanceState {
-        code: code.into(),
-        label: label.into(),
-        counts_as_present: present,
-        counts_as_absence: absence,
-    };
-    vec![
-        s("present", "Presente", true, false),
-        s("absent", "Assente", false, true),
-        s("justified", "Assente giustificato", false, false),
-        s("late", "In ritardo", true, false),
-    ]
-}
-
-pub(crate) fn default_occurrence() -> Vec<OccurrenceState> {
-    let s = |code: &str, label: &str, held, recovery, absence| OccurrenceState {
-        code: code.into(),
-        label: label.into(),
-        counts_as_held: held,
-        generates_recovery: recovery,
-        counts_as_absence: absence,
-    };
-    vec![
-        s("held", "Svolta", true, false, false),
-        s(
-            "cancelled_by_staff",
-            "Annullata dall'insegnante",
-            false,
-            true,
-            false,
-        ),
-        s(
-            "cancelled_by_family",
-            "Annullata dalla famiglia",
-            false,
-            false,
-            true,
-        ),
-        s("holiday", "Festività", false, false, false),
-    ]
-}
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct AttendanceSetting {
@@ -151,12 +56,14 @@ pub struct OfferType {
     pub occurrence: OccurrenceSetting,
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct OfferTypeInput {
     pub code: String,
     pub name: String,
     pub delivery: String,
-    #[serde(default = "yes")]
+    #[serde(default = "crate::http::handlers::option_lists::yes")]
     pub active: bool,
     pub guardian_signature_rule: Option<String>,
     #[serde(default)]
@@ -171,10 +78,6 @@ pub struct OfferTypeInput {
     /// Assenti = ereditati.
     pub attendance_states: Option<Vec<AttendanceState>>,
     pub occurrence_states: Option<Vec<OccurrenceState>>,
-}
-
-fn yes() -> bool {
-    true
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -272,7 +175,7 @@ fn check(t: &OfferTypeInput) -> Result<String, AppError> {
 /// Tipi di offerta dell'ente, con gli stati validi e da dove vengono. Permesso `person.read`.
 #[utoipa::path(get, path = "/offer-types", tag = "structure", security(("session" = [])),
     responses((status = 200, body = Vec<OfferType>)))]
-pub async fn list(current: CurrentAccount) -> Result<Json<Vec<OfferType>>, AppError> {
+pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<OfferType>>> {
     current.authorize(OfferTypePolicy::view_any, ()).await?;
     let locale = &current.tenant.default_locale;
     let types = models::OfferType::query()
@@ -347,10 +250,10 @@ fn code_taken(e: laravel::Error) -> AppError {
     responses((status = 201, body = OfferTypeSaved),
               (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `offer_type.invalid`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
-pub async fn create(
+pub async fn store(
     current: CurrentAccount,
-    Json(t): Json<OfferTypeInput>,
-) -> Result<(StatusCode, Json<OfferTypeSaved>), AppError> {
+    Valid(t): Valid<OfferTypeInput>,
+) -> laravel::Result<Created<OfferTypeSaved>> {
     let code = check(&t)?;
     current.authorize(OfferTypePolicy::manage, ()).await?;
     let name_i18n = serde_json::json!({ current.tenant.default_locale.as_str(): t.name.trim() });
@@ -372,7 +275,7 @@ pub async fn create(
     })
     .await
     .map_err(code_taken)?;
-    Ok((StatusCode::CREATED, Json(OfferTypeSaved { id: created.id })))
+    Ok(Created(OfferTypeSaved { id: created.id }))
 }
 
 /// Modifica un tipo di offerta; stati assenti = tornano quelli ereditati. Permesso `structure.manage`.
@@ -381,15 +284,15 @@ pub async fn create(
     responses((status = 204, description = "Salvato"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(t): Json<OfferTypeInput>,
-) -> Result<StatusCode, AppError> {
+    offer_type: models::OfferType,
+    Valid(t): Valid<OfferTypeInput>,
+) -> laravel::Result<NoContent> {
     let code = check(&t)?;
     current.authorize(OfferTypePolicy::manage, ()).await?;
     let (locale, name) = (&current.tenant.default_locale, t.name.trim());
     // il nome nella lingua si fonde con le altre lingue nella stessa istruzione
-    let done = models::OfferType::query()
-        .filter(models::OfferType::id.eq(id))
+    models::OfferType::query()
+        .filter(models::OfferType::id.eq(offer_type.id))
         .update_values(values! {
             code: code,
             name_i18n: db::raw!("name_i18n || jsonb_build_object({locale}::text, {name}::text)"),
@@ -405,10 +308,7 @@ pub async fn update(
         })
         .await
         .map_err(code_taken)?;
-    if done == 0 {
-        return Err(AppError::NotFound);
-    }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -421,7 +321,7 @@ pub struct InheritedStates {
 /// Permesso `person.read`.
 #[utoipa::path(get, path = "/offer-types/inherited", tag = "structure", security(("session" = [])),
     responses((status = 200, body = InheritedStates)))]
-pub async fn inherited(current: CurrentAccount) -> Result<Json<InheritedStates>, AppError> {
+pub async fn inherited(current: CurrentAccount) -> laravel::Result<Json<InheritedStates>> {
     current.authorize(OfferTypePolicy::view_any, ()).await?;
     Ok(Json(InheritedStates {
         attendance: AttendanceSetting {

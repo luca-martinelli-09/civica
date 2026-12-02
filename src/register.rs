@@ -15,12 +15,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::actions::offer_types::{AttendanceState, OccurrenceState};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{
     Assignment, Enrollment, Occurrence, OccurrencePolicy, Offer, OfferPolicy, RecoveryCredit,
 };
-use crate::offer_types::{AttendanceState, OccurrenceState};
 use crate::permissions::{OCCURRENCE_RECORD, PERSON_READ, has};
 use crate::support::time::{from_utc, to_naive, to_utc};
 
@@ -346,7 +346,7 @@ pub struct OccurrenceRow {
 
 /// L'etichetta dello stato, dal tipo di offerta o dai predefiniti.
 fn with_labels(rows: Vec<OccurrenceRow>) -> Vec<OccurrenceRow> {
-    let defaults = crate::offer_types::default_occurrence();
+    let defaults = crate::actions::offer_types::default_occurrence();
     rows.into_iter()
         .map(|r| {
             let states: Vec<OccurrenceState> = r
@@ -472,10 +472,10 @@ async fn states_of(offer: Uuid) -> Result<(Vec<OccurrenceState>, Vec<AttendanceS
         .unwrap_or((None, None));
     let occ = occ
         .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_else(crate::offer_types::default_occurrence);
+        .unwrap_or_else(crate::actions::offer_types::default_occurrence);
     let att = att
         .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_else(crate::offer_types::default_attendance);
+        .unwrap_or_else(crate::actions::offer_types::default_attendance);
     Ok((occ, att))
 }
 

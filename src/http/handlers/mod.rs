@@ -49,6 +49,7 @@ pub mod national_holidays;
 pub mod not_duplicates;
 pub mod notes;
 pub mod notices;
+pub mod offer_types;
 pub mod option_lists;
 pub mod organizations;
 pub mod person_access;
