@@ -1,7 +1,6 @@
 //! Organizzazioni esterne e relazioni configurabili: una persona delegata al ritiro di un minore,
 //! un familiare, il referente di un'azienda o di un Comune.
 
-use crate::sql::Fetch as _;
 use axum::Json;
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
@@ -11,15 +10,16 @@ use serde_json::json;
 use uuid::Uuid;
 
 use laravel::auth::Authorizable as _;
+use laravel::db;
 use laravel::model::{create, update};
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
-use crate::models::{self, OrganizationPolicy};
-use crate::permissions::{PERSON_READ, PERSON_WRITE, STRUCTURE_MANAGE};
+use crate::models::{self, OrganizationPolicy, PersonRelationPolicy, RelationTypePolicy};
+use crate::support::time::from_naive;
 
-const NAME: &str = "coalesce(name_i18n ->> $1, name_i18n ->> 'it', (select value from jsonb_each_text(name_i18n) limit 1))";
+pub use crate::models::RelationTarget;
 
 fn trim(v: Option<String>) -> Option<String> {
     v.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
@@ -169,7 +169,7 @@ pub async fn update_organization(
 
 // ───────────────────────── Tipi di relazione ─────────────────────────
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct RelationType {
     pub id: Uuid,
     pub code: String,
@@ -184,21 +184,16 @@ pub struct RelationType {
 #[utoipa::path(get, path = "/relation-types", tag = "persons", security(("session" = [])),
     responses((status = 200, body = Vec<RelationType>)))]
 pub async fn relation_types(current: CurrentAccount) -> Result<Json<Vec<RelationType>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query_built(&format!(
-        "select id, code, {NAME} as name, target, requires_document, active from relation_type order by not active, 3"
-    ))
-    .bind(&current.tenant.default_locale).all()
-    .await?;
+    current.authorize(RelationTypePolicy::view_any, ()).await?;
+    let rows = db::table("relation_type")
+        .select(["id", "code"])
+        .add_select([models::name_in(&current.tenant.default_locale).alias("name")])
+        .add_select(["target", "requires_document", "active"])
+        .order_by(db::raw!("not active").asc())
+        .order_by("name")
+        .get()
+        .await?;
     Ok(Json(rows))
-}
-
-#[derive(Clone, Copy, Deserialize, sqlx::Type, utoipa::ToSchema)]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
-#[serde(rename_all = "snake_case")]
-pub enum RelationTarget {
-    Person,
-    Organization,
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -236,23 +231,20 @@ pub async fn create_relation_type(
     if name.is_empty() {
         return Err(AppError::NameRequired);
     }
-    current.require(STRUCTURE_MANAGE).await?;
-    let id = crate::sql::query(
-        "insert into relation_type (code, name_i18n, target, requires_document, active)
-         values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6) returning id",
-    )
-    .bind(code)
-    .bind(&current.tenant.default_locale)
-    .bind(name)
-    .bind(t.target)
-    .bind(t.requires_document)
-    .bind(t.active)
-    .scalar_one()
+    current.authorize(RelationTypePolicy::create, ()).await?;
+    let id = create!(models::RelationType {
+        code,
+        name_i18n: json!({ current.tenant.default_locale.as_str(): name }),
+        target: t.target,
+        requires_document: t.requires_document,
+        active: t.active,
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_unique_violation() => AppError::CodeTaken,
-        _ => e.into(),
-    })?;
+    .map_err(|e| match crate::sql::is_unique_violation(&e) {
+        true => AppError::CodeTaken,
+        false => e.into(),
+    })?
+    .id;
     Ok((StatusCode::CREATED, Json(RelationSaved { id })))
 }
 
@@ -281,9 +273,14 @@ pub async fn of_person(
     current: CurrentAccount,
     Path(person): Path<Uuid>,
 ) -> Result<Json<Vec<PersonRelation>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query_built(&format!(
-        "select r.id, (select {NAME} from relation_type t where t.tenant_id = r.tenant_id and t.id = r.relation_type_id) as type_name,
+    use crate::sql::Fetch as _;
+    current
+        .authorize(PersonRelationPolicy::view_any, ())
+        .await?;
+    // SQL: nome del tipo dal jsonb i18n e nome dell'altra parte scelto secondo il verso (case e coalesce su sottoquery)
+    let rows = crate::sql::query(
+        "select r.id, (select coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it', (select value from jsonb_each_text(t.name_i18n) limit 1))
+                       from relation_type t where t.tenant_id = r.tenant_id and t.id = r.relation_type_id) as type_name,
                 case when r.person_id = $2 then 'outgoing' else 'incoming' end as direction,
                 case when r.person_id = $2 then r.related_person_id else r.person_id end as other_person_id,
                 case when r.person_id = $2 then r.related_organization_id end as other_organization_id,
@@ -292,10 +289,11 @@ pub async fn of_person(
                             and p.id = case when r.person_id = $2 then r.related_person_id else r.person_id end)) as other_name,
                 r.valid_from, r.valid_to, r.note, (r.valid_to is null or r.valid_to >= current_date) as active
          from person_relation r where r.person_id = $2 or r.related_person_id = $2
-         order by 10 desc, r.valid_from desc"
-    ))
+         order by 10 desc, r.valid_from desc",
+    )
     .bind(&current.tenant.default_locale)
-    .bind(person).all()
+    .bind(person)
+    .all()
     .await?;
     Ok(Json(rows))
 }
@@ -326,38 +324,40 @@ pub async fn create(
     if r.valid_to.is_some_and(|to| to < from) {
         return Err(AppError::DatesInvalid);
     }
-    current.require(PERSON_WRITE).await?;
-    let target: String =
-        crate::sql::query("select target from relation_type where id = $1 and active")
-            .bind(r.relation_type_id)
-            .scalar_optional()
-            .await?
-            .ok_or(AppError::NotFound)?;
-    let fits = match target.as_str() {
-        "person" => r.related_person_id.is_some() && r.related_organization_id.is_none(),
-        _ => r.related_organization_id.is_some() && r.related_person_id.is_none(),
+    current.authorize(PersonRelationPolicy::create, ()).await?;
+    let kind = models::RelationType::query()
+        .filter(models::RelationType::id.eq(r.relation_type_id))
+        .filter(models::RelationType::active.eq(true))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let fits = match kind.target {
+        RelationTarget::Person => {
+            r.related_person_id.is_some() && r.related_organization_id.is_none()
+        }
+        RelationTarget::Organization => {
+            r.related_organization_id.is_some() && r.related_person_id.is_none()
+        }
     };
     if !fits || r.related_person_id == Some(r.person_id) {
         return Err(AppError::RelationTargetMismatch);
     }
     let note = r.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
-    let id: Uuid = crate::sql::query(
-        "insert into person_relation (relation_type_id, person_id, related_person_id, related_organization_id,
-                                      valid_from, valid_to, note)
-         values ($1, $2, $3, $4, $5, $6, $7) returning id",
-    )
-    .bind(r.relation_type_id)
-    .bind(r.person_id)
-    .bind(r.related_person_id)
-    .bind(r.related_organization_id)
-    .bind(from)
-    .bind(r.valid_to)
-    .bind(note).scalar_one()
+    let id = create!(models::PersonRelation {
+        relation_type_id: r.relation_type_id,
+        person_id: r.person_id,
+        related_person_id: r.related_person_id,
+        related_organization_id: r.related_organization_id,
+        valid_from: from_naive(from),
+        valid_to: r.valid_to.map(from_naive),
+        note: note.map(str::to_owned),
+    })
     .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_foreign_key_violation() => AppError::NotFound,
-        _ => e.into(),
-    })?;
+    .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+        true => AppError::NotFound,
+        false => e.into(),
+    })?
+    .id;
     events::emit(
         "relation.created",
         "person_relation",
@@ -373,16 +373,17 @@ pub async fn create(
     security(("session" = [])),
     responses((status = 204, description = "Chiusa"), (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn end(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
-    current.require(PERSON_WRITE).await?;
-    let ended = crate::sql::query(
-        "update person_relation set valid_to = greatest(current_date, valid_from)
-         where id = $1 and (valid_to is null or valid_to > current_date)",
-    )
-    .bind(id)
-    .exec()
-    .await?;
-    if ended == 0 {
-        return Err(AppError::NotFound);
-    }
+    current.authorize(PersonRelationPolicy::update, ()).await?;
+    let today = from_naive(crate::tenancy::today().await?);
+    let mut relation = models::PersonRelation::query()
+        .filter(models::PersonRelation::id.eq(id))
+        .filter(
+            models::PersonRelation::valid_to.is_null() | models::PersonRelation::valid_to.gt(today),
+        )
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let valid_to = today.max(relation.valid_from);
+    update!(relation { valid_to }).await?;
     Ok(StatusCode::NO_CONTENT)
 }
