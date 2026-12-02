@@ -1,118 +1,24 @@
-//! Listini (analisi §8.5, §16.1): natura dell'entrata dal catalogo della piattaforma, voci
-//! d'entrata dell'ente e voci di listino delle offerte. Ogni voce di listino punta a una voce
-//! dell'ente o direttamente a una natura; nel file di configurazione e nell'API per codice.
+//! Voci di listino delle offerte (analisi §8.5, §16.1): ognuna punta a una voce d'entrata dell'ente
+//! o direttamente a una natura; nel file di configurazione e nell'API per codice.
 
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use uuid::Uuid;
 
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
-use crate::models::{self, PricePolicy, Section};
+use crate::error::AppError;
+use crate::models::{self, Section};
 
-fn slug_ok(code: &str) -> bool {
+pub(crate) fn slug_ok(code: &str) -> bool {
     !code.is_empty()
         && code
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
 }
 
-#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
-pub struct RevenueNature {
-    pub code: String,
-    pub name: String,
-    /// `institutional`, `commercial`, `exempt`, `excluded`.
-    pub treatment: String,
-}
-
-/// Catalogo delle nature dell'entrata, uguale per tutti gli enti. Permesso `person.read`.
-#[utoipa::path(get, path = "/revenue-natures", tag = "money", security(("session" = [])),
-    responses((status = 200, body = Vec<RevenueNature>)))]
-pub async fn natures(current: CurrentAccount) -> Result<Json<Vec<RevenueNature>>, AppError> {
-    current.authorize(PricePolicy::view_any, ()).await?;
-    let locale = &current.tenant.default_locale;
-    let rows = db::table("platform.revenue_nature")
-        .select(["code", "treatment"])
-        .add_select([
-            db::raw!("coalesce(name_i18n ->> {locale}, name_i18n ->> 'it')").alias("name"),
-        ])
-        .order_by("sort")
-        .get()
-        .await?;
-    Ok(Json(rows))
-}
-
-#[derive(Serialize, Deserialize, db::FromRow, utoipa::ToSchema)]
-pub struct RevenueCategory {
-    pub code: String,
-    pub name: String,
-    /// Natura dell'entrata del catalogo.
-    pub revenue_nature_code: String,
-    #[serde(default = "yes")]
-    pub active: bool,
-}
-
-fn yes() -> bool {
-    true
-}
-
-/// Voci d'entrata dell'ente. Permesso `person.read`.
-#[utoipa::path(get, path = "/revenue-categories", tag = "money", security(("session" = [])),
-    responses((status = 200, body = Vec<RevenueCategory>)))]
-pub async fn categories(current: CurrentAccount) -> Result<Json<Vec<RevenueCategory>>, AppError> {
-    current.authorize(PricePolicy::view_any, ()).await?;
-    let locale = &current.tenant.default_locale;
-    let rows = db::table("revenue_category")
-        .select(["code", "revenue_nature_code", "active"])
-        .add_select([
-            db::raw!("coalesce(name_i18n ->> {locale}, name_i18n ->> 'it')").alias("name"),
-        ])
-        .order_by("name")
-        .get()
-        .await?;
-    Ok(Json(rows))
-}
-
-/// Nuova voce d'entrata, o modifica di quella con lo stesso codice. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/revenue-categories", tag = "money", request_body = RevenueCategory,
-    security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`price.invalid`")))]
-pub async fn save_category(
-    current: CurrentAccount,
-    Json(c): Json<RevenueCategory>,
-) -> Result<StatusCode, AppError> {
-    if !slug_ok(&c.code) || c.name.trim().is_empty() {
-        return Err(AppError::PriceInvalid("codice o nome".into()));
-    }
-    current.authorize(PricePolicy::configure, ()).await?;
-    // SQL: upsert che fonde il nome nel jsonb delle lingue
-    crate::sql::query(
-        "insert into revenue_category (code, name_i18n, revenue_nature_code, active)
-         values ($1, jsonb_build_object($2::text, $3::text), $4, $5)
-         on conflict (tenant_id, code) do update
-         set name_i18n = revenue_category.name_i18n || excluded.name_i18n,
-             revenue_nature_code = excluded.revenue_nature_code, active = excluded.active",
-    )
-    .bind(&c.code)
-    .bind(&current.tenant.default_locale)
-    .bind(c.name.trim())
-    .bind(&c.revenue_nature_code)
-    .bind(c.active)
-    .exec()
-    .await
-    .map_err(|_| {
-        AppError::PriceInvalid(format!("natura sconosciuta: {}", c.revenue_nature_code))
-    })?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
 /// Voce di listino di un'offerta.
-#[derive(Serialize, Deserialize, db::FromRow, utoipa::ToSchema)]
+#[laravel::input]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct OfferPrice {
     pub code: String,
     pub label: String,
@@ -121,11 +27,11 @@ pub struct OfferPrice {
     pub revenue_category: Option<String>,
     /// Natura dell'entrata del catalogo, se la voce non passa da una voce dell'ente.
     pub revenue_nature: Option<String>,
-    #[serde(default = "yes")]
+    #[serde(default = "crate::http::handlers::option_lists::yes")]
     pub mandatory: bool,
-    #[serde(default = "yes")]
+    #[serde(default = "crate::http::handlers::option_lists::yes")]
     pub discountable: bool,
-    #[serde(default = "yes")]
+    #[serde(default = "crate::http::handlers::option_lists::yes")]
     pub refundable: bool,
     /// Conta nella detrazione del tipo di offerta (es. il corso sì, la quota associativa no).
     #[serde(default)]
@@ -357,31 +263,4 @@ async fn check_split(split: &serde_json::Value) -> Result<(), String> {
         return Err("ripartizione: sezioni sconosciute o ripetute".into());
     }
     Ok(())
-}
-
-/// Listino dell'offerta. Permesso `person.read`.
-#[utoipa::path(get, path = "/offers/{offer}/prices", tag = "money", params(("offer" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Vec<OfferPrice>)))]
-pub async fn list(
-    current: CurrentAccount,
-    Path(offer): Path<Uuid>,
-) -> Result<Json<Vec<OfferPrice>>, AppError> {
-    current.authorize(PricePolicy::view_any, ()).await?;
-    let rows = prices_of(&current.tenant.default_locale, offer).await?;
-    Ok(Json(rows))
-}
-
-/// Sostituisce il listino dell'offerta. Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offers/{offer}/prices", tag = "money", params(("offer" = Uuid, Path)),
-    request_body = Vec<OfferPrice>, security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`price.invalid` (con `detail`)"),
-              (status = 409, body = ErrorBody, description = "`price.in_use`: voce già addebitata")))]
-pub async fn put(
-    current: CurrentAccount,
-    Path(offer): Path<Uuid>,
-    Json(prices): Json<Vec<OfferPrice>>,
-) -> Result<StatusCode, AppError> {
-    current.authorize(PricePolicy::manage, ()).await?;
-    save_prices(&current.tenant.default_locale, offer, &prices).await?;
-    Ok(StatusCode::NO_CONTENT)
 }

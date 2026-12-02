@@ -15014,7 +15014,7 @@
           "money"
         ],
         "summary": "Listino dell'offerta. Permesso `person.read`.",
-        "operationId": "prices.list",
+        "operationId": "offer_prices.index",
         "parameters": [
           {
             "name": "offer",
@@ -15052,7 +15052,7 @@
           "money"
         ],
         "summary": "Sostituisce il listino dell'offerta. Permesso `offer.manage`.",
-        "operationId": "prices.put",
+        "operationId": "offer_prices.update",
         "parameters": [
           {
             "name": "offer",
@@ -23089,7 +23089,7 @@
           "money"
         ],
         "summary": "Voci d'entrata dell'ente. Permesso `person.read`.",
-        "operationId": "prices.categories",
+        "operationId": "revenue_categories.index",
         "responses": {
           "200": {
             "description": "",
@@ -23116,7 +23116,7 @@
           "money"
         ],
         "summary": "Nuova voce d'entrata, o modifica di quella con lo stesso codice. Permesso `structure.manage`.",
-        "operationId": "prices.save_category",
+        "operationId": "revenue_categories.update",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23155,7 +23155,7 @@
           "money"
         ],
         "summary": "Catalogo delle nature dell'entrata, uguale per tutti gli enti. Permesso `person.read`.",
-        "operationId": "prices.natures",
+        "operationId": "revenue_natures.index",
         "responses": {
           "200": {
             "description": "",

@@ -23,6 +23,7 @@ pub mod offer_types;
 pub mod offers;
 pub mod person_io;
 pub mod persons;
+pub mod prices;
 pub mod profiles;
 pub mod relationships;
 pub mod signatures;

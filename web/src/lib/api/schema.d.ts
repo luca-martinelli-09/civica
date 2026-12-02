@@ -4539,9 +4539,9 @@ export interface paths {
             cookie?: never;
         };
         /** Listino dell'offerta. Permesso `person.read`. */
-        get: operations["prices.list"];
+        get: operations["offer_prices.index"];
         /** Sostituisce il listino dell'offerta. Permesso `offer.manage`. */
-        put: operations["prices.put"];
+        put: operations["offer_prices.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7213,9 +7213,9 @@ export interface paths {
             cookie?: never;
         };
         /** Voci d'entrata dell'ente. Permesso `person.read`. */
-        get: operations["prices.categories"];
+        get: operations["revenue_categories.index"];
         /** Nuova voce d'entrata, o modifica di quella con lo stesso codice. Permesso `structure.manage`. */
-        put: operations["prices.save_category"];
+        put: operations["revenue_categories.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7231,7 +7231,7 @@ export interface paths {
             cookie?: never;
         };
         /** Catalogo delle nature dell'entrata, uguale per tutti gli enti. Permesso `person.read`. */
-        get: operations["prices.natures"];
+        get: operations["revenue_natures.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -24207,7 +24207,7 @@ export interface operations {
             };
         };
     };
-    "prices.list": {
+    "offer_prices.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -24228,7 +24228,7 @@ export interface operations {
             };
         };
     };
-    "prices.put": {
+    "offer_prices.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -29486,7 +29486,7 @@ export interface operations {
             };
         };
     };
-    "prices.categories": {
+    "revenue_categories.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -29505,7 +29505,7 @@ export interface operations {
             };
         };
     };
-    "prices.save_category": {
+    "revenue_categories.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -29535,7 +29535,7 @@ export interface operations {
             };
         };
     };
-    "prices.natures": {
+    "revenue_natures.index": {
         parameters: {
             query?: never;
             header?: never;
