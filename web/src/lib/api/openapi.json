@@ -5934,7 +5934,7 @@
           "documents"
         ],
         "summary": "Le notifiche per email, con il modello dell'ente se l'ha fatto. Permesso `person.read`.",
-        "operationId": "emails.notices",
+        "operationId": "email_notices.index",
         "responses": {
           "200": {
             "description": "",
@@ -5963,7 +5963,7 @@
           "documents"
         ],
         "summary": "Fa il modello email di una notifica dal testo di sistema, nel template email di base: da lì si\nmodifica come gli altri modelli. Permesso `template.code`.",
-        "operationId": "emails.customize",
+        "operationId": "email_notices.customize",
         "parameters": [
           {
             "name": "code",

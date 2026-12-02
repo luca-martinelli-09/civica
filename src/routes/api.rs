@@ -11,16 +11,17 @@ use crate::http::handlers::{
     branding, branding_logos, branding_signatures, children, co_guardians,
     consistency_check_people, consistency_checks, custom_field_groups, custom_fields, deceased,
     document_files, document_requests, document_types, documents, domains, duplicates,
-    family_signups, guardianships, handoffs, holidays, issued_document_signatures, legal_entities,
-    merges, my_locale, national_holidays, not_duplicates, notes, notices, option_lists,
-    organizations, person_access, person_anonymizations, person_checks, person_conditions,
-    person_consents, person_custom_values, person_data_exports, person_documents, person_exports,
-    person_imports, person_labels, person_relations, person_relationships, person_standing_groups,
-    persons, portal_document_files, portal_document_requests, profiles, public_widget_origins,
-    public_widgets, relation_types, relationship_types, resolved_terms, role_assignments, roles,
-    search, seasons, site, standing_group_members, standing_groups, structure, tenant_exports,
-    tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units,
-    widget_origins, widgets,
+    email_notices, family_signups, guardianships, handoffs, holidays, issued_document_signatures,
+    legal_entities, merges, my_locale, national_holidays, not_duplicates, notes, notices,
+    option_lists, organizations, person_access, person_anonymizations, person_checks,
+    person_conditions, person_consents, person_custom_values, person_data_exports,
+    person_documents, person_exports, person_imports, person_labels, person_relations,
+    person_relationships, person_standing_groups, persons, portal_document_files,
+    portal_document_requests, profiles, public_widget_origins, public_widgets, relation_types,
+    relationship_types, resolved_terms, role_assignments, roles, search, seasons, site,
+    standing_group_members, standing_groups, structure, tenant_exports, tenant_language,
+    tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units, widget_origins,
+    widgets,
 };
 use crate::*;
 
@@ -533,8 +534,8 @@ fn routes_5() -> Api {
             document_templates::issue
         ))
         .routes(routes!(document_templates::issue_preview))
-        .routes(routes!(emails::notices))
-        .routes(routes!(emails::customize))
+        .routes(routes!(email_notices::index))
+        .routes(routes!(email_notices::customize))
         .routes(routes!(document_templates::pdf))
         .routes(routes!(option_lists::index, option_lists::store))
         .routes(routes!(option_lists::update))

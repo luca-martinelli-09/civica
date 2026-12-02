@@ -30,7 +30,6 @@ pub mod dns;
 pub mod document_templates;
 pub mod donations;
 pub mod dunning;
-pub mod emails;
 pub mod enrollment_bulk;
 pub mod enrollment_rules;
 pub mod enrollment_summary;

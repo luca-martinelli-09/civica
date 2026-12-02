@@ -1894,7 +1894,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le notifiche per email, con il modello dell'ente se l'ha fatto. Permesso `person.read`. */
-        get: operations["emails.notices"];
+        get: operations["email_notices.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1916,7 +1916,7 @@ export interface paths {
          * Fa il modello email di una notifica dal testo di sistema, nel template email di base: da lì si
          *     modifica come gli altri modelli. Permesso `template.code`.
          */
-        post: operations["emails.customize"];
+        post: operations["email_notices.customize"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18623,7 +18623,7 @@ export interface operations {
             };
         };
     };
-    "emails.notices": {
+    "email_notices.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -18642,7 +18642,7 @@ export interface operations {
             };
         };
     };
-    "emails.customize": {
+    "email_notices.customize": {
         parameters: {
             query?: never;
             header?: never;

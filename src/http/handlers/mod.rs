@@ -16,6 +16,7 @@ pub mod document_types;
 pub mod documents;
 pub mod domains;
 pub mod duplicates;
+pub mod email_notices;
 pub mod family_signups;
 pub mod guardianships;
 pub mod handoffs;

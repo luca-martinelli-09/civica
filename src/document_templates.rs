@@ -741,7 +741,7 @@ pub(crate) async fn validate(
             .exists()
             .await?;
         let builtin = parent == crate::layouts::LETTERHEAD && family == "layout"
-            || parent == crate::emails::EMAIL_LAYOUT && family == "email_layout";
+            || parent == crate::actions::emails::EMAIL_LAYOUT && family == "email_layout";
         if !ok && !builtin {
             return Err(AppError::TemplateInvalid(format!(
                 "«{parent}» non è un template {}",
@@ -754,7 +754,7 @@ pub(crate) async fn validate(
         }
     }
     if kind.starts_with("email") {
-        return crate::emails::preview(current, kind, code, d.subject, d.html, d.parent)
+        return crate::actions::emails::preview(current, kind, code, d.subject, d.html, d.parent)
             .await
             .map(|_| ());
     }
@@ -1012,7 +1012,7 @@ pub async fn preview(
     if p.kind.starts_with("email") {
         crate::template_texts::require_edit(&current).await?;
         let code = p.code.as_deref().unwrap_or_default();
-        let html = crate::emails::preview(
+        let html = crate::actions::emails::preview(
             &current,
             &p.kind,
             code,

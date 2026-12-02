@@ -67,7 +67,7 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
         }
         // in HTML col template e il modello dell'ente; se qualcosa non si compone parte il testo di sistema
         let (subject, text, html) =
-            match crate::emails::compose(&template, &locale, &payload, None).await {
+            match crate::actions::emails::compose(&template, &locale, &payload, None).await {
                 Ok(c) => (c.subject, c.text, Some(c.html)),
                 Err(e) => {
                     tracing::warn!(error = %e, template, "email senza HTML");

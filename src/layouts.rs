@@ -73,9 +73,11 @@ pub(crate) async fn ancestors(
             Some(r) => r,
             // la carta intestata c'è sempre, anche prima che l'ente apra i modelli
             None if c == LETTERHEAD => (LETTERHEAD_HTML.to_owned(), Some("a4".to_owned()), None),
-            None if c == crate::emails::EMAIL_LAYOUT => {
-                (crate::emails::EMAIL_LAYOUT_HTML.to_owned(), None, None)
-            }
+            None if c == crate::actions::emails::EMAIL_LAYOUT => (
+                crate::actions::emails::EMAIL_LAYOUT_HTML.to_owned(),
+                None,
+                None,
+            ),
             None => {
                 return Err(AppError::TemplateInvalid(format!(
                     "il template «{c}» non c'è"
@@ -170,8 +172,8 @@ pub(crate) async fn ensure() -> Result<(), AppError> {
          select $1, 'email_layout', 1, 'Email', $2
          where not exists (select 1 from document_template where code = $1)",
     )
-    .bind(crate::emails::EMAIL_LAYOUT)
-    .bind(crate::emails::EMAIL_LAYOUT_HTML)
+    .bind(crate::actions::emails::EMAIL_LAYOUT)
+    .bind(crate::actions::emails::EMAIL_LAYOUT_HTML)
     .exec()
     .await?;
     // SQL: `distinct on` per l'ultima versione di ogni modello, copiata con l'HTML cambiato
@@ -217,7 +219,7 @@ const DESCRIPTIONS: [(&str, &str); 9] = [
         "La pagina dei documenti: intestazione con logo, nome, indirizzo e registri dell'ente.",
     ),
     (
-        crate::emails::EMAIL_LAYOUT,
+        crate::actions::emails::EMAIL_LAYOUT,
         "La cornice di tutte le email: nome e colori dell'ente attorno al testo.",
     ),
     (
