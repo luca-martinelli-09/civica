@@ -1059,7 +1059,7 @@ export interface paths {
          * Identità visiva di ogni entità giuridica, con i valori predefiniti dove manca.
          *     Permesso `person.read`.
          */
-        get: operations["branding.list"];
+        get: operations["branding.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3181,7 +3181,7 @@ export interface paths {
          * Colori dell'entità. Il principale deve avere contrasto almeno 3 sulla carta bianca.
          *     Permesso `structure.manage`.
          */
-        put: operations["branding.set_colors"];
+        put: operations["branding.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3201,10 +3201,10 @@ export interface paths {
          * Carica il logo dell'entità (PNG, JPEG, WebP o SVG, al massimo 512 KB): il corpo è il file.
          *     Permesso `structure.manage`.
          */
-        put: operations["branding.set_logo"];
+        put: operations["branding_logos.update"];
         post?: never;
         /** Toglie il logo dall'entità; i documenti già emessi lo conservano. Permesso `structure.manage`. */
-        delete: operations["branding.remove_logo"];
+        delete: operations["branding_logos.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3223,10 +3223,10 @@ export interface paths {
          *     PNG trasparente): nei modelli è `{{ president_signature }}` o `{{ secretary_signature }}`.
          *     Permesso `structure.manage`.
          */
-        put: operations["branding.set_signature"];
+        put: operations["branding_signatures.update"];
         post?: never;
         /** Toglie una firma; i documenti già emessi la conservano. Permesso `structure.manage`. */
-        delete: operations["branding.remove_signature"];
+        delete: operations["branding_signatures.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -16892,7 +16892,7 @@ export interface operations {
             };
         };
     };
-    "branding.list": {
+    "branding.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -21258,7 +21258,7 @@ export interface operations {
             };
         };
     };
-    "branding.set_colors": {
+    "branding.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -21300,7 +21300,7 @@ export interface operations {
             };
         };
     };
-    "branding.set_logo": {
+    "branding_logos.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -21342,7 +21342,7 @@ export interface operations {
             };
         };
     };
-    "branding.remove_logo": {
+    "branding_logos.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -21362,7 +21362,7 @@ export interface operations {
             };
         };
     };
-    "branding.set_signature": {
+    "branding_signatures.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -21406,7 +21406,7 @@ export interface operations {
             };
         };
     };
-    "branding.remove_signature": {
+    "branding_signatures.destroy": {
         parameters: {
             query?: never;
             header?: never;

@@ -8,16 +8,17 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    children, co_guardians, custom_field_groups, custom_fields, deceased, document_files,
-    document_requests, document_types, documents, duplicates, family_signups, guardianships,
-    holidays, issued_document_signatures, legal_entities, merges, my_locale, national_holidays,
-    not_duplicates, notes, notices, option_lists, organizations, person_access,
-    person_anonymizations, person_consents, person_custom_values, person_data_exports,
-    person_documents, person_exports, person_imports, person_labels, person_relations,
-    person_relationships, person_standing_groups, persons, portal_document_files,
-    portal_document_requests, relation_types, relationship_types, resolved_terms, role_assignments,
-    roles, search, seasons, standing_group_members, standing_groups, structure, tenant_exports,
-    tenant_language, tenant_modules, terms, timeline, trashed_persons, unit_types, units,
+    branding, branding_logos, branding_signatures, children, co_guardians, custom_field_groups,
+    custom_fields, deceased, document_files, document_requests, document_types, documents,
+    duplicates, family_signups, guardianships, holidays, issued_document_signatures,
+    legal_entities, merges, my_locale, national_holidays, not_duplicates, notes, notices,
+    option_lists, organizations, person_access, person_anonymizations, person_consents,
+    person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
+    person_labels, person_relations, person_relationships, person_standing_groups, persons,
+    portal_document_files, portal_document_requests, relation_types, relationship_types,
+    resolved_terms, role_assignments, roles, search, seasons, standing_group_members,
+    standing_groups, structure, tenant_exports, tenant_language, tenant_modules, terms, timeline,
+    trashed_persons, unit_types, units,
 };
 use crate::*;
 
@@ -508,10 +509,13 @@ fn routes_4() -> Api {
         .routes(routes!(checks::update))
         .routes(routes!(checks::people))
         .routes(routes!(checks::of_person))
-        .routes(routes!(branding::list))
-        .routes(routes!(branding::set_colors))
-        .routes(routes!(branding::set_logo, branding::remove_logo))
-        .routes(routes!(branding::set_signature, branding::remove_signature))
+        .routes(routes!(branding::index))
+        .routes(routes!(branding::update))
+        .routes(routes!(branding_logos::update, branding_logos::destroy))
+        .routes(routes!(
+            branding_signatures::update,
+            branding_signatures::destroy
+        ))
 }
 
 fn routes_5() -> Api {

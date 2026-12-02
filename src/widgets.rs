@@ -145,7 +145,7 @@ pub struct Widget {
 
 fn widget(w: models::Widget) -> Widget {
     Widget {
-        text_on_primary: crate::branding::text_on(&w.style.primary).into(),
+        text_on_primary: crate::actions::branding::text_on(&w.style.primary).into(),
         id: w.id,
         code: w.code,
         name: w.name,
@@ -169,10 +169,12 @@ async fn check(w: &WidgetInput) -> Result<(), AppError> {
         return Err(invalid("tipo"));
     }
     let s = &w.style;
-    if crate::branding::rgb(&s.primary).is_none() || crate::branding::rgb(&s.background).is_none() {
+    if crate::actions::branding::rgb(&s.primary).is_none()
+        || crate::actions::branding::rgb(&s.background).is_none()
+    {
         return Err(invalid("colori in forma #rrggbb"));
     }
-    if crate::branding::contrast(&s.primary, &s.background) < 3.0 {
+    if crate::actions::branding::contrast(&s.primary, &s.background) < 3.0 {
         return Err(invalid("i pulsanti non si distinguono dallo sfondo"));
     }
     if !["none", "small", "medium", "large"].contains(&s.radius.as_str())

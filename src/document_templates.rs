@@ -18,9 +18,9 @@ use laravel::db;
 use laravel::model::{Relation as _, create};
 
 use crate::AppState;
+use crate::actions::branding;
 use crate::actions::signatures;
 use crate::auth::CurrentAccount;
-use crate::branding;
 use crate::error::{AppError, ErrorBody};
 use crate::layouts::{Layout, compose};
 use crate::models::{self, DocumentTemplate, DocumentTemplatePolicy, PersonPolicy};

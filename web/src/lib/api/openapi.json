@@ -3251,7 +3251,7 @@
           "structure"
         ],
         "summary": "Identità visiva di ogni entità giuridica, con i valori predefiniti dove manca.\nPermesso `person.read`.",
-        "operationId": "branding.list",
+        "operationId": "branding.index",
         "responses": {
           "200": {
             "description": "",
@@ -10077,7 +10077,7 @@
           "structure"
         ],
         "summary": "Colori dell'entità. Il principale deve avere contrasto almeno 3 sulla carta bianca.\nPermesso `structure.manage`.",
-        "operationId": "branding.set_colors",
+        "operationId": "branding.update",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10137,7 +10137,7 @@
           "structure"
         ],
         "summary": "Carica il logo dell'entità (PNG, JPEG, WebP o SVG, al massimo 512 KB): il corpo è il file.\nPermesso `structure.manage`.",
-        "operationId": "branding.set_logo",
+        "operationId": "branding_logos.update",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10200,7 +10200,7 @@
           "structure"
         ],
         "summary": "Toglie il logo dall'entità; i documenti già emessi lo conservano. Permesso `structure.manage`.",
-        "operationId": "branding.remove_logo",
+        "operationId": "branding_logos.destroy",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10230,7 +10230,7 @@
           "structure"
         ],
         "summary": "Carica la firma del presidente o del segretario dell'entità (un'immagine come il logo, meglio un\nPNG trasparente): nei modelli è `{{ president_signature }}` o `{{ secretary_signature }}`.\nPermesso `structure.manage`.",
-        "operationId": "branding.set_signature",
+        "operationId": "branding_signatures.update",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10302,7 +10302,7 @@
           "structure"
         ],
         "summary": "Toglie una firma; i documenti già emessi la conservano. Permesso `structure.manage`.",
-        "operationId": "branding.remove_signature",
+        "operationId": "branding_signatures.destroy",
         "parameters": [
           {
             "name": "legal_entity",

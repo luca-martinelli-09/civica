@@ -1,5 +1,8 @@
 //! Gli handler dell'API, uno per risorsa (`index`, `show`, `store`, `update`, `destroy`).
 
+pub mod branding;
+pub mod branding_logos;
+pub mod branding_signatures;
 pub mod children;
 pub mod co_guardians;
 pub mod custom_field_groups;

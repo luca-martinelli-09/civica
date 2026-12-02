@@ -1,5 +1,6 @@
 //! Operazioni di dominio usate da più handler, job e comandi.
 
+pub mod branding;
 pub mod consents;
 pub mod custom_fields;
 pub mod document_files;
