@@ -3,39 +3,32 @@
 //! registra la versione; una versione nuova arriva come proposta di differenze (prova a vuoto),
 //! mai come sovrascrittura. Un ente nuovo prende anche le voci del menu spente del profilo.
 
-use crate::State;
-use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use serde::{Deserialize, Serialize};
-
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::config_api::{StepUp, run_import};
 use crate::config_io::ConfigImportReport;
-use crate::error::{AppError, ErrorBody};
-use crate::models::{PersonPolicy, TenantProfile};
-use laravel::auth::Authorizable as _;
+use crate::error::AppError;
+use crate::sql::Fetch as _;
 
-struct Profile {
-    code: &'static str,
+pub(crate) struct Profile {
+    pub(crate) code: &'static str,
     /// Da alzare a ogni modifica del file: è quello che fa proporre le differenze agli enti.
-    version: i32,
-    name: &'static str,
-    description: &'static str,
-    yaml: &'static str,
+    pub(crate) version: i32,
+    pub(crate) name: &'static str,
+    pub(crate) description: &'static str,
+    pub(crate) yaml: &'static str,
     /// Voci del menu spente quando un ente nuovo nasce con questo profilo (si riaccendono da
     /// Impostazioni → Organizzazione); per gli enti che già esistono non cambia nulla.
-    hidden_modules: &'static [&'static str],
+    pub(crate) hidden_modules: &'static [&'static str],
 }
 
-const PROFILES: [Profile; 4] = [
+pub(crate) const PROFILES: [Profile; 4] = [
     Profile {
         code: "sport",
         version: 1,
         name: "Associazione sportiva",
         description: "Sezioni sportive, atleti e istruttori, certificati medici con avviso, squadre e corsi.",
-        yaml: include_str!("../profiles/sport.yaml"),
+        yaml: include_str!("../../profiles/sport.yaml"),
         hidden_modules: &["cash", "integrations"],
     },
     Profile {
@@ -43,7 +36,7 @@ const PROFILES: [Profile; 4] = [
         version: 1,
         name: "Banda con scuola di musica",
         description: "Gruppo musicale e scuola, strumenti e divise, lezioni individuali con recuperi, prove.",
-        yaml: include_str!("../profiles/banda.yaml"),
+        yaml: include_str!("../../profiles/banda.yaml"),
         hidden_modules: &["safeguarding", "section_revenue", "cash", "integrations"],
     },
     Profile {
@@ -51,7 +44,7 @@ const PROFILES: [Profile; 4] = [
         version: 1,
         name: "Associazione di promozione sociale",
         description: "Soci e volontari con le loro disponibilità, eventi a biglietto, turni.",
-        yaml: include_str!("../profiles/aps.yaml"),
+        yaml: include_str!("../../profiles/aps.yaml"),
         hidden_modules: &["safeguarding", "section_revenue", "cash", "integrations"],
     },
     Profile {
@@ -59,84 +52,10 @@ const PROFILES: [Profile; 4] = [
         version: 1,
         name: "Oratorio",
         description: "Grest, catechismo e campi scuola, animatori minorenni, scheda sanitaria, deleghe al ritiro.",
-        yaml: include_str!("../profiles/oratorio.yaml"),
+        yaml: include_str!("../../profiles/oratorio.yaml"),
         hidden_modules: &["section_revenue", "cash", "invoicing", "integrations"],
     },
 ];
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct ProfileInfo {
-    pub code: String,
-    pub name: String,
-    pub description: String,
-    pub version: i32,
-    /// Versione applicata all'ente; assente = mai applicato.
-    pub applied_version: Option<i32>,
-}
-
-/// Profili disponibili, con la versione già applicata all'ente. Permesso `person.read`.
-#[utoipa::path(get, path = "/profiles", tag = "structure", security(("session" = [])),
-    responses((status = 200, body = Vec<ProfileInfo>)))]
-pub async fn list(current: CurrentAccount) -> Result<Json<Vec<ProfileInfo>>, AppError> {
-    current.authorize(PersonPolicy::view_any, ()).await?;
-    let applied = TenantProfile::all().await?;
-    Ok(Json(
-        PROFILES
-            .iter()
-            .map(|p| ProfileInfo {
-                code: p.code.into(),
-                name: p.name.into(),
-                description: p.description.into(),
-                version: p.version,
-                applied_version: applied
-                    .iter()
-                    .find(|a| a.profile_code == p.code)
-                    .map(|a| a.profile_version),
-            })
-            .collect(),
-    ))
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct ProfileApply {
-    /// `dry_run` (differenze) o `apply`.
-    pub mode: String,
-    /// Codice della verifica in due passaggi, obbligatorio per `apply`.
-    pub code: Option<String>,
-    /// Permessi delicati confermati, come `ruolo:permesso`.
-    #[serde(default)]
-    pub confirm: Vec<String>,
-}
-
-/// Prova o applica un profilo: è un import della sua configurazione, con le stesse regole.
-/// Permesso `config.import`.
-#[utoipa::path(post, path = "/profiles/{code}/apply", tag = "structure", params(("code" = String, Path)),
-    request_body = ProfileApply, security(("session" = [])),
-    responses((status = 200, body = ConfigImportReport),
-              (status = 400, body = ErrorBody, description = "`config.invalid`, `auth.invalid_code`"),
-              (status = 404, body = ErrorBody, description = "`not_found`")))]
-pub async fn apply(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(code): Path<String>,
-    Json(req): Json<ProfileApply>,
-) -> Result<Json<ConfigImportReport>, AppError> {
-    let p = PROFILES
-        .iter()
-        .find(|p| p.code == code)
-        .ok_or(AppError::NotFound)?;
-    run_import(
-        &state,
-        &current,
-        p.yaml,
-        &req.mode,
-        StepUp::Code(req.code.as_deref()),
-        &req.confirm,
-        Some((p.code, p.version)),
-    )
-    .await
-    .map(Json)
-}
 
 /// Il profilo esiste.
 pub(crate) fn exists(code: &str) -> bool {

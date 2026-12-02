@@ -43,6 +43,7 @@ pub mod person_standing_groups;
 pub mod persons;
 pub mod portal_document_files;
 pub mod portal_document_requests;
+pub mod profiles;
 pub mod relation_types;
 pub mod relationship_types;
 pub mod resolved_terms;

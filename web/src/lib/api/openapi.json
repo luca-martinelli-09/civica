@@ -21623,7 +21623,7 @@
           "structure"
         ],
         "summary": "Profili disponibili, con la versione già applicata all'ente. Permesso `person.read`.",
-        "operationId": "profiles.list",
+        "operationId": "profiles.index",
         "responses": {
           "200": {
             "description": "",

@@ -86,7 +86,6 @@ pub mod practices;
 pub mod price_lists;
 pub mod price_rules;
 pub mod prices;
-pub mod profiles;
 pub mod providers;
 pub mod public_bookings;
 pub mod receipts;

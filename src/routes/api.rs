@@ -15,7 +15,7 @@ use crate::http::handlers::{
     option_lists, organizations, person_access, person_anonymizations, person_consents,
     person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
     person_labels, person_relations, person_relationships, person_standing_groups, persons,
-    portal_document_files, portal_document_requests, relation_types, relationship_types,
+    portal_document_files, portal_document_requests, profiles, relation_types, relationship_types,
     resolved_terms, role_assignments, roles, search, seasons, site, standing_group_members,
     standing_groups, structure, tenant_exports, tenant_language, tenant_modules, terms, timeline,
     tls_ask, trashed_persons, unit_types, units,
@@ -298,7 +298,7 @@ fn routes_1() -> Api {
         .routes(routes!(config_api::export))
         .routes(routes!(config_api::import))
         .routes(routes!(config_api::schema))
-        .routes(routes!(profiles::list))
+        .routes(routes!(profiles::index))
         .routes(routes!(profiles::apply))
         .routes(routes!(members::types, members::create_type))
 }

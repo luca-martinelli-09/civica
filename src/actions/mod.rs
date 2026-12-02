@@ -11,6 +11,7 @@ pub mod gdpr;
 pub mod holidays;
 pub mod person_io;
 pub mod persons;
+pub mod profiles;
 pub mod relationships;
 pub mod signatures;
 pub mod trash;

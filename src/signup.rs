@@ -99,7 +99,7 @@ pub async fn signup(
         return Err(invalid("password di almeno 12 caratteri"));
     }
     let profile = s.profile.as_deref().filter(|p| !p.is_empty());
-    if profile.is_some_and(|p| !crate::profiles::exists(p)) {
+    if profile.is_some_and(|p| !crate::actions::profiles::exists(p)) {
         return Err(invalid("profilo sconosciuto"));
     }
 
@@ -167,7 +167,7 @@ pub async fn signup(
                 two_factor_setup_required: false,
                 operator_id: None,
             };
-            crate::profiles::install(&state, &current, profile).await?;
+            crate::actions::profiles::install(&state, &current, profile).await?;
         }
         Ok(tenant)
     })

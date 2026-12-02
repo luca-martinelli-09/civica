@@ -6652,7 +6652,7 @@ export interface paths {
             cookie?: never;
         };
         /** Profili disponibili, con la versione già applicata all'ente. Permesso `person.read`. */
-        get: operations["profiles.list"];
+        get: operations["profiles.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -28457,7 +28457,7 @@ export interface operations {
             };
         };
     };
-    "profiles.list": {
+    "profiles.index": {
         parameters: {
             query?: never;
             header?: never;
