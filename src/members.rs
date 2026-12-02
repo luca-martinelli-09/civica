@@ -8,7 +8,7 @@ use axum::extract::{Path, Query};
 use axum::http::StatusCode;
 use chrono::{Datelike, NaiveDate, Utc};
 use laravel::auth::Authorizable as _;
-use laravel::db::{self, col, values};
+use laravel::db::{self, col};
 use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,7 +18,7 @@ use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::membership::{self, Duration, StatusChange};
-use crate::models::{Membership, MembershipPeriod, MembershipPolicy, MembershipStatusChange};
+use crate::models::{self, Membership, MembershipPeriod, MembershipPolicy, MembershipStatusChange};
 use crate::permissions::{PAYMENT_RECORD, STRUCTURE_MANAGE};
 use crate::support::time::{from_naive, to_naive, to_utc};
 
@@ -941,51 +941,46 @@ pub async fn add_fee(
     };
     if paying {
         let payer = f.payer_person_id.unwrap_or(person);
-        // SQL: righe dell'economia (altra area, senza modelli), con l'id uuid del database
-        let charge: Uuid = crate::sql::query(
-            "insert into charge (legal_entity_id, person_id, source, description, fiscal_year, list_amount_cents,
-                                 revenue_nature_code, created_by_account_id)
-             values ($1, $2, 'manual', $3, $4, $5, 'membership_fee', $6) returning id",
-        )
-        .bind(entity)
-        .bind(person)
-        // dopo il giorno di passaggio la quota copre anche l'anno dopo: è la quota di quello
-        .bind(format!("Quota associativa {}", ends_on.year()))
-        .bind(f.paid_on.year() as i16)
-        .bind(f.amount_cents)
-        .bind(current.id)
-        .scalar_one()
-        .await?;
-        // SQL: come sopra
-        let installment: Uuid = crate::sql::query(
-            "insert into installment (charge_id, seq, due_date, amount_cents) values ($1, 1, $2, $3) returning id",
-        )
-        .bind(charge)
-        .bind(f.paid_on)
-        .bind(f.amount_cents).scalar_one()
-        .await?;
-        // SQL: come sopra
-        let payment: Uuid = crate::sql::query(
-            "insert into payment (legal_entity_id, payer_person_id, method, amount_cents, status, received_on,
-                                  recorded_by_account_id, note)
-             values ($1, $2, $3, $4, 'succeeded', $5, $6, $7) returning id",
-        )
-        .bind(entity)
-        .bind(payer)
-        .bind(&f.method)
-        .bind(f.amount_cents)
-        .bind(f.paid_on)
-        .bind(current.id)
-        .bind(f.note.as_deref().map(str::trim).filter(|n| !n.is_empty())).scalar_one()
+        let charge = create!(models::Charge {
+            legal_entity_id: entity,
+            person_id: person,
+            source: "manual",
+            // dopo il giorno di passaggio la quota copre anche l'anno dopo: è la quota di quello
+            description: format!("Quota associativa {}", ends_on.year()),
+            fiscal_year: f.paid_on.year() as i16,
+            list_amount_cents: f.amount_cents,
+            revenue_nature_code: "membership_fee",
+            created_by_account_id: current.id,
+        })
+        .await?
+        .id;
+        let installment = create!(models::Installment {
+            charge_id: charge,
+            seq: 1_i16,
+            due_date: from_naive(f.paid_on),
+            amount_cents: f.amount_cents,
+        })
+        .await?
+        .id;
+        let payment = create!(models::Payment {
+            legal_entity_id: entity,
+            payer_person_id: payer,
+            method: &f.method,
+            amount_cents: f.amount_cents,
+            status: "succeeded",
+            received_on: from_naive(f.paid_on),
+            recorded_by_account_id: current.id,
+            note: f
+                .note
+                .as_deref()
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned),
+        })
         .await
-        .map_err(|_| invalid("chi paga"))?;
-        db::table("payment_allocation")
-            .insert(values! {
-                payment_id: payment,
-                installment_id: installment,
-                amount_cents: f.amount_cents,
-            })
-            .await?;
+        .map_err(|_| invalid("chi paga"))?
+        .id;
+        crate::payments::allocate_to(payment, &[(installment, f.amount_cents)]).await?;
         if f.issue_receipt {
             let origin = crate::recovery::origin(&headers, state.secure_cookies);
             saved.receipt = Some(crate::receipts::issue(&current.tenant, payment, &origin).await?);
