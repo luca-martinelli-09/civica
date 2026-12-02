@@ -14,10 +14,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, col};
+
 use crate::AppState;
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
-use crate::permissions::PAYMENT_RECORD;
+use crate::models::{self, PaymentPolicy};
+use crate::support::time::from_naive;
 use crate::tabular::{Cell, FileFormat, Table};
 
 #[derive(Deserialize, utoipa::IntoParams)]
@@ -88,7 +92,7 @@ async fn compute(
     current: &CurrentAccount,
     q: &RevenueQuery,
 ) -> Result<Vec<SectionRevenue>, AppError> {
-    current.require(PAYMENT_RECORD).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
     let out = rows(
         &current.tenant.default_locale,
         q.legal_entity_id,
@@ -106,27 +110,37 @@ async fn rows(
     from: NaiveDate,
     to: NaiveDate,
 ) -> Result<Vec<SectionRevenue>, AppError> {
-    let rows: Vec<(i64, Option<String>, Option<Value>)> = crate::sql::query(
-        "select a.amount_cents, s.code, c.section_split
-         from payment_allocation a
-         join payment p on p.tenant_id = a.tenant_id and p.id = a.payment_id
-         join installment i on i.tenant_id = a.tenant_id and i.id = a.installment_id
-         join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-         left join section s on s.tenant_id = c.tenant_id and s.id = c.section_id
-         where p.legal_entity_id = $1 and p.status = 'succeeded' and p.received_on between $2 and $3",
-    )
-    .bind(legal_entity_id)
-    .bind(from)
-    .bind(to).all()
-    .await?;
-    let names: BTreeMap<String, String> = crate::sql::query(
-        "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') from section",
-    )
-    .bind(locale)
-    .all()
-    .await?
-    .into_iter()
-    .collect();
+    let rows: Vec<(i64, Option<String>, Option<Value>)> = db::table("payment_allocation as a")
+        .join(
+            "payment as p",
+            col("p.tenant_id").eq(col("a.tenant_id")) & col("p.id").eq(col("a.payment_id")),
+        )
+        .join(
+            "installment as i",
+            col("i.tenant_id").eq(col("a.tenant_id")) & col("i.id").eq(col("a.installment_id")),
+        )
+        .join(
+            "charge as c",
+            col("c.tenant_id").eq(col("i.tenant_id")) & col("c.id").eq(col("i.charge_id")),
+        )
+        .left_join(
+            "section as s",
+            col("s.tenant_id").eq(col("c.tenant_id")) & col("s.id").eq(col("c.section_id")),
+        )
+        .select(["a.amount_cents", "s.code", "c.section_split"])
+        .filter(col("p.legal_entity_id").eq(legal_entity_id) & col("p.status").eq("succeeded"))
+        .filter(col("p.received_on").between(from_naive(from), from_naive(to)))
+        .get()
+        .await?;
+    let names: BTreeMap<String, String> = models::Section::query()
+        .get()
+        .await?
+        .into_iter()
+        .map(|s| {
+            let name = models::localized(&s.name_i18n, locale).unwrap_or_default();
+            (s.code, name)
+        })
+        .collect();
     let totals = by_split(rows);
     Ok(totals
         .into_iter()
@@ -192,7 +206,7 @@ pub async fn export(
     current: CurrentAccount,
     Query(q): Query<RevenueQuery>,
 ) -> Result<Response, AppError> {
-    current.require(PAYMENT_RECORD).await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
     let table = revenue_table(
         &current.tenant.default_locale,
         q.legal_entity_id,
@@ -291,22 +305,25 @@ pub async fn overview(
         },
     )
     .await?;
-    current.require(PAYMENT_RECORD).await?;
-    let expected_rows: Vec<(i64, Option<String>, Option<Value>)> = crate::sql::query(
-        "select i.amount_cents, s.code, c.section_split
-         from installment i
-         join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-         left join section s on s.tenant_id = c.tenant_id and s.id = c.section_id
-         where c.legal_entity_id = $1 and i.cancelled_at is null and c.cancelled_at is null
-           and i.due_date between $2 and $3",
-    )
-    .bind(q.legal_entity_id)
-    .bind(q.from)
-    .bind(q.to)
-    .all()
-    .await?;
+    current.authorize(PaymentPolicy::record, ()).await?;
+    let expected_rows: Vec<(i64, Option<String>, Option<Value>)> = db::table("installment as i")
+        .join(
+            "charge as c",
+            col("c.tenant_id").eq(col("i.tenant_id")) & col("c.id").eq(col("i.charge_id")),
+        )
+        .left_join(
+            "section as s",
+            col("s.tenant_id").eq(col("c.tenant_id")) & col("s.id").eq(col("c.section_id")),
+        )
+        .select(["i.amount_cents", "s.code", "c.section_split"])
+        .filter(col("c.legal_entity_id").eq(q.legal_entity_id))
+        .filter(col("i.cancelled_at").is_null() & col("c.cancelled_at").is_null())
+        .filter(col("i.due_date").between(from_naive(q.from), from_naive(q.to)))
+        .get()
+        .await?;
     // la quadratura si fa sugli stessi incassi: quelli ricevuti nel periodo
     type Check = (i64, i64, i64, i64, i64, i64);
+    // SQL: CTE degli incassi del periodo e sei somme di quadratura in una sola lettura
     let (receipts_cents, credit_notes_cents, refunded_cents, to_credit_cents, unreceipted_cents, free_cents): Check =
         crate::sql::query(
             "with p as (select id from payment where legal_entity_id = $1 and status = 'succeeded'
