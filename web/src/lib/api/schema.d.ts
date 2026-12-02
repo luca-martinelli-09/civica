@@ -5662,7 +5662,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gruppi di una persona, con lo storico. Permesso `person.read`. */
-        get: operations["groups.of_person"];
+        get: operations["person_standing_groups.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7786,7 +7786,7 @@ export interface paths {
          * Passaggio di gruppo o di posizione: chiude il periodo in corso e ne apre uno nuovo, così lo
          *     storico resta. Permesso `person.write`.
          */
-        post: operations["groups.change"];
+        post: operations["standing_group_members.change"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7803,7 +7803,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Esce dal gruppo: il periodo si chiude e resta nello storico. Permesso `person.write`. */
-        post: operations["groups.leave"];
+        post: operations["standing_group_members.end"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7818,10 +7818,10 @@ export interface paths {
             cookie?: never;
         };
         /** Gruppi stabili, con quanti ne fanno parte oggi. Permesso `person.read`. */
-        get: operations["groups.list"];
+        get: operations["standing_groups.index"];
         put?: never;
         /** Nuovo gruppo stabile. Permesso `structure.manage`. */
-        post: operations["groups.create"];
+        post: operations["standing_groups.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7837,7 +7837,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un gruppo stabile. Permesso `structure.manage`. */
-        put: operations["groups.update"];
+        put: operations["standing_groups.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7853,10 +7853,10 @@ export interface paths {
             cookie?: never;
         };
         /** Chi fa parte del gruppo (o tutto lo storico), per posizione e cognome. Permesso `person.read`. */
-        get: operations["groups.members"];
+        get: operations["standing_group_members.index"];
         put?: never;
         /** Aggiunge una persona al gruppo. Permesso `person.write`. */
-        post: operations["groups.join"];
+        post: operations["standing_group_members.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -26614,7 +26614,7 @@ export interface operations {
             };
         };
     };
-    "groups.of_person": {
+    "person_standing_groups.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -30592,7 +30592,7 @@ export interface operations {
             };
         };
     };
-    "groups.change": {
+    "standing_group_members.change": {
         parameters: {
             query?: never;
             header?: never;
@@ -30635,7 +30635,7 @@ export interface operations {
             };
         };
     };
-    "groups.leave": {
+    "standing_group_members.end": {
         parameters: {
             query?: never;
             header?: never;
@@ -30677,7 +30677,7 @@ export interface operations {
             };
         };
     };
-    "groups.list": {
+    "standing_groups.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -30696,7 +30696,7 @@ export interface operations {
             };
         };
     };
-    "groups.create": {
+    "standing_groups.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -30728,7 +30728,7 @@ export interface operations {
             };
         };
     };
-    "groups.update": {
+    "standing_groups.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -30761,7 +30761,7 @@ export interface operations {
             };
         };
     };
-    "groups.members": {
+    "standing_group_members.index": {
         parameters: {
             query?: {
                 /** @description Anche i periodi chiusi (lo storico). */
@@ -30785,7 +30785,7 @@ export interface operations {
             };
         };
     };
-    "groups.join": {
+    "standing_group_members.store": {
         parameters: {
             query?: never;
             header?: never;

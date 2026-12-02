@@ -13,9 +13,9 @@ use crate::http::handlers::{
     issued_document_signatures, merges, not_duplicates, notes, notices, option_lists,
     organizations, person_anonymizations, person_consents, person_custom_values,
     person_data_exports, person_documents, person_exports, person_imports, person_labels,
-    person_relations, person_relationships, persons, portal_document_files,
-    portal_document_requests, relation_types, relationship_types, search, tenant_exports,
-    tenant_modules, timeline,
+    person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
+    portal_document_requests, relation_types, relationship_types, search, standing_group_members,
+    standing_groups, tenant_exports, tenant_modules, timeline,
 };
 use crate::*;
 
@@ -484,12 +484,15 @@ fn routes_4() -> Api {
         .routes(routes!(modifications::change))
         .routes(routes!(enrollments::approve))
         .routes(routes!(enrollments::sign))
-        .routes(routes!(groups::list, groups::create))
-        .routes(routes!(groups::update))
-        .routes(routes!(groups::members, groups::join))
-        .routes(routes!(groups::of_person))
-        .routes(routes!(groups::change))
-        .routes(routes!(groups::leave))
+        .routes(routes!(standing_groups::index, standing_groups::store))
+        .routes(routes!(standing_groups::update))
+        .routes(routes!(
+            standing_group_members::index,
+            standing_group_members::store
+        ))
+        .routes(routes!(person_standing_groups::index))
+        .routes(routes!(standing_group_members::change))
+        .routes(routes!(standing_group_members::end))
         .routes(routes!(document_types::index, document_types::store))
         .routes(routes!(document_types::update))
         .routes(routes!(person_documents::index, person_documents::store))

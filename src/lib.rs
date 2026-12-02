@@ -48,7 +48,6 @@ pub mod files;
 pub mod fiscal;
 pub mod forms;
 pub mod governance;
-pub mod groups;
 pub mod guard;
 pub mod holidays;
 pub mod home;

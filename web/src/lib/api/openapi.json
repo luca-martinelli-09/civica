@@ -18806,7 +18806,7 @@
           "persons"
         ],
         "summary": "Gruppi di una persona, con lo storico. Permesso `person.read`.",
-        "operationId": "groups.of_person",
+        "operationId": "person_standing_groups.index",
         "parameters": [
           {
             "name": "person",
@@ -24914,7 +24914,7 @@
           "structure"
         ],
         "summary": "Passaggio di gruppo o di posizione: chiude il periodo in corso e ne apre uno nuovo, così lo\nstorico resta. Permesso `person.write`.",
-        "operationId": "groups.change",
+        "operationId": "standing_group_members.change",
         "parameters": [
           {
             "name": "standing_group_member",
@@ -24981,7 +24981,7 @@
           "structure"
         ],
         "summary": "Esce dal gruppo: il periodo si chiude e resta nello storico. Permesso `person.write`.",
-        "operationId": "groups.leave",
+        "operationId": "standing_group_members.end",
         "parameters": [
           {
             "name": "standing_group_member",
@@ -25041,7 +25041,7 @@
           "structure"
         ],
         "summary": "Gruppi stabili, con quanti ne fanno parte oggi. Permesso `person.read`.",
-        "operationId": "groups.list",
+        "operationId": "standing_groups.index",
         "responses": {
           "200": {
             "description": "",
@@ -25068,7 +25068,7 @@
           "structure"
         ],
         "summary": "Nuovo gruppo stabile. Permesso `structure.manage`.",
-        "operationId": "groups.create",
+        "operationId": "standing_groups.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25114,7 +25114,7 @@
           "structure"
         ],
         "summary": "Modifica un gruppo stabile. Permesso `structure.manage`.",
-        "operationId": "groups.update",
+        "operationId": "standing_groups.update",
         "parameters": [
           {
             "name": "standing_group",
@@ -25164,7 +25164,7 @@
           "structure"
         ],
         "summary": "Chi fa parte del gruppo (o tutto lo storico), per posizione e cognome. Permesso `person.read`.",
-        "operationId": "groups.members",
+        "operationId": "standing_group_members.index",
         "parameters": [
           {
             "name": "standing_group",
@@ -25211,7 +25211,7 @@
           "structure"
         ],
         "summary": "Aggiunge una persona al gruppo. Permesso `person.write`.",
-        "operationId": "groups.join",
+        "operationId": "standing_group_members.store",
         "parameters": [
           {
             "name": "standing_group",
