@@ -501,3 +501,28 @@ in `src/actions/<dominio>.rs`; corpi con `Valid<T>`, query con `#[laravel::query
   (`Visibility`, `SeasonStatus`, `WidgetStyle`); `include_str!` spostati in `actions/` vogliono un
   `../` in più; `error::laravel_response` apre un `AppError::Laravel` annidato (un errore di
   `detached` tornava `internal`); `layouts` e `config_io` restano dove sono (non sono handler).
+- Soci, offerte, iscrizioni e listini (gruppo 2): soci e tessere, ammissioni e strumenti del
+  consiglio, tessere di affiliazione, tipi di offerta, offerte, iscrizioni, regole d'iscrizione,
+  iscrizioni in blocco, add-on, lista d'attesa, trasferimenti, sospensioni, listini e voci
+  d'entrata, tariffari, regole di prezzo. Risorse: `membership_types`, `membership_status_rules`,
+  `memberships`, `membership_periods`, `membership_fees`, `membership_applications`,
+  `membership_ratifications`, `lapsing_memberships`, `membership_book`, `coming_of_age`,
+  `membership_categories`, `membership_renewals`, `affiliation_bodies`, `cards`, `person_cards`,
+  `offer_types`, `offers`, `offer_options`, `offer_requirements`, `offer_type_requirements`,
+  `offer_enrollments`, `enrollment_withdrawals`, `enrollment_approvals`, `enrollment_signatures`,
+  `offer_rule_previews`, `offer_enrollment_bulk`, `offer_addons`, `enrollment_acceptances`,
+  `enrollment_transfers`, `enrollment_suspensions` (store la sospensione, destroy la ripresa),
+  `revenue_natures`, `revenue_categories`, `offer_prices`, `price_lists`, `price_rules`; azioni
+  `memberships`, `affiliations`, `offer_types`, `offers`, `enrollments`, `enrollment_rules`,
+  `addons`, `waitlist`, `transfers`, `suspensions`, `prices`, `price_lists`, `price_rules`. Note:
+  binding del modello per la scheda, il numero e lo stato del socio, il numero della tessera, il
+  tipo di offerta in modifica e il tariffario in modifica ed eliminazione (404 prima del 403 e del
+  400); `Params<Uuid>` dove la riga si legge filtrata o bloccata (offerte non nel cestino,
+  iscrizioni aperte, domande in attesa, soci non cessati) e per le liste sotto un padre; il listino
+  di un'offerta (un elenco in cima al corpo) si legge con `request.json()`, che vuole
+  `#[laravel::input]` anche sulla voce (`OfferPrice`); le date delle query vanno in jiff con
+  `#[param(nullable, value_type = Option<NaiveDate>)]` (una data non valida in query diventa
+  assente invece di un 400); i tipi annidati negli input (categorie, regole di stato, stati del
+  registro, opzioni, scelte, requisiti, tariffe) sono `#[laravel::input]` anche se escono nelle
+  risposte; `membership`, `membership_fees`, `enrollment_summary`, `levels`, `events` e `forms`
+  restano dove sono (non sono handler).
