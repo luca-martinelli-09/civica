@@ -9,12 +9,17 @@ use axum::Json;
 use axum::extract::Path;
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
+use laravel::auth::Authorizable as _;
+use laravel::db::{self, values};
+use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{GOVERNANCE_MANAGE, PERSON_READ};
+use crate::models::{self, GovernancePolicy, OptionItem};
+use crate::support::time::{from_naive, to_utc};
 
 fn invalid(why: impl Into<String>) -> AppError {
     AppError::GovernanceInvalid(why.into())
@@ -38,17 +43,15 @@ const ROLES: [(&str, &str); 6] = [
 ];
 
 async fn ensure_defaults(locale: &str) -> Result<(), AppError> {
-    for (code, name, from) in TYPES {
-        crate::sql::query(
-            "insert into body_type (code, name_i18n, members_from)
-             values ($1, jsonb_build_object($2::text, $3::text), $4) on conflict (tenant_id, code) do nothing",
-        )
-        .bind(code)
-        .bind(locale)
-        .bind(name)
-        .bind(from).exec()
-        .await?;
-    }
+    // quelli che ci sono già restano (`on conflict do nothing`)
+    let types: Vec<_> = TYPES
+        .iter()
+        .map(|(code, name, from)| {
+            values! { code: *code, name_i18n: json!({ locale: name }), members_from: *from }
+        })
+        .collect();
+    db::table("body_type").insert_or_ignore(types).await?;
+    // SQL: `on conflict do nothing returning id`: le voci solo a chi crea l'elenco
     let list: Option<Uuid> = crate::sql::query(
         "insert into option_list (code, name_i18n) values ('office_roles', jsonb_build_object($1::text, 'Cariche'))
          on conflict (tenant_id, code) do nothing returning id",
@@ -57,21 +60,19 @@ async fn ensure_defaults(locale: &str) -> Result<(), AppError> {
     .await?;
     if let Some(list) = list {
         for (sort, (code, label)) in ROLES.iter().enumerate() {
-            crate::sql::query(
-                "insert into option_item (option_list_id, code, label_i18n, sort) values ($1, $2, jsonb_build_object($3::text, $4::text), $5)",
-            )
-            .bind(list)
-            .bind(code)
-            .bind(locale)
-            .bind(label)
-            .bind(sort as i32).exec()
+            create!(OptionItem {
+                option_list_id: list,
+                code: *code,
+                label_i18n: json!({ locale: label }),
+                sort: sort as i32,
+            })
             .await?;
         }
     }
     Ok(())
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, db::FromRow, utoipa::ToSchema)]
 pub struct BodyType {
     pub code: String,
     pub name: String,
@@ -96,16 +97,19 @@ pub struct GovernanceCatalog {
 #[utoipa::path(get, path = "/governance/catalog", tag = "governance", security(("session" = [])),
     responses((status = 200, body = GovernanceCatalog)))]
 pub async fn catalog(current: CurrentAccount) -> Result<Json<GovernanceCatalog>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(GovernancePolicy::view_any, ()).await?;
     let locale = &current.tenant.default_locale;
     ensure_defaults(locale).await?;
-    let body_types = crate::sql::query(
-        "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, members_from
-         from body_type order by code",
-    )
-    .bind(locale)
-    .all()
-    .await?;
+    let body_types = db::table("body_type")
+        .select(["code"])
+        .add_select([
+            db::raw!("coalesce(name_i18n ->> {locale}, name_i18n ->> 'it')").alias("name"),
+        ])
+        .add_select(["members_from"])
+        .order_by("code")
+        .get()
+        .await?;
+    // SQL: i ruoli concessi sono un array jsonb dentro `attrs`, letto come `text[]`
     let roles = crate::sql::query(
         "select i.code, coalesce(i.label_i18n ->> $1, i.label_i18n ->> 'it') as label,
                 array(select jsonb_array_elements_text(coalesce(i.attrs -> 'grants_roles', '[]'))) as grants_roles
@@ -151,6 +155,7 @@ pub struct Body {
     pub past_offices: Vec<Office>,
 }
 
+// SQL (con `OFFICES`): nomi e etichette delle cariche da altre tabelle, e il contratto in chrono
 const OFFICES: &str =
     "select o.id, o.person_id, p.first_name || ' ' || p.last_name as person_name, o.role,
         coalesce((select coalesce(i.label_i18n ->> $1, i.label_i18n ->> 'it') from option_item i
@@ -163,7 +168,8 @@ const OFFICES: &str =
 #[utoipa::path(get, path = "/bodies", tag = "governance", security(("session" = [])),
     responses((status = 200, body = Vec<Body>)))]
 pub async fn bodies(current: CurrentAccount) -> Result<Json<Vec<Body>>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(GovernancePolicy::view_any, ()).await?;
+    // SQL: le cariche di ogni organo in `jsonb_agg`
     let rows = crate::sql::query_built(&format!(
         "select b.id, b.code, coalesce(b.name_i18n ->> $1, b.name_i18n ->> 'it') as name, t.code as body_type,
                 b.legal_entity_id, b.published,
@@ -197,9 +203,10 @@ pub async fn save_body(
     if b.name.trim().is_empty() {
         return Err(invalid("nome dell'organo"));
     }
-    current.require(GOVERNANCE_MANAGE).await?;
+    current.authorize(GovernancePolicy::manage, ()).await?;
     let locale = &current.tenant.default_locale;
     ensure_defaults(locale).await?;
+    // SQL: upsert da un `insert … select` del tipo, che fonde il nome nel jsonb delle altre lingue
     let id: Uuid = crate::sql::query(
         "insert into body (code, legal_entity_id, body_type_id, name_i18n)
          select $1, $2, t.id, jsonb_build_object($3::text, $4::text) from body_type t where t.code = $5
@@ -237,12 +244,11 @@ pub async fn set_published(
     Path(id): Path<Uuid>,
     Json(p): Json<BodyPublished>,
 ) -> Result<StatusCode, AppError> {
-    current.require(GOVERNANCE_MANAGE).await?;
-    let done = crate::sql::query("update body set published = $2 where id = $1")
-        .bind(id)
-        .bind(p.published)
-        .exec()
-        .await?;
+    current.authorize(GovernancePolicy::manage, ()).await?;
+    let done = update!(models::Body::query().filter(models::Body::id.eq(id)) {
+        published: p.published,
+    })
+    .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
@@ -278,23 +284,26 @@ pub async fn appoint(
     if o.compensation_cents.is_some_and(|c| c < 0) {
         return Err(invalid("compenso"));
     }
-    current.require(GOVERNANCE_MANAGE).await?;
+    current.authorize(GovernancePolicy::manage, ()).await?;
     ensure_defaults(&current.tenant.default_locale).await?;
     if !crate::inventory::in_list("office_roles", &o.role).await? {
         return Err(invalid("carica fuori dall'elenco"));
     }
-    let id: Uuid = crate::sql::query(
-        "insert into office (body_id, person_id, role, starts_on, term_ends_on, appointed_by, compensation_cents)
-         values ($1, $2, $3, $4, $5, $6, $7) returning id",
-    )
-    .bind(o.body_id)
-    .bind(o.person_id)
-    .bind(&o.role)
-    .bind(starts)
-    .bind(o.term_ends_on)
-    .bind(o.appointed_by.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-    .bind(o.compensation_cents).scalar_one()
-    .await?;
+    let id = create!(models::Office {
+        body_id: o.body_id,
+        person_id: o.person_id,
+        role: &o.role,
+        starts_on: from_naive(starts),
+        term_ends_on: o.term_ends_on.map(from_naive),
+        appointed_by: o
+            .appointed_by
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+        compensation_cents: o.compensation_cents,
+    })
+    .await?
+    .id;
     grant_roles(id).await?;
     Ok((StatusCode::CREATED, Json(crate::structure::Saved { id })))
 }
@@ -302,6 +311,7 @@ pub async fn appoint(
 /// I ruoli che la carica concede all'account della persona, fino a fine mandato. Senza account,
 /// un incarico ricorda di invitarla.
 async fn grant_roles(office: Uuid) -> Result<(), AppError> {
+    // SQL: `insert … select` con le chiavi dei ruoli dall'array jsonb (`jsonb_array_elements_text`)
     let granted = crate::sql::query(
         "insert into role_assignment (account_id, role_id, valid_from, valid_to, office_id, note)
          select a.id, r.id, o.starts_on, coalesce(o.ended_on, o.term_ends_on), o.id, 'Carica'
@@ -316,6 +326,7 @@ async fn grant_roles(office: Uuid) -> Result<(), AppError> {
     .bind(office).exec()
     .await?;
     if granted == 0 {
+        // SQL: `insert … select` del titolo con il nome, solo se la carica concede ruoli
         crate::sql::query(
             "insert into task (title, assignee_person_id, office_id, item_code)
              select 'Invitare ' || p.first_name || ' ' || p.last_name || ' nel gestionale per i ruoli della carica', null, o.id, 'invite'
@@ -358,39 +369,35 @@ pub async fn end_office(
     Path(id): Path<Uuid>,
     Json(e): Json<OfficeEnd>,
 ) -> Result<StatusCode, AppError> {
-    current.require(GOVERNANCE_MANAGE).await?;
-    let done = crate::sql::query(
-        "update office set ended_on = $2, end_reason = $3 where id = $1 and ended_on is null and starts_on <= $2",
-    )
-    .bind(id)
-    .bind(e.ended_on)
-    .bind(e.end_reason.as_deref().map(str::trim).filter(|r| !r.is_empty())).exec()
+    current.authorize(GovernancePolicy::manage, ()).await?;
+    use models::Office;
+    let ended = from_naive(e.ended_on);
+    let done = update!(Office::query()
+        .filter(Office::id.eq(id) & Office::ended_on.is_null() & Office::starts_on.le(ended)) {
+        ended_on: ended,
+        end_reason: e.end_reason.as_deref().map(str::trim).filter(|r| !r.is_empty()),
+    })
     .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
     // i ruoli concessi dalla carica finiscono con lei
-    crate::sql::query(
-        "update role_assignment set valid_to = greatest(valid_from, least(coalesce(valid_to, $2), $2)) where office_id = $1",
-    )
-    .bind(id)
-    .bind(e.ended_on).exec()
-    .await?;
-    for (code, title) in HANDOVER {
-        crate::sql::query(
-            "insert into task (title, office_id, item_code) values ($1, $2, $3)
-             on conflict (tenant_id, office_id, item_code) do nothing",
-        )
-        .bind(title)
-        .bind(id)
-        .bind(code)
-        .exec()
+    models::RoleAssignment::query()
+        .filter(models::RoleAssignment::office_id.eq(id))
+        .update_values(values! {
+            valid_to: db::raw!("greatest(valid_from, least(coalesce(valid_to, {ended}), {ended}))"),
+        })
         .await?;
-    }
+    // le voci che ci sono già restano (`on conflict do nothing`)
+    let handover: Vec<_> = HANDOVER
+        .iter()
+        .map(|(code, title)| values! { title: *title, office_id: id, item_code: *code })
+        .collect();
+    db::table("task").insert_or_ignore(handover).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct Task {
     pub id: Uuid,
     pub title: String,
@@ -407,15 +414,30 @@ pub async fn office_tasks(
     current: CurrentAccount,
     Path(office): Path<Uuid>,
 ) -> Result<Json<Vec<Task>>, AppError> {
-    current.require(PERSON_READ).await?;
-    let rows = crate::sql::query(
-        "select id, title, item_code, status, done_at, note from task where office_id = $1
-         order by status = 'done', created_at, item_code",
-    )
-    .bind(office)
-    .all()
-    .await?;
-    Ok(Json(rows))
+    current.authorize(GovernancePolicy::view_any, ()).await?;
+    Ok(Json(tasks_of(office).await?))
+}
+
+/// La lista di una carica: prima le voci da fare.
+async fn tasks_of(office: Uuid) -> laravel::Result<Vec<Task>> {
+    use models::Task as Item;
+    Ok(Item::query()
+        .filter(Item::office_id.eq(office))
+        .order_by(db::raw!("status = 'done'"))
+        .order_by(Item::created_at)
+        .order_by(Item::item_code)
+        .get()
+        .await?
+        .into_iter()
+        .map(|t| Task {
+            id: t.id,
+            title: t.title,
+            item_code: t.item_code,
+            status: t.status,
+            done_at: t.done_at.map(to_utc),
+            note: t.note,
+        })
+        .collect())
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -431,15 +453,18 @@ pub async fn task_done(
     Path(id): Path<Uuid>,
     Json(t): Json<TaskDone>,
 ) -> Result<StatusCode, AppError> {
-    current.require(GOVERNANCE_MANAGE).await?;
-    let done = crate::sql::query(
-        "update task set status = 'done', done_at = now(), done_by_person_id = $2, note = coalesce($3, note)
-         where id = $1 and status = 'open'",
-    )
-    .bind(id)
-    .bind(current.person_id)
-    .bind(t.note.as_deref().map(str::trim).filter(|n| !n.is_empty())).exec()
-    .await?;
+    current.authorize(GovernancePolicy::manage, ()).await?;
+    use models::Task as Item;
+    let note = t.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
+    let done = Item::query()
+        .filter(Item::id.eq(id) & Item::status.eq("open"))
+        .update_values(values! {
+            status: "done",
+            done_at: laravel::now().timestamp(),
+            done_by_person_id: current.person_id,
+            note: db::raw!("coalesce({note}, note)"),
+        })
+        .await?;
     if done == 0 {
         return Err(AppError::NotFound);
     }
@@ -462,16 +487,17 @@ pub async fn set_grants(
     Path(code): Path<String>,
     Json(g): Json<OfficeGrants>,
 ) -> Result<StatusCode, AppError> {
-    current.require(GOVERNANCE_MANAGE).await?;
+    current.authorize(GovernancePolicy::manage, ()).await?;
     current.require(crate::permissions::ROLE_MANAGE).await?;
     ensure_defaults(&current.tenant.default_locale).await?;
-    let known: i64 = crate::sql::query("select count(*) from role where key = any($1)")
-        .bind(&g.roles)
-        .scalar_one()
+    let known = models::Role::query()
+        .filter(models::Role::key.is_in(g.roles.clone()))
+        .count()
         .await?;
     if known as usize != g.roles.len() {
         return Err(invalid("ruoli sconosciuti"));
     }
+    // SQL: `update … from` l'elenco, che fonde i ruoli (`text[]` come jsonb) negli attributi della voce
     let done = crate::sql::query(
         "update option_item i set attrs = i.attrs || jsonb_build_object('grants_roles', to_jsonb($2::text[]))
          from option_list l where l.tenant_id = i.tenant_id and l.id = i.option_list_id and l.code = 'office_roles' and i.code = $1",
@@ -509,7 +535,8 @@ pub struct Handover {
 #[utoipa::path(get, path = "/governance/warnings", tag = "governance", security(("session" = [])),
     responses((status = 200, body = GovernanceWarnings)))]
 pub async fn warnings(current: CurrentAccount) -> Result<Json<GovernanceWarnings>, AppError> {
-    current.require(PERSON_READ).await?;
+    current.authorize(GovernancePolicy::view_any, ()).await?;
+    // SQL: account distinti con tre join e la validità ad oggi
     let admins: i64 = crate::sql::query(
         "select count(distinct a.id) from role_assignment ra
          join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id and r.is_system and r.key = 'admin'
@@ -523,11 +550,10 @@ pub async fn warnings(current: CurrentAccount) -> Result<Json<GovernanceWarnings
     ))
     .bind(&current.tenant.default_locale).all()
     .await?;
-    let open_handovers: i64 = crate::sql::query(
-        "select count(*) from task where office_id is not null and status = 'open'",
-    )
-    .scalar_one()
-    .await?;
+    let open_handovers = models::Task::query()
+        .filter(models::Task::office_id.is_not_null() & models::Task::status.eq("open"))
+        .count()
+        .await? as i64;
     let offices: Vec<Office> = crate::sql::query_built(&format!(
         "{OFFICES} where exists (select 1 from task t where t.office_id = o.id and t.status = 'open')
          order by o.ended_on desc nulls first, o.starts_on desc"
@@ -536,13 +562,7 @@ pub async fn warnings(current: CurrentAccount) -> Result<Json<GovernanceWarnings
     .await?;
     let mut handovers = vec![];
     for office in offices {
-        let tasks = crate::sql::query(
-            "select id, title, item_code, status, done_at, note from task where office_id = $1
-             order by status = 'done', created_at, item_code",
-        )
-        .bind(office.id)
-        .all()
-        .await?;
+        let tasks = tasks_of(office.id).await?;
         handovers.push(Handover { office, tasks });
     }
     Ok(Json(GovernanceWarnings {

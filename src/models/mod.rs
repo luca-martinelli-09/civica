@@ -5,6 +5,7 @@ mod account;
 mod affiliation_body;
 mod auth_token;
 mod bank_transaction;
+mod body;
 mod booking;
 mod brand_asset;
 mod branding;
@@ -73,6 +74,7 @@ pub use account::Account;
 pub use affiliation_body::{AffiliationBody, AffiliationBodyPolicy};
 pub use auth_token::AuthToken;
 pub use bank_transaction::BankTransaction;
+pub use body::{Body, GovernancePolicy, Office, Task};
 pub use booking::{
     Booking, BookingParticipant, BookingPass, BookingPolicy, Checkin, CheckinAccess, CheckinList,
     InboundHook, InboundHookPolicy, PassUse,
