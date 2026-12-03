@@ -85,7 +85,7 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
         }),
         trust_proxy: true,
         fake_payments: true,
-        stripe: Some(Arc::new(app::stripe::StripeConfig {
+        stripe: Some(Arc::new(app::actions::stripe::StripeConfig {
             secret_key: "sk_test_finta".into(),
             webhook_secret: "whsec_test".into(),
             api_base: fake_stripe().await,

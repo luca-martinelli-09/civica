@@ -259,7 +259,7 @@ pub async fn pay(
         &p.installment_ids,
         "auto",
         &origin,
-        crate::stripe::longest_expiry(),
+        crate::actions::stripe::longest_expiry(),
     )
     .await?;
     Ok((StatusCode::CREATED, Json(checkout)))

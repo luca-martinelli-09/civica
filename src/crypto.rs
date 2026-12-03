@@ -24,7 +24,8 @@ static LINK_KEY: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
 /// Firma di un link: lega ente, uso e identificativo, così non vale per altro né per un altro ente.
 pub fn sign_link(tenant: Uuid, purpose: &str, id: &str) -> String {
     let key = LINK_KEY.get().expect("chiave della piattaforma caricata");
-    let mac = crate::stripe::hmac_sha256(key, format!("{tenant}|{purpose}|{id}").as_bytes());
+    let mac =
+        crate::actions::stripe::hmac_sha256(key, format!("{tenant}|{purpose}|{id}").as_bytes());
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(mac)
 }
 

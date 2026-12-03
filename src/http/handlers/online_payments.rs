@@ -42,7 +42,7 @@ pub async fn store(
         &c.installment_ids,
         &c.provider,
         &origin,
-        crate::stripe::longest_expiry(),
+        crate::actions::stripe::longest_expiry(),
     )
     .await?;
     Ok(Created(out))

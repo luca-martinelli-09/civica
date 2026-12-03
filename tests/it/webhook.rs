@@ -140,7 +140,7 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
     assert_eq!(sent[0]["type"], "booking.time");
     assert_eq!(sent[0]["data"]["id"], soon.to_string());
     let (sig, body) = received.lock().unwrap()[0].clone();
-    assert!(app::stripe::verify(
+    assert!(app::actions::stripe::verify(
         &sig,
         &body,
         &secret,

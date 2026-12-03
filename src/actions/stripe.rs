@@ -5,25 +5,14 @@
 //! della piattaforma: la firma si verifica sul corpo grezzo, l'ente si ricava dall'account
 //! dell'evento e l'esito passa per lo stesso percorso idempotente del provider finto.
 
-use crate::State;
-use axum::Json;
-use axum::body::Bytes;
-use axum::extract::Path;
-use axum::http::HeaderMap;
 use chrono::{DateTime, Duration, Utc};
-use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
-use laravel::db::{self, col, values};
+use laravel::db::{self, col};
 
-use crate::AppState;
-use crate::actions::providers::{Event, WebhookOutcome, apply_event};
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
-use crate::models::LegalEntityPolicy;
+use crate::error::AppError;
 
 const API: &str = "https://api.stripe.com/v1";
 /// Una firma più vecchia di così si rifiuta, come fanno le librerie di Stripe.
@@ -97,7 +86,7 @@ pub fn verify(header: &str, body: &[u8], secret: &str, now: i64) -> bool {
     })
 }
 
-async fn post(
+pub(crate) async fn post(
     stripe: &StripeConfig,
     path: &str,
     account: Option<&str>,
@@ -128,7 +117,7 @@ async fn post(
 
 /// La commissione di Stripe su un pagamento riuscito, dalla transazione di saldo del suo addebito
 /// sull'account dell'entità. Se Stripe non risponde l'incasso vale lo stesso, senza commissione.
-async fn fee_of(stripe: &StripeConfig, account: &str, payment_intent: &str) -> i64 {
+pub(crate) async fn fee_of(stripe: &StripeConfig, account: &str, payment_intent: &str) -> i64 {
     let fetched = async {
         reqwest::Client::new()
             .get(format!(
@@ -262,154 +251,6 @@ impl crate::actions::providers::PaymentProvider for StripeProvider {
             )
         })
     }
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct StripeLink {
-    /// Pagina di Stripe dove l'entità completa o aggiorna il suo account.
-    pub url: String,
-}
-
-/// Collega l'entità a Stripe: crea l'account (Standard) la prima volta e restituisce il link
-/// all'onboarding di Stripe. Permesso `structure.manage`.
-#[utoipa::path(post, path = "/legal-entities/{legal_entity}/stripe-onboarding", tag = "money",
-    params(("legal_entity" = Uuid, Path)), security(("session" = [])),
-    responses((status = 200, body = StripeLink), (status = 400, body = ErrorBody, description = "`payment.invalid`: Stripe non configurato"),
-              (status = 404, body = ErrorBody)))]
-pub async fn onboarding(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    headers: HeaderMap,
-    Path(entity): Path<Uuid>,
-) -> Result<Json<StripeLink>, AppError> {
-    let stripe = state
-        .stripe
-        .as_deref()
-        .ok_or_else(|| AppError::PaymentInvalid("Stripe non configurato".into()))?;
-    current.authorize(LegalEntityPolicy::manage, ()).await?;
-    if !db::table("legal_entity")
-        .filter(col("id").eq(entity))
-        .exists()
-        .await?
-    {
-        return Err(AppError::NotFound);
-    }
-    let known: Option<String> = db::table("platform.stripe_account")
-        .filter(col("tenant_id").eq(current.tenant.id) & col("legal_entity_id").eq(entity))
-        .value("account_id")
-        .await?;
-    let account = match known {
-        Some(account) => account,
-        None => {
-            let created = post(stripe, "/accounts", None, &[("type", "standard".into())]).await?;
-            let account = created["id"].as_str().unwrap_or_default().to_owned();
-            db::table("platform.stripe_account")
-                .insert(values! {
-                    account_id: account.as_str(),
-                    tenant_id: current.tenant.id,
-                    legal_entity_id: entity,
-                })
-                .await?;
-            account
-        }
-    };
-    // l'account resta registrato anche se il link non riesce: si riprova con lo stesso
-    let back = format!(
-        "{}/impostazioni/organizzazione",
-        crate::recovery::origin(&headers, state.secure_cookies)
-    );
-    let link = post(
-        stripe,
-        "/account_links",
-        None,
-        &[
-            ("account", account),
-            ("refresh_url", back.clone()),
-            ("return_url", back),
-            ("type", "account_onboarding".into()),
-        ],
-    )
-    .await?;
-    Ok(Json(StripeLink {
-        url: link["url"].as_str().unwrap_or_default().into(),
-    }))
-}
-
-/// Webhook di Stripe per tutti gli account collegati (eventi Connect): firma obbligatoria.
-#[utoipa::path(post, path = "/webhooks/stripe", tag = "public",
-    request_body(content = String, content_type = "application/json"),
-    responses((status = 200, body = WebhookOutcome), (status = 400, body = ErrorBody, description = "`auth.token_invalid`: firma non valida"),
-              (status = 404, body = ErrorBody, description = "Stripe non configurato")))]
-pub async fn webhook(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Result<Json<WebhookOutcome>, AppError> {
-    let stripe = state.stripe.as_deref().ok_or(AppError::NotFound)?;
-    let signature = headers
-        .get("stripe-signature")
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or_default();
-    if !verify(
-        signature,
-        &body,
-        &stripe.webhook_secret,
-        Utc::now().timestamp(),
-    ) {
-        return Err(AppError::TokenInvalid);
-    }
-    let event: Value = serde_json::from_slice(&body).map_err(|_| AppError::TokenInvalid)?;
-    let ignored = || {
-        Ok(Json(WebhookOutcome {
-            result: "ignored".into(),
-        }))
-    };
-    let account = event["account"].as_str().unwrap_or_default();
-    let object = &event["data"]["object"];
-    if event["type"] == "account.updated" {
-        db::table("platform.stripe_account")
-            .filter(col("account_id").eq(account))
-            .update(values! {
-                charges_enabled: object["charges_enabled"].as_bool().unwrap_or(false),
-                updated_at: laravel::now().timestamp(),
-            })
-            .await?;
-        return Ok(Json(WebhookOutcome {
-            result: "applied".into(),
-        }));
-    }
-    let kind = match (event["type"].as_str(), object["payment_status"].as_str()) {
-        (Some("checkout.session.completed"), Some("paid"))
-        | (Some("checkout.session.async_payment_succeeded"), _) => "payment.succeeded",
-        (Some("checkout.session.async_payment_failed"), _) => "payment.failed",
-        (Some("checkout.session.expired"), _) => "payment.cancelled",
-        _ => return ignored(),
-    };
-    let Some(tenant) = crate::tenancy::by_stripe_account(account).await? else {
-        return ignored();
-    };
-    let origin =
-        crate::actions::providers::site_origin(&tenant, &state.base_domain, state.secure_cookies);
-    let result = apply_event(
-        &tenant,
-        &Event {
-            provider: "stripe",
-            event_id: event["id"].as_str().unwrap_or_default(),
-            provider_ref: object["id"].as_str().unwrap_or_default(),
-            kind,
-            created_at: DateTime::from_timestamp(event["created"].as_i64().unwrap_or_default(), 0)
-                .unwrap_or_else(Utc::now),
-            fee_cents: match (kind, object["payment_intent"].as_str()) {
-                ("payment.succeeded", Some(intent)) => fee_of(stripe, account, intent).await,
-                _ => 0,
-            },
-        },
-        &origin,
-    )
-    .await?;
-    Ok(Json(WebhookOutcome {
-        result: result.into(),
-    }))
 }
 
 #[cfg(test)]

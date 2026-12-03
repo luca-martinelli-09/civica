@@ -78,7 +78,7 @@ pub(crate) async fn start(
     let id = Uuid::new_v4();
     let account = match state.stripe {
         Some(_) if provider_choice != "fake" => {
-            let ready = crate::stripe::ready_account(tenant, open[0].2).await;
+            let ready = crate::actions::stripe::ready_account(tenant, open[0].2).await;
             match ready {
                 Err(_) if provider_choice == "auto" => None,
                 other => Some(other?),
@@ -93,8 +93,10 @@ pub(crate) async fn start(
     };
     let (reference, checkout_url) = match (account, state.stripe.as_deref()) {
         (Some(account), Some(stripe)) => {
-            crate::stripe::checkout_session(stripe, &account, tenant, id, amount, origin, expires)
-                .await?
+            crate::actions::stripe::checkout_session(
+                stripe, &account, tenant, id, amount, origin, expires,
+            )
+            .await?
         }
         _ => {
             let reference = format!("fake_{}", Uuid::new_v4().simple());

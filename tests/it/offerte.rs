@@ -3642,8 +3642,10 @@ async fn webhook_stripe_firmato_e_idempotente(app: laravel::Application) {
         async move {
             let body = event.to_string();
             let at = chrono::Utc::now().timestamp();
-            let mac =
-                app::stripe::hmac_sha256(secret.as_bytes(), format!("{at}.{body}").as_bytes());
+            let mac = app::actions::stripe::hmac_sha256(
+                secret.as_bytes(),
+                format!("{at}.{body}").as_bytes(),
+            );
             let hex: String = mac.iter().map(|b| format!("{b:02x}")).collect();
             let res = app
                 .oneshot(
@@ -3811,13 +3813,15 @@ async fn incasso_stripe_senza_webhook(app: laravel::Application) {
         .await
         .unwrap();
 
-    let stripe = std::sync::Arc::new(app::stripe::StripeConfig {
+    let stripe = std::sync::Arc::new(app::actions::stripe::StripeConfig {
         secret_key: "sk_test_finta".into(),
         webhook_secret: "whsec_test".into(),
         api_base: crate::common::fake_stripe().await,
     });
     let providers: Vec<std::sync::Arc<dyn app::actions::providers::PaymentProvider>> =
-        vec![std::sync::Arc::new(app::stripe::StripeProvider(stripe))];
+        vec![std::sync::Arc::new(app::actions::stripe::StripeProvider(
+            stripe,
+        ))];
     let poll = || app::actions::providers::poll_pending(&providers, "localhost", false);
     assert!(poll().await.unwrap() >= 2, "la pagata e la scaduta");
     let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();

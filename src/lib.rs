@@ -75,7 +75,6 @@ pub mod sso;
 pub mod staff;
 pub mod staff_records;
 pub mod stocktake;
-pub mod stripe;
 pub mod support;
 pub mod tabular;
 pub mod tax_code;
@@ -106,7 +105,7 @@ pub struct AppState {
     /// Provider di pagamento finto (sviluppo e test): mai in produzione.
     pub fake_payments: bool,
     /// Stripe Connect; senza chiavi è spento.
-    pub stripe: Option<Arc<stripe::StripeConfig>>,
+    pub stripe: Option<Arc<actions::stripe::StripeConfig>>,
     pub master_key: crypto::MasterKey,
     /// Lettura dei record TXT per la verifica dei domini.
     pub dns: dns::Dns,
@@ -138,7 +137,7 @@ impl AppState {
             sso: Arc::new(sso::Sso::from_env()),
             trust_proxy: env("TRUST_PROXY").is_ok_and(|v| v == "true"),
             fake_payments: env("FAKE_PAYMENTS").is_ok_and(|v| v == "true"),
-            stripe: stripe::StripeConfig::from_env().map(Arc::new),
+            stripe: actions::stripe::StripeConfig::from_env().map(Arc::new),
         })
     }
 }

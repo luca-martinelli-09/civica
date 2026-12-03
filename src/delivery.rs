@@ -45,7 +45,7 @@ pub fn providers(
         .stripe
         .clone()
         .map(|s| {
-            std::sync::Arc::new(crate::stripe::StripeProvider(s))
+            std::sync::Arc::new(crate::actions::stripe::StripeProvider(s))
                 as std::sync::Arc<dyn crate::actions::providers::PaymentProvider>
         })
         .into_iter()

@@ -34,9 +34,10 @@ use crate::http::handlers::{
     portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
     public_documents, public_widget_origins, public_widgets, relation_types, relationship_types,
     resolved_terms, revenue_categories, revenue_natures, role_assignments, roles, search, seasons,
-    section_revenue, site, standing_group_members, standing_groups, structure, tags, tax_rules,
-    tax_summaries, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
-    trashed_persons, unit_types, units, widget_origins, widgets,
+    section_revenue, site, standing_group_members, standing_groups, stripe_onboardings,
+    stripe_webhooks, structure, tags, tax_rules, tax_summaries, tenant_exports, tenant_language,
+    tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units, widget_origins,
+    widgets,
 };
 use crate::*;
 
@@ -382,7 +383,7 @@ fn routes_2() -> Api {
         .routes(routes!(fiscal_credit_notes::store))
         .routes(routes!(person_tax_summary::show))
         .routes(routes!(person_tax_summary::issue))
-        .routes(routes!(stripe::onboarding))
+        .routes(routes!(stripe_onboardings::store))
         .routes(routes!(tax_summaries::index))
         .routes(routes!(tax_summaries::export))
         .routes(routes!(online_payments::store))
@@ -615,7 +616,7 @@ fn routes_5() -> Api {
 fn platform_routes() -> Api {
     Api::new()
         .routes(routes!(tls_ask::show))
-        .routes(routes!(stripe::webhook))
+        .routes(routes!(stripe_webhooks::store))
         .routes(routes!(notifications::bounce))
         .routes(routes!(console::login))
         .routes(routes!(console::me))

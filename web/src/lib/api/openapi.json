@@ -10602,7 +10602,7 @@
           "money"
         ],
         "summary": "Collega l'entità a Stripe: crea l'account (Standard) la prima volta e restituisce il link\nall'onboarding di Stripe. Permesso `structure.manage`.",
-        "operationId": "stripe.onboarding",
+        "operationId": "stripe_onboardings.store",
         "parameters": [
           {
             "name": "legal_entity",
@@ -26477,7 +26477,7 @@
           "public"
         ],
         "summary": "Webhook di Stripe per tutti gli account collegati (eventi Connect): firma obbligatoria.",
-        "operationId": "stripe.webhook",
+        "operationId": "stripe_webhooks.store",
         "requestBody": {
           "content": {
             "application/json": {

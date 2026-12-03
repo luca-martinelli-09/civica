@@ -111,7 +111,7 @@ async fn resolve_public(url: &str) -> Result<(String, Vec<std::net::SocketAddr>)
 pub fn sign(secret: &str, at: i64, body: &[u8]) -> String {
     let mut signed = format!("{at}.").into_bytes();
     signed.extend_from_slice(body);
-    let mac: String = crate::stripe::hmac_sha256(secret.as_bytes(), &signed)
+    let mac: String = crate::actions::stripe::hmac_sha256(secret.as_bytes(), &signed)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
@@ -522,13 +522,13 @@ mod tests {
     #[test]
     fn firma_verificabile() {
         let header = sign("whsec_x", 1_700_000_000, b"{}");
-        assert!(crate::stripe::verify(
+        assert!(crate::actions::stripe::verify(
             &header,
             b"{}",
             "whsec_x",
             1_700_000_000
         ));
-        assert!(!crate::stripe::verify(
+        assert!(!crate::actions::stripe::verify(
             &header,
             b"{ }",
             "whsec_x",

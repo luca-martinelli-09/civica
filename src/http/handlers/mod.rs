@@ -140,6 +140,8 @@ pub mod section_revenue;
 pub mod site;
 pub mod standing_group_members;
 pub mod standing_groups;
+pub mod stripe_onboardings;
+pub mod stripe_webhooks;
 pub mod structure;
 pub mod tags;
 pub mod tax_rules;

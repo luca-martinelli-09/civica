@@ -198,7 +198,7 @@ pub async fn pay(
         "auto",
         &origin,
         // la pagina di pagamento dura quanto la prenotazione trattenuta (almeno 30 minuti)
-        crate::stripe::expiry_by(hold),
+        crate::actions::stripe::expiry_by(hold),
     )
     .await?;
     Ok((StatusCode::CREATED, Json(checkout)))

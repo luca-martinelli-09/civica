@@ -3324,7 +3324,7 @@ export interface paths {
          * Collega l'entità a Stripe: crea l'account (Standard) la prima volta e restituisce il link
          *     all'onboarding di Stripe. Permesso `structure.manage`.
          */
-        post: operations["stripe.onboarding"];
+        post: operations["stripe_onboardings.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8306,7 +8306,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Webhook di Stripe per tutti gli account collegati (eventi Connect): firma obbligatoria. */
-        post: operations["stripe.webhook"];
+        post: operations["stripe_webhooks.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -21586,7 +21586,7 @@ export interface operations {
             };
         };
     };
-    "stripe.onboarding": {
+    "stripe_onboardings.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -31668,7 +31668,7 @@ export interface operations {
             };
         };
     };
-    "stripe.webhook": {
+    "stripe_webhooks.store": {
         parameters: {
             query?: never;
             header?: never;
