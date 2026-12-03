@@ -19,7 +19,7 @@ pub struct RevenueCategory {
     pub name: String,
     /// Natura dell'entrata del catalogo.
     pub revenue_nature_code: String,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub active: bool,
 }
 

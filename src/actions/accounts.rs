@@ -1,6 +1,6 @@
 //! Accesso senza password: reimpostazione, link di accesso via email, inviti. Ogni flusso usa un
 //! token monouso (`auth_token`, solo hash nel database) spedito per email al dominio dell'ente. Gli
-//! handler sono in `http::handlers::{password_resets, magic_links, account_invitations}`.
+//! handler sono in `password_resets`, `magic_links` e `account_invitations`.
 
 use axum::http::HeaderMap;
 use laravel::db::{self, col, values};

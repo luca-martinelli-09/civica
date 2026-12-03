@@ -92,7 +92,7 @@ pub struct OfferInput {
     pub section_id: Uuid,
     pub season_id: Option<Uuid>,
     pub capacity: Option<i32>,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub waitlist_enabled: bool,
     #[serde(default)]
     pub waitlist_offer_hours: Option<i32>,

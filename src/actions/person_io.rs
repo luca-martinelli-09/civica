@@ -10,12 +10,13 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::actions::custom_fields::{self, FieldDef, FieldType, PrivacyClass};
+use crate::actions::persons::PersonInput;
 use crate::actions::persons::{LIST_FILTER, order_by, search_words, validate};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::events;
-use crate::http::handlers::persons::{PersonInput, Sex};
 use crate::i18n;
+use crate::models::Sex;
 use crate::models::{OptionItem, Person};
 use crate::sql::Fetch as _;
 use crate::tabular::{Cell, Table, parse_date};

@@ -96,7 +96,7 @@ pub struct FieldInput {
     pub privacy_class: PrivacyClass,
     #[serde(default)]
     pub read_roles: Vec<String>,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub active: bool,
 }
 

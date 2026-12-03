@@ -6,7 +6,7 @@
 
 //!
 //! Qui fornitori, scambio del codice e controllo delle affermazioni; gli handler sono in
-//! `http::handlers::{sso_providers, sso_logins, sso_dev}`.
+//! `sso_providers`, `sso_logins` e `sso_dev`.
 
 use std::future::Future;
 use std::pin::Pin;

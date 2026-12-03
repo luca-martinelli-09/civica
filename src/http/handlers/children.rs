@@ -8,11 +8,12 @@ use laravel::prelude::Valid;
 use serde_json::json;
 
 use crate::actions::families::parent_of;
+use crate::actions::persons::PersonInput;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
 use crate::http::handlers::guardianships::Created;
-use crate::http::handlers::persons::{PersonInput, Sex};
+use crate::models::Sex;
 use crate::support::time::{from_naive, to_naive};
 
 #[laravel::input]

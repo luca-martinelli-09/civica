@@ -26,7 +26,7 @@ pub struct PriceRule {
     pub condition: Value,
     #[schema(value_type = Object)]
     pub effect: Value,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub combinable: bool,
     #[serde(default)]
     pub priority: i32,
@@ -36,7 +36,7 @@ pub struct PriceRule {
     #[serde(default)]
     #[schema(value_type = Option<NaiveDate>)]
     pub valid_to: Option<laravel::time::civil::Date>,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub active: bool,
 }
 

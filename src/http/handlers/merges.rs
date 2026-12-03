@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::actions::persons::PersonInput;
 use crate::actions::persons::validate;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
-use crate::http::handlers::persons::PersonInput;
 use crate::models::{Person, PersonMerge, PersonMergePolicy};
 use crate::permissions::PERSON_MERGE;
 use crate::sql::Fetch as _;

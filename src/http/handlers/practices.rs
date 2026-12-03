@@ -90,7 +90,7 @@ pub struct PracticeInput {
     #[schema(value_type = Option<NaiveDate>)]
     pub received_on: Option<laravel::time::civil::Date>,
     pub received_cents: Option<i64>,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub published: bool,
     pub note: Option<String>,
 }

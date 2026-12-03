@@ -111,7 +111,7 @@ mod tests {
             }
             for m in p.hidden_modules {
                 assert!(
-                    crate::http::handlers::tenant_modules::MODULES.contains(m),
+                    crate::actions::tenant_modules::MODULES.contains(m),
                     "{}: modulo {m}",
                     p.code
                 );

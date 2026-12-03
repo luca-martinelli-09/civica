@@ -1,6 +1,6 @@
 //! Verifica in due passaggi con TOTP (app di autenticazione, RFC 6238) e codici di recupero.
 //! Il segreto si salva cifrato con la chiave dell'ente; i codici di recupero solo come hash. Gli
-//! handler sono in `http::handlers::two_factor`.
+//! handler sono in `two_factor`.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

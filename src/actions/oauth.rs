@@ -1,7 +1,6 @@
 //! Autorizzazione OAuth 2.1 per il server MCP (`mcp.rs`): ogni ente è il suo authorization server,
 //! con issuer il proprio dominio. Qui issuer e token di accesso; gli handler (RFC 8414, 9728,
-//! 7591, 6749, 7009 e il consenso) sono in `http::handlers::{oauth, oauth_authorizations,
-//! oauth_grants}`.
+//! 7591, 6749, 7009 e il consenso) sono in `oauth`, `oauth_authorizations` e `oauth_grants`.
 
 use axum::http::HeaderMap;
 use uuid::Uuid;

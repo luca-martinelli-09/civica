@@ -21,12 +21,8 @@ use crate::sql::Fetch as _;
 pub struct OptionItem {
     pub code: String,
     pub label: String,
-    #[serde(default = "yes")]
+    #[serde(default = "crate::support::yes")]
     pub active: bool,
-}
-
-pub(crate) fn yes() -> bool {
-    true
 }
 
 #[derive(Serialize, utoipa::ToSchema)]

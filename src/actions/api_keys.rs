@@ -4,7 +4,7 @@
 
 //!
 //! Qui il controllo della chiave, coi permessi e il limite di frequenza; gli handler sono in
-//! `http::handlers::{api_enrollments, api_offers, api_keys}`.
+//! `api_enrollments`, `api_offers` e `api_keys`.
 
 use axum::http::{HeaderMap, header};
 

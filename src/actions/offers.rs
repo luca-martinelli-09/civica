@@ -70,7 +70,7 @@ pub struct Choice {
     #[serde(default)]
     pub min_consecutive: Option<i16>,
     /// Chi la sceglie è nelle lezioni collettive del corso (falso per «Solo individuale»).
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub in_group_lessons: bool,
     /// Iscrizioni che occupano un posto con questa scelta (solo in uscita).
     #[serde(default)]

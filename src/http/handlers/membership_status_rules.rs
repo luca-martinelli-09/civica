@@ -51,7 +51,7 @@ pub struct StatusRule {
     pub portal_access: bool,
     #[serde(default)]
     pub card_valid: bool,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub renewal_reminders: bool,
     #[serde(default)]
     pub sort: i32,

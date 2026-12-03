@@ -30,7 +30,7 @@ pub struct FeeInput {
     pub method: String,
     /// Chi paga, se non è il socio (il genitore).
     pub payer_person_id: Option<Uuid>,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub issue_receipt: bool,
     pub note: Option<String>,
 }

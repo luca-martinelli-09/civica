@@ -41,7 +41,7 @@ pub struct OccurrencePolicy {
     #[serde(default = "four")]
     pub period_months: i32,
     /// Il recupero va fatto entro la fine del periodo, poi decade.
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub expires_at_period_end: bool,
 }
 

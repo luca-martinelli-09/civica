@@ -57,7 +57,7 @@ pub struct MembershipTypeInput {
     pub minor_categories: Vec<String>,
     pub adult_category: Option<String>,
     pub admission_mode: String,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub active: bool,
     #[serde(default)]
     pub fee_cents: Option<i64>,

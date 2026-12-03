@@ -3,27 +3,11 @@
 use laravel::http::NoContent;
 use laravel::prelude::Valid;
 
+use crate::actions::tenant_modules::MODULES;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::permissions::STRUCTURE_MANAGE;
 use crate::sql::Fetch as _;
-
-/// Moduli che si possono togliere dal menu, se l'ente non li usa.
-pub const MODULES: [&str; 13] = [
-    "members",
-    "groups",
-    "register",
-    "bookings",
-    "inventory",
-    "staff",
-    "safeguarding",
-    "dunning",
-    "bank",
-    "cash",
-    "section_revenue",
-    "invoicing",
-    "integrations",
-];
 
 #[laravel::input]
 #[validate(anyone)]

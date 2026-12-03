@@ -1,5 +1,5 @@
 //! Passkey (WebAuthn): accesso senza password, legato al dominio su cui la passkey è stata creata.
-//! Le cerimonie e le loro sfide monouso; gli handler sono in `http::handlers::passkeys` e
+//! Le cerimonie e le loro sfide monouso; gli handler sono in `passkeys` e
 //! `passkey_logins`.
 
 use axum::http::HeaderMap;

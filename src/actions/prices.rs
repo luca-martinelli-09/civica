@@ -27,11 +27,11 @@ pub struct OfferPrice {
     pub revenue_category: Option<String>,
     /// Natura dell'entrata del catalogo, se la voce non passa da una voce dell'ente.
     pub revenue_nature: Option<String>,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub mandatory: bool,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub discountable: bool,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub refundable: bool,
     /// Conta nella detrazione del tipo di offerta (es. il corso sì, la quota associativa no).
     #[serde(default)]

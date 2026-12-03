@@ -63,7 +63,7 @@ pub struct OfferTypeInput {
     pub code: String,
     pub name: String,
     pub delivery: String,
-    #[serde(default = "crate::http::handlers::option_lists::yes")]
+    #[serde(default = "crate::support::yes")]
     pub active: bool,
     pub guardian_signature_rule: Option<String>,
     #[serde(default)]

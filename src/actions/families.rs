@@ -6,9 +6,9 @@ use laravel::model::create;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::actions::persons::PersonInput;
 use crate::error::AppError;
 use crate::events;
-use crate::http::handlers::persons::PersonInput;
 use crate::models::{GuardianKind, Guardianship, Person};
 
 /// Nome, cognome ed email controllati come nella scheda della persona.

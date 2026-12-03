@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::actions::persons::{store as insert, tax_code_taken, validate};
+use crate::actions::persons::{PersonInput, store as insert, tax_code_taken, validate};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
@@ -158,37 +158,6 @@ impl From<models::Person> for PersonRow {
             city: p.city,
         }
     }
-}
-
-// Chi può scriverla lo decide `PersonPolicy`; il resto dei controlli è in `validate`.
-/// Dati della scheda, uguali in creazione e modifica. Testi vuoti = campo vuoto.
-#[laravel::input]
-#[validate(anyone)]
-#[derive(Clone, Default, utoipa::ToSchema)]
-pub struct PersonInput {
-    #[validate(required.message("person.name_required"))]
-    pub first_name: String,
-    #[validate(required.message("person.name_required"))]
-    pub last_name: String,
-    #[schema(value_type = Option<NaiveDate>)]
-    pub birth_date: Option<laravel::time::civil::Date>,
-    /// Solo ai fini del codice fiscale.
-    pub sex: Option<Sex>,
-    /// Facoltativo (persone straniere). Se c'è, data di nascita e sesso mancanti si leggono da qui.
-    pub tax_code: Option<String>,
-    pub birth_place: Option<String>,
-    /// Codici ISO 3166 a due lettere.
-    pub birth_country: Option<String>,
-    pub citizenship: Option<String>,
-    pub email: Option<String>,
-    /// Con o senza prefisso internazionale: senza, si intende italiano.
-    pub phone: Option<String>,
-    pub street: Option<String>,
-    pub postal_code: Option<String>,
-    pub city: Option<String>,
-    pub province: Option<String>,
-    pub country: Option<String>,
-    pub preferred_locale: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
