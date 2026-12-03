@@ -16,32 +16,33 @@ use crate::http::handlers::{
     cost_centers, custom_field_groups, custom_fields, deceased, document_files, document_requests,
     document_template_versions, document_templates, document_types, documents, domains, donations,
     due_installments, dunning_policies, duplicates, email_notices, enrollment_acceptances,
-    enrollment_approvals, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
-    enrollment_withdrawal_previews, enrollment_withdrawals, estimates, expense_attachments,
-    expenses, fake_checkouts, fake_webhooks, family_signups, fiscal_credit_notes, fiscal_documents,
-    guardianships, handoffs, holidays, inbound_hook_calls, inbound_hooks, installment_plans,
-    invoices, issued_document_signatures, issued_documents, lapsing_memberships, legal_entities,
-    membership_applications, membership_book, membership_categories, membership_fees,
-    membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
-    membership_types, memberships, merges, movements, my_locale, national_holidays, not_duplicates,
-    notes, notices, offer_addons, offer_enrollment_bulk, offer_enrollments, offer_options,
-    offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews,
-    offer_type_requirements, offer_types, offers, online_payments, option_lists,
-    organization_estimates, organization_invoices, organizations, payment_receipts,
-    payment_refunds, payment_voids, payments, person_access, person_anonymizations, person_cards,
-    person_charges, person_checks, person_conditions, person_consents, person_credit,
-    person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
-    person_issued_documents, person_labels, person_passes, person_payments, person_relations,
-    person_relationships, person_standing_groups, person_tax_summary, persons, places,
-    portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
-    public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
-    public_checkin, public_documents, public_space_slots, public_widget_origins, public_widgets,
-    relation_types, relationship_types, resolved_terms, revenue_categories, revenue_natures,
-    role_assignments, roles, search, seasons, section_revenue, site, space_booking_settings,
-    space_bookings, space_checkin_lists, space_closures, space_occupations, space_slots, spaces,
-    standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure, tags,
-    tax_codes, tax_rules, tax_summaries, tenant_exports, tenant_language, tenant_modules, terms,
-    timeline, tls_ask, trashed_persons, unit_types, units, widget_origins, widgets,
+    enrollment_approvals, enrollment_choices, enrollment_signatures, enrollment_suspensions,
+    enrollment_transfers, enrollment_withdrawal_previews, enrollment_withdrawals, estimates,
+    expense_attachments, expenses, fake_checkouts, fake_webhooks, family_signups,
+    fiscal_credit_notes, fiscal_documents, guardianships, handoffs, holidays, inbound_hook_calls,
+    inbound_hooks, installment_plans, invoices, issued_document_signatures, issued_documents,
+    lapsing_memberships, legal_entities, membership_applications, membership_book,
+    membership_categories, membership_fees, membership_periods, membership_ratifications,
+    membership_renewals, membership_status_rules, membership_types, memberships, merges, movements,
+    my_locale, national_holidays, not_duplicates, notes, notices, offer_addons,
+    offer_enrollment_bulk, offer_enrollments, offer_options, offer_pass_rules, offer_prices,
+    offer_requirements, offer_rule_previews, offer_type_requirements, offer_types, offers,
+    online_payments, option_lists, organization_estimates, organization_invoices, organizations,
+    payment_receipts, payment_refunds, payment_voids, payments, person_access,
+    person_anonymizations, person_cards, person_charges, person_checks, person_conditions,
+    person_consents, person_credit, person_custom_values, person_data_exports, person_documents,
+    person_exports, person_imports, person_issued_documents, person_labels, person_passes,
+    person_payments, person_relations, person_relationships, person_standing_groups,
+    person_tax_summary, persons, places, portal_document_files, portal_document_requests,
+    price_lists, price_rules, profiles, public_bookable_spaces, public_booking_payments,
+    public_booking_slots, public_bookings, public_checkin, public_documents, public_space_slots,
+    public_widget_origins, public_widgets, relation_types, relationship_types, resolved_terms,
+    revenue_categories, revenue_natures, role_assignments, roles, search, seasons, section_revenue,
+    site, space_booking_settings, space_bookings, space_checkin_lists, space_closures,
+    space_occupations, space_slots, spaces, standing_group_members, standing_groups,
+    stripe_onboardings, stripe_webhooks, structure, tags, tax_codes, tax_rules, tax_summaries,
+    tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons,
+    unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -525,7 +526,7 @@ fn routes_4() -> Api {
         .routes(routes!(offer_enrollments::index, offer_enrollments::store))
         .routes(routes!(enrollment_withdrawals::store))
         .routes(routes!(enrollment_withdrawal_previews::show))
-        .routes(routes!(modifications::change))
+        .routes(routes!(enrollment_choices::update))
         .routes(routes!(enrollment_approvals::store))
         .routes(routes!(enrollment_signatures::store))
         .routes(routes!(standing_groups::index, standing_groups::store))

@@ -6510,7 +6510,7 @@
           "offers"
         ],
         "summary": "Cambia le scelte di un'iscrizione, anche pagata, ricalcolando i supplementi. Permesso\n`enrollment.write`.",
-        "operationId": "modifications.change",
+        "operationId": "enrollment_choices.update",
         "parameters": [
           {
             "name": "enrollment",

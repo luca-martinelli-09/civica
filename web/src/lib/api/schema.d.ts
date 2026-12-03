@@ -2091,7 +2091,7 @@ export interface paths {
          * Cambia le scelte di un'iscrizione, anche pagata, ricalcolando i supplementi. Permesso
          *     `enrollment.write`.
          */
-        put: operations["modifications.change"];
+        put: operations["enrollment_choices.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -18980,7 +18980,7 @@ export interface operations {
             };
         };
     };
-    "modifications.change": {
+    "enrollment_choices.update": {
         parameters: {
             query?: never;
             header?: never;

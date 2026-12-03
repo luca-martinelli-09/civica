@@ -4,13 +4,12 @@
 //! Le scelte aggiunte fanno nascere il loro supplemento, in una rata dovuta subito.
 
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col, values};
+use laravel::http::Json;
 use laravel::model::create;
+use laravel::prelude::{Authorizable as _, Params, Valid};
 use laravel::time::Timestamp;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -18,7 +17,9 @@ use crate::error::{AppError, ErrorBody};
 use crate::models::{self, Enrollment, EnrollmentPolicy, OfferOptionChoice};
 use crate::support::time::{from_naive, to_utc};
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct ChoicesInput {
     /// Tutte le scelte dell'iscrizione dopo la modifica.
     pub choices: Vec<Uuid>,
@@ -41,11 +42,11 @@ pub struct Modified {
     responses((status = 200, body = Modified), (status = 404, body = ErrorBody),
               (status = 400, body = ErrorBody, description = "`enrollment.choices_invalid` (con `detail`)"),
               (status = 409, body = ErrorBody, description = "`offer.full`: una scelta aggiunta non ha posto")))]
-pub async fn change(
+pub async fn update(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(c): Json<ChoicesInput>,
-) -> Result<Json<Modified>, AppError> {
+    Params(id): Params<Uuid>,
+    Valid(c): Valid<ChoicesInput>,
+) -> laravel::Result<Json<Modified>> {
     let locale = &current.tenant.default_locale;
     current.authorize(EnrollmentPolicy::write, ()).await?;
     let enrollment = Enrollment::query()
@@ -71,7 +72,7 @@ pub async fn change(
         .collect();
     // solo i posti delle scelte nuove: l'iscrizione occupa già il suo
     if !crate::actions::enrollments::fits(Uuid::nil(), None, &added).await? {
-        return Err(AppError::OfferFull);
+        return Err(AppError::OfferFull.into());
     }
     db::table("enrollment_option")
         .filter(col("enrollment_id").eq(id) & col("removed_at").is_null())
