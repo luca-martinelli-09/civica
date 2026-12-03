@@ -3880,10 +3880,10 @@ export interface paths {
             cookie?: never;
         };
         /** La rete di cui l'ente è capofila, con gli aggregati concessi; assente se non ne ha una. */
-        get: operations["networks.network"];
+        get: operations["networks.show"];
         put?: never;
         /** Apre la rete di cui l'ente è capofila (una per ente). */
-        post: operations["networks.create"];
+        post: operations["networks.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3898,7 +3898,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le reti a cui l'ente è invitato o aderisce, con gli aggregati che concede. */
-        get: operations["networks.memberships"];
+        get: operations["network_memberships.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3919,10 +3919,10 @@ export interface paths {
          * Aderisce alla rete (o cambia gli aggregati concessi). Senza aggregati l'ente resta nella rete
          *     ma la capofila non vede nulla.
          */
-        put: operations["networks.consent"];
+        put: operations["network_memberships.update"];
         post?: never;
         /** Esce dalla rete (o rifiuta l'invito): la capofila non vede più nulla. */
-        delete: operations["networks.leave"];
+        delete: operations["network_memberships.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3938,7 +3938,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Invita un ente nella rete; un ente uscito si può reinvitare. */
-        post: operations["networks.invite"];
+        post: operations["network_invitations.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -22653,7 +22653,7 @@ export interface operations {
             };
         };
     };
-    "networks.network": {
+    "networks.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -22672,7 +22672,7 @@ export interface operations {
             };
         };
     };
-    "networks.create": {
+    "networks.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -22702,7 +22702,7 @@ export interface operations {
             };
         };
     };
-    "networks.memberships": {
+    "network_memberships.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -22721,7 +22721,7 @@ export interface operations {
             };
         };
     };
-    "networks.consent": {
+    "network_memberships.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -22760,7 +22760,7 @@ export interface operations {
             };
         };
     };
-    "networks.leave": {
+    "network_memberships.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -22787,7 +22787,7 @@ export interface operations {
             };
         };
     };
-    "networks.invite": {
+    "network_invitations.store": {
         parameters: {
             query?: never;
             header?: never;

@@ -12597,7 +12597,7 @@
           "network"
         ],
         "summary": "La rete di cui l'ente è capofila, con gli aggregati concessi; assente se non ne ha una.",
-        "operationId": "networks.network",
+        "operationId": "networks.show",
         "responses": {
           "200": {
             "description": "",
@@ -12628,7 +12628,7 @@
           "network"
         ],
         "summary": "Apre la rete di cui l'ente è capofila (una per ente).",
-        "operationId": "networks.create",
+        "operationId": "networks.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12667,7 +12667,7 @@
           "network"
         ],
         "summary": "Le reti a cui l'ente è invitato o aderisce, con gli aggregati che concede.",
-        "operationId": "networks.memberships",
+        "operationId": "network_memberships.index",
         "responses": {
           "200": {
             "description": "",
@@ -12696,7 +12696,7 @@
           "network"
         ],
         "summary": "Aderisce alla rete (o cambia gli aggregati concessi). Senza aggregati l'ente resta nella rete\nma la capofila non vede nulla.",
-        "operationId": "networks.consent",
+        "operationId": "network_memberships.update",
         "parameters": [
           {
             "name": "network_membership",
@@ -12754,7 +12754,7 @@
           "network"
         ],
         "summary": "Esce dalla rete (o rifiuta l'invito): la capofila non vede più nulla.",
-        "operationId": "networks.leave",
+        "operationId": "network_memberships.destroy",
         "parameters": [
           {
             "name": "network_membership",
@@ -12794,7 +12794,7 @@
           "network"
         ],
         "summary": "Invita un ente nella rete; un ente uscito si può reinvitare.",
-        "operationId": "networks.invite",
+        "operationId": "network_invitations.store",
         "requestBody": {
           "content": {
             "application/json": {

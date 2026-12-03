@@ -29,7 +29,6 @@ pub mod membership;
 pub mod membership_fees;
 pub mod messages;
 pub mod models;
-pub mod networks;
 pub mod pagination;
 pub mod pdf;
 pub mod permissions;

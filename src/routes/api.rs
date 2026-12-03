@@ -31,11 +31,12 @@ use crate::http::handlers::{
     lapsing_memberships, legal_entities, lists, loan_requests, login_failures, magic_links, me,
     membership_applications, membership_book, membership_categories, membership_fees,
     membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
-    membership_types, memberships, merges, movements, my_locale, national_holidays, not_duplicates,
-    notes, notices, notification_preferences, notifications, oauth, oauth_authorizations,
-    oauth_grants, occurrence_recoveries, occurrences, offer_addons, offer_enrollment_bulk,
-    offer_enrollments, offer_loan_kits, offer_occurrences, offer_options, offer_pass_rules,
-    offer_prices, offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
+    membership_types, memberships, merges, movements, my_locale, national_holidays,
+    network_invitations, network_memberships, networks, not_duplicates, notes, notices,
+    notification_preferences, notifications, oauth, oauth_authorizations, oauth_grants,
+    occurrence_recoveries, occurrences, offer_addons, offer_enrollment_bulk, offer_enrollments,
+    offer_loan_kits, offer_occurrences, offer_options, offer_pass_rules, offer_prices,
+    offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
     offer_type_requirements, offer_types, offers, office_role_grants, office_tasks, offices,
     online_payments, option_lists, organization_estimates, organization_invoices, organizations,
     passkey_logins, passkeys, password_resets, payee_accounts, payment_receipts, payment_refunds,
@@ -344,10 +345,13 @@ fn routes_1() -> Api {
         .routes(routes!(imports::run))
         .routes(routes!(imports::undo))
         .routes(routes!(import_mappings::index, import_mappings::update))
-        .routes(routes!(networks::network, networks::create))
-        .routes(routes!(networks::invite))
-        .routes(routes!(networks::memberships))
-        .routes(routes!(networks::consent, networks::leave))
+        .routes(routes!(networks::show, networks::store))
+        .routes(routes!(network_invitations::store))
+        .routes(routes!(network_memberships::index))
+        .routes(routes!(
+            network_memberships::update,
+            network_memberships::destroy
+        ))
         .routes(routes!(my_locale::update))
         .routes(routes!(person_data_exports::show))
         .routes(routes!(person_anonymizations::store))
