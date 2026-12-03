@@ -671,3 +671,16 @@ in `src/actions/<dominio>.rs`; corpi con `Valid<T>`, query con `#[laravel::query
   riordino finale `PersonInput` passa in `actions::persons`, `MODULES` in
   `actions::tenant_modules` e `yes` in `support`, così `src/actions/` non dipende più dagli
   handler; `mcp.rs` resta dov'è.
+- Corpo solo JSON (`a47d0ee`): il `Valid` di Laravel accetta anche moduli HTML, testo e corpo
+  vuoto, cioè richieste che una pagina di un altro sottodominio dello stesso sito (cookie Lax)
+  può inviare senza permesso CORS; con `Json` di axum erano un 415. `crate::http::Valid` avvolge
+  quello di Laravel e vuole un `Content-Type` JSON (415 `request.invalid` altrimenti); chi legge
+  `request.json()` chiama `crate::http::require_json`. Tolto anche `SpoofMethods`, che Laravel
+  mette fra i middleware globali: un POST con `_method=DELETE` diventava un DELETE. Restano col
+  `Valid` di Laravel solo il fornitore SSO finto (riceve un modulo) e, con `Form` di axum, le rotte
+  RFC di OAuth. Test: `accesso::le_scritture_vogliono_il_json_e_niente_method`.
+- Comportamenti cambiati nella fase, tutti piccoli: un id inesistente dà 404 prima del 403/400
+  dove c'è il binding del modello; un corpo malformato è un 400 `request.invalid` in JSON invece
+  del rifiuto in testo di axum; nelle query di Laravel un valore non valido in un campo facoltativo
+  diventa assente invece di un 400 (non nell'API pubblica); con le regole `required` sui nomi, a
+  più errori insieme vince quello della regola; le ore locali senza secondi sono accettate.

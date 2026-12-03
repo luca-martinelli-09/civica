@@ -7,9 +7,14 @@ prima di toccare un'area, e tenerlo aggiornato.
 ## Struttura
 
 - `src/app.rs` — configurazione dell'applicazione: migrazioni, rotte, middleware, errori, servizi, lavori periodici.
-- `src/routes.rs` — le rotte: la macro `routes!` registra ogni handler in Laravel e nel contratto OpenAPI (utoipa).
+- `src/routes/api.rs` — l'elenco delle rotte, `routes!(persons::index, persons::store)`; il meccanismo
+  (registrazione in Laravel e nel contratto OpenAPI di utoipa, `operationId` = `risorsa.azione`) è in `src/routes/mod.rs`.
+- `src/http/handlers/<risorsa>.rs` — gli handler, uno per risorsa, con le azioni `index`, `show`,
+  `store`, `update`, `destroy` (o un verbo chiaro); input con `crate::http::Valid<T>`, query con
+  `Query<T>`, parametri con `Params<T>` o il binding del modello, stato con `Inject<AppState>`.
+- `src/actions/<dominio>.rs` — la logica usata da più handler, job, comandi o test; non importa dagli handler.
 - `src/models/` — i modelli (`#[model]`), con la loro policy e factory nello stesso file.
-- `src/<area>.rs` — gli handler di ogni area (persone, soci, prenotazioni…), uno per file come prima.
+- `src/<modulo>.rs` — i moduli che non sono handler: auth, tenancy, job, consegna, crypto, sql, permessi…
 - `src/tenancy.rs` — l'ente della richiesta e il gancio della RLS (vedi sotto).
 - `src/support/` — valori condivisi (conversioni di date fra modelli e contratto).
 - `database/migrations/` — le migrazioni: ogni `.rs` esegue il suo `.sql`. In sviluppo si correggono sul posto, niente migrazioni di rimozione.
@@ -30,6 +35,10 @@ prima di toccare un'area, e tenerlo aggiornato.
 - **Errori nel formato dell'API**: `{"error": {"code", "detail"}}`, tradotti dal web. `AppError` resta
   il tipo degli errori di dominio; `error::laravel_response` porta lì validazione (400, il messaggio
   della regola è il codice), policy (il messaggio del rifiuto è il codice) e 404 dei modelli.
+- **Corpo solo JSON**: gli handler prendono `crate::http::Valid<T>` (415 se il `Content-Type` non è
+  JSON), mai il `Valid` di Laravel, che accetta anche i moduli HTML inviabili da un'altra pagina
+  dello stesso sito; chi legge `request.json()` chiama prima `crate::http::require_json`.
+  `SpoofMethods` è tolto (`_method`). Eccezioni: le rotte OAuth della RFC e il fornitore SSO finto.
 - **Date**: i modelli usano `laravel::time` (jiff), il contratto chrono; si converte con `support::time`.
 
 ## Comandi
