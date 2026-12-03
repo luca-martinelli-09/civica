@@ -33,16 +33,7 @@ const LIMITS: &[(&str, i32, i32)] = &[
 
 /// Limite per indirizzo IP sui moduli pubblici; senza indirizzo (test in processo) non si conta.
 pub async fn limit(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    let exact = (req.method() == Method::POST)
-        .then(|| LIMITS.iter().find(|(p, _, _)| req.uri().path() == *p))
-        .flatten();
-    // i webhook in entrata: un lettore all'ingresso chiama spesso, ma non migliaia di volte
-    let hooks = req
-        .uri()
-        .path()
-        .starts_with("/api/hooks/")
-        .then_some(&("/api/hooks", 240, 60));
-    if let Some((path, max, window)) = exact.or(hooks)
+    if let Some((path, max, window)) = limit_for(req.method(), req.uri().path())
         && let Some(ip) = crate::tenancy::client_ip(&req, state.trust_proxy)
     {
         match hit(&format!("{path}|{ip}"), *window).await {
@@ -53,6 +44,20 @@ pub async fn limit(State(state): State<AppState>, req: Request, next: Next) -> R
         }
     }
     next.run(req).await
+}
+
+/// Il limite di una richiesta, se c'è: i moduli di `LIMITS` e i webhook in entrata.
+fn limit_for(method: &Method, path: &str) -> Option<&'static (&'static str, i32, i32)> {
+    // il router di Laravel ignora le barre finali: `/api/auth/login/` è lo stesso login
+    let path = path.trim_end_matches('/');
+    let exact = (method == Method::POST)
+        .then(|| LIMITS.iter().find(|(p, _, _)| path == *p))
+        .flatten();
+    // i webhook in entrata: un lettore all'ingresso chiama spesso, ma non migliaia di volte
+    exact.or_else(|| {
+        path.starts_with("/api/hooks/")
+            .then_some(&("/api/hooks", 240, 60))
+    })
 }
 
 /// Conta una richiesta per la chiave nella finestra di `window` secondi; restituisce quante ne
@@ -113,4 +118,25 @@ pub async fn headers(State(state): State<AppState>, req: Request, next: Next) ->
         );
     }
     res
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn la_barra_finale_non_salta_il_limite() {
+        for path in ["/api/auth/login", "/api/auth/login/", "/api/auth/login//"] {
+            assert_eq!(
+                limit_for(&Method::POST, path).map(|l| l.0),
+                Some("/api/auth/login"),
+                "{path}"
+            );
+        }
+        assert!(limit_for(&Method::GET, "/api/auth/login/").is_none());
+        assert_eq!(
+            limit_for(&Method::POST, "/api/hooks/abc/").map(|l| l.0),
+            Some("/api/hooks")
+        );
+    }
 }
