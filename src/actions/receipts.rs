@@ -290,7 +290,7 @@ pub(crate) async fn document_pdf(state: &AppState, id: Uuid) -> Result<Response,
     )
     .bind(id)
     .bind(crate::fiscal::CREDIT_NOTE_HTML)
-    .bind(crate::donations::DONATION_HTML)
+    .bind(DONATION_HTML)
     .bind(crate::layouts::LETTERHEAD).optional()
     .await?
     .ok_or(AppError::NotFound)?;
@@ -317,3 +317,16 @@ pub(crate) async fn document_pdf(state: &AppState, id: Uuid) -> Result<Response,
     );
     Ok(res)
 }
+
+/// Modello interno della ricevuta per erogazione liberale.
+pub const DONATION_HTML: &str = r#"<style>
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; color: #1f1d1a; }
+  .number { text-align: right; } h1 { font-size: 15pt; margin: 18pt 0 4pt; } .muted { color: #6b655c; }
+  .deduction { margin-top: 10pt; font-size: 9pt; } footer { margin-top: 28pt; font-size: 8pt; }
+</style>
+<div class="muted number">Ricevuta n. {{ receipt.number }} del {{ receipt.date | date }}</div>
+<h1>Ricevuta per erogazione liberale</h1>
+<p>Si dichiara di aver ricevuto da <strong>{{ person.full_name }}</strong>{% if person.tax_code %}, codice fiscale {{ person.tax_code }}{% endif %}, la somma di <strong>{{ receipt.total | money }}</strong> a titolo di erogazione liberale, senza alcuna controprestazione, con pagamento in {{ receipt.method }}.</p>
+{% for d in deductions %}<p class="deduction">{{ d.wording }}</p>{% endfor %}
+{% if stamp_duty %}<p class="deduction">{{ stamp_duty.wording }}</p>{% endif %}
+<footer class="muted">{% if verify_qr %}<div style="width:22mm">{{ verify_qr }}</div>{% endif %}Codice di verifica {{ document.verification_code }}{% if document.verify_url %} · {{ document.verify_url }}{% endif %}</footer>"#;

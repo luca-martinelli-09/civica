@@ -33,6 +33,7 @@ pub mod document_templates;
 pub mod document_types;
 pub mod documents;
 pub mod domains;
+pub mod donations;
 pub mod due_installments;
 pub mod dunning_policies;
 pub mod duplicates;

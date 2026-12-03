@@ -1879,7 +1879,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Registra un'erogazione liberale con la sua ricevuta. Permesso `payment.record`. */
-        post: operations["donations.record"];
+        post: operations["donations.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18583,7 +18583,7 @@ export interface operations {
             };
         };
     };
-    "donations.record": {
+    "donations.store": {
         parameters: {
             query?: never;
             header?: never;

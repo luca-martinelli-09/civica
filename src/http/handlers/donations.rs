@@ -5,38 +5,27 @@
 //! vuole un pagamento tracciabile. La ricevuta entra nel riepilogo per il 730 di chi dona.
 //! [S] diciture e regole da far rivedere a un commercialista.
 
-use crate::State;
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::http::{HeaderMap, StatusCode};
-use chrono::{Datelike, NaiveDate};
-use serde::{Deserialize, Serialize};
+use axum::http::HeaderMap;
+use chrono::Datelike;
+use laravel::http::Created;
+use laravel::prelude::{Authorizable as _, Inject, Valid};
+use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::model::create;
 
 use crate::AppState;
+use crate::actions::receipts::DONATION_HTML;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, PaymentPolicy};
-use crate::support::time::from_naive;
+use crate::support::time::{from_naive, to_naive};
 
-/// Modello interno della ricevuta per erogazione liberale.
-pub const DONATION_HTML: &str = r#"<style>
-  body { font-family: "DejaVu Sans", sans-serif; font-size: 10pt; color: #1f1d1a; }
-  .number { text-align: right; } h1 { font-size: 15pt; margin: 18pt 0 4pt; } .muted { color: #6b655c; }
-  .deduction { margin-top: 10pt; font-size: 9pt; } footer { margin-top: 28pt; font-size: 8pt; }
-</style>
-<div class="muted number">Ricevuta n. {{ receipt.number }} del {{ receipt.date | date }}</div>
-<h1>Ricevuta per erogazione liberale</h1>
-<p>Si dichiara di aver ricevuto da <strong>{{ person.full_name }}</strong>{% if person.tax_code %}, codice fiscale {{ person.tax_code }}{% endif %}, la somma di <strong>{{ receipt.total | money }}</strong> a titolo di erogazione liberale, senza alcuna controprestazione, con pagamento in {{ receipt.method }}.</p>
-{% for d in deductions %}<p class="deduction">{{ d.wording }}</p>{% endfor %}
-{% if stamp_duty %}<p class="deduction">{{ stamp_duty.wording }}</p>{% endif %}
-<footer class="muted">{% if verify_qr %}<div style="width:22mm">{{ verify_qr }}</div>{% endif %}Codice di verifica {{ document.verification_code }}{% if document.verify_url %} · {{ document.verify_url }}{% endif %}</footer>"#;
-
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct DonationInput {
     pub legal_entity_id: Uuid,
     pub donor_person_id: Uuid,
@@ -45,7 +34,8 @@ pub struct DonationInput {
     pub method: String,
     /// Predefinita oggi.
     #[serde(default)]
-    pub received_on: Option<NaiveDate>,
+    #[schema(value_type = Option<NaiveDate>)]
+    pub received_on: Option<laravel::time::civil::Date>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -61,20 +51,21 @@ pub struct Donation {
     security(("session" = [])),
     responses((status = 201, body = Donation), (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
-pub async fn record(
-    State(state): State<AppState>,
+pub async fn store(
+    state: Inject<AppState>,
     current: CurrentAccount,
     headers: HeaderMap,
-    Json(d): Json<DonationInput>,
-) -> Result<(StatusCode, Json<Donation>), AppError> {
+    Valid(d): Valid<DonationInput>,
+) -> laravel::Result<Created<Donation>> {
     if d.amount_cents <= 0
         || !["cash", "bank_transfer", "pos", "check"].contains(&d.method.as_str())
     {
-        return Err(AppError::PaymentInvalid(
-            "importo e metodo della donazione".into(),
-        ));
+        return Err(AppError::PaymentInvalid("importo e metodo della donazione".into()).into());
     }
-    let day = d.received_on.unwrap_or_else(crate::tenancy::today_offline);
+    let day = d
+        .received_on
+        .map(to_naive)
+        .unwrap_or_else(crate::tenancy::today_offline);
     current.authorize(PaymentPolicy::record, ()).await?;
     let charge = create!(models::Charge {
         legal_entity_id: d.legal_entity_id,
@@ -177,12 +168,9 @@ pub async fn record(
     })
     .await?
     .id;
-    Ok((
-        StatusCode::CREATED,
-        Json(Donation {
-            payment_id: payment,
-            receipt: crate::actions::receipts::Receipt { id, number: shown },
-            deductible: rule.is_some(),
-        }),
-    ))
+    Ok(Created(Donation {
+        payment_id: payment,
+        receipt: crate::actions::receipts::Receipt { id, number: shown },
+        deductible: rule.is_some(),
+    }))
 }

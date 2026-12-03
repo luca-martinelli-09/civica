@@ -5878,7 +5878,7 @@
           "money"
         ],
         "summary": "Registra un'erogazione liberale con la sua ricevuta. Permesso `payment.record`.",
-        "operationId": "donations.record",
+        "operationId": "donations.store",
         "requestBody": {
           "content": {
             "application/json": {
