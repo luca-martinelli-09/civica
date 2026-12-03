@@ -44,7 +44,7 @@ pub(crate) async fn may_book(current: &CurrentAccount, person: Uuid) -> Result<(
     if person == current.person_id || has(current.id, PAYMENT_RECORD).await? {
         return Ok(());
     }
-    crate::portal::visible(current.person_id, person)
+    crate::actions::portal::visible(current.person_id, person)
         .await
         .map(|_| ())
 }
@@ -67,7 +67,7 @@ pub async fn store(
     if !office {
         admitted(b.space_id, &sp, b.person_id).await?;
     }
-    let family: Vec<Uuid> = crate::portal::family(current.person_id)
+    let family: Vec<Uuid> = crate::actions::portal::family(current.person_id)
         .await?
         .into_iter()
         .map(|p| p.id)

@@ -22,7 +22,7 @@ pub struct PortalConduct {
 #[utoipa::path(get, path = "/portal/conduct", tag = "safeguarding", security(("session" = [])),
     responses((status = 200, body = Vec<PortalConduct>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<PortalConduct>>> {
-    let family = crate::portal::family(current.person_id).await?;
+    let family = crate::actions::portal::family(current.person_id).await?;
     let entities = LegalEntity::query()
         .order_by(LegalEntity::name)
         .pluck(LegalEntity::id)
@@ -67,7 +67,7 @@ pub async fn accept(
     current: CurrentAccount,
     Valid(a): Valid<PortalAcceptInput>,
 ) -> laravel::Result<NoContent> {
-    crate::portal::visible(current.person_id, a.person_id).await?;
+    crate::actions::portal::visible(current.person_id, a.person_id).await?;
     crate::actions::safeguarding::accept(a.conduct_code_id, a.person_id, "portal", current.id)
         .await?;
     Ok(NoContent)

@@ -44,7 +44,7 @@ pub async fn store(
 ) -> laravel::Result<http::Created<Created>> {
     let input = adult(g.first_name, g.last_name, g.email)?;
     let email = input.email.clone().unwrap_or_default();
-    let child = crate::portal::visible(current.person_id, ward).await?;
+    let child = crate::actions::portal::visible(current.person_id, ward).await?;
     if child.relation != "ward" {
         return Err(AppError::NotFound.into());
     }

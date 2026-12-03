@@ -28,7 +28,7 @@ pub async fn pdf(
 ) -> laravel::Result<Response> {
     // la segreteria, o la persona (e la sua famiglia) a cui il documento è intestato
     if !crate::permissions::has(current.id, PERSON_READ).await? {
-        let family: Vec<Uuid> = crate::portal::family(current.person_id)
+        let family: Vec<Uuid> = crate::actions::portal::family(current.person_id)
             .await?
             .into_iter()
             .map(|p| p.id)

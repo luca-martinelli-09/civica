@@ -19,7 +19,7 @@ async fn family_document(
     person: Uuid,
     id: Uuid,
 ) -> Result<String, AppError> {
-    crate::portal::visible(current.person_id, person).await?;
+    crate::actions::portal::visible(current.person_id, person).await?;
     let (owner, _, status) = document(id).await?;
     if owner != person {
         return Err(AppError::NotFound);

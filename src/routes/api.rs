@@ -46,23 +46,26 @@ use crate::http::handlers::{
     person_exports, person_imports, person_issued_documents, person_labels, person_passes,
     person_payee_accounts, person_payments, person_relations, person_relationships,
     person_standing_groups, person_tax_summary, persons, places, platform_sessions,
-    platform_tenant_accounts, platform_tenants, portal_asset_categories, portal_asset_loans,
-    portal_conduct, portal_document_files, portal_document_requests, portal_engagements,
-    portal_loan_requests, portal_safeguarding_reports, practice_types, practices, price_lists,
+    platform_tenant_accounts, platform_tenants, portal_absences, portal_asset_categories,
+    portal_asset_loans, portal_cards, portal_conduct, portal_document_files,
+    portal_document_requests, portal_engagements, portal_enrollments, portal_family,
+    portal_fiscal_documents, portal_loan_requests, portal_offer_notices, portal_offers,
+    portal_payments, portal_people, portal_person_documents, portal_recoveries, portal_register,
+    portal_safeguarding_reports, portal_tax_summary, practice_types, practices, price_lists,
     price_rules, profiles, public_access_recoveries, public_bookable_spaces,
-    public_booking_payments, public_booking_slots, public_bookings, public_checkin,
-    public_documents, public_exports, public_space_slots, public_transparency, public_unsubscribes,
-    public_widget_origins, public_widgets, recovery_grants, relation_types, relationship_types,
-    resolved_terms, revenue_categories, revenue_natures, role_assignments, roles, safeguarding,
-    safeguarding_channels, safeguarding_officers, safeguarding_reports, search, seasons,
-    section_revenue, sessions, signups, site, space_booking_settings, space_bookings,
-    space_checkin_lists, space_closures, space_occupations, space_slots, spaces, sso_dev,
-    sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds, standing_group_members,
-    standing_groups, stripe_onboardings, stripe_webhooks, structure, support_accesses, tags, tasks,
-    tax_codes, tax_rules, tax_summaries, teaching, template_texts, tenant_exports, tenant_language,
-    tenant_modules, terms, timeline, tls_ask, trashed_persons, two_factor,
-    two_factor_recovery_codes, unit_types, units, volunteer_coverage, webhooks, widget_origins,
-    widgets,
+    public_booking_payments, public_booking_slots, public_bookings, public_cards, public_checkin,
+    public_documents, public_exports, public_offers, public_space_slots, public_transparency,
+    public_unsubscribes, public_widget_origins, public_widgets, recovery_grants, relation_types,
+    relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
+    roles, safeguarding, safeguarding_channels, safeguarding_officers, safeguarding_reports,
+    search, seasons, section_revenue, sessions, signups, site, space_booking_settings,
+    space_bookings, space_checkin_lists, space_closures, space_occupations, space_slots, spaces,
+    sso_dev, sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds,
+    standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure,
+    support_accesses, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching, template_texts,
+    tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons,
+    two_factor, two_factor_recovery_codes, unit_types, units, volunteer_coverage, webhooks,
+    widget_origins, widgets,
 };
 use crate::*;
 
@@ -445,25 +448,28 @@ fn routes_2() -> Api {
         .routes(routes!(fake_checkouts::show))
         .routes(routes!(payment_voids::store))
         .routes(routes!(donations::store))
-        .routes(routes!(portal::family_of_me))
+        .routes(routes!(portal_family::index))
         .routes(routes!(children::store))
         .routes(routes!(co_guardians::store))
-        .routes(routes!(portal::person))
+        .routes(routes!(portal_people::show))
 }
 
 fn routes_3() -> Api {
     Api::new()
-        .routes(routes!(portal::tax_summary))
-        .routes(routes!(portal::document))
-        .routes(routes!(portal::pay))
-        .routes(routes!(portal::cards))
-        .routes(routes!(portal::card_pdf))
-        .routes(routes!(portal::documents, portal::add_document))
-        .routes(routes!(portal::offers))
-        .routes(routes!(portal::enroll))
-        .routes(routes!(portal::notices))
-        .routes(routes!(portal::public_offers))
-        .routes(routes!(portal::public_calendar))
+        .routes(routes!(portal_tax_summary::show))
+        .routes(routes!(portal_fiscal_documents::show))
+        .routes(routes!(portal_payments::store))
+        .routes(routes!(portal_cards::index))
+        .routes(routes!(portal_cards::pdf))
+        .routes(routes!(
+            portal_person_documents::index,
+            portal_person_documents::store
+        ))
+        .routes(routes!(portal_offers::index))
+        .routes(routes!(portal_enrollments::store))
+        .routes(routes!(portal_offer_notices::index))
+        .routes(routes!(public_offers::index))
+        .routes(routes!(public_offers::calendar))
         .routes(routes!(widget_origins::index, widget_origins::update))
         .routes(routes!(public_widget_origins::index))
         .routes(routes!(widgets::index, widgets::store))
@@ -492,9 +498,9 @@ fn routes_3() -> Api {
             enrollment_assignments::index,
             enrollment_assignments::store
         ))
-        .routes(routes!(portal::register))
-        .routes(routes!(portal::absence))
-        .routes(routes!(portal::recoveries))
+        .routes(routes!(portal_register::index))
+        .routes(routes!(portal_absences::store))
+        .routes(routes!(portal_recoveries::index))
         .routes(routes!(recovery_grants::store))
         .routes(routes!(section_revenue::index))
         .routes(routes!(section_revenue::export))
@@ -532,7 +538,7 @@ fn routes_3() -> Api {
 
 fn routes_4() -> Api {
     Api::new()
-        .routes(routes!(portal::check_card))
+        .routes(routes!(public_cards::show))
         .merge(event_routes())
         .merge(inventory_routes())
         .merge(governance_routes())

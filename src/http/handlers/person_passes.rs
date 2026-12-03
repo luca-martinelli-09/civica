@@ -40,7 +40,7 @@ pub async fn index(
     Params(person): Params<Uuid>,
 ) -> laravel::Result<Json<Vec<Pass>>> {
     if person != current.person_id && !has(current.id, PAYMENT_RECORD).await? {
-        crate::portal::visible(current.person_id, person).await?;
+        crate::actions::portal::visible(current.person_id, person).await?;
     }
     // SQL: `space_ids` è un uuid[], che il query builder non legge
     let rows = crate::sql::query_built(&format!(

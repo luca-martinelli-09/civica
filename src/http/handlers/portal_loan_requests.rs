@@ -39,7 +39,7 @@ pub async fn store(
     if note.is_some_and(|n| n.chars().count() > 1000) {
         return Err(invalid("nota troppo lunga").into());
     }
-    crate::portal::visible(current.person_id, r.person_id).await?;
+    crate::actions::portal::visible(current.person_id, r.person_id).await?;
     let category = AssetCategory::query()
         .filter(AssetCategory::code.eq(&r.category) & AssetCategory::active.eq(true))
         .value(AssetCategory::id)
@@ -70,7 +70,7 @@ pub async fn store(
 #[utoipa::path(get, path = "/portal/loan-requests", tag = "portal", security(("session" = [])),
     responses((status = 200, body = Vec<LoanRequest>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<LoanRequest>>> {
-    let family: Vec<Uuid> = crate::portal::family(current.person_id)
+    let family: Vec<Uuid> = crate::actions::portal::family(current.person_id)
         .await?
         .into_iter()
         .map(|p| p.id)

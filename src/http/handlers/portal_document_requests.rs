@@ -28,14 +28,14 @@ pub struct PortalRequests {
     pub requests: Vec<DocumentRequest>,
     pub enrollments: Vec<RequestableEnrollment>,
     /// Chi accede e i minori che segue: per chi si chiede il riepilogo per il 730.
-    pub people: Vec<crate::portal::PortalPerson>,
+    pub people: Vec<crate::actions::portal::PortalPerson>,
 }
 
 /// Le richieste della famiglia e le iscrizioni vive per cui farne. Basta l'accesso.
 #[utoipa::path(get, path = "/portal/document-requests", tag = "portal", security(("session" = [])),
     responses((status = 200, body = PortalRequests)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<PortalRequests>> {
-    let people = crate::portal::family(current.person_id).await?;
+    let people = crate::actions::portal::family(current.person_id).await?;
     let family: Vec<Uuid> = people.iter().map(|p| p.id).collect();
     // SQL: join con persona, iscrizione e offerta, nome dell'offerta dal jsonb i18n
     let requests = crate::sql::query_built(&format!(
@@ -115,7 +115,7 @@ pub async fn store(
                 .first()
                 .await?
                 .ok_or(AppError::NotFound)?;
-            crate::portal::visible(current.person_id, person).await?;
+            crate::actions::portal::visible(current.person_id, person).await?;
             if !live {
                 return Err(invalid("l'iscrizione non è in corso").into());
             }
@@ -128,7 +128,7 @@ pub async fn store(
         }
         "tax_summary" => {
             let person = r.person_id.unwrap_or(current.person_id);
-            crate::portal::visible(current.person_id, person).await?;
+            crate::actions::portal::visible(current.person_id, person).await?;
             let year = r.year.ok_or_else(|| invalid("serve l'anno"))?;
             // si chiede solo un riepilogo che c'è: le spese pagate da quella persona in quell'anno
             crate::actions::fiscal::tax_document_data(person, year, &current.tenant.default_locale)

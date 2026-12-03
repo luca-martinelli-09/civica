@@ -205,7 +205,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Home>> {
     } else {
         None
     };
-    let family = crate::portal::family(me).await?.len() as i64;
+    let family = crate::actions::portal::family(me).await?.len() as i64;
     Ok(Json(Home {
         widgets,
         available,

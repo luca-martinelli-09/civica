@@ -1,0 +1,132 @@
+//! Portale delle famiglie e dei soci (analisi F5): chi accede vede sé stesso e i minori di cui è
+//! tutore con "può vedere", con iscrizioni, rate, incassi e ricevute; paga online le rate di chi
+//! può pagare e scarica i documenti e il riepilogo per il 730. Nessun permesso del back-office: il
+//! confine è la famiglia, e ciò che sta fuori risponde come se non esistesse.
+
+//!
+//! Qui la famiglia di chi accede, le offerte aperte e le informative di un'offerta; gli handler
+//! sono in `portal_*` e `public_offers`, `public_cards`.
+
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::error::AppError;
+use crate::sql::Fetch as _;
+
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct PortalPerson {
+    pub id: Uuid,
+    pub first_name: String,
+    pub last_name: String,
+    /// `self` (chi accede) o `ward` (un minore di cui è tutore).
+    pub relation: String,
+    /// Può pagarne le rate.
+    pub can_pay: bool,
+    /// Può iscriverlo alle attività.
+    pub can_enroll: bool,
+}
+
+/// Chi accede e i minori di cui è tutore con "può vedere", a oggi.
+pub async fn family(me: Uuid) -> Result<Vec<PortalPerson>, AppError> {
+    // SQL: la persona e i suoi minori in un `union all`, con le tutele valide oggi
+    Ok(crate::sql::query(
+        "select p.id, p.first_name, p.last_name, 'self' as relation, true as can_pay, true as can_enroll
+         from person p where p.id = $1
+         union all
+         select w.id, w.first_name, w.last_name, 'ward', g.can_pay, g.can_enroll
+         from guardianship g join person w on w.tenant_id = g.tenant_id and w.id = g.ward_id
+         where g.guardian_id = $1 and g.can_view and w.deleted_at is null
+           and g.valid_from <= current_date and (g.valid_to is null or g.valid_to >= current_date)",
+    )
+    .bind(me).all()
+    .await?)
+}
+
+/// La persona, se è della famiglia di chi accede; altrimenti come se non esistesse.
+pub async fn visible(me: Uuid, person: Uuid) -> Result<PortalPerson, AppError> {
+    family(me)
+        .await?
+        .into_iter()
+        .find(|p| p.id == person)
+        .ok_or(AppError::NotFound)
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct PortalOffer {
+    pub id: Uuid,
+    pub name: String,
+    pub description: Option<String>,
+    pub starts_on: Option<chrono::NaiveDate>,
+    pub ends_on: Option<chrono::NaiveDate>,
+    /// Voci obbligatorie senza categoria: il prezzo di partenza, prima di scelte e sconti.
+    pub base_cents: i64,
+    pub options: Vec<crate::actions::offers::OfferOption>,
+}
+
+/// Offerta, nome, descrizione, inizio, fine, prezzo di partenza.
+type OfferRow = (
+    Uuid,
+    String,
+    Option<String>,
+    Option<chrono::NaiveDate>,
+    Option<chrono::NaiveDate>,
+    i64,
+);
+
+/// Offerte aperte alle iscrizioni online, con le opzioni: per il portale, le pagine pubbliche e i
+/// feed. Le finestre con una condizione sulla persona si controllano all'iscrizione.
+pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
+    // SQL: finestre d'iscrizione nel jsonb, prezzo di partenza da sottoquery
+    let rows: Vec<OfferRow> =
+        crate::sql::query(
+            "select o.id, coalesce(o.name_i18n ->> $1, o.name_i18n ->> 'it'),
+                    coalesce(o.description_i18n ->> $1, o.description_i18n ->> 'it'), o.starts_on, o.ends_on,
+                    coalesce((select sum(amount_cents) from offer_price p
+                              where p.offer_id = o.id and p.mandatory and p.participant_category is null), 0)::bigint
+             from offer o
+             where o.status = 'published' and o.deleted_at is null
+               and not exists (select 1 from season s where s.id = o.season_id and s.status = 'closed')
+               -- shortcut: gli add-on si comprano con l'iscrizione principale, che dal portale arriva dopo
+               and not exists (select 1 from offer_addon a where a.addon_offer_id = o.id)
+               and (jsonb_array_length(o.enrollment_windows) = 0
+                    or exists (select 1 from jsonb_array_elements(o.enrollment_windows) w
+                               where (w ->> 'from')::timestamptz <= now() and now() <= (w ->> 'to')::timestamptz))
+             order by 2",
+        )
+        .bind(locale).all()
+        .await?;
+    let mut out = vec![];
+    for (id, name, description, starts_on, ends_on, base_cents) in rows {
+        let options = crate::actions::offers::options_of(locale, id).await?;
+        out.push(PortalOffer {
+            id,
+            name,
+            description,
+            starts_on,
+            ends_on,
+            base_cents,
+            options,
+        });
+    }
+    Ok(out)
+}
+
+/// Informative pubblicate dell'entità di un'offerta, nella lingua dell'ente.
+pub async fn offer_notices(
+    offer: Uuid,
+    locale: &str,
+) -> Result<Vec<crate::actions::consents::Notice>, AppError> {
+    // SQL: l'entità dell'offerta da una sottoquery, date chrono del contratto
+    Ok(crate::sql::query(
+        "select n.id, n.legal_entity_id, n.kind, n.version, n.locale, n.title, n.body, n.self_consent_age,
+                n.guardian_signature_rule, n.published_at, n.retired_at
+         from notice n
+         where n.published_at is not null and n.retired_at is null and n.locale = $2
+           and n.legal_entity_id = (select s.legal_entity_id from offer o
+                                    join section s on s.tenant_id = o.tenant_id and s.id = o.section_id where o.id = $1)
+         order by n.kind",
+    )
+    .bind(offer)
+    .bind(locale).all()
+    .await?)
+}

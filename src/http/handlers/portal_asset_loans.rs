@@ -12,7 +12,7 @@ use crate::sql::Fetch as _;
 #[utoipa::path(get, path = "/portal/asset-loans", tag = "portal", security(("session" = [])),
     responses((status = 200, body = Vec<Loan>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Loan>>> {
-    let family: Vec<Uuid> = crate::portal::family(current.person_id)
+    let family: Vec<Uuid> = crate::actions::portal::family(current.person_id)
         .await?
         .into_iter()
         .map(|p| p.id)

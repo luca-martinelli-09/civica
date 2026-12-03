@@ -19788,7 +19788,7 @@
           "portal"
         ],
         "summary": "PDF di una ricevuta o nota di credito della famiglia: pagata da chi accede o su rate della sua\nfamiglia. Basta l'accesso.",
-        "operationId": "portal.document",
+        "operationId": "portal_fiscal_documents.show",
         "parameters": [
           {
             "name": "document",
@@ -19900,7 +19900,7 @@
           "portal"
         ],
         "summary": "Iscrive online sé o un figlio che si può iscrivere; per un figlio firma chi accede. Stessa\nlogica dello sportello, con le finestre d'iscrizione. Basta l'accesso.",
-        "operationId": "portal.enroll",
+        "operationId": "portal_enrollments.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -19966,7 +19966,7 @@
           "portal"
         ],
         "summary": "La famiglia di chi accede. Basta l'accesso.",
-        "operationId": "portal.family_of_me",
+        "operationId": "portal_family.index",
         "responses": {
           "200": {
             "description": "",
@@ -20144,7 +20144,7 @@
           "portal"
         ],
         "summary": "Offerte a cui ci si iscrive online oggi: pubblicate e con una finestra aperta (o senza\nfinestre). Basta l'accesso.",
-        "operationId": "portal.offers",
+        "operationId": "portal_offers.index",
         "responses": {
           "200": {
             "description": "",
@@ -20173,7 +20173,7 @@
           "portal"
         ],
         "summary": "Informative da leggere per iscriversi a un'offerta: privacy e regolamento da accettare, le\naltre (immagini, comunicazioni) a scelta. Basta l'accesso.",
-        "operationId": "portal.notices",
+        "operationId": "portal_offer_notices.index",
         "parameters": [
           {
             "name": "offer",
@@ -20213,7 +20213,7 @@
           "portal"
         ],
         "summary": "\"Paga ora\": pagamento online delle rate scelte, di chi accede o dei minori di cui può pagare.\nBasta l'accesso.",
-        "operationId": "portal.pay",
+        "operationId": "portal_payments.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -20269,7 +20269,7 @@
           "portal"
         ],
         "summary": "Iscrizioni, rate e incassi di una persona della famiglia. Basta l'accesso.",
-        "operationId": "portal.person",
+        "operationId": "portal_people.show",
         "parameters": [
           {
             "name": "person",
@@ -20316,7 +20316,7 @@
           "portal"
         ],
         "summary": "Avviso d'assenza per una lezione futura della persona; la regola del registro decide se dà\ndiritto al recupero.",
-        "operationId": "portal.absence",
+        "operationId": "portal_absences.store",
         "parameters": [
           {
             "name": "person",
@@ -20383,7 +20383,7 @@
           "portal"
         ],
         "summary": "Tessere di una persona della famiglia, con il QR per la verifica allo sportello. Basta l'accesso.",
-        "operationId": "portal.cards",
+        "operationId": "portal_cards.index",
         "parameters": [
           {
             "name": "person",
@@ -20433,7 +20433,7 @@
           "portal"
         ],
         "summary": "La tessera in PDF dal modello \"tessera\" dell'ente (formato CR80, per la stampa su PVC), con il\nQR della verifica. Basta l'accesso.",
-        "operationId": "portal.card_pdf",
+        "operationId": "portal_cards.pdf",
         "parameters": [
           {
             "name": "person",
@@ -20494,7 +20494,7 @@
           "portal"
         ],
         "summary": "Documenti a scadenza di una persona della famiglia (certificato medico…), col semaforo.\nBasta l'accesso.",
-        "operationId": "portal.documents",
+        "operationId": "portal_person_documents.index",
         "parameters": [
           {
             "name": "person",
@@ -20539,7 +20539,7 @@
           "portal"
         ],
         "summary": "La famiglia registra un documento (es. il nuovo certificato medico): resta da verificare per\nla segreteria. Basta l'accesso.",
-        "operationId": "portal.add_document",
+        "operationId": "portal_person_documents.store",
         "parameters": [
           {
             "name": "person",
@@ -20835,7 +20835,7 @@
           "portal"
         ],
         "summary": "I recuperi ancora da fare della persona, separati per origine e con la scadenza.",
-        "operationId": "portal.recoveries",
+        "operationId": "portal_recoveries.index",
         "parameters": [
           {
             "name": "person",
@@ -20885,7 +20885,7 @@
           "portal"
         ],
         "summary": "Il registro di una persona della famiglia: lezioni, presenze, argomenti e compiti.",
-        "operationId": "portal.register",
+        "operationId": "portal_register.index",
         "parameters": [
           {
             "name": "person",
@@ -21021,7 +21021,7 @@
           "portal"
         ],
         "summary": "Riepilogo per il 730 di chi accede, come pagante. Basta l'accesso.",
-        "operationId": "portal.tax_summary",
+        "operationId": "portal_tax_summary.show",
         "parameters": [
           {
             "name": "year",
@@ -22245,7 +22245,7 @@
           "public"
         ],
         "summary": "Verifica pubblica di una tessera dal QR: vale oggi o no. Nessun accesso.",
-        "operationId": "portal.check_card",
+        "operationId": "public_cards.show",
         "parameters": [
           {
             "name": "code",
@@ -22594,7 +22594,7 @@
           "public"
         ],
         "summary": "Attività aperte alle iscrizioni online, per le pagine pubbliche e i siti dell'ente. Nessun\naccesso.",
-        "operationId": "portal.public_offers",
+        "operationId": "public_offers.index",
         "responses": {
           "200": {
             "description": "",
@@ -22618,7 +22618,7 @@
           "public"
         ],
         "summary": "Le attività aperte come calendario iCal (un evento di giornata intera dall'inizio alla fine),\nda aggiungere al calendario o al sito. Nessun accesso.",
-        "operationId": "portal.public_calendar",
+        "operationId": "public_offers.calendar",
         "responses": {
           "200": {
             "description": "Calendario",

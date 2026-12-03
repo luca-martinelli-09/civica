@@ -32,7 +32,6 @@ pub mod models;
 pub mod pagination;
 pub mod pdf;
 pub mod permissions;
-pub mod portal;
 pub mod routes;
 mod schedule;
 pub mod seed;

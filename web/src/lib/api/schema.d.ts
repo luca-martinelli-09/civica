@@ -6071,7 +6071,7 @@ export interface paths {
          * PDF di una ricevuta o nota di credito della famiglia: pagata da chi accede o su rate della sua
          *     famiglia. Basta l'accesso.
          */
-        get: operations["portal.document"];
+        get: operations["portal_fiscal_documents.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6127,7 +6127,7 @@ export interface paths {
          * Iscrive online sé o un figlio che si può iscrivere; per un figlio firma chi accede. Stessa
          *     logica dello sportello, con le finestre d'iscrizione. Basta l'accesso.
          */
-        post: operations["portal.enroll"];
+        post: operations["portal_enrollments.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6142,7 +6142,7 @@ export interface paths {
             cookie?: never;
         };
         /** La famiglia di chi accede. Basta l'accesso. */
-        get: operations["portal.family_of_me"];
+        get: operations["portal_family.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6201,7 +6201,7 @@ export interface paths {
          * Offerte a cui ci si iscrive online oggi: pubblicate e con una finestra aperta (o senza
          *     finestre). Basta l'accesso.
          */
-        get: operations["portal.offers"];
+        get: operations["portal_offers.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6221,7 +6221,7 @@ export interface paths {
          * Informative da leggere per iscriversi a un'offerta: privacy e regolamento da accettare, le
          *     altre (immagini, comunicazioni) a scelta. Basta l'accesso.
          */
-        get: operations["portal.notices"];
+        get: operations["portal_offer_notices.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6243,7 +6243,7 @@ export interface paths {
          * "Paga ora": pagamento online delle rate scelte, di chi accede o dei minori di cui può pagare.
          *     Basta l'accesso.
          */
-        post: operations["portal.pay"];
+        post: operations["portal_payments.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6258,7 +6258,7 @@ export interface paths {
             cookie?: never;
         };
         /** Iscrizioni, rate e incassi di una persona della famiglia. Basta l'accesso. */
-        get: operations["portal.person"];
+        get: operations["portal_people.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6280,7 +6280,7 @@ export interface paths {
          * Avviso d'assenza per una lezione futura della persona; la regola del registro decide se dà
          *     diritto al recupero.
          */
-        post: operations["portal.absence"];
+        post: operations["portal_absences.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6295,7 +6295,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tessere di una persona della famiglia, con il QR per la verifica allo sportello. Basta l'accesso. */
-        get: operations["portal.cards"];
+        get: operations["portal_cards.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6315,7 +6315,7 @@ export interface paths {
          * La tessera in PDF dal modello "tessera" dell'ente (formato CR80, per la stampa su PVC), con il
          *     QR della verifica. Basta l'accesso.
          */
-        get: operations["portal.card_pdf"];
+        get: operations["portal_cards.pdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6335,13 +6335,13 @@ export interface paths {
          * Documenti a scadenza di una persona della famiglia (certificato medico…), col semaforo.
          *     Basta l'accesso.
          */
-        get: operations["portal.documents"];
+        get: operations["portal_person_documents.index"];
         put?: never;
         /**
          * La famiglia registra un documento (es. il nuovo certificato medico): resta da verificare per
          *     la segreteria. Basta l'accesso.
          */
-        post: operations["portal.add_document"];
+        post: operations["portal_person_documents.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6395,7 +6395,7 @@ export interface paths {
             cookie?: never;
         };
         /** I recuperi ancora da fare della persona, separati per origine e con la scadenza. */
-        get: operations["portal.recoveries"];
+        get: operations["portal_recoveries.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6412,7 +6412,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il registro di una persona della famiglia: lezioni, presenze, argomenti e compiti. */
-        get: operations["portal.register"];
+        get: operations["portal_register.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6466,7 +6466,7 @@ export interface paths {
             cookie?: never;
         };
         /** Riepilogo per il 730 di chi accede, come pagante. Basta l'accesso. */
-        get: operations["portal.tax_summary"];
+        get: operations["portal_tax_summary.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6874,7 +6874,7 @@ export interface paths {
             cookie?: never;
         };
         /** Verifica pubblica di una tessera dal QR: vale oggi o no. Nessun accesso. */
-        get: operations["portal.check_card"];
+        get: operations["public_cards.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7030,7 +7030,7 @@ export interface paths {
          * Attività aperte alle iscrizioni online, per le pagine pubbliche e i siti dell'ente. Nessun
          *     accesso.
          */
-        get: operations["portal.public_offers"];
+        get: operations["public_offers.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7050,7 +7050,7 @@ export interface paths {
          * Le attività aperte come calendario iCal (un evento di giornata intera dall'inizio alla fine),
          *     da aggiungere al calendario o al sito. Nessun accesso.
          */
-        get: operations["portal.public_calendar"];
+        get: operations["public_offers.calendar"];
         put?: never;
         post?: never;
         delete?: never;
@@ -27275,7 +27275,7 @@ export interface operations {
             };
         };
     };
-    "portal.document": {
+    "portal_fiscal_documents.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -27351,7 +27351,7 @@ export interface operations {
             };
         };
     };
-    "portal.enroll": {
+    "portal_enrollments.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -27400,7 +27400,7 @@ export interface operations {
             };
         };
     };
-    "portal.family_of_me": {
+    "portal_family.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27525,7 +27525,7 @@ export interface operations {
             };
         };
     };
-    "portal.offers": {
+    "portal_offers.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27544,7 +27544,7 @@ export interface operations {
             };
         };
     };
-    "portal.notices": {
+    "portal_offer_notices.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27565,7 +27565,7 @@ export interface operations {
             };
         };
     };
-    "portal.pay": {
+    "portal_payments.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -27605,7 +27605,7 @@ export interface operations {
             };
         };
     };
-    "portal.person": {
+    "portal_people.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -27634,7 +27634,7 @@ export interface operations {
             };
         };
     };
-    "portal.absence": {
+    "portal_absences.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -27676,7 +27676,7 @@ export interface operations {
             };
         };
     };
-    "portal.cards": {
+    "portal_cards.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27705,7 +27705,7 @@ export interface operations {
             };
         };
     };
-    "portal.card_pdf": {
+    "portal_cards.pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -27745,7 +27745,7 @@ export interface operations {
             };
         };
     };
-    "portal.documents": {
+    "portal_person_documents.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27774,7 +27774,7 @@ export interface operations {
             };
         };
     };
-    "portal.add_document": {
+    "portal_person_documents.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -27951,7 +27951,7 @@ export interface operations {
             };
         };
     };
-    "portal.recoveries": {
+    "portal_recoveries.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27980,7 +27980,7 @@ export interface operations {
             };
         };
     };
-    "portal.register": {
+    "portal_register.index": {
         parameters: {
             query: {
                 from: string;
@@ -28060,7 +28060,7 @@ export interface operations {
             };
         };
     };
-    "portal.tax_summary": {
+    "portal_tax_summary.show": {
         parameters: {
             query?: {
                 /** @description Predefinito l'anno scorso, quello della dichiarazione. */
@@ -28878,7 +28878,7 @@ export interface operations {
             };
         };
     };
-    "portal.check_card": {
+    "public_cards.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -29135,7 +29135,7 @@ export interface operations {
             };
         };
     };
-    "portal.public_offers": {
+    "public_offers.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -29154,7 +29154,7 @@ export interface operations {
             };
         };
     };
-    "portal.public_calendar": {
+    "public_offers.calendar": {
         parameters: {
             query?: never;
             header?: never;

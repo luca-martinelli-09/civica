@@ -7,7 +7,7 @@ use crate::sql::Fetch as _;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use laravel::db::{self, col, values};
 use laravel::model::update;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -63,7 +63,9 @@ pub(crate) async fn facts(
     ))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct AbsenceInput {
     pub occurrence_id: Uuid,
     pub note: Option<String>,
