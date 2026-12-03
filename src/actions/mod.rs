@@ -45,6 +45,7 @@ pub mod receipts;
 pub mod recoveries;
 pub mod register;
 pub mod relationships;
+pub mod safeguarding;
 pub mod section_revenue;
 pub mod signatures;
 pub mod spaces;

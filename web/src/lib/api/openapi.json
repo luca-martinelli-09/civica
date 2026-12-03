@@ -4241,7 +4241,7 @@
           "safeguarding"
         ],
         "summary": "Chi non ha accettato la versione in vigore del codice. Permesso `safeguarding.manage`.",
-        "operationId": "safeguarding.pending",
+        "operationId": "conduct_pending.index",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -10350,7 +10350,7 @@
           "safeguarding"
         ],
         "summary": "Pubblica una nuova versione del codice di condotta: da quel momento va riaccettata.\nPermesso `safeguarding.manage`.",
-        "operationId": "safeguarding.publish_code",
+        "operationId": "conduct_codes.store",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10552,7 +10552,7 @@
           "safeguarding"
         ],
         "summary": "Nomina il responsabile della protezione dell'entità: chi c'era finisce oggi.\nPermesso `safeguarding.manage`.",
-        "operationId": "safeguarding.set_officer",
+        "operationId": "safeguarding_officers.update",
         "parameters": [
           {
             "name": "legal_entity",
@@ -17589,7 +17589,7 @@
           "safeguarding"
         ],
         "summary": "Registra l'accettazione firmata su carta. Permesso `safeguarding.manage`.",
-        "operationId": "safeguarding.record_acceptance",
+        "operationId": "conduct_acceptances.store",
         "parameters": [
           {
             "name": "person",
@@ -19640,7 +19640,7 @@
           "safeguarding"
         ],
         "summary": "I codici da accettare per chi accede e i minori di cui è tutore. Basta l'accesso.",
-        "operationId": "safeguarding.portal_conduct",
+        "operationId": "portal_conduct.index",
         "responses": {
           "200": {
             "description": "",
@@ -19669,7 +19669,7 @@
           "safeguarding"
         ],
         "summary": "Accetta il codice per sé o per un minore di cui si è tutori. Basta l'accesso.",
-        "operationId": "safeguarding.portal_accept",
+        "operationId": "portal_conduct.accept",
         "requestBody": {
           "content": {
             "application/json": {
@@ -20953,7 +20953,7 @@
           "safeguarding"
         ],
         "summary": "A chi si può segnalare: le entità con un responsabile in carica. Basta l'accesso.",
-        "operationId": "safeguarding.channels",
+        "operationId": "safeguarding_channels.index",
         "responses": {
           "200": {
             "description": "",
@@ -20982,7 +20982,7 @@
           "safeguarding"
         ],
         "summary": "Invia una segnalazione riservata al responsabile dell'entità, che riceve un'email senza il\ncontenuto. Basta l'accesso.",
-        "operationId": "safeguarding.submit_report",
+        "operationId": "portal_safeguarding_reports.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -23695,7 +23695,7 @@
           "safeguarding"
         ],
         "summary": "Responsabile e codice in vigore di ogni entità. Permesso `safeguarding.manage`.",
-        "operationId": "safeguarding.overview",
+        "operationId": "safeguarding.index",
         "responses": {
           "200": {
             "description": "",
@@ -23724,7 +23724,7 @@
           "safeguarding"
         ],
         "summary": "Elenco senza testo. Solo il responsabile in carica; agli altri un elenco vuoto.",
-        "operationId": "safeguarding.reports",
+        "operationId": "safeguarding_reports.index",
         "responses": {
           "200": {
             "description": "",
@@ -23753,7 +23753,7 @@
           "safeguarding"
         ],
         "summary": "Legge una segnalazione: la lettura va nell'audit. Solo il responsabile in carica.",
-        "operationId": "safeguarding.read_report",
+        "operationId": "safeguarding_reports.show",
         "parameters": [
           {
             "name": "safeguarding_report",
@@ -23800,7 +23800,7 @@
           "safeguarding"
         ],
         "summary": "Prende in carico o chiude una segnalazione. Solo il responsabile in carica.",
-        "operationId": "safeguarding.report_status",
+        "operationId": "safeguarding_reports.update_status",
         "parameters": [
           {
             "name": "safeguarding_report",

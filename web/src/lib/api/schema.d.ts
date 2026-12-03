@@ -1390,7 +1390,7 @@ export interface paths {
             cookie?: never;
         };
         /** Chi non ha accettato la versione in vigore del codice. Permesso `safeguarding.manage`. */
-        get: operations["safeguarding.pending"];
+        get: operations["conduct_pending.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3245,7 +3245,7 @@ export interface paths {
          * Pubblica una nuova versione del codice di condotta: da quel momento va riaccettata.
          *     Permesso `safeguarding.manage`.
          */
-        post: operations["safeguarding.publish_code"];
+        post: operations["conduct_codes.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3303,7 +3303,7 @@ export interface paths {
          * Nomina il responsabile della protezione dell'entità: chi c'era finisce oggi.
          *     Permesso `safeguarding.manage`.
          */
-        put: operations["safeguarding.set_officer"];
+        put: operations["safeguarding_officers.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5302,7 +5302,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Registra l'accettazione firmata su carta. Permesso `safeguarding.manage`. */
-        post: operations["safeguarding.record_acceptance"];
+        post: operations["conduct_acceptances.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6012,7 +6012,7 @@ export interface paths {
             cookie?: never;
         };
         /** I codici da accettare per chi accede e i minori di cui è tutore. Basta l'accesso. */
-        get: operations["safeguarding.portal_conduct"];
+        get: operations["portal_conduct.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6031,7 +6031,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Accetta il codice per sé o per un minore di cui si è tutori. Basta l'accesso. */
-        post: operations["safeguarding.portal_accept"];
+        post: operations["portal_conduct.accept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6429,7 +6429,7 @@ export interface paths {
             cookie?: never;
         };
         /** A chi si può segnalare: le entità con un responsabile in carica. Basta l'accesso. */
-        get: operations["safeguarding.channels"];
+        get: operations["safeguarding_channels.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6451,7 +6451,7 @@ export interface paths {
          * Invia una segnalazione riservata al responsabile dell'entità, che riceve un'email senza il
          *     contenuto. Basta l'accesso.
          */
-        post: operations["safeguarding.submit_report"];
+        post: operations["portal_safeguarding_reports.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7375,7 +7375,7 @@ export interface paths {
             cookie?: never;
         };
         /** Responsabile e codice in vigore di ogni entità. Permesso `safeguarding.manage`. */
-        get: operations["safeguarding.overview"];
+        get: operations["safeguarding.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7392,7 +7392,7 @@ export interface paths {
             cookie?: never;
         };
         /** Elenco senza testo. Solo il responsabile in carica; agli altri un elenco vuoto. */
-        get: operations["safeguarding.reports"];
+        get: operations["safeguarding_reports.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7409,7 +7409,7 @@ export interface paths {
             cookie?: never;
         };
         /** Legge una segnalazione: la lettura va nell'audit. Solo il responsabile in carica. */
-        get: operations["safeguarding.read_report"];
+        get: operations["safeguarding_reports.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7428,7 +7428,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Prende in carico o chiude una segnalazione. Solo il responsabile in carica. */
-        post: operations["safeguarding.report_status"];
+        post: operations["safeguarding_reports.update_status"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17475,7 +17475,7 @@ export interface operations {
             };
         };
     };
-    "safeguarding.pending": {
+    "conduct_pending.index": {
         parameters: {
             query: {
                 legal_entity_id: string;
@@ -21435,7 +21435,7 @@ export interface operations {
             };
         };
     };
-    "safeguarding.publish_code": {
+    "conduct_codes.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -21555,7 +21555,7 @@ export interface operations {
             };
         };
     };
-    "safeguarding.set_officer": {
+    "safeguarding_officers.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -25862,7 +25862,7 @@ export interface operations {
             };
         };
     };
-    "safeguarding.record_acceptance": {
+    "conduct_acceptances.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -27169,7 +27169,7 @@ export interface operations {
             };
         };
     };
-    "safeguarding.portal_conduct": {
+    "portal_conduct.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27188,7 +27188,7 @@ export interface operations {
             };
         };
     };
-    "safeguarding.portal_accept": {
+    "portal_conduct.accept": {
         parameters: {
             query?: never;
             header?: never;
@@ -28012,7 +28012,7 @@ export interface operations {
             };
         };
     };
-    "safeguarding.channels": {
+    "safeguarding_channels.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -28031,7 +28031,7 @@ export interface operations {
             };
         };
     };
-    "safeguarding.submit_report": {
+    "portal_safeguarding_reports.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -29852,7 +29852,7 @@ export interface operations {
             };
         };
     };
-    "safeguarding.overview": {
+    "safeguarding.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -29871,7 +29871,7 @@ export interface operations {
             };
         };
     };
-    "safeguarding.reports": {
+    "safeguarding_reports.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -29890,7 +29890,7 @@ export interface operations {
             };
         };
     };
-    "safeguarding.read_report": {
+    "safeguarding_reports.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -29919,7 +29919,7 @@ export interface operations {
             };
         };
     };
-    "safeguarding.report_status": {
+    "safeguarding_reports.update_status": {
         parameters: {
             query?: never;
             header?: never;

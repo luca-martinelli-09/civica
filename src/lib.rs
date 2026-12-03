@@ -49,7 +49,6 @@ pub mod permissions;
 pub mod portal;
 pub mod recovery;
 pub mod routes;
-pub mod safeguarding;
 mod schedule;
 pub mod seed;
 pub mod signup;

@@ -51,14 +51,14 @@ async fn conduct_pending() -> laravel::Result<i64> {
     let entities = LegalEntity::query().pluck(LegalEntity::id).await?;
     let mut total = 0;
     for entity in entities {
-        let Some(code) = crate::safeguarding::latest_code(entity).await? else {
+        let Some(code) = crate::actions::safeguarding::latest_code(entity).await? else {
             continue;
         };
         // SQL: chi deve accettare (`REQUIRED`) e chi non l'ha fatto (`ACCEPTED`)
         let n: i64 = crate::sql::query_built(&format!(
             "select count(*) from ({}) r where not {}",
-            crate::safeguarding::REQUIRED,
-            crate::safeguarding::ACCEPTED
+            crate::actions::safeguarding::REQUIRED,
+            crate::actions::safeguarding::ACCEPTED
         ))
         .bind(entity)
         .bind(code.id)

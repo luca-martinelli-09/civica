@@ -12,43 +12,44 @@ use crate::http::handlers::{
     bank_transactions, bodies, bookable_spaces, bookings, branding, branding_logos,
     branding_signatures, cards, cash_account_openings, cash_accounts, cash_closings, cash_entries,
     cash_transfers, checkin_accesses, checkin_lists, checkin_scans, children, co_guardians,
-    coming_of_age, compensation_declarations, config_exports, config_imports, config_schema,
-    consistency_check_people, consistency_checks, cost_centers, custom_field_groups, custom_fields,
-    deceased, document_files, document_requests, document_template_versions, document_templates,
-    document_types, documents, domains, donations, due_installments, dunning_policies, duplicates,
-    email_notices, enrollment_acceptances, enrollment_approvals, enrollment_assignments,
-    enrollment_choices, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
-    enrollment_withdrawal_previews, enrollment_withdrawals, estimates, expense_attachments,
-    expense_claim_decisions, expense_claims, expenses, fake_checkouts, fake_webhooks,
-    family_signups, fiscal_credit_notes, fiscal_documents, governance_catalog, governance_warnings,
-    guardianships, handoffs, holidays, home, home_layout, inbound_hook_calls, inbound_hooks,
-    installment_plans, insurance_policies, invoices, issued_document_signatures, issued_documents,
-    lapsing_memberships, legal_entities, membership_applications, membership_book,
-    membership_categories, membership_fees, membership_periods, membership_ratifications,
-    membership_renewals, membership_status_rules, membership_types, memberships, merges, movements,
-    my_locale, national_holidays, not_duplicates, notes, notices, occurrence_recoveries,
-    occurrences, offer_addons, offer_enrollment_bulk, offer_enrollments, offer_occurrences,
-    offer_options, offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews,
-    offer_schedules, offer_teachers, offer_type_requirements, offer_types, offers,
-    office_role_grants, office_tasks, offices, online_payments, option_lists,
-    organization_estimates, organization_invoices, organizations, payment_receipts,
-    payment_refunds, payment_voids, payments, person_access, person_anonymizations, person_cards,
-    person_charges, person_checks, person_conditions, person_consents, person_credit,
-    person_custom_values, person_data_exports, person_documents, person_expense_claims,
-    person_exports, person_imports, person_issued_documents, person_labels, person_passes,
-    person_payments, person_relations, person_relationships, person_standing_groups,
-    person_tax_summary, persons, places, portal_document_files, portal_document_requests,
-    practice_types, practices, price_lists, price_rules, profiles, public_bookable_spaces,
-    public_booking_payments, public_booking_slots, public_bookings, public_checkin,
-    public_documents, public_space_slots, public_transparency, public_widget_origins,
-    public_widgets, recovery_grants, relation_types, relationship_types, resolved_terms,
-    revenue_categories, revenue_natures, role_assignments, roles, search, seasons, section_revenue,
-    site, space_booking_settings, space_bookings, space_checkin_lists, space_closures,
-    space_occupations, space_slots, spaces, staff_hours, staff_thresholds, standing_group_members,
-    standing_groups, stripe_onboardings, stripe_webhooks, structure, tags, tasks, tax_codes,
-    tax_rules, tax_summaries, teaching, tenant_exports, tenant_language, tenant_modules, terms,
-    timeline, tls_ask, trashed_persons, unit_types, units, volunteer_coverage, widget_origins,
-    widgets,
+    coming_of_age, compensation_declarations, conduct_acceptances, conduct_codes, conduct_pending,
+    config_exports, config_imports, config_schema, consistency_check_people, consistency_checks,
+    cost_centers, custom_field_groups, custom_fields, deceased, document_files, document_requests,
+    document_template_versions, document_templates, document_types, documents, domains, donations,
+    due_installments, dunning_policies, duplicates, email_notices, enrollment_acceptances,
+    enrollment_approvals, enrollment_assignments, enrollment_choices, enrollment_signatures,
+    enrollment_suspensions, enrollment_transfers, enrollment_withdrawal_previews,
+    enrollment_withdrawals, estimates, expense_attachments, expense_claim_decisions,
+    expense_claims, expenses, fake_checkouts, fake_webhooks, family_signups, fiscal_credit_notes,
+    fiscal_documents, governance_catalog, governance_warnings, guardianships, handoffs, holidays,
+    home, home_layout, inbound_hook_calls, inbound_hooks, installment_plans, insurance_policies,
+    invoices, issued_document_signatures, issued_documents, lapsing_memberships, legal_entities,
+    membership_applications, membership_book, membership_categories, membership_fees,
+    membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
+    membership_types, memberships, merges, movements, my_locale, national_holidays, not_duplicates,
+    notes, notices, occurrence_recoveries, occurrences, offer_addons, offer_enrollment_bulk,
+    offer_enrollments, offer_occurrences, offer_options, offer_pass_rules, offer_prices,
+    offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
+    offer_type_requirements, offer_types, offers, office_role_grants, office_tasks, offices,
+    online_payments, option_lists, organization_estimates, organization_invoices, organizations,
+    payment_receipts, payment_refunds, payment_voids, payments, person_access,
+    person_anonymizations, person_cards, person_charges, person_checks, person_conditions,
+    person_consents, person_credit, person_custom_values, person_data_exports, person_documents,
+    person_expense_claims, person_exports, person_imports, person_issued_documents, person_labels,
+    person_passes, person_payments, person_relations, person_relationships, person_standing_groups,
+    person_tax_summary, persons, places, portal_conduct, portal_document_files,
+    portal_document_requests, portal_safeguarding_reports, practice_types, practices, price_lists,
+    price_rules, profiles, public_bookable_spaces, public_booking_payments, public_booking_slots,
+    public_bookings, public_checkin, public_documents, public_space_slots, public_transparency,
+    public_widget_origins, public_widgets, recovery_grants, relation_types, relationship_types,
+    resolved_terms, revenue_categories, revenue_natures, role_assignments, roles, safeguarding,
+    safeguarding_channels, safeguarding_officers, safeguarding_reports, search, seasons,
+    section_revenue, site, space_booking_settings, space_bookings, space_checkin_lists,
+    space_closures, space_occupations, space_slots, spaces, staff_hours, staff_thresholds,
+    standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure, tags,
+    tasks, tax_codes, tax_rules, tax_summaries, teaching, tenant_exports, tenant_language,
+    tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units,
+    volunteer_coverage, widget_origins, widgets,
 };
 use crate::*;
 
@@ -113,18 +114,18 @@ fn staff_routes() -> Api {
         .routes(routes!(volunteer_coverage::show))
         .routes(routes!(staff_thresholds::index))
         .routes(routes!(compensation_declarations::update))
-        .routes(routes!(safeguarding::overview))
-        .routes(routes!(safeguarding::set_officer))
-        .routes(routes!(safeguarding::publish_code))
-        .routes(routes!(safeguarding::pending))
-        .routes(routes!(safeguarding::record_acceptance))
-        .routes(routes!(safeguarding::portal_conduct))
-        .routes(routes!(safeguarding::portal_accept))
-        .routes(routes!(safeguarding::channels))
-        .routes(routes!(safeguarding::submit_report))
-        .routes(routes!(safeguarding::reports))
-        .routes(routes!(safeguarding::read_report))
-        .routes(routes!(safeguarding::report_status))
+        .routes(routes!(safeguarding::index))
+        .routes(routes!(safeguarding_officers::update))
+        .routes(routes!(conduct_codes::store))
+        .routes(routes!(conduct_pending::index))
+        .routes(routes!(conduct_acceptances::store))
+        .routes(routes!(portal_conduct::index))
+        .routes(routes!(portal_conduct::accept))
+        .routes(routes!(safeguarding_channels::index))
+        .routes(routes!(portal_safeguarding_reports::store))
+        .routes(routes!(safeguarding_reports::index))
+        .routes(routes!(safeguarding_reports::show))
+        .routes(routes!(safeguarding_reports::update_status))
 }
 
 /// Contabilità per cassa: conti, saldi, spese, giroconti, tag, centri di costo, prima nota (F10).

@@ -101,7 +101,7 @@ pub async fn show(
         .bind(id)
         .bind(year).all()
         .await?;
-        let safeguarding_officer = crate::safeguarding::officer_of(id)
+        let safeguarding_officer = crate::actions::safeguarding::officer_of(id)
             .await?
             .filter(|o| o.public)
             .map(|o| PublicOfficer {
