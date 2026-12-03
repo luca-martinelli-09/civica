@@ -6723,7 +6723,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli spazi che si prenotano senza accesso; un nascosto solo chiesto per codice. Senza accesso. */
-        get: operations["public_bookings.spaces"];
+        get: operations["public_bookable_spaces.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6745,7 +6745,7 @@ export interface paths {
          * Paga online la prenotazione trattenuta fatta senza accesso: chi ha il codice avvia il
          *     pagamento, intestato a chi ha prenotato. Senza accesso.
          */
-        post: operations["public_bookings.pay"];
+        post: operations["public_booking_payments.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6765,7 +6765,7 @@ export interface paths {
          * Prenota senza accesso uno spazio aperto a tutti: gratis è subito confermata, altrimenti resta
          *     trattenuta finché chi prenota non paga online (`/public/booking-payments`). Senza accesso.
          */
-        post: operations["public_bookings.book"];
+        post: operations["public_bookings.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6857,7 +6857,7 @@ export interface paths {
          * Gli orari del giorno nello spazio della prenotazione, per cambiare data dal link firmato.
          *     Senza accesso.
          */
-        get: operations["public_bookings.reschedule_slots"];
+        get: operations["public_booking_slots.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7067,7 +7067,7 @@ export interface paths {
             cookie?: never;
         };
         /** Orari di un giorno di uno spazio aperto a tutti, col prezzo di chi non è socio. Senza accesso. */
-        get: operations["public_bookings.slots"];
+        get: operations["public_space_slots.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -28575,7 +28575,7 @@ export interface operations {
             };
         };
     };
-    "public_bookings.spaces": {
+    "public_bookable_spaces.index": {
         parameters: {
             query?: {
                 /** @description Solo lo spazio con questo codice: col link diretto si vede anche se è nascosto. */
@@ -28597,7 +28597,7 @@ export interface operations {
             };
         };
     };
-    "public_bookings.pay": {
+    "public_booking_payments.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -28629,7 +28629,7 @@ export interface operations {
             };
         };
     };
-    "public_bookings.book": {
+    "public_bookings.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -28845,7 +28845,7 @@ export interface operations {
             };
         };
     };
-    "public_bookings.reschedule_slots": {
+    "public_booking_slots.index": {
         parameters: {
             query: {
                 /** @description La firma del link. */
@@ -29174,7 +29174,7 @@ export interface operations {
             };
         };
     };
-    "public_bookings.slots": {
+    "public_space_slots.index": {
         parameters: {
             query: {
                 day: string;

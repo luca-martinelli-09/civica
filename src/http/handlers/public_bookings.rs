@@ -3,44 +3,26 @@
 //! nasce o si ritrova come per i biglietti; la prenotazione ha un codice casuale, e chi lo ha paga
 //! online quella trattenuta. Il resto (turni, posti, prezzo, scadenza) è quello del portale.
 
-use crate::State;
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::{Path, Query};
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use laravel::db;
-use serde::{Deserialize, Serialize};
+use laravel::http::{Created, Json};
+use laravel::prelude::{Inject, Params, Query, Valid};
+use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::actions::bookings::{BookableSpace, BookingInput, DayQuery, Slot};
+use crate::actions::bookings::{BookingInput, invalid, rules_of, space_of};
 use crate::error::{AppError, ErrorBody};
 use crate::forms::{Answers, Attendee};
 use crate::models::{self, Booking};
 use crate::support::time::to_utc;
 use crate::tenancy::Tenant;
 
-/// Gli spazi che si prenotano senza accesso; un nascosto solo chiesto per codice. Senza accesso.
-#[utoipa::path(get, path = "/public/bookable-spaces", tag = "bookings", params(crate::http::handlers::bookable_spaces::OnlySpace),
-    responses((status = 200, body = Vec<BookableSpace>)))]
-pub async fn spaces(
-    tenant: Tenant,
-    Query(q): Query<crate::http::handlers::bookable_spaces::OnlySpace>,
-) -> Result<Json<Vec<BookableSpace>>, AppError> {
-    let rows = crate::actions::bookings::bookable_spaces(
-        &tenant.default_locale,
-        true,
-        q.space.as_deref(),
-        false,
-    )
-    .await?;
-    Ok(Json(rows))
-}
-
 /// Lo spazio è aperto a tutti, altrimenti per chi non accede non esiste.
-async fn open_to_all(space: Uuid) -> Result<(), AppError> {
+pub(crate) async fn open_to_all(space: Uuid) -> Result<(), AppError> {
     let public = models::Space::find(space).await?.is_some_and(|s| {
         s.booking_access == "public"
             && ["published", "hidden"].contains(&s.booking_status.as_str())
@@ -53,23 +35,13 @@ async fn open_to_all(space: Uuid) -> Result<(), AppError> {
     }
 }
 
-/// Orari di un giorno di uno spazio aperto a tutti, col prezzo di chi non è socio. Senza accesso.
-#[utoipa::path(get, path = "/public/spaces/{space}/slots", tag = "bookings", params(("space" = Uuid, Path), DayQuery),
-    responses((status = 200, body = Vec<Slot>), (status = 404, body = ErrorBody)))]
-pub async fn slots(
-    _tenant: Tenant,
-    Path(space): Path<Uuid>,
-    Query(q): Query<DayQuery>,
-) -> Result<Json<Vec<Slot>>, AppError> {
-    open_to_all(space).await?;
-    let list = crate::actions::bookings::slots_of(space, &q, false, true, false).await?;
-    Ok(Json(list))
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct PublicBookingInput {
     pub space_id: Uuid,
-    pub starts_at: DateTime<Utc>,
+    #[schema(value_type = DateTime<Utc>)]
+    pub starts_at: laravel::time::Timestamp,
     #[serde(default = "one")]
     pub slots: i32,
     #[serde(default = "one")]
@@ -117,20 +89,20 @@ pub struct PublicBooking {
 #[utoipa::path(post, path = "/public/bookings", tag = "bookings", request_body = PublicBookingInput,
     responses((status = 201, body = PublicBooking), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "`space.busy`")))]
-pub async fn book(
-    State(state): State<AppState>,
+pub async fn store(
+    state: Inject<AppState>,
     tenant: Tenant,
-    headers: axum::http::HeaderMap,
-    Json(p): Json<PublicBookingInput>,
-) -> Result<(StatusCode, Json<PublicBooking>), AppError> {
+    headers: HeaderMap,
+    Valid(p): Valid<PublicBookingInput>,
+) -> laravel::Result<Created<PublicBooking>> {
     open_to_all(p.space_id).await?;
-    let sp = crate::actions::bookings::space_of(p.space_id, &tenant.default_locale).await?;
+    let sp = space_of(p.space_id, &tenant.default_locale).await?;
     let who = crate::actions::families::adult(p.first_name, p.last_name, p.email)?;
     let person = crate::actions::families::person_for(who).await?;
     let input = BookingInput {
         space_id: p.space_id,
         person_id: person,
-        starts_at: crate::support::time::from_utc(p.starts_at),
+        starts_at: p.starts_at,
         tickets: p.tickets.clone(),
         party_size: p.party_size,
         participants: vec![],
@@ -161,61 +133,19 @@ pub async fn book(
         hold_expires_at: b.hold_expires_at.map(to_utc),
         status: b.status,
     };
-    Ok((StatusCode::CREATED, Json(made)))
+    Ok(Created(made))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct BookingPaymentInput {
-    pub code: String,
-}
-
-/// Paga online la prenotazione trattenuta fatta senza accesso: chi ha il codice avvia il
-/// pagamento, intestato a chi ha prenotato. Senza accesso.
-#[utoipa::path(post, path = "/public/booking-payments", tag = "bookings", request_body = BookingPaymentInput,
-    responses((status = 201, body = crate::actions::providers::Checkout),
-              (status = 404, body = ErrorBody, description = "`not_found`: codice sconosciuto, già pagato o scaduto")))]
-pub async fn pay(
-    State(state): State<AppState>,
-    tenant: Tenant,
-    headers: axum::http::HeaderMap,
-    Json(p): Json<BookingPaymentInput>,
-) -> Result<(StatusCode, Json<crate::actions::providers::Checkout>), AppError> {
-    // la prenotazione si blocca: il worker non la fa scadere mentre il pagamento parte
-    // SQL: join con addebito e rata, `for update of b` e la scadenza sull'ora del database
-    let (installment, payer, hold): (Uuid, Uuid, DateTime<Utc>) = crate::sql::query(
-        "select i.id, c.person_id, b.hold_expires_at from booking b
-         join charge c on c.tenant_id = b.tenant_id and c.id = b.charge_id
-         join installment i on i.tenant_id = c.tenant_id and i.charge_id = c.id and i.cancelled_at is null
-         where b.code = $1 and b.status = 'held' and b.hold_expires_at > now()
-         order by i.seq limit 1 for update of b",
-    )
-    .bind(p.code.trim().to_uppercase()).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let checkout = crate::actions::providers::start(
-        &state,
-        tenant.id,
-        None,
-        payer,
-        &[installment],
-        "auto",
-        &origin,
-        // la pagina di pagamento dura quanto la prenotazione trattenuta (almeno 30 minuti)
-        crate::actions::stripe::expiry_by(hold),
-    )
-    .await?;
-    Ok((StatusCode::CREATED, Json(checkout)))
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct Signed {
     /// La firma del link mandato per email.
     pub f: String,
 }
 
 /// La prenotazione del link firmato, bloccata per la modifica.
-async fn signed(tenant: Uuid, code: &str, signature: &str) -> Result<Uuid, AppError> {
+pub(crate) async fn signed(tenant: Uuid, code: &str, signature: &str) -> Result<Uuid, AppError> {
     let code = code.trim().to_uppercase();
     if !crate::crypto::link_ok(tenant, crate::booking_flow::LINK, &code, signature) {
         return Err(AppError::NotFound);
@@ -323,7 +253,7 @@ async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError
         .and_then(Value::as_i64)
         .map_or(1, |n| n as i32);
     let (party_size, checked_in_at) = (b.party_size, b.checked_in_at.map(to_utc));
-    let rules = crate::actions::bookings::rules_of(space).await?;
+    let rules = rules_of(space).await?;
     let cancel_until = starts_at - chrono::Duration::hours(rules.cancel_hours);
     let open = ["held", "pending", "confirmed", "waitlist"].contains(&status.as_str());
     let reschedule_until = rules
@@ -387,9 +317,9 @@ async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError
     responses((status = 200, body = ManagedBooking), (status = 404, body = ErrorBody)))]
 pub async fn show(
     tenant: Tenant,
-    Path(code): Path<String>,
+    Params(code): Params<String>,
     Query(q): Query<Signed>,
-) -> Result<Json<ManagedBooking>, AppError> {
+) -> laravel::Result<Json<ManagedBooking>> {
     let booking = signed(tenant.id, &code, &q.f).await?;
     let out = managed(booking, &tenant.default_locale).await?;
     Ok(Json(out))
@@ -400,18 +330,19 @@ pub async fn show(
     responses((status = 200, body = ManagedBooking), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn cancel(
     tenant: Tenant,
-    Path(code): Path<String>,
+    Params(code): Params<String>,
     Query(q): Query<Signed>,
-) -> Result<Json<ManagedBooking>, AppError> {
+) -> laravel::Result<Json<ManagedBooking>> {
     let booking = signed(tenant.id, &code, &q.f).await?;
     let now = managed(booking, &tenant.default_locale).await?;
     if !now.can_cancel {
-        return Err(crate::actions::bookings::invalid(format!(
+        return Err(invalid(format!(
             "si annulla fino al {}",
             now.cancel_until
                 .with_timezone(&chrono_tz::Europe::Rome)
                 .format("%d/%m/%Y %H:%M")
-        )));
+        ))
+        .into());
     }
     crate::booking_flow::close(booking, "Annullata da chi ha prenotato", "cancelled").await?;
     let out = managed(booking, &tenant.default_locale).await?;
@@ -425,45 +356,21 @@ pub async fn cancel(
               (status = 409, body = ErrorBody, description = "`space.busy`: qualcuno l'ha preso prima")))]
 pub async fn claim(
     tenant: Tenant,
-    Path(code): Path<String>,
+    Params(code): Params<String>,
     Query(q): Query<Signed>,
-) -> Result<Json<ManagedBooking>, AppError> {
+) -> laravel::Result<Json<ManagedBooking>> {
     let booking = signed(tenant.id, &code, &q.f).await?;
     crate::booking_flow::promote(booking, false, None).await?;
     let out = managed(booking, &tenant.default_locale).await?;
     Ok(Json(out))
 }
 
-#[derive(Deserialize, utoipa::IntoParams)]
-pub struct SignedDay {
-    /// La firma del link.
-    pub f: String,
-    pub day: chrono::NaiveDate,
-}
-
-/// Gli orari del giorno nello spazio della prenotazione, per cambiare data dal link firmato.
-/// Senza accesso.
-#[utoipa::path(get, path = "/public/bookings/{code}/slots", tag = "bookings", params(("code" = String, Path), SignedDay),
-    responses((status = 200, body = Vec<Slot>), (status = 404, body = ErrorBody)))]
-pub async fn reschedule_slots(
-    tenant: Tenant,
-    Path(code): Path<String>,
-    Query(q): Query<SignedDay>,
-) -> Result<Json<Vec<Slot>>, AppError> {
-    let booking = signed(tenant.id, &code, &q.f).await?;
-    let b = Booking::find_or_fail(booking).await?;
-    let (space, party) = (b.space_id, b.party_size);
-    let day = DayQuery {
-        day: crate::support::time::from_naive(q.day),
-        party: Some(party),
-    };
-    let list = crate::actions::bookings::slots_of(space, &day, false, false, false).await?;
-    Ok(Json(list))
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct RescheduleInput {
-    pub starts_at: DateTime<Utc>,
+    #[schema(value_type = DateTime<Utc>)]
+    pub starts_at: laravel::time::Timestamp,
 }
 
 /// Cambia data dal link firmato, fino alle ore della regola prima dell'inizio: stessi turni,
@@ -474,31 +381,28 @@ pub struct RescheduleInput {
               (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "`space.busy`")))]
 pub async fn reschedule(
     tenant: Tenant,
-    Path(code): Path<String>,
+    Params(code): Params<String>,
     Query(q): Query<Signed>,
-    Json(r): Json<RescheduleInput>,
-) -> Result<Json<ManagedBooking>, AppError> {
+    Valid(r): Valid<RescheduleInput>,
+) -> laravel::Result<Json<ManagedBooking>> {
     let booking = signed(tenant.id, &code, &q.f).await?;
     let now = managed(booking, &tenant.default_locale).await?;
     if !now.can_reschedule {
-        return Err(crate::actions::bookings::invalid(
-            "la data non si cambia più",
-        ));
+        return Err(invalid("la data non si cambia più").into());
     }
     let b = Booking::find_or_fail(booking).await?;
     let (space, party, answers) = (b.space_id, b.party_size, b.answers);
     let attendees: Vec<Attendee> =
         serde_json::from_value(b.attendees).map_err(|e| AppError::Internal(e.to_string()))?;
-    let rules = crate::actions::bookings::rules_of(space).await?;
-    let ends = r.starts_at + chrono::Duration::minutes(1);
-    if !rules.bookable_at(r.starts_at, ends, false) {
-        return Err(crate::actions::bookings::invalid(
-            crate::booking_flow::window(&rules, false),
-        ));
+    let rules = rules_of(space).await?;
+    let starts_at = to_utc(r.starts_at);
+    let ends = starts_at + chrono::Duration::minutes(1);
+    if !rules.bookable_at(starts_at, ends, false) {
+        return Err(invalid(crate::booking_flow::window(&rules, false)).into());
     }
     let answers = answers.as_object().cloned().unwrap_or_default();
     let change = crate::booking_flow::Change {
-        starts_at: Some(r.starts_at),
+        starts_at: Some(starts_at),
         slots: Some(now.slots),
         party_size: party,
         answers: &answers,

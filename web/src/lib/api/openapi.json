@@ -21793,7 +21793,7 @@
           "bookings"
         ],
         "summary": "Gli spazi che si prenotano senza accesso; un nascosto solo chiesto per codice. Senza accesso.",
-        "operationId": "public_bookings.spaces",
+        "operationId": "public_bookable_spaces.index",
         "parameters": [
           {
             "name": "space",
@@ -21831,7 +21831,7 @@
           "bookings"
         ],
         "summary": "Paga online la prenotazione trattenuta fatta senza accesso: chi ha il codice avvia il\npagamento, intestato a chi ha prenotato. Senza accesso.",
-        "operationId": "public_bookings.pay",
+        "operationId": "public_booking_payments.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -21872,7 +21872,7 @@
           "bookings"
         ],
         "summary": "Prenota senza accesso uno spazio aperto a tutti: gratis è subito confermata, altrimenti resta\ntrattenuta finché chi prenota non paga online (`/public/booking-payments`). Senza accesso.",
-        "operationId": "public_bookings.book",
+        "operationId": "public_bookings.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22183,7 +22183,7 @@
           "bookings"
         ],
         "summary": "Gli orari del giorno nello spazio della prenotazione, per cambiare data dal link firmato.\nSenza accesso.",
-        "operationId": "public_bookings.reschedule_slots",
+        "operationId": "public_booking_slots.index",
         "parameters": [
           {
             "name": "code",
@@ -22635,7 +22635,7 @@
           "bookings"
         ],
         "summary": "Orari di un giorno di uno spazio aperto a tutti, col prezzo di chi non è socio. Senza accesso.",
-        "operationId": "public_bookings.slots",
+        "operationId": "public_space_slots.index",
         "parameters": [
           {
             "name": "space",
