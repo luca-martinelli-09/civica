@@ -605,3 +605,33 @@ in `src/actions/<dominio>.rs`; corpi con `Valid<T>`, query con `#[laravel::query
   `#[laravel::query]` con `Timestamp` e la usa ancora con `Query` di axum `portal::register`
   (convertita con `to_utc`); i compensi della distinta in XML restano una risposta costruita a
   mano; `invalid()` dei vecchi moduli è sparito (`AppError::…Invalid` scritto nel punto).
+- Inventario, esportazioni, import, webhook e notifiche (gruppo 6): testi modificabili dei modelli,
+  catalogo degli elenchi, esportazioni salvate, notifiche, preferenze, disiscrizione e rimbalzi
+  delle email, webhook dell'ente, import guidato, beni e inventario, consegne, kit delle offerte,
+  richieste dal portale, giri di inventario, file dei beni. Risorse: `template_texts` (store),
+  `lists` (index, preview, export), `exports` (index), `export_templates` (store, update,
+  download), `export_runs` (store, download), `public_exports`, `notifications` (index,
+  mark_seen), `notification_preferences`, `public_unsubscribes` (show, store), `email_bounces`,
+  `webhooks` (index, store, update, test), `imports` (index, store, run, undo),
+  `import_mappings`, `asset_options`, `asset_categories` (index, upsert), `assets`,
+  `asset_labels`, `asset_maintenance`, `asset_stocks` (index, upsert), `asset_loans` (index,
+  store, give_back, accessories_back, handover, charge_damage, mark_signed, pdf),
+  `portal_asset_loans`, `offer_loan_kits` (show, update, pending), `loan_requests` (index,
+  decide), `portal_loan_requests`, `portal_asset_categories`, `inventory_sessions` (index, store,
+  show, scan, close, report), `asset_files`; azioni `template_texts` (campi obbligatori e
+  `require_edit`), `lists`, `exports` (job e invii programmati), `notifications` (riepilogo
+  serale), `webhooks` (consegna, firma, controllo degli indirizzi), `inventory` (elenchi dei beni,
+  promemoria delle revisioni, `invalid`), `loans` (`LoanInput`, `insert`, `set_status`). Note:
+  niente binding del modello (tutti `Params<Uuid>`, `Params<String>` per codici, token e il bene
+  per id o codice): gli handler autorizzano prima del 404, controllano il corpo prima del 404 o
+  leggono la riga bloccata o filtrata; `ListParams` (in `actions::lists`) è una `#[laravel::query]`
+  che deriva anche `Serialize` e si legge ancora con `serde_json` dai filtri salvati, con le date
+  in jiff (convertite con `to_naive` dove gli elenchi usano chrono); le date degli input di beni,
+  manutenzioni e consegne sono jiff (`LoanInput` lo costruiscono anche l'import e il passaggio
+  diretto, con `from_naive`); `ImportKind` deriva `Enum`; `ImportMapping`, `AssetCategory` e
+  `LoanKit` sono input e risposta insieme; le query di elenchi, beni, etichette, consegne ed
+  esportazioni sono tolleranti (un valore non valido in un `Option` o in un `bool` con default
+  diventa assente invece di un 400); le rotte dei file dei beni passano in `api.rs`
+  (`asset_file_routes`, stesso limite del corpo); il webhook dei rimbalzi resta col segreto
+  nell'intestazione e il corpo letto con `Valid`; PDF, verbali e file restano risposte costruite a
+  mano.
