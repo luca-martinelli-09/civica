@@ -69,7 +69,6 @@ pub mod signup;
 pub mod smtp;
 pub mod space_periods;
 pub mod space_rates;
-pub mod spaces;
 pub mod sql;
 pub mod sso;
 pub mod staff;

@@ -34,10 +34,10 @@ use crate::http::handlers::{
     portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
     public_documents, public_widget_origins, public_widgets, relation_types, relationship_types,
     resolved_terms, revenue_categories, revenue_natures, role_assignments, roles, search, seasons,
-    section_revenue, site, standing_group_members, standing_groups, stripe_onboardings,
-    stripe_webhooks, structure, tags, tax_rules, tax_summaries, tenant_exports, tenant_language,
-    tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units, widget_origins,
-    widgets,
+    section_revenue, site, space_closures, space_occupations, spaces, standing_group_members,
+    standing_groups, stripe_onboardings, stripe_webhooks, structure, tags, tax_rules,
+    tax_summaries, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
+    trashed_persons, unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -415,11 +415,11 @@ fn routes_3() -> Api {
         .routes(routes!(widgets::index, widgets::store))
         .routes(routes!(widgets::update, widgets::destroy))
         .routes(routes!(public_widgets::show))
-        .routes(routes!(spaces::list, spaces::create))
+        .routes(routes!(spaces::index, spaces::store))
         .routes(routes!(spaces::update))
-        .routes(routes!(spaces::close))
-        .routes(routes!(spaces::reopen))
-        .routes(routes!(spaces::occupations))
+        .routes(routes!(space_closures::store))
+        .routes(routes!(space_closures::destroy))
+        .routes(routes!(space_occupations::index))
         .routes(routes!(register::schedules, register::add_schedule))
         .routes(routes!(register::remove_schedule))
         .routes(routes!(register::generate))

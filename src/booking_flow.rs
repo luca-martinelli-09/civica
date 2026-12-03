@@ -365,7 +365,7 @@ async fn place(booking: Uuid) -> Result<(), AppError> {
     let (space, party) = (b.space_id, b.party_size);
     let (starts_at, ends_at) = (to_utc(b.starts_at), to_utc(b.ends_at));
     let Some(cap) = models::Space::find_or_fail(space).await?.shared_capacity else {
-        return crate::spaces::occupy(space, starts_at, ends_at, "booking", booking).await;
+        return crate::actions::spaces::occupy(space, starts_at, ends_at, "booking", booking).await;
     };
     let rules = rules_of(space).await?;
     let day = day_of(starts_at);
@@ -400,7 +400,7 @@ async fn place(booking: Uuid) -> Result<(), AppError> {
             return Err(AppError::SpaceBusy);
         }
         tariff_room(booking, space, from, to).await?;
-        crate::spaces::share(space, from, to).await?;
+        crate::actions::spaces::share(space, from, to).await?;
         from = to;
     }
     Ok(())
@@ -578,8 +578,8 @@ pub(crate) async fn close(booking: Uuid, reason: &str, to: &str) -> Result<(), A
         return Err(invalid("prenotazione già chiusa"));
     }
     let (space, starts_at, ends_at) = (b.space_id, to_utc(b.starts_at), to_utc(b.ends_at));
-    crate::spaces::release("booking", booking).await?;
-    crate::spaces::unshare(space, starts_at, ends_at).await?;
+    crate::actions::spaces::release("booking", booking).await?;
+    crate::actions::spaces::unshare(space, starts_at, ends_at).await?;
     // l'ingresso del carnet torna disponibile
     models::PassUse::query()
         .filter(models::PassUse::booking_id.eq(booking))
@@ -731,8 +731,8 @@ pub(crate) async fn change(booking: Uuid, c: &Change<'_>) -> Result<(), AppError
     let moved = (from, to) != (starts_at, ends_at);
     passes(booking).await?;
     if status != "waitlist" {
-        crate::spaces::release("booking", booking).await?;
-        crate::spaces::unshare(space, starts_at, ends_at).await?;
+        crate::actions::spaces::release("booking", booking).await?;
+        crate::actions::spaces::unshare(space, starts_at, ends_at).await?;
         place(booking).await?;
     }
     if moved {

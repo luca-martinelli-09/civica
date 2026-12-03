@@ -24074,7 +24074,7 @@
           "structure"
         ],
         "summary": "Toglie una chiusura e libera lo spazio. Permesso `structure.manage`.",
-        "operationId": "spaces.reopen",
+        "operationId": "space_closures.destroy",
         "parameters": [
           {
             "name": "space_closure",
@@ -24114,7 +24114,7 @@
           "structure"
         ],
         "summary": "Spazi dell'ente, in ordine di nome. Permesso `person.read`.",
-        "operationId": "spaces.list",
+        "operationId": "spaces.index",
         "responses": {
           "200": {
             "description": "",
@@ -24141,7 +24141,7 @@
           "structure"
         ],
         "summary": "Nuovo spazio, anche dentro un altro. Permesso `structure.manage`.",
-        "operationId": "spaces.create",
+        "operationId": "spaces.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -24525,7 +24525,7 @@
           "structure"
         ],
         "summary": "Chiude uno spazio (e i sottospazi) per un periodo: festività, manutenzione, uso del Comune.\nPermesso `structure.manage`.",
-        "operationId": "spaces.close",
+        "operationId": "space_closures.store",
         "parameters": [
           {
             "name": "space",
@@ -24592,7 +24592,7 @@
           "structure"
         ],
         "summary": "Occupazioni di uno spazio in un intervallo, comprese quelle dello spazio che lo contiene e\ndelle sue parti. Permesso `person.read`.",
-        "operationId": "spaces.occupations",
+        "operationId": "space_occupations.index",
         "parameters": [
           {
             "name": "space",

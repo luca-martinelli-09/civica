@@ -40,6 +40,7 @@ pub mod receipts;
 pub mod relationships;
 pub mod section_revenue;
 pub mod signatures;
+pub mod spaces;
 pub mod stripe;
 pub mod suspensions;
 pub mod transfers;

@@ -141,7 +141,7 @@ pub async fn assign(
     .bind(from).scalar_all()
     .await?;
     for o in dropped {
-        crate::spaces::release("occurrence", o).await?;
+        crate::actions::spaces::release("occurrence", o).await?;
     }
     update!(Assignment::query().filter(
         Assignment::id.is_in(touched.clone()) & Assignment::valid_from.lt(day)

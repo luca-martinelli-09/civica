@@ -7515,7 +7515,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Toglie una chiusura e libera lo spazio. Permesso `structure.manage`. */
-        delete: operations["spaces.reopen"];
+        delete: operations["space_closures.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7529,10 +7529,10 @@ export interface paths {
             cookie?: never;
         };
         /** Spazi dell'ente, in ordine di nome. Permesso `person.read`. */
-        get: operations["spaces.list"];
+        get: operations["spaces.index"];
         put?: never;
         /** Nuovo spazio, anche dentro un altro. Permesso `structure.manage`. */
-        post: operations["spaces.create"];
+        post: operations["spaces.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7631,7 +7631,7 @@ export interface paths {
          * Chiude uno spazio (e i sottospazi) per un periodo: festività, manutenzione, uso del Comune.
          *     Permesso `structure.manage`.
          */
-        post: operations["spaces.close"];
+        post: operations["space_closures.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7649,7 +7649,7 @@ export interface paths {
          * Occupazioni di uno spazio in un intervallo, comprese quelle dello spazio che lo contiene e
          *     delle sue parti. Permesso `person.read`.
          */
-        get: operations["spaces.occupations"];
+        get: operations["space_occupations.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -30110,7 +30110,7 @@ export interface operations {
             };
         };
     };
-    "spaces.reopen": {
+    "space_closures.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -30137,7 +30137,7 @@ export interface operations {
             };
         };
     };
-    "spaces.list": {
+    "spaces.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -30156,7 +30156,7 @@ export interface operations {
             };
         };
     };
-    "spaces.create": {
+    "spaces.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -30386,7 +30386,7 @@ export interface operations {
             };
         };
     };
-    "spaces.close": {
+    "space_closures.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -30429,7 +30429,7 @@ export interface operations {
             };
         };
     };
-    "spaces.occupations": {
+    "space_occupations.index": {
         parameters: {
             query: {
                 from: string;

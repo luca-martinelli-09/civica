@@ -180,7 +180,7 @@ pub async fn remove_schedule(
     .bind(id).scalar_all()
     .await?;
     for o in future {
-        crate::spaces::release("occurrence", o).await?;
+        crate::actions::spaces::release("occurrence", o).await?;
     }
     let done = db::table("offer_schedule")
         .filter(col("id").eq(id))
@@ -300,7 +300,7 @@ pub(crate) async fn place(
     .map_err(staff_busy)?;
     let Some(id) = id else { return Ok(false) };
     if let Some(space) = space {
-        crate::spaces::occupy(space, start, end, "occurrence", id).await?;
+        crate::actions::spaces::occupy(space, start, end, "occurrence", id).await?;
     }
     Ok(true)
 }
@@ -713,7 +713,7 @@ pub async fn add_extra(
     .await
     .map_err(staff_busy)?;
     if let Some(space) = x.space_id {
-        crate::spaces::occupy(space, start, end, "occurrence", id).await?;
+        crate::actions::spaces::occupy(space, start, end, "occurrence", id).await?;
     }
     Ok((
         StatusCode::CREATED,
@@ -743,7 +743,7 @@ pub async fn remove_extra(
             "si tolgono solo le lezioni fuori calendario non ancora registrate".into(),
         ));
     }
-    crate::spaces::release("occurrence", id).await?;
+    crate::actions::spaces::release("occurrence", id).await?;
     o.delete().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -811,8 +811,10 @@ pub async fn record(
     .map_err(staff_busy)?;
     if let Some(space) = space {
         match (was_active, active) {
-            (true, false) => crate::spaces::release("occurrence", id).await?,
-            (false, true) => crate::spaces::occupy(space, start, end, "occurrence", id).await?,
+            (true, false) => crate::actions::spaces::release("occurrence", id).await?,
+            (false, true) => {
+                crate::actions::spaces::occupy(space, start, end, "occurrence", id).await?
+            }
             _ => {}
         }
     }
@@ -912,7 +914,8 @@ pub async fn recover(
     .map_err(staff_busy)?
     .id;
     if let Some(space) = space {
-        crate::spaces::occupy(space, r.starts_at, r.ends_at, "occurrence", recovery).await?;
+        crate::actions::spaces::occupy(space, r.starts_at, r.ends_at, "occurrence", recovery)
+            .await?;
     }
     update!(RecoveryCredit::query().filter(RecoveryCredit::id.is_in(open)) {
         status: "used",
