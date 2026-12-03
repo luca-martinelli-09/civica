@@ -1,6 +1,6 @@
 //! Chi insegna anche senza orario: gli allievi assegnati senza orario nei corsi individuali e i corsi
 //! collettivi di cui è insegnante. L'insegnante ne mette l'orario da sé
-//! (`assignments::assign`, `offer_schedules::store`).
+//! (`enrollment_assignments::store`, `offer_schedules::store`).
 
 use crate::sql::Fetch as _;
 use chrono::NaiveDateTime;

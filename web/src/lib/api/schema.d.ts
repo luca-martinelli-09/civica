@@ -2063,7 +2063,7 @@ export interface paths {
          * Le assegnazioni di un'iscrizione, dalla più recente: la prima senza fine è quella in corso.
          *     Permesso `person.read`.
          */
-        get: operations["assignments.list"];
+        get: operations["enrollment_assignments.index"];
         put?: never;
         /**
          * Assegna l'iscrizione, o la sposta dalla data della prima lezione: l'assegnazione corrente si
@@ -2072,7 +2072,7 @@ export interface paths {
          *     crea lezioni. Permesso `assignment.write`, o l'insegnante dell'assegnazione in corso che mette
          *     l'orario a sé stesso.
          */
-        post: operations["assignments.assign"];
+        post: operations["enrollment_assignments.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18917,7 +18917,7 @@ export interface operations {
             };
         };
     };
-    "assignments.list": {
+    "enrollment_assignments.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -18938,7 +18938,7 @@ export interface operations {
             };
         };
     };
-    "assignments.assign": {
+    "enrollment_assignments.store": {
         parameters: {
             query?: never;
             header?: never;

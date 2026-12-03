@@ -6405,7 +6405,7 @@
           "register"
         ],
         "summary": "Le assegnazioni di un'iscrizione, dalla più recente: la prima senza fine è quella in corso.\nPermesso `person.read`.",
-        "operationId": "assignments.list",
+        "operationId": "enrollment_assignments.index",
         "parameters": [
           {
             "name": "enrollment",
@@ -6443,7 +6443,7 @@
           "register"
         ],
         "summary": "Assegna l'iscrizione, o la sposta dalla data della prima lezione: l'assegnazione corrente si\nchiude il giorno prima e le sue lezioni da lì in poi, se non registrate, si tolgono. Le nuove\nlezioni arrivano fino alla fine dell'offerta (o 90 giorni). Senza orario vale da oggi e non\ncrea lezioni. Permesso `assignment.write`, o l'insegnante dell'assegnazione in corso che mette\nl'orario a sé stesso.",
-        "operationId": "assignments.assign",
+        "operationId": "enrollment_assignments.store",
         "parameters": [
           {
             "name": "enrollment",

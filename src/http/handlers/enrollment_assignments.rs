@@ -4,13 +4,11 @@
 //! chi lo sceglie la segreteria.
 
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
 use chrono::{Days, Duration, NaiveDate, NaiveDateTime};
-use laravel::auth::Authorizable as _;
+use laravel::http::{Created, Json};
 use laravel::model::update;
-use serde::{Deserialize, Serialize};
+use laravel::prelude::{Authorizable as _, Params, Valid};
+use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::register::{Generated, Skipped, Source, midnight};
@@ -18,7 +16,7 @@ use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{Assignment, Enrollment, EnrollmentPolicy, Offer};
 use crate::permissions::ASSIGNMENT_WRITE;
-use crate::support::time::{from_naive, to_naive};
+use crate::support::time::{from_naive, to_naive, to_naive_datetime};
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct StaffAssignment {
@@ -39,10 +37,10 @@ pub struct StaffAssignment {
 /// Permesso `person.read`.
 #[utoipa::path(get, path = "/enrollments/{enrollment}/assignments", tag = "register", params(("enrollment" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<StaffAssignment>)))]
-pub async fn list(
+pub async fn index(
     current: CurrentAccount,
-    Path(enrollment): Path<Uuid>,
-) -> Result<Json<Vec<StaffAssignment>>, AppError> {
+    Params(enrollment): Params<Uuid>,
+) -> laravel::Result<Json<Vec<StaffAssignment>>> {
     current.authorize(EnrollmentPolicy::view_any, ()).await?;
     // SQL: la durata è un `interval` e l'orario un `timestamp` del contratto (chrono)
     let rows = crate::sql::query(
@@ -60,13 +58,16 @@ pub async fn list(
     Ok(Json(rows))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct AssignmentInput {
     pub staff_person_id: Uuid,
     pub space_id: Option<Uuid>,
     /// Prima lezione, in ora locale; assente = solo l'insegnante, senza lezioni (l'orario si mette
     /// dopo, anche dall'insegnante).
-    pub dtstart: Option<NaiveDateTime>,
+    #[schema(value_type = Option<NaiveDateTime>)]
+    pub dtstart: Option<laravel::time::civil::DateTime>,
     pub duration_minutes: Option<i32>,
     /// Es. `FREQ=WEEKLY;BYDAY=MO`; vuota = una lezione sola.
     pub rrule: Option<String>,
@@ -82,15 +83,16 @@ pub struct AssignmentInput {
     responses((status = 201, body = Generated),
               (status = 400, body = ErrorBody, description = "`assignment.staff_mismatch`, `occurrence.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
-pub async fn assign(
+pub async fn store(
     current: CurrentAccount,
-    Path(enrollment): Path<Uuid>,
-    Json(a): Json<AssignmentInput>,
-) -> Result<(StatusCode, Json<Generated>), AppError> {
-    let timing = match (a.dtstart, a.duration_minutes) {
+    Params(enrollment): Params<Uuid>,
+    Valid(a): Valid<AssignmentInput>,
+) -> laravel::Result<Created<Generated>> {
+    let dtstart = a.dtstart.map(to_naive_datetime);
+    let timing = match (dtstart, a.duration_minutes) {
         (Some(start), Some(minutes)) if minutes > 0 => Some((start, minutes)),
         (None, None) => None,
-        _ => return Err(AppError::OccurrenceInvalid("orario e durata".into())),
+        _ => return Err(AppError::OccurrenceInvalid("orario e durata".into()).into()),
     };
     if !crate::permissions::has(current.id, ASSIGNMENT_WRITE).await? {
         // l'insegnante mette l'orario ai suoi allievi, non li passa ad altri
@@ -100,7 +102,7 @@ pub async fn assign(
             .exists()
             .await?;
         if !mine || a.staff_person_id != current.person_id {
-            return Err(AppError::Forbidden(ASSIGNMENT_WRITE));
+            return Err(AppError::Forbidden(ASSIGNMENT_WRITE).into());
         }
     }
     let from_day = match timing {
@@ -163,7 +165,7 @@ pub async fn assign(
     .bind(enrollment)
     .bind(a.staff_person_id)
     .bind(a.space_id)
-    .bind(a.dtstart)
+    .bind(dtstart)
     .bind(a.duration_minutes)
     .bind(a.rrule.as_deref().map(str::trim).filter(|r| !r.is_empty() && timing.is_some()))
     .bind(from_day)
@@ -197,9 +199,9 @@ pub async fn assign(
                     reason: e.code().into(),
                 });
             }
-            Err(e) => return Err(e),
+            Err(e) => return Err(e.into()),
         }
     }
     crate::actions::holidays::apply(Some(offer)).await?;
-    Ok((StatusCode::CREATED, Json(out)))
+    Ok(Created(out))
 }

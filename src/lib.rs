@@ -4,7 +4,6 @@ pub mod actions;
 pub mod api_v1;
 mod app;
 pub mod asset_files;
-pub mod assignments;
 pub mod auth;
 pub mod backup;
 pub mod bank_files;
