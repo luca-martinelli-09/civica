@@ -19006,7 +19006,7 @@
           "persons"
         ],
         "summary": "Comuni per l'autocompletamento del luogo di nascita (`Nome (SIGLA)`).",
-        "operationId": "places.places",
+        "operationId": "places.index",
         "parameters": [
           {
             "name": "q",
@@ -25466,7 +25466,7 @@
           "persons"
         ],
         "summary": "Calcola il codice fiscale dai dati anagrafici, da controllare con quello vero (omocodie).",
-        "operationId": "places.compute",
+        "operationId": "tax_codes.compute",
         "requestBody": {
           "content": {
             "application/json": {

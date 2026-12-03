@@ -5733,7 +5733,7 @@ export interface paths {
             cookie?: never;
         };
         /** Comuni per l'autocompletamento del luogo di nascita (`Nome (SIGLA)`). */
-        get: operations["places.places"];
+        get: operations["places.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7942,7 +7942,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Calcola il codice fiscale dai dati anagrafici, da controllare con quello vero (omocodie). */
-        post: operations["places.compute"];
+        post: operations["tax_codes.compute"];
         delete?: never;
         options?: never;
         head?: never;
@@ -26723,7 +26723,7 @@ export interface operations {
             };
         };
     };
-    "places.places": {
+    "places.index": {
         parameters: {
             query: {
                 q: string;
@@ -30956,7 +30956,7 @@ export interface operations {
             };
         };
     };
-    "places.compute": {
+    "tax_codes.compute": {
         parameters: {
             query?: never;
             header?: never;

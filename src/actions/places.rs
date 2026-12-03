@@ -4,15 +4,6 @@
 
 use std::sync::LazyLock;
 
-use axum::Json;
-use axum::extract::Query;
-use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
-
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
-use crate::models::Sex;
-
 pub struct Place {
     pub name: &'static str,
     pub province: &'static str,
@@ -27,7 +18,7 @@ fn rows(source: &'static str) -> impl Iterator<Item = Vec<&'static str>> {
 }
 
 static COMUNI: LazyLock<Vec<Place>> = LazyLock::new(|| {
-    rows(include_str!("../data/comuni.csv"))
+    rows(include_str!("../../data/comuni.csv"))
         .map(|r| Place {
             name: r[0],
             province: r[1],
@@ -37,7 +28,7 @@ static COMUNI: LazyLock<Vec<Place>> = LazyLock::new(|| {
 });
 
 static PAESI: LazyLock<Vec<(&'static str, &'static str)>> = LazyLock::new(|| {
-    rows(include_str!("../data/paesi.csv"))
+    rows(include_str!("../../data/paesi.csv"))
         .map(|r| (r[0], r[1]))
         .collect()
 });
@@ -107,74 +98,6 @@ pub fn search(text: &str, limit: usize) -> Vec<String> {
         .take(limit)
         .map(|p| format!("{} ({})", p.name, p.province))
         .collect()
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct PlaceQuery {
-    pub q: String,
-}
-
-/// Comuni per l'autocompletamento del luogo di nascita (`Nome (SIGLA)`).
-#[utoipa::path(get, path = "/places", tag = "persons", params(PlaceQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<String>)))]
-pub async fn places(_current: CurrentAccount, Query(q): Query<PlaceQuery>) -> Json<Vec<String>> {
-    Json(search(&q.q, 10))
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct TaxCodeRequest {
-    pub first_name: String,
-    pub last_name: String,
-    pub birth_date: Option<NaiveDate>,
-    pub sex: Option<Sex>,
-    /// Comune italiano (`Verona` o `Castro (LE)`); per chi è nato all'estero vale `birth_country`.
-    pub birth_place: Option<String>,
-    /// ISO 3166 alpha-2; `IT` o vuoto = in Italia.
-    pub birth_country: Option<String>,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct ComputedTaxCode {
-    pub tax_code: String,
-}
-
-/// Calcola il codice fiscale dai dati anagrafici, da controllare con quello vero (omocodie).
-#[utoipa::path(post, path = "/tax-code", tag = "persons", request_body = TaxCodeRequest, security(("session" = [])),
-    responses((status = 200, body = ComputedTaxCode),
-              (status = 400, body = ErrorBody, description = "`tax_code.data_missing`, `tax_code.place_unknown`")))]
-pub async fn compute(
-    _current: CurrentAccount,
-    Json(r): Json<TaxCodeRequest>,
-) -> Result<Json<ComputedTaxCode>, AppError> {
-    let (Some(birth), Some(sex)) = (r.birth_date, r.sex) else {
-        return Err(AppError::TaxCodeDataMissing);
-    };
-    if r.first_name.trim().is_empty() || r.last_name.trim().is_empty() {
-        return Err(AppError::TaxCodeDataMissing);
-    }
-    let abroad = r
-        .birth_country
-        .as_deref()
-        .filter(|c| !c.is_empty() && !c.eq_ignore_ascii_case("IT"));
-    let place = match abroad {
-        Some(country) => country_code(country),
-        None => comune_code(
-            r.birth_place
-                .as_deref()
-                .ok_or(AppError::TaxCodeDataMissing)?,
-        ),
-    }
-    .ok_or(AppError::PlaceUnknown)?;
-    Ok(Json(ComputedTaxCode {
-        tax_code: crate::tax_code::compute(
-            &r.first_name,
-            &r.last_name,
-            birth,
-            sex == Sex::F,
-            place,
-        ),
-    }))
 }
 
 #[cfg(test)]

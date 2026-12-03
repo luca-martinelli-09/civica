@@ -50,7 +50,6 @@ pub mod pagination;
 pub mod passkeys;
 pub mod pdf;
 pub mod permissions;
-pub mod places;
 pub mod portal;
 pub mod practices;
 pub mod recoveries;

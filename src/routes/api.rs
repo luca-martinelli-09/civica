@@ -32,7 +32,7 @@ use crate::http::handlers::{
     person_charges, person_checks, person_conditions, person_consents, person_credit,
     person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
     person_issued_documents, person_labels, person_passes, person_payments, person_relations,
-    person_relationships, person_standing_groups, person_tax_summary, persons,
+    person_relationships, person_standing_groups, person_tax_summary, persons, places,
     portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
     public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
     public_checkin, public_documents, public_space_slots, public_widget_origins, public_widgets,
@@ -40,8 +40,8 @@ use crate::http::handlers::{
     role_assignments, roles, search, seasons, section_revenue, site, space_booking_settings,
     space_bookings, space_checkin_lists, space_closures, space_occupations, space_slots, spaces,
     standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure, tags,
-    tax_rules, tax_summaries, tenant_exports, tenant_language, tenant_modules, terms, timeline,
-    tls_ask, trashed_persons, unit_types, units, widget_origins, widgets,
+    tax_codes, tax_rules, tax_summaries, tenant_exports, tenant_language, tenant_modules, terms,
+    timeline, tls_ask, trashed_persons, unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -286,8 +286,8 @@ fn routes_1() -> Api {
         .routes(routes!(persons::index, persons::store))
         .routes(routes!(persons::show, persons::update, persons::destroy))
         .routes(routes!(search::index))
-        .routes(routes!(places::places))
-        .routes(routes!(places::compute))
+        .routes(routes!(places::index))
+        .routes(routes!(tax_codes::compute))
         .routes(routes!(duplicates::index))
         .routes(routes!(not_duplicates::store))
         .routes(routes!(merges::store))
