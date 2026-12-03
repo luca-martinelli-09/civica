@@ -9,14 +9,14 @@ use utoipa::OpenApi;
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
     affiliation_bodies, bank_accounts, bank_transaction_assignments, bank_transaction_matches,
-    bank_transactions, branding, branding_logos, branding_signatures, cards, cash_account_openings,
-    cash_accounts, cash_closings, cash_entries, cash_transfers, checkin_accesses, checkin_lists,
-    checkin_scans, children, co_guardians, coming_of_age, config_exports, config_imports,
-    config_schema, consistency_check_people, consistency_checks, cost_centers, custom_field_groups,
-    custom_fields, deceased, document_files, document_requests, document_template_versions,
-    document_templates, document_types, documents, domains, donations, due_installments,
-    dunning_policies, duplicates, email_notices, enrollment_acceptances, enrollment_approvals,
-    enrollment_signatures, enrollment_suspensions, enrollment_transfers,
+    bank_transactions, bookable_spaces, bookings, branding, branding_logos, branding_signatures,
+    cards, cash_account_openings, cash_accounts, cash_closings, cash_entries, cash_transfers,
+    checkin_accesses, checkin_lists, checkin_scans, children, co_guardians, coming_of_age,
+    config_exports, config_imports, config_schema, consistency_check_people, consistency_checks,
+    cost_centers, custom_field_groups, custom_fields, deceased, document_files, document_requests,
+    document_template_versions, document_templates, document_types, documents, domains, donations,
+    due_installments, dunning_policies, duplicates, email_notices, enrollment_acceptances,
+    enrollment_approvals, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
     enrollment_withdrawal_previews, enrollment_withdrawals, estimates, expense_attachments,
     expenses, fake_checkouts, fake_webhooks, family_signups, fiscal_credit_notes, fiscal_documents,
     guardianships, handoffs, holidays, inbound_hook_calls, inbound_hooks, installment_plans,
@@ -36,11 +36,11 @@ use crate::http::handlers::{
     portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
     public_checkin, public_documents, public_widget_origins, public_widgets, relation_types,
     relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
-    roles, search, seasons, section_revenue, site, space_checkin_lists, space_closures,
-    space_occupations, spaces, standing_group_members, standing_groups, stripe_onboardings,
-    stripe_webhooks, structure, tags, tax_rules, tax_summaries, tenant_exports, tenant_language,
-    tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units, widget_origins,
-    widgets,
+    roles, search, seasons, section_revenue, site, space_booking_settings, space_bookings,
+    space_checkin_lists, space_closures, space_occupations, space_slots, spaces,
+    standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure, tags,
+    tax_rules, tax_summaries, tenant_exports, tenant_language, tenant_modules, terms, timeline,
+    tls_ask, trashed_persons, unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -458,16 +458,19 @@ fn routes_3() -> Api {
         .routes(routes!(console::handoff))
         .routes(routes!(console::accesses))
         .routes(routes!(tenant_exports::show))
-        .routes(routes!(bookings::settings, bookings::save_settings))
-        .routes(routes!(bookings::slots))
-        .routes(routes!(bookings::bookable))
-        .routes(routes!(bookings::book, bookings::list))
+        .routes(routes!(
+            space_booking_settings::show,
+            space_booking_settings::update
+        ))
+        .routes(routes!(space_slots::index))
+        .routes(routes!(bookable_spaces::index))
+        .routes(routes!(bookings::store, bookings::index))
         .routes(routes!(bookings::cancel))
         .routes(routes!(bookings::confirm))
         .routes(routes!(bookings::reject))
-        .routes(routes!(bookings::change))
-        .routes(routes!(bookings::set_status))
-        .routes(routes!(bookings::export))
+        .routes(routes!(bookings::update))
+        .routes(routes!(bookings::change_status))
+        .routes(routes!(space_bookings::export))
         .routes(routes!(price_lists::index, price_lists::store))
         .routes(routes!(inbound_hooks::index, inbound_hooks::store))
         .routes(routes!(inbound_hooks::update, inbound_hooks::destroy))

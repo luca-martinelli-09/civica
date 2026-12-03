@@ -15,7 +15,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::bookings::{BookableSpace, BookingInput, DayQuery, Slot};
+use crate::actions::bookings::{BookableSpace, BookingInput, DayQuery, Slot};
 use crate::error::{AppError, ErrorBody};
 use crate::forms::{Answers, Attendee};
 use crate::models::{self, Booking};
@@ -23,15 +23,19 @@ use crate::support::time::to_utc;
 use crate::tenancy::Tenant;
 
 /// Gli spazi che si prenotano senza accesso; un nascosto solo chiesto per codice. Senza accesso.
-#[utoipa::path(get, path = "/public/bookable-spaces", tag = "bookings", params(crate::bookings::OnlySpace),
+#[utoipa::path(get, path = "/public/bookable-spaces", tag = "bookings", params(crate::http::handlers::bookable_spaces::OnlySpace),
     responses((status = 200, body = Vec<BookableSpace>)))]
 pub async fn spaces(
     tenant: Tenant,
-    Query(q): Query<crate::bookings::OnlySpace>,
+    Query(q): Query<crate::http::handlers::bookable_spaces::OnlySpace>,
 ) -> Result<Json<Vec<BookableSpace>>, AppError> {
-    let rows =
-        crate::bookings::bookable_spaces(&tenant.default_locale, true, q.space.as_deref(), false)
-            .await?;
+    let rows = crate::actions::bookings::bookable_spaces(
+        &tenant.default_locale,
+        true,
+        q.space.as_deref(),
+        false,
+    )
+    .await?;
     Ok(Json(rows))
 }
 
@@ -58,7 +62,7 @@ pub async fn slots(
     Query(q): Query<DayQuery>,
 ) -> Result<Json<Vec<Slot>>, AppError> {
     open_to_all(space).await?;
-    let list = crate::bookings::slots_of(space, &q, false, true, false).await?;
+    let list = crate::actions::bookings::slots_of(space, &q, false, true, false).await?;
     Ok(Json(list))
 }
 
@@ -120,13 +124,13 @@ pub async fn book(
     Json(p): Json<PublicBookingInput>,
 ) -> Result<(StatusCode, Json<PublicBooking>), AppError> {
     open_to_all(p.space_id).await?;
-    let sp = crate::bookings::space_of(p.space_id, &tenant.default_locale).await?;
+    let sp = crate::actions::bookings::space_of(p.space_id, &tenant.default_locale).await?;
     let who = crate::actions::families::adult(p.first_name, p.last_name, p.email)?;
     let person = crate::actions::families::person_for(who).await?;
     let input = BookingInput {
         space_id: p.space_id,
         person_id: person,
-        starts_at: p.starts_at,
+        starts_at: crate::support::time::from_utc(p.starts_at),
         tickets: p.tickets.clone(),
         party_size: p.party_size,
         participants: vec![],
@@ -319,7 +323,7 @@ async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError
         .and_then(Value::as_i64)
         .map_or(1, |n| n as i32);
     let (party_size, checked_in_at) = (b.party_size, b.checked_in_at.map(to_utc));
-    let rules = crate::bookings::rules_of(space).await?;
+    let rules = crate::actions::bookings::rules_of(space).await?;
     let cancel_until = starts_at - chrono::Duration::hours(rules.cancel_hours);
     let open = ["held", "pending", "confirmed", "waitlist"].contains(&status.as_str());
     let reschedule_until = rules
@@ -402,7 +406,7 @@ pub async fn cancel(
     let booking = signed(tenant.id, &code, &q.f).await?;
     let now = managed(booking, &tenant.default_locale).await?;
     if !now.can_cancel {
-        return Err(crate::bookings::invalid(format!(
+        return Err(crate::actions::bookings::invalid(format!(
             "si annulla fino al {}",
             now.cancel_until
                 .with_timezone(&chrono_tz::Europe::Rome)
@@ -450,10 +454,10 @@ pub async fn reschedule_slots(
     let b = Booking::find_or_fail(booking).await?;
     let (space, party) = (b.space_id, b.party_size);
     let day = DayQuery {
-        day: q.day,
+        day: crate::support::time::from_naive(q.day),
         party: Some(party),
     };
-    let list = crate::bookings::slots_of(space, &day, false, false, false).await?;
+    let list = crate::actions::bookings::slots_of(space, &day, false, false, false).await?;
     Ok(Json(list))
 }
 
@@ -477,18 +481,20 @@ pub async fn reschedule(
     let booking = signed(tenant.id, &code, &q.f).await?;
     let now = managed(booking, &tenant.default_locale).await?;
     if !now.can_reschedule {
-        return Err(crate::bookings::invalid("la data non si cambia più"));
+        return Err(crate::actions::bookings::invalid(
+            "la data non si cambia più",
+        ));
     }
     let b = Booking::find_or_fail(booking).await?;
     let (space, party, answers) = (b.space_id, b.party_size, b.answers);
     let attendees: Vec<Attendee> =
         serde_json::from_value(b.attendees).map_err(|e| AppError::Internal(e.to_string()))?;
-    let rules = crate::bookings::rules_of(space).await?;
+    let rules = crate::actions::bookings::rules_of(space).await?;
     let ends = r.starts_at + chrono::Duration::minutes(1);
     if !rules.bookable_at(r.starts_at, ends, false) {
-        return Err(crate::bookings::invalid(crate::booking_flow::window(
-            &rules, false,
-        )));
+        return Err(crate::actions::bookings::invalid(
+            crate::booking_flow::window(&rules, false),
+        ));
     }
     let answers = answers.as_object().cloned().unwrap_or_default();
     let change = crate::booking_flow::Change {

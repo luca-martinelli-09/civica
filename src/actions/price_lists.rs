@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use laravel::db::{self, col};
 
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -39,7 +39,8 @@ pub struct PriceItem {
 }
 
 /// Una tariffa scelta e per quante persone; in lettura anche nome e prezzo applicati.
-#[derive(Serialize, Deserialize, Clone, utoipa::ToSchema)]
+#[laravel::input]
+#[derive(Serialize, Clone, utoipa::ToSchema)]
 pub struct TicketLine {
     pub code: String,
     pub quantity: i32,

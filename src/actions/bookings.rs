@@ -4,49 +4,27 @@
 //! una sola, perché decide il vincolo di esclusione del database. Le trattenute non pagate
 //! decadono (worker) e liberano lo spazio.
 
-use crate::State;
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::{Path, Query};
-use axum::http::StatusCode;
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
-use laravel::auth::Authorizable as _;
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
 use laravel::db::{self, col};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::AppState;
-use crate::actions::conditions;
-use crate::auth::CurrentAccount;
-use crate::booking_flow::Via;
-use crate::error::{AppError, ErrorBody};
+use crate::error::AppError;
 use crate::forms::{Answers, Attendee, ParticipationForm};
 use crate::levels::{self, Level, Origin};
-use crate::models::{self, Booking as BookingRow, BookingPolicy, SpacePolicy};
-use crate::permissions::{PAYMENT_RECORD, has};
-use crate::support::time::to_utc;
-
-const DAYS: [&str; 7] = ["mo", "tu", "we", "th", "fr", "sa", "su"];
-
-/// Le tipologie degli spazi, solo per mostrarli.
-pub(crate) const KINDS: [&str; 8] = [
-    "room",
-    "court",
-    "museum",
-    "tour",
-    "event",
-    "parking",
-    "restaurant",
-    "other",
-];
+use crate::models;
+use crate::space_rates::{Rate, rate_for, rates_of};
+use crate::support::time::to_naive;
 
 pub(crate) fn invalid(why: impl Into<String>) -> AppError {
     AppError::SpaceInvalid(why.into())
 }
 
 /// Regole di prenotazione: quelle dello spazio, o del padre, o le predefinite.
-#[derive(Serialize, Deserialize, Clone, utoipa::ToSchema)]
+#[laravel::input]
+#[derive(Serialize, Clone, utoipa::ToSchema)]
 pub struct BookingRules {
     /// Minuti in cui l'orario resta trattenuto per pagare.
     #[serde(default = "ten")]
@@ -153,71 +131,6 @@ impl Default for BookingRules {
     }
 }
 
-pub use crate::space_rates::Rate;
-use crate::space_rates::{rate_for, rates_of};
-
-#[derive(Serialize, Deserialize, utoipa::ToSchema)]
-pub struct BookingSettings {
-    /// `draft` (bozza), `published` (attivo: si prenota), `hidden` (si prenota solo col link
-    /// diretto, non compare negli elenchi), `closed` (concluso), `cancelled`.
-    #[serde(default = "draft")]
-    pub status: String,
-    /// La tipologia, solo per mostrarlo: `room`, `court`, `museum`, `tour`, `event`, `parking`,
-    /// `restaurant`, `other`.
-    #[serde(default = "room")]
-    pub kind: String,
-    #[serde(default)]
-    pub description: Option<String>,
-    /// Dove si trova (indirizzo, ritrovo).
-    #[serde(default)]
-    pub location: Option<String>,
-    #[serde(default)]
-    pub tags: Vec<String>,
-    pub party_min: Option<i32>,
-    pub party_max: Option<i32>,
-    /// `{ "mo": [["16:00", "22:00"]], … }`.
-    #[schema(value_type = Option<Object>)]
-    pub opening_hours: Option<Value>,
-    /// Proprie dello spazio; assenti = dal padre.
-    pub booking_rules: Option<BookingRules>,
-    #[serde(default)]
-    pub rates: Vec<Rate>,
-    /// Campi da compilare quando si prenota, per prenotazione o per partecipante.
-    #[serde(default)]
-    pub form: ParticipationForm,
-    /// Chi prenota: `public` (tutti, anche senza account, dalla pagina pubblica), `registered`
-    /// (chi accede al portale) o `members` (i soci dell'ente dello spazio). La segreteria prenota
-    /// per chiunque.
-    #[serde(default = "registered")]
-    pub access: String,
-    /// Condizione in più sulla persona per cui si prenota.
-    #[schema(value_type = Option<Object>)]
-    pub condition: Option<Value>,
-    /// Spazio condiviso: più prenotazioni nello stesso orario, fino a questo numero di persone.
-    /// Assente = chi prenota ha lo spazio tutto per sé.
-    pub shared_capacity: Option<i32>,
-    /// Il tariffario con le tariffe a scelta (codice); assente = le tariffe dello spazio.
-    #[serde(default)]
-    pub price_list: Option<String>,
-    /// Periodi di apertura e di chiusura, nell'ordine in cui contano.
-    #[serde(default)]
-    pub periods: Vec<crate::space_periods::SpacePeriod>,
-    /// Nelle festività dell'ente lo spazio è chiuso.
-    #[serde(default)]
-    pub closed_on_holidays: bool,
-    /// Ogni persona della prenotazione ha il suo codice per l'ingresso.
-    #[serde(default)]
-    pub codes_per_person: bool,
-}
-
-fn draft() -> String {
-    "draft".into()
-}
-
-fn room() -> String {
-    "room".into()
-}
-
 /// I tag ripuliti: minuscoli, senza spazi ai lati, senza vuoti né doppioni.
 pub(crate) fn clean_tags(tags: &[String]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
@@ -228,217 +141,6 @@ pub(crate) fn clean_tags(tags: &[String]) -> Vec<String> {
         }
     }
     out
-}
-
-fn registered() -> String {
-    "registered".into()
-}
-
-#[derive(sqlx::FromRow)]
-struct SettingsRow {
-    booking_status: String,
-    kind: String,
-    description: Option<String>,
-    location: Option<String>,
-    tags: Vec<String>,
-    party_min: Option<i32>,
-    party_max: Option<i32>,
-    opening_hours: Option<Value>,
-    booking_rules: Option<Value>,
-    booking_form: sqlx::types::Json<ParticipationForm>,
-    booking_access: String,
-    booking_condition: Option<Value>,
-    shared_capacity: Option<i32>,
-    price_list: Option<String>,
-    closed_on_holidays: bool,
-    codes_per_person: bool,
-}
-
-/// Prenotabilità, orari, regole, tariffe e modulo di uno spazio. Permesso `structure.manage`.
-#[utoipa::path(get, path = "/spaces/{space}/booking-settings", tag = "bookings", params(("space" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = BookingSettings), (status = 404, body = ErrorBody)))]
-pub async fn settings(
-    current: CurrentAccount,
-    Path(space): Path<Uuid>,
-) -> Result<Json<BookingSettings>, AppError> {
-    current.authorize(SpacePolicy::manage, ()).await?;
-    // SQL: `tags` è un text[], che i modelli non hanno
-    let s: SettingsRow = crate::sql::query(
-        "select booking_status, kind, description, location, tags, party_min, party_max, opening_hours, booking_rules, booking_form, booking_access,
-                booking_condition, shared_capacity, (select l.code from price_list l where l.id = space.price_list_id) as price_list,
-                closed_on_holidays, codes_per_person
-         from space where id = $1",
-    )
-    .bind(space).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let rates = rates_of(space).await?;
-    let periods = crate::space_periods::of_space(space).await?;
-    Ok(Json(BookingSettings {
-        status: s.booking_status,
-        kind: s.kind,
-        description: s.description,
-        location: s.location,
-        tags: s.tags,
-        party_min: s.party_min,
-        party_max: s.party_max,
-        opening_hours: s.opening_hours,
-        booking_rules: s.booking_rules.and_then(|r| serde_json::from_value(r).ok()),
-        rates,
-        form: s.booking_form.0,
-        access: s.booking_access,
-        condition: s.booking_condition,
-        shared_capacity: s.shared_capacity,
-        price_list: s.price_list,
-        periods,
-        closed_on_holidays: s.closed_on_holidays,
-        codes_per_person: s.codes_per_person,
-    }))
-}
-
-/// Salva prenotabilità, orari, regole e tariffe dello spazio. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/spaces/{space}/booking-settings", tag = "bookings", params(("space" = Uuid, Path)),
-    request_body = BookingSettings, security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)")))]
-pub async fn save_settings(
-    current: CurrentAccount,
-    Path(space): Path<Uuid>,
-    Json(s): Json<BookingSettings>,
-) -> Result<StatusCode, AppError> {
-    if let Some(hours) = &s.opening_hours {
-        hours_ok(hours).map_err(invalid)?;
-    }
-    s.form.check().map_err(invalid)?;
-    if !["draft", "published", "hidden", "closed", "cancelled"].contains(&s.status.as_str()) {
-        return Err(invalid("stato"));
-    }
-    if !KINDS.contains(&s.kind.as_str()) {
-        return Err(invalid("tipologia"));
-    }
-    if !["public", "registered", "members"].contains(&s.access.as_str()) {
-        return Err(invalid("chi può prenotare"));
-    }
-    if let Some(r) = &s.booking_rules {
-        if !["each", "once", "formula"].contains(&r.run_pricing.as_str()) {
-            return Err(invalid("prezzo di più turni"));
-        }
-        if r.max_per_person.is_some_and(|n| n < 1)
-            || r.min_advance_hours < 0
-            || r.reschedule_hours.is_some_and(|h| h < 0)
-        {
-            return Err(invalid("limite per persona, anticipo minimo o cambio data"));
-        }
-        if !["confirmed", "pending"].contains(&r.default_status.as_str()) {
-            return Err(invalid("stato predefinito"));
-        }
-        if r.payment_methods.is_empty()
-            || r.payment_methods
-                .iter()
-                .any(|m| !["online", "on_site"].contains(&m.as_str()))
-        {
-            return Err(invalid("metodi di pagamento"));
-        }
-    }
-    if matches!((s.shared_capacity, s.party_max), (Some(cap), Some(max)) if max > cap) {
-        return Err(invalid(
-            "le persone di una prenotazione superano i posti condivisi",
-        ));
-    }
-    current.authorize(SpacePolicy::manage, ()).await?;
-    if let Some(cond) = &s.condition {
-        let catalog = conditions::catalog(&current.tenant.default_locale).await?;
-        conditions::validate(cond, &catalog)
-            .map_err(|err| invalid(format!("condizione: {} {}", err.path, err.code)))?;
-    }
-    let may_formula = has(current.id, crate::permissions::RATE_FORMULA).await?;
-    crate::space_rates::check(&s.rates, may_formula).map_err(invalid)?;
-    if let Some(r) = s
-        .booking_rules
-        .as_ref()
-        .filter(|r| r.run_pricing == "formula")
-    {
-        let formula = r.run_formula.as_deref().unwrap_or_default();
-        if formula.trim().is_empty() {
-            return Err(invalid("manca la formula del prezzo di più turni"));
-        }
-        if !may_formula {
-            return Err(invalid("le formule vogliono il permesso rate.formula"));
-        }
-        crate::actions::price_rules::check_formula(formula, &run_catalog())
-            .map_err(|e| invalid(format!("prezzo di più turni: {e}")))?;
-    }
-    let price_list: Option<Uuid> = match s.price_list.as_deref().filter(|c| !c.is_empty()) {
-        Some(code) => Some(
-            db::table("price_list")
-                .filter(col("code").eq(code))
-                .value("id")
-                .await?
-                .ok_or_else(|| invalid("tariffario sconosciuto"))?,
-        ),
-        None => None,
-    };
-    // SQL: `tags` è un text[], che il query builder non lega
-    let done = crate::sql::query(
-        "update space set booking_status = $2, party_min = $3, party_max = $4, opening_hours = $5, booking_rules = $6,
-                          booking_form = $7, booking_access = $8, booking_condition = $9, shared_capacity = $10,
-                          price_list_id = $11, closed_on_holidays = $12, kind = $13, description = $14,
-                          location = $15, tags = $16, codes_per_person = $17
-         where id = $1",
-    )
-    .bind(space)
-    .bind(&s.status)
-    .bind(s.party_min)
-    .bind(s.party_max)
-    .bind(&s.opening_hours)
-    .bind(s.booking_rules.as_ref().map(|r| serde_json::to_value(r).expect("json")))
-    .bind(sqlx::types::Json(&s.form))
-    .bind(&s.access)
-    .bind(&s.condition)
-    .bind(s.shared_capacity)
-    .bind(price_list)
-    .bind(s.closed_on_holidays)
-    .bind(&s.kind)
-    .bind(s.description.as_deref().map(str::trim).filter(|d| !d.is_empty()))
-    .bind(s.location.as_deref().map(str::trim).filter(|d| !d.is_empty()))
-    .bind(clean_tags(&s.tags))
-    .bind(s.codes_per_person).exec()
-    .await
-    .map_err(|e| match crate::sql::db_error(&e) {
-        Some(db) if db.is_check_violation() => {
-            invalid("persone ammesse o posti dello spazio condiviso")
-        }
-        _ => e.into(),
-    })?;
-    if done == 0 {
-        return Err(AppError::NotFound);
-    }
-    crate::space_rates::save(space, &s.rates).await?;
-    let lists: Vec<String> = db::table("price_list").pluck("code").await?;
-    crate::space_periods::check(&s.periods, &lists).map_err(invalid)?;
-    crate::space_periods::save(space, &s.periods).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Le fasce di apertura sono giorni noti con coppie di orari in ordine.
-pub(crate) fn hours_ok(hours: &Value) -> Result<(), &'static str> {
-    let map = hours.as_object().ok_or("orari di apertura")?;
-    for (day, bands) in map {
-        if !DAYS.contains(&day.as_str()) {
-            return Err("giorno degli orari di apertura");
-        }
-        for band in bands.as_array().ok_or("fasce di apertura")? {
-            let parse = |i: usize| {
-                band.get(i)
-                    .and_then(Value::as_str)
-                    .and_then(|t| NaiveTime::parse_from_str(t, "%H:%M").ok())
-            };
-            match (parse(0), parse(1)) {
-                (Some(from), Some(to)) if from < to => {}
-                _ => return Err("una fascia va da un'ora a una più tarda"),
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Regole dello spazio, o del padre, o predefinite.
@@ -540,25 +242,15 @@ pub(crate) fn minutes_of(slot: &DaySlot) -> i64 {
     (slot.2 - slot.1).num_minutes()
 }
 
-#[derive(Deserialize, utoipa::IntoParams)]
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct DayQuery {
-    pub day: NaiveDate,
+    #[param(value_type = NaiveDate)]
+    pub day: laravel::time::civil::Date,
     /// Persone, per il prezzo (predefinito 1).
+    #[param(nullable)]
     pub party: Option<i32>,
-}
-
-/// Orari di un giorno di uno spazio prenotabile, liberi o occupati, col prezzo. Basta l'accesso.
-#[utoipa::path(get, path = "/spaces/{space}/slots", tag = "bookings", params(("space" = Uuid, Path), DayQuery),
-    security(("session" = [])), responses((status = 200, body = Vec<Slot>)))]
-pub async fn slots(
-    current: CurrentAccount,
-    Path(space): Path<Uuid>,
-    Query(q): Query<DayQuery>,
-) -> Result<Json<Vec<Slot>>, AppError> {
-    let member = crate::space_rates::is_member(space, current.person_id).await?;
-    let office = has(current.id, PAYMENT_RECORD).await?;
-    let list = slots_of(space, &q, member, false, office).await?;
-    Ok(Json(list))
 }
 
 /// Gli orari di un giorno col prezzo per il numero di persone.
@@ -572,8 +264,9 @@ pub(crate) async fn slots_of(
     let rules = rules_of(space).await?;
     let rates = rates_of(space).await?;
     let party = q.party.unwrap_or(1).max(1);
-    let rows = day_slots(space, q.day, rules.slot_minutes).await?;
-    let plan = crate::space_periods::day_plan(space, q.day, rules.slot_minutes).await?;
+    let day = to_naive(q.day);
+    let rows = day_slots(space, day, rules.slot_minutes).await?;
+    let plan = crate::space_periods::day_plan(space, day, rules.slot_minutes).await?;
     // i tariffari dei turni, letti una volta
     let mut lists: std::collections::HashMap<String, Vec<crate::actions::price_lists::PriceItem>> =
         Default::default();
@@ -673,30 +366,6 @@ pub struct BookableSpace {
     pub prices: Vec<crate::actions::price_lists::PriceChoice>,
 }
 
-#[derive(Deserialize, utoipa::IntoParams)]
-pub struct OnlySpace {
-    /// Solo lo spazio con questo codice: col link diretto si vede anche se è nascosto.
-    pub space: Option<String>,
-}
-
-/// Gli spazi che si possono prenotare; la segreteria vede anche i nascosti. Basta l'accesso.
-#[utoipa::path(get, path = "/bookable-spaces", tag = "bookings", params(OnlySpace), security(("session" = [])),
-    responses((status = 200, body = Vec<BookableSpace>)))]
-pub async fn bookable(
-    current: CurrentAccount,
-    Query(q): Query<OnlySpace>,
-) -> Result<Json<Vec<BookableSpace>>, AppError> {
-    let office = has(current.id, PAYMENT_RECORD).await?;
-    let rows = bookable_spaces(
-        &current.tenant.default_locale,
-        false,
-        q.space.as_deref(),
-        office,
-    )
-    .await?;
-    Ok(Json(rows))
-}
-
 /// Gli spazi prenotabili, coi turni di fila ammessi; `public` solo quelli aperti a tutti. I
 /// nascosti compaiono solo per la segreteria (`all`) o chiesti per codice (`only`).
 pub(crate) async fn bookable_spaces(
@@ -731,11 +400,14 @@ pub(crate) async fn bookable_spaces(
     Ok(rows)
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct BookingInput {
     pub space_id: Uuid,
     pub person_id: Uuid,
-    pub starts_at: DateTime<Utc>,
+    #[schema(value_type = DateTime<Utc>)]
+    pub starts_at: laravel::time::Timestamp,
     /// Le tariffe scelte, se lo spazio ha un tariffario: le persone sono la loro somma.
     #[serde(default)]
     pub tickets: Vec<crate::actions::price_lists::TicketLine>,
@@ -857,75 +529,6 @@ pub(crate) struct Space {
     pub condition: Option<Value>,
 }
 
-/// Dal portale prenota chi lo spazio ammette: i soci dell'ente se è per i soci, e chi soddisfa
-/// la condizione.
-async fn admitted(space: Uuid, s: &Space, person: Uuid) -> Result<(), AppError> {
-    if s.access == "members" && !crate::space_rates::is_member(space, person).await? {
-        return Err(AppError::SpaceNotAllowed("solo soci".into()));
-    }
-    if let Some(cond) = &s.condition {
-        let today = crate::tenancy::today().await?;
-        let facts = conditions::person_facts(person, today).await?;
-        if !conditions::evaluate(cond, &facts) {
-            return Err(AppError::SpaceNotAllowed("condizione dello spazio".into()));
-        }
-    }
-    Ok(())
-}
-
-/// Chi prenota per chi: la segreteria (`payment.record`) per chiunque, gli altri per sé e per i
-/// minori di cui sono tutori.
-pub(crate) async fn may_book(current: &CurrentAccount, person: Uuid) -> Result<(), AppError> {
-    if person == current.person_id || has(current.id, PAYMENT_RECORD).await? {
-        return Ok(());
-    }
-    crate::portal::visible(current.person_id, person)
-        .await
-        .map(|_| ())
-}
-
-/// Prenota un orario: libero, nelle fasce di apertura, entro l'anticipo e con le persone
-/// ammesse. Resta trattenuto per pagare (gratis = confermato subito). Basta l'accesso.
-#[utoipa::path(post, path = "/bookings", tag = "bookings", request_body = BookingInput, security(("session" = [])),
-    responses((status = 201, body = Booking), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
-              (status = 409, body = ErrorBody, description = "`space.busy`: qualcuno l'ha preso prima")))]
-pub async fn book(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    headers: axum::http::HeaderMap,
-    Json(b): Json<BookingInput>,
-) -> Result<(StatusCode, Json<Booking>), AppError> {
-    may_book(&current, b.person_id).await?;
-    let locale = &current.tenant.default_locale;
-    let sp = space_of(b.space_id, locale).await?;
-    let office = has(current.id, PAYMENT_RECORD).await?;
-    if !office {
-        admitted(b.space_id, &sp, b.person_id).await?;
-    }
-    let family: Vec<Uuid> = crate::portal::family(current.person_id)
-        .await?
-        .into_iter()
-        .map(|p| p.id)
-        .collect();
-    let others =
-        crate::booking_shares::resolve(sp.entity, b.person_id, office, &family, &b.participants)
-            .await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let via = Via {
-        account: Some(current.id),
-        office,
-        origin: &origin,
-    };
-    let booking = crate::booking_flow::create(&sp, &b, &others, &via).await?;
-    // SQL: la query delle prenotazioni (addebiti, quote e partecipanti in jsonb, text[])
-    let made = crate::sql::query_built(&format!("{} where b.id = $2", bookings_sql()))
-        .bind(locale)
-        .bind(booking)
-        .one()
-        .await?;
-    Ok((StatusCode::CREATED, Json(made)))
-}
-
 /// Lo spazio prenotabile e attivo.
 pub(crate) async fn space_of(space: Uuid, locale: &str) -> Result<Space, AppError> {
     db::table("space as s")
@@ -987,223 +590,6 @@ pub(crate) fn run_price<'a>(
         }
         _ => (first.0, sum),
     }
-}
-
-/// I campi che la formula di più turni può usare: quelli delle tariffe e `booking.slots`.
-fn run_catalog() -> Vec<conditions::CatalogField> {
-    let mut catalog = crate::space_rates::catalog();
-    catalog.push(conditions::CatalogField {
-        field: "booking.slots".into(),
-        kind: conditions::Kind::Number,
-        param: None,
-        label: None,
-    });
-    catalog
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct CancelInput {
-    pub reason: String,
-}
-
-/// Annulla una prenotazione: chi l'ha fatta fino alle ore della regola prima dell'inizio, la
-/// segreteria sempre.
-#[utoipa::path(post, path = "/bookings/{booking}/cancel", tag = "bookings", params(("booking" = Uuid, Path)),
-    request_body = CancelInput, security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
-              (status = 404, body = ErrorBody)))]
-pub async fn cancel(
-    current: CurrentAccount,
-    Path(booking): Path<Uuid>,
-    Json(c): Json<CancelInput>,
-) -> Result<StatusCode, AppError> {
-    let b = crate::booking_flow::locked(booking).await?;
-    let (space, person, starts_at) = (b.space_id, b.person_id, to_utc(b.starts_at));
-    may_book(&current, person).await?;
-    if !has(current.id, PAYMENT_RECORD).await? {
-        let rules = rules_of(space).await?;
-        if starts_at - Duration::hours(rules.cancel_hours) < Utc::now() {
-            return Err(invalid(format!(
-                "si annulla fino a {} ore prima",
-                rules.cancel_hours
-            )));
-        }
-    }
-    let reason = Some(c.reason.trim())
-        .filter(|r| !r.is_empty())
-        .unwrap_or("Annullata");
-    crate::booking_flow::close(booking, reason, "cancelled").await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// La segreteria conferma una prenotazione in attesa, o dà il posto a chi è in lista d'attesa
-/// (se l'orario è libero: resta da pagare). Permesso `payment.record`.
-#[utoipa::path(post, path = "/bookings/{booking}/confirm", tag = "bookings", params(("booking" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
-              (status = 409, body = ErrorBody, description = "`space.busy`: l'orario non è libero")))]
-pub async fn confirm(
-    current: CurrentAccount,
-    Path(booking): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    current.authorize(BookingPolicy::manage, ()).await?;
-    let status = BookingRow::find(booking)
-        .await?
-        .ok_or(AppError::NotFound)?
-        .status;
-    if status == "waitlist" {
-        crate::booking_flow::promote(booking, true, Some(current.id)).await?;
-    } else {
-        crate::booking_flow::approve(booking).await?;
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// La segreteria rifiuta una prenotazione: libera lo spazio e annulla l'addebito, chi ha
-/// prenotato riceve il motivo. Permesso `payment.record`.
-#[utoipa::path(post, path = "/bookings/{booking}/reject", tag = "bookings", params(("booking" = Uuid, Path)),
-    request_body = CancelInput, security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
-pub async fn reject(
-    current: CurrentAccount,
-    Path(booking): Path<Uuid>,
-    Json(c): Json<CancelInput>,
-) -> Result<StatusCode, AppError> {
-    current.authorize(BookingPolicy::manage, ()).await?;
-    let reason = Some(c.reason.trim())
-        .filter(|r| !r.is_empty())
-        .unwrap_or("Rifiutata");
-    crate::booking_flow::close(booking, reason, "rejected").await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct BookingChange {
-    /// Nuovo inizio, con `slots` turni di fila; assente lascia l'orario com'è.
-    pub starts_at: Option<DateTime<Utc>>,
-    pub slots: Option<i32>,
-    pub party_size: i32,
-    #[serde(default)]
-    #[schema(value_type = Object)]
-    pub answers: Answers,
-    #[serde(default)]
-    pub attendees: Vec<Attendee>,
-    /// I tag della prenotazione; assente = restano quelli che ha.
-    #[serde(default)]
-    pub tags: Option<Vec<String>>,
-}
-
-/// La segreteria corregge orario, persone e dati di una prenotazione aperta; il prezzo non
-/// cambia. Permesso `payment.record`.
-#[utoipa::path(put, path = "/bookings/{booking}", tag = "bookings", params(("booking" = Uuid, Path)),
-    request_body = BookingChange, security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
-              (status = 409, body = ErrorBody, description = "`space.busy`: il nuovo orario è preso")))]
-pub async fn change(
-    current: CurrentAccount,
-    Path(booking): Path<Uuid>,
-    Json(c): Json<BookingChange>,
-) -> Result<StatusCode, AppError> {
-    current.authorize(BookingPolicy::manage, ()).await?;
-    let change = crate::booking_flow::Change {
-        starts_at: c.starts_at,
-        slots: c.slots,
-        party_size: c.party_size,
-        answers: &c.answers,
-        attendees: &c.attendees,
-    };
-    crate::booking_flow::change(booking, &change).await?;
-    if let Some(tags) = &c.tags {
-        // SQL: `tags` è un text[], che il query builder non lega
-        crate::sql::query("update booking set tags = $2 where id = $1")
-            .bind(booking)
-            .bind(clean_tags(tags))
-            .exec()
-            .await?;
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct StatusInput {
-    /// `confirmed`, `pending`, `no_show`, `cancelled` o `rejected`.
-    pub status: String,
-    /// Il motivo, per chi annulla o rifiuta.
-    #[serde(default)]
-    pub reason: String,
-}
-
-/// La segreteria cambia lo stato di una prenotazione. Permesso `payment.record`.
-#[utoipa::path(post, path = "/bookings/{booking}/status", tag = "bookings", params(("booking" = Uuid, Path)),
-    request_body = StatusInput, security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)"),
-              (status = 409, body = ErrorBody, description = "`space.busy`: l'orario non è libero")))]
-pub async fn set_status(
-    current: CurrentAccount,
-    Path(booking): Path<Uuid>,
-    Json(s): Json<StatusInput>,
-) -> Result<StatusCode, AppError> {
-    current.authorize(BookingPolicy::manage, ()).await?;
-    crate::booking_flow::set_status(booking, &s.status, &s.reason, current.id).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-pub struct ListQuery {
-    pub from: DateTime<Utc>,
-    pub to: DateTime<Utc>,
-    pub space_id: Option<Uuid>,
-    /// Solo di questa persona (e la segreteria vede tutti).
-    pub person_id: Option<Uuid>,
-    /// Anche le annullate e le rifiutate.
-    #[serde(default)]
-    pub closed: bool,
-    /// Solo degli spazi di questa tipologia.
-    pub kind: Option<String>,
-    /// Solo con questo tag, della prenotazione o dello spazio.
-    pub tag: Option<String>,
-}
-
-/// Prenotazioni di un periodo: la segreteria tutte, gli altri le proprie e dei figli.
-#[utoipa::path(get, path = "/bookings", tag = "bookings", params(ListQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<Booking>)))]
-pub async fn list(
-    current: CurrentAccount,
-    Query(q): Query<ListQuery>,
-) -> Result<Json<Vec<Booking>>, AppError> {
-    let office = has(current.id, PAYMENT_RECORD).await?;
-    if !office {
-        let person = q.person_id.ok_or(AppError::Forbidden(PAYMENT_RECORD))?;
-        may_book(&current, person).await?;
-    }
-    // SQL: la query delle prenotazioni, coi tag (text[]) di prenotazione e spazio
-    let rows = crate::sql::query_built(&format!(
-        "{} where b.starts_at < $3 and b.ends_at > $2 and ($4::uuid is null or b.space_id = $4)
-                      and ($5::uuid is null or b.person_id = $5) and ($6 or b.status not in ('cancelled', 'rejected'))
-                      and ($7::text is null or s.kind = $7)
-                      and ($8::text is null or $8 = any(b.tags) or $8 = any(s.tags))
-         order by b.starts_at",
-        bookings_sql()
-    ))
-    .bind(&current.tenant.default_locale)
-    .bind(q.from)
-    .bind(q.to)
-    .bind(q.space_id)
-    .bind(q.person_id)
-    .bind(q.closed)
-    .bind(&q.kind)
-    .bind(q.tag.as_deref().map(|t| t.trim().to_lowercase())).all()
-    .await?;
-    Ok(Json(rows))
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-pub struct BookingsExport {
-    pub from: DateTime<Utc>,
-    pub to: DateTime<Utc>,
-    /// `csv` (predefinito), `xlsx` o `pdf`.
-    #[param(inline)]
-    pub format: Option<crate::tabular::FileFormat>,
 }
 
 /// La tabella delle prenotazioni di uno spazio nel periodo, senza permessi né transazione.
@@ -1287,34 +673,8 @@ pub(crate) async fn bookings_table(
     })
 }
 
-/// Le prenotazioni di uno spazio in un periodo come file, con le risposte al modulo: una riga per
-/// partecipante se lo spazio li chiede. Permesso `payment.record`.
-#[utoipa::path(get, path = "/spaces/{space}/bookings/export", tag = "bookings", params(("space" = Uuid, Path), BookingsExport),
-    security(("session" = [])),
-    responses((status = 200, description = "File", content_type = "application/octet-stream"), (status = 404, body = ErrorBody)))]
-pub async fn export(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(space): Path<Uuid>,
-    Query(q): Query<BookingsExport>,
-) -> Result<axum::response::Response, AppError> {
-    current.authorize(BookingPolicy::manage, ()).await?;
-    let table = bookings_table(&current.tenant.default_locale, space, q.from, q.to).await?;
-    let name = space_name(
-        &models::Space::find_or_fail(space).await?,
-        &current.tenant.default_locale,
-    );
-    table
-        .download(
-            q.format.unwrap_or(crate::tabular::FileFormat::Csv),
-            state.pdf_service.as_deref(),
-            &format!("Prenotazioni · {name}"),
-        )
-        .await
-}
-
 /// Il nome dello spazio nella lingua, o in italiano (come `coalesce(name_i18n ->> lingua, … 'it')`).
-fn space_name(space: &models::Space, locale: &str) -> String {
+pub(crate) fn space_name(space: &models::Space, locale: &str) -> String {
     let text = |key: &str| space.name_i18n.get(key).and_then(Value::as_str);
     text(locale)
         .or_else(|| text("it"))
@@ -1356,16 +716,4 @@ pub async fn expire_holds() -> Result<u64, AppError> {
         crate::tenancy::logged(tenant, "prenotazioni trattenute scadute", one);
     }
     Ok(expired)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fasce_di_apertura() {
-        assert!(hours_ok(&json!({"mo": [["16:00", "22:00"]]})).is_ok());
-        assert!(hours_ok(&json!({"xx": [["16:00", "22:00"]]})).is_err());
-        assert!(hours_ok(&json!({"mo": [["22:00", "16:00"]]})).is_err());
-    }
 }

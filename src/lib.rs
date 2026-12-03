@@ -10,7 +10,6 @@ pub mod backup;
 pub mod bank_files;
 pub mod booking_flow;
 pub mod booking_shares;
-pub mod bookings;
 mod commands;
 pub mod config_io;
 pub mod console;

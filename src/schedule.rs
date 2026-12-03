@@ -103,7 +103,7 @@ async fn webhooks() -> laravel::Result<()> {
 }
 
 async fn holds() -> laravel::Result<()> {
-    done(crate::bookings::expire_holds().await)
+    done(crate::actions::bookings::expire_holds().await)
 }
 
 async fn offers() -> laravel::Result<()> {

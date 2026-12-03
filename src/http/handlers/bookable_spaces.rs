@@ -1,0 +1,35 @@
+//! Gli spazi che si possono prenotare, per chi accede.
+
+use laravel::http::Json;
+use laravel::prelude::Query;
+
+use crate::actions::bookings::{BookableSpace, bookable_spaces};
+use crate::auth::CurrentAccount;
+use crate::permissions::{PAYMENT_RECORD, has};
+
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct OnlySpace {
+    /// Solo lo spazio con questo codice: col link diretto si vede anche se è nascosto.
+    #[param(nullable)]
+    pub space: Option<String>,
+}
+
+/// Gli spazi che si possono prenotare; la segreteria vede anche i nascosti. Basta l'accesso.
+#[utoipa::path(get, path = "/bookable-spaces", tag = "bookings", params(OnlySpace), security(("session" = [])),
+    responses((status = 200, body = Vec<BookableSpace>)))]
+pub async fn index(
+    current: CurrentAccount,
+    Query(q): Query<OnlySpace>,
+) -> laravel::Result<Json<Vec<BookableSpace>>> {
+    let office = has(current.id, PAYMENT_RECORD).await?;
+    let rows = bookable_spaces(
+        &current.tenant.default_locale,
+        false,
+        q.space.as_deref(),
+        office,
+    )
+    .await?;
+    Ok(Json(rows))
+}

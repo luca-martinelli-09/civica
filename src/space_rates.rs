@@ -15,7 +15,8 @@ use crate::error::AppError;
 
 pub const DAYS: [&str; 7] = ["mo", "tu", "we", "th", "fr", "sa", "su"];
 
-#[derive(Serialize, Deserialize, Clone, sqlx::FromRow, utoipa::ToSchema)]
+// `db::Json`: nel corpo delle impostazioni si valida come il JSON che diventa (ha orari chrono)
+#[derive(Serialize, Deserialize, Clone, sqlx::FromRow, laravel::db::Json, utoipa::ToSchema)]
 pub struct Rate {
     pub code: String,
     pub label: String,

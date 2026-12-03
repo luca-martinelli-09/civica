@@ -3,6 +3,7 @@
 pub mod addons;
 pub mod affiliations;
 pub mod bank;
+pub mod bookings;
 pub mod branding;
 pub mod charges;
 pub mod checkin;

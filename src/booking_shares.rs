@@ -13,7 +13,8 @@ use crate::error::AppError;
 use crate::models;
 use crate::support::time::from_naive;
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[derive(utoipa::ToSchema)]
 pub struct ParticipantInput {
     /// Persona scelta (segreteria, o un familiare dal portale)…
     pub person_id: Option<Uuid>,

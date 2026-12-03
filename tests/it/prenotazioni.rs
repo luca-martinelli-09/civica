@@ -206,7 +206,7 @@ async fn stesso_orario_nello_stesso_momento_una_sola_conferma(app: laravel::Appl
     .unwrap();
     tx.commit().await.unwrap();
     // il giro vale per tutti gli enti e altri test lo chiamano insieme: conta l'orario libero
-    app::bookings::expire_holds().await.unwrap();
+    app::actions::bookings::expire_holds().await.unwrap();
     let slots = ok(call(
         &ctx,
         &c,
@@ -1287,7 +1287,7 @@ async fn turni_di_fila_e_prenotazione_senza_accesso(app: laravel::Application) {
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    app::bookings::expire_holds().await.unwrap();
+    app::actions::bookings::expire_holds().await.unwrap();
     let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
     let status: String = sqlx::query_scalar("select status from booking where code = $1")
         .bind(&code)

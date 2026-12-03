@@ -2757,7 +2757,7 @@
           "bookings"
         ],
         "summary": "Gli spazi che si possono prenotare; la segreteria vede anche i nascosti. Basta l'accesso.",
-        "operationId": "bookings.bookable",
+        "operationId": "bookable_spaces.index",
         "parameters": [
           {
             "name": "space",
@@ -2800,7 +2800,7 @@
           "bookings"
         ],
         "summary": "Prenotazioni di un periodo: la segreteria tutte, gli altri le proprie e dei figli.",
-        "operationId": "bookings.list",
+        "operationId": "bookings.index",
         "parameters": [
           {
             "name": "from",
@@ -2905,7 +2905,7 @@
           "bookings"
         ],
         "summary": "Prenota un orario: libero, nelle fasce di apertura, entro l'anticipo e con le persone\nammesse. Resta trattenuto per pagare (gratis = confermato subito). Basta l'accesso.",
-        "operationId": "bookings.book",
+        "operationId": "bookings.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2961,7 +2961,7 @@
           "bookings"
         ],
         "summary": "La segreteria corregge orario, persone e dati di una prenotazione aperta; il prezzo non\ncambia. Permesso `payment.record`.",
-        "operationId": "bookings.change",
+        "operationId": "bookings.update",
         "parameters": [
           {
             "name": "booking",
@@ -3191,7 +3191,7 @@
           "bookings"
         ],
         "summary": "La segreteria cambia lo stato di una prenotazione. Permesso `payment.record`.",
-        "operationId": "bookings.set_status",
+        "operationId": "bookings.change_status",
         "parameters": [
           {
             "name": "booking",
@@ -24257,7 +24257,7 @@
           "bookings"
         ],
         "summary": "Prenotabilità, orari, regole, tariffe e modulo di uno spazio. Permesso `structure.manage`.",
-        "operationId": "bookings.settings",
+        "operationId": "space_booking_settings.show",
         "parameters": [
           {
             "name": "space",
@@ -24302,7 +24302,7 @@
           "bookings"
         ],
         "summary": "Salva prenotabilità, orari, regole e tariffe dello spazio. Permesso `structure.manage`.",
-        "operationId": "bookings.save_settings",
+        "operationId": "space_booking_settings.update",
         "parameters": [
           {
             "name": "space",
@@ -24352,7 +24352,7 @@
           "bookings"
         ],
         "summary": "Le prenotazioni di uno spazio in un periodo come file, con le risposte al modulo: una riga per\npartecipante se lo spazio li chiede. Permesso `payment.record`.",
-        "operationId": "bookings.export",
+        "operationId": "space_bookings.export",
         "parameters": [
           {
             "name": "space",
@@ -24650,7 +24650,7 @@
           "bookings"
         ],
         "summary": "Orari di un giorno di uno spazio prenotabile, liberi o occupati, col prezzo. Basta l'accesso.",
-        "operationId": "bookings.slots",
+        "operationId": "space_slots.index",
         "parameters": [
           {
             "name": "space",

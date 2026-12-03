@@ -921,7 +921,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli spazi che si possono prenotare; la segreteria vede anche i nascosti. Basta l'accesso. */
-        get: operations["bookings.bookable"];
+        get: operations["bookable_spaces.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -938,13 +938,13 @@ export interface paths {
             cookie?: never;
         };
         /** Prenotazioni di un periodo: la segreteria tutte, gli altri le proprie e dei figli. */
-        get: operations["bookings.list"];
+        get: operations["bookings.index"];
         put?: never;
         /**
          * Prenota un orario: libero, nelle fasce di apertura, entro l'anticipo e con le persone
          *     ammesse. Resta trattenuto per pagare (gratis = confermato subito). Basta l'accesso.
          */
-        post: operations["bookings.book"];
+        post: operations["bookings.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -963,7 +963,7 @@ export interface paths {
          * La segreteria corregge orario, persone e dati di una prenotazione aperta; il prezzo non
          *     cambia. Permesso `payment.record`.
          */
-        put: operations["bookings.change"];
+        put: operations["bookings.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1041,7 +1041,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** La segreteria cambia lo stato di una prenotazione. Permesso `payment.record`. */
-        post: operations["bookings.set_status"];
+        post: operations["bookings.change_status"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7567,9 +7567,9 @@ export interface paths {
             cookie?: never;
         };
         /** Prenotabilità, orari, regole, tariffe e modulo di uno spazio. Permesso `structure.manage`. */
-        get: operations["bookings.settings"];
+        get: operations["space_booking_settings.show"];
         /** Salva prenotabilità, orari, regole e tariffe dello spazio. Permesso `structure.manage`. */
-        put: operations["bookings.save_settings"];
+        put: operations["space_booking_settings.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7588,7 +7588,7 @@ export interface paths {
          * Le prenotazioni di uno spazio in un periodo come file, con le risposte al modulo: una riga per
          *     partecipante se lo spazio li chiede. Permesso `payment.record`.
          */
-        get: operations["bookings.export"];
+        get: operations["space_bookings.export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7666,7 +7666,7 @@ export interface paths {
             cookie?: never;
         };
         /** Orari di un giorno di uno spazio prenotabile, liberi o occupati, col prezzo. Basta l'accesso. */
-        get: operations["bookings.slots"];
+        get: operations["space_slots.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -16600,7 +16600,7 @@ export interface operations {
             };
         };
     };
-    "bookings.bookable": {
+    "bookable_spaces.index": {
         parameters: {
             query?: {
                 /** @description Solo lo spazio con questo codice: col link diretto si vede anche se è nascosto. */
@@ -16622,7 +16622,7 @@ export interface operations {
             };
         };
     };
-    "bookings.list": {
+    "bookings.index": {
         parameters: {
             query: {
                 from: string;
@@ -16653,7 +16653,7 @@ export interface operations {
             };
         };
     };
-    "bookings.book": {
+    "bookings.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -16694,7 +16694,7 @@ export interface operations {
             };
         };
     };
-    "bookings.change": {
+    "bookings.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -16851,7 +16851,7 @@ export interface operations {
             };
         };
     };
-    "bookings.set_status": {
+    "bookings.change_status": {
         parameters: {
             query?: never;
             header?: never;
@@ -30237,7 +30237,7 @@ export interface operations {
             };
         };
     };
-    "bookings.settings": {
+    "space_booking_settings.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -30266,7 +30266,7 @@ export interface operations {
             };
         };
     };
-    "bookings.save_settings": {
+    "space_booking_settings.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -30298,7 +30298,7 @@ export interface operations {
             };
         };
     };
-    "bookings.export": {
+    "space_bookings.export": {
         parameters: {
             query: {
                 from: string;
@@ -30453,7 +30453,7 @@ export interface operations {
             };
         };
     };
-    "bookings.slots": {
+    "space_slots.index": {
         parameters: {
             query: {
                 day: string;

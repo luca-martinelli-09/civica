@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 const TYPES: [&str; 8] = [
@@ -23,7 +23,8 @@ const TYPES: [&str; 8] = [
 /// Risposte per chiave del campo.
 pub type Answers = Map<String, Value>;
 
-#[derive(Serialize, Deserialize, Clone, Default, utoipa::ToSchema)]
+#[laravel::input]
+#[derive(Serialize, Clone, Default, utoipa::ToSchema)]
 #[serde(default)]
 pub struct ParticipationForm {
     /// Nome e cognome di ogni partecipante.
@@ -31,7 +32,8 @@ pub struct ParticipationForm {
     pub fields: Vec<FormField>,
 }
 
-#[derive(Serialize, Deserialize, Clone, utoipa::ToSchema)]
+#[laravel::input]
+#[derive(Serialize, Clone, utoipa::ToSchema)]
 pub struct FormField {
     pub key: String,
     pub label: String,
@@ -66,7 +68,8 @@ fn order() -> String {
     "order".into()
 }
 
-#[derive(Serialize, Deserialize, Clone, utoipa::ToSchema)]
+#[laravel::input]
+#[derive(Serialize, Clone, utoipa::ToSchema)]
 pub struct Attendee {
     pub first_name: String,
     pub last_name: String,

@@ -248,7 +248,7 @@ pub(crate) async fn build(
                     .ok_or_else(|| invalid("periodo"))
             };
             let to = p.to.unwrap().succ_opt().ok_or_else(|| invalid("periodo"))?;
-            crate::bookings::bookings_table(
+            crate::actions::bookings::bookings_table(
                 locale,
                 p.space_id.unwrap(),
                 rome(p.from.unwrap())?,

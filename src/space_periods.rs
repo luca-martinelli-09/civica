@@ -16,7 +16,8 @@ use crate::error::AppError;
 use crate::models;
 use crate::support::time::{from_naive, to_naive};
 
-#[derive(Serialize, Deserialize, Clone, utoipa::ToSchema)]
+// `db::Json`: nel corpo delle impostazioni si valida come il JSON che diventa (ha date chrono)
+#[derive(Serialize, Deserialize, Clone, laravel::db::Json, utoipa::ToSchema)]
 pub struct SpacePeriod {
     pub code: String,
     pub name: String,

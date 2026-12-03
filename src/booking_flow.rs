@@ -11,7 +11,9 @@ use laravel::model::{create, update};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::bookings::{BookingInput, Space, day_slots, invalid, rules_of, run_of, run_price};
+use crate::actions::bookings::{
+    BookingInput, Space, day_slots, invalid, rules_of, run_of, run_price,
+};
 use crate::error::AppError;
 use crate::messages::{NewEmail, enqueue_email};
 use crate::models::{self, Booking, BookingParticipant};
@@ -83,8 +85,9 @@ pub(crate) async fn create(
     via: &Via<'_>,
 ) -> Result<Uuid, AppError> {
     let rules = rules_of(b.space_id).await?;
+    let asked = to_utc(b.starts_at);
     // col tariffario chi prenota sceglie le tariffe, e le persone sono la loro somma
-    let local = rome(b.starts_at);
+    let local = rome(asked);
     let list = match crate::actions::price_lists::at(b.space_id, local, rules.slot_minutes).await? {
         Some((code, items)) => {
             let facts;
@@ -163,9 +166,9 @@ pub(crate) async fn create(
             )));
         }
     }
-    let day = day_of(b.starts_at);
+    let day = day_of(asked);
     let all = day_slots(b.space_id, day, rules.slot_minutes).await?;
-    let run = run_of(&all, b.starts_at, n as usize)
+    let run = run_of(&all, asked, n as usize)
         .ok_or_else(|| invalid("orari fuori dalle fasce di apertura o non di fila"))?;
     let (starts_at, ends_at) = (run[0].1, run[run.len() - 1].2);
     if !rules.bookable_at(starts_at, run[0].2, via.office) {
@@ -319,7 +322,7 @@ pub(crate) async fn passes(booking: Uuid) -> Result<(), AppError> {
 }
 
 /// Il messaggio dei limiti di tempo per prenotare.
-pub(crate) fn window(rules: &crate::bookings::BookingRules, office: bool) -> String {
+pub(crate) fn window(rules: &crate::actions::bookings::BookingRules, office: bool) -> String {
     match (rules.min_advance_hours, office) {
         (h, false) if h > 0 => format!(
             "si prenota da {h} ore prima a {} giorni avanti",
@@ -335,9 +338,9 @@ pub(crate) fn window(rules: &crate::bookings::BookingRules, office: bool) -> Str
 /// Il prezzo delle tariffe scelte per i turni di fila: le tariffe sono a persona per turno, e
 /// valgono le regole di più turni (somma, una volta sola, o la formula sulla somma).
 fn list_price(
-    run: &[crate::bookings::DaySlot],
+    run: &[crate::actions::bookings::DaySlot],
     lines: &[crate::actions::price_lists::TicketLine],
-    rules: &crate::bookings::BookingRules,
+    rules: &crate::actions::bookings::BookingRules,
     party: i32,
     member: bool,
 ) -> i64 {
