@@ -883,9 +883,9 @@ export interface paths {
             cookie?: never;
         };
         /** Gli organi con le cariche in corso. Permesso `person.read`. */
-        get: operations["governance.bodies"];
+        get: operations["bodies.index"];
         /** Crea o aggiorna un organo per codice. Permesso `governance.manage`. */
-        put: operations["governance.save_body"];
+        put: operations["bodies.upsert"];
         post?: never;
         delete?: never;
         options?: never;
@@ -905,7 +905,7 @@ export interface paths {
          * Mostra o toglie l'organo, con le sue cariche e i compensi, nella pagina trasparenza.
          *     Permesso `governance.manage`.
          */
-        put: operations["governance.set_published"];
+        put: operations["bodies.update_published"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2583,7 +2583,7 @@ export interface paths {
             cookie?: never;
         };
         /** Tipi di organo e cariche dell'ente. Permesso `person.read`. */
-        get: operations["governance.catalog"];
+        get: operations["governance_catalog.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2604,7 +2604,7 @@ export interface paths {
          * I ruoli che una carica concede (es. il presidente amministra il gestionale). Valgono per le
          *     nomine successive. Permesso `governance.manage` e `role.manage`.
          */
-        put: operations["governance.set_grants"];
+        put: operations["office_role_grants.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2620,7 +2620,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli avvisi della governance. Permesso `person.read`. */
-        get: operations["governance.warnings"];
+        get: operations["governance_warnings.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4638,7 +4638,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nomina in una carica. Permesso `governance.manage`. */
-        post: operations["governance.appoint"];
+        post: operations["offices.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4655,7 +4655,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiude una carica (dimissioni, fine mandato). Permesso `governance.manage`. */
-        post: operations["governance.end_office"];
+        post: operations["offices.end"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4670,7 +4670,7 @@ export interface paths {
             cookie?: never;
         };
         /** La lista delle consegne (e gli incarichi) di una carica. Permesso `person.read`. */
-        get: operations["governance.office_tasks"];
+        get: operations["office_tasks.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7925,7 +7925,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Segna fatta una voce. Permesso `governance.manage`. */
-        post: operations["governance.task_done"];
+        post: operations["tasks.complete"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16518,7 +16518,7 @@ export interface operations {
             };
         };
     };
-    "governance.bodies": {
+    "bodies.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -16537,7 +16537,7 @@ export interface operations {
             };
         };
     };
-    "governance.save_body": {
+    "bodies.upsert": {
         parameters: {
             query?: never;
             header?: never;
@@ -16569,7 +16569,7 @@ export interface operations {
             };
         };
     };
-    "governance.set_published": {
+    "bodies.update_published": {
         parameters: {
             query?: never;
             header?: never;
@@ -19985,7 +19985,7 @@ export interface operations {
             };
         };
     };
-    "governance.catalog": {
+    "governance_catalog.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -20004,7 +20004,7 @@ export interface operations {
             };
         };
     };
-    "governance.set_grants": {
+    "office_role_grants.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -20043,7 +20043,7 @@ export interface operations {
             };
         };
     };
-    "governance.warnings": {
+    "governance_warnings.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -24443,7 +24443,7 @@ export interface operations {
             };
         };
     };
-    "governance.appoint": {
+    "offices.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -24474,7 +24474,7 @@ export interface operations {
             };
         };
     };
-    "governance.end_office": {
+    "offices.end": {
         parameters: {
             query?: never;
             header?: never;
@@ -24505,7 +24505,7 @@ export interface operations {
             };
         };
     };
-    "governance.office_tasks": {
+    "office_tasks.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -30925,7 +30925,7 @@ export interface operations {
             };
         };
     };
-    "governance.task_done": {
+    "tasks.complete": {
         parameters: {
             query?: never;
             header?: never;

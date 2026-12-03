@@ -9,10 +9,10 @@ use utoipa::OpenApi;
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
     affiliation_bodies, bank_accounts, bank_transaction_assignments, bank_transaction_matches,
-    bank_transactions, bookable_spaces, bookings, branding, branding_logos, branding_signatures,
-    cards, cash_account_openings, cash_accounts, cash_closings, cash_entries, cash_transfers,
-    checkin_accesses, checkin_lists, checkin_scans, children, co_guardians, coming_of_age,
-    compensation_declarations, config_exports, config_imports, config_schema,
+    bank_transactions, bodies, bookable_spaces, bookings, branding, branding_logos,
+    branding_signatures, cards, cash_account_openings, cash_accounts, cash_closings, cash_entries,
+    cash_transfers, checkin_accesses, checkin_lists, checkin_scans, children, co_guardians,
+    coming_of_age, compensation_declarations, config_exports, config_imports, config_schema,
     consistency_check_people, consistency_checks, cost_centers, custom_field_groups, custom_fields,
     deceased, document_files, document_requests, document_template_versions, document_templates,
     document_types, documents, domains, donations, due_installments, dunning_policies, duplicates,
@@ -20,16 +20,17 @@ use crate::http::handlers::{
     enrollment_choices, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
     enrollment_withdrawal_previews, enrollment_withdrawals, estimates, expense_attachments,
     expense_claim_decisions, expense_claims, expenses, fake_checkouts, fake_webhooks,
-    family_signups, fiscal_credit_notes, fiscal_documents, guardianships, handoffs, holidays, home,
-    home_layout, inbound_hook_calls, inbound_hooks, installment_plans, insurance_policies,
-    invoices, issued_document_signatures, issued_documents, lapsing_memberships, legal_entities,
-    membership_applications, membership_book, membership_categories, membership_fees,
-    membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
-    membership_types, memberships, merges, movements, my_locale, national_holidays, not_duplicates,
-    notes, notices, occurrence_recoveries, occurrences, offer_addons, offer_enrollment_bulk,
-    offer_enrollments, offer_occurrences, offer_options, offer_pass_rules, offer_prices,
-    offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
-    offer_type_requirements, offer_types, offers, online_payments, option_lists,
+    family_signups, fiscal_credit_notes, fiscal_documents, governance_catalog, governance_warnings,
+    guardianships, handoffs, holidays, home, home_layout, inbound_hook_calls, inbound_hooks,
+    installment_plans, insurance_policies, invoices, issued_document_signatures, issued_documents,
+    lapsing_memberships, legal_entities, membership_applications, membership_book,
+    membership_categories, membership_fees, membership_periods, membership_ratifications,
+    membership_renewals, membership_status_rules, membership_types, memberships, merges, movements,
+    my_locale, national_holidays, not_duplicates, notes, notices, occurrence_recoveries,
+    occurrences, offer_addons, offer_enrollment_bulk, offer_enrollments, offer_occurrences,
+    offer_options, offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews,
+    offer_schedules, offer_teachers, offer_type_requirements, offer_types, offers,
+    office_role_grants, office_tasks, offices, online_payments, option_lists,
     organization_estimates, organization_invoices, organizations, payment_receipts,
     payment_refunds, payment_voids, payments, person_access, person_anonymizations, person_cards,
     person_charges, person_checks, person_conditions, person_consents, person_credit,
@@ -44,9 +45,10 @@ use crate::http::handlers::{
     revenue_categories, revenue_natures, role_assignments, roles, search, seasons, section_revenue,
     site, space_booking_settings, space_bookings, space_checkin_lists, space_closures,
     space_occupations, space_slots, spaces, staff_hours, staff_thresholds, standing_group_members,
-    standing_groups, stripe_onboardings, stripe_webhooks, structure, tags, tax_codes, tax_rules,
-    tax_summaries, teaching, tenant_exports, tenant_language, tenant_modules, terms, timeline,
-    tls_ask, trashed_persons, unit_types, units, volunteer_coverage, widget_origins, widgets,
+    standing_groups, stripe_onboardings, stripe_webhooks, structure, tags, tasks, tax_codes,
+    tax_rules, tax_summaries, teaching, tenant_exports, tenant_language, tenant_modules, terms,
+    timeline, tls_ask, trashed_persons, unit_types, units, volunteer_coverage, widget_origins,
+    widgets,
 };
 use crate::*;
 
@@ -182,15 +184,15 @@ fn ledger_routes() -> Api {
 /// Organi e cariche (F10).
 fn governance_routes() -> Api {
     Api::new()
-        .routes(routes!(governance::catalog))
-        .routes(routes!(governance::bodies, governance::save_body))
-        .routes(routes!(governance::set_published))
-        .routes(routes!(governance::appoint))
-        .routes(routes!(governance::end_office))
-        .routes(routes!(governance::office_tasks))
-        .routes(routes!(governance::task_done))
-        .routes(routes!(governance::set_grants))
-        .routes(routes!(governance::warnings))
+        .routes(routes!(governance_catalog::show))
+        .routes(routes!(bodies::index, bodies::upsert))
+        .routes(routes!(bodies::update_published))
+        .routes(routes!(offices::store))
+        .routes(routes!(offices::end))
+        .routes(routes!(office_tasks::index))
+        .routes(routes!(tasks::complete))
+        .routes(routes!(office_role_grants::update))
+        .routes(routes!(governance_warnings::show))
 }
 
 /// Inventario, consegne e inventari periodici (F9).

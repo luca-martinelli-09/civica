@@ -24,6 +24,7 @@ pub mod enrollments;
 pub mod families;
 pub mod fiscal;
 pub mod gdpr;
+pub mod governance;
 pub mod holidays;
 pub mod invoices;
 pub mod ledger;

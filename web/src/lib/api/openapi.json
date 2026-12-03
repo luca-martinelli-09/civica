@@ -2634,7 +2634,7 @@
           "governance"
         ],
         "summary": "Gli organi con le cariche in corso. Permesso `person.read`.",
-        "operationId": "governance.bodies",
+        "operationId": "bodies.index",
         "responses": {
           "200": {
             "description": "",
@@ -2661,7 +2661,7 @@
           "governance"
         ],
         "summary": "Crea o aggiorna un organo per codice. Permesso `governance.manage`.",
-        "operationId": "governance.save_body",
+        "operationId": "bodies.upsert",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2707,7 +2707,7 @@
           "governance"
         ],
         "summary": "Mostra o toglie l'organo, con le sue cariche e i compensi, nella pagina trasparenza.\nPermesso `governance.manage`.",
-        "operationId": "governance.set_published",
+        "operationId": "bodies.update_published",
         "parameters": [
           {
             "name": "body",
@@ -8174,7 +8174,7 @@
           "governance"
         ],
         "summary": "Tipi di organo e cariche dell'ente. Permesso `person.read`.",
-        "operationId": "governance.catalog",
+        "operationId": "governance_catalog.show",
         "responses": {
           "200": {
             "description": "",
@@ -8200,7 +8200,7 @@
           "governance"
         ],
         "summary": "I ruoli che una carica concede (es. il presidente amministra il gestionale). Valgono per le\nnomine successive. Permesso `governance.manage` e `role.manage`.",
-        "operationId": "governance.set_grants",
+        "operationId": "office_role_grants.update",
         "parameters": [
           {
             "name": "code",
@@ -8259,7 +8259,7 @@
           "governance"
         ],
         "summary": "Gli avvisi della governance. Permesso `person.read`.",
-        "operationId": "governance.warnings",
+        "operationId": "governance_warnings.show",
         "responses": {
           "200": {
             "description": "",
@@ -15408,7 +15408,7 @@
           "governance"
         ],
         "summary": "Nomina in una carica. Permesso `governance.manage`.",
-        "operationId": "governance.appoint",
+        "operationId": "offices.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -15454,7 +15454,7 @@
           "governance"
         ],
         "summary": "Chiude una carica (dimissioni, fine mandato). Permesso `governance.manage`.",
-        "operationId": "governance.end_office",
+        "operationId": "offices.end",
         "parameters": [
           {
             "name": "office",
@@ -15504,7 +15504,7 @@
           "governance"
         ],
         "summary": "La lista delle consegne (e gli incarichi) di una carica. Permesso `person.read`.",
-        "operationId": "governance.office_tasks",
+        "operationId": "office_tasks.index",
         "parameters": [
           {
             "name": "office",
@@ -25416,7 +25416,7 @@
           "governance"
         ],
         "summary": "Segna fatta una voce. Permesso `governance.manage`.",
-        "operationId": "governance.task_done",
+        "operationId": "tasks.complete",
         "parameters": [
           {
             "name": "task",
