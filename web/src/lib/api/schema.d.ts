@@ -2303,7 +2303,7 @@ export interface paths {
             cookie?: never;
         };
         /** I rimborsi spese. Permesso `person.read`, oppure i propri. */
-        get: operations["staff_records.claims"];
+        get: operations["expense_claims.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2325,7 +2325,7 @@ export interface paths {
          * Approva o respinge un rimborso; approvato, entra nella prossima distinta. Permesso
          *     `payout.manage`.
          */
-        post: operations["staff_records.decide"];
+        post: operations["expense_claim_decisions.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2961,10 +2961,10 @@ export interface paths {
             cookie?: never;
         };
         /** Le polizze dell'ente. Permesso `person.read`. */
-        get: operations["staff_records.policies"];
+        get: operations["insurance_policies.index"];
         put?: never;
         /** Registra una polizza. Permesso `staff.manage`. */
-        post: operations["staff_records.add_policy"];
+        post: operations["insurance_policies.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5284,7 +5284,7 @@ export interface paths {
          * Il collaboratore dichiara i compensi di lavoro sportivo ricevuti da altri enti nell'anno.
          *     Lo staff o la persona stessa.
          */
-        put: operations["staff_records.declare"];
+        put: operations["compensation_declarations.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5448,7 +5448,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiede un rimborso spese. Lo staff o la persona stessa. */
-        post: operations["staff_records.submit"];
+        post: operations["person_expense_claims.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7764,7 +7764,7 @@ export interface paths {
          * I collaboratori del lavoro sportivo con i compensi dell'anno rispetto alle soglie: avvisi per
          *     chi è vicino o oltre, nessun blocco. Permesso `person.read`.
          */
-        get: operations["staff_records.thresholds"];
+        get: operations["staff_thresholds.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8232,7 +8232,7 @@ export interface paths {
          * Se i volontari di oggi sono coperti da una polizza: l'avviso sta con le polizze, perché i
          *     volontari vanno assicurati (art. 18 CTS). Permesso `person.read`.
          */
-        get: operations["staff_records.volunteer_coverage"];
+        get: operations["volunteer_coverage.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19451,7 +19451,7 @@ export interface operations {
             };
         };
     };
-    "staff_records.claims": {
+    "expense_claims.index": {
         parameters: {
             query?: {
                 status?: string | null;
@@ -19473,7 +19473,7 @@ export interface operations {
             };
         };
     };
-    "staff_records.decide": {
+    "expense_claim_decisions.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -20778,7 +20778,7 @@ export interface operations {
             };
         };
     };
-    "staff_records.policies": {
+    "insurance_policies.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -20797,7 +20797,7 @@ export interface operations {
             };
         };
     };
-    "staff_records.add_policy": {
+    "insurance_policies.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -25831,7 +25831,7 @@ export interface operations {
             };
         };
     };
-    "staff_records.declare": {
+    "compensation_declarations.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -26204,7 +26204,7 @@ export interface operations {
             };
         };
     };
-    "staff_records.submit": {
+    "person_expense_claims.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -30571,7 +30571,7 @@ export interface operations {
             };
         };
     };
-    "staff_records.thresholds": {
+    "staff_thresholds.index": {
         parameters: {
             query: {
                 year: number;
@@ -31528,7 +31528,7 @@ export interface operations {
             };
         };
     };
-    "staff_records.volunteer_coverage": {
+    "volunteer_coverage.show": {
         parameters: {
             query?: never;
             header?: never;

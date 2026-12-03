@@ -60,7 +60,6 @@ pub mod space_rates;
 pub mod sql;
 pub mod sso;
 pub mod staff;
-pub mod staff_records;
 pub mod stocktake;
 pub mod support;
 pub mod tabular;

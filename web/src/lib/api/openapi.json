@@ -7245,7 +7245,7 @@
           "staff"
         ],
         "summary": "I rimborsi spese. Permesso `person.read`, oppure i propri.",
-        "operationId": "staff_records.claims",
+        "operationId": "expense_claims.index",
         "parameters": [
           {
             "name": "status",
@@ -7299,7 +7299,7 @@
           "staff"
         ],
         "summary": "Approva o respinge un rimborso; approvato, entra nella prossima distinta. Permesso\n`payout.manage`.",
-        "operationId": "staff_records.decide",
+        "operationId": "expense_claim_decisions.store",
         "parameters": [
           {
             "name": "expense_claim",
@@ -9358,7 +9358,7 @@
           "staff"
         ],
         "summary": "Le polizze dell'ente. Permesso `person.read`.",
-        "operationId": "staff_records.policies",
+        "operationId": "insurance_policies.index",
         "responses": {
           "200": {
             "description": "",
@@ -9385,7 +9385,7 @@
           "staff"
         ],
         "summary": "Registra una polizza. Permesso `staff.manage`.",
-        "operationId": "staff_records.add_policy",
+        "operationId": "insurance_policies.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -17539,7 +17539,7 @@
           "staff"
         ],
         "summary": "Il collaboratore dichiara i compensi di lavoro sportivo ricevuti da altri enti nell'anno.\nLo staff o la persona stessa.",
-        "operationId": "staff_records.declare",
+        "operationId": "compensation_declarations.update",
         "parameters": [
           {
             "name": "person",
@@ -18118,7 +18118,7 @@
           "staff"
         ],
         "summary": "Chiede un rimborso spese. Lo staff o la persona stessa.",
-        "operationId": "staff_records.submit",
+        "operationId": "person_expense_claims.store",
         "parameters": [
           {
             "name": "person",
@@ -24874,7 +24874,7 @@
           "staff"
         ],
         "summary": "I collaboratori del lavoro sportivo con i compensi dell'anno rispetto alle soglie: avvisi per\nchi è vicino o oltre, nessun blocco. Permesso `person.read`.",
-        "operationId": "staff_records.thresholds",
+        "operationId": "staff_thresholds.index",
         "parameters": [
           {
             "name": "year",
@@ -26289,7 +26289,7 @@
           "staff"
         ],
         "summary": "Se i volontari di oggi sono coperti da una polizza: l'avviso sta con le polizze, perché i\nvolontari vanno assicurati (art. 18 CTS). Permesso `person.read`.",
-        "operationId": "staff_records.volunteer_coverage",
+        "operationId": "volunteer_coverage.show",
         "responses": {
           "200": {
             "description": "",
