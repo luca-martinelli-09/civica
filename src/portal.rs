@@ -214,7 +214,7 @@ pub async fn document(
     if !ours {
         return Err(AppError::NotFound);
     }
-    crate::receipts::document_pdf(&state, id).await
+    crate::actions::receipts::document_pdf(&state, id).await
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]

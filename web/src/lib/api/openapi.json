@@ -7905,7 +7905,7 @@
           "money"
         ],
         "summary": "PDF/A di un documento fiscale, ricomposto dalla sua versione del modello e dai suoi dati.\nPermesso `person.read`.",
-        "operationId": "receipts.pdf",
+        "operationId": "fiscal_documents.show",
         "parameters": [
           {
             "name": "fiscal_document",
@@ -7958,7 +7958,7 @@
           "money"
         ],
         "summary": "Riemette una ricevuta ricalcolata (righe, detrazioni, beneficiario) con i dati di oggi: la\nstorna per intero con una nota di credito e ne emette una nuova per lo stesso incasso, che dice\nquale sostituisce. Solo una ricevuta in vigore e non già stornata, nemmeno in parte. Permessi\n`payment.record` e `refund.approve`.",
-        "operationId": "receipts.reissue",
+        "operationId": "fiscal_documents.reissue",
         "parameters": [
           {
             "name": "fiscal_document",
@@ -16032,7 +16032,7 @@
           "money"
         ],
         "summary": "Emette la ricevuta di un incasso che non l'ha ancora. Permesso `payment.record`.",
-        "operationId": "receipts.create",
+        "operationId": "payment_receipts.store",
         "parameters": [
           {
             "name": "payment",
@@ -22422,7 +22422,7 @@
           "public"
         ],
         "summary": "Verifica pubblica di un documento dal suo codice (il QR stampato): dice chi l'ha emesso, quando\ne per quanto, senza dati delle persone. Nessun accesso richiesto.",
-        "operationId": "receipts.verify",
+        "operationId": "public_documents.show",
         "parameters": [
           {
             "name": "code",
@@ -25512,7 +25512,7 @@
           "money"
         ],
         "summary": "Detrazioni del catalogo della piattaforma in vigore oggi. Permesso `person.read`.",
-        "operationId": "receipts.tax_rules",
+        "operationId": "tax_rules.index",
         "responses": {
           "200": {
             "description": "",

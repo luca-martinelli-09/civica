@@ -49,7 +49,7 @@ fn yes() -> bool {
 pub struct PaymentSaved {
     pub id: Uuid,
     /// Ricevuta emessa con l'incasso.
-    pub receipt: Option<crate::receipts::Receipt>,
+    pub receipt: Option<crate::actions::receipts::Receipt>,
     /// Rate pagate per intero con questo incasso.
     pub settled: usize,
 }
@@ -159,7 +159,7 @@ pub async fn store(
     // né il credito né il voucher sono denaro della famiglia: niente ricevuta
     let receipt = if p.issue_receipt && p.method != "credit" && p.method != "voucher" {
         let origin = crate::recovery::origin(&headers, state.secure_cookies);
-        Some(crate::receipts::issue(&current.tenant, id, &origin).await?)
+        Some(crate::actions::receipts::issue(&current.tenant, id, &origin).await?)
     } else {
         None
     };

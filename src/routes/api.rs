@@ -17,23 +17,24 @@ use crate::http::handlers::{
     domains, due_installments, dunning_policies, duplicates, email_notices, enrollment_acceptances,
     enrollment_approvals, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
     enrollment_withdrawal_previews, enrollment_withdrawals, expense_attachments, expenses,
-    family_signups, guardianships, handoffs, holidays, installment_plans,
+    family_signups, fiscal_documents, guardianships, handoffs, holidays, installment_plans,
     issued_document_signatures, issued_documents, lapsing_memberships, legal_entities,
     membership_applications, membership_book, membership_categories, membership_fees,
     membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
     membership_types, memberships, merges, movements, my_locale, national_holidays, not_duplicates,
     notes, notices, offer_addons, offer_enrollment_bulk, offer_enrollments, offer_options,
     offer_prices, offer_requirements, offer_rule_previews, offer_type_requirements, offer_types,
-    offers, option_lists, organizations, payment_refunds, payment_voids, payments, person_access,
-    person_anonymizations, person_cards, person_charges, person_checks, person_conditions,
-    person_consents, person_credit, person_custom_values, person_data_exports, person_documents,
-    person_exports, person_imports, person_issued_documents, person_labels, person_payments,
-    person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
-    portal_document_requests, price_lists, price_rules, profiles, public_widget_origins,
-    public_widgets, relation_types, relationship_types, resolved_terms, revenue_categories,
-    revenue_natures, role_assignments, roles, search, seasons, site, standing_group_members,
-    standing_groups, structure, tags, tenant_exports, tenant_language, tenant_modules, terms,
-    timeline, tls_ask, trashed_persons, unit_types, units, widget_origins, widgets,
+    offers, option_lists, organizations, payment_receipts, payment_refunds, payment_voids,
+    payments, person_access, person_anonymizations, person_cards, person_charges, person_checks,
+    person_conditions, person_consents, person_credit, person_custom_values, person_data_exports,
+    person_documents, person_exports, person_imports, person_issued_documents, person_labels,
+    person_payments, person_relations, person_relationships, person_standing_groups, persons,
+    portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
+    public_documents, public_widget_origins, public_widgets, relation_types, relationship_types,
+    resolved_terms, revenue_categories, revenue_natures, role_assignments, roles, search, seasons,
+    site, standing_group_members, standing_groups, structure, tags, tax_rules, tenant_exports,
+    tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units,
+    widget_origins, widgets,
 };
 use crate::*;
 
@@ -371,11 +372,11 @@ fn routes_2() -> Api {
         .routes(routes!(person_charges::index, person_charges::store))
         .routes(routes!(payments::store))
         .routes(routes!(person_payments::index))
-        .routes(routes!(receipts::create))
-        .routes(routes!(receipts::reissue))
-        .routes(routes!(receipts::pdf))
-        .routes(routes!(receipts::verify))
-        .routes(routes!(receipts::tax_rules))
+        .routes(routes!(payment_receipts::store))
+        .routes(routes!(fiscal_documents::reissue))
+        .routes(routes!(fiscal_documents::show))
+        .routes(routes!(public_documents::show))
+        .routes(routes!(tax_rules::index))
         .routes(routes!(fiscal::credit_note))
         .routes(routes!(fiscal::tax_summary))
         .routes(routes!(fiscal::tax_document))

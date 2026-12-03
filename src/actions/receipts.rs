@@ -2,26 +2,21 @@
 //! modello "ricevuta" con i dati di quel momento (chi emette, chi paga, per chi, le righe), che il
 //! documento conserva: il PDF si rifà identico anche se l'anagrafica o il modello cambiano.
 
-use crate::State;
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{Datelike, NaiveDate};
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col};
 use laravel::model::create;
 
 use crate::AppState;
 use crate::actions::document_templates::{context_for, ensure_defaults};
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
-use crate::models::{self, PaymentPolicy};
+use crate::error::AppError;
+use crate::models;
 use crate::pdf;
 use crate::support::time::{from_naive, to_naive};
 
@@ -161,7 +156,7 @@ pub(crate) const CURRENT: &str = "not exists (select 1 from fiscal_document r
     where r.tenant_id = d.tenant_id and r.related_document_id = d.id and r.kind = 'receipt')";
 
 /// Emette la ricevuta, o con `replaces` quella che sostituisce una ricevuta già stornata.
-async fn issue_replacing(
+pub(crate) async fn issue_replacing(
     tenant: &crate::tenancy::Tenant,
     payment: Uuid,
     origin: &str,
@@ -271,83 +266,6 @@ async fn issue_replacing(
     Ok(Receipt { id, number: shown })
 }
 
-#[derive(serde::Deserialize, utoipa::ToSchema)]
-pub struct ReissueInput {
-    /// Motivo, scritto sulla nota di credito della ricevuta sostituita.
-    pub reason: String,
-}
-
-/// Riemette una ricevuta ricalcolata (righe, detrazioni, beneficiario) con i dati di oggi: la
-/// storna per intero con una nota di credito e ne emette una nuova per lo stesso incasso, che dice
-/// quale sostituisce. Solo una ricevuta in vigore e non già stornata, nemmeno in parte. Permessi
-/// `payment.record` e `refund.approve`.
-#[utoipa::path(post, path = "/fiscal-documents/{fiscal_document}/reissue", tag = "money", params(("fiscal_document" = Uuid, Path)),
-    request_body = ReissueInput, security(("session" = [])),
-    responses((status = 201, body = Receipt), (status = 404, body = ErrorBody),
-              (status = 400, body = ErrorBody, description = "`payment.invalid`: già sostituita o stornata")))]
-pub async fn reissue(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    headers: HeaderMap,
-    Path(id): Path<Uuid>,
-    Json(r): Json<ReissueInput>,
-) -> Result<(StatusCode, Json<Receipt>), AppError> {
-    current.authorize(PaymentPolicy::record, ()).await?;
-    current.authorize(PaymentPolicy::refund, ()).await?;
-    // SQL: lucchetto sulla ricevuta in vigore e non stornata, in una sola lettura
-    let (payment, shown, free): (Uuid, String, bool) = crate::sql::query_built(&format!(
-        "select d.payment_id, d.year || '/' || lpad(d.number::text, 4, '0'),
-                {CURRENT} and not exists (select 1 from fiscal_document n
-                                          where n.related_document_id = d.id and n.kind = 'credit_note')
-         from fiscal_document d where d.id = $1 and d.kind = 'receipt' and d.payment_id is not null
-         for update"
-    ))
-    .bind(id).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    if !free {
-        return Err(AppError::PaymentInvalid(
-            "ricevuta già sostituita o stornata".into(),
-        ));
-    }
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    crate::fiscal::issue_credit_note(&origin, id, None, &r.reason).await?;
-    let receipt = issue_replacing(&current.tenant, payment, &origin, Some((id, shown))).await?;
-    Ok((StatusCode::CREATED, Json(receipt)))
-}
-
-/// Emette la ricevuta di un incasso che non l'ha ancora. Permesso `payment.record`.
-#[utoipa::path(post, path = "/payments/{payment}/receipt", tag = "money", params(("payment" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 201, body = Receipt), (status = 404, body = ErrorBody),
-              (status = 409, body = ErrorBody, description = "`receipt.exists`")))]
-pub async fn create(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    headers: HeaderMap,
-    Path(payment): Path<Uuid>,
-) -> Result<(StatusCode, Json<Receipt>), AppError> {
-    current.authorize(PaymentPolicy::record, ()).await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let receipt = issue(&current.tenant, payment, &origin).await?;
-    Ok((StatusCode::CREATED, Json(receipt)))
-}
-
-/// PDF/A di un documento fiscale, ricomposto dalla sua versione del modello e dai suoi dati.
-/// Permesso `person.read`.
-#[utoipa::path(get, path = "/fiscal-documents/{fiscal_document}/pdf", tag = "money", params(("fiscal_document" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 200, description = "PDF/A", content_type = "application/pdf"),
-              (status = 404, body = ErrorBody), (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]
-pub async fn pdf(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<Response, AppError> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    document_pdf(&state, id).await
-}
-
 /// PDF/A di un documento fiscale, ricomposto dai dati conservati: dal back-office o dal portale.
 pub(crate) async fn document_pdf(state: &AppState, id: Uuid) -> Result<Response, AppError> {
     // la nota di credito non ha un modello dell'ente: usa quello interno
@@ -398,73 +316,4 @@ pub(crate) async fn document_pdf(state: &AppState, id: Uuid) -> Result<Response,
         .map_err(|e| AppError::Internal(e.to_string()))?,
     );
     Ok(res)
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct Verification {
-    /// `receipt`, `credit_note` o `document`.
-    pub kind: String,
-    pub title: String,
-    pub issued_on: NaiveDate,
-    pub issuer: String,
-    /// Importo, per le ricevute.
-    pub total_cents: Option<i64>,
-}
-
-/// Verifica pubblica di un documento dal suo codice (il QR stampato): dice chi l'ha emesso, quando
-/// e per quanto, senza dati delle persone. Nessun accesso richiesto.
-#[utoipa::path(get, path = "/public/documents/{code}", tag = "public", params(("code" = String, Path)),
-    responses((status = 200, body = Verification), (status = 404, body = ErrorBody)))]
-pub async fn verify(
-    _tenant: crate::tenancy::Tenant,
-    Path(code): Path<String>,
-) -> Result<Json<Verification>, AppError> {
-    // SQL: `union all` di documenti fiscali e documenti emessi
-    let found: Option<(String, String, NaiveDate, String, Option<i64>)> = crate::sql::query(
-        "select d.kind, case d.kind when 'credit_note' then 'Nota di credito n. '
-                                    when 'donation_receipt' then 'Ricevuta di erogazione liberale n. '
-                                    else 'Ricevuta n. ' end
-                    || d.year || '/' || lpad(d.number::text, 4, '0'), d.issued_on,
-                coalesce(d.issuer ->> 'name', ''), d.total_cents
-         from fiscal_document d where d.verification_code = $1
-         union all
-         select 'document', t.name, (d.issued_at at time zone 'Europe/Rome')::date,
-                coalesce(d.data -> 'org' ->> 'name', ''), null
-         from issued_document d join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id
-         where d.verification_code = $1",
-    )
-    .bind(code.trim().to_uppercase()).optional()
-    .await?;
-    let (kind, title, issued_on, issuer, total_cents) = found.ok_or(AppError::NotFound)?;
-    Ok(Json(Verification {
-        kind,
-        title,
-        issued_on,
-        issuer,
-        total_cents,
-    }))
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct TaxRule {
-    pub code: String,
-    pub name: String,
-    pub legal_ref: String,
-    pub requires_registration: Vec<String>,
-}
-
-/// Detrazioni del catalogo della piattaforma in vigore oggi. Permesso `person.read`.
-#[utoipa::path(get, path = "/tax-rules", tag = "money", security(("session" = [])),
-    responses((status = 200, body = Vec<TaxRule>)))]
-pub async fn tax_rules(current: CurrentAccount) -> Result<Json<Vec<TaxRule>>, AppError> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    // SQL: colonna `requires_registration text[]` del catalogo
-    let rows = crate::sql::query(
-        "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, legal_ref, requires_registration
-         from platform.tax_rule
-         where valid_from <= current_date and (valid_to is null or valid_to >= current_date) order by code",
-    )
-    .bind(&current.tenant.default_locale).all()
-    .await?;
-    Ok(Json(rows))
 }

@@ -2507,7 +2507,7 @@ export interface paths {
          * PDF/A di un documento fiscale, ricomposto dalla sua versione del modello e dai suoi dati.
          *     Permesso `person.read`.
          */
-        get: operations["receipts.pdf"];
+        get: operations["fiscal_documents.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2531,7 +2531,7 @@ export interface paths {
          *     quale sostituisce. Solo una ricevuta in vigore e non già stornata, nemmeno in parte. Permessi
          *     `payment.record` e `refund.approve`.
          */
-        post: operations["receipts.reissue"];
+        post: operations["fiscal_documents.reissue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4850,7 +4850,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Emette la ricevuta di un incasso che non l'ha ancora. Permesso `payment.record`. */
-        post: operations["receipts.create"];
+        post: operations["payment_receipts.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6955,7 +6955,7 @@ export interface paths {
          * Verifica pubblica di un documento dal suo codice (il QR stampato): dice chi l'ha emesso, quando
          *     e per quanto, senza dati delle persone. Nessun accesso richiesto.
          */
-        get: operations["receipts.verify"];
+        get: operations["public_documents.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7957,7 +7957,7 @@ export interface paths {
             cookie?: never;
         };
         /** Detrazioni del catalogo della piattaforma in vigore oggi. Permesso `person.read`. */
-        get: operations["receipts.tax_rules"];
+        get: operations["tax_rules.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19851,7 +19851,7 @@ export interface operations {
             };
         };
     };
-    "receipts.pdf": {
+    "fiscal_documents.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -19890,7 +19890,7 @@ export interface operations {
             };
         };
     };
-    "receipts.reissue": {
+    "fiscal_documents.reissue": {
         parameters: {
             query?: never;
             header?: never;
@@ -24847,7 +24847,7 @@ export interface operations {
             };
         };
     };
-    "receipts.create": {
+    "payment_receipts.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -29009,7 +29009,7 @@ export interface operations {
             };
         };
     };
-    "receipts.verify": {
+    "public_documents.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -30988,7 +30988,7 @@ export interface operations {
             };
         };
     };
-    "receipts.tax_rules": {
+    "tax_rules.index": {
         parameters: {
             query?: never;
             header?: never;

@@ -26,7 +26,7 @@ pub struct MatchInput {
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Matched {
     pub payment_id: Uuid,
-    pub receipt: Option<crate::receipts::Receipt>,
+    pub receipt: Option<crate::actions::receipts::Receipt>,
 }
 
 /// Abbina un'entrata alle rate scelte: nasce l'incasso col bonifico, ripartito e con la ricevuta.
@@ -96,7 +96,7 @@ pub async fn store(
     })
     .await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let receipt = crate::receipts::issue(&current.tenant, payment, &origin).await?;
+    let receipt = crate::actions::receipts::issue(&current.tenant, payment, &origin).await?;
     crate::membership_fees::confirm_paid(payment).await?;
     Ok(Created(Matched {
         payment_id: payment,

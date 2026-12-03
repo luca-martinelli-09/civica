@@ -51,7 +51,7 @@ pub struct DonationInput {
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Donation {
     pub payment_id: Uuid,
-    pub receipt: crate::receipts::Receipt,
+    pub receipt: crate::actions::receipts::Receipt,
     /// La ricevuta porta la dicitura di detraibilità.
     pub deductible: bool,
 }
@@ -147,7 +147,7 @@ pub async fn record(
     )
     .await?;
     let items = json!([{"description": "Erogazione liberale", "amount": d.amount_cents, "revenue_nature": "donation"}]);
-    data["receipt"] = json!({"number": shown, "date": day.to_string(), "method": crate::receipts::method_it(&d.method),
+    data["receipt"] = json!({"number": shown, "date": day.to_string(), "method": crate::actions::receipts::method_it(&d.method),
                              "items": items, "total": d.amount_cents});
     let donor = data["person"]["full_name"]
         .as_str()
@@ -156,9 +156,10 @@ pub async fn record(
     data["deductions"] = json!(rule.as_ref().map_or(vec![], |(code, wording)| vec![json!({
         "rule": code, "wording": wording.replace("{beneficiary}", &donor), "amount": d.amount_cents
     })]));
-    data["stamp_duty"] = crate::receipts::stamp_duty(d.legal_entity_id, d.amount_cents).await?;
+    data["stamp_duty"] =
+        crate::actions::receipts::stamp_duty(d.legal_entity_id, d.amount_cents).await?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    crate::receipts::add_verification(&mut data, &origin, &code)?;
+    crate::actions::receipts::add_verification(&mut data, &origin, &code)?;
     crate::layouts::on_letterhead(DONATION_HTML, &data, None).await?;
     let id = create!(models::FiscalDocument {
         legal_entity_id: d.legal_entity_id,
@@ -180,7 +181,7 @@ pub async fn record(
         StatusCode::CREATED,
         Json(Donation {
             payment_id: payment,
-            receipt: crate::receipts::Receipt { id, number: shown },
+            receipt: crate::actions::receipts::Receipt { id, number: shown },
             deductible: rule.is_some(),
         }),
     ))

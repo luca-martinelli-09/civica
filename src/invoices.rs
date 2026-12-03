@@ -329,7 +329,7 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
         .filter(|l| l.vat_nature.is_some())
         .map(|l| l.quantity * l.unit_cents)
         .sum();
-    let stamp = crate::receipts::stamp_duty(i.legal_entity_id, untaxed).await?;
+    let stamp = crate::actions::receipts::stamp_duty(i.legal_entity_id, untaxed).await?;
     let data = json!({
         "issuer": issuer,
         "recipient": recipient,

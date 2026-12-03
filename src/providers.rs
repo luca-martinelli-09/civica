@@ -267,9 +267,10 @@ async fn apply_outcome(
             .await?;
             // la ricevuta usa il modello dell'ente: se non si emette, l'incasso resta registrato
             // e la ricevuta si emette dopo dalla scheda dell'incasso
-            let receipt =
-                crate::sql::savepoint(async || crate::receipts::issue(tenant, id, origin).await)
-                    .await;
+            let receipt = crate::sql::savepoint(async || {
+                crate::actions::receipts::issue(tenant, id, origin).await
+            })
+            .await;
             if let Err(err) = receipt {
                 tracing::error!(payment = %id, error = %err, "ricevuta dell'incasso online non emessa");
             }

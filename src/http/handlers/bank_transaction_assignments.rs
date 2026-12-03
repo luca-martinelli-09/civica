@@ -19,11 +19,11 @@ use laravel::db::{self, col, values};
 use laravel::model::create;
 
 use crate::AppState;
+use crate::actions::receipts::Receipt;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::membership::{self, Duration};
 use crate::models::{self, LedgerPolicy, MembershipPolicy, PaymentPolicy};
-use crate::receipts::Receipt;
 use crate::support::time::{from_naive, to_naive};
 
 #[laravel::input]
@@ -167,7 +167,8 @@ pub async fn store(
                 pay(&current, &row, &charge).await?
             };
             let origin = crate::recovery::origin(&headers, state.secure_cookies);
-            out.receipt = Some(crate::receipts::issue(&current.tenant, payment, &origin).await?);
+            out.receipt =
+                Some(crate::actions::receipts::issue(&current.tenant, payment, &origin).await?);
             out.payment_id = Some(payment);
         }
         "entry" | "expense" => {

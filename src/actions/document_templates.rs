@@ -711,7 +711,7 @@ pub(crate) async fn store(
         target.extend(add);
     }
     if let Some(origin) = origin {
-        crate::receipts::add_verification(&mut data, origin, &verification)?;
+        crate::actions::receipts::add_verification(&mut data, origin, &verification)?;
     }
     let source = Layout {
         code,

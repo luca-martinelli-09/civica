@@ -40,7 +40,7 @@ pub struct FeeSaved {
     /// Il periodo aggiunto; assente se il giorno era già coperto.
     pub period: Option<Period>,
     pub payment_id: Option<Uuid>,
-    pub receipt: Option<crate::receipts::Receipt>,
+    pub receipt: Option<crate::actions::receipts::Receipt>,
 }
 
 /// La quota associativa pagata: il periodo coperto (se non c'è già), l'addebito «Quota associativa»
@@ -171,7 +171,8 @@ pub async fn store(
         crate::actions::payments::allocate_to(payment, &[(installment, f.amount_cents)]).await?;
         if f.issue_receipt {
             let origin = crate::recovery::origin(&headers, state.secure_cookies);
-            saved.receipt = Some(crate::receipts::issue(&current.tenant, payment, &origin).await?);
+            saved.receipt =
+                Some(crate::actions::receipts::issue(&current.tenant, payment, &origin).await?);
         }
         saved.payment_id = Some(payment);
     }

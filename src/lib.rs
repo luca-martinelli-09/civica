@@ -63,7 +63,6 @@ pub mod portal;
 pub mod practices;
 pub mod providers;
 pub mod public_bookings;
-pub mod receipts;
 pub mod recoveries;
 pub mod recovery;
 pub mod register;
