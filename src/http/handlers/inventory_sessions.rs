@@ -375,7 +375,7 @@ pub async fn report(
             ]
         })
         .collect();
-    Ok(Table {
+    Table {
         name: format!("inventario-{}", d.session.started_at.format("%Y-%m-%d")),
         headers: [
             "Codice",
@@ -400,7 +400,7 @@ pub async fn report(
         ),
         &signers,
     )
-    .await?)
+    .await
 }
 
 #[cfg(test)]
