@@ -2438,9 +2438,20 @@ async fn liste_d_ingresso_volontari_e_senza_rete(app: laravel::Application) {
         scan(&gate, "NONESISTE123".into()).await["result"],
         "unknown"
     );
+    // la giornata italiana, non quella UTC: fra mezzanotte e l'una un turno di oggi è ancora ieri in UTC
+    let midnight = |d: chrono::NaiveDate| {
+        d.and_hms_opt(0, 0, 0)
+            .unwrap()
+            .and_local_timezone(chrono_tz::Europe::Rome)
+            .single()
+            .unwrap()
+            .with_timezone(&chrono::Utc)
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    };
     let day = format!(
-        "/api/bookings?from={today}T00:00:00Z&to={}T00:00:00Z",
-        today + chrono::Duration::days(1)
+        "/api/bookings?from={}&to={}",
+        midnight(today),
+        midnight(today + chrono::Duration::days(1))
     );
     let listed = ok(call(&ctx, &c, "GET", &day, None).await);
     let entered = listed
