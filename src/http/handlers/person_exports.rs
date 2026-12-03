@@ -1,7 +1,8 @@
 //! Elenco delle persone in CSV, Excel o PDF, con le colonne scelte e la ricerca dell'elenco.
 
+use crate::http::Query;
 use axum::response::Response;
-use laravel::prelude::{Authorizable as _, Inject, Query};
+use laravel::prelude::{Authorizable as _, Inject};
 use serde_json::json;
 
 use crate::AppState;

@@ -1,9 +1,10 @@
 //! Proposta per il ritiro da un'iscrizione: cosa liberano le rate e il rimborso proposto.
 
+use crate::http::Query;
 use crate::sql::Fetch as _;
 use chrono::NaiveDate;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params, Query};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;

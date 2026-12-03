@@ -1,9 +1,9 @@
 //! La configurazione dell'ente esportata in YAML: riferimenti per codice, niente dati delle
 //! persone né segreti.
 
+use crate::http::Query;
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use laravel::prelude::Query;
 use serde_json::json;
 
 use crate::actions::config::record;

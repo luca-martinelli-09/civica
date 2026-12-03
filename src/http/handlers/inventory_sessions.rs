@@ -4,12 +4,13 @@
 //! se si vuole, ubicazione e condizione dei cambiati si aggiornano. Il verbale si scarica.
 //! Permesso `inventory.manage`.
 
+use crate::http::Query;
 use crate::http::Valid;
 use crate::sql::Fetch as _;
 use axum::response::Response;
 use chrono::{DateTime, Utc};
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Inject, Params, Query};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

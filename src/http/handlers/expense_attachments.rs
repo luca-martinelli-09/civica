@@ -1,10 +1,11 @@
 //! Giustificativi delle spese.
 
+use crate::http::Query;
 use axum::body::Bytes;
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
 use laravel::http::NoContent;
-use laravel::prelude::{Authorizable as _, Params, Query};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use laravel::model::row;

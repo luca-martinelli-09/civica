@@ -1,7 +1,8 @@
 //! Il controllo del proxy prima di emettere un certificato per un dominio.
 
+use crate::http::Query;
 use laravel::db::{self, col};
-use laravel::prelude::{Inject, Query, StatusCode};
+use laravel::prelude::{Inject, StatusCode};
 
 use crate::AppState;
 use crate::models::TenantDomain;

@@ -1,7 +1,8 @@
 //! Il compenso di un periodo calcolato dal registro (lezioni e minuti svolti).
 
+use crate::http::Query;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params, Query};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::staff::{CompensationPreview, preview_of};

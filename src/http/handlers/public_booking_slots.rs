@@ -1,7 +1,8 @@
 //! Gli orari per cambiare data a una prenotazione dal link firmato, senza accesso.
 
+use crate::http::Query;
 use laravel::http::Json;
-use laravel::prelude::{Params, Query};
+use laravel::prelude::Params;
 
 use crate::actions::bookings::{DayQuery, Slot, slots_of};
 use crate::error::ErrorBody;

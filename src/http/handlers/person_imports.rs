@@ -1,8 +1,9 @@
 //! Import di persone da un file CSV o XLSX, con l'anteprima degli errori riga per riga.
 
+use crate::http::Query;
 use axum::body::Bytes;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Query};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 
 use crate::actions::person_io::{checked, field_for, insert_checked, row_input, text};

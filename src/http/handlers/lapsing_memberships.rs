@@ -1,7 +1,7 @@
 //! Soci scaduti oltre la tolleranza: l'elenco proposto al consiglio per la decadenza.
 
+use crate::http::Query;
 use laravel::http::Json;
-use laravel::prelude::Query;
 
 use crate::auth::CurrentAccount;
 use crate::http::handlers::membership_ratifications::{EntityFilter, members_where};

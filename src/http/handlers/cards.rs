@@ -1,13 +1,14 @@
 //! Tessere di affiliazione: per persona, ente di affiliazione, unità e stagione, con numero, tipo,
 //! validità e assicurazione. L'esportazione dà il file da caricare sul portale dell'ente di affiliazione.
 
+use crate::http::Query;
 use crate::http::Valid;
 use crate::sql::Fetch as _;
 use axum::response::Response;
 use chrono::NaiveDate;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Inject, Query};
+use laravel::prelude::{Authorizable as _, Inject};
 use serde::Serialize;
 use uuid::Uuid;
 

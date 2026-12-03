@@ -1,7 +1,8 @@
 //! Le prenotazioni di uno spazio come file.
 
+use crate::http::Query;
 use axum::response::Response;
-use laravel::prelude::{Authorizable as _, Inject, Params, Query};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use uuid::Uuid;
 
 use crate::AppState;

@@ -1,8 +1,8 @@
 //! Accessi falliti di tutta la piattaforma, per la console: per ente e per indirizzo, con gli allarmi.
 
+use crate::http::Query;
 use laravel::db;
 use laravel::http::Json;
-use laravel::prelude::Query;
 use serde::Serialize;
 
 use crate::auth::Operator;

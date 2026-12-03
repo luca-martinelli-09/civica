@@ -1,10 +1,11 @@
 //! Gli enti della piattaforma visti dalla console: elenco e stato.
 
+use crate::http::Query;
 use crate::http::Valid;
 use chrono::{DateTime, Utc};
 use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Params, Query};
+use laravel::prelude::Params;
 use serde::Serialize;
 use uuid::Uuid;
 

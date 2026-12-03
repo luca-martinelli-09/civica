@@ -1,10 +1,11 @@
 //! Campi personalizzati (analisi §17.6): l'ente aggiunge "Sa nuotare" o la scheda sanitaria senza
 //! sviluppo. Le classi di riservatezza sono in `actions::custom_fields`.
 
+use crate::http::Query;
 use crate::http::Valid;
 use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
-use laravel::prelude::{Authorizable as _, Params, Query};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

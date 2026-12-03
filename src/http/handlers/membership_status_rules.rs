@@ -1,10 +1,11 @@
 //! Regole di stato dei soci di un'entità, con l'anteprima di chi cambia stato prima di salvarle.
 
+use crate::http::Query;
 use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::db::{self, col};
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params, Query};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

@@ -682,5 +682,13 @@ in `src/actions/<dominio>.rs`; corpi con `Valid<T>`, query con `#[laravel::query
 - Comportamenti cambiati nella fase, tutti piccoli: un id inesistente dà 404 prima del 403/400
   dove c'è il binding del modello; un corpo malformato è un 400 `request.invalid` in JSON invece
   del rifiuto in testo di axum; nelle query di Laravel un valore non valido in un campo facoltativo
-  diventa assente invece di un 400 (non nell'API pubblica); con le regole `required` sui nomi, a
+  diventava assente invece di un 400, finché `crate::http::Query` non è tornata severa (vedi sotto); con le regole `required` sui nomi, a
   più errori insieme vince quello della regola; le ore locali senza secondi sono accettate.
+- Dopo la revisione (3/12/2026): `crate::http::Query<T>` legge la query in modo severo come faceva
+  `Query` di axum (400 `request.invalid` se un valore non si legge) e poi passa a quella di
+  Laravel per le regole. Quella di Laravel scartava in silenzio i valori non validi dei campi
+  facoltativi: `/movements?from=2026-1-5&format=xlsx` esportava tutta la prima nota. Test:
+  `prima_nota::filtro_non_valido_e_un_errore`. I limiti per IP di `guard.rs` confrontavano il
+  percorso esatto, ma il router di Laravel ignora le barre finali: `POST /api/auth/login/`
+  arrivava al login senza contare. Ora le barre finali si tolgono prima del confronto (test in
+  `guard.rs`, provato dal vivo: 30 tentativi e poi 429 con e senza barra).

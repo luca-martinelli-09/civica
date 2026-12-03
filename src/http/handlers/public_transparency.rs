@@ -3,10 +3,10 @@
 //! obblighi di pubblicazione da far rivedere a un commercialista [S]: qui si pubblica tutto ciò che
 //! è segnato da pubblicare.
 
+use crate::http::Query;
 use crate::sql::Fetch as _;
 use chrono::NaiveDate;
 use laravel::http::Json;
-use laravel::prelude::Query;
 use serde::{Deserialize, Serialize};
 
 use crate::models::LegalEntity;

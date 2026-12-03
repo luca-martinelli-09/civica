@@ -1,10 +1,11 @@
 //! Soci entrati al pagamento e da ratificare dal consiglio, e la ratifica in blocco con la delibera.
 
+use crate::http::Query;
 use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::{Json, NoContent};
 use laravel::model::update;
-use laravel::prelude::{Authorizable as _, Query};
+use laravel::prelude::Authorizable as _;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;

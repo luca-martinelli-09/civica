@@ -1,8 +1,9 @@
 //! Detrazioni dell'anno di tutti i paganti, anche come file.
 
+use crate::http::Query;
 use axum::response::Response;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Inject, Query};
+use laravel::prelude::{Authorizable as _, Inject};
 use uuid::Uuid;
 
 use crate::AppState;

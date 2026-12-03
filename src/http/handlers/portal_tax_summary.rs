@@ -1,8 +1,8 @@
 //! Il riepilogo per il 730 di chi accede, come pagante.
 
+use crate::http::Query;
 use chrono::Datelike;
 use laravel::http::Json;
-use laravel::prelude::Query;
 
 use crate::auth::CurrentAccount;
 

@@ -3,7 +3,8 @@
 pub mod handlers;
 
 use axum::body::Body;
-use axum::extract::FromRequest;
+use axum::extract::{FromRequest, FromRequestParts};
+use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use laravel::validation::ValidatesRequest;
 use serde::de::DeserializeOwned;
@@ -31,6 +32,33 @@ where
         let laravel::prelude::Valid(input) =
             laravel::prelude::Valid::<T>::from_request(req, state).await?;
         Ok(Self(input))
+    }
+}
+
+/// La query validata, come `Query` di Laravel, ma severa come era `Query` di axum: un valore che
+/// non si legge (`?from=2026-1-5`, `?space_id=abc`) è un 400 `request.invalid`. Quello di Laravel
+/// lo scarta in silenzio nei campi facoltativi, e un filtro scartato allarga la risposta (un
+/// export di tutta la prima nota invece di un mese).
+#[derive(Debug)]
+pub struct Query<T>(pub T);
+
+impl<S, T> FromRequestParts<S> for Query<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned + laravel::http::QueryInput + Send,
+{
+    type Rejection = laravel::Error;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> laravel::Result<Self> {
+        if axum::extract::Query::<T>::try_from_uri(&parts.uri).is_err() {
+            return Err(laravel::abort_with(
+                StatusCode::BAD_REQUEST,
+                "request.invalid",
+            ));
+        }
+        let laravel::http::Query(query) =
+            laravel::http::Query::<T>::from_request_parts(parts, state).await?;
+        Ok(Self(query))
     }
 }
 

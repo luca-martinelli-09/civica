@@ -1,7 +1,8 @@
 //! Il libro soci da stampare o conservare.
 
+use crate::http::Query;
 use axum::response::Response;
-use laravel::prelude::{Authorizable as _, Inject, Query};
+use laravel::prelude::{Authorizable as _, Inject};
 use uuid::Uuid;
 
 use crate::AppState;

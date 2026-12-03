@@ -1,9 +1,10 @@
 //! Organizzazioni esterne: Comuni, aziende, parrocchie, associazioni, con i dati per la fattura.
 
+use crate::http::Query;
 use crate::http::Valid;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Query};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

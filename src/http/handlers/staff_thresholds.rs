@@ -1,9 +1,10 @@
 //! Soglie del lavoro sportivo (5.000 e 15.000 € l'anno, compresi i compensi dichiarati presso
 //! altri enti) come avvisi, mai blocchi [S].
 
+use crate::http::Query;
 use crate::sql::Fetch as _;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Query};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

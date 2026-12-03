@@ -3,9 +3,10 @@
 //! dice se può entrare, con lo stato HTTP che un lettore sa interpretare (200 entra, 409 già
 //! entrata, 404 sconosciuta, 422 non valida qui).
 
+use crate::http::Query;
 use laravel::db::{self, col, values};
 use laravel::http::{IntoResponse as _, Json, Response};
-use laravel::prelude::{Params, Query, StatusCode};
+use laravel::prelude::{Params, StatusCode};
 
 use crate::error::AppError;
 use crate::http::handlers::inbound_hooks::hash;

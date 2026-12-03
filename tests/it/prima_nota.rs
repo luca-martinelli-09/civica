@@ -303,3 +303,31 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
     .await);
     assert!(by_tag.as_array().unwrap().is_empty());
 }
+
+/// Un filtro che non si legge è un 400, non un filtro tolto: altrimenti l'elenco (o l'export)
+/// conterrebbe tutta la prima nota invece del periodo chiesto.
+#[laravel::test]
+async fn filtro_non_valido_e_un_errore(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    for path in [
+        "/api/movements?from=2026-1-5&to=2026-01-31",
+        "/api/movements?cash_account_id=abc",
+    ] {
+        let r = call(&ctx, &c, "GET", path, None).await;
+        assert_eq!(r.status, axum::http::StatusCode::BAD_REQUEST, "{path}");
+        assert_eq!(r.body["error"]["code"], "request.invalid", "{path}");
+    }
+    let r = call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/movements?from=2026-01-05&to=2026-01-31",
+        None,
+    )
+    .await;
+    assert_eq!(r.status, axum::http::StatusCode::OK);
+}

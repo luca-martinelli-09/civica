@@ -1,7 +1,8 @@
 //! Gli orari di un giorno di uno spazio aperto a tutti, senza accesso.
 
+use crate::http::Query;
 use laravel::http::Json;
-use laravel::prelude::{Params, Query};
+use laravel::prelude::Params;
 use uuid::Uuid;
 
 use crate::actions::bookings::{DayQuery, Slot, slots_of};

@@ -1,7 +1,8 @@
 //! Etichette degli indirizzi da stampare, con la ricerca e l'ordine dell'elenco delle persone.
 
+use crate::http::Query;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Query};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;

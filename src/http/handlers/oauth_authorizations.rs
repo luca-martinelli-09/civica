@@ -1,13 +1,14 @@
 //! Il consenso a un client MCP, dalla pagina `/autorizza` del frontend dopo il normale accesso:
 //! che cosa chiede il client, e la decisione che dà il codice di autorizzazione (PKCE S256).
 
+use crate::http::Query;
 use axum::http::HeaderMap;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::db::{self, values};
 use laravel::http::Json;
 use laravel::model::create;
-use laravel::prelude::{Inject, Query, Request};
+use laravel::prelude::{Inject, Request};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

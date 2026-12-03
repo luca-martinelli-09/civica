@@ -1,8 +1,8 @@
 //! Ore dello staff in un periodo, dalle occorrenze registrate.
 
+use crate::http::Query;
 use crate::sql::Fetch as _;
 use laravel::http::Json;
-use laravel::prelude::Query;
 use serde::Serialize;
 use uuid::Uuid;
 

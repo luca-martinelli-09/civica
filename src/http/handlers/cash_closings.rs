@@ -2,11 +2,12 @@
 //! per un'entità dall'ultima chiusura, conta la cassa e la chiude; la differenza resta nello storico.
 //! Un incasso in contanti entra in una chiusura sola.
 
+use crate::http::Query;
 use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::{DateTime, NaiveDate, Utc};
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Query};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

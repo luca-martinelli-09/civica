@@ -1,9 +1,10 @@
 //! Soci diventati maggiorenni in una categoria da minorenne: la proposta di cambio categoria.
 
+use crate::http::Query;
 use crate::sql::Fetch as _;
 use chrono::NaiveDate;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Query};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

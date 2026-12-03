@@ -1,9 +1,10 @@
 //! Chi non ha accettato la versione in vigore del codice di condotta.
 
+use crate::http::Query;
 use crate::sql::Fetch as _;
 use chrono::{DateTime, Utc};
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Query};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

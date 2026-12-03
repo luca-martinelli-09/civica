@@ -1,7 +1,7 @@
 //! Comuni per l'autocompletamento del luogo di nascita.
 
+use crate::http::Query;
 use laravel::http::Json;
-use laravel::prelude::Query;
 
 use crate::actions::places::search;
 use crate::auth::CurrentAccount;

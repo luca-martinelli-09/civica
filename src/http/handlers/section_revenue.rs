@@ -1,9 +1,10 @@
 //! Incassi per sezione di un periodo, anche come file, e la quadratura con atteso, ricevute,
 //! storni e rimborsi. Il calcolo per sezione è in `actions::section_revenue`.
 
+use crate::http::Query;
 use crate::sql::Fetch as _;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Inject, Query};
+use laravel::prelude::{Authorizable as _, Inject};
 use std::collections::BTreeMap;
 
 use axum::response::Response;

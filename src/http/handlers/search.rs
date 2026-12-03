@@ -1,8 +1,9 @@
 //! Ricerca globale (barra in alto).
 
+use crate::http::Query;
 use laravel::db;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable, Query};
+use laravel::prelude::Authorizable;
 
 use crate::actions::persons::like_escape;
 use crate::auth::CurrentAccount;

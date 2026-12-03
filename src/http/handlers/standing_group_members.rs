@@ -1,12 +1,13 @@
 //! Chi fa parte di un gruppo stabile, con la posizione e il periodo: un passaggio di gruppo o di
 //! posizione chiude il periodo e ne apre uno nuovo, e lo storico resta.
 
+use crate::http::Query;
 use crate::http::Valid;
 use chrono::{Days, NaiveDate};
 use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update as save};
-use laravel::prelude::{Authorizable as _, Params, Query};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

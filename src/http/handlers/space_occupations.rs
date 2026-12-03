@@ -1,9 +1,10 @@
 //! Le occupazioni di uno spazio in un intervallo.
 
+use crate::http::Query;
 use crate::sql::Fetch as _;
 use chrono::{DateTime, Utc};
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params, Query};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

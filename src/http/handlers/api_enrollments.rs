@@ -1,9 +1,9 @@
 //! API pubblica: le iscrizioni dell'ente, con una chiave che ha `enrollments.read`.
 
+use crate::http::Query;
 use axum::http::HeaderMap;
 use chrono::{DateTime, NaiveDate, Utc};
 use laravel::http::Json;
-use laravel::prelude::Query;
 use serde::Serialize;
 use uuid::Uuid;
 

@@ -1,9 +1,10 @@
 //! Rate da pagare, scadute e in scadenza (lo scadenzario, analisi M6).
 
+use crate::http::Query;
 use crate::sql::Fetch as _;
 use chrono::NaiveDate;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Query};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;

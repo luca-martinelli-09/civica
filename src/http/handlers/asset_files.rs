@@ -2,6 +2,7 @@
 //! 10 MB riconosciuti dai primi byte, come i documenti della persona. Li carica e li toglie chi
 //! gestisce l'inventario; li vede chi vede le persone.
 
+use crate::http::Query;
 use crate::sql::Fetch as _;
 use axum::body::Bytes;
 use axum::http::header;
@@ -9,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Params, Query};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

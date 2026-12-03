@@ -1,10 +1,11 @@
 //! Accesso con Google e Microsoft (OpenID Connect, codice con PKCE): l'inizio sul dominio dell'ente
 //! e il ritorno sull'indirizzo della piattaforma. Le regole sono in `actions::sso`.
 
+use crate::http::Query;
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Redirect, Response};
 use laravel::db::{self, values};
-use laravel::prelude::{Inject, Params, Query};
+use laravel::prelude::{Inject, Params};
 
 use crate::AppState;
 use crate::actions::domains::{safe_next, url_escape};

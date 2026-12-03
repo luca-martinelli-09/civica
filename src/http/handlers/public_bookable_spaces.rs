@@ -1,7 +1,7 @@
 //! Gli spazi che si prenotano senza accesso.
 
+use crate::http::Query;
 use laravel::http::Json;
-use laravel::prelude::Query;
 
 use crate::actions::bookings::{BookableSpace, bookable_spaces};
 use crate::http::handlers::bookable_spaces::OnlySpace;

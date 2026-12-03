@@ -2,12 +2,13 @@
 //! annullare, confermare, rifiutare e cambiare stato. La logica è in `actions::bookings` e
 //! `booking_flow`.
 
+use crate::http::Query;
 use crate::http::Valid;
 use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use chrono::{Duration, Utc};
 use laravel::http::{Created, Json, NoContent};
-use laravel::prelude::{Authorizable as _, Inject, Params, Query};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 
 use crate::AppState;
 use crate::actions::bookings::{

@@ -11,7 +11,7 @@ prima di toccare un'area, e tenerlo aggiornato.
   (registrazione in Laravel e nel contratto OpenAPI di utoipa, `operationId` = `risorsa.azione`) è in `src/routes/mod.rs`.
 - `src/http/handlers/<risorsa>.rs` — gli handler, uno per risorsa, con le azioni `index`, `show`,
   `store`, `update`, `destroy` (o un verbo chiaro); input con `crate::http::Valid<T>`, query con
-  `Query<T>`, parametri con `Params<T>` o il binding del modello, stato con `Inject<AppState>`.
+  `crate::http::Query<T>` (severa: un valore che non si legge è un 400), parametri con `Params<T>` o il binding del modello, stato con `Inject<AppState>`.
 - `src/actions/<dominio>.rs` — la logica usata da più handler, job, comandi o test; non importa dagli handler.
 - `src/models/` — i modelli (`#[model]`), con la loro policy e factory nello stesso file.
 - `src/<modulo>.rs` — i moduli che non sono handler: auth, tenancy, job, consegna, crypto, sql, permessi…
@@ -39,6 +39,10 @@ prima di toccare un'area, e tenerlo aggiornato.
   JSON), mai il `Valid` di Laravel, che accetta anche i moduli HTML inviabili da un'altra pagina
   dello stesso sito; chi legge `request.json()` chiama prima `crate::http::require_json`.
   `SpoofMethods` è tolto (`_method`). Eccezioni: le rotte OAuth della RFC e il fornitore SSO finto.
+  Allo stesso modo le query passano da `crate::http::Query<T>`, mai dal `Query` di Laravel, che nei
+  campi facoltativi scarta i valori non validi e allarga la risposta senza dirlo.
+- **Limiti per IP** (`guard.rs`): il percorso si confronta senza barre finali, che il router di
+  Laravel ignora.
 - **Date**: i modelli usano `laravel::time` (jiff), il contratto chrono; si converte con `support::time`.
 
 ## Comandi

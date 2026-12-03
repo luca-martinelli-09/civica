@@ -1,9 +1,10 @@
 //! Le etichette dei beni da stampare, col QR.
 
+use crate::http::Query;
 use axum::http::HeaderMap;
 use laravel::db::{self, col};
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Inject, Query};
+use laravel::prelude::{Authorizable as _, Inject};
 use serde::Serialize;
 
 use crate::AppState;

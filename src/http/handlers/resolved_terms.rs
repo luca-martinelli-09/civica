@@ -1,7 +1,8 @@
 //! Il vocabolario valido per l'ente o per un'unità, con il livello da cui viene ogni termine.
 
+use crate::http::Query;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Query};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;

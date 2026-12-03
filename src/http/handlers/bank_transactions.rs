@@ -5,11 +5,12 @@
 //! cognome nella causale, e la segreteria conferma (`bank_transaction_matches`). Le altre righe si
 //! assegnano a mano (`bank_transaction_assignments`).
 
+use crate::http::Query;
 use crate::sql::Fetch as _;
 use axum::body::Bytes;
 use chrono::NaiveDate;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Query};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

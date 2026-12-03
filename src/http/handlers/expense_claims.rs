@@ -1,10 +1,10 @@
 //! I rimborsi spese dello staff (documentati o autocertificati), approvati dal tesoriere e pagati
 //! nella distinta dei compensi.
 
+use crate::http::Query;
 use chrono::NaiveDate;
 use laravel::db;
 use laravel::http::Json;
-use laravel::prelude::Query;
 use serde::Serialize;
 use uuid::Uuid;
 

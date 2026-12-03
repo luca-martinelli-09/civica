@@ -1,7 +1,8 @@
 //! Il registro di una persona della famiglia: lezioni, presenze, argomenti e compiti.
 
+use crate::http::Query;
 use laravel::http::Json;
-use laravel::prelude::{Params, Query};
+use laravel::prelude::Params;
 use uuid::Uuid;
 
 use crate::actions::portal::visible;
