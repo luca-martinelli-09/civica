@@ -4816,7 +4816,7 @@ export interface paths {
          * Registra un incasso manuale e lo ripartisce sulle rate scelte, dalla più vecchia.
          *     Permesso `payment.record`.
          */
-        post: operations["payments.record"];
+        post: operations["payments.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4893,7 +4893,7 @@ export interface paths {
          *     col credito torna sul conto, un bonifico dell'estratto conto torna da abbinare. Permesso
          *     `payment.void`.
          */
-        post: operations["payments.void"];
+        post: operations["payment_voids.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5594,7 +5594,7 @@ export interface paths {
             cookie?: never;
         };
         /** Incassi che riguardano la persona: pagati da lei o ripartiti sulle sue rate. Permesso `person.read`. */
-        get: operations["payments.of_person"];
+        get: operations["person_payments.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -24783,7 +24783,7 @@ export interface operations {
             };
         };
     };
-    "payments.record": {
+    "payments.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -24919,7 +24919,7 @@ export interface operations {
             };
         };
     };
-    "payments.void": {
+    "payment_voids.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -26522,7 +26522,7 @@ export interface operations {
             };
         };
     };
-    "payments.of_person": {
+    "person_payments.index": {
         parameters: {
             query?: never;
             header?: never;

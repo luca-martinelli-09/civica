@@ -15940,7 +15940,7 @@
           "money"
         ],
         "summary": "Registra un incasso manuale e lo ripartisce sulle rate scelte, dalla più vecchia.\nPermesso `payment.record`.",
-        "operationId": "payments.record",
+        "operationId": "payments.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16146,7 +16146,7 @@
           "money"
         ],
         "summary": "Annulla un incasso manuale registrato per errore: non si cancella, passa ad annullato con motivo\ne autore. Le rate tornano da pagare, la ricevuta si storna con una nota di credito, un pagamento\ncol credito torna sul conto, un bonifico dell'estratto conto torna da abbinare. Permesso\n`payment.void`.",
-        "operationId": "payments.void",
+        "operationId": "payment_voids.store",
         "parameters": [
           {
             "name": "payment",
@@ -18646,7 +18646,7 @@
           "money"
         ],
         "summary": "Incassi che riguardano la persona: pagati da lei o ripartiti sulle sue rate. Permesso `person.read`.",
-        "operationId": "payments.of_person",
+        "operationId": "person_payments.index",
         "parameters": [
           {
             "name": "person",

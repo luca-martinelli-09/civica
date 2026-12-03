@@ -160,7 +160,7 @@ pub(crate) async fn start(
         .filter(|o| o.1 > 0)
         .map(|(installment, due, _)| (*installment, *due))
         .collect();
-    crate::payments::allocate_to(id, &parts).await?;
+    crate::actions::payments::allocate_to(id, &parts).await?;
     Ok(Checkout {
         payment_id: id,
         checkout_url,

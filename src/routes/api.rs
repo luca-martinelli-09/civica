@@ -21,16 +21,16 @@ use crate::http::handlers::{
     membership_types, memberships, merges, my_locale, national_holidays, not_duplicates, notes,
     notices, offer_addons, offer_enrollment_bulk, offer_enrollments, offer_options, offer_prices,
     offer_requirements, offer_rule_previews, offer_type_requirements, offer_types, offers,
-    option_lists, organizations, person_access, person_anonymizations, person_cards,
-    person_charges, person_checks, person_conditions, person_consents, person_custom_values,
-    person_data_exports, person_documents, person_exports, person_imports, person_issued_documents,
-    person_labels, person_relations, person_relationships, person_standing_groups, persons,
-    portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
-    public_widget_origins, public_widgets, relation_types, relationship_types, resolved_terms,
-    revenue_categories, revenue_natures, role_assignments, roles, search, seasons, site,
-    standing_group_members, standing_groups, structure, tenant_exports, tenant_language,
-    tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units, widget_origins,
-    widgets,
+    option_lists, organizations, payment_voids, payments, person_access, person_anonymizations,
+    person_cards, person_charges, person_checks, person_conditions, person_consents,
+    person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
+    person_issued_documents, person_labels, person_payments, person_relations,
+    person_relationships, person_standing_groups, persons, portal_document_files,
+    portal_document_requests, price_lists, price_rules, profiles, public_widget_origins,
+    public_widgets, relation_types, relationship_types, resolved_terms, revenue_categories,
+    revenue_natures, role_assignments, roles, search, seasons, site, standing_group_members,
+    standing_groups, structure, tenant_exports, tenant_language, tenant_modules, terms, timeline,
+    tls_ask, trashed_persons, unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -363,8 +363,8 @@ fn routes_2() -> Api {
         .routes(routes!(offer_prices::index, offer_prices::update))
         .routes(routes!(installment_plans::index, installment_plans::update))
         .routes(routes!(person_charges::index, person_charges::store))
-        .routes(routes!(payments::record))
-        .routes(routes!(payments::of_person))
+        .routes(routes!(payments::store))
+        .routes(routes!(person_payments::index))
         .routes(routes!(receipts::create))
         .routes(routes!(receipts::reissue))
         .routes(routes!(receipts::pdf))
@@ -379,7 +379,7 @@ fn routes_2() -> Api {
         .routes(routes!(providers::checkout))
         .routes(routes!(providers::fake_webhook))
         .routes(routes!(providers::fake_checkout))
-        .routes(routes!(payments::void))
+        .routes(routes!(payment_voids::store))
         .routes(routes!(donations::record))
         .routes(routes!(portal::family_of_me))
         .routes(routes!(children::store))

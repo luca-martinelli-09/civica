@@ -1,0 +1,173 @@
+//! Incassi registrati dalla segreteria (contanti, bonifico, POS, assegno) e ripartiti sulle rate,
+//! dalla più vecchia (analisi M6, M7). Il vincolo differito del database impedisce di coprire una
+//! rata o di ripartire un incasso oltre il suo importo; gli incassi online arrivano con i provider.
+
+use crate::sql::Fetch as _;
+use laravel::http::Created;
+use laravel::prelude::{Authorizable as _, Inject, Valid};
+use serde::Serialize;
+use uuid::Uuid;
+
+use laravel::model::create;
+
+use crate::AppState;
+use crate::actions::payments::{MANUAL_METHODS, allocate, allocate_to};
+use crate::auth::CurrentAccount;
+use crate::error::{AppError, ErrorBody};
+use crate::models::{self, PaymentPolicy};
+use crate::support::time::to_naive;
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct PaymentInput {
+    /// Chi paga: serve sulla ricevuta per la detrazione. Assente solo per un voucher.
+    #[serde(default)]
+    pub payer_person_id: Option<Uuid>,
+    /// Chi paga per un voucher (Comune, Regione, chi dà una borsa di studio).
+    #[serde(default)]
+    pub payer_organization_id: Option<Uuid>,
+    /// `cash`, `bank_transfer`, `pos`, `check`, `credit`, `voucher` (quota pagata da terzi), `other`.
+    pub method: String,
+    pub amount_cents: i64,
+    #[schema(value_type = NaiveDate)]
+    pub received_on: laravel::time::civil::Date,
+    #[serde(default)]
+    pub note: Option<String>,
+    /// Rate da coprire: l'importo va alle più vecchie per prime.
+    pub installment_ids: Vec<Uuid>,
+    /// Emette subito la ricevuta (predefinito).
+    #[serde(default = "yes")]
+    pub issue_receipt: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct PaymentSaved {
+    pub id: Uuid,
+    /// Ricevuta emessa con l'incasso.
+    pub receipt: Option<crate::receipts::Receipt>,
+    /// Rate pagate per intero con questo incasso.
+    pub settled: usize,
+}
+
+/// Registra un incasso manuale e lo ripartisce sulle rate scelte, dalla più vecchia.
+/// Permesso `payment.record`.
+#[utoipa::path(post, path = "/payments", tag = "money", request_body = PaymentInput,
+    security(("session" = [])),
+    responses((status = 201, body = PaymentSaved),
+              (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)")))]
+pub async fn store(
+    state: Inject<AppState>,
+    current: CurrentAccount,
+    headers: axum::http::HeaderMap,
+    Valid(p): Valid<PaymentInput>,
+) -> laravel::Result<Created<PaymentSaved>> {
+    let invalid = |d: &str| AppError::PaymentInvalid(d.into());
+    if !MANUAL_METHODS.contains(&p.method.as_str()) {
+        return Err(invalid("metodo").into());
+    }
+    if p.amount_cents <= 0 || p.installment_ids.is_empty() {
+        return Err(invalid("importo e rate").into());
+    }
+    // il voucher lo paga un'organizzazione; tutto il resto una persona
+    let payer_ok = match p.method.as_str() {
+        "voucher" => p.payer_organization_id.is_some() && p.payer_person_id.is_none(),
+        _ => p.payer_person_id.is_some() && p.payer_organization_id.is_none(),
+    };
+    if !payer_ok {
+        return Err(invalid("chi paga: una persona, o un'organizzazione per un voucher").into());
+    }
+    current.authorize(PaymentPolicy::record, ()).await?;
+    // la ricevuta prende questa data e il numero del suo anno: un 2062 scritto per errore aprirebbe
+    // una serie nuova
+    if to_naive(p.received_on) > crate::tenancy::today().await? {
+        return Err(invalid("data dell'incasso nel futuro").into());
+    }
+    // residuo di ogni rata, bloccata per l'incasso; prima le più vecchie
+    // SQL: lucchetto sulle rate (`for update of i`) col residuo dagli incassi validi
+    let open: Vec<(Uuid, i64, Uuid)> = crate::sql::query(
+        "select i.id,
+                i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
+                                           join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
+                                           where pa.installment_id = i.id and p.status not in ('failed', 'cancelled')), 0)::bigint,
+                c.legal_entity_id
+         from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
+         where i.id = any($1) and i.cancelled_at is null and c.cancelled_at is null
+         order by i.due_date, c.created_at, i.seq
+         for update of i",
+    )
+    .bind(&p.installment_ids).all()
+    .await?;
+    if open.len() != p.installment_ids.len() {
+        return Err(invalid("rata annullata o sconosciuta").into());
+    }
+    let entity = open[0].2;
+    if open.iter().any(|(_, _, e)| *e != entity) {
+        return Err(invalid("rate di entità diverse: un incasso per entità").into());
+    }
+    let dues: Vec<(Uuid, i64)> = open.iter().map(|(id, due, _)| (*id, *due)).collect();
+    let parts = allocate(p.amount_cents, &dues).map_err(AppError::PaymentInvalid)?;
+    let id = create!(models::Payment {
+        legal_entity_id: entity,
+        payer_person_id: p.payer_person_id,
+        method: &p.method,
+        amount_cents: p.amount_cents,
+        status: "succeeded",
+        received_on: p.received_on,
+        recorded_by_account_id: current.id,
+        note: p
+            .note
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned),
+        payer_organization_id: p.payer_organization_id,
+    })
+    .await
+    .map_err(|e| {
+        if crate::sql::is_foreign_key_violation(&e) {
+            invalid("organizzazione sconosciuta")
+        } else {
+            e.into()
+        }
+    })?
+    .id;
+    if let (true, Some(payer)) = (p.method == "credit", p.payer_person_id) {
+        // il credito non muove denaro: si scala dal conto del pagante, e niente nuova ricevuta
+        current.authorize(PaymentPolicy::use_credit, ()).await?;
+        let (account, balance) = crate::credit::account(payer, entity).await?;
+        if balance < p.amount_cents {
+            return Err(invalid("credito insufficiente").into());
+        }
+        create!(models::PrepaidEntry {
+            prepaid_account_id: account,
+            amount_cents: -p.amount_cents,
+            origin: "use",
+            payment_id: id,
+        })
+        .await?;
+    }
+    allocate_to(id, &parts).await?;
+    let settled = parts
+        .iter()
+        .filter(|(i, a)| dues.iter().any(|(d, due)| d == i && due == a))
+        .count();
+    // né il credito né il voucher sono denaro della famiglia: niente ricevuta
+    let receipt = if p.issue_receipt && p.method != "credit" && p.method != "voucher" {
+        let origin = crate::recovery::origin(&headers, state.secure_cookies);
+        Some(crate::receipts::issue(&current.tenant, id, &origin).await?)
+    } else {
+        None
+    };
+    crate::booking_flow::confirm_paid(id).await?;
+    crate::membership_fees::confirm_paid(id).await?;
+    Ok(Created(PaymentSaved {
+        id,
+        receipt,
+        settled,
+    }))
+}

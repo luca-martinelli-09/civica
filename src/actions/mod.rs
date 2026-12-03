@@ -22,6 +22,7 @@ pub mod holidays;
 pub mod memberships;
 pub mod offer_types;
 pub mod offers;
+pub mod payments;
 pub mod person_io;
 pub mod persons;
 pub mod price_lists;

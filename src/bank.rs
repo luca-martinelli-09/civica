@@ -492,7 +492,8 @@ pub async fn confirm(
     if open.is_empty() || open.len() != m.installment_ids.len() {
         return Err(invalid("rate dell'entità"));
     }
-    let parts = crate::payments::allocate(amount, &open).map_err(AppError::PaymentInvalid)?;
+    let parts =
+        crate::actions::payments::allocate(amount, &open).map_err(AppError::PaymentInvalid)?;
     let payment = create!(models::Payment {
         legal_entity_id: entity,
         payer_person_id: m.payer_person_id,
@@ -506,7 +507,7 @@ pub async fn confirm(
     })
     .await?
     .id;
-    crate::payments::allocate_to(payment, &parts).await?;
+    crate::actions::payments::allocate_to(payment, &parts).await?;
     update!(models::BankTransaction::query().filter(models::BankTransaction::id.eq(id)) {
         payment_id: payment,
         matched_at: laravel::now().timestamp(),

@@ -108,7 +108,7 @@ pub async fn record(
     })
     .await?
     .id;
-    crate::payments::allocate_to(payment, &[(installment, d.amount_cents)]).await?;
+    crate::actions::payments::allocate_to(payment, &[(installment, d.amount_cents)]).await?;
 
     // la regola dell'entità: ETS prima di ASD; in contanti nessuna
     let rule: Option<(String, String)> = if d.method == "cash" {

@@ -66,7 +66,7 @@ pub async fn store(
     }
     // credito e voucher passano dalla loro funzione
     if paying
-        && (!crate::payments::MANUAL_METHODS.contains(&f.method.as_str())
+        && (!crate::actions::payments::MANUAL_METHODS.contains(&f.method.as_str())
             || ["credit", "voucher"].contains(&f.method.as_str()))
     {
         return Err(invalid("metodo").into());
@@ -168,7 +168,7 @@ pub async fn store(
         .await
         .map_err(|_| invalid("chi paga"))?
         .id;
-        crate::payments::allocate_to(payment, &[(installment, f.amount_cents)]).await?;
+        crate::actions::payments::allocate_to(payment, &[(installment, f.amount_cents)]).await?;
         if f.issue_receipt {
             let origin = crate::recovery::origin(&headers, state.secure_cookies);
             saved.receipt = Some(crate::receipts::issue(&current.tenant, payment, &origin).await?);

@@ -62,7 +62,6 @@ pub mod oauth;
 pub mod pagination;
 pub mod passes;
 pub mod passkeys;
-pub mod payments;
 pub mod pdf;
 pub mod permissions;
 pub mod places;

@@ -320,7 +320,7 @@ async fn pay(current: &CurrentAccount, row: &Row, c: &NewCharge<'_>) -> Result<U
     .await
     .map_err(|_| AppError::NotFound)?
     .id;
-    crate::payments::allocate_to(payment, &[(installment, row.amount)]).await?;
+    crate::actions::payments::allocate_to(payment, &[(installment, row.amount)]).await?;
     link(row.id, Link::Payment(payment)).await?;
     Ok(payment)
 }
