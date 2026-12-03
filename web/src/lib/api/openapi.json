@@ -6945,7 +6945,7 @@
           "money"
         ],
         "summary": "Nuovo preventivo. Permesso `payment.record`.",
-        "operationId": "estimates.create",
+        "operationId": "estimates.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7068,7 +7068,7 @@
           "money"
         ],
         "summary": "Trasforma il preventivo in fattura, con le stesse righe e la data di oggi; la fattura resta\ncollegata e il preventivo non cambia più. Permesso `payment.record`.",
-        "operationId": "estimates.to_invoice",
+        "operationId": "estimates.invoice",
         "parameters": [
           {
             "name": "estimate",
@@ -7178,7 +7178,7 @@
           "money"
         ],
         "summary": "Accetta, rifiuta o riapre un preventivo non ancora fatturato. Permesso `payment.record`.",
-        "operationId": "estimates.set_status",
+        "operationId": "estimates.change_status",
         "parameters": [
           {
             "name": "estimate",
@@ -15810,7 +15810,7 @@
           "money"
         ],
         "summary": "Preventivi a un'organizzazione, dai più recenti. Permesso `person.read`.",
-        "operationId": "estimates.of_organization",
+        "operationId": "organization_estimates.index",
         "parameters": [
           {
             "name": "organization",

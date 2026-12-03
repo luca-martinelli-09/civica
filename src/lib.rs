@@ -21,7 +21,6 @@ pub mod dns;
 pub mod donations;
 pub mod enrollment_summary;
 pub mod error;
-pub mod estimates;
 pub mod events;
 pub mod examples;
 pub mod exports;

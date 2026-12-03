@@ -2217,7 +2217,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuovo preventivo. Permesso `payment.record`. */
-        post: operations["estimates.create"];
+        post: operations["estimates.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2254,7 +2254,7 @@ export interface paths {
          * Trasforma il preventivo in fattura, con le stesse righe e la data di oggi; la fattura resta
          *     collegata e il preventivo non cambia più. Permesso `payment.record`.
          */
-        post: operations["estimates.to_invoice"];
+        post: operations["estimates.invoice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2288,7 +2288,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Accetta, rifiuta o riapre un preventivo non ancora fatturato. Permesso `payment.record`. */
-        post: operations["estimates.set_status"];
+        post: operations["estimates.change_status"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4757,7 +4757,7 @@ export interface paths {
             cookie?: never;
         };
         /** Preventivi a un'organizzazione, dai più recenti. Permesso `person.read`. */
-        get: operations["estimates.of_organization"];
+        get: operations["organization_estimates.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19251,7 +19251,7 @@ export interface operations {
             };
         };
     };
-    "estimates.create": {
+    "estimates.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -19333,7 +19333,7 @@ export interface operations {
             };
         };
     };
-    "estimates.to_invoice": {
+    "estimates.invoice": {
         parameters: {
             query?: never;
             header?: never;
@@ -19410,7 +19410,7 @@ export interface operations {
             };
         };
     };
-    "estimates.set_status": {
+    "estimates.change_status": {
         parameters: {
             query?: never;
             header?: never;
@@ -24705,7 +24705,7 @@ export interface operations {
             };
         };
     };
-    "estimates.of_organization": {
+    "organization_estimates.index": {
         parameters: {
             query?: never;
             header?: never;

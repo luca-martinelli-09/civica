@@ -5,18 +5,16 @@
 //! (stessi controlli, XML FatturaPA), collegandola al preventivo. Il PDF si compone con la carta
 //! intestata dell'entità.
 
-use crate::State;
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{Datelike, NaiveDate};
-use serde::{Deserialize, Serialize};
+use laravel::http::{Created, Json};
+use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::model::{create, update};
 
 use crate::AppState;
@@ -24,20 +22,24 @@ use crate::actions::invoices::{Invoice, InvoiceInput, InvoiceLine, check_lines, 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, PaymentPolicy};
-use crate::support::time::from_naive;
+use crate::support::time::{from_naive, to_naive};
 
 fn invalid(why: &str) -> AppError {
     AppError::InvoiceInvalid(why.into())
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct EstimateInput {
     pub legal_entity_id: Uuid,
     pub organization_id: Uuid,
     /// Predefinita oggi.
     #[serde(default)]
-    pub issued_on: Option<NaiveDate>,
-    pub valid_until: Option<NaiveDate>,
+    #[schema(value_type = Option<NaiveDate>)]
+    pub issued_on: Option<laravel::time::civil::Date>,
+    #[schema(value_type = Option<NaiveDate>)]
+    pub valid_until: Option<laravel::time::civil::Date>,
     pub lines: Vec<InvoiceLine>,
     pub notes: Option<String>,
 }
@@ -61,7 +63,7 @@ pub struct Estimate {
     pub invoice_number: Option<String>,
 }
 
-const ESTIMATES: &str = "select x.id, x.legal_entity_id, x.organization_id,
+pub(crate) const ESTIMATES: &str = "select x.id, x.legal_entity_id, x.organization_id,
             'P' || x.year || '/' || lpad(x.number::text, 4, '0') as number, x.issued_on, x.valid_until,
             x.lines, x.notes, x.total_cents, x.status, x.invoice_id,
             (select d.year || '/' || lpad(d.number::text, 4, '0') from fiscal_document d where d.id = x.invoice_id) as invoice_number
@@ -102,13 +104,13 @@ async fn one(id: Uuid) -> Result<Estimate, AppError> {
 #[utoipa::path(post, path = "/estimates", tag = "money", request_body = EstimateInput, security(("session" = [])),
     responses((status = 201, body = Estimate), (status = 400, body = ErrorBody, description = "`invoice.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
-pub async fn create(
+pub async fn store(
     current: CurrentAccount,
-    Json(e): Json<EstimateInput>,
-) -> Result<(StatusCode, Json<Estimate>), AppError> {
+    Valid(e): Valid<EstimateInput>,
+) -> laravel::Result<Created<Estimate>> {
     check(&e)?;
     current.authorize(PaymentPolicy::record, ()).await?;
-    let issued_on = match e.issued_on {
+    let issued_on = match e.issued_on.map(to_naive) {
         Some(d) => d,
         None => crate::tenancy::today().await?,
     };
@@ -129,7 +131,7 @@ pub async fn create(
         year,
         number,
         issued_on: from_naive(issued_on),
-        valid_until: e.valid_until.map(from_naive),
+        valid_until: e.valid_until,
         lines: json!(e.lines),
         notes: notes(&e),
         total_cents: total(&e.lines),
@@ -145,7 +147,7 @@ pub async fn create(
     })?
     .id;
     let saved = one(id).await?;
-    Ok((StatusCode::CREATED, Json(saved)))
+    Ok(Created(saved))
 }
 
 /// Modifica righe, validità e note di un preventivo aperto. Permesso `payment.record`.
@@ -155,9 +157,9 @@ pub async fn create(
               (status = 404, body = ErrorBody)))]
 pub async fn update(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(e): Json<EstimateInput>,
-) -> Result<Json<Estimate>, AppError> {
+    Params(id): Params<Uuid>,
+    Valid(e): Valid<EstimateInput>,
+) -> laravel::Result<Json<Estimate>> {
     check(&e)?;
     current.authorize(PaymentPolicy::record, ()).await?;
     let open = models::Estimate::query()
@@ -165,7 +167,7 @@ pub async fn update(
         .filter(models::Estimate::status.eq("open"));
     let done = update!(open {
         organization_id: e.organization_id,
-        valid_until: e.valid_until.map(from_naive),
+        valid_until: e.valid_until,
         lines: json!(e.lines),
         notes: notes(&e),
         total_cents: total(&e.lines),
@@ -173,13 +175,15 @@ pub async fn update(
     .await?;
     if done == 0 {
         one(id).await?;
-        return Err(invalid("si modifica solo un preventivo aperto"));
+        return Err(invalid("si modifica solo un preventivo aperto").into());
     }
     let saved = one(id).await?;
     Ok(Json(saved))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct EstimateStatus {
     /// `open`, `accepted` o `rejected`.
     pub status: String,
@@ -189,13 +193,13 @@ pub struct EstimateStatus {
 #[utoipa::path(post, path = "/estimates/{estimate}/status", tag = "money", params(("estimate" = Uuid, Path)),
     request_body = EstimateStatus, security(("session" = [])),
     responses((status = 200, body = Estimate), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
-pub async fn set_status(
+pub async fn change_status(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(s): Json<EstimateStatus>,
-) -> Result<Json<Estimate>, AppError> {
+    Params(id): Params<Uuid>,
+    Valid(s): Valid<EstimateStatus>,
+) -> laravel::Result<Json<Estimate>> {
     if !["open", "accepted", "rejected"].contains(&s.status.as_str()) {
-        return Err(invalid("stato: aperto, accettato o rifiutato"));
+        return Err(invalid("stato: aperto, accettato o rifiutato").into());
     }
     current.authorize(PaymentPolicy::record, ()).await?;
     let not_invoiced = models::Estimate::query()
@@ -204,7 +208,7 @@ pub async fn set_status(
     let done = update!(not_invoiced { status: &s.status }).await?;
     if done == 0 {
         one(id).await?;
-        return Err(invalid("il preventivo è già diventato una fattura"));
+        return Err(invalid("il preventivo è già diventato una fattura").into());
     }
     let saved = one(id).await?;
     Ok(Json(saved))
@@ -217,10 +221,10 @@ pub async fn set_status(
     responses((status = 201, body = Invoice),
               (status = 400, body = ErrorBody, description = "`invoice.invalid` (con `detail`): rifiutato, già fatturato, o fattura non valida"),
               (status = 404, body = ErrorBody)))]
-pub async fn to_invoice(
+pub async fn invoice(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<(StatusCode, Json<Invoice>), AppError> {
+    Params(id): Params<Uuid>,
+) -> laravel::Result<Created<Invoice>> {
     current.authorize(PaymentPolicy::record, ()).await?;
     // il lucchetto sul preventivo: due clic non fanno due fatture
     let estimate = models::Estimate::query()
@@ -237,8 +241,8 @@ pub async fn to_invoice(
     let lines: Vec<InvoiceLine> = serde_json::from_value(estimate.lines)
         .map_err(|err| AppError::Internal(err.to_string()))?;
     match status.as_str() {
-        "invoiced" => return Err(invalid("il preventivo è già diventato una fattura")),
-        "rejected" => return Err(invalid("il preventivo è stato rifiutato")),
+        "invoiced" => return Err(invalid("il preventivo è già diventato una fattura").into()),
+        "rejected" => return Err(invalid("il preventivo è stato rifiutato").into()),
         _ => {}
     }
     let invoice = crate::actions::invoices::create(InvoiceInput {
@@ -261,28 +265,10 @@ pub async fn to_invoice(
         json!({"invoice_id": invoice.id}),
     )
     .await?;
-    Ok((StatusCode::CREATED, Json(invoice)))
+    Ok(Created(invoice))
 }
 
-/// Preventivi a un'organizzazione, dai più recenti. Permesso `person.read`.
-#[utoipa::path(get, path = "/organizations/{organization}/estimates", tag = "money", params(("organization" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Vec<Estimate>)))]
-pub async fn of_organization(
-    current: CurrentAccount,
-    Path(organization): Path<Uuid>,
-) -> Result<Json<Vec<Estimate>>, AppError> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    // SQL: come sopra, per organizzazione
-    let rows = crate::sql::query_built(&format!(
-        "{ESTIMATES} where x.organization_id = $1 order by x.issued_on desc, x.number desc"
-    ))
-    .bind(organization)
-    .all()
-    .await?;
-    Ok(Json(rows))
-}
-
-const ESTIMATE_HTML: &str = include_str!("../templates/estimate.html");
+const ESTIMATE_HTML: &str = include_str!("../../../templates/estimate.html");
 
 /// Il preventivo in PDF, con la carta intestata dell'entità. Permesso `person.read`.
 #[utoipa::path(get, path = "/estimates/{estimate}/pdf", tag = "money", params(("estimate" = Uuid, Path)),
@@ -290,9 +276,9 @@ const ESTIMATE_HTML: &str = include_str!("../templates/estimate.html");
     responses((status = 200, description = "PDF", content_type = "application/pdf"),
               (status = 404, body = ErrorBody), (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]
 pub async fn pdf(
-    State(state): State<AppState>,
+    state: Inject<AppState>,
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
+    Params(id): Params<Uuid>,
 ) -> Result<Response, AppError> {
     current.authorize(PaymentPolicy::view_any, ()).await?;
     let e = one(id).await?;
