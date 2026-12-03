@@ -28,6 +28,7 @@ pub mod ledger;
 pub mod memberships;
 pub mod offer_types;
 pub mod offers;
+pub mod passes;
 pub mod payments;
 pub mod person_io;
 pub mod persons;

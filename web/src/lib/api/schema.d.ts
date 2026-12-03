@@ -4521,9 +4521,9 @@ export interface paths {
             cookie?: never;
         };
         /** La regola del titolo d'ingresso dell'offerta, se ne vende uno. Permesso `person.read`. */
-        get: operations["passes.rule"];
+        get: operations["offer_pass_rules.show"];
         /** Imposta o toglie (`null`) la regola del titolo dell'offerta. Permesso `offer.manage`. */
-        put: operations["passes.set_rule"];
+        put: operations["offer_pass_rules.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5556,7 +5556,7 @@ export interface paths {
             cookie?: never;
         };
         /** I titoli d'ingresso della persona: la segreteria di tutti, gli altri propri e dei figli. */
-        get: operations["passes.of_person"];
+        get: operations["person_passes.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -24138,7 +24138,7 @@ export interface operations {
             };
         };
     };
-    "passes.rule": {
+    "offer_pass_rules.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -24167,7 +24167,7 @@ export interface operations {
             };
         };
     };
-    "passes.set_rule": {
+    "offer_pass_rules.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -26439,7 +26439,7 @@ export interface operations {
             };
         };
     };
-    "passes.of_person": {
+    "person_passes.index": {
         parameters: {
             query?: never;
             header?: never;

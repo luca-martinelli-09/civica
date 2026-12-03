@@ -564,7 +564,7 @@ pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String,
     if !charged {
         crate::enrollment_summary::send(current, id).await?;
     }
-    crate::passes::issue(id).await?;
+    crate::actions::passes::issue(id).await?;
     Ok(status.to_owned())
 }
 

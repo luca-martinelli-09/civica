@@ -50,7 +50,6 @@ pub mod networks;
 pub mod notifications;
 pub mod oauth;
 pub mod pagination;
-pub mod passes;
 pub mod passkeys;
 pub mod pdf;
 pub mod permissions;

@@ -24,13 +24,14 @@ use crate::http::handlers::{
     membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
     membership_types, memberships, merges, movements, my_locale, national_holidays, not_duplicates,
     notes, notices, offer_addons, offer_enrollment_bulk, offer_enrollments, offer_options,
-    offer_prices, offer_requirements, offer_rule_previews, offer_type_requirements, offer_types,
-    offers, online_payments, option_lists, organization_estimates, organization_invoices,
-    organizations, payment_receipts, payment_refunds, payment_voids, payments, person_access,
-    person_anonymizations, person_cards, person_charges, person_checks, person_conditions,
-    person_consents, person_credit, person_custom_values, person_data_exports, person_documents,
-    person_exports, person_imports, person_issued_documents, person_labels, person_payments,
-    person_relations, person_relationships, person_standing_groups, person_tax_summary, persons,
+    offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews,
+    offer_type_requirements, offer_types, offers, online_payments, option_lists,
+    organization_estimates, organization_invoices, organizations, payment_receipts,
+    payment_refunds, payment_voids, payments, person_access, person_anonymizations, person_cards,
+    person_charges, person_checks, person_conditions, person_consents, person_credit,
+    person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
+    person_issued_documents, person_labels, person_passes, person_payments, person_relations,
+    person_relationships, person_standing_groups, person_tax_summary, persons,
     portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
     public_documents, public_widget_origins, public_widgets, relation_types, relationship_types,
     resolved_terms, revenue_categories, revenue_natures, role_assignments, roles, search, seasons,
@@ -466,8 +467,8 @@ fn routes_3() -> Api {
         .routes(routes!(inbound::list, inbound::create))
         .routes(routes!(inbound::set_active, inbound::remove))
         .routes(routes!(price_lists::update, price_lists::destroy))
-        .routes(routes!(passes::rule, passes::set_rule))
-        .routes(routes!(passes::of_person))
+        .routes(routes!(offer_pass_rules::show, offer_pass_rules::update))
+        .routes(routes!(person_passes::index))
 }
 
 fn routes_4() -> Api {

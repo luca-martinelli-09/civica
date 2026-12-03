@@ -237,7 +237,7 @@ pub(crate) async fn create(
         place(booking).await?;
     }
     if let Some(pass) = b.pass_id {
-        crate::passes::spend(pass, b.person_id, b.space_id, day, booking, n).await?;
+        crate::actions::passes::spend(pass, b.person_id, b.space_id, day, booking, n).await?;
     }
     if !waitlist && amount > 0 {
         let quotas = if split {

@@ -14896,7 +14896,7 @@
           "bookings"
         ],
         "summary": "La regola del titolo d'ingresso dell'offerta, se ne vende uno. Permesso `person.read`.",
-        "operationId": "passes.rule",
+        "operationId": "offer_pass_rules.show",
         "parameters": [
           {
             "name": "offer",
@@ -14948,7 +14948,7 @@
           "bookings"
         ],
         "summary": "Imposta o toglie (`null`) la regola del titolo dell'offerta. Permesso `offer.manage`.",
-        "operationId": "passes.set_rule",
+        "operationId": "offer_pass_rules.update",
         "parameters": [
           {
             "name": "offer",
@@ -18497,7 +18497,7 @@
           "bookings"
         ],
         "summary": "I titoli d'ingresso della persona: la segreteria di tutti, gli altri propri e dei figli.",
-        "operationId": "passes.of_person",
+        "operationId": "person_passes.index",
         "parameters": [
           {
             "name": "person",
