@@ -2749,7 +2749,7 @@ export interface paths {
             cookie?: never;
         };
         /** La home di chi accede. */
-        get: operations["home.home"];
+        get: operations["home.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2767,7 +2767,7 @@ export interface paths {
         };
         get?: never;
         /** Salva l'ordine e la scelta dei widget di chi accede. */
-        put: operations["home.set_layout"];
+        put: operations["home_layout.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -20281,7 +20281,7 @@ export interface operations {
             };
         };
     };
-    "home.home": {
+    "home.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -20300,7 +20300,7 @@ export interface operations {
             };
         };
     };
-    "home.set_layout": {
+    "home_layout.update": {
         parameters: {
             query?: never;
             header?: never;

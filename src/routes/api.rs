@@ -19,16 +19,16 @@ use crate::http::handlers::{
     enrollment_approvals, enrollment_choices, enrollment_signatures, enrollment_suspensions,
     enrollment_transfers, enrollment_withdrawal_previews, enrollment_withdrawals, estimates,
     expense_attachments, expenses, fake_checkouts, fake_webhooks, family_signups,
-    fiscal_credit_notes, fiscal_documents, guardianships, handoffs, holidays, inbound_hook_calls,
-    inbound_hooks, installment_plans, invoices, issued_document_signatures, issued_documents,
-    lapsing_memberships, legal_entities, membership_applications, membership_book,
-    membership_categories, membership_fees, membership_periods, membership_ratifications,
-    membership_renewals, membership_status_rules, membership_types, memberships, merges, movements,
-    my_locale, national_holidays, not_duplicates, notes, notices, offer_addons,
-    offer_enrollment_bulk, offer_enrollments, offer_options, offer_pass_rules, offer_prices,
-    offer_requirements, offer_rule_previews, offer_type_requirements, offer_types, offers,
-    online_payments, option_lists, organization_estimates, organization_invoices, organizations,
-    payment_receipts, payment_refunds, payment_voids, payments, person_access,
+    fiscal_credit_notes, fiscal_documents, guardianships, handoffs, holidays, home, home_layout,
+    inbound_hook_calls, inbound_hooks, installment_plans, invoices, issued_document_signatures,
+    issued_documents, lapsing_memberships, legal_entities, membership_applications,
+    membership_book, membership_categories, membership_fees, membership_periods,
+    membership_ratifications, membership_renewals, membership_status_rules, membership_types,
+    memberships, merges, movements, my_locale, national_holidays, not_duplicates, notes, notices,
+    offer_addons, offer_enrollment_bulk, offer_enrollments, offer_options, offer_pass_rules,
+    offer_prices, offer_requirements, offer_rule_previews, offer_type_requirements, offer_types,
+    offers, online_payments, option_lists, organization_estimates, organization_invoices,
+    organizations, payment_receipts, payment_refunds, payment_voids, payments, person_access,
     person_anonymizations, person_cards, person_charges, person_checks, person_conditions,
     person_consents, person_credit, person_custom_values, person_data_exports, person_documents,
     person_exports, person_imports, person_issued_documents, person_labels, person_passes,
@@ -139,8 +139,8 @@ fn ledger_routes() -> Api {
         .routes(routes!(practices::list, practices::create))
         .routes(routes!(practices::update))
         .routes(routes!(practices::transparency))
-        .routes(routes!(home::home))
-        .routes(routes!(home::set_layout))
+        .routes(routes!(home::show))
+        .routes(routes!(home_layout::update))
         .routes(routes!(template_texts::texts))
         .routes(routes!(lists::catalog))
         .routes(routes!(lists::preview))

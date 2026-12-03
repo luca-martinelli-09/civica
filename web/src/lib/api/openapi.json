@@ -8612,7 +8612,7 @@
           "home"
         ],
         "summary": "La home di chi accede.",
-        "operationId": "home.home",
+        "operationId": "home.show",
         "responses": {
           "200": {
             "description": "",
@@ -8638,7 +8638,7 @@
           "home"
         ],
         "summary": "Salva l'ordine e la scelta dei widget di chi accede.",
-        "operationId": "home.set_layout",
+        "operationId": "home_layout.update",
         "requestBody": {
           "content": {
             "application/json": {

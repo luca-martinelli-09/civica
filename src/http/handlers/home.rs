@@ -3,10 +3,9 @@
 //! (uno per permesso, solo quelli con qualcosa da fare), gli incassi di oggi e il portale.
 
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::http::StatusCode;
 use laravel::db::{self, col};
-use serde::{Deserialize, Serialize};
+use laravel::http::Json;
+use serde::Serialize;
 
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
@@ -18,7 +17,7 @@ use crate::permissions::{
 use crate::register::OccurrenceRow;
 
 /// I widget, nell'ordine predefinito.
-const CATALOG: &[&str] = &["lessons", "todos", "payments_today", "portal"];
+pub(crate) const CATALOG: &[&str] = &["lessons", "todos", "payments_today", "portal"];
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Todo {
@@ -152,7 +151,7 @@ async fn todos(current: &CurrentAccount) -> Result<Vec<Todo>, AppError> {
 /// La home di chi accede.
 #[utoipa::path(get, path = "/home", tag = "home", security(("session" = [])),
     responses((status = 200, body = Home)))]
-pub async fn home(current: CurrentAccount) -> Result<Json<Home>, AppError> {
+pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Home>> {
     let me = current.person_id;
     let teaches = Occurrence::query()
         .filter(Occurrence::staff_person_id.eq(me))
@@ -215,31 +214,4 @@ pub async fn home(current: CurrentAccount) -> Result<Json<Home>, AppError> {
         payments_today,
         family,
     }))
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct HomeLayout {
-    /// I widget nell'ordine scelto; quelli assenti sono nascosti. Null torna al predefinito.
-    pub widgets: Option<Vec<String>>,
-}
-
-/// Salva l'ordine e la scelta dei widget di chi accede.
-#[utoipa::path(put, path = "/home/layout", tag = "home", request_body = HomeLayout,
-    security(("session" = [])), responses((status = 204)))]
-pub async fn set_layout(
-    current: CurrentAccount,
-    Json(l): Json<HomeLayout>,
-) -> Result<StatusCode, AppError> {
-    let widgets: Option<Vec<String>> = l.widgets.map(|w| {
-        w.into_iter()
-            .filter(|w| CATALOG.contains(&w.as_str()))
-            .collect()
-    });
-    // SQL: `home_widgets` è un `text[]`, che il query builder non lega
-    crate::sql::query("update account set home_widgets = $2 where id = $1")
-        .bind(current.id)
-        .bind(widgets)
-        .exec()
-        .await?;
-    Ok(StatusCode::NO_CONTENT)
 }

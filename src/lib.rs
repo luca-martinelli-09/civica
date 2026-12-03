@@ -25,7 +25,6 @@ pub mod files;
 pub mod forms;
 pub mod governance;
 pub mod guard;
-pub mod home;
 pub mod http;
 pub mod i18n;
 pub mod imports;
