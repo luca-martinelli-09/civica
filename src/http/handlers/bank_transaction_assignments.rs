@@ -166,7 +166,7 @@ pub async fn store(
                 };
                 pay(&current, &row, &charge).await?
             };
-            let origin = crate::recovery::origin(&headers, state.secure_cookies);
+            let origin = crate::tenancy::origin(&headers, state.secure_cookies);
             out.receipt =
                 Some(crate::actions::receipts::issue(&current.tenant, payment, &origin).await?);
             out.payment_id = Some(payment);

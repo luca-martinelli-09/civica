@@ -33,7 +33,7 @@ pub async fn store(
     Valid(c): Valid<CheckoutInput>,
 ) -> laravel::Result<Created<Checkout>> {
     current.authorize(PaymentPolicy::record, ()).await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let out = start(
         &state,
         current.tenant.id,

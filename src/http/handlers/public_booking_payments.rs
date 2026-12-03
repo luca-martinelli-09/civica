@@ -41,7 +41,7 @@ pub async fn store(
     .bind(p.code.trim().to_uppercase()).optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let checkout = crate::actions::providers::start(
         &state,
         tenant.id,

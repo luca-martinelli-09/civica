@@ -82,7 +82,7 @@ pub async fn store(
     Valid(t): Valid<ExportTemplateInput>,
 ) -> laravel::Result<Created<Saved>> {
     let recipients = check(&t)?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     current.authorize(ExportPolicy::manage, ()).await?;
     // SQL: colonne e destinatari sono array di testo
     let id = crate::sql::query(
@@ -114,7 +114,7 @@ pub async fn update(
     Valid(t): Valid<ExportTemplateInput>,
 ) -> laravel::Result<NoContent> {
     let recipients = check(&t)?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     current.authorize(ExportPolicy::manage, ()).await?;
     // SQL: colonne e destinatari sono array di testo
     let done = crate::sql::query(

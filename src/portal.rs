@@ -255,7 +255,7 @@ pub async fn pay(
     if mine as usize != p.installment_ids.len() {
         return Err(AppError::NotFound);
     }
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let checkout = crate::actions::providers::start(
         &state,
         current.tenant.id,
@@ -327,7 +327,7 @@ pub async fn cards(
     .bind(id)
     .all()
     .await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     for card in &mut rows {
         card.verify_url = format!("{origin}/tessera/{}", card.code);
         card.qr_svg = qrcode::QrCode::new(card.verify_url.as_bytes())
@@ -693,7 +693,7 @@ pub async fn card_pdf(
     });
     let verify_url = format!(
         "{}/tessera/{code}",
-        crate::recovery::origin(&headers, state.secure_cookies)
+        crate::tenancy::origin(&headers, state.secure_cookies)
     );
     data["document"]["verify_url"] = serde_json::json!(verify_url);
     data["document"]["qr_svg"] = serde_json::json!(

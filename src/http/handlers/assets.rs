@@ -391,7 +391,7 @@ pub(crate) fn qr(text: &str, size: u32) -> Result<String, AppError> {
 pub(crate) fn asset_url(headers: &HeaderMap, secure: bool, code: &str) -> String {
     format!(
         "{}/inventario/codice/{code}",
-        crate::recovery::origin(headers, secure)
+        crate::tenancy::origin(headers, secure)
     )
 }
 

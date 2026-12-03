@@ -248,7 +248,7 @@ pub async fn complete(
             .id
         }
     };
-    let account = crate::recovery::invite_person(
+    let account = crate::actions::accounts::invite_person(
         &tenant,
         person,
         &email,

@@ -65,7 +65,7 @@ pub async fn issue(
 ) -> laravel::Result<Created<crate::http::handlers::structure::Saved>> {
     current.require(PERSON_WRITE).await?;
     let extra = tax_document_data(payer, t.year, &current.tenant.default_locale).await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let id = crate::actions::document_templates::issue_verifiable(
         &current,
         TAX_TEMPLATE,

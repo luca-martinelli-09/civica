@@ -6,12 +6,13 @@ use laravel::prelude::{Inject, Params, Valid};
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::accounts::invite_person;
 use crate::actions::families::{adult, email_is, parent_of, person_for};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::guardianships::Created;
 use crate::models::{Account, Guardianship};
-use crate::recovery::{invite_person, origin};
+use crate::tenancy::origin;
 
 #[laravel::input]
 #[validate(anyone)]

@@ -35,7 +35,7 @@ const CODE_SECONDS: i32 = 60;
 
 /// `https://<dominio dell'ente>`: l'issuer, e la base degli indirizzi nei metadati.
 pub(crate) fn issuer(state: &AppState, headers: &HeaderMap) -> String {
-    crate::recovery::origin(headers, state.secure_cookies)
+    crate::tenancy::origin(headers, state.secure_cookies)
 }
 
 // Rotte fuori dal contratto OpenAPI (registrate in routes.rs): quelle standard che i client MCP trovano dai metadati.

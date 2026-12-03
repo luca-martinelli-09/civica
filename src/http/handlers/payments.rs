@@ -158,7 +158,7 @@ pub async fn store(
         .count();
     // né il credito né il voucher sono denaro della famiglia: niente ricevuta
     let receipt = if p.issue_receipt && p.method != "credit" && p.method != "voucher" {
-        let origin = crate::recovery::origin(&headers, state.secure_cookies);
+        let origin = crate::tenancy::origin(&headers, state.secure_cookies);
         Some(crate::actions::receipts::issue(&current.tenant, id, &origin).await?)
     } else {
         None

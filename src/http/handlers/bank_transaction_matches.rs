@@ -95,7 +95,7 @@ pub async fn store(
         matched_at: laravel::now().timestamp(),
     })
     .await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let receipt = crate::actions::receipts::issue(&current.tenant, payment, &origin).await?;
     crate::membership_fees::confirm_paid(payment).await?;
     Ok(Created(Matched {

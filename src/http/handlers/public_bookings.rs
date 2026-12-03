@@ -114,7 +114,7 @@ pub async fn store(
         payment_method: p.payment_method,
         waitlist: p.waitlist,
     };
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let via = crate::booking_flow::Via {
         account: None,
         office: false,

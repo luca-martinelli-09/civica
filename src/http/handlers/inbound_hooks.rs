@@ -140,7 +140,7 @@ pub async fn store(
         _ => e.into(),
     })?
     .id;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     Ok(Created(NewInboundHook {
         id,
         url: format!("{origin}/api/hooks/{token}"),

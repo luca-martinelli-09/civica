@@ -1,5 +1,6 @@
 //! Gli handler dell'API, uno per risorsa (`index`, `show`, `store`, `update`, `destroy`).
 
+pub mod account_invitations;
 pub mod affiliation_bodies;
 pub mod asset_categories;
 pub mod asset_files;
@@ -105,6 +106,7 @@ pub mod lapsing_memberships;
 pub mod legal_entities;
 pub mod lists;
 pub mod loan_requests;
+pub mod magic_links;
 pub mod me;
 pub mod membership_applications;
 pub mod membership_book;
@@ -152,6 +154,7 @@ pub mod organization_invoices;
 pub mod organizations;
 pub mod passkey_logins;
 pub mod passkeys;
+pub mod password_resets;
 pub mod payee_accounts;
 pub mod payment_receipts;
 pub mod payment_refunds;

@@ -149,7 +149,7 @@ pub async fn store(
     })]));
     data["stamp_duty"] =
         crate::actions::receipts::stamp_duty(d.legal_entity_id, d.amount_cents).await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     crate::actions::receipts::add_verification(&mut data, &origin, &code)?;
     crate::layouts::on_letterhead(DONATION_HTML, &data, None).await?;
     let id = create!(models::FiscalDocument {

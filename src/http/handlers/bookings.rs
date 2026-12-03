@@ -75,7 +75,7 @@ pub async fn store(
     let others =
         crate::booking_shares::resolve(sp.entity, b.person_id, office, &family, &b.participants)
             .await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let via = Via {
         account: Some(current.id),
         office,

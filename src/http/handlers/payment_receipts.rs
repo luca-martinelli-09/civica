@@ -23,7 +23,7 @@ pub async fn store(
     Params(payment): Params<Uuid>,
 ) -> laravel::Result<Created<Receipt>> {
     current.authorize(PaymentPolicy::record, ()).await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let receipt = issue(&current.tenant, payment, &origin).await?;
     Ok(Created(receipt))
 }

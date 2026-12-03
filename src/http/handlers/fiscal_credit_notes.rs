@@ -36,7 +36,7 @@ pub async fn store(
     Valid(c): Valid<CreditNoteInput>,
 ) -> laravel::Result<Created<CreditNote>> {
     current.authorize(PaymentPolicy::refund, ()).await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let note = issue_credit_note(&origin, id, c.amount_cents, &c.reason).await?;
     Ok(Created(note))
 }

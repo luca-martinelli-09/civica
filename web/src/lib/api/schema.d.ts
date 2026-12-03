@@ -17,7 +17,7 @@ export interface paths {
          * Invita una persona: crea l'account (se manca) e le manda il link per scegliere la password,
          *     valido 7 giorni. Un nuovo invito sostituisce il precedente. Permesso `account.invite`.
          */
-        post: operations["recovery.invite"];
+        post: operations["account_invitations.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -513,7 +513,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Accetta l'invito scegliendo la password: l'account diventa attivo e si entra subito. */
-        post: operations["recovery.invitation_accept"];
+        post: operations["account_invitations.accept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -564,7 +564,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiede un link di accesso via email (valido 15 minuti, una sola volta). */
-        post: operations["recovery.magic_link_request"];
+        post: operations["magic_links.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -581,7 +581,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Entra con il link ricevuto per email: apre la sessione. */
-        post: operations["recovery.magic_link_confirm"];
+        post: operations["magic_links.confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -700,7 +700,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiede l'email per reimpostare la password (link valido un'ora). */
-        post: operations["recovery.password_reset_request"];
+        post: operations["password_resets.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -717,7 +717,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Imposta la nuova password con il token ricevuto per email; chiude tutte le sessioni dell'account. */
-        post: operations["recovery.password_reset_confirm"];
+        post: operations["password_resets.confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14711,7 +14711,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    "recovery.invite": {
+    "account_invitations.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -15864,7 +15864,7 @@ export interface operations {
             };
         };
     };
-    "recovery.invitation_accept": {
+    "account_invitations.accept": {
         parameters: {
             query?: never;
             header?: never;
@@ -15980,7 +15980,7 @@ export interface operations {
             };
         };
     };
-    "recovery.magic_link_request": {
+    "magic_links.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -16002,7 +16002,7 @@ export interface operations {
             };
         };
     };
-    "recovery.magic_link_confirm": {
+    "magic_links.confirm": {
         parameters: {
             query?: never;
             header?: never;
@@ -16227,7 +16227,7 @@ export interface operations {
             };
         };
     };
-    "recovery.password_reset_request": {
+    "password_resets.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -16249,7 +16249,7 @@ export interface operations {
             };
         };
     };
-    "recovery.password_reset_confirm": {
+    "password_resets.confirm": {
         parameters: {
             query?: never;
             header?: never;

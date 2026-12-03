@@ -75,6 +75,13 @@ pub fn link_port(headers: &axum::http::HeaderMap) -> String {
         .unwrap_or_default()
 }
 
+/// Origine della richiesta (`https://ente.esempio.it`): l'Host è già stato verificato come dominio
+/// dell'ente dalla risoluzione dell'ente, quindi i link non possono puntare altrove.
+pub fn origin(headers: &axum::http::HeaderMap, secure: bool) -> String {
+    let host = link_host(headers);
+    format!("{}://{host}", if secure { "https" } else { "http" })
+}
+
 tokio::task_local! {
     /// IP del client della richiesta in corso: `begin_as` lo passa al database (`app.ip`) per audit,
     /// sessioni e tentativi di accesso.

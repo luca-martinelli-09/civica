@@ -8,13 +8,14 @@ use laravel::http::NoContent;
 use laravel::prelude::{Inject, Valid};
 
 use crate::AppState;
+use crate::actions::accounts::{invite_person, remind};
 use crate::actions::families::{adult, email_is, person_for};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::Account;
 use crate::permissions::STRUCTURE_MANAGE;
-use crate::recovery::{invite_person, origin, remind};
 use crate::tenancy::Tenant;
+use crate::tenancy::origin;
 
 #[laravel::input]
 #[validate(anyone)]

@@ -39,7 +39,7 @@ pub async fn store(
     if !state.fake_payments {
         return Err(AppError::NotFound.into());
     }
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     let event = Event {
         provider: "fake",
         event_id: &e.event_id,

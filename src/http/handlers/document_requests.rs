@@ -112,7 +112,7 @@ pub async fn decide(
     if !d.approve && reason.is_none() {
         return Err(invalid("serve il motivo").into());
     }
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     current.authorize(DocumentRequestPolicy::update, ()).await?;
     type Open = (
         Uuid,

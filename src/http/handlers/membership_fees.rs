@@ -170,7 +170,7 @@ pub async fn store(
         .id;
         crate::actions::payments::allocate_to(payment, &[(installment, f.amount_cents)]).await?;
         if f.issue_receipt {
-            let origin = crate::recovery::origin(&headers, state.secure_cookies);
+            let origin = crate::tenancy::origin(&headers, state.secure_cookies);
             saved.receipt =
                 Some(crate::actions::receipts::issue(&current.tenant, payment, &origin).await?);
         }

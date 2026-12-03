@@ -66,7 +66,7 @@ pub async fn store(
     // l'account resta registrato anche se il link non riesce: si riprova con lo stesso
     let back = format!(
         "{}/impostazioni/organizzazione",
-        crate::recovery::origin(&headers, state.secure_cookies)
+        crate::tenancy::origin(&headers, state.secure_cookies)
     );
     let link = post(
         stripe,

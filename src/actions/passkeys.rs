@@ -12,8 +12,8 @@ use webauthn_rs::prelude::{Url, Webauthn, WebauthnBuilder};
 use crate::AppState;
 use crate::error::AppError;
 use crate::models::WebauthnChallenge;
-use crate::recovery::origin;
 use crate::sql::Fetch as _;
+use crate::tenancy::origin;
 use crate::tenancy::{Tenant, host_name};
 
 /// Relying party del dominio della richiesta: ogni ente (e ogni suo dominio) ha le sue passkey.

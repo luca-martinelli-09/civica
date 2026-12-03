@@ -95,7 +95,7 @@ pub async fn store(
     }
     let credit_note = match receipt_left(payment).await? {
         Some((receipt, left)) if r.method != "credit" && left > 0 => {
-            let origin = crate::recovery::origin(&headers, state.secure_cookies);
+            let origin = crate::tenancy::origin(&headers, state.secure_cookies);
             Some(
                 crate::actions::fiscal::issue_credit_note(
                     &origin,

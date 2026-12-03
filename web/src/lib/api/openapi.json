@@ -20,7 +20,7 @@
           "accounts"
         ],
         "summary": "Invita una persona: crea l'account (se manca) e le manda il link per scegliere la password,\nvalido 7 giorni. Un nuovo invito sostituisce il precedente. Permesso `account.invite`.",
-        "operationId": "recovery.invite",
+        "operationId": "account_invitations.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1778,7 +1778,7 @@
           "auth"
         ],
         "summary": "Accetta l'invito scegliendo la password: l'account diventa attivo e si entra subito.",
-        "operationId": "recovery.invitation_accept",
+        "operationId": "account_invitations.accept",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1905,7 +1905,7 @@
           "auth"
         ],
         "summary": "Chiede un link di accesso via email (valido 15 minuti, una sola volta).",
-        "operationId": "recovery.magic_link_request",
+        "operationId": "magic_links.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1929,7 +1929,7 @@
           "auth"
         ],
         "summary": "Entra con il link ricevuto per email: apre la sessione.",
-        "operationId": "recovery.magic_link_confirm",
+        "operationId": "magic_links.confirm",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2209,7 +2209,7 @@
           "auth"
         ],
         "summary": "Chiede l'email per reimpostare la password (link valido un'ora).",
-        "operationId": "recovery.password_reset_request",
+        "operationId": "password_resets.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2233,7 +2233,7 @@
           "auth"
         ],
         "summary": "Imposta la nuova password con il token ricevuto per email; chiude tutte le sessioni dell'account.",
-        "operationId": "recovery.password_reset_confirm",
+        "operationId": "password_resets.confirm",
         "requestBody": {
           "content": {
             "application/json": {
