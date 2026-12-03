@@ -14,8 +14,8 @@ use crate::http::handlers::{
     coming_of_age, config_exports, config_imports, config_schema, consistency_check_people,
     consistency_checks, cost_centers, custom_field_groups, custom_fields, deceased, document_files,
     document_requests, document_template_versions, document_templates, document_types, documents,
-    domains, duplicates, email_notices, enrollment_acceptances, enrollment_approvals,
-    enrollment_signatures, enrollment_suspensions, enrollment_transfers,
+    domains, due_installments, dunning_policies, duplicates, email_notices, enrollment_acceptances,
+    enrollment_approvals, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
     enrollment_withdrawal_previews, enrollment_withdrawals, expense_attachments, expenses,
     family_signups, guardianships, handoffs, holidays, installment_plans,
     issued_document_signatures, issued_documents, lapsing_memberships, legal_entities,
@@ -490,7 +490,7 @@ fn routes_4() -> Api {
         .routes(routes!(bank_transaction_assignments::store))
         .routes(routes!(cash_closings::pending))
         .routes(routes!(cash_closings::store, cash_closings::index))
-        .routes(routes!(dunning::due))
+        .routes(routes!(due_installments::index))
         .routes(routes!(person_credit::index))
         .routes(routes!(payment_refunds::store))
         .routes(routes!(price_rules::index, price_rules::update))
@@ -500,8 +500,8 @@ fn routes_4() -> Api {
         .routes(routes!(enrollment_transfers::store))
         .routes(routes!(enrollment_suspensions::store))
         .routes(routes!(enrollment_suspensions::destroy))
-        .routes(routes!(dunning::entity_policy, dunning::set_entity))
-        .routes(routes!(dunning::set_offer))
+        .routes(routes!(dunning_policies::show, dunning_policies::update))
+        .routes(routes!(dunning_policies::update_offer))
         .routes(routes!(offers::index, offers::store))
         .routes(routes!(offers::show, offers::update))
         .routes(routes!(offer_options::update))

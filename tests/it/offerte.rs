@@ -1143,8 +1143,8 @@ async fn promemoria_solleciti_e_scadenze(app: laravel::Application) {
         }
     };
     // la rata scade oggi: promemoria, una volta sola
-    app::dunning::send_notices().await.unwrap();
-    app::dunning::send_notices().await.unwrap();
+    app::actions::dunning::send_notices().await.unwrap();
+    app::actions::dunning::send_notices().await.unwrap();
     assert_eq!(emails(tenant).await, ["installment-due"]);
 
     // dieci giorni dopo: sollecito, e la rata è da segnalare al responsabile
@@ -1154,8 +1154,8 @@ async fn promemoria_solleciti_e_scadenze(app: laravel::Application) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    app::dunning::send_notices().await.unwrap();
-    app::dunning::send_notices().await.unwrap();
+    app::actions::dunning::send_notices().await.unwrap();
+    app::actions::dunning::send_notices().await.unwrap();
     assert_eq!(
         emails(tenant).await,
         ["installment-due", "installment-overdue"]

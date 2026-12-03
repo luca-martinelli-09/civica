@@ -5,27 +5,18 @@
 //! `escalate_after_days` la rata va, una volta, nell'elenco per il responsabile della sezione; oltre
 //! `late_fee.after_days` nasce, una volta, l'addebito della mora.
 
-use crate::State;
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::{Path, Query};
-use axum::http::StatusCode;
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col, values};
 use laravel::model::create;
 
-use crate::AppState;
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
+use crate::error::AppError;
 use crate::levels::{self, Level, Origin};
 use crate::messages::{NewEmail, enqueue_email};
-use crate::models::{self, PaymentPolicy};
-use crate::permissions::{OFFER_MANAGE, STRUCTURE_MANAGE};
+use crate::models;
 
 /// Giorni di una lista `[ { <campo>: n } ]` della politica, in ordine.
 fn days(policy: &Value, list: &str, field: &str) -> Vec<i64> {
@@ -122,21 +113,21 @@ pub fn due_notice(
 }
 
 #[derive(sqlx::FromRow)]
-struct Open {
-    id: Uuid,
-    charge_id: Uuid,
+pub(crate) struct Open {
+    pub(crate) id: Uuid,
+    pub(crate) charge_id: Uuid,
     /// La rata è la mora di un'altra rata.
-    is_late_fee: bool,
-    section_id: Option<Uuid>,
-    section_name: Option<String>,
-    due_date: NaiveDate,
-    left_cents: i64,
-    person_id: Uuid,
-    person_name: String,
-    description: String,
-    entity_policy: Option<Value>,
-    type_policy: Option<Value>,
-    offer_policy: Option<Value>,
+    pub(crate) is_late_fee: bool,
+    pub(crate) section_id: Option<Uuid>,
+    pub(crate) section_name: Option<String>,
+    pub(crate) due_date: NaiveDate,
+    pub(crate) left_cents: i64,
+    pub(crate) person_id: Uuid,
+    pub(crate) person_name: String,
+    pub(crate) description: String,
+    pub(crate) entity_policy: Option<Value>,
+    pub(crate) type_policy: Option<Value>,
+    pub(crate) offer_policy: Option<Value>,
 }
 
 pub(crate) const OPEN: &str = "select i.id, c.id as charge_id, i.late_fee_for_installment_id is not null as is_late_fee, c.section_id, coalesce(s.name_i18n ->> 'it', s.code) as section_name, i.due_date,
@@ -155,7 +146,7 @@ pub(crate) const OPEN: &str = "select i.id, c.id as charge_id, i.late_fee_for_in
      left join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id
      where i.cancelled_at is null and c.cancelled_at is null";
 
-fn policy_of(o: &Open) -> Value {
+pub(crate) fn policy_of(o: &Open) -> Value {
     let at = |level| Origin {
         level,
         id: None,
@@ -354,142 +345,6 @@ async fn send_escalations(
         .await?;
     }
     Ok(())
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-pub struct DueQuery {
-    /// Anche le rate che scadono entro questi giorni (predefinito 30).
-    pub within_days: Option<i64>,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct DueInstallment {
-    pub id: Uuid,
-    pub person_id: Uuid,
-    pub person_name: String,
-    pub description: String,
-    pub due_date: NaiveDate,
-    pub left_cents: i64,
-    /// Giorni di ritardo (negativo = mancano ancora).
-    pub days_late: i64,
-    /// Oltre `escalate_after_days` della politica: da segnalare al responsabile.
-    pub escalated: bool,
-}
-
-/// Rate da pagare: scadute e in scadenza, dalla più vecchia. Permesso `person.read`.
-#[utoipa::path(get, path = "/installments/due", tag = "money", params(DueQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<DueInstallment>)))]
-pub async fn due(
-    current: CurrentAccount,
-    Query(q): Query<DueQuery>,
-) -> Result<Json<Vec<DueInstallment>>, AppError> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    // SQL: come le rate aperte dei solleciti, entro un intervallo di giorni
-    let open: Vec<Open> = crate::sql::query_built(&format!(
-        "{OPEN} and i.due_date <= current_date + make_interval(days => $1) order by i.due_date, person_name"
-    ))
-    .bind(q.within_days.unwrap_or(30) as i32).all()
-    .await?;
-    let today = crate::tenancy::today().await?;
-    Ok(Json(
-        open.into_iter()
-            .filter(|o| o.left_cents > 0)
-            .map(|o| {
-                let late = (today - o.due_date).num_days();
-                let escalate = policy_of(&o)
-                    .get("escalate_after_days")
-                    .and_then(Value::as_i64);
-                DueInstallment {
-                    escalated: escalate.is_some_and(|d| late >= d),
-                    id: o.id,
-                    person_id: o.person_id,
-                    person_name: o.person_name,
-                    description: o.description,
-                    due_date: o.due_date,
-                    left_cents: o.left_cents,
-                    days_late: late,
-                }
-            })
-            .collect(),
-    ))
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct PolicyInput {
-    /// `{ reminders: [{days_before}], notices: [{days_after}], escalate_after_days }`; null = eredita.
-    #[schema(value_type = Object)]
-    pub policy: Value,
-}
-
-/// Politica dei solleciti dell'entità giuridica. Permesso `person.read`.
-#[utoipa::path(get, path = "/legal-entities/{legal_entity}/dunning-policy", tag = "money", params(("legal_entity" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Object)))]
-pub async fn entity_policy(
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<Json<Value>, AppError> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    let (policy,): (Option<Value>,) = db::table("legal_entity")
-        .select(["dunning_policy"])
-        .filter(col("id").eq(id))
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    Ok(Json(policy.unwrap_or(Value::Null)))
-}
-
-async fn set(
-    _state: &AppState,
-    current: &CurrentAccount,
-    table: &'static str,
-    permission: &'static str,
-    id: Uuid,
-    policy: &Value,
-) -> Result<StatusCode, AppError> {
-    check(policy).map_err(AppError::PriceInvalid)?;
-    current.require(permission).await?;
-    let done = db::table(table)
-        .filter(col("id").eq(id))
-        .update(values! { dunning_policy: Some(policy.clone()).filter(|p| !p.is_null()) })
-        .await?;
-    if done == 0 {
-        return Err(AppError::NotFound);
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Imposta la politica dei solleciti dell'entità giuridica. Permesso `structure.manage`.
-#[utoipa::path(put, path = "/legal-entities/{legal_entity}/dunning-policy", tag = "money", params(("legal_entity" = Uuid, Path)),
-    request_body = PolicyInput, security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`price.invalid`")))]
-pub async fn set_entity(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(p): Json<PolicyInput>,
-) -> Result<StatusCode, AppError> {
-    set(
-        &state,
-        &current,
-        "legal_entity",
-        STRUCTURE_MANAGE,
-        id,
-        &p.policy,
-    )
-    .await
-}
-
-/// Politica dei solleciti dell'offerta (null = eredita). Permesso `offer.manage`.
-#[utoipa::path(put, path = "/offers/{offer}/dunning-policy", tag = "money", params(("offer" = Uuid, Path)),
-    request_body = PolicyInput, security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody, description = "`price.invalid`")))]
-pub async fn set_offer(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(p): Json<PolicyInput>,
-) -> Result<StatusCode, AppError> {
-    set(&state, &current, "offer", OFFER_MANAGE, id, &p.policy).await
 }
 
 #[cfg(test)]

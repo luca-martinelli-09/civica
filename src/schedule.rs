@@ -133,7 +133,7 @@ async fn suspensions() -> laravel::Result<()> {
 }
 
 async fn dunning() -> laravel::Result<()> {
-    done(crate::dunning::send_notices().await)
+    done(crate::actions::dunning::send_notices().await)
 }
 
 async fn credit() -> laravel::Result<()> {

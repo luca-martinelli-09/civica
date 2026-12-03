@@ -2944,7 +2944,7 @@ export interface paths {
             cookie?: never;
         };
         /** Rate da pagare: scadute e in scadenza, dalla più vecchia. Permesso `person.read`. */
-        get: operations["dunning.due"];
+        get: operations["due_installments.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3260,9 +3260,9 @@ export interface paths {
             cookie?: never;
         };
         /** Politica dei solleciti dell'entità giuridica. Permesso `person.read`. */
-        get: operations["dunning.entity_policy"];
+        get: operations["dunning_policies.show"];
         /** Imposta la politica dei solleciti dell'entità giuridica. Permesso `structure.manage`. */
-        put: operations["dunning.set_entity"];
+        put: operations["dunning_policies.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4370,7 +4370,7 @@ export interface paths {
         };
         get?: never;
         /** Politica dei solleciti dell'offerta (null = eredita). Permesso `offer.manage`. */
-        put: operations["dunning.set_offer"];
+        put: operations["dunning_policies.update_offer"];
         post?: never;
         delete?: never;
         options?: never;
@@ -20756,7 +20756,7 @@ export interface operations {
             };
         };
     };
-    "dunning.due": {
+    "due_installments.index": {
         parameters: {
             query?: {
                 /** @description Anche le rate che scadono entro questi giorni (predefinito 30). */
@@ -21468,7 +21468,7 @@ export interface operations {
             };
         };
     };
-    "dunning.entity_policy": {
+    "dunning_policies.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -21489,7 +21489,7 @@ export interface operations {
             };
         };
     };
-    "dunning.set_entity": {
+    "dunning_policies.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -23785,7 +23785,7 @@ export interface operations {
             };
         };
     };
-    "dunning.set_offer": {
+    "dunning_policies.update_offer": {
         parameters: {
             query?: never;
             header?: never;

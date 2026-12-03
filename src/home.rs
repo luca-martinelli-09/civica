@@ -128,10 +128,10 @@ async fn todos(current: &CurrentAccount) -> Result<Vec<Todo>, AppError> {
         }
     }
     if has(current.id, PERSON_READ).await? {
-        // SQL: le rate aperte col residuo (`dunning::OPEN`)
+        // SQL: le rate aperte col residuo (`actions::dunning::OPEN`)
         let overdue: i64 = crate::sql::query_built(&format!(
             "select count(*) from ({} and i.due_date < current_date) x where x.left_cents > 0",
-            crate::dunning::OPEN
+            crate::actions::dunning::OPEN
         ))
         .scalar_one()
         .await?;

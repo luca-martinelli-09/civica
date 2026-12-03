@@ -9314,7 +9314,7 @@
           "money"
         ],
         "summary": "Rate da pagare: scadute e in scadenza, dalla più vecchia. Permesso `person.read`.",
-        "operationId": "dunning.due",
+        "operationId": "due_installments.index",
         "parameters": [
           {
             "name": "within_days",
@@ -10407,7 +10407,7 @@
           "money"
         ],
         "summary": "Politica dei solleciti dell'entità giuridica. Permesso `person.read`.",
-        "operationId": "dunning.entity_policy",
+        "operationId": "dunning_policies.show",
         "parameters": [
           {
             "name": "legal_entity",
@@ -10442,7 +10442,7 @@
           "money"
         ],
         "summary": "Imposta la politica dei solleciti dell'entità giuridica. Permesso `structure.manage`.",
-        "operationId": "dunning.set_entity",
+        "operationId": "dunning_policies.update",
         "parameters": [
           {
             "name": "legal_entity",
@@ -14335,7 +14335,7 @@
           "money"
         ],
         "summary": "Politica dei solleciti dell'offerta (null = eredita). Permesso `offer.manage`.",
-        "operationId": "dunning.set_offer",
+        "operationId": "dunning_policies.update_offer",
         "parameters": [
           {
             "name": "offer",
