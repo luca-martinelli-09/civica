@@ -530,7 +530,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Accesso con email e password nell'ente del dominio; imposta il cookie di sessione. */
-        post: operations["auth.login"];
+        post: operations["sessions.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -547,7 +547,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Chiude la sessione corrente. */
-        post: operations["auth.logout"];
+        post: operations["sessions.destroy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3427,7 +3427,7 @@ export interface paths {
             cookie?: never;
         };
         /** Account e persona collegati alla sessione. */
-        get: operations["auth.me"];
+        get: operations["me.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -15895,7 +15895,7 @@ export interface operations {
             };
         };
     };
-    "auth.login": {
+    "sessions.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -15953,7 +15953,7 @@ export interface operations {
             };
         };
     };
-    "auth.logout": {
+    "sessions.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -21810,7 +21810,7 @@ export interface operations {
             };
         };
     };
-    "auth.me": {
+    "me.show": {
         parameters: {
             query?: never;
             header?: never;

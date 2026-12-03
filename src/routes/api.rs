@@ -28,7 +28,7 @@ use crate::http::handlers::{
     governance_catalog, governance_warnings, guardianships, handoffs, holidays, home, home_layout,
     import_mappings, imports, inbound_hook_calls, inbound_hooks, installment_plans,
     insurance_policies, inventory_sessions, invoices, issued_document_signatures, issued_documents,
-    lapsing_memberships, legal_entities, lists, loan_requests, membership_applications,
+    lapsing_memberships, legal_entities, lists, loan_requests, me, membership_applications,
     membership_book, membership_categories, membership_fees, membership_periods,
     membership_ratifications, membership_renewals, membership_status_rules, membership_types,
     memberships, merges, movements, my_locale, national_holidays, not_duplicates, notes, notices,
@@ -51,7 +51,7 @@ use crate::http::handlers::{
     public_unsubscribes, public_widget_origins, public_widgets, recovery_grants, relation_types,
     relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
     roles, safeguarding, safeguarding_channels, safeguarding_officers, safeguarding_reports,
-    search, seasons, section_revenue, site, space_booking_settings, space_bookings,
+    search, seasons, section_revenue, sessions, site, space_booking_settings, space_bookings,
     space_checkin_lists, space_closures, space_occupations, space_slots, spaces, staff_hours,
     staff_roles, staff_thresholds, standing_group_members, standing_groups, stripe_onboardings,
     stripe_webhooks, structure, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching,
@@ -292,9 +292,9 @@ fn asset_file_routes() -> Api {
 
 fn routes_1() -> Api {
     Api::new()
-        .routes(routes!(auth::login))
-        .routes(routes!(auth::logout))
-        .routes(routes!(auth::me))
+        .routes(routes!(sessions::store))
+        .routes(routes!(sessions::destroy))
+        .routes(routes!(me::show))
         .routes(routes!(oauth::preview, oauth::decide))
         .routes(routes!(oauth::grants))
         .routes(routes!(oauth::revoke_app))

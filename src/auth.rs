@@ -1,13 +1,9 @@
-//! Accesso per ente: login con email e password, sessioni server-side in cookie HttpOnly.
-
-use crate::sql::Fetch as _;
+//! Chi fa la richiesta: l'account della sessione dell'ente (`CurrentAccount`), con password, token
+//! e apertura della sessione che usano gli handler dell'accesso (`http::handlers::sessions` e gli
+//! altri). Gli handler sono in `src/http/handlers/`.
 
 use argon2::PasswordVerifier as _;
-use axum::Json;
-use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::response::{IntoResponse, Response};
-use axum_extra::extract::CookieJar;
 use rand::RngCore;
 use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
@@ -15,15 +11,12 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::error::{AppError, ErrorBody};
+use crate::error::AppError;
 use crate::tenancy::Tenant;
 use laravel::auth::Auth;
 use laravel::db::{self, col, values};
 
 pub const SESSION_COOKIE: &str = "sid";
-/// Dopo `MAX_FAILURES` accessi falliti per la stessa email, stop per `LOCKOUT_MINUTES`.
-const MAX_FAILURES: u64 = 5;
-const LOCKOUT_MINUTES: i32 = 15;
 
 /// L'hash di una password nuova: bcrypt, con l'hashing di Laravel (`BCRYPT_ROUNDS`).
 pub async fn hash_password(password: &str) -> laravel::Result<String> {
@@ -195,110 +188,6 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
     }
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct LoginRequest {
-    pub email: String,
-    pub password: String,
-}
-
-/// Accesso con email e password nell'ente del dominio; imposta il cookie di sessione.
-#[utoipa::path(post, path = "/auth/login", tag = "auth", request_body = LoginRequest,
-    responses((status = 204, description = "Accesso riuscito"),
-              (status = 202, body = SecondStep, description = "Password giusta: serve il codice della verifica in due passaggi"),
-              (status = 401, body = ErrorBody, description = "`auth.invalid_credentials`"),
-              (status = 404, body = ErrorBody, description = "`tenant.not_found`"),
-              (status = 429, body = ErrorBody, description = "`auth.too_many_attempts`: troppi accessi falliti con questa email, riprovare tra 15 minuti")))]
-pub async fn login(
-    tenant: Tenant,
-    auth: laravel::auth::Auth<crate::models::Account>,
-    jar: CookieJar,
-    Json(req): Json<LoginRequest>,
-) -> Result<LoginOutcome, AppError> {
-    let email = req.email.trim().to_lowercase();
-    let minutes = LOCKOUT_MINUTES;
-    let failures = db::table("login_attempt")
-        .filter(
-            col("email").eq(&email)
-                & db::raw!("at > now() - make_interval(mins => {minutes}::int)"),
-        )
-        .count()
-        .await?;
-    if failures >= MAX_FAILURES {
-        return Err(AppError::TooManyAttempts);
-    }
-
-    let account: Option<(Uuid, Option<String>, String)> = db::table("account")
-        .select(["id", "password_hash", "status"])
-        .filter(db::raw!("lower(email) = {email}"))
-        .first()
-        .await?;
-
-    let hash = account.as_ref().and_then(|(_, hash, _)| hash.as_deref());
-    let checked = check_password(&req.password, hash).await;
-
-    let account_id = match account {
-        Some((id, Some(_), status)) if checked != Checked::Wrong && status == "active" => id,
-        _ => {
-            // il tentativo fallito resta anche se la risposta è un errore: fuori dalla richiesta
-            crate::tenancy::run(tenant.id, async || {
-                db::table("login_attempt")
-                    .insert(values! { email: &email })
-                    .await
-            })
-            .await?;
-            return Err(AppError::InvalidCredentials);
-        }
-    };
-    if checked == Checked::Rehash {
-        db::table("account")
-            .filter(col("id").eq(account_id))
-            .update(values! { password_hash: hash_password(&req.password).await? })
-            .await?;
-    }
-    let two_factor = crate::models::Account::find_or_fail(account_id)
-        .await?
-        .totp_enabled_at
-        .is_some();
-    if two_factor {
-        // password giusta: i tentativi falliti restano finché non arriva anche il codice
-        let challenge = crate::twofa::start_challenge(account_id).await?;
-        return Ok(LoginOutcome::SecondStep(Json(SecondStep { challenge })));
-    }
-    db::table("login_attempt")
-        .filter(col("email").eq(&email))
-        .delete()
-        .await?;
-    crate::auth::log_in(&auth, account_id).await?;
-    Ok(LoginOutcome::Session(jar))
-}
-
-/// Dopo la password serve il codice della verifica in due passaggi (`/auth/2fa/verify`).
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct SecondStep {
-    /// Valido 5 minuti, da mandare con il codice.
-    pub challenge: String,
-}
-
-pub enum LoginOutcome {
-    Session(CookieJar),
-    SecondStep(Json<SecondStep>),
-}
-
-impl laravel::http::IntoResponse for LoginOutcome {
-    fn into_response(self) -> laravel::http::Response {
-        laravel::http::Response::new(axum::response::IntoResponse::into_response(self))
-    }
-}
-
-impl IntoResponse for LoginOutcome {
-    fn into_response(self) -> Response {
-        match self {
-            Self::Session(jar) => (jar, StatusCode::NO_CONTENT).into_response(),
-            Self::SecondStep(body) => (StatusCode::ACCEPTED, body).into_response(),
-        }
-    }
-}
-
 /// L'accesso di un account nella sessione di Laravel (cookie `sid`), con la riga di audit.
 pub(crate) async fn log_in(
     auth: &Auth<crate::models::Account>,
@@ -330,80 +219,6 @@ pub(crate) const SUPPORT: &str = "support";
 pub(crate) struct Support {
     pub operator: Uuid,
     pub until: chrono::DateTime<chrono::Utc>,
-}
-
-/// Chiude la sessione corrente.
-#[utoipa::path(post, path = "/auth/logout", tag = "auth", security(("session" = [])),
-    responses((status = 204, description = "Sessione chiusa"),
-              (status = 401, body = ErrorBody, description = "`auth.unauthenticated`")))]
-pub async fn logout(
-    _account: CurrentAccount,
-    auth: Auth<crate::models::Account>,
-) -> Result<StatusCode, AppError> {
-    auth.logout().await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct Me {
-    pub account_id: Uuid,
-    pub email: String,
-    pub locale: Option<String>,
-    /// Lingua predefinita dell'ente, per chi non ne ha scelta una.
-    pub tenant_locale: String,
-    pub first_name: String,
-    pub last_name: String,
-    pub tenant_slug: String,
-    pub two_factor_enabled: bool,
-    /// Finché è vero, l'API risponde solo a `/me`, `/auth/logout` e `/auth/2fa/*`.
-    pub two_factor_setup_required: bool,
-    /// Ruoli validi oggi (per esempio per scrivere una nota visibile a uno di essi).
-    #[sqlx(json)]
-    pub roles: Vec<MyRole>,
-    /// L'operatore della piattaforma che sta usando questa sessione per assistenza.
-    pub support_operator: Option<String>,
-    /// L'ente è in sola lettura per un abbonamento non pagato.
-    pub read_only: bool,
-    /// Moduli che l'ente ha tolto dal menu.
-    pub hidden_modules: Vec<String>,
-}
-
-#[derive(Serialize, Deserialize, utoipa::ToSchema)]
-pub struct MyRole {
-    pub id: Uuid,
-    pub name: String,
-}
-
-/// Account e persona collegati alla sessione.
-#[utoipa::path(get, path = "/me", tag = "auth", security(("session" = [])),
-    responses((status = 200, body = Me),
-              (status = 401, body = ErrorBody, description = "`auth.unauthenticated`")))]
-pub async fn me(account: CurrentAccount) -> Result<Json<Me>, AppError> {
-    // SQL: ruoli di oggi in un `jsonb_agg` e campi da tabelle della piattaforma
-    let me = crate::sql::query(
-        "select a.id as account_id, a.email, a.locale, p.first_name, p.last_name, $2 as tenant_slug,
-                (select o.name from platform.operator o where o.id = $4) as support_operator,
-                $5 as read_only, $6 as tenant_locale,
-                (select t.hidden_modules from platform.tenant t where t.id = a.tenant_id) as hidden_modules,
-                a.totp_enabled_at is not null as two_factor_enabled, $3 as two_factor_setup_required,
-                coalesce((select jsonb_agg(distinct jsonb_build_object('id', r.id, 'name',
-                                  coalesce(r.name_i18n ->> t.default_locale, r.name_i18n ->> 'it')))
-                          from role_assignment ra
-                          join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
-                          join platform.tenant t on t.id = ra.tenant_id
-                          where ra.account_id = a.id and current_date >= ra.valid_from
-                            and (ra.valid_to is null or current_date <= ra.valid_to)), '[]') as roles
-         from account a join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
-         where a.id = $1",
-    )
-    .bind(account.id)
-    .bind(&account.tenant.slug)
-    .bind(account.two_factor_setup_required)
-    .bind(account.operator_id)
-    .bind(account.tenant.read_only)
-    .bind(&account.tenant.default_locale).one::<Me>()
-    .await?;
-    Ok(Json(me))
 }
 
 #[cfg(test)]

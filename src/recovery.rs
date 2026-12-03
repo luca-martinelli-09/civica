@@ -292,14 +292,14 @@ pub struct TokenRequest {
 /// Entra con il link ricevuto per email: apre la sessione.
 #[utoipa::path(post, path = "/auth/magic-link/confirm", tag = "auth", request_body = TokenRequest,
     responses((status = 204, description = "Accesso riuscito, cookie di sessione impostato"),
-              (status = 202, body = crate::auth::SecondStep, description = "Link valido: serve il codice della verifica in due passaggi"),
+              (status = 202, body = crate::http::handlers::sessions::SecondStep, description = "Link valido: serve il codice della verifica in due passaggi"),
               (status = 400, body = ErrorBody, description = "`auth.token_invalid`")))]
 pub async fn magic_link_confirm(
     _tenant: Tenant,
     auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
     Json(req): Json<TokenRequest>,
-) -> Result<crate::auth::LoginOutcome, AppError> {
+) -> Result<crate::http::handlers::sessions::LoginOutcome, AppError> {
     let account_id = consume(&req.token, Purpose::MagicLink).await?;
     let active = db::table("account")
         .filter(col("id").eq(account_id) & col("status").eq("active"))
@@ -315,12 +315,12 @@ pub async fn magic_link_confirm(
         .is_some();
     if two_factor {
         let challenge = crate::twofa::start_challenge(account_id).await?;
-        return Ok(crate::auth::LoginOutcome::SecondStep(Json(
-            crate::auth::SecondStep { challenge },
-        )));
+        return Ok(crate::http::handlers::sessions::LoginOutcome::SecondStep(
+            crate::http::handlers::sessions::SecondStep { challenge },
+        ));
     }
     crate::auth::log_in(&auth, account_id).await?;
-    Ok(crate::auth::LoginOutcome::Session(jar))
+    Ok(crate::http::handlers::sessions::LoginOutcome::Session(jar))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]

@@ -1812,7 +1812,7 @@
           "auth"
         ],
         "summary": "Accesso con email e password nell'ente del dominio; imposta il cookie di sessione.",
-        "operationId": "auth.login",
+        "operationId": "sessions.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1876,7 +1876,7 @@
           "auth"
         ],
         "summary": "Chiude la sessione corrente.",
-        "operationId": "auth.logout",
+        "operationId": "sessions.destroy",
         "responses": {
           "204": {
             "description": "Sessione chiusa"
@@ -11183,7 +11183,7 @@
           "auth"
         ],
         "summary": "Account e persona collegati alla sessione.",
-        "operationId": "auth.me",
+        "operationId": "me.show",
         "responses": {
           "200": {
             "description": "",
