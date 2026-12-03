@@ -5,44 +5,38 @@
 //!
 //! Il consenso si dà dalla pagina `/autorizza` del frontend, dopo il normale accesso.
 
-use crate::State;
-use crate::sql::Fetch as _;
-use axum::extract::{Path, Query};
+//!
+//! Le rotte standard che i client MCP trovano dai metadati, fuori dal contratto OpenAPI: corpi in
+//! form o JSON come vogliono le RFC (`Form` e `Json` di axum) ed errori nel formato di RFC 6749.
+
+use axum::Json;
+use axum::extract::Form;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-
-use axum::{Form, Json};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Utc};
 use laravel::db::{self, col, values};
-use laravel::model::create;
-use serde::{Deserialize, Serialize};
+use laravel::prelude::Inject;
+use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::actions::domains::url_escape;
-use crate::auth::{CurrentAccount, new_token, token_hash};
-use crate::error::{AppError, ErrorBody};
+use crate::actions::oauth::issuer;
+use crate::auth::{new_token, token_hash};
+use crate::error::AppError;
 use crate::models::OauthGrant;
+use crate::sql::Fetch as _;
 use crate::tenancy::Tenant;
 
 const ACCESS_SECONDS: i32 = 3600;
 const REFRESH_DAYS: i32 = 30;
-const CODE_SECONDS: i32 = 60;
-
-/// `https://<dominio dell'ente>`: l'issuer, e la base degli indirizzi nei metadati.
-pub(crate) fn issuer(state: &AppState, headers: &HeaderMap) -> String {
-    crate::tenancy::origin(headers, state.secure_cookies)
-}
-
-// Rotte fuori dal contratto OpenAPI (registrate in routes.rs): quelle standard che i client MCP trovano dai metadati.
 
 /// RFC 8414.
 pub(crate) async fn server_metadata(
-    State(state): State<AppState>,
+    state: Inject<AppState>,
     headers: HeaderMap,
 ) -> Json<serde_json::Value> {
     let iss = issuer(&state, &headers);
@@ -64,7 +58,7 @@ pub(crate) async fn server_metadata(
 
 /// RFC 9728: la risorsa protetta è il server MCP dell'ente.
 pub(crate) async fn resource_metadata(
-    State(state): State<AppState>,
+    state: Inject<AppState>,
     headers: HeaderMap,
 ) -> Json<serde_json::Value> {
     let iss = issuer(&state, &headers);
@@ -196,177 +190,6 @@ pub(crate) async fn register(
         })),
     )
         .into_response())
-}
-
-/// Parametri della richiesta di autorizzazione, come li riceve la pagina `/autorizza`.
-#[derive(Deserialize, Serialize, utoipa::ToSchema, utoipa::IntoParams)]
-pub struct AuthorizeParams {
-    /// Sempre `code`.
-    pub response_type: String,
-    pub client_id: String,
-    pub redirect_uri: String,
-    pub code_challenge: String,
-    /// Sempre `S256`.
-    pub code_challenge_method: String,
-    /// `read`, `write` o tutti e due separati da spazio; senza, `read`.
-    pub scope: Option<String>,
-    pub state: Option<String>,
-    /// RFC 8707: se c'è, è l'indirizzo del server MCP dell'ente.
-    pub resource: Option<String>,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct AuthorizePreview {
-    pub client_name: String,
-    /// Dove torna il browser: l'host dell'indirizzo di ritorno.
-    pub redirect_host: String,
-    /// `read` o `write`.
-    pub scope: String,
-}
-
-/// Il client è registrato, l'indirizzo di ritorno è uno dei suoi e PKCE è S256. Restituisce
-/// l'id interno del client, il nome e lo scope.
-async fn check(p: &AuthorizeParams, iss: &str) -> Result<(Uuid, String, &'static str), AppError> {
-    let invalid = |d: &str| AppError::RequestInvalid(d.to_owned());
-    // SQL: legge il `text[]` degli indirizzi di ritorno
-    let client: Option<(Uuid, String, Vec<String>)> = crate::sql::query(
-        "select id, client_name, redirect_uris from oauth_client where client_id = $1",
-    )
-    .bind(&p.client_id)
-    .optional()
-    .await?;
-    let (id, name, uris) = client.ok_or_else(|| invalid("client_id"))?;
-    if !uris.contains(&p.redirect_uri) {
-        return Err(invalid("redirect_uri"));
-    }
-    if p.response_type != "code" {
-        return Err(invalid("response_type"));
-    }
-    // 43 caratteri: SHA-256 in base64url senza padding
-    if p.code_challenge_method != "S256"
-        || p.code_challenge.len() != 43
-        || URL_SAFE_NO_PAD.decode(&p.code_challenge).is_err()
-    {
-        return Err(invalid("code_challenge"));
-    }
-    if p.resource
-        .as_deref()
-        .is_some_and(|r| r.trim_end_matches('/') != format!("{iss}/api/mcp"))
-    {
-        return Err(invalid("resource"));
-    }
-    let words: Vec<&str> = p
-        .scope
-        .as_deref()
-        .unwrap_or("read")
-        .split_whitespace()
-        .collect();
-    if words.is_empty() || words.iter().any(|w| !matches!(*w, "read" | "write")) {
-        return Err(invalid("scope"));
-    }
-    let scope = if words.contains(&"write") {
-        "write"
-    } else {
-        "read"
-    };
-    Ok((id, name, scope))
-}
-
-/// Che cosa chiede il client, per la pagina di consenso. Va fatto l'accesso.
-#[utoipa::path(get, path = "/oauth/authorize", tag = "auth", params(AuthorizeParams), security(("session" = [])),
-    responses((status = 200, body = AuthorizePreview),
-              (status = 400, body = ErrorBody, description = "`request.invalid`: client, ritorno, PKCE, scope o risorsa non validi"),
-              (status = 401, body = ErrorBody)))]
-pub async fn preview(
-    State(state): State<AppState>,
-    _current: CurrentAccount,
-    headers: HeaderMap,
-    Query(p): Query<AuthorizeParams>,
-) -> Result<Json<AuthorizePreview>, AppError> {
-    let (_, client_name, scope) = check(&p, &issuer(&state, &headers)).await?;
-    let redirect_host = p
-        .redirect_uri
-        .split_once("://")
-        .map(|(_, rest)| rest.split(['/', '?']).next().unwrap_or_default().to_owned())
-        .unwrap_or_default();
-    Ok(Json(AuthorizePreview {
-        client_name,
-        redirect_host,
-        scope: scope.into(),
-    }))
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct AuthorizeDecision {
-    #[serde(flatten)]
-    pub params: AuthorizeParams,
-    pub approve: bool,
-    /// Chi accede concede meno di quanto chiesto: solo lettura anche se il client chiede `write`.
-    #[serde(default)]
-    pub read_only: bool,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct AuthorizeRedirect {
-    /// Indirizzo di ritorno del client, con `code` oppure `error=access_denied`.
-    pub redirect_to: String,
-}
-
-/// Concede o nega l'accesso al client; restituisce dove mandare il browser.
-#[utoipa::path(post, path = "/oauth/authorize", tag = "auth", request_body = AuthorizeDecision, security(("session" = [])),
-    responses((status = 200, body = AuthorizeRedirect),
-              (status = 400, body = ErrorBody, description = "`request.invalid`"),
-              (status = 401, body = ErrorBody)))]
-pub async fn decide(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    headers: HeaderMap,
-    Json(d): Json<AuthorizeDecision>,
-) -> Result<Json<AuthorizeRedirect>, AppError> {
-    let iss = issuer(&state, &headers);
-    // gli operatori della piattaforma non autorizzano client a nome dell'account
-    if current.operator_id.is_some() {
-        return Err(AppError::Forbidden("oauth.authorize"));
-    }
-    let (client, _, asked) = check(&d.params, &iss).await?;
-    let scope = if d.read_only { "read" } else { asked };
-    let p = &d.params;
-    let mut query = if d.approve {
-        let grant = create!(OauthGrant {
-            client_id: client,
-            account_id: current.id,
-            scope: scope,
-        })
-        .await?
-        .id;
-        let code = new_token();
-        let seconds = CODE_SECONDS;
-        db::table("oauth_token")
-            .insert(values! {
-                token_hash: token_hash(&code),
-                grant_id: grant,
-                kind: "code",
-                code_challenge: &p.code_challenge,
-                redirect_uri: &p.redirect_uri,
-                expires_at: db::raw!("now() + make_interval(secs => {seconds}::float8)"),
-            })
-            .await?;
-        format!("code={code}")
-    } else {
-        "error=access_denied".to_owned()
-    };
-    if let Some(s) = &p.state {
-        query.push_str(&format!("&state={}", url_escape(s)));
-    }
-    query.push_str(&format!("&iss={}", url_escape(&iss)));
-    let sep = if p.redirect_uri.contains('?') {
-        '&'
-    } else {
-        '?'
-    };
-    Ok(Json(AuthorizeRedirect {
-        redirect_to: format!("{}{sep}{query}", p.redirect_uri),
-    }))
 }
 
 #[derive(Deserialize)]
@@ -520,84 +343,6 @@ pub(crate) async fn revoke(
         revoke_grant(grant).await?;
     }
     Ok(StatusCode::OK)
-}
-
-/// Autorizzazione valida per un token di accesso.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Grant {
-    pub id: Uuid,
-    pub account_id: Uuid,
-    pub write: bool,
-}
-
-/// L'autorizzazione del token di accesso, se il token è valido e l'account attivo.
-pub(crate) async fn bearer(token: &str) -> laravel::Result<Option<Grant>> {
-    // SQL: `update … from … returning`: token valido, autorizzazione e account attivi in una sola
-    // istruzione, che segna anche l'uso
-    let row: Option<(Uuid, Uuid, bool)> = crate::sql::query(
-        "update oauth_grant g set last_used_at = now()
-         from oauth_token t, account a
-         where t.token_hash = $1 and t.kind = 'access' and t.expires_at > now()
-           and g.tenant_id = t.tenant_id and g.id = t.grant_id and g.revoked_at is null
-           and a.tenant_id = g.tenant_id and a.id = g.account_id and a.status = 'active'
-         returning g.id, g.account_id, g.scope = 'write'",
-    )
-    .bind(token_hash(token))
-    .optional()
-    .await?;
-    Ok(row.map(|(id, account_id, write)| Grant {
-        id,
-        account_id,
-        write,
-    }))
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct ConnectedApp {
-    pub id: Uuid,
-    pub client_name: String,
-    /// `read` o `write`.
-    pub scope: String,
-    pub created_at: DateTime<Utc>,
-    pub last_used_at: Option<DateTime<Utc>>,
-}
-
-/// I client MCP autorizzati dall'account e non revocati.
-#[utoipa::path(get, path = "/oauth/grants", tag = "auth", security(("session" = [])),
-    responses((status = 200, body = Vec<ConnectedApp>), (status = 401, body = ErrorBody)))]
-pub async fn grants(current: CurrentAccount) -> Result<Json<Vec<ConnectedApp>>, AppError> {
-    // SQL: il nome del client da un'altra tabella, date chrono del contratto
-    let rows = crate::sql::query(
-        "select g.id, c.client_name, g.scope, g.created_at, g.last_used_at
-         from oauth_grant g join oauth_client c on c.tenant_id = g.tenant_id and c.id = g.client_id
-         where g.account_id = $1 and g.revoked_at is null
-         order by g.created_at desc",
-    )
-    .bind(current.id)
-    .all()
-    .await?;
-    Ok(Json(rows))
-}
-
-/// Revoca un client autorizzato: i suoi token smettono subito di valere.
-#[utoipa::path(delete, path = "/oauth/grants/{grant}", tag = "auth", params(("grant" = Uuid, Path)), security(("session" = [])),
-    responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn revoke_app(
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
-    let done = OauthGrant::query()
-        .filter(
-            OauthGrant::id.eq(id)
-                & OauthGrant::account_id.eq(current.id)
-                & OauthGrant::revoked_at.is_null(),
-        )
-        .update_values(values! { revoked_at: db::raw!("now()") })
-        .await?;
-    if done == 0 {
-        return Err(AppError::NotFound);
-    }
-    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]

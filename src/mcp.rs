@@ -23,7 +23,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::oauth::{Grant, issuer};
+use crate::actions::oauth::{Grant, issuer};
 use crate::tenancy::Tenant;
 
 tokio::task_local! {
@@ -215,7 +215,7 @@ async fn authorize(
     _tenant: &Tenant,
     token: &str,
 ) -> Result<Option<Grant>, crate::error::AppError> {
-    let grant = crate::oauth::bearer(token).await?;
+    let grant = crate::actions::oauth::bearer(token).await?;
     Ok(grant)
 }
 

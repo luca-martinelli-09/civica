@@ -13163,7 +13163,7 @@
           "auth"
         ],
         "summary": "Che cosa chiede il client, per la pagina di consenso. Va fatto l'accesso.",
-        "operationId": "oauth.preview",
+        "operationId": "oauth_authorizations.show",
         "parameters": [
           {
             "name": "response_type",
@@ -13286,7 +13286,7 @@
           "auth"
         ],
         "summary": "Concede o nega l'accesso al client; restituisce dove mandare il browser.",
-        "operationId": "oauth.decide",
+        "operationId": "oauth_authorizations.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -13342,7 +13342,7 @@
           "auth"
         ],
         "summary": "I client MCP autorizzati dall'account e non revocati.",
-        "operationId": "oauth.grants",
+        "operationId": "oauth_grants.index",
         "responses": {
           "200": {
             "description": "",
@@ -13381,7 +13381,7 @@
           "auth"
         ],
         "summary": "Revoca un client autorizzato: i suoi token smettono subito di valere.",
-        "operationId": "oauth.revoke_app",
+        "operationId": "oauth_grants.destroy",
         "parameters": [
           {
             "name": "grant",

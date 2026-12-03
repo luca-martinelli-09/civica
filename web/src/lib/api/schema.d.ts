@@ -4067,10 +4067,10 @@ export interface paths {
             cookie?: never;
         };
         /** Che cosa chiede il client, per la pagina di consenso. Va fatto l'accesso. */
-        get: operations["oauth.preview"];
+        get: operations["oauth_authorizations.show"];
         put?: never;
         /** Concede o nega l'accesso al client; restituisce dove mandare il browser. */
-        post: operations["oauth.decide"];
+        post: operations["oauth_authorizations.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4085,7 +4085,7 @@ export interface paths {
             cookie?: never;
         };
         /** I client MCP autorizzati dall'account e non revocati. */
-        get: operations["oauth.grants"];
+        get: operations["oauth_grants.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4105,7 +4105,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Revoca un client autorizzato: i suoi token smettono subito di valere. */
-        delete: operations["oauth.revoke_app"];
+        delete: operations["oauth_grants.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -23046,7 +23046,7 @@ export interface operations {
             };
         };
     };
-    "oauth.preview": {
+    "oauth_authorizations.show": {
         parameters: {
             query: {
                 /** @description Sempre `code`. */
@@ -23095,7 +23095,7 @@ export interface operations {
             };
         };
     };
-    "oauth.decide": {
+    "oauth_authorizations.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -23135,7 +23135,7 @@ export interface operations {
             };
         };
     };
-    "oauth.grants": {
+    "oauth_grants.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -23162,7 +23162,7 @@ export interface operations {
             };
         };
     };
-    "oauth.revoke_app": {
+    "oauth_grants.destroy": {
         parameters: {
             query?: never;
             header?: never;
