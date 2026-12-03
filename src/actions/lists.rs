@@ -1,29 +1,25 @@
-//! Esportazioni in un posto solo: il catalogo degli elenchi da scaricare (persone, soci, prima
-//! nota, detrazioni…), ognuno con i suoi filtri. Ogni elenco si costruisce come lo costruiva la
-//! sua pagina, poi qui si cerca un testo in tutte le colonne, si ordina per una colonna e si
-//! tengono le colonne scelte, nell'ordine scelto. Le colonne si riconoscono dall'intestazione.
-//! I modelli salvati (`exports`) usano lo stesso catalogo.
+//! Il catalogo degli elenchi da scaricare (persone, soci, prima nota, detrazioni…), ognuno con i
+//! suoi filtri. Ogni elenco si costruisce come lo costruiva la sua pagina, poi qui si cerca un testo
+//! in tutte le colonne, si ordina per una colonna e si tengono le colonne scelte, nell'ordine
+//! scelto. Le colonne si riconoscono dall'intestazione. Lo usano le esportazioni dalla pagina degli
+//! elenchi e quelle salvate (`exports`).
 
 use std::cmp::Ordering;
 
-use crate::State;
-use axum::Json;
-use axum::extract::{Path, Query};
-use axum::response::Response;
 use chrono::{Datelike, NaiveDate};
-use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde::Serialize;
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
-use crate::permissions::{LEDGER_MANAGE, PAYMENT_RECORD, PERSON_READ, has};
-use crate::tabular::{Cell, FileFormat, Table};
+use crate::error::AppError;
+use crate::permissions::{LEDGER_MANAGE, PAYMENT_RECORD, PERSON_READ};
+use crate::support::time::to_naive;
+use crate::tabular::{Cell, Table};
 
 /// I filtri di tutti gli elenchi: ognuno usa i suoi (`ListInfo.filters`).
-#[derive(Deserialize, Serialize, Default, Clone, utoipa::IntoParams, utoipa::ToSchema)]
+#[laravel::query]
+#[derive(Serialize, Default, Clone, utoipa::IntoParams, utoipa::ToSchema)]
 #[into_params(parameter_in = Query)]
 pub struct ListParams {
     pub legal_entity_id: Option<Uuid>,
@@ -36,8 +32,12 @@ pub struct ListParams {
     pub cost_center_id: Option<Uuid>,
     /// Tipo di movimento della prima nota (`payment`, `expense`…).
     pub source: Option<String>,
-    pub from: Option<NaiveDate>,
-    pub to: Option<NaiveDate>,
+    #[param(value_type = Option<NaiveDate>)]
+    #[schema(value_type = Option<NaiveDate>)]
+    pub from: Option<laravel::time::civil::Date>,
+    #[param(value_type = Option<NaiveDate>)]
+    #[schema(value_type = Option<NaiveDate>)]
+    pub to: Option<laravel::time::civil::Date>,
     pub year: Option<i32>,
     pub relationship_type_id: Option<Uuid>,
     /// Rapporti: aggiunge gli incarichi dello staff classificati da volontario.
@@ -52,17 +52,17 @@ pub struct ListParams {
 
 /// Un elenco del catalogo.
 pub(crate) struct List {
-    code: &'static str,
-    label: &'static str,
-    permission: &'static str,
+    pub(crate) code: &'static str,
+    pub(crate) label: &'static str,
+    pub(crate) permission: &'static str,
     /// `legal_entity`, `section`, `season`, `event`, `space`, `affiliation_body`, `cash_account`,
     /// `tag`, `cost_center`, `source`, `period` (dal–al), `year`, `relationship_type`,
     /// `volunteer_engagements` (sì/no).
-    filters: &'static [&'static str],
-    required: &'static [&'static str],
+    pub(crate) filters: &'static [&'static str],
+    pub(crate) required: &'static [&'static str],
 }
 
-const LISTS: &[List] = &[
+pub(crate) const LISTS: &[List] = &[
     List {
         code: "people",
         label: "Persone",
@@ -181,6 +181,7 @@ pub(crate) async fn build(
         }
     }
     let last_year = crate::tenancy::today().await?.year() - 1;
+    let (from, to) = (p.from.map(to_naive), p.to.map(to_naive));
     match code {
         "people" => {
             crate::actions::person_io::people_table(current, locale, Some("*"), None, None).await
@@ -200,8 +201,8 @@ pub(crate) async fn build(
         }
         "movements" => {
             let q = crate::actions::ledger::MovementQuery {
-                from: p.from.map(crate::support::time::from_naive),
-                to: p.to.map(crate::support::time::from_naive),
+                from: p.from,
+                to: p.to,
                 legal_entity_id: p.legal_entity_id,
                 cash_account_id: p.cash_account_id,
                 tag_id: p.tag_id,
@@ -223,8 +224,8 @@ pub(crate) async fn build(
             crate::actions::section_revenue::revenue_table(
                 locale,
                 p.legal_entity_id.unwrap(),
-                p.from.unwrap(),
-                p.to.unwrap(),
+                from.unwrap(),
+                to.unwrap(),
             )
             .await
         }
@@ -232,8 +233,8 @@ pub(crate) async fn build(
             let f = crate::actions::relationships::RelationshipFilter {
                 type_id: p.relationship_type_id,
                 section_id: p.section_id,
-                from: p.from,
-                to: p.to,
+                from,
+                to,
                 volunteer_engagements: p.volunteer_engagements.unwrap_or(false),
             };
             crate::actions::relationships::relationships_table(current, locale, &f).await
@@ -247,11 +248,11 @@ pub(crate) async fn build(
                     .map(|t| t.to_utc())
                     .ok_or_else(|| invalid("periodo"))
             };
-            let to = p.to.unwrap().succ_opt().ok_or_else(|| invalid("periodo"))?;
+            let to = to.unwrap().succ_opt().ok_or_else(|| invalid("periodo"))?;
             crate::actions::bookings::bookings_table(
                 locale,
                 p.space_id.unwrap(),
-                rome(p.from.unwrap())?,
+                rome(from.unwrap())?,
                 rome(to)?,
             )
             .await
@@ -367,7 +368,7 @@ async fn scoped(code: &str, p: &ListParams) -> Result<Table, AppError> {
 }
 
 /// Il testo di una cella, come lo legge chi guarda: date all'italiana, importi in euro.
-pub(crate) fn text(cell: &Cell) -> String {
+pub fn text(cell: &Cell) -> String {
     match cell {
         Cell::Empty => String::new(),
         Cell::Text(t) => t.clone(),
@@ -457,125 +458,6 @@ pub(crate) fn shape(mut t: Table, p: &ListParams) -> Table {
             .collect();
     }
     t
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct ListInfo {
-    pub code: String,
-    /// Nome in italiano; l'interfaccia lo traduce dal codice.
-    pub label: String,
-    pub filters: Vec<String>,
-    pub required: Vec<String>,
-}
-
-/// Gli elenchi che l'account può esportare.
-#[utoipa::path(get, path = "/lists", tag = "exports", security(("session" = [])),
-    responses((status = 200, body = Vec<ListInfo>)))]
-pub async fn catalog(current: CurrentAccount) -> Result<Json<Vec<ListInfo>>, AppError> {
-    let mut out = vec![];
-    for l in LISTS {
-        if current.tenant.backoffice && has(current.id, l.permission).await? {
-            out.push(ListInfo {
-                code: l.code.into(),
-                label: l.label.into(),
-                filters: l.filters.iter().map(|f| (*f).into()).collect(),
-                required: l.required.iter().map(|f| (*f).into()).collect(),
-            });
-        }
-    }
-    Ok(Json(out))
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct ListPreview {
-    /// Tutte le intestazioni dell'elenco, per scegliere colonne e ordine.
-    pub all_headers: Vec<String>,
-    /// Le intestazioni scelte.
-    pub headers: Vec<String>,
-    /// Le prime righe, già cercate, ordinate e con le colonne scelte.
-    pub rows: Vec<Vec<String>>,
-    /// Quante righe ha il file.
-    pub total: usize,
-}
-
-const PREVIEW_ROWS: usize = 20;
-
-async fn prepare(
-    _state: &AppState,
-    current: &CurrentAccount,
-    code: &str,
-    p: &ListParams,
-) -> Result<(Table, Vec<String>), AppError> {
-    let list = info(code)?;
-    current.require(list.permission).await?;
-    let locale = current.tenant.default_locale.clone();
-    let table = build(Some(current), &locale, code, p).await?;
-    let all = table.headers.clone();
-    Ok((shape(table, p), all))
-}
-
-/// Anteprima di un elenco con i filtri, la ricerca, l'ordine e le colonne scelte. Permesso
-/// dell'elenco (es. `ledger.manage` per la prima nota).
-#[utoipa::path(get, path = "/lists/{code}/preview", tag = "exports",
-    params(("code" = String, Path), ListParams), security(("session" = [])),
-    responses((status = 200, body = ListPreview),
-              (status = 400, body = ErrorBody, description = "`export.invalid` (con `detail`)")))]
-pub async fn preview(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(code): Path<String>,
-    Query(p): Query<ListParams>,
-) -> Result<Json<ListPreview>, AppError> {
-    let (table, all_headers) = prepare(&state, &current, &code, &p).await?;
-    Ok(Json(ListPreview {
-        all_headers,
-        total: table.rows.len(),
-        rows: table
-            .rows
-            .iter()
-            .take(PREVIEW_ROWS)
-            .map(|r| r.iter().map(text).collect())
-            .collect(),
-        headers: table.headers,
-    }))
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-pub struct FileQuery {
-    /// `xlsx` (predefinito), `csv` o `pdf`.
-    #[param(value_type = Option<String>)]
-    pub format: Option<FileFormat>,
-}
-
-/// L'elenco come file. Permesso dell'elenco; l'esportazione resta nel registro delle attività.
-#[utoipa::path(get, path = "/lists/{code}/file", tag = "exports",
-    params(("code" = String, Path), ListParams, FileQuery), security(("session" = [])),
-    responses((status = 200, description = "File", content_type = "application/octet-stream"),
-              (status = 400, body = ErrorBody, description = "`export.invalid` (con `detail`)")))]
-pub async fn file(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Path(code): Path<String>,
-    Query(p): Query<ListParams>,
-    Query(f): Query<FileQuery>,
-) -> Result<Response, AppError> {
-    let (table, _) = prepare(&state, &current, &code, &p).await?;
-    laravel::db::table("audit_log")
-        .insert(laravel::db::values! {
-            account_id: current.id,
-            action: "export",
-            entity: "list",
-            after: json!({"list": code, "rows": table.rows.len(), "filters": p}),
-        })
-        .await?;
-    let label = info(&code)?.label;
-    table
-        .download(
-            f.format.unwrap_or(FileFormat::Xlsx),
-            state.pdf_service.as_deref(),
-            label,
-        )
-        .await
 }
 
 #[cfg(test)]

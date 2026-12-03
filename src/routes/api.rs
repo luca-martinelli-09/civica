@@ -25,7 +25,7 @@ use crate::http::handlers::{
     family_signups, fiscal_credit_notes, fiscal_documents, governance_catalog, governance_warnings,
     guardianships, handoffs, holidays, home, home_layout, inbound_hook_calls, inbound_hooks,
     installment_plans, insurance_policies, invoices, issued_document_signatures, issued_documents,
-    lapsing_memberships, legal_entities, membership_applications, membership_book,
+    lapsing_memberships, legal_entities, lists, membership_applications, membership_book,
     membership_categories, membership_fees, membership_periods, membership_ratifications,
     membership_renewals, membership_status_rules, membership_types, memberships, merges, movements,
     my_locale, national_holidays, not_duplicates, notes, notices, occurrence_recoveries,
@@ -158,9 +158,9 @@ fn ledger_routes() -> Api {
         .routes(routes!(home::show))
         .routes(routes!(home_layout::update))
         .routes(routes!(template_texts::store))
-        .routes(routes!(lists::catalog))
+        .routes(routes!(lists::index))
         .routes(routes!(lists::preview))
-        .routes(routes!(lists::file))
+        .routes(routes!(lists::export))
         .routes(routes!(exports::overview))
         .routes(routes!(exports::create))
         .routes(routes!(exports::update))

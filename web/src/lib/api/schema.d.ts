@@ -3339,7 +3339,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli elenchi che l'account può esportare. */
-        get: operations["lists.catalog"];
+        get: operations["lists.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3356,7 +3356,7 @@ export interface paths {
             cookie?: never;
         };
         /** L'elenco come file. Permesso dell'elenco; l'esportazione resta nel registro delle attività. */
-        get: operations["lists.file"];
+        get: operations["lists.export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -21624,7 +21624,7 @@ export interface operations {
             };
         };
     };
-    "lists.catalog": {
+    "lists.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -21643,7 +21643,7 @@ export interface operations {
             };
         };
     };
-    "lists.file": {
+    "lists.export": {
         parameters: {
             query?: {
                 legal_entity_id?: string;

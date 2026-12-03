@@ -88,6 +88,7 @@ pub mod issued_document_signatures;
 pub mod issued_documents;
 pub mod lapsing_memberships;
 pub mod legal_entities;
+pub mod lists;
 pub mod membership_applications;
 pub mod membership_book;
 pub mod membership_categories;

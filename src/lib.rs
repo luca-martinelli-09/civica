@@ -30,7 +30,6 @@ pub mod inventory;
 pub mod jobs;
 pub mod layouts;
 pub mod levels;
-pub mod lists;
 pub mod loan_kits;
 pub mod loan_requests;
 pub mod loans;

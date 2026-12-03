@@ -20,9 +20,9 @@ use laravel::model::{create, update};
 use laravel::time::{Dates as _, ToSpan as _};
 
 use crate::AppState;
+use crate::actions::lists::ListParams;
 use crate::auth::{CurrentAccount, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
-use crate::lists::ListParams;
 use crate::messages::{NewEmail, enqueue_email};
 use crate::models::{ExportPolicy, ExportRun as Run};
 use crate::support::time::from_naive;
@@ -112,7 +112,7 @@ fn empty() -> Value {
 }
 
 fn check(t: &ExportTemplateInput) -> Result<Vec<String>, AppError> {
-    crate::lists::info(&t.dataset)?;
+    crate::actions::lists::info(&t.dataset)?;
     if t.name.trim().is_empty()
         || t.columns.is_empty()
         || t.columns.iter().any(|c| c.contains('|'))
@@ -270,8 +270,8 @@ async fn build(id: Uuid) -> Result<(String, String, Vec<u8>, i32), AppError> {
         columns: Some(columns.join("|")),
         ..serde_json::from_value(filters).map_err(|_| invalid("filtri"))?
     };
-    let t = crate::lists::shape(
-        crate::lists::build(None, &locale, &code, &params).await?,
+    let t = crate::actions::lists::shape(
+        crate::actions::lists::build(None, &locale, &code, &params).await?,
         &params,
     );
     let rows = t.rows.len() as i32;

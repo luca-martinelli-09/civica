@@ -10659,7 +10659,7 @@
           "exports"
         ],
         "summary": "Gli elenchi che l'account può esportare.",
-        "operationId": "lists.catalog",
+        "operationId": "lists.index",
         "responses": {
           "200": {
             "description": "",
@@ -10688,7 +10688,7 @@
           "exports"
         ],
         "summary": "L'elenco come file. Permesso dell'elenco; l'esportazione resta nel registro delle attività.",
-        "operationId": "lists.file",
+        "operationId": "lists.export",
         "parameters": [
           {
             "name": "code",

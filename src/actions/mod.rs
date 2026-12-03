@@ -28,6 +28,7 @@ pub mod governance;
 pub mod holidays;
 pub mod invoices;
 pub mod ledger;
+pub mod lists;
 pub mod memberships;
 pub mod offer_types;
 pub mod offers;
