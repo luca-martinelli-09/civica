@@ -578,3 +578,30 @@ in `src/actions/<dominio>.rs`; corpi con `Valid<T>`, query con `#[laravel::query
   con `request.json()`; la chiamata del dispositivo al webhook resta col corpo `String` (JSON o
   testo); `booking_flow`, `booking_shares`, `space_periods` e `space_rates` restano dove sono (non
   hanno handler).
+- Registro, staff e governance (gruppo 5): luoghi di nascita e codice fiscale, modifica delle scelte
+  di un'iscrizione, home, recuperi, registro, insegnanti, assegnazioni, pratiche e trasparenza,
+  registri dello staff, organi e cariche, safeguarding, staff e bonifici. Risorse: `places`,
+  `tax_codes` (compute), `enrollment_choices`, `home` (show), `home_layout`, `recovery_grants`,
+  `offer_schedules`, `offer_occurrences` (store, generate), `occurrences` (index, show, destroy,
+  record), `occurrence_recoveries`, `staff_hours`, `offer_teachers`, `teaching` (show),
+  `enrollment_assignments`, `practice_types`, `practices`, `public_transparency`,
+  `expense_claims`, `person_expense_claims`, `expense_claim_decisions`, `insurance_policies`,
+  `volunteer_coverage`, `staff_thresholds`, `compensation_declarations`, `governance_catalog`,
+  `bodies` (index, upsert, update_published), `offices` (store, end), `office_tasks`, `tasks`
+  (complete), `office_role_grants`, `governance_warnings`, `safeguarding` (index),
+  `safeguarding_officers`, `conduct_codes`, `conduct_pending`, `conduct_acceptances`,
+  `portal_conduct` (index, accept), `safeguarding_channels`, `portal_safeguarding_reports`,
+  `safeguarding_reports` (index, show, update_status), `engagements`, `engagement_letters`,
+  `portal_engagements` (index, acknowledge), `compensation_previews`, `engagement_compensations`,
+  `compensations`, `person_payee_accounts`, `payee_accounts` (verify), `payout_batches` (index,
+  store, xml), `staff_roles`; azioni `places`, `recoveries`, `register` (con `require_course`),
+  `governance`, `safeguarding`, `staff`. Note: binding del modello solo per vedere e togliere
+  un'occorrenza (`Occurrence`, che dava già 404 prima del 403); altrove `Params<Uuid>` (righe
+  bloccate o filtrate, corpo controllato prima del 404, liste sotto un padre, nessun modello per
+  `offer_schedule`) e `Params<String>` per il codice della carica; le ore locali senza fuso dei
+  corpi (inizio di un calendario, di una lezione fuori calendario, di un'assegnazione) sono
+  `civil::DateTime` jiff con `value_type = NaiveDateTime`, convertite con il nuovo
+  `support::time::to_naive_datetime`; `PeriodQuery` (in `actions::register`) è una
+  `#[laravel::query]` con `Timestamp` e la usa ancora con `Query` di axum `portal::register`
+  (convertita con `to_utc`); i compensi della distinta in XML restano una risposta costruita a
+  mano; `invalid()` dei vecchi moduli è sparito (`AppError::…Invalid` scritto nel punto).
