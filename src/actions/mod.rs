@@ -3,6 +3,7 @@
 pub mod addons;
 pub mod affiliations;
 pub mod branding;
+pub mod charges;
 pub mod checks;
 pub mod conditions;
 pub mod config;

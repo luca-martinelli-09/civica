@@ -76,7 +76,7 @@ pub struct PortalEnrollment {
 pub struct PortalDetail {
     pub person: PortalPerson,
     pub enrollments: Vec<PortalEnrollment>,
-    pub charges: Vec<crate::charges::Charge>,
+    pub charges: Vec<crate::actions::charges::Charge>,
     pub payments: Vec<crate::payments::PersonPayment>,
 }
 
@@ -102,7 +102,7 @@ pub async fn person(
     .bind(id)
     .bind(locale).all()
     .await?;
-    let charges = crate::charges::list(id, locale).await?;
+    let charges = crate::actions::charges::list(id, locale).await?;
     let payments = crate::payments::list(id).await?;
     Ok(Json(PortalDetail {
         person,

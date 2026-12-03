@@ -14,7 +14,6 @@ pub mod booking_flow;
 pub mod booking_shares;
 pub mod bookings;
 pub mod cash;
-pub mod charges;
 pub mod checkin;
 mod commands;
 pub mod config_io;

@@ -14,22 +14,23 @@ use crate::http::handlers::{
     document_files, document_requests, document_template_versions, document_templates,
     document_types, documents, domains, duplicates, email_notices, enrollment_acceptances,
     enrollment_approvals, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
-    enrollment_withdrawals, family_signups, guardianships, handoffs, holidays,
+    enrollment_withdrawals, family_signups, guardianships, handoffs, holidays, installment_plans,
     issued_document_signatures, issued_documents, lapsing_memberships, legal_entities,
     membership_applications, membership_book, membership_categories, membership_fees,
     membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
     membership_types, memberships, merges, my_locale, national_holidays, not_duplicates, notes,
     notices, offer_addons, offer_enrollment_bulk, offer_enrollments, offer_options, offer_prices,
     offer_requirements, offer_rule_previews, offer_type_requirements, offer_types, offers,
-    option_lists, organizations, person_access, person_anonymizations, person_cards, person_checks,
-    person_conditions, person_consents, person_custom_values, person_data_exports,
-    person_documents, person_exports, person_imports, person_issued_documents, person_labels,
-    person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
-    portal_document_requests, price_lists, price_rules, profiles, public_widget_origins,
-    public_widgets, relation_types, relationship_types, resolved_terms, revenue_categories,
-    revenue_natures, role_assignments, roles, search, seasons, site, standing_group_members,
-    standing_groups, structure, tenant_exports, tenant_language, tenant_modules, terms, timeline,
-    tls_ask, trashed_persons, unit_types, units, widget_origins, widgets,
+    option_lists, organizations, person_access, person_anonymizations, person_cards,
+    person_charges, person_checks, person_conditions, person_consents, person_custom_values,
+    person_data_exports, person_documents, person_exports, person_imports, person_issued_documents,
+    person_labels, person_relations, person_relationships, person_standing_groups, persons,
+    portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
+    public_widget_origins, public_widgets, relation_types, relationship_types, resolved_terms,
+    revenue_categories, revenue_natures, role_assignments, roles, search, seasons, site,
+    standing_group_members, standing_groups, structure, tenant_exports, tenant_language,
+    tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units, widget_origins,
+    widgets,
 };
 use crate::*;
 
@@ -360,8 +361,8 @@ fn routes_2() -> Api {
             revenue_categories::update
         ))
         .routes(routes!(offer_prices::index, offer_prices::update))
-        .routes(routes!(charges::plans, charges::put_plan))
-        .routes(routes!(charges::of_person, charges::create_manual))
+        .routes(routes!(installment_plans::index, installment_plans::update))
+        .routes(routes!(person_charges::index, person_charges::store))
         .routes(routes!(payments::record))
         .routes(routes!(payments::of_person))
         .routes(routes!(receipts::create))

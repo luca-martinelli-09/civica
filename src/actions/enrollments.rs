@@ -560,7 +560,7 @@ pub(crate) async fn settle(current: &CurrentAccount, id: Uuid) -> Result<String,
         .filter(col("enrollment_id").eq(id))
         .exists()
         .await?;
-    crate::charges::ensure_for_enrollment(current, id).await?;
+    crate::actions::charges::ensure_for_enrollment(current, id).await?;
     if !charged {
         crate::enrollment_summary::send(current, id).await?;
     }

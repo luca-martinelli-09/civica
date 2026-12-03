@@ -119,8 +119,9 @@ pub async fn change(
         let Some(price) = priced else {
             continue;
         };
-        let (rules, facts) = crate::charges::matching_rules(locale, id, enrolled_on).await?;
-        let applied = crate::charges::adjustments(&rules, &facts, price);
+        let (rules, facts) =
+            crate::actions::charges::matching_rules(locale, id, enrolled_on).await?;
+        let applied = crate::actions::charges::adjustments(&rules, &facts, price);
         let applied_json: Vec<serde_json::Value> = applied
             .iter()
             .map(|(code, name, d)| serde_json::json!({"code": code, "name": name, "amount_cents": d}))
@@ -150,7 +151,7 @@ pub async fn change(
         .bind(enrolled_on)
         .bind(serde_json::Value::Array(applied_json)).scalar_one()
         .await?;
-        crate::charges::record_adjustments(charge, &applied, current.id).await?;
+        crate::actions::charges::record_adjustments(charge, &applied, current.id).await?;
         let total = price + applied.iter().map(|a| a.2).sum::<i64>();
         create!(models::Installment {
             charge_id: charge,

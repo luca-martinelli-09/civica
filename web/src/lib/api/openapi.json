@@ -9248,7 +9248,7 @@
           "money"
         ],
         "summary": "Piani rate dell'ente. Permesso `person.read`.",
-        "operationId": "charges.plans",
+        "operationId": "installment_plans.index",
         "responses": {
           "200": {
             "description": "",
@@ -9275,7 +9275,7 @@
           "money"
         ],
         "summary": "Nuovo piano rate, o modifica di quello con lo stesso codice. Vale per gli addebiti futuri.\nPermesso `offer.manage`.",
-        "operationId": "charges.put_plan",
+        "operationId": "installment_plans.update",
         "requestBody": {
           "content": {
             "application/json": {
@@ -17404,7 +17404,7 @@
           "money"
         ],
         "summary": "Addebiti della persona con le loro rate. Permesso `person.read`.",
-        "operationId": "charges.of_person",
+        "operationId": "person_charges.index",
         "parameters": [
           {
             "name": "person",
@@ -17442,7 +17442,7 @@
           "money"
         ],
         "summary": "Addebito a mano, fuori da un'offerta (un libro di spartiti, un rimborso spese): una rata sola,\nche poi si incassa e si riceve come le altre. Permesso `payment.record`.",
-        "operationId": "charges.create_manual",
+        "operationId": "person_charges.store",
         "parameters": [
           {
             "name": "person",

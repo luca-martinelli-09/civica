@@ -2923,12 +2923,12 @@ export interface paths {
             cookie?: never;
         };
         /** Piani rate dell'ente. Permesso `person.read`. */
-        get: operations["charges.plans"];
+        get: operations["installment_plans.index"];
         /**
          * Nuovo piano rate, o modifica di quello con lo stesso codice. Vale per gli addebiti futuri.
          *     Permesso `offer.manage`.
          */
-        put: operations["charges.put_plan"];
+        put: operations["installment_plans.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5242,13 +5242,13 @@ export interface paths {
             cookie?: never;
         };
         /** Addebiti della persona con le loro rate. Permesso `person.read`. */
-        get: operations["charges.of_person"];
+        get: operations["person_charges.index"];
         put?: never;
         /**
          * Addebito a mano, fuori da un'offerta (un libro di spartiti, un rimborso spese): una rata sola,
          *     che poi si incassa e si riceve come le altre. Permesso `payment.record`.
          */
-        post: operations["charges.create_manual"];
+        post: operations["person_charges.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20707,7 +20707,7 @@ export interface operations {
             };
         };
     };
-    "charges.plans": {
+    "installment_plans.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -20726,7 +20726,7 @@ export interface operations {
             };
         };
     };
-    "charges.put_plan": {
+    "installment_plans.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -25755,7 +25755,7 @@ export interface operations {
             };
         };
     };
-    "charges.of_person": {
+    "person_charges.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -25776,7 +25776,7 @@ export interface operations {
             };
         };
     };
-    "charges.create_manual": {
+    "person_charges.store": {
         parameters: {
             query?: never;
             header?: never;
