@@ -96,6 +96,7 @@ pub mod inbound_hook_calls;
 pub mod inbound_hooks;
 pub mod installment_plans;
 pub mod insurance_policies;
+pub mod inventory_sessions;
 pub mod invoices;
 pub mod issued_document_signatures;
 pub mod issued_documents;

@@ -2979,10 +2979,10 @@ export interface paths {
             cookie?: never;
         };
         /** I giri di inventario, dal più recente. Permesso `person.read`. */
-        get: operations["stocktake.list"];
+        get: operations["inventory_sessions.index"];
         put?: never;
         /** Comincia un giro di inventario in un'ubicazione. Permesso `inventory.manage`. */
-        post: operations["stocktake.start"];
+        post: operations["inventory_sessions.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2997,7 +2997,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il giro: attesi, letti e differenze. Permesso `person.read`. */
-        get: operations["stocktake.detail"];
+        get: operations["inventory_sessions.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3019,7 +3019,7 @@ export interface paths {
          * Chiude il giro: i beni attesi e non letti (e non in consegna) restano scritti come mancanti.
          *     Permesso `inventory.manage`.
          */
-        post: operations["stocktake.close"];
+        post: operations["inventory_sessions.close"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3034,7 +3034,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il verbale del giro: ogni bene atteso o letto col suo esito. Permesso `person.read`. */
-        get: operations["stocktake.report"];
+        get: operations["inventory_sessions.report"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3057,7 +3057,7 @@ export interface paths {
          *     condizione) o non registrato. Leggerlo di nuovo aggiorna la riga. Permesso
          *     `inventory.manage`.
          */
-        post: operations["stocktake.scan"];
+        post: operations["inventory_sessions.scan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20828,7 +20828,7 @@ export interface operations {
             };
         };
     };
-    "stocktake.list": {
+    "inventory_sessions.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -20847,7 +20847,7 @@ export interface operations {
             };
         };
     };
-    "stocktake.start": {
+    "inventory_sessions.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -20878,7 +20878,7 @@ export interface operations {
             };
         };
     };
-    "stocktake.detail": {
+    "inventory_sessions.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -20907,7 +20907,7 @@ export interface operations {
             };
         };
     };
-    "stocktake.close": {
+    "inventory_sessions.close": {
         parameters: {
             query?: never;
             header?: never;
@@ -20940,7 +20940,7 @@ export interface operations {
             };
         };
     };
-    "stocktake.report": {
+    "inventory_sessions.report": {
         parameters: {
             query?: {
                 /** @description `pdf` (predefinito), `csv` o `xlsx`. */
@@ -20965,7 +20965,7 @@ export interface operations {
             };
         };
     };
-    "stocktake.scan": {
+    "inventory_sessions.scan": {
         parameters: {
             query?: never;
             header?: never;

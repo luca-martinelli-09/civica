@@ -9431,7 +9431,7 @@
           "inventory"
         ],
         "summary": "I giri di inventario, dal più recente. Permesso `person.read`.",
-        "operationId": "stocktake.list",
+        "operationId": "inventory_sessions.index",
         "responses": {
           "200": {
             "description": "",
@@ -9458,7 +9458,7 @@
           "inventory"
         ],
         "summary": "Comincia un giro di inventario in un'ubicazione. Permesso `inventory.manage`.",
-        "operationId": "stocktake.start",
+        "operationId": "inventory_sessions.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9504,7 +9504,7 @@
           "inventory"
         ],
         "summary": "Il giro: attesi, letti e differenze. Permesso `person.read`.",
-        "operationId": "stocktake.detail",
+        "operationId": "inventory_sessions.show",
         "parameters": [
           {
             "name": "inventory_session",
@@ -9551,7 +9551,7 @@
           "inventory"
         ],
         "summary": "Chiude il giro: i beni attesi e non letti (e non in consegna) restano scritti come mancanti.\nPermesso `inventory.manage`.",
-        "operationId": "stocktake.close",
+        "operationId": "inventory_sessions.close",
         "parameters": [
           {
             "name": "inventory_session",
@@ -9608,7 +9608,7 @@
           "inventory"
         ],
         "summary": "Il verbale del giro: ogni bene atteso o letto col suo esito. Permesso `person.read`.",
-        "operationId": "stocktake.report",
+        "operationId": "inventory_sessions.report",
         "parameters": [
           {
             "name": "inventory_session",
@@ -9662,7 +9662,7 @@
           "inventory"
         ],
         "summary": "Registra un bene letto nel giro: trovato, cambiato (registrato altrove o in altra\ncondizione) o non registrato. Leggerlo di nuovo aggiorna la riga. Permesso\n`inventory.manage`.",
-        "operationId": "stocktake.scan",
+        "operationId": "inventory_sessions.scan",
         "parameters": [
           {
             "name": "inventory_session",

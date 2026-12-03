@@ -26,21 +26,21 @@ use crate::http::handlers::{
     expense_claims, expenses, export_runs, export_templates, exports, fake_checkouts,
     fake_webhooks, family_signups, fiscal_credit_notes, fiscal_documents, governance_catalog,
     governance_warnings, guardianships, handoffs, holidays, home, home_layout, import_mappings,
-    imports, inbound_hook_calls, inbound_hooks, installment_plans, insurance_policies, invoices,
-    issued_document_signatures, issued_documents, lapsing_memberships, legal_entities, lists,
-    loan_requests, membership_applications, membership_book, membership_categories,
-    membership_fees, membership_periods, membership_ratifications, membership_renewals,
-    membership_status_rules, membership_types, memberships, merges, movements, my_locale,
-    national_holidays, not_duplicates, notes, notices, notification_preferences, notifications,
-    occurrence_recoveries, occurrences, offer_addons, offer_enrollment_bulk, offer_enrollments,
-    offer_loan_kits, offer_occurrences, offer_options, offer_pass_rules, offer_prices,
-    offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
-    offer_type_requirements, offer_types, offers, office_role_grants, office_tasks, offices,
-    online_payments, option_lists, organization_estimates, organization_invoices, organizations,
-    payee_accounts, payment_receipts, payment_refunds, payment_voids, payments, payout_batches,
-    person_access, person_anonymizations, person_cards, person_charges, person_checks,
-    person_conditions, person_consents, person_credit, person_custom_values, person_data_exports,
-    person_documents, person_expense_claims, person_exports, person_imports,
+    imports, inbound_hook_calls, inbound_hooks, installment_plans, insurance_policies,
+    inventory_sessions, invoices, issued_document_signatures, issued_documents,
+    lapsing_memberships, legal_entities, lists, loan_requests, membership_applications,
+    membership_book, membership_categories, membership_fees, membership_periods,
+    membership_ratifications, membership_renewals, membership_status_rules, membership_types,
+    memberships, merges, movements, my_locale, national_holidays, not_duplicates, notes, notices,
+    notification_preferences, notifications, occurrence_recoveries, occurrences, offer_addons,
+    offer_enrollment_bulk, offer_enrollments, offer_loan_kits, offer_occurrences, offer_options,
+    offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews, offer_schedules,
+    offer_teachers, offer_type_requirements, offer_types, offers, office_role_grants, office_tasks,
+    offices, online_payments, option_lists, organization_estimates, organization_invoices,
+    organizations, payee_accounts, payment_receipts, payment_refunds, payment_voids, payments,
+    payout_batches, person_access, person_anonymizations, person_cards, person_charges,
+    person_checks, person_conditions, person_consents, person_credit, person_custom_values,
+    person_data_exports, person_documents, person_expense_claims, person_exports, person_imports,
     person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
     person_relations, person_relationships, person_standing_groups, person_tax_summary, persons,
     places, portal_asset_categories, portal_asset_loans, portal_conduct, portal_document_files,
@@ -234,11 +234,14 @@ fn inventory_routes() -> Api {
         .routes(routes!(asset_loans::mark_signed))
         .routes(routes!(asset_loans::pdf))
         .routes(routes!(portal_asset_loans::index))
-        .routes(routes!(stocktake::list, stocktake::start))
-        .routes(routes!(stocktake::detail))
-        .routes(routes!(stocktake::scan))
-        .routes(routes!(stocktake::close))
-        .routes(routes!(stocktake::report))
+        .routes(routes!(
+            inventory_sessions::index,
+            inventory_sessions::store
+        ))
+        .routes(routes!(inventory_sessions::show))
+        .routes(routes!(inventory_sessions::scan))
+        .routes(routes!(inventory_sessions::close))
+        .routes(routes!(inventory_sessions::report))
 }
 
 /// Prenotazioni pubbliche, ingressi e disponibilità (F8).

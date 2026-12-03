@@ -4,29 +4,24 @@
 //! se si vuole, ubicazione e condizione dei cambiati si aggiornano. Il verbale si scarica.
 //! Permesso `inventory.manage`.
 
-use crate::State;
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::{Path, Query};
-use axum::http::StatusCode;
 use axum::response::Response;
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use laravel::http::{Created, Json};
+use laravel::prelude::{Authorizable as _, Inject, Params, Query, Valid};
+use serde::Serialize;
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col};
 use laravel::model::{create, row, update};
 
 use crate::AppState;
+use crate::actions::inventory::{in_list, invalid};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
+use crate::http::handlers::structure::Saved;
 use crate::models::{Asset, InventoryCheck, InventoryPolicy, InventorySession};
 use crate::tabular::{Cell, FileFormat, Table};
-
-fn invalid(why: impl Into<String>) -> AppError {
-    AppError::AssetInvalid(why.into())
-}
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Session {
@@ -45,7 +40,7 @@ const SESSIONS: &str = "select s.id, s.location, s.started_at, s.closed_at, s.no
 /// I giri di inventario, dal più recente. Permesso `person.read`.
 #[utoipa::path(get, path = "/inventory-sessions", tag = "inventory", security(("session" = [])),
     responses((status = 200, body = Vec<Session>)))]
-pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Session>>, AppError> {
+pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Session>>> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
     // SQL: i letti contati in una sottoquery, date del contratto
     let rows = crate::sql::query_built(&format!("{SESSIONS} order by s.started_at desc"))
@@ -54,7 +49,9 @@ pub async fn list(current: CurrentAccount) -> Result<Json<Vec<Session>>, AppErro
     Ok(Json(rows))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct SessionInput {
     pub location: String,
     pub note: Option<String>,
@@ -63,13 +60,13 @@ pub struct SessionInput {
 /// Comincia un giro di inventario in un'ubicazione. Permesso `inventory.manage`.
 #[utoipa::path(post, path = "/inventory-sessions", tag = "inventory", request_body = SessionInput,
     security(("session" = [])),
-    responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
-pub async fn start(
+    responses((status = 201, body = Saved), (status = 400, body = ErrorBody)))]
+pub async fn store(
     current: CurrentAccount,
-    Json(s): Json<SessionInput>,
-) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
+    Valid(s): Valid<SessionInput>,
+) -> laravel::Result<Created<Saved>> {
     if s.location.trim().is_empty() {
-        return Err(invalid("ubicazione"));
+        return Err(invalid("ubicazione").into());
     }
     current.authorize(InventoryPolicy::manage, ()).await?;
     let session = create!(InventorySession {
@@ -83,10 +80,7 @@ pub async fn start(
         by_account_id: current.id,
     })
     .await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(crate::http::handlers::structure::Saved { id: session.id }),
-    ))
+    Ok(Created(Saved { id: session.id }))
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -147,16 +141,18 @@ async fn detail_of(id: Uuid) -> Result<StocktakeDetail, AppError> {
 /// Il giro: attesi, letti e differenze. Permesso `person.read`.
 #[utoipa::path(get, path = "/inventory-sessions/{inventory_session}", tag = "inventory", params(("inventory_session" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = StocktakeDetail), (status = 404, body = ErrorBody)))]
-pub async fn detail(
+pub async fn show(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-) -> Result<Json<StocktakeDetail>, AppError> {
+    Params(id): Params<Uuid>,
+) -> laravel::Result<Json<StocktakeDetail>> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
     let d = detail_of(id).await?;
     Ok(Json(d))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct StocktakeScan {
     /// Il codice del bene, o l'indirizzo letto dal QR (`…/inventario/codice/STR-0001`).
     pub code: String,
@@ -182,12 +178,12 @@ fn code_of(read: &str) -> String {
     responses((status = 200, body = StocktakeLine), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn scan(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(s): Json<StocktakeScan>,
-) -> Result<Json<StocktakeLine>, AppError> {
+    Params(id): Params<Uuid>,
+    Valid(s): Valid<StocktakeScan>,
+) -> laravel::Result<Json<StocktakeLine>> {
     let code = code_of(&s.code);
     if code.is_empty() {
-        return Err(invalid("codice"));
+        return Err(invalid("codice").into());
     }
     current.authorize(InventoryPolicy::manage, ()).await?;
     let location = InventorySession::query()
@@ -196,9 +192,9 @@ pub async fn scan(
         .await?
         .ok_or_else(|| invalid("il giro è chiuso"))?;
     if let Some(c) = &s.condition
-        && !crate::actions::inventory::in_list("asset_conditions", c).await?
+        && !in_list("asset_conditions", c).await?
     {
-        return Err(invalid("condizione fuori dall'elenco"));
+        return Err(invalid("condizione fuori dall'elenco").into());
     }
     let asset = Asset::first_where(Asset::code.eq(&code)).await?;
     let (asset_id, name, registered, condition, result) = match asset {
@@ -253,7 +249,9 @@ pub async fn scan(
     }))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct CloseInput {
     /// Porta nell'ubicazione del giro (e alla condizione vista) i beni trovati qui ma
     /// registrati altrove.
@@ -268,9 +266,9 @@ pub struct CloseInput {
     responses((status = 200, body = StocktakeDetail), (status = 404, body = ErrorBody)))]
 pub async fn close(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(c): Json<CloseInput>,
-) -> Result<Json<StocktakeDetail>, AppError> {
+    Params(id): Params<Uuid>,
+    Valid(c): Valid<CloseInput>,
+) -> laravel::Result<Json<StocktakeDetail>> {
     current.authorize(InventoryPolicy::manage, ()).await?;
     // chiuso una volta sola: il giro aperto si blocca e poi si chiude
     let mut session = InventorySession::query()
@@ -309,10 +307,12 @@ pub async fn close(
     Ok(Json(d))
 }
 
-#[derive(Deserialize, utoipa::IntoParams)]
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ReportQuery {
     /// `pdf` (predefinito), `csv` o `xlsx`.
-    #[param(inline)]
+    #[param(inline, nullable)]
     pub format: Option<FileFormat>,
 }
 
@@ -321,9 +321,9 @@ pub struct ReportQuery {
     security(("session" = [])),
     responses((status = 200, description = "File", content_type = "application/octet-stream")))]
 pub async fn report(
-    State(state): State<AppState>,
+    state: Inject<AppState>,
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
+    Params(id): Params<Uuid>,
     Query(q): Query<ReportQuery>,
 ) -> Result<Response, AppError> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
@@ -375,7 +375,7 @@ pub async fn report(
             ]
         })
         .collect();
-    Table {
+    Ok(Table {
         name: format!("inventario-{}", d.session.started_at.format("%Y-%m-%d")),
         headers: [
             "Codice",
@@ -400,7 +400,7 @@ pub async fn report(
         ),
         &signers,
     )
-    .await
+    .await?)
 }
 
 #[cfg(test)]
