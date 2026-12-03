@@ -11094,7 +11094,7 @@
           "inventory"
         ],
         "summary": "Le richieste aperte, dalle più vecchie. Permesso `person.read`.",
-        "operationId": "loan_requests.open",
+        "operationId": "loan_requests.index",
         "responses": {
           "200": {
             "description": "",
@@ -19526,7 +19526,7 @@
           "portal"
         ],
         "summary": "Le categorie di beni che si possono chiedere. Basta l'accesso.",
-        "operationId": "loan_requests.categories",
+        "operationId": "portal_asset_categories.index",
         "responses": {
           "200": {
             "description": "",
@@ -19995,7 +19995,7 @@
           "portal"
         ],
         "summary": "Le richieste della famiglia, con l'esito. Basta l'accesso.",
-        "operationId": "loan_requests.mine",
+        "operationId": "portal_loan_requests.index",
         "responses": {
           "200": {
             "description": "",
@@ -20022,7 +20022,7 @@
           "portal"
         ],
         "summary": "Chiede un bene dal portale, per sé o per un figlio. Una sola richiesta aperta per persona e\ncategoria. Basta l'accesso.",
-        "operationId": "loan_requests.ask",
+        "operationId": "portal_loan_requests.store",
         "requestBody": {
           "content": {
             "application/json": {

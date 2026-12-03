@@ -3393,7 +3393,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le richieste aperte, dalle più vecchie. Permesso `person.read`. */
-        get: operations["loan_requests.open"];
+        get: operations["loan_requests.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5957,7 +5957,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le categorie di beni che si possono chiedere. Basta l'accesso. */
-        get: operations["loan_requests.categories"];
+        get: operations["portal_asset_categories.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6159,13 +6159,13 @@ export interface paths {
             cookie?: never;
         };
         /** Le richieste della famiglia, con l'esito. Basta l'accesso. */
-        get: operations["loan_requests.mine"];
+        get: operations["portal_loan_requests.index"];
         put?: never;
         /**
          * Chiede un bene dal portale, per sé o per un figlio. Una sola richiesta aperta per persona e
          *     categoria. Basta l'accesso.
          */
-        post: operations["loan_requests.ask"];
+        post: operations["portal_loan_requests.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -21752,7 +21752,7 @@ export interface operations {
             };
         };
     };
-    "loan_requests.open": {
+    "loan_requests.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27090,7 +27090,7 @@ export interface operations {
             };
         };
     };
-    "loan_requests.categories": {
+    "portal_asset_categories.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27419,7 +27419,7 @@ export interface operations {
             };
         };
     };
-    "loan_requests.mine": {
+    "portal_loan_requests.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27438,7 +27438,7 @@ export interface operations {
             };
         };
     };
-    "loan_requests.ask": {
+    "portal_loan_requests.store": {
         parameters: {
             query?: never;
             header?: never;

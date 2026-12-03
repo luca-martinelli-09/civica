@@ -27,7 +27,6 @@ pub mod i18n;
 pub mod jobs;
 pub mod layouts;
 pub mod levels;
-pub mod loan_requests;
 pub mod mcp;
 pub mod membership;
 pub mod membership_fees;
