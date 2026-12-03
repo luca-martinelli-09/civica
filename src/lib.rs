@@ -44,7 +44,6 @@ pub mod inventory;
 pub mod invoices;
 pub mod jobs;
 pub mod layouts;
-pub mod ledger;
 pub mod levels;
 pub mod lists;
 pub mod loan_kits;

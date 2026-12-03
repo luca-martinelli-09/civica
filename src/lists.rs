@@ -199,9 +199,9 @@ pub(crate) async fn build(
             .await
         }
         "movements" => {
-            let q = crate::ledger::MovementQuery {
-                from: p.from,
-                to: p.to,
+            let q = crate::actions::ledger::MovementQuery {
+                from: p.from.map(crate::support::time::from_naive),
+                to: p.to.map(crate::support::time::from_naive),
                 legal_entity_id: p.legal_entity_id,
                 cash_account_id: p.cash_account_id,
                 tag_id: p.tag_id,
@@ -209,7 +209,7 @@ pub(crate) async fn build(
                 source: p.source.clone(),
                 ..Default::default()
             };
-            crate::ledger::movements_table(locale, &q).await
+            crate::actions::ledger::movements_table(locale, &q).await
         }
         "deductions" => {
             crate::fiscal::tax_summary_table(locale, p.year.unwrap_or(last_year), p.legal_entity_id)

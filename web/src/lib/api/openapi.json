@@ -3508,7 +3508,7 @@
           "ledger"
         ],
         "summary": "I conti con il saldo a una data, da confrontare con l'estratto. Permesso `ledger.manage`.",
-        "operationId": "ledger.accounts",
+        "operationId": "cash_accounts.index",
         "parameters": [
           {
             "name": "on",
@@ -3547,7 +3547,7 @@
           "ledger"
         ],
         "summary": "Un conto di cassa o banca. Permesso `ledger.manage`.",
-        "operationId": "ledger.create_account",
+        "operationId": "cash_accounts.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3593,7 +3593,7 @@
           "ledger"
         ],
         "summary": "Modifica un conto. Permesso `ledger.manage`.",
-        "operationId": "ledger.update_account",
+        "operationId": "cash_accounts.update",
         "parameters": [
           {
             "name": "cash_account",
@@ -3653,7 +3653,7 @@
           "ledger"
         ],
         "summary": "Il saldo d'apertura di un conto a un giorno (di solito il primo dell'esercizio).\nPermesso `ledger.manage`.",
-        "operationId": "ledger.set_opening",
+        "operationId": "cash_account_openings.update",
         "parameters": [
           {
             "name": "cash_account",
@@ -3693,7 +3693,7 @@
           "ledger"
         ],
         "summary": "Movimento a mano (interessi, spese bancarie, un'entrata senza ricevuta). Permesso `ledger.manage`.",
-        "operationId": "ledger.entry",
+        "operationId": "cash_entries.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3739,7 +3739,7 @@
           "ledger"
         ],
         "summary": "Giroconto fra due conti (il versamento dei contanti in banca). Permesso `ledger.manage`.",
-        "operationId": "ledger.transfer",
+        "operationId": "cash_transfers.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4607,7 +4607,7 @@
           "ledger"
         ],
         "summary": "I centri di costo. Permesso `ledger.manage`.",
-        "operationId": "ledger.cost_centers",
+        "operationId": "cost_centers.index",
         "responses": {
           "200": {
             "description": "",
@@ -4634,7 +4634,7 @@
           "ledger"
         ],
         "summary": "Un centro di costo (sezione, evento, progetto, raccolta fondi). Permesso `ledger.manage`.",
-        "operationId": "ledger.create_cost_center",
+        "operationId": "cost_centers.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7359,7 +7359,7 @@
           "ledger"
         ],
         "summary": "Quali spese hanno il giustificativo. Permesso `ledger.manage`.",
-        "operationId": "ledger.expenses",
+        "operationId": "expenses.index",
         "responses": {
           "200": {
             "description": "",
@@ -7386,7 +7386,7 @@
           "ledger"
         ],
         "summary": "Una spesa pagata da un conto; il giustificativo si allega dopo. Permesso `ledger.manage`.",
-        "operationId": "ledger.expense",
+        "operationId": "expenses.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7432,7 +7432,7 @@
           "ledger"
         ],
         "summary": "Il giustificativo di una spesa. Permesso `ledger.manage`.",
-        "operationId": "ledger.attachment",
+        "operationId": "expense_attachments.show",
         "parameters": [
           {
             "name": "expense",
@@ -7482,7 +7482,7 @@
           "ledger"
         ],
         "summary": "Allega il giustificativo di una spesa (il file nel corpo, il tipo nell'intestazione).\nPermesso `ledger.manage`.",
-        "operationId": "ledger.attach",
+        "operationId": "expense_attachments.update",
         "parameters": [
           {
             "name": "expense",
@@ -12407,7 +12407,7 @@
           "ledger"
         ],
         "summary": "La prima nota, filtrabile per periodo, entità, conto, tag, centro di costo, tipo e testo; in\nExcel per il commercialista. Permesso `ledger.manage`.",
-        "operationId": "ledger.movements",
+        "operationId": "movements.index",
         "parameters": [
           {
             "name": "from",
@@ -12558,7 +12558,7 @@
           "ledger"
         ],
         "summary": "Tag e centro di costo su più movimenti insieme. Permesso `ledger.manage`.",
-        "operationId": "ledger.classify_many",
+        "operationId": "movements.classify",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25343,7 +25343,7 @@
           "ledger"
         ],
         "summary": "I tag dell'ente. Permesso `ledger.manage`.",
-        "operationId": "ledger.tags",
+        "operationId": "tags.index",
         "responses": {
           "200": {
             "description": "",
@@ -25370,7 +25370,7 @@
           "ledger"
         ],
         "summary": "Un nuovo tag. Permesso `ledger.manage`.",
-        "operationId": "ledger.create_tag",
+        "operationId": "tags.store",
         "requestBody": {
           "content": {
             "application/json": {

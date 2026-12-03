@@ -8,29 +8,31 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    affiliation_bodies, branding, branding_logos, branding_signatures, cards, children,
-    co_guardians, coming_of_age, config_exports, config_imports, config_schema,
-    consistency_check_people, consistency_checks, custom_field_groups, custom_fields, deceased,
-    document_files, document_requests, document_template_versions, document_templates,
-    document_types, documents, domains, duplicates, email_notices, enrollment_acceptances,
-    enrollment_approvals, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
-    enrollment_withdrawals, family_signups, guardianships, handoffs, holidays, installment_plans,
-    issued_document_signatures, issued_documents, lapsing_memberships, legal_entities,
-    membership_applications, membership_book, membership_categories, membership_fees,
-    membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
-    membership_types, memberships, merges, my_locale, national_holidays, not_duplicates, notes,
-    notices, offer_addons, offer_enrollment_bulk, offer_enrollments, offer_options, offer_prices,
-    offer_requirements, offer_rule_previews, offer_type_requirements, offer_types, offers,
-    option_lists, organizations, payment_voids, payments, person_access, person_anonymizations,
-    person_cards, person_charges, person_checks, person_conditions, person_consents,
-    person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
-    person_issued_documents, person_labels, person_payments, person_relations,
-    person_relationships, person_standing_groups, persons, portal_document_files,
-    portal_document_requests, price_lists, price_rules, profiles, public_widget_origins,
-    public_widgets, relation_types, relationship_types, resolved_terms, revenue_categories,
-    revenue_natures, role_assignments, roles, search, seasons, site, standing_group_members,
-    standing_groups, structure, tenant_exports, tenant_language, tenant_modules, terms, timeline,
-    tls_ask, trashed_persons, unit_types, units, widget_origins, widgets,
+    affiliation_bodies, branding, branding_logos, branding_signatures, cards,
+    cash_account_openings, cash_accounts, cash_entries, cash_transfers, children, co_guardians,
+    coming_of_age, config_exports, config_imports, config_schema, consistency_check_people,
+    consistency_checks, cost_centers, custom_field_groups, custom_fields, deceased, document_files,
+    document_requests, document_template_versions, document_templates, document_types, documents,
+    domains, duplicates, email_notices, enrollment_acceptances, enrollment_approvals,
+    enrollment_signatures, enrollment_suspensions, enrollment_transfers, enrollment_withdrawals,
+    expense_attachments, expenses, family_signups, guardianships, handoffs, holidays,
+    installment_plans, issued_document_signatures, issued_documents, lapsing_memberships,
+    legal_entities, membership_applications, membership_book, membership_categories,
+    membership_fees, membership_periods, membership_ratifications, membership_renewals,
+    membership_status_rules, membership_types, memberships, merges, movements, my_locale,
+    national_holidays, not_duplicates, notes, notices, offer_addons, offer_enrollment_bulk,
+    offer_enrollments, offer_options, offer_prices, offer_requirements, offer_rule_previews,
+    offer_type_requirements, offer_types, offers, option_lists, organizations, payment_voids,
+    payments, person_access, person_anonymizations, person_cards, person_charges, person_checks,
+    person_conditions, person_consents, person_custom_values, person_data_exports,
+    person_documents, person_exports, person_imports, person_issued_documents, person_labels,
+    person_payments, person_relations, person_relationships, person_standing_groups, persons,
+    portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
+    public_widget_origins, public_widgets, relation_types, relationship_types, resolved_terms,
+    revenue_categories, revenue_natures, role_assignments, roles, search, seasons, site,
+    standing_group_members, standing_groups, structure, tags, tenant_exports, tenant_language,
+    tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units, widget_origins,
+    widgets,
 };
 use crate::*;
 
@@ -109,17 +111,20 @@ fn staff_routes() -> Api {
 /// Contabilità per cassa: conti, saldi, spese, giroconti, tag, centri di costo, prima nota (F10).
 fn ledger_routes() -> Api {
     Api::new()
-        .routes(routes!(ledger::movements))
-        .routes(routes!(ledger::accounts, ledger::create_account))
-        .routes(routes!(ledger::update_account))
-        .routes(routes!(ledger::set_opening))
-        .routes(routes!(ledger::transfer))
-        .routes(routes!(ledger::entry))
-        .routes(routes!(ledger::expenses, ledger::expense))
-        .routes(routes!(ledger::attach, ledger::attachment))
-        .routes(routes!(ledger::tags, ledger::create_tag))
-        .routes(routes!(ledger::cost_centers, ledger::create_cost_center))
-        .routes(routes!(ledger::classify_many))
+        .routes(routes!(movements::index))
+        .routes(routes!(cash_accounts::index, cash_accounts::store))
+        .routes(routes!(cash_accounts::update))
+        .routes(routes!(cash_account_openings::update))
+        .routes(routes!(cash_transfers::store))
+        .routes(routes!(cash_entries::store))
+        .routes(routes!(expenses::index, expenses::store))
+        .routes(routes!(
+            expense_attachments::update,
+            expense_attachments::show
+        ))
+        .routes(routes!(tags::index, tags::store))
+        .routes(routes!(cost_centers::index, cost_centers::store))
+        .routes(routes!(movements::classify))
         .routes(routes!(practices::types))
         .routes(routes!(practices::list, practices::create))
         .routes(routes!(practices::update))

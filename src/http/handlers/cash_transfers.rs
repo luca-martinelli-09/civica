@@ -1,0 +1,48 @@
+//! Giroconti fra due conti.
+
+use laravel::http::Created;
+use laravel::prelude::{Authorizable as _, Valid};
+use uuid::Uuid;
+
+use laravel::model::create;
+
+use crate::actions::ledger::invalid;
+use crate::auth::CurrentAccount;
+use crate::error::ErrorBody;
+use crate::models::{self, LedgerPolicy};
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct CashTransferInput {
+    pub from_cash_account_id: Uuid,
+    pub to_cash_account_id: Uuid,
+    pub amount_cents: i64,
+    #[schema(value_type = NaiveDate)]
+    pub transferred_on: laravel::time::civil::Date,
+    pub note: Option<String>,
+}
+
+/// Giroconto fra due conti (il versamento dei contanti in banca). Permesso `ledger.manage`.
+#[utoipa::path(post, path = "/cash-transfers", tag = "ledger", request_body = CashTransferInput,
+    security(("session" = [])), responses((status = 201, body = crate::http::handlers::structure::Saved), (status = 400, body = ErrorBody)))]
+pub async fn store(
+    current: CurrentAccount,
+    Valid(t): Valid<CashTransferInput>,
+) -> laravel::Result<Created<crate::http::handlers::structure::Saved>> {
+    if t.amount_cents <= 0 || t.from_cash_account_id == t.to_cash_account_id {
+        return Err(invalid("importo e conti").into());
+    }
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    let id = create!(models::CashTransfer {
+        from_cash_account_id: t.from_cash_account_id,
+        to_cash_account_id: t.to_cash_account_id,
+        amount_cents: t.amount_cents,
+        transferred_on: t.transferred_on,
+        note: t.note.filter(|n| !n.trim().is_empty()),
+        created_by_account_id: current.id,
+    })
+    .await?
+    .id;
+    Ok(Created(crate::http::handlers::structure::Saved { id }))
+}

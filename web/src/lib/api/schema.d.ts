@@ -1137,10 +1137,10 @@ export interface paths {
             cookie?: never;
         };
         /** I conti con il saldo a una data, da confrontare con l'estratto. Permesso `ledger.manage`. */
-        get: operations["ledger.accounts"];
+        get: operations["cash_accounts.index"];
         put?: never;
         /** Un conto di cassa o banca. Permesso `ledger.manage`. */
-        post: operations["ledger.create_account"];
+        post: operations["cash_accounts.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1156,7 +1156,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un conto. Permesso `ledger.manage`. */
-        put: operations["ledger.update_account"];
+        put: operations["cash_accounts.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1176,7 +1176,7 @@ export interface paths {
          * Il saldo d'apertura di un conto a un giorno (di solito il primo dell'esercizio).
          *     Permesso `ledger.manage`.
          */
-        put: operations["ledger.set_opening"];
+        put: operations["cash_account_openings.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1194,7 +1194,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Movimento a mano (interessi, spese bancarie, un'entrata senza ricevuta). Permesso `ledger.manage`. */
-        post: operations["ledger.entry"];
+        post: operations["cash_entries.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1211,7 +1211,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Giroconto fra due conti (il versamento dei contanti in banca). Permesso `ledger.manage`. */
-        post: operations["ledger.transfer"];
+        post: operations["cash_transfers.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1517,10 +1517,10 @@ export interface paths {
             cookie?: never;
         };
         /** I centri di costo. Permesso `ledger.manage`. */
-        get: operations["ledger.cost_centers"];
+        get: operations["cost_centers.index"];
         put?: never;
         /** Un centro di costo (sezione, evento, progetto, raccolta fondi). Permesso `ledger.manage`. */
-        post: operations["ledger.create_cost_center"];
+        post: operations["cost_centers.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2340,10 +2340,10 @@ export interface paths {
             cookie?: never;
         };
         /** Quali spese hanno il giustificativo. Permesso `ledger.manage`. */
-        get: operations["ledger.expenses"];
+        get: operations["expenses.index"];
         put?: never;
         /** Una spesa pagata da un conto; il giustificativo si allega dopo. Permesso `ledger.manage`. */
-        post: operations["ledger.expense"];
+        post: operations["expenses.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2358,12 +2358,12 @@ export interface paths {
             cookie?: never;
         };
         /** Il giustificativo di una spesa. Permesso `ledger.manage`. */
-        get: operations["ledger.attachment"];
+        get: operations["expense_attachments.show"];
         /**
          * Allega il giustificativo di una spesa (il file nel corpo, il tipo nell'intestazione).
          *     Permesso `ledger.manage`.
          */
-        put: operations["ledger.attach"];
+        put: operations["expense_attachments.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3846,7 +3846,7 @@ export interface paths {
          * La prima nota, filtrabile per periodo, entità, conto, tag, centro di costo, tipo e testo; in
          *     Excel per il commercialista. Permesso `ledger.manage`.
          */
-        get: operations["ledger.movements"];
+        get: operations["movements.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3865,7 +3865,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Tag e centro di costo su più movimenti insieme. Permesso `ledger.manage`. */
-        post: operations["ledger.classify_many"];
+        post: operations["movements.classify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7905,10 +7905,10 @@ export interface paths {
             cookie?: never;
         };
         /** I tag dell'ente. Permesso `ledger.manage`. */
-        get: operations["ledger.tags"];
+        get: operations["tags.index"];
         put?: never;
         /** Un nuovo tag. Permesso `ledger.manage`. */
-        post: operations["ledger.create_tag"];
+        post: operations["tags.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17025,7 +17025,7 @@ export interface operations {
             };
         };
     };
-    "ledger.accounts": {
+    "cash_accounts.index": {
         parameters: {
             query?: {
                 /** @description Data del saldo; predefinita oggi. */
@@ -17047,7 +17047,7 @@ export interface operations {
             };
         };
     };
-    "ledger.create_account": {
+    "cash_accounts.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -17078,7 +17078,7 @@ export interface operations {
             };
         };
     };
-    "ledger.update_account": {
+    "cash_accounts.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -17117,7 +17117,7 @@ export interface operations {
             };
         };
     };
-    "ledger.set_opening": {
+    "cash_account_openings.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -17140,7 +17140,7 @@ export interface operations {
             };
         };
     };
-    "ledger.entry": {
+    "cash_entries.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -17171,7 +17171,7 @@ export interface operations {
             };
         };
     };
-    "ledger.transfer": {
+    "cash_transfers.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -17730,7 +17730,7 @@ export interface operations {
             };
         };
     };
-    "ledger.cost_centers": {
+    "cost_centers.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -17749,7 +17749,7 @@ export interface operations {
             };
         };
     };
-    "ledger.create_cost_center": {
+    "cost_centers.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -19512,7 +19512,7 @@ export interface operations {
             };
         };
     };
-    "ledger.expenses": {
+    "expenses.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -19531,7 +19531,7 @@ export interface operations {
             };
         };
     };
-    "ledger.expense": {
+    "expenses.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -19562,7 +19562,7 @@ export interface operations {
             };
         };
     };
-    "ledger.attachment": {
+    "expense_attachments.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -19591,7 +19591,7 @@ export interface operations {
             };
         };
     };
-    "ledger.attach": {
+    "expense_attachments.update": {
         parameters: {
             query: {
                 name: string;
@@ -22590,7 +22590,7 @@ export interface operations {
             };
         };
     };
-    "ledger.movements": {
+    "movements.index": {
         parameters: {
             query?: {
                 from?: string | null;
@@ -22624,7 +22624,7 @@ export interface operations {
             };
         };
     };
-    "ledger.classify_many": {
+    "movements.classify": {
         parameters: {
             query?: never;
             header?: never;
@@ -30875,7 +30875,7 @@ export interface operations {
             };
         };
     };
-    "ledger.tags": {
+    "tags.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -30894,7 +30894,7 @@ export interface operations {
             };
         };
     };
-    "ledger.create_tag": {
+    "tags.store": {
         parameters: {
             query?: never;
             header?: never;
