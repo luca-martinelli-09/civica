@@ -61,7 +61,6 @@ pub mod stocktake;
 pub mod support;
 pub mod tabular;
 pub mod tax_code;
-pub mod template_texts;
 pub mod templates;
 pub mod tenancy;
 pub mod testing;

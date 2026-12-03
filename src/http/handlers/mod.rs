@@ -217,6 +217,7 @@ pub mod tax_codes;
 pub mod tax_rules;
 pub mod tax_summaries;
 pub mod teaching;
+pub mod template_texts;
 pub mod tenant_exports;
 pub mod tenant_language;
 pub mod tenant_modules;

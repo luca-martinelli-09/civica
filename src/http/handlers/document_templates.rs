@@ -252,7 +252,7 @@ pub async fn preview(
         fields: &p.fields,
     };
     if p.kind.starts_with("email") {
-        crate::template_texts::require_edit(&current).await?;
+        crate::actions::template_texts::require_edit(&current).await?;
         let code = p.code.as_deref().unwrap_or_default();
         let html = crate::actions::emails::preview(
             &current,
@@ -274,7 +274,7 @@ pub async fn preview(
         },
         &draft,
     )?;
-    crate::template_texts::require_edit(&current).await?;
+    crate::actions::template_texts::require_edit(&current).await?;
     if p.person_id.is_some() {
         current.authorize(PersonPolicy::view_any, ()).await?;
     }

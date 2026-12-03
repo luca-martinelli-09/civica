@@ -516,7 +516,7 @@ pub(crate) fn check(kind: &str, d: &Draft) -> Result<(), AppError> {
         return Err(AppError::TemplateInvalid("modello troppo grande".into()));
     }
     if kind == "layout" || kind == "email_layout" {
-        if !crate::template_texts::has_expr(d.html, "content") {
+        if !crate::actions::template_texts::has_expr(d.html, "content") {
             return Err(AppError::TemplateInvalid(
                 "un template ha bisogno di {{ content }}, dove va chi lo estende".into(),
             ));
@@ -616,7 +616,7 @@ pub(crate) async fn validate(
     let whole = chain
         .iter()
         .fold(d.html.to_owned(), |all, (html, _)| all + html);
-    if let Some(field) = crate::template_texts::missing_required(kind, &whole) {
+    if let Some(field) = crate::actions::template_texts::missing_required(kind, &whole) {
         return Err(AppError::TemplateInvalid(format!(
             "manca il campo obbligatorio {{{{ {field} }}}}"
         )));

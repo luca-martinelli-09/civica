@@ -1,35 +1,15 @@
 //! Editor visivo dei modelli (analisi §20.4): i testi segnati nel modello con
 //! `<!-- testo: nome -->…<!-- /testo -->` si modificano senza toccare il codice, con il solo
-//! permesso `template.edit`; impaginazione, condizioni e campi di legge restano dove sono. Ogni
-//! salvataggio, anche dal codice, deve tenere i campi obbligatori del tipo (la ricevuta senza
-//! numero, data, intestatario o totale non si pubblica) [S].
+//! permesso `template.edit`; impaginazione, condizioni e campi di legge restano dove sono. I campi
+//! obbligatori del tipo sono in `actions::template_texts`.
 
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
-use serde::Deserialize;
+use laravel::http::Created;
+use laravel::prelude::{Params, Valid};
 
 use crate::actions::document_templates::TemplateVersion;
+use crate::actions::template_texts::require_edit;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::permissions::{TEMPLATE_CODE, TEMPLATE_EDIT, has};
-
-/// Campi che un modello di quel tipo deve contenere, ognuno con le alternative ammesse
-/// (l'intestazione o i dati dell'ente). Le diciture del bollo e delle detrazioni restano al
-/// commercialista [S].
-const REQUIRED: &[(&str, &[&[&str]])] = &[(
-    "receipt",
-    &[
-        &["letterhead", "org.tax_code"],
-        &["receipt.number"],
-        &["receipt.date"],
-        &["person.full_name"],
-        &["person.tax_code"],
-        &["item.description"],
-        &["item.amount"],
-        &["receipt.total"],
-    ],
-)];
 
 /// Tag che i testi modificabili possono contenere, senza attributi.
 const TAGS: &[&str] = &[
@@ -38,32 +18,6 @@ const TAGS: &[&str] = &[
 
 fn invalid(why: impl Into<String>) -> AppError {
     AppError::TemplateInvalid(why.into())
-}
-
-/// `{{ campo …` compare nel modello (con o senza spazi e filtri).
-pub(crate) fn has_expr(html: &str, field: &str) -> bool {
-    html.match_indices("{{").any(|(i, _)| {
-        let rest = html[i + 2..].trim_start();
-        rest.strip_prefix(field).is_some_and(|after| {
-            after
-                .chars()
-                .next()
-                .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '.'))
-        })
-    })
-}
-
-/// Il primo campo obbligatorio che manca, se ne manca uno.
-pub(crate) fn missing_required(kind: &str, html: &str) -> Option<&'static str> {
-    REQUIRED
-        .iter()
-        .find(|(k, _)| *k == kind)
-        .and_then(|(_, fields)| {
-            fields
-                .iter()
-                .find(|any| !any.iter().any(|f| has_expr(html, f)))
-                .map(|any| any[0])
-        })
 }
 
 const OPEN: &str = "<!-- testo:";
@@ -148,13 +102,16 @@ fn apply(html: &str, texts: &[SectionText]) -> Result<String, AppError> {
     Ok(out)
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[derive(utoipa::ToSchema)]
 pub struct SectionText {
     pub name: String,
     pub html: String,
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct TextsInput {
     pub texts: Vec<SectionText>,
     /// Campi da scrivere all'emissione; assenti = restano quelli della versione di prima.
@@ -169,26 +126,17 @@ pub struct TextsInput {
     responses((status = 201, body = TemplateVersion),
               (status = 400, body = ErrorBody, description = "`template.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
-pub async fn texts(
+pub async fn store(
     current: CurrentAccount,
-    Path(code): Path<String>,
-    Json(t): Json<TextsInput>,
-) -> Result<(StatusCode, Json<TemplateVersion>), AppError> {
+    Params(code): Params<String>,
+    Valid(t): Valid<TextsInput>,
+) -> laravel::Result<Created<TemplateVersion>> {
     require_edit(&current).await?;
     let saved = crate::actions::document_templates::republish(&current, &code, t.fields, |html| {
         apply(html, &t.texts)
     })
     .await?;
-    Ok((StatusCode::CREATED, Json(saved)))
-}
-
-/// `template.code` comprende `template.edit`.
-pub(crate) async fn require_edit(current: &CurrentAccount) -> Result<(), AppError> {
-    if has(current.id, TEMPLATE_CODE).await? {
-        current.require(TEMPLATE_CODE).await
-    } else {
-        current.require(TEMPLATE_EDIT).await
-    }
+    Ok(Created(saved))
 }
 
 #[cfg(test)]
@@ -241,28 +189,5 @@ mod tests {
             )
             .is_err()
         );
-    }
-
-    #[test]
-    fn campi_obbligatori_della_ricevuta() {
-        // la ricevuta sta sulla carta intestata, che porta il codice fiscale dell'ente
-        let alone = include_str!("../templates/receipt.html");
-        assert_eq!(missing_required("receipt", alone), Some("letterhead"));
-        let receipt = format!("{alone}{}", crate::layouts::LETTERHEAD_HTML);
-        let receipt = receipt.as_str();
-        assert_eq!(missing_required("receipt", receipt), None);
-        let without = receipt.replace("{{ receipt.number }}", "");
-        assert_eq!(
-            missing_required("receipt", &without),
-            Some("receipt.number")
-        );
-        assert_eq!(missing_required("letter", ""), None);
-        // o dalla vecchia carta intestata fissa
-        assert_eq!(
-            missing_required("receipt", &format!("{alone}{{{{ letterhead }}}}")),
-            None
-        );
-        assert!(has_expr("{{receipt.total|money}}", "receipt.total"));
-        assert!(!has_expr("{{ receipt.totale }}", "receipt.total"));
     }
 }

@@ -50,9 +50,9 @@ use crate::http::handlers::{
     section_revenue, site, space_booking_settings, space_bookings, space_checkin_lists,
     space_closures, space_occupations, space_slots, spaces, staff_hours, staff_roles,
     staff_thresholds, standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks,
-    structure, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching, tenant_exports,
-    tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units,
-    volunteer_coverage, widget_origins, widgets,
+    structure, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching, template_texts,
+    tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons,
+    unit_types, units, volunteer_coverage, widget_origins, widgets,
 };
 use crate::*;
 
@@ -157,7 +157,7 @@ fn ledger_routes() -> Api {
         .routes(routes!(public_transparency::show))
         .routes(routes!(home::show))
         .routes(routes!(home_layout::update))
-        .routes(routes!(template_texts::texts))
+        .routes(routes!(template_texts::store))
         .routes(routes!(lists::catalog))
         .routes(routes!(lists::preview))
         .routes(routes!(lists::file))

@@ -1693,7 +1693,7 @@ export interface paths {
          * Pubblica una nuova versione cambiando solo i testi modificabili dell'ultima.
          *     Permesso `template.edit` (o `template.code`).
          */
-        post: operations["template_texts.texts"];
+        post: operations["template_texts.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18104,7 +18104,7 @@ export interface operations {
             };
         };
     };
-    "template_texts.texts": {
+    "template_texts.store": {
         parameters: {
             query?: never;
             header?: never;

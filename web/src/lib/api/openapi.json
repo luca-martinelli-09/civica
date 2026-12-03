@@ -5170,7 +5170,7 @@
           "documents"
         ],
         "summary": "Pubblica una nuova versione cambiando solo i testi modificabili dell'ultima.\nPermesso `template.edit` (o `template.code`).",
-        "operationId": "template_texts.texts",
+        "operationId": "template_texts.store",
         "parameters": [
           {
             "name": "code",
