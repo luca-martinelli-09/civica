@@ -31,6 +31,7 @@ pub mod inventory;
 pub mod invoices;
 pub mod ledger;
 pub mod lists;
+pub mod loans;
 pub mod memberships;
 pub mod notifications;
 pub mod offer_types;

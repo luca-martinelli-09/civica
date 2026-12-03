@@ -138,13 +138,13 @@ export interface paths {
             cookie?: never;
         };
         /** Le consegne, con gli avvisi. Permesso `person.read`. */
-        get: operations["loans.list"];
+        get: operations["asset_loans.index"];
         put?: never;
         /**
          * Consegna un bene. Un bene singolo è consegnato a una persona alla volta e solo se è
          *     disponibile; un articolo a quantità solo entro i pezzi disponibili. Permesso `loan.manage`.
          */
-        post: operations["loans.create"];
+        post: operations["asset_loans.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -164,7 +164,7 @@ export interface paths {
          * Rientro di accessori mancanti di una consegna già restituita, con la data nella nota.
          *     Permesso `loan.manage`.
          */
-        post: operations["loans.accessories_back"];
+        post: operations["asset_loans.accessories_back"];
         delete?: never;
         options?: never;
         head?: never;
@@ -185,7 +185,7 @@ export interface paths {
          *     «rimborso spese» nella sezione del bene, dovuto subito, e la nota sulla consegna.
          *     [S] natura da far rivedere a un commercialista. Permesso `loan.manage`.
          */
-        post: operations["loans.damage"];
+        post: operations["asset_loans.charge_damage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -207,7 +207,7 @@ export interface paths {
          *     cauzione di prima resta di chi l'ha versata e si rende come gli altri incassi.
          *     Permesso `loan.manage`.
          */
-        post: operations["loans.handover"];
+        post: operations["asset_loans.handover"];
         delete?: never;
         options?: never;
         head?: never;
@@ -225,7 +225,7 @@ export interface paths {
          * Il verbale di consegna in PDF, dal modello `verbale-consegna`; per un minore firma il tutore
          *     che lo ha in tutela. Permesso `person.read`.
          */
-        get: operations["loans.pdf"];
+        get: operations["asset_loans.pdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -247,7 +247,7 @@ export interface paths {
          * Restituzione: il bene torna disponibile con la condizione al rientro. La cauzione si rende
          *     come gli altri incassi (rimborso o credito). Permesso `loan.manage`.
          */
-        post: operations["loans.give_back"];
+        post: operations["asset_loans.give_back"];
         delete?: never;
         options?: never;
         head?: never;
@@ -264,7 +264,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Segna che la copia firmata del verbale è tornata in segreteria. Permesso `loan.manage`. */
-        post: operations["loans.signed"];
+        post: operations["asset_loans.mark_signed"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5974,7 +5974,7 @@ export interface paths {
             cookie?: never;
         };
         /** I beni in consegna a chi accede e ai figli. Basta l'accesso. */
-        get: operations["loans.portal"];
+        get: operations["portal_asset_loans.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -15025,7 +15025,7 @@ export interface operations {
             };
         };
     };
-    "loans.list": {
+    "asset_loans.index": {
         parameters: {
             query?: {
                 /** @description Solo quelle ancora fuori. */
@@ -15050,7 +15050,7 @@ export interface operations {
             };
         };
     };
-    "loans.create": {
+    "asset_loans.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -15091,7 +15091,7 @@ export interface operations {
             };
         };
     };
-    "loans.accessories_back": {
+    "asset_loans.accessories_back": {
         parameters: {
             query?: never;
             header?: never;
@@ -15130,7 +15130,7 @@ export interface operations {
             };
         };
     };
-    "loans.damage": {
+    "asset_loans.charge_damage": {
         parameters: {
             query?: never;
             header?: never;
@@ -15171,7 +15171,7 @@ export interface operations {
             };
         };
     };
-    "loans.handover": {
+    "asset_loans.handover": {
         parameters: {
             query?: never;
             header?: never;
@@ -15212,7 +15212,7 @@ export interface operations {
             };
         };
     };
-    "loans.pdf": {
+    "asset_loans.pdf": {
         parameters: {
             query?: never;
             header?: never;
@@ -15242,7 +15242,7 @@ export interface operations {
             };
         };
     };
-    "loans.give_back": {
+    "asset_loans.give_back": {
         parameters: {
             query?: never;
             header?: never;
@@ -15281,7 +15281,7 @@ export interface operations {
             };
         };
     };
-    "loans.signed": {
+    "asset_loans.mark_signed": {
         parameters: {
             query?: never;
             header?: never;
@@ -27109,7 +27109,7 @@ export interface operations {
             };
         };
     };
-    "loans.portal": {
+    "portal_asset_loans.index": {
         parameters: {
             query?: never;
             header?: never;

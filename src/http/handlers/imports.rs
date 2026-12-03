@@ -610,8 +610,8 @@ async fn loan(
             .ok_or_else(|| invalid("nessun tipo di consegna"))?,
     };
     let deposit = row.cents("deposit")?.filter(|d| *d > 0);
-    let id = crate::loans::insert(
-        &crate::loans::LoanInput {
+    let id = crate::actions::loans::insert(
+        &crate::actions::loans::LoanInput {
             asset_id: Some(asset),
             asset_stock_id: None,
             quantity: 1,
@@ -619,8 +619,8 @@ async fn loan(
             organization_id: None,
             kind,
             enrollment_id: None,
-            starts_on: row.date("starts_on")?,
-            due_on: row.date("due_on")?,
+            starts_on: row.date("starts_on")?.map(from_naive),
+            due_on: row.date("due_on")?.map(from_naive),
             condition_out: None,
             accessories: vec![],
             deposit_cents: deposit,
@@ -923,7 +923,7 @@ async fn remove(entity: &str, id: Uuid) -> laravel::Result<()> {
                 Box::pin(remove("charge", charge)).await?;
             }
             if let Some(asset) = asset {
-                crate::loans::set_status(asset, "available")
+                crate::actions::loans::set_status(asset, "available")
                     .await
                     .map_err(|e| laravel::Error::msg(e.to_string()))?;
             }

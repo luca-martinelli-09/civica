@@ -481,7 +481,7 @@
           "inventory"
         ],
         "summary": "Le consegne, con gli avvisi. Permesso `person.read`.",
-        "operationId": "loans.list",
+        "operationId": "asset_loans.index",
         "parameters": [
           {
             "name": "open",
@@ -540,7 +540,7 @@
           "inventory"
         ],
         "summary": "Consegna un bene. Un bene singolo è consegnato a una persona alla volta e solo se è\ndisponibile; un articolo a quantità solo entro i pezzi disponibili. Permesso `loan.manage`.",
-        "operationId": "loans.create",
+        "operationId": "asset_loans.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -596,7 +596,7 @@
           "inventory"
         ],
         "summary": "Rientro di accessori mancanti di una consegna già restituita, con la data nella nota.\nPermesso `loan.manage`.",
-        "operationId": "loans.accessories_back",
+        "operationId": "asset_loans.accessories_back",
         "parameters": [
           {
             "name": "asset_loan",
@@ -656,7 +656,7 @@
           "inventory"
         ],
         "summary": "Addebito dei danni (o di un accessorio perso) a chi ha avuto il bene: un addebito con natura\n«rimborso spese» nella sezione del bene, dovuto subito, e la nota sulla consegna.\n[S] natura da far rivedere a un commercialista. Permesso `loan.manage`.",
-        "operationId": "loans.damage",
+        "operationId": "asset_loans.charge_damage",
         "parameters": [
           {
             "name": "asset_loan",
@@ -723,7 +723,7 @@
           "inventory"
         ],
         "summary": "Passaggio diretto a un'altra persona (da un allievo all'altro): chiude la consegna di oggi con la\ncondizione vista e ne apre una nuova con gli stessi accessori, con i controlli di sempre. La\ncauzione di prima resta di chi l'ha versata e si rende come gli altri incassi.\nPermesso `loan.manage`.",
-        "operationId": "loans.handover",
+        "operationId": "asset_loans.handover",
         "parameters": [
           {
             "name": "asset_loan",
@@ -790,7 +790,7 @@
           "inventory"
         ],
         "summary": "Il verbale di consegna in PDF, dal modello `verbale-consegna`; per un minore firma il tutore\nche lo ha in tutela. Permesso `person.read`.",
-        "operationId": "loans.pdf",
+        "operationId": "asset_loans.pdf",
         "parameters": [
           {
             "name": "asset_loan",
@@ -833,7 +833,7 @@
           "inventory"
         ],
         "summary": "Restituzione: il bene torna disponibile con la condizione al rientro. La cauzione si rende\ncome gli altri incassi (rimborso o credito). Permesso `loan.manage`.",
-        "operationId": "loans.give_back",
+        "operationId": "asset_loans.give_back",
         "parameters": [
           {
             "name": "asset_loan",
@@ -893,7 +893,7 @@
           "inventory"
         ],
         "summary": "Segna che la copia firmata del verbale è tornata in segreteria. Permesso `loan.manage`.",
-        "operationId": "loans.signed",
+        "operationId": "asset_loans.mark_signed",
         "parameters": [
           {
             "name": "asset_loan",
@@ -19555,7 +19555,7 @@
           "portal"
         ],
         "summary": "I beni in consegna a chi accede e ai figli. Basta l'accesso.",
-        "operationId": "loans.portal",
+        "operationId": "portal_asset_loans.index",
         "responses": {
           "200": {
             "description": "",

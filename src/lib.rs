@@ -29,7 +29,6 @@ pub mod layouts;
 pub mod levels;
 pub mod loan_kits;
 pub mod loan_requests;
-pub mod loans;
 pub mod mcp;
 pub mod membership;
 pub mod membership_fees;

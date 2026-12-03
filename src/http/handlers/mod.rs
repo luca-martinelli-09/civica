@@ -3,6 +3,7 @@
 pub mod affiliation_bodies;
 pub mod asset_categories;
 pub mod asset_labels;
+pub mod asset_loans;
 pub mod asset_maintenance;
 pub mod asset_options;
 pub mod asset_stocks;
@@ -175,6 +176,7 @@ pub mod person_standing_groups;
 pub mod person_tax_summary;
 pub mod persons;
 pub mod places;
+pub mod portal_asset_loans;
 pub mod portal_conduct;
 pub mod portal_document_files;
 pub mod portal_document_requests;
