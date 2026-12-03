@@ -20,9 +20,9 @@ use laravel::db::{self, col, values};
 use laravel::model::{create, update};
 
 use crate::AppState;
+use crate::actions::inventory::{ensure_lists, in_list, items_of};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::inventory::{ensure_lists, in_list, items_of};
 use crate::models::{self, AssetLoan, Enrollment, InventoryPolicy};
 use crate::support::time::from_naive;
 

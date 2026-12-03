@@ -76,7 +76,7 @@ async fn check(locale: &str, e: &EngagementInput) -> Result<(), AppError> {
         ));
     }
     ensure_roles(locale).await?;
-    if !crate::inventory::in_list("staff_roles", &e.role).await? {
+    if !crate::actions::inventory::in_list("staff_roles", &e.role).await? {
         return Err(AppError::StaffInvalid("ruolo fuori dall'elenco".into()));
     }
     Ok(())

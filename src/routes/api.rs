@@ -8,7 +8,8 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    affiliation_bodies, bank_accounts, bank_transaction_assignments, bank_transaction_matches,
+    affiliation_bodies, asset_categories, asset_labels, asset_maintenance, asset_options,
+    asset_stocks, assets, bank_accounts, bank_transaction_assignments, bank_transaction_matches,
     bank_transactions, bodies, bookable_spaces, bookings, branding, branding_logos,
     branding_signatures, cards, cash_account_openings, cash_accounts, cash_closings, cash_entries,
     cash_transfers, checkin_accesses, checkin_lists, checkin_scans, children, co_guardians,
@@ -206,14 +207,14 @@ fn governance_routes() -> Api {
 /// Inventario, consegne e inventari periodici (F9).
 fn inventory_routes() -> Api {
     Api::new()
-        .routes(routes!(inventory::options))
-        .routes(routes!(inventory::categories, inventory::save_category))
-        .routes(routes!(inventory::list, inventory::create))
-        .routes(routes!(inventory::detail))
-        .routes(routes!(inventory::update))
-        .routes(routes!(inventory::labels))
-        .routes(routes!(inventory::add_maintenance))
-        .routes(routes!(inventory::stocks, inventory::save_stock))
+        .routes(routes!(asset_options::index))
+        .routes(routes!(asset_categories::index, asset_categories::upsert))
+        .routes(routes!(assets::index, assets::store))
+        .routes(routes!(assets::show))
+        .routes(routes!(assets::update))
+        .routes(routes!(asset_labels::index))
+        .routes(routes!(asset_maintenance::store))
+        .routes(routes!(asset_stocks::index, asset_stocks::upsert))
         .routes(routes!(loans::list, loans::create))
         .routes(routes!(loans::give_back))
         .routes(routes!(loans::accessories_back))

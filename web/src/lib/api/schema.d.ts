@@ -85,9 +85,9 @@ export interface paths {
             cookie?: never;
         };
         /** Le categorie di bene. Permesso `person.read`. */
-        get: operations["inventory.categories"];
+        get: operations["asset_categories.index"];
         /** Crea o aggiorna una categoria per codice. Permesso `inventory.manage`. */
-        put: operations["inventory.save_category"];
+        put: operations["asset_categories.upsert"];
         post?: never;
         delete?: never;
         options?: never;
@@ -121,7 +121,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le etichette da stampare, col QR di ogni bene. Permesso `person.read`. */
-        get: operations["inventory.labels"];
+        get: operations["asset_labels.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -279,7 +279,7 @@ export interface paths {
             cookie?: never;
         };
         /** Stati, condizioni e tipi di consegna dell'ente. Permesso `person.read`. */
-        get: operations["inventory.options"];
+        get: operations["asset_options.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -296,12 +296,12 @@ export interface paths {
             cookie?: never;
         };
         /** Gli articoli a quantità, col disponibile. Permesso `person.read`. */
-        get: operations["inventory.stocks"];
+        get: operations["asset_stocks.index"];
         /**
          * Crea o aggiorna la quantità di un articolo (categoria, sezione, variante, ubicazione); non
          *     scende sotto quanto è in consegna. Permesso `inventory.manage`.
          */
-        put: operations["inventory.save_stock"];
+        put: operations["asset_stocks.upsert"];
         post?: never;
         delete?: never;
         options?: never;
@@ -317,10 +317,10 @@ export interface paths {
             cookie?: never;
         };
         /** I beni singoli, con chi li ha in consegna. Permesso `person.read`. */
-        get: operations["inventory.list"];
+        get: operations["assets.index"];
         put?: never;
         /** Nuovo bene singolo. Permesso `inventory.manage`. */
-        post: operations["inventory.create"];
+        post: operations["assets.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -338,9 +338,9 @@ export interface paths {
          * Il bene per id o per codice (dal QR), con manutenzioni e storico delle consegne. Permesso
          *     `person.read`.
          */
-        get: operations["inventory.detail"];
+        get: operations["assets.show"];
         /** Modifica un bene. Permesso `inventory.manage`. */
-        put: operations["inventory.update"];
+        put: operations["assets.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -376,7 +376,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Registra una manutenzione o una revisione. Permesso `inventory.manage`. */
-        post: operations["inventory.add_maintenance"];
+        post: operations["asset_maintenance.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14898,7 +14898,7 @@ export interface operations {
             };
         };
     };
-    "inventory.categories": {
+    "asset_categories.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -14917,7 +14917,7 @@ export interface operations {
             };
         };
     };
-    "inventory.save_category": {
+    "asset_categories.upsert": {
         parameters: {
             query?: never;
             header?: never;
@@ -15003,7 +15003,7 @@ export interface operations {
             };
         };
     };
-    "inventory.labels": {
+    "asset_labels.index": {
         parameters: {
             query?: {
                 /** @description Solo i beni di questa ubicazione; assente = tutti. */
@@ -15308,7 +15308,7 @@ export interface operations {
             };
         };
     };
-    "inventory.options": {
+    "asset_options.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -15327,7 +15327,7 @@ export interface operations {
             };
         };
     };
-    "inventory.stocks": {
+    "asset_stocks.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -15346,7 +15346,7 @@ export interface operations {
             };
         };
     };
-    "inventory.save_stock": {
+    "asset_stocks.upsert": {
         parameters: {
             query?: never;
             header?: never;
@@ -15375,7 +15375,7 @@ export interface operations {
             };
         };
     };
-    "inventory.list": {
+    "assets.index": {
         parameters: {
             query?: {
                 /** @description Codice, nome o matricola. */
@@ -15402,7 +15402,7 @@ export interface operations {
             };
         };
     };
-    "inventory.create": {
+    "assets.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -15434,7 +15434,7 @@ export interface operations {
             };
         };
     };
-    "inventory.detail": {
+    "assets.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -15464,7 +15464,7 @@ export interface operations {
             };
         };
     };
-    "inventory.update": {
+    "assets.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -15569,7 +15569,7 @@ export interface operations {
             };
         };
     };
-    "inventory.add_maintenance": {
+    "asset_maintenance.store": {
         parameters: {
             query?: never;
             header?: never;

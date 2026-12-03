@@ -792,7 +792,9 @@ async fn revisione_in_arrivo_ricordata_una_volta(app: laravel::Application) {
         tx.rollback().await.unwrap();
         rows
     };
-    app::inventory::send_maintenance_reminders().await.unwrap();
+    app::actions::inventory::send_maintenance_reminders()
+        .await
+        .unwrap();
     let sent = mails().await;
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["count"], 1);
@@ -801,7 +803,9 @@ async fn revisione_in_arrivo_ricordata_una_volta(app: laravel::Application) {
         "{}",
         sent[0]
     );
-    app::inventory::send_maintenance_reminders().await.unwrap();
+    app::actions::inventory::send_maintenance_reminders()
+        .await
+        .unwrap();
     assert_eq!(mails().await.len(), 1, "una volta sola");
 }
 

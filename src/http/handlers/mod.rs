@@ -1,6 +1,12 @@
 //! Gli handler dell'API, uno per risorsa (`index`, `show`, `store`, `update`, `destroy`).
 
 pub mod affiliation_bodies;
+pub mod asset_categories;
+pub mod asset_labels;
+pub mod asset_maintenance;
+pub mod asset_options;
+pub mod asset_stocks;
+pub mod assets;
 pub mod bank_accounts;
 pub mod bank_transaction_assignments;
 pub mod bank_transaction_matches;

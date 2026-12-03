@@ -601,7 +601,7 @@ async fn loan(
         .ok_or_else(|| invalid(format!("bene sconosciuto: {code}")))?;
     let kind = match row.text("kind") {
         Some(k) => k,
-        None => crate::inventory::items_of("loan_kinds")
+        None => crate::actions::inventory::items_of("loan_kinds")
             .select(["i.code"])
             .filter(col("i.active").eq(true))
             .order_by("i.sort")
@@ -747,7 +747,7 @@ pub async fn run(
         .into());
     }
     if kind == ImportKind::Loans {
-        crate::inventory::ensure_lists(&current.tenant.default_locale).await?;
+        crate::actions::inventory::ensure_lists(&current.tenant.default_locale).await?;
     }
     // la prova a vuoto scrive come l'import vero, poi il suo savepoint si annulla
     let mut tried = None;

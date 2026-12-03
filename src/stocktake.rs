@@ -196,7 +196,7 @@ pub async fn scan(
         .await?
         .ok_or_else(|| invalid("il giro è chiuso"))?;
     if let Some(c) = &s.condition
-        && !crate::inventory::in_list("asset_conditions", c).await?
+        && !crate::actions::inventory::in_list("asset_conditions", c).await?
     {
         return Err(invalid("condizione fuori dall'elenco"));
     }
@@ -330,7 +330,7 @@ pub async fn report(
     let d = detail_of(id).await?;
     let locale = &current.tenant.default_locale;
     let conditions: std::collections::HashMap<String, String> =
-        crate::inventory::items_of("asset_conditions")
+        crate::actions::inventory::items_of("asset_conditions")
             .select(["i.code"])
             .add_select([
                 db::raw!("coalesce(i.label_i18n ->> {locale}, i.label_i18n ->> 'it')")

@@ -53,7 +53,7 @@ pub async fn store(
     }
     current.authorize(GovernancePolicy::manage, ()).await?;
     ensure_defaults(&current.tenant.default_locale).await?;
-    if !crate::inventory::in_list("office_roles", &o.role).await? {
+    if !crate::actions::inventory::in_list("office_roles", &o.role).await? {
         return Err(AppError::GovernanceInvalid("carica fuori dall'elenco".into()).into());
     }
     let id = create!(models::Office {

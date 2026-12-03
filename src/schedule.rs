@@ -124,7 +124,7 @@ async fn payments(state: Inject<AppState>) -> laravel::Result<()> {
 }
 
 async fn maintenance() -> laravel::Result<()> {
-    done(crate::inventory::send_maintenance_reminders().await)
+    done(crate::actions::inventory::send_maintenance_reminders().await)
 }
 
 async fn documents() -> laravel::Result<()> {

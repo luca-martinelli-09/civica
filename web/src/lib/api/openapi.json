@@ -282,7 +282,7 @@
           "inventory"
         ],
         "summary": "Le categorie di bene. Permesso `person.read`.",
-        "operationId": "inventory.categories",
+        "operationId": "asset_categories.index",
         "responses": {
           "200": {
             "description": "",
@@ -309,7 +309,7 @@
           "inventory"
         ],
         "summary": "Crea o aggiorna una categoria per codice. Permesso `inventory.manage`.",
-        "operationId": "inventory.save_category",
+        "operationId": "asset_categories.upsert",
         "requestBody": {
           "content": {
             "application/json": {
@@ -438,7 +438,7 @@
           "inventory"
         ],
         "summary": "Le etichette da stampare, col QR di ogni bene. Permesso `person.read`.",
-        "operationId": "inventory.labels",
+        "operationId": "asset_labels.index",
         "parameters": [
           {
             "name": "location",
@@ -933,7 +933,7 @@
           "inventory"
         ],
         "summary": "Stati, condizioni e tipi di consegna dell'ente. Permesso `person.read`.",
-        "operationId": "inventory.options",
+        "operationId": "asset_options.index",
         "responses": {
           "200": {
             "description": "",
@@ -959,7 +959,7 @@
           "inventory"
         ],
         "summary": "Gli articoli a quantità, col disponibile. Permesso `person.read`.",
-        "operationId": "inventory.stocks",
+        "operationId": "asset_stocks.index",
         "responses": {
           "200": {
             "description": "",
@@ -986,7 +986,7 @@
           "inventory"
         ],
         "summary": "Crea o aggiorna la quantità di un articolo (categoria, sezione, variante, ubicazione); non\nscende sotto quanto è in consegna. Permesso `inventory.manage`.",
-        "operationId": "inventory.save_stock",
+        "operationId": "asset_stocks.upsert",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1025,7 +1025,7 @@
           "inventory"
         ],
         "summary": "I beni singoli, con chi li ha in consegna. Permesso `person.read`.",
-        "operationId": "inventory.list",
+        "operationId": "assets.index",
         "parameters": [
           {
             "name": "q",
@@ -1108,7 +1108,7 @@
           "inventory"
         ],
         "summary": "Nuovo bene singolo. Permesso `inventory.manage`.",
-        "operationId": "inventory.create",
+        "operationId": "assets.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1154,7 +1154,7 @@
           "inventory"
         ],
         "summary": "Il bene per id o per codice (dal QR), con manutenzioni e storico delle consegne. Permesso\n`person.read`.",
-        "operationId": "inventory.detail",
+        "operationId": "assets.show",
         "parameters": [
           {
             "name": "asset",
@@ -1199,7 +1199,7 @@
           "inventory"
         ],
         "summary": "Modifica un bene. Permesso `inventory.manage`.",
-        "operationId": "inventory.update",
+        "operationId": "assets.update",
         "parameters": [
           {
             "name": "asset",
@@ -1378,7 +1378,7 @@
           "inventory"
         ],
         "summary": "Registra una manutenzione o una revisione. Permesso `inventory.manage`.",
-        "operationId": "inventory.add_maintenance",
+        "operationId": "asset_maintenance.store",
         "parameters": [
           {
             "name": "asset",
