@@ -65,7 +65,6 @@ pub mod register;
 pub mod routes;
 pub mod safeguarding;
 mod schedule;
-pub mod section_revenue;
 pub mod seed;
 pub mod signup;
 pub mod smtp;

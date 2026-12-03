@@ -37,6 +37,7 @@ pub mod prices;
 pub mod profiles;
 pub mod receipts;
 pub mod relationships;
+pub mod section_revenue;
 pub mod signatures;
 pub mod suspensions;
 pub mod transfers;

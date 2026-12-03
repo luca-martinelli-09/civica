@@ -133,6 +133,7 @@ pub mod role_assignments;
 pub mod roles;
 pub mod search;
 pub mod seasons;
+pub mod section_revenue;
 pub mod site;
 pub mod standing_group_members;
 pub mod standing_groups;

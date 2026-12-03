@@ -23184,7 +23184,7 @@
           "money"
         ],
         "summary": "Incassi di un periodo divisi per sezione. Permesso `payment.record`.",
-        "operationId": "section_revenue.by_section",
+        "operationId": "section_revenue.index",
         "parameters": [
           {
             "name": "legal_entity_id",

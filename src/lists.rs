@@ -220,7 +220,7 @@ pub(crate) async fn build(
             .await
         }
         "section_revenue" => {
-            crate::section_revenue::revenue_table(
+            crate::actions::section_revenue::revenue_table(
                 locale,
                 p.legal_entity_id.unwrap(),
                 p.from.unwrap(),

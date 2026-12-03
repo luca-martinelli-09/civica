@@ -34,9 +34,9 @@ use crate::http::handlers::{
     portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
     public_documents, public_widget_origins, public_widgets, relation_types, relationship_types,
     resolved_terms, revenue_categories, revenue_natures, role_assignments, roles, search, seasons,
-    site, standing_group_members, standing_groups, structure, tags, tax_rules, tax_summaries,
-    tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons,
-    unit_types, units, widget_origins, widgets,
+    section_revenue, site, standing_group_members, standing_groups, structure, tags, tax_rules,
+    tax_summaries, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
+    trashed_persons, unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -438,7 +438,7 @@ fn routes_3() -> Api {
         .routes(routes!(portal::absence))
         .routes(routes!(portal::recoveries))
         .routes(routes!(recoveries::grant))
-        .routes(routes!(section_revenue::by_section))
+        .routes(routes!(section_revenue::index))
         .routes(routes!(section_revenue::export))
         .routes(routes!(section_revenue::overview))
         .routes(routes!(webhooks::list, webhooks::create))

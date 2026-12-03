@@ -7248,7 +7248,7 @@ export interface paths {
             cookie?: never;
         };
         /** Incassi di un periodo divisi per sezione. Permesso `payment.record`. */
-        get: operations["section_revenue.by_section"];
+        get: operations["section_revenue.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -29554,7 +29554,7 @@ export interface operations {
             };
         };
     };
-    "section_revenue.by_section": {
+    "section_revenue.index": {
         parameters: {
             query: {
                 legal_entity_id: string;
