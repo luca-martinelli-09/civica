@@ -6483,7 +6483,7 @@ export interface paths {
             cookie?: never;
         };
         /** I tipi di pratica. Permesso `practice.manage`. */
-        get: operations["practices.types"];
+        get: operations["practice_types.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6500,10 +6500,10 @@ export interface paths {
             cookie?: never;
         };
         /** Le pratiche. Permesso `practice.manage`. */
-        get: operations["practices.list"];
+        get: operations["practices.index"];
         put?: never;
         /** Una nuova pratica. Permesso `practice.manage`. */
-        post: operations["practices.create"];
+        post: operations["practices.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7088,7 +7088,7 @@ export interface paths {
          *     gli organi pubblicati con le cariche dell'anno e i compensi.
          *     Pubblica, senza accesso.
          */
-        get: operations["practices.transparency"];
+        get: operations["public_transparency.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -28082,7 +28082,7 @@ export interface operations {
             };
         };
     };
-    "practices.types": {
+    "practice_types.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -28101,7 +28101,7 @@ export interface operations {
             };
         };
     };
-    "practices.list": {
+    "practices.index": {
         parameters: {
             query?: {
                 /** @description Solo le pratiche ancora aperte (senza incasso) o con scadenza o incasso nell'anno. */
@@ -28123,7 +28123,7 @@ export interface operations {
             };
         };
     };
-    "practices.create": {
+    "practices.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -29207,7 +29207,7 @@ export interface operations {
             };
         };
     };
-    "practices.transparency": {
+    "public_transparency.show": {
         parameters: {
             query?: {
                 /** @description Predefinito l'anno scorso, quello da pubblicare entro giugno. */

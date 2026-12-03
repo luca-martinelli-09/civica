@@ -21065,7 +21065,7 @@
           "practices"
         ],
         "summary": "I tipi di pratica. Permesso `practice.manage`.",
-        "operationId": "practices.types",
+        "operationId": "practice_types.index",
         "responses": {
           "200": {
             "description": "",
@@ -21094,7 +21094,7 @@
           "practices"
         ],
         "summary": "Le pratiche. Permesso `practice.manage`.",
-        "operationId": "practices.list",
+        "operationId": "practices.index",
         "parameters": [
           {
             "name": "year",
@@ -21136,7 +21136,7 @@
           "practices"
         ],
         "summary": "Una nuova pratica. Permesso `practice.manage`.",
-        "operationId": "practices.create",
+        "operationId": "practices.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22702,7 +22702,7 @@
           "public"
         ],
         "summary": "Pagina trasparenza: i contributi pubblici incassati nell'anno, il responsabile della tutela e\ngli organi pubblicati con le cariche dell'anno e i compensi.\nPubblica, senza accesso.",
-        "operationId": "practices.transparency",
+        "operationId": "public_transparency.show",
         "parameters": [
           {
             "name": "year",

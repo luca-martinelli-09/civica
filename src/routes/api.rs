@@ -35,16 +35,16 @@ use crate::http::handlers::{
     person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
     person_issued_documents, person_labels, person_passes, person_payments, person_relations,
     person_relationships, person_standing_groups, person_tax_summary, persons, places,
-    portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
-    public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
-    public_checkin, public_documents, public_space_slots, public_widget_origins, public_widgets,
-    recovery_grants, relation_types, relationship_types, resolved_terms, revenue_categories,
-    revenue_natures, role_assignments, roles, search, seasons, section_revenue, site,
-    space_booking_settings, space_bookings, space_checkin_lists, space_closures, space_occupations,
-    space_slots, spaces, staff_hours, standing_group_members, standing_groups, stripe_onboardings,
-    stripe_webhooks, structure, tags, tax_codes, tax_rules, tax_summaries, teaching,
-    tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons,
-    unit_types, units, widget_origins, widgets,
+    portal_document_files, portal_document_requests, practice_types, practices, price_lists,
+    price_rules, profiles, public_bookable_spaces, public_booking_payments, public_booking_slots,
+    public_bookings, public_checkin, public_documents, public_space_slots, public_transparency,
+    public_widget_origins, public_widgets, recovery_grants, relation_types, relationship_types,
+    resolved_terms, revenue_categories, revenue_natures, role_assignments, roles, search, seasons,
+    section_revenue, site, space_booking_settings, space_bookings, space_checkin_lists,
+    space_closures, space_occupations, space_slots, spaces, staff_hours, standing_group_members,
+    standing_groups, stripe_onboardings, stripe_webhooks, structure, tags, tax_codes, tax_rules,
+    tax_summaries, teaching, tenant_exports, tenant_language, tenant_modules, terms, timeline,
+    tls_ask, trashed_persons, unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -137,10 +137,10 @@ fn ledger_routes() -> Api {
         .routes(routes!(tags::index, tags::store))
         .routes(routes!(cost_centers::index, cost_centers::store))
         .routes(routes!(movements::classify))
-        .routes(routes!(practices::types))
-        .routes(routes!(practices::list, practices::create))
+        .routes(routes!(practice_types::index))
+        .routes(routes!(practices::index, practices::store))
         .routes(routes!(practices::update))
-        .routes(routes!(practices::transparency))
+        .routes(routes!(public_transparency::show))
         .routes(routes!(home::show))
         .routes(routes!(home_layout::update))
         .routes(routes!(template_texts::texts))

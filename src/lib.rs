@@ -48,7 +48,6 @@ pub mod passkeys;
 pub mod pdf;
 pub mod permissions;
 pub mod portal;
-pub mod practices;
 pub mod recovery;
 pub mod routes;
 pub mod safeguarding;
