@@ -20,6 +20,7 @@ pub mod emails;
 pub mod enrollment_rules;
 pub mod enrollments;
 pub mod families;
+pub mod fiscal;
 pub mod gdpr;
 pub mod holidays;
 pub mod invoices;

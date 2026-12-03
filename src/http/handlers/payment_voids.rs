@@ -25,7 +25,7 @@ pub struct VoidInput {
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Voided {
     /// Nota di credito che storna la ricevuta dell'incasso annullato.
-    pub credit_note: Option<crate::fiscal::CreditNote>,
+    pub credit_note: Option<crate::actions::fiscal::CreditNote>,
     /// Avviso: annulla chi ha registrato l'incasso (separazione dei compiti).
     pub warning: Option<String>,
 }
@@ -100,7 +100,7 @@ pub async fn store(
         Some((receipt, left)) if left > 0 => {
             let origin = crate::recovery::origin(&headers, state.secure_cookies);
             Some(
-                crate::fiscal::issue_credit_note(
+                crate::actions::fiscal::issue_credit_note(
                     &origin,
                     receipt,
                     Some(left),

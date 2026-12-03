@@ -1,0 +1,42 @@
+//! Note di credito che stornano una ricevuta, per intero o in parte.
+
+use axum::http::HeaderMap;
+use laravel::http::Created;
+use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::actions::fiscal::{CreditNote, issue_credit_note};
+use crate::auth::CurrentAccount;
+use crate::error::ErrorBody;
+use crate::models::PaymentPolicy;
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct CreditNoteInput {
+    pub reason: String,
+    /// Importo da stornare; senza, tutto quanto non è ancora stornato.
+    #[serde(default)]
+    pub amount_cents: Option<i64>,
+}
+
+/// Storna una ricevuta, per intero o in parte, con una nota di credito. Il denaro non si muove qui:
+/// il rimborso o il credito si registrano a parte. Permesso `refund.approve`.
+#[utoipa::path(post, path = "/fiscal-documents/{fiscal_document}/credit-note", tag = "money", params(("fiscal_document" = Uuid, Path)),
+    request_body = CreditNoteInput, security(("session" = [])),
+    responses((status = 201, body = CreditNote), (status = 404, body = ErrorBody),
+              (status = 400, body = ErrorBody, description = "`payment.invalid`: importo oltre il resto"),
+              (status = 409, body = ErrorBody, description = "`receipt.exists`: già stornata del tutto")))]
+pub async fn store(
+    state: Inject<AppState>,
+    current: CurrentAccount,
+    headers: HeaderMap,
+    Params(id): Params<Uuid>,
+    Valid(c): Valid<CreditNoteInput>,
+) -> laravel::Result<Created<CreditNote>> {
+    current.authorize(PaymentPolicy::refund, ()).await?;
+    let origin = crate::recovery::origin(&headers, state.secure_cookies);
+    let note = issue_credit_note(&origin, id, c.amount_cents, &c.reason).await?;
+    Ok(Created(note))
+}

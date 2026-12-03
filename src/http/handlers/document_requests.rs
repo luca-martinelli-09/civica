@@ -140,9 +140,13 @@ pub async fn decide(
     let document = if d.approve {
         let (template, extra) = match (kind.as_str(), year) {
             ("tax_summary", Some(year)) => (
-                crate::fiscal::TAX_TEMPLATE,
-                crate::fiscal::tax_document_data(person, year, &current.tenant.default_locale)
-                    .await?,
+                crate::actions::fiscal::TAX_TEMPLATE,
+                crate::actions::fiscal::tax_document_data(
+                    person,
+                    year,
+                    &current.tenant.default_locale,
+                )
+                .await?,
             ),
             _ => (
                 TEMPLATE,

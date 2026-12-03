@@ -289,7 +289,7 @@ pub(crate) async fn document_pdf(state: &AppState, id: Uuid) -> Result<Response,
          where d.id = $1",
     )
     .bind(id)
-    .bind(crate::fiscal::CREDIT_NOTE_HTML)
+    .bind(crate::actions::fiscal::CREDIT_NOTE_HTML)
     .bind(DONATION_HTML)
     .bind(crate::layouts::LETTERHEAD).optional()
     .await?

@@ -7828,7 +7828,7 @@
           "money"
         ],
         "summary": "Storna una ricevuta, per intero o in parte, con una nota di credito. Il denaro non si muove qui:\nil rimborso o il credito si registrano a parte. Permesso `refund.approve`.",
-        "operationId": "fiscal.credit_note",
+        "operationId": "fiscal_credit_notes.store",
         "parameters": [
           {
             "name": "fiscal_document",
@@ -8025,7 +8025,7 @@
           "money"
         ],
         "summary": "Detrazioni dell'anno di tutti i paganti: per chi prepara i 730 o la comunicazione all'Agenzia.\nPermesso `person.read`.",
-        "operationId": "fiscal.entity_tax_summary",
+        "operationId": "tax_summaries.index",
         "parameters": [
           {
             "name": "year",
@@ -8103,7 +8103,7 @@
           "money"
         ],
         "summary": "Le stesse detrazioni come file, una riga per pagante, beneficiario e detrazione. Permesso `person.read`.",
-        "operationId": "fiscal.export_tax_summary",
+        "operationId": "tax_summaries.export",
         "parameters": [
           {
             "name": "year",
@@ -18846,7 +18846,7 @@
           "money"
         ],
         "summary": "Riepilogo delle detrazioni di chi paga, per anno: per i 730. Permesso `person.read`.",
-        "operationId": "fiscal.tax_summary",
+        "operationId": "person_tax_summary.show",
         "parameters": [
           {
             "name": "person",
@@ -18899,7 +18899,7 @@
           "money"
         ],
         "summary": "Emette il riepilogo per il 730 di chi paga come documento, dal modello `riepilogo-730`, con\nil QR della verifica: resta fra i documenti emessi della persona. Permesso `person.write`.",
-        "operationId": "fiscal.tax_document",
+        "operationId": "person_tax_summary.issue",
         "parameters": [
           {
             "name": "person",

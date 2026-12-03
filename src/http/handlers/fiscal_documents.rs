@@ -53,7 +53,7 @@ pub async fn reissue(
         return Err(AppError::PaymentInvalid("ricevuta già sostituita o stornata".into()).into());
     }
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    crate::fiscal::issue_credit_note(&origin, id, None, &r.reason).await?;
+    crate::actions::fiscal::issue_credit_note(&origin, id, None, &r.reason).await?;
     let receipt = issue_replacing(&current.tenant, payment, &origin, Some((id, shown))).await?;
     Ok(Created(receipt))
 }

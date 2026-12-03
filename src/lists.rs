@@ -212,8 +212,12 @@ pub(crate) async fn build(
             crate::actions::ledger::movements_table(locale, &q).await
         }
         "deductions" => {
-            crate::fiscal::tax_summary_table(locale, p.year.unwrap_or(last_year), p.legal_entity_id)
-                .await
+            crate::actions::fiscal::tax_summary_table(
+                locale,
+                p.year.unwrap_or(last_year),
+                p.legal_entity_id,
+            )
+            .await
         }
         "section_revenue" => {
             crate::section_revenue::revenue_table(

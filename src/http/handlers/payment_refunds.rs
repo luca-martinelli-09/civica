@@ -30,7 +30,7 @@ pub struct RefundInput {
 pub struct RefundSaved {
     pub id: Uuid,
     /// Nota di credito collegata alla ricevuta per il denaro restituito (non per il credito).
-    pub credit_note: Option<crate::fiscal::CreditNote>,
+    pub credit_note: Option<crate::actions::fiscal::CreditNote>,
 }
 
 /// Rimborsa la parte libera di un incasso (non ripartita su rate), o la mette a credito di chi ha
@@ -97,7 +97,7 @@ pub async fn store(
         Some((receipt, left)) if r.method != "credit" && left > 0 => {
             let origin = crate::recovery::origin(&headers, state.secure_cookies);
             Some(
-                crate::fiscal::issue_credit_note(
+                crate::actions::fiscal::issue_credit_note(
                     &origin,
                     receipt,
                     Some(r.amount_cents.min(left)),

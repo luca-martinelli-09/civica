@@ -131,7 +131,8 @@ pub async fn store(
             crate::portal::visible(current.person_id, person).await?;
             let year = r.year.ok_or_else(|| invalid("serve l'anno"))?;
             // si chiede solo un riepilogo che c'è: le spese pagate da quella persona in quell'anno
-            crate::fiscal::tax_document_data(person, year, &current.tenant.default_locale).await?;
+            crate::actions::fiscal::tax_document_data(person, year, &current.tenant.default_locale)
+                .await?;
             (RequestKind::TaxSummary, person, None, Some(year))
         }
         _ => return Err(invalid("tipo di documento").into()),

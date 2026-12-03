@@ -4,28 +4,19 @@
 //! beneficiario e detrazione, quanto resta delle ricevute dopo gli storni, con la parte detraibile
 //! entro il tetto della regola.
 
-use crate::State;
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::{Path, Query};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::Response;
 use chrono::Datelike;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col};
 use laravel::model::create;
 
-use crate::AppState;
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
-use crate::models::{self, PaymentPolicy};
-use crate::permissions::PERSON_WRITE;
+use crate::error::AppError;
+use crate::models;
 use crate::support::time::from_naive;
-use crate::tabular::{Cell, FileFormat, Table};
+use crate::tabular::{Cell, Table};
 
 /// Modello interno della nota di credito: non è un modello dell'ente, il documento è sempre questo.
 pub const CREDIT_NOTE_HTML: &str = r#"<style>
@@ -47,38 +38,10 @@ pub const CREDIT_NOTE_HTML: &str = r#"<style>
 </table>
 <footer class="muted">{% if verify_qr %}<div style="width:22mm">{{ verify_qr }}</div>{% endif %}Codice di verifica {{ document.verification_code }}{% if document.verify_url %} · {{ document.verify_url }}{% endif %}</footer>"#;
 
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct CreditNoteInput {
-    pub reason: String,
-    /// Importo da stornare; senza, tutto quanto non è ancora stornato.
-    #[serde(default)]
-    pub amount_cents: Option<i64>,
-}
-
 #[derive(Serialize, Clone, utoipa::ToSchema)]
 pub struct CreditNote {
     pub id: Uuid,
     pub number: String,
-}
-
-/// Storna una ricevuta, per intero o in parte, con una nota di credito. Il denaro non si muove qui:
-/// il rimborso o il credito si registrano a parte. Permesso `refund.approve`.
-#[utoipa::path(post, path = "/fiscal-documents/{fiscal_document}/credit-note", tag = "money", params(("fiscal_document" = Uuid, Path)),
-    request_body = CreditNoteInput, security(("session" = [])),
-    responses((status = 201, body = CreditNote), (status = 404, body = ErrorBody),
-              (status = 400, body = ErrorBody, description = "`payment.invalid`: importo oltre il resto"),
-              (status = 409, body = ErrorBody, description = "`receipt.exists`: già stornata del tutto")))]
-pub async fn credit_note(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    headers: HeaderMap,
-    Path(id): Path<Uuid>,
-    Json(c): Json<CreditNoteInput>,
-) -> Result<(StatusCode, Json<CreditNote>), AppError> {
-    current.authorize(PaymentPolicy::refund, ()).await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let note = issue_credit_note(&origin, id, c.amount_cents, &c.reason).await?;
-    Ok((StatusCode::CREATED, Json(note)))
 }
 
 /// Nota di credito per `amount` (senza: tutto quanto resta) di una ricevuta, collegata.
@@ -177,12 +140,6 @@ pub(crate) async fn issue_credit_note(
     })
 }
 
-#[derive(Deserialize, utoipa::IntoParams)]
-pub struct SummaryQuery {
-    /// Anno delle ricevute (predefinito: l'anno scorso, quello della dichiarazione).
-    pub year: Option<i16>,
-}
-
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct DeductionSummary {
     pub rule: String,
@@ -251,27 +208,8 @@ pub(crate) async fn summary(
         .collect())
 }
 
-fn year_or_last(year: Option<i16>) -> i16 {
+pub(crate) fn year_or_last(year: Option<i16>) -> i16 {
     year.unwrap_or_else(|| crate::tenancy::today_offline().year() as i16 - 1)
-}
-
-/// Riepilogo delle detrazioni di chi paga, per anno: per i 730. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{person}/tax-summary", tag = "money", params(("person" = Uuid, Path), SummaryQuery),
-    security(("session" = [])), responses((status = 200, body = Vec<DeductionSummary>)))]
-pub async fn tax_summary(
-    current: CurrentAccount,
-    Path(payer): Path<Uuid>,
-    Query(q): Query<SummaryQuery>,
-) -> Result<Json<Vec<DeductionSummary>>, AppError> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    let rows = summary(
-        "p.payer_person_id = $1",
-        Some(payer),
-        year_or_last(q.year),
-        &current.tenant.default_locale,
-    )
-    .await?;
-    Ok(Json(rows))
 }
 
 /// Il modello del riepilogo in PDF.
@@ -302,82 +240,8 @@ pub(crate) async fn tax_document_data(
     Ok(json!({"tax": {"year": year, "rows": rows, "total": total}}))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct TaxDocumentInput {
-    pub year: i16,
-}
-
-/// Emette il riepilogo per il 730 di chi paga come documento, dal modello `riepilogo-730`, con
-/// il QR della verifica: resta fra i documenti emessi della persona. Permesso `person.write`.
-#[utoipa::path(post, path = "/persons/{person}/tax-summary/document", tag = "money", params(("person" = Uuid, Path)),
-    request_body = TaxDocumentInput, security(("session" = [])),
-    responses((status = 201, body = crate::http::handlers::structure::Saved),
-              (status = 400, body = ErrorBody, description = "`request.invalid`: niente da riepilogare")))]
-pub async fn tax_document(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    headers: HeaderMap,
-    Path(payer): Path<Uuid>,
-    Json(t): Json<TaxDocumentInput>,
-) -> Result<(StatusCode, Json<crate::http::handlers::structure::Saved>), AppError> {
-    current.require(PERSON_WRITE).await?;
-    let extra = tax_document_data(payer, t.year, &current.tenant.default_locale).await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let id = crate::actions::document_templates::issue_verifiable(
-        &current,
-        TAX_TEMPLATE,
-        payer,
-        extra,
-        &origin,
-    )
-    .await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(crate::http::handlers::structure::Saved { id }),
-    ))
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-pub struct EntitySummaryQuery {
-    /// Anno delle ricevute (predefinito: l'anno scorso).
-    pub year: Option<i16>,
-    /// Entità che ha emesso le ricevute; senza, tutte.
-    pub legal_entity_id: Option<Uuid>,
-    /// `csv` (predefinito), `xlsx` o `pdf`; solo per l'esportazione.
-    #[param(inline)]
-    pub format: Option<FileFormat>,
-}
-
 /// Filtro di `summary` per entità; senza, tutte.
-const BY_ENTITY: &str = "($1::uuid is null or d.legal_entity_id = $1)";
-
-async fn entity_summary(
-    _state: &AppState,
-    current: &CurrentAccount,
-    q: &EntitySummaryQuery,
-) -> Result<Vec<DeductionSummary>, AppError> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    let rows = summary(
-        BY_ENTITY,
-        q.legal_entity_id,
-        year_or_last(q.year),
-        &current.tenant.default_locale,
-    )
-    .await?;
-    Ok(rows)
-}
-
-/// Detrazioni dell'anno di tutti i paganti: per chi prepara i 730 o la comunicazione all'Agenzia.
-/// Permesso `person.read`.
-#[utoipa::path(get, path = "/fiscal/tax-summary", tag = "money", params(EntitySummaryQuery),
-    security(("session" = [])), responses((status = 200, body = Vec<DeductionSummary>)))]
-pub async fn entity_tax_summary(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Query(q): Query<EntitySummaryQuery>,
-) -> Result<Json<Vec<DeductionSummary>>, AppError> {
-    Ok(Json(entity_summary(&state, &current, &q).await?))
-}
+pub(crate) const BY_ENTITY: &str = "($1::uuid is null or d.legal_entity_id = $1)";
 
 /// La tabella delle detrazioni dell'anno, senza permessi né transazione.
 pub(crate) async fn tax_summary_table(
@@ -422,32 +286,6 @@ pub(crate) async fn tax_summary_table(
             .collect(),
         archival: false,
     })
-}
-
-/// Le stesse detrazioni come file, una riga per pagante, beneficiario e detrazione. Permesso `person.read`.
-#[utoipa::path(get, path = "/fiscal/tax-summary/export", tag = "money", params(EntitySummaryQuery),
-    security(("session" = [])),
-    responses((status = 200, description = "File", content_type = "application/octet-stream")))]
-pub async fn export_tax_summary(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    Query(q): Query<EntitySummaryQuery>,
-) -> Result<Response, AppError> {
-    let year = year_or_last(q.year);
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    let table = tax_summary_table(
-        &current.tenant.default_locale,
-        year.into(),
-        q.legal_entity_id,
-    )
-    .await?;
-    table
-        .download(
-            q.format.unwrap_or(FileFormat::Csv),
-            state.pdf_service.as_deref(),
-            &format!("Detrazioni {year}"),
-        )
-        .await
 }
 
 #[derive(sqlx::FromRow)]

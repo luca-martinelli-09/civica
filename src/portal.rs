@@ -165,15 +165,15 @@ pub async fn recoveries(
 
 /// Riepilogo per il 730 di chi accede, come pagante. Basta l'accesso.
 #[utoipa::path(get, path = "/portal/tax-summary", tag = "portal", params(YearQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<crate::fiscal::DeductionSummary>)))]
+    responses((status = 200, body = Vec<crate::actions::fiscal::DeductionSummary>)))]
 pub async fn tax_summary(
     current: CurrentAccount,
     Query(q): Query<YearQuery>,
-) -> Result<Json<Vec<crate::fiscal::DeductionSummary>>, AppError> {
+) -> Result<Json<Vec<crate::actions::fiscal::DeductionSummary>>, AppError> {
     let year = q
         .year
         .unwrap_or_else(|| crate::tenancy::today_offline().year() as i16 - 1);
-    let rows = crate::fiscal::summary(
+    let rows = crate::actions::fiscal::summary(
         "p.payer_person_id = $1",
         Some(current.person_id),
         year,

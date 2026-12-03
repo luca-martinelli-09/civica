@@ -2489,7 +2489,7 @@ export interface paths {
          * Storna una ricevuta, per intero o in parte, con una nota di credito. Il denaro non si muove qui:
          *     il rimborso o il credito si registrano a parte. Permesso `refund.approve`.
          */
-        post: operations["fiscal.credit_note"];
+        post: operations["fiscal_credit_notes.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2549,7 +2549,7 @@ export interface paths {
          * Detrazioni dell'anno di tutti i paganti: per chi prepara i 730 o la comunicazione all'Agenzia.
          *     Permesso `person.read`.
          */
-        get: operations["fiscal.entity_tax_summary"];
+        get: operations["tax_summaries.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2566,7 +2566,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le stesse detrazioni come file, una riga per pagante, beneficiario e detrazione. Permesso `person.read`. */
-        get: operations["fiscal.export_tax_summary"];
+        get: operations["tax_summaries.export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5679,7 +5679,7 @@ export interface paths {
             cookie?: never;
         };
         /** Riepilogo delle detrazioni di chi paga, per anno: per i 730. Permesso `person.read`. */
-        get: operations["fiscal.tax_summary"];
+        get: operations["person_tax_summary.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5701,7 +5701,7 @@ export interface paths {
          * Emette il riepilogo per il 730 di chi paga come documento, dal modello `riepilogo-730`, con
          *     il QR della verifica: resta fra i documenti emessi della persona. Permesso `person.write`.
          */
-        post: operations["fiscal.tax_document"];
+        post: operations["person_tax_summary.issue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19800,7 +19800,7 @@ export interface operations {
             };
         };
     };
-    "fiscal.credit_note": {
+    "fiscal_credit_notes.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -19932,7 +19932,7 @@ export interface operations {
             };
         };
     };
-    "fiscal.entity_tax_summary": {
+    "tax_summaries.index": {
         parameters: {
             query?: {
                 /** @description Anno delle ricevute (predefinito: l'anno scorso). */
@@ -19958,7 +19958,7 @@ export interface operations {
             };
         };
     };
-    "fiscal.export_tax_summary": {
+    "tax_summaries.export": {
         parameters: {
             query?: {
                 /** @description Anno delle ricevute (predefinito: l'anno scorso). */
@@ -26635,7 +26635,7 @@ export interface operations {
             };
         };
     };
-    "fiscal.tax_summary": {
+    "person_tax_summary.show": {
         parameters: {
             query?: {
                 /** @description Anno delle ricevute (predefinito: l'anno scorso, quello della dichiarazione). */
@@ -26659,7 +26659,7 @@ export interface operations {
             };
         };
     };
-    "fiscal.tax_document": {
+    "person_tax_summary.issue": {
         parameters: {
             query?: never;
             header?: never;
