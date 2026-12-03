@@ -15320,7 +15320,7 @@
           "register"
         ],
         "summary": "Gli insegnanti del corso. Permesso `person.read`.",
-        "operationId": "teaching.teachers",
+        "operationId": "offer_teachers.index",
         "parameters": [
           {
             "name": "offer",
@@ -15358,7 +15358,7 @@
           "register"
         ],
         "summary": "Sostituisce gli insegnanti del corso: tengono le lezioni del corso (tutti gli iscritti fra\npresenti e assenti) e ne possono mettere l'orario. Permesso `offer.manage`.",
-        "operationId": "teaching.set_teachers",
+        "operationId": "offer_teachers.update",
         "parameters": [
           {
             "name": "offer",
@@ -25541,7 +25541,7 @@
           "register"
         ],
         "summary": "I miei allievi (assegnazioni in corso) e i miei corsi collettivi, con il loro orario se c'è.\nBasta l'accesso: ognuno vede solo i propri.",
-        "operationId": "teaching.mine",
+        "operationId": "teaching.show",
         "responses": {
           "200": {
             "description": "",

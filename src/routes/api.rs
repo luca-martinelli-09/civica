@@ -27,9 +27,9 @@ use crate::http::handlers::{
     memberships, merges, movements, my_locale, national_holidays, not_duplicates, notes, notices,
     occurrence_recoveries, occurrences, offer_addons, offer_enrollment_bulk, offer_enrollments,
     offer_occurrences, offer_options, offer_pass_rules, offer_prices, offer_requirements,
-    offer_rule_previews, offer_schedules, offer_type_requirements, offer_types, offers,
-    online_payments, option_lists, organization_estimates, organization_invoices, organizations,
-    payment_receipts, payment_refunds, payment_voids, payments, person_access,
+    offer_rule_previews, offer_schedules, offer_teachers, offer_type_requirements, offer_types,
+    offers, online_payments, option_lists, organization_estimates, organization_invoices,
+    organizations, payment_receipts, payment_refunds, payment_voids, payments, person_access,
     person_anonymizations, person_cards, person_charges, person_checks, person_conditions,
     person_consents, person_credit, person_custom_values, person_data_exports, person_documents,
     person_exports, person_imports, person_issued_documents, person_labels, person_passes,
@@ -42,8 +42,8 @@ use crate::http::handlers::{
     section_revenue, site, space_booking_settings, space_bookings, space_checkin_lists,
     space_closures, space_occupations, space_slots, spaces, staff_hours, standing_group_members,
     standing_groups, stripe_onboardings, stripe_webhooks, structure, tags, tax_codes, tax_rules,
-    tax_summaries, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
-    trashed_persons, unit_types, units, widget_origins, widgets,
+    tax_summaries, teaching, tenant_exports, tenant_language, tenant_modules, terms, timeline,
+    tls_ask, trashed_persons, unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -435,8 +435,8 @@ fn routes_3() -> Api {
         .routes(routes!(occurrences::index))
         .routes(routes!(occurrences::show, occurrences::destroy))
         .routes(routes!(offer_occurrences::store))
-        .routes(routes!(teaching::teachers, teaching::set_teachers))
-        .routes(routes!(teaching::mine))
+        .routes(routes!(offer_teachers::index, offer_teachers::update))
+        .routes(routes!(teaching::show))
         .routes(routes!(holidays::index, holidays::store))
         .routes(routes!(national_holidays::store))
         .routes(routes!(holidays::destroy))

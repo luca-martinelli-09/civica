@@ -4615,12 +4615,12 @@ export interface paths {
             cookie?: never;
         };
         /** Gli insegnanti del corso. Permesso `person.read`. */
-        get: operations["teaching.teachers"];
+        get: operations["offer_teachers.index"];
         /**
          * Sostituisce gli insegnanti del corso: tengono le lezioni del corso (tutti gli iscritti fra
          *     presenti e assenti) e ne possono mettere l'orario. Permesso `offer.manage`.
          */
-        put: operations["teaching.set_teachers"];
+        put: operations["offer_teachers.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7977,7 +7977,7 @@ export interface paths {
          * I miei allievi (assegnazioni in corso) e i miei corsi collettivi, con il loro orario se c'è.
          *     Basta l'accesso: ognuno vede solo i propri.
          */
-        get: operations["teaching.mine"];
+        get: operations["teaching.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -24391,7 +24391,7 @@ export interface operations {
             };
         };
     };
-    "teaching.teachers": {
+    "offer_teachers.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -24412,7 +24412,7 @@ export interface operations {
             };
         };
     };
-    "teaching.set_teachers": {
+    "offer_teachers.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -31007,7 +31007,7 @@ export interface operations {
             };
         };
     };
-    "teaching.mine": {
+    "teaching.show": {
         parameters: {
             query?: never;
             header?: never;

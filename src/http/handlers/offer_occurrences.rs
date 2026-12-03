@@ -47,7 +47,7 @@ pub async fn generate(
     Params(offer): Params<Uuid>,
     Valid(g): Valid<GenerateInput>,
 ) -> laravel::Result<Json<Generated>> {
-    crate::teaching::require_course(&current, offer, Some(current.person_id)).await?;
+    crate::actions::register::require_course(&current, offer, Some(current.person_id)).await?;
     let o = Offer::find(offer).await?.ok_or(AppError::NotFound)?;
     let today = crate::tenancy::today().await?;
     let last = o.ends_on.map_or(today + Days::new(90), to_naive);

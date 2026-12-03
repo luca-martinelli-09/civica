@@ -84,7 +84,7 @@ pub async fn store(
     let dtstart = to_naive_datetime(c.dtstart);
     // la regola si prova subito, così un errore non arriva alla generazione
     starts(dtstart, c.rrule.as_deref(), Utc::now(), Utc::now())?;
-    crate::teaching::require_course(&current, offer, c.staff_person_id).await?;
+    crate::actions::register::require_course(&current, offer, c.staff_person_id).await?;
     // SQL: la durata è un `interval`, che i modelli e il query builder non scrivono
     let id: Uuid = crate::sql::query(
         "insert into offer_schedule (offer_id, dtstart, duration, rrule, space_id, staff_person_id)

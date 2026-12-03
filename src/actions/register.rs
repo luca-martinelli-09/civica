@@ -14,7 +14,7 @@ use crate::actions::offer_types::{AttendanceState, OccurrenceState};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::models::{Assignment, Enrollment, Occurrence};
-use crate::permissions::{OCCURRENCE_RECORD, has};
+use crate::permissions::{OCCURRENCE_RECORD, OFFER_MANAGE, has};
 
 const ZONE: &str = "Europe/Rome";
 
@@ -406,4 +406,24 @@ pub(crate) async fn lessons_of(
         });
     }
     Ok(out)
+}
+
+/// `offer.manage`, o l'insegnante del corso che lavora per sé (orari, lezioni dal calendario).
+pub(crate) async fn require_course(
+    current: &CurrentAccount,
+    offer: Uuid,
+    staff: Option<Uuid>,
+) -> Result<(), AppError> {
+    if has(current.id, OFFER_MANAGE).await? {
+        return Ok(());
+    }
+    let teaches = db::table("offer_teacher")
+        .filter(col("offer_id").eq(offer) & col("person_id").eq(current.person_id))
+        .exists()
+        .await?;
+    if teaches && staff == Some(current.person_id) {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden(OFFER_MANAGE))
+    }
 }
