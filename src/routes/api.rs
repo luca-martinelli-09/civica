@@ -9,14 +9,14 @@ use utoipa::OpenApi;
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
     affiliation_bodies, branding, branding_logos, branding_signatures, cards,
-    cash_account_openings, cash_accounts, cash_entries, cash_transfers, children, co_guardians,
-    coming_of_age, config_exports, config_imports, config_schema, consistency_check_people,
-    consistency_checks, cost_centers, custom_field_groups, custom_fields, deceased, document_files,
-    document_requests, document_template_versions, document_templates, document_types, documents,
-    domains, duplicates, email_notices, enrollment_acceptances, enrollment_approvals,
-    enrollment_signatures, enrollment_suspensions, enrollment_transfers, enrollment_withdrawals,
-    expense_attachments, expenses, family_signups, guardianships, handoffs, holidays,
-    installment_plans, issued_document_signatures, issued_documents, lapsing_memberships,
+    cash_account_openings, cash_accounts, cash_closings, cash_entries, cash_transfers, children,
+    co_guardians, coming_of_age, config_exports, config_imports, config_schema,
+    consistency_check_people, consistency_checks, cost_centers, custom_field_groups, custom_fields,
+    deceased, document_files, document_requests, document_template_versions, document_templates,
+    document_types, documents, domains, duplicates, email_notices, enrollment_acceptances,
+    enrollment_approvals, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
+    enrollment_withdrawals, expense_attachments, expenses, family_signups, guardianships, handoffs,
+    holidays, installment_plans, issued_document_signatures, issued_documents, lapsing_memberships,
     legal_entities, membership_applications, membership_book, membership_categories,
     membership_fees, membership_periods, membership_ratifications, membership_renewals,
     membership_status_rules, membership_types, memberships, merges, movements, my_locale,
@@ -487,8 +487,8 @@ fn routes_4() -> Api {
         .routes(routes!(bank::list))
         .routes(routes!(bank::confirm))
         .routes(routes!(bank_assign::assign))
-        .routes(routes!(cash::open))
-        .routes(routes!(cash::close, cash::closings))
+        .routes(routes!(cash_closings::pending))
+        .routes(routes!(cash_closings::store, cash_closings::index))
         .routes(routes!(dunning::due))
         .routes(routes!(credit::of_person))
         .routes(routes!(credit::refund))

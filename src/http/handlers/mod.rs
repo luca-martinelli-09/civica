@@ -7,6 +7,7 @@ pub mod branding_signatures;
 pub mod cards;
 pub mod cash_account_openings;
 pub mod cash_accounts;
+pub mod cash_closings;
 pub mod cash_entries;
 pub mod cash_transfers;
 pub mod children;

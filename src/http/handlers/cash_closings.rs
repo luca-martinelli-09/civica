@@ -3,21 +3,21 @@
 //! Un incasso in contanti entra in una chiusura sola.
 
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Query;
-use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
-use serde::{Deserialize, Serialize};
+use laravel::http::{Created, Json};
+use laravel::prelude::{Authorizable as _, Query, Valid};
+use serde::Serialize;
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::model::{create, update};
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, PaymentPolicy};
 
-#[derive(Deserialize, utoipa::IntoParams)]
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct EntityQuery {
     pub legal_entity_id: Uuid,
 }
@@ -55,10 +55,10 @@ const OPEN_REFUNDS: &str =
 /// Contanti incassati dall'operatore per l'entità e non ancora chiusi. Permesso `payment.record`.
 #[utoipa::path(get, path = "/cash/open", tag = "money", params(EntityQuery), security(("session" = [])),
     responses((status = 200, body = OpenCash)))]
-pub async fn open(
+pub async fn pending(
     current: CurrentAccount,
     Query(q): Query<EntityQuery>,
-) -> Result<Json<OpenCash>, AppError> {
+) -> laravel::Result<Json<OpenCash>> {
     current.authorize(PaymentPolicy::record, ()).await?;
     // SQL: incassi aperti con chi paga e la ricevuta in vigore (condizioni condivise con la chiusura)
     let payments: Vec<CashPayment> = crate::sql::query_built(&format!(
@@ -84,7 +84,9 @@ pub async fn open(
     }))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct ClosingInput {
     pub legal_entity_id: Uuid,
     /// Contanti contati in cassa.
@@ -110,10 +112,10 @@ pub struct CashClosing {
 /// differenza. Una differenza vuole una nota. Permesso `payment.record`.
 #[utoipa::path(post, path = "/cash/closings", tag = "money", request_body = ClosingInput, security(("session" = [])),
     responses((status = 201, body = CashClosing), (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)")))]
-pub async fn close(
+pub async fn store(
     current: CurrentAccount,
-    Json(c): Json<ClosingInput>,
-) -> Result<(StatusCode, Json<CashClosing>), AppError> {
+    Valid(c): Valid<ClosingInput>,
+) -> laravel::Result<Created<CashClosing>> {
     current.authorize(PaymentPolicy::record, ()).await?;
     // SQL: lucchetto (`for update of p`) sugli incassi aperti, con le condizioni condivise
     let ids: Vec<(Uuid, i64)> = crate::sql::query_built(&format!(
@@ -135,9 +137,7 @@ pub async fn close(
         ids.iter().map(|(_, a)| a).sum::<i64>() - refunds.iter().map(|(_, a)| a).sum::<i64>();
     let note = c.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
     if c.counted_cents < 0 || (c.counted_cents != expected && note.is_none()) {
-        return Err(AppError::PaymentInvalid(
-            "con una differenza serve una nota".into(),
-        ));
+        return Err(AppError::PaymentInvalid("con una differenza serve una nota".into()).into());
     }
     let id = create!(models::CashClosing {
         legal_entity_id: c.legal_entity_id,
@@ -164,7 +164,7 @@ pub async fn close(
         .bind(id)
         .one()
         .await?;
-    Ok((StatusCode::CREATED, Json(closing)))
+    Ok(Created(closing))
 }
 
 const CLOSINGS: &str =
@@ -178,10 +178,10 @@ const CLOSINGS: &str =
 /// Chiusure di cassa dell'entità, di tutti gli operatori, dalle più recenti. Permesso `payment.record`.
 #[utoipa::path(get, path = "/cash/closings", tag = "money", params(EntityQuery), security(("session" = [])),
     responses((status = 200, body = Vec<CashClosing>)))]
-pub async fn closings(
+pub async fn index(
     current: CurrentAccount,
     Query(q): Query<EntityQuery>,
-) -> Result<Json<Vec<CashClosing>>, AppError> {
+) -> laravel::Result<Json<Vec<CashClosing>>> {
     current.authorize(PaymentPolicy::record, ()).await?;
     // SQL: come sopra, per entità
     let rows = crate::sql::query_built(&format!(

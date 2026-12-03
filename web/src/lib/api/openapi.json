@@ -3785,7 +3785,7 @@
           "money"
         ],
         "summary": "Chiusure di cassa dell'entità, di tutti gli operatori, dalle più recenti. Permesso `payment.record`.",
-        "operationId": "cash.closings",
+        "operationId": "cash_closings.index",
         "parameters": [
           {
             "name": "legal_entity_id",
@@ -3823,7 +3823,7 @@
           "money"
         ],
         "summary": "Chiude la cassa dell'operatore per l'entità: tutti i contanti aperti, il contato e la\ndifferenza. Una differenza vuole una nota. Permesso `payment.record`.",
-        "operationId": "cash.close",
+        "operationId": "cash_closings.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3869,7 +3869,7 @@
           "money"
         ],
         "summary": "Contanti incassati dall'operatore per l'entità e non ancora chiusi. Permesso `payment.record`.",
-        "operationId": "cash.open",
+        "operationId": "cash_closings.pending",
         "parameters": [
           {
             "name": "legal_entity_id",

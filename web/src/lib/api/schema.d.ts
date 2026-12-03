@@ -1226,13 +1226,13 @@ export interface paths {
             cookie?: never;
         };
         /** Chiusure di cassa dell'entità, di tutti gli operatori, dalle più recenti. Permesso `payment.record`. */
-        get: operations["cash.closings"];
+        get: operations["cash_closings.index"];
         put?: never;
         /**
          * Chiude la cassa dell'operatore per l'entità: tutti i contanti aperti, il contato e la
          *     differenza. Una differenza vuole una nota. Permesso `payment.record`.
          */
-        post: operations["cash.close"];
+        post: operations["cash_closings.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1247,7 +1247,7 @@ export interface paths {
             cookie?: never;
         };
         /** Contanti incassati dall'operatore per l'entità e non ancora chiusi. Permesso `payment.record`. */
-        get: operations["cash.open"];
+        get: operations["cash_closings.pending"];
         put?: never;
         post?: never;
         delete?: never;
@@ -17202,7 +17202,7 @@ export interface operations {
             };
         };
     };
-    "cash.closings": {
+    "cash_closings.index": {
         parameters: {
             query: {
                 legal_entity_id: string;
@@ -17223,7 +17223,7 @@ export interface operations {
             };
         };
     };
-    "cash.close": {
+    "cash_closings.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -17255,7 +17255,7 @@ export interface operations {
             };
         };
     };
-    "cash.open": {
+    "cash_closings.pending": {
         parameters: {
             query: {
                 legal_entity_id: string;
