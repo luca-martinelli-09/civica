@@ -334,6 +334,9 @@ pub fn parse_date(text: &str) -> Option<NaiveDate> {
     ["%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y-%m-%d"]
         .iter()
         .find_map(|f| NaiveDate::parse_from_str(text, f).ok())
+        // `%Y` legge anche `+12025` o `-5`: oltre i quattro anni a cifre le date dei modelli
+        // (jiff) non arrivano, e una data così è comunque un errore di battitura
+        .filter(|d| (1..=9999).contains(&chrono::Datelike::year(d)))
 }
 
 #[cfg(test)]
@@ -421,5 +424,13 @@ mod tests {
             rows[1],
             vec![Cell::Text("Anna".into()), Cell::Text("Rossi".into())]
         );
+    }
+
+    #[test]
+    fn date_fuori_dagli_anni_a_quattro_cifre() {
+        assert_eq!(parse_date("+12025-01-01"), None);
+        assert_eq!(parse_date("01/01/-5"), None);
+        assert_eq!(parse_date("01/01/0000"), None);
+        assert!(parse_date("31/12/9999").is_some());
     }
 }

@@ -746,7 +746,7 @@ async fn revisione_in_arrivo_ricordata_una_volta(app: laravel::Application) {
         .as_str()
         .unwrap()
         .to_owned();
-    let today = chrono::Utc::now().date_naive();
+    let today = app::tenancy::today_offline();
     for (id, days) in [(&soon, 7), (&later, 90)] {
         ok(call(
             &ctx,

@@ -48,7 +48,10 @@ pub async fn index(
     let open: Vec<Open> = crate::sql::query_built(&format!(
         "{OPEN} and i.due_date <= current_date + make_interval(days => $1) order by i.due_date, person_name"
     ))
-    .bind(q.within_days.unwrap_or(30) as i32).all()
+    .bind(
+        // al più dieci anni: un numero enorme non deve riavvolgersi nel cast a `int`
+        q.within_days.unwrap_or(30).clamp(0, 3660) as i32,
+    ).all()
     .await?;
     let today = crate::tenancy::today().await?;
     Ok(Json(

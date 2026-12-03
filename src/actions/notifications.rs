@@ -142,11 +142,6 @@ pub async fn send_digests(
 /// (che il worker toglie dal database dopo l'invio).
 pub(crate) const PRIVATE_TEMPLATES: &[&str] = &["access-recovery-notice", "export-ready"];
 
-/// La comunicazione si rimostra nell'app e come notifica push.
-pub fn in_app(template: &str) -> bool {
-    !template.starts_with("auth-") && !PRIVATE_TEMPLATES.contains(&template)
-}
-
 /// L'inizio del testo, su una riga; vuoto se il testo non si compone più (un argomento tolto).
 pub fn excerpt(template: &str, body: &str) -> String {
     if body == format!("{template}-body") {
