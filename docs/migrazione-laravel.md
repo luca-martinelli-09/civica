@@ -555,3 +555,26 @@ in `src/actions/<dominio>.rs`; corpi con `Valid<T>`, query con `#[laravel::query
   `bank_transactions::import` e `expense_attachments::update` col file nel corpo; il modello della
   ricevuta per erogazione liberale passa in `actions::receipts`; `bank_files` resta dove è (non ha
   handler).
+- Prenotazioni (gruppo 4): spazi, chiusure e occupazioni, carnet e abbonamenti, liste d'ingresso e
+  accessi dei volontari, webhook in entrata, prenotazioni del portale e della segreteria,
+  prenotazioni senza accesso. Risorse: `spaces`, `space_closures` (store, destroy),
+  `space_occupations`, `offer_pass_rules`, `person_passes`, `checkin_lists`,
+  `space_checkin_lists`, `checkin_accesses` (index, store, revoke), `checkin_scans`,
+  `public_checkin` (store, bookings, sync), `inbound_hooks`, `inbound_hook_calls` (show, store),
+  `bookings` (index, store, update, cancel, confirm, reject, change_status),
+  `space_booking_settings`, `space_slots`, `bookable_spaces`, `space_bookings` (export),
+  `public_bookings` (store, show, cancel, claim, reschedule), `public_bookable_spaces`,
+  `public_space_slots`, `public_booking_slots`, `public_booking_payments`; azioni `spaces`,
+  `passes`, `checkin`, `bookings`. Note: niente binding del modello (tutti `Params<Uuid>` o
+  `Params<String>` per codici e token): gli handler leggono la riga bloccata o filtrata, o
+  controllano il corpo prima del 404; le prenotazioni pubbliche, i link firmati, l'ingresso dei
+  volontari e i webhook in entrata restano senza sessione (solo `Tenant`); gli istanti di corpi e
+  query sono `Timestamp` jiff con `value_type = DateTime<Utc>` (`to_utc` dove serve chrono, anche
+  in `booking_flow::create` per `BookingInput::starts_at`), i giorni `civil::Date`; i tipi annidati
+  delle prenotazioni sono `#[laravel::input]` (`BookingRules`, `ParticipantInput`, `TicketLine`,
+  `Attendee`, `ParticipationForm`, `FormField`), mentre `Rate` e `SpacePeriod`, che hanno orari e
+  date chrono usati nei calcoli, derivano `db::Json` (si validano come il JSON che diventano); la
+  regola del titolo (`null` in cima) e le liste d'ingresso di uno spazio (un elenco) si leggono
+  con `request.json()`; la chiamata del dispositivo al webhook resta col corpo `String` (JSON o
+  testo); `booking_flow`, `booking_shares`, `space_periods` e `space_rates` restano dove sono (non
+  hanno handler).
