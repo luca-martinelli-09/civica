@@ -348,7 +348,7 @@
           "inventory"
         ],
         "summary": "Il file, da vedere nel browser. Permesso `person.read`.",
-        "operationId": "asset_files.download",
+        "operationId": "asset_files.show",
         "parameters": [
           {
             "name": "asset_file",
@@ -398,7 +398,7 @@
           "inventory"
         ],
         "summary": "Toglie un file del bene. Permesso `inventory.manage`.",
-        "operationId": "asset_files.remove",
+        "operationId": "asset_files.destroy",
         "parameters": [
           {
             "name": "asset_file",
@@ -1259,7 +1259,7 @@
           "inventory"
         ],
         "summary": "I file del bene, dai più recenti. Permesso `person.read`.",
-        "operationId": "asset_files.list",
+        "operationId": "asset_files.index",
         "parameters": [
           {
             "name": "asset",
@@ -1297,7 +1297,7 @@
           "inventory"
         ],
         "summary": "Aggiunge una foto o un allegato al bene (il file nel corpo). Permesso `inventory.manage`.",
-        "operationId": "asset_files.upload",
+        "operationId": "asset_files.store",
         "parameters": [
           {
             "name": "asset",

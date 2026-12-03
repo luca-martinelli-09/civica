@@ -2,6 +2,7 @@
 
 pub mod affiliation_bodies;
 pub mod asset_categories;
+pub mod asset_files;
 pub mod asset_labels;
 pub mod asset_loans;
 pub mod asset_maintenance;

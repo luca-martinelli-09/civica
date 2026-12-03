@@ -3,17 +3,15 @@
 //! gestisce l'inventario; li vede chi vede le persone.
 
 use crate::sql::Fetch as _;
-use axum::Json;
 use axum::body::Bytes;
-use axum::extract::{Path, Query};
-use axum::http::{StatusCode, header};
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
+use laravel::http::{Created, Json, NoContent};
+use laravel::model::create;
+use laravel::prelude::{Authorizable as _, Params, Query};
 use serde::Serialize;
 use uuid::Uuid;
-
-use laravel::auth::Authorizable as _;
-use laravel::model::create;
 
 use crate::actions::document_files::{MAX_BYTES, sniff};
 use crate::auth::CurrentAccount;
@@ -37,10 +35,10 @@ pub struct AssetFile {
 /// I file del bene, dai più recenti. Permesso `person.read`.
 #[utoipa::path(get, path = "/assets/{asset}/files", tag = "inventory", params(("asset" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<AssetFile>)))]
-pub async fn list(
+pub async fn index(
     current: CurrentAccount,
-    Path(asset): Path<Uuid>,
-) -> Result<Json<Vec<AssetFile>>, AppError> {
+    Params(asset): Params<Uuid>,
+) -> laravel::Result<Json<Vec<AssetFile>>> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
     let rows = models::AssetFile::query()
         .filter(models::AssetFile::asset_id.eq(asset))
@@ -64,20 +62,20 @@ pub async fn list(
     request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
     responses((status = 201, body = Saved), (status = 400, body = ErrorBody, description = "`document.file_invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
-pub async fn upload(
+pub async fn store(
     current: CurrentAccount,
-    Path(asset): Path<Uuid>,
+    Params(asset): Params<Uuid>,
     Query(q): Query<FileQuery>,
     body: Bytes,
-) -> Result<(StatusCode, Json<Saved>), AppError> {
+) -> laravel::Result<Created<Saved>> {
     let invalid = |why: &str| AppError::FileInvalid(why.into());
     if body.is_empty() || body.len() > MAX_BYTES {
-        return Err(invalid("file vuoto o oltre 10 MB"));
+        return Err(invalid("file vuoto o oltre 10 MB").into());
     }
     let kind = sniff(&body).ok_or_else(|| invalid("solo PDF, JPEG, PNG, WebP o HEIC"))?;
     let name: String = q.name.trim().chars().take(200).collect();
     if name.is_empty() {
-        return Err(invalid("nome del file"));
+        return Err(invalid("nome del file").into());
     }
     current.authorize(InventoryPolicy::manage, ()).await?;
     if !models::Asset::query()
@@ -85,14 +83,14 @@ pub async fn upload(
         .exists()
         .await?
     {
-        return Err(AppError::NotFound);
+        return Err(AppError::NotFound.into());
     }
     let count = models::AssetFile::query()
         .filter(models::AssetFile::asset_id.eq(asset))
         .count()
         .await?;
     if count >= MAX_FILES {
-        return Err(invalid("al massimo 30 file per bene"));
+        return Err(invalid("al massimo 30 file per bene").into());
     }
     let path = crate::files::put(current.tenant.id, "beni", &body).await?;
     let file = create!(models::AssetFile {
@@ -104,13 +102,13 @@ pub async fn upload(
         uploaded_by_account_id: current.id,
     })
     .await?;
-    Ok((StatusCode::CREATED, Json(Saved { id: file.id })))
+    Ok(Created(Saved { id: file.id }))
 }
 
 /// Il file, da vedere nel browser. Permesso `person.read`.
 #[utoipa::path(get, path = "/asset-files/{asset_file}", tag = "inventory", params(("asset_file" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
-pub async fn download(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
+pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel::Result<Response> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
     let models::AssetFile {
         file_name: name,
@@ -148,7 +146,10 @@ pub async fn download(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<R
 /// Toglie un file del bene. Permesso `inventory.manage`.
 #[utoipa::path(delete, path = "/asset-files/{asset_file}", tag = "inventory", params(("asset_file" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
     current.authorize(InventoryPolicy::manage, ()).await?;
     // SQL: `delete … returning path`: il file esce dal disco una volta sola
     let path: String = crate::sql::query("delete from asset_file where id = $1 returning path")
@@ -157,14 +158,5 @@ pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Sta
         .await?
         .ok_or(AppError::NotFound)?;
     crate::files::forget(path).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Le rotte dei file dei beni, col limite del corpo alzato per loro sole.
-pub fn routes() -> crate::routes::Api {
-    use crate::routes::routes;
-    crate::routes::Api::new()
-        .routes(routes!(self::list, self::upload))
-        .routes(routes!(self::download, self::remove))
-        .body_limit(MAX_BYTES + (64 << 10))
+    Ok(NoContent)
 }

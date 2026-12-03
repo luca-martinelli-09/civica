@@ -103,11 +103,11 @@ export interface paths {
             cookie?: never;
         };
         /** Il file, da vedere nel browser. Permesso `person.read`. */
-        get: operations["asset_files.download"];
+        get: operations["asset_files.show"];
         put?: never;
         post?: never;
         /** Toglie un file del bene. Permesso `inventory.manage`. */
-        delete: operations["asset_files.remove"];
+        delete: operations["asset_files.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -356,10 +356,10 @@ export interface paths {
             cookie?: never;
         };
         /** I file del bene, dai più recenti. Permesso `person.read`. */
-        get: operations["asset_files.list"];
+        get: operations["asset_files.index"];
         put?: never;
         /** Aggiunge una foto o un allegato al bene (il file nel corpo). Permesso `inventory.manage`. */
-        post: operations["asset_files.upload"];
+        post: operations["asset_files.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14947,7 +14947,7 @@ export interface operations {
             };
         };
     };
-    "asset_files.download": {
+    "asset_files.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -14976,7 +14976,7 @@ export interface operations {
             };
         };
     };
-    "asset_files.remove": {
+    "asset_files.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -15503,7 +15503,7 @@ export interface operations {
             };
         };
     };
-    "asset_files.list": {
+    "asset_files.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -15524,7 +15524,7 @@ export interface operations {
             };
         };
     };
-    "asset_files.upload": {
+    "asset_files.store": {
         parameters: {
             query: {
                 /** @description Nome del file, come l'ha scelto chi carica. */
