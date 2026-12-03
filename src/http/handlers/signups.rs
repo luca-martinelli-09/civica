@@ -3,20 +3,18 @@
 //! trattamento dei dati (DPA). Da lì entra nel suo back-office e incassa: il collegamento a Stripe e
 //! il resto della configurazione li fa dall'ente.
 
-use crate::State;
-use crate::sql::Fetch as _;
-use axum::Json;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::HeaderMap;
+use laravel::http::Created;
 use laravel::model::create;
-use serde::{Deserialize, Serialize};
+use laravel::prelude::{Inject, Valid};
+use serde::Serialize;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::signups::DPA_VERSION;
 use crate::error::{AppError, ErrorBody};
 use crate::models;
-
-/// La versione dell'accordo sul trattamento dei dati che si accetta oggi.
-pub const DPA_VERSION: &str = "2026-11";
+use crate::sql::Fetch as _;
 
 /// Indirizzi che non possono essere di un ente.
 const RESERVED: &[&str] = &[
@@ -28,7 +26,9 @@ fn invalid(why: impl Into<String>) -> AppError {
     AppError::SignupInvalid(why.into())
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct SignupInput {
     /// Il nome dell'ente, come lo vedono le famiglie.
     pub name: String,
@@ -58,11 +58,11 @@ pub struct Signup {
 /// Crea un ente nuovo in prova con il suo amministratore. Pubblica.
 #[utoipa::path(post, path = "/platform/signup", tag = "platform", request_body = SignupInput,
     responses((status = 201, body = Signup), (status = 400, body = ErrorBody), (status = 409, body = ErrorBody)))]
-pub async fn signup(
-    State(state): State<AppState>,
+pub async fn store(
+    state: Inject<AppState>,
     headers: HeaderMap,
-    Json(s): Json<SignupInput>,
-) -> Result<(StatusCode, Json<Signup>), AppError> {
+    Valid(s): Valid<SignupInput>,
+) -> laravel::Result<Created<Signup>> {
     let slug = s.slug.trim().to_lowercase();
     let valid_slug = (3..=30).contains(&slug.len())
         && slug
@@ -72,35 +72,31 @@ pub async fn signup(
         && !slug.ends_with('-')
         && !RESERVED.contains(&slug.as_str());
     if !valid_slug {
-        return Err(invalid(
-            "indirizzo: 3–30 lettere minuscole, cifre o trattini",
-        ));
+        return Err(invalid("indirizzo: 3–30 lettere minuscole, cifre o trattini").into());
     }
     if !s.accept_dpa {
-        return Err(invalid(
-            "serve l'accettazione dell'accordo sul trattamento dei dati",
-        ));
+        return Err(invalid("serve l'accettazione dell'accordo sul trattamento dei dati").into());
     }
     if s.name.trim().is_empty() || s.first_name.trim().is_empty() || s.last_name.trim().is_empty() {
-        return Err(invalid("nomi"));
+        return Err(invalid("nomi").into());
     }
     if !["asd", "ssd", "aps", "odv", "ets", "other"].contains(&s.legal_form.as_str()) {
-        return Err(invalid("forma giuridica"));
+        return Err(invalid("forma giuridica").into());
     }
     let tax_code = s.tax_code.trim();
     if tax_code.len() != 11 || !tax_code.chars().all(|c| c.is_ascii_digit()) {
-        return Err(invalid("codice fiscale dell'ente: 11 cifre"));
+        return Err(invalid("codice fiscale dell'ente: 11 cifre").into());
     }
     let email = s.email.trim().to_lowercase();
     if !email.contains('@') || email.len() < 5 {
-        return Err(invalid("email"));
+        return Err(invalid("email").into());
     }
     if s.password.chars().count() < 12 {
-        return Err(invalid("password di almeno 12 caratteri"));
+        return Err(invalid("password di almeno 12 caratteri").into());
     }
     let profile = s.profile.as_deref().filter(|p| !p.is_empty());
     if profile.is_some_and(|p| !crate::actions::profiles::exists(p)) {
-        return Err(invalid("profilo sconosciuto"));
+        return Err(invalid("profilo sconosciuto").into());
     }
 
     // l'ente nasce tutto o niente: transazione di Laravel, con l'ente impostato appena creato
@@ -179,11 +175,8 @@ pub async fn signup(
         "http"
     };
     let port = crate::tenancy::link_port(&headers);
-    Ok((
-        StatusCode::CREATED,
-        Json(Signup {
-            login_url: format!("{scheme}://{slug}.{}{port}/login", state.base_domain),
-            slug,
-        }),
-    ))
+    Ok(Created(Signup {
+        login_url: format!("{scheme}://{slug}.{}{port}/login", state.base_domain),
+        slug,
+    }))
 }

@@ -37,7 +37,6 @@ pub mod portal;
 pub mod routes;
 mod schedule;
 pub mod seed;
-pub mod signup;
 pub mod smtp;
 pub mod space_periods;
 pub mod space_rates;

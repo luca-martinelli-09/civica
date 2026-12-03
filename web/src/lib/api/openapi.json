@@ -19243,7 +19243,7 @@
           "platform"
         ],
         "summary": "Crea un ente nuovo in prova con il suo amministratore. Pubblica.",
-        "operationId": "signup.signup",
+        "operationId": "signups.store",
         "requestBody": {
           "content": {
             "application/json": {

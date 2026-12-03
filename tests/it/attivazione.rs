@@ -57,7 +57,7 @@ async fn ente_nuovo_si_attiva_e_incassa_la_prima_quota(app: laravel::Application
             .unwrap();
     assert_eq!(
         (status.as_str(), dpa.as_deref()),
-        ("active", Some(app::signup::DPA_VERSION))
+        ("active", Some(app::actions::signups::DPA_VERSION))
     );
     // shortcut: il test non configura la verifica in due passaggi che l'ente nuovo richiede allo staff
     sqlx::query("update platform.tenant set require_staff_2fa = false where slug = $1")

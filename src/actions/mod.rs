@@ -56,6 +56,7 @@ pub mod relationships;
 pub mod safeguarding;
 pub mod section_revenue;
 pub mod signatures;
+pub mod signups;
 pub mod spaces;
 pub mod sso;
 pub mod staff;

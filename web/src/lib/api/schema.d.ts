@@ -5854,7 +5854,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Crea un ente nuovo in prova con il suo amministratore. Pubblica. */
-        post: operations["signup.signup"];
+        post: operations["signups.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -26903,7 +26903,7 @@ export interface operations {
             };
         };
     };
-    "signup.signup": {
+    "signups.store": {
         parameters: {
             query?: never;
             header?: never;

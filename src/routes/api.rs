@@ -54,11 +54,11 @@ use crate::http::handlers::{
     public_widget_origins, public_widgets, recovery_grants, relation_types, relationship_types,
     resolved_terms, revenue_categories, revenue_natures, role_assignments, roles, safeguarding,
     safeguarding_channels, safeguarding_officers, safeguarding_reports, search, seasons,
-    section_revenue, sessions, site, space_booking_settings, space_bookings, space_checkin_lists,
-    space_closures, space_occupations, space_slots, spaces, sso_dev, sso_logins, sso_providers,
-    staff_hours, staff_roles, staff_thresholds, standing_group_members, standing_groups,
-    stripe_onboardings, stripe_webhooks, structure, support_accesses, tags, tasks, tax_codes,
-    tax_rules, tax_summaries, teaching, template_texts, tenant_exports, tenant_language,
+    section_revenue, sessions, signups, site, space_booking_settings, space_bookings,
+    space_checkin_lists, space_closures, space_occupations, space_slots, spaces, sso_dev,
+    sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds, standing_group_members,
+    standing_groups, stripe_onboardings, stripe_webhooks, structure, support_accesses, tags, tasks,
+    tax_codes, tax_rules, tax_summaries, teaching, template_texts, tenant_exports, tenant_language,
     tenant_modules, terms, timeline, tls_ask, trashed_persons, two_factor,
     two_factor_recovery_codes, unit_types, units, volunteer_coverage, webhooks, widget_origins,
     widgets,
@@ -682,7 +682,7 @@ fn platform_routes() -> Api {
         .routes(routes!(platform_tenant_accounts::index))
         .routes(routes!(support_accesses::store))
         .routes(routes!(login_failures::index))
-        .routes(routes!(signup::signup))
+        .routes(routes!(signups::store))
         .routes(routes!(access_recoveries::store))
         .routes(routes!(access_recoveries::index))
         .routes(routes!(access_recoveries::complete))

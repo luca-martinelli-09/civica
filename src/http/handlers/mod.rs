@@ -236,6 +236,7 @@ pub mod search;
 pub mod seasons;
 pub mod section_revenue;
 pub mod sessions;
+pub mod signups;
 pub mod site;
 pub mod space_booking_settings;
 pub mod space_bookings;
