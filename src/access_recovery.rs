@@ -17,8 +17,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::auth::Operator;
 use crate::auth::{new_token, token_hash};
-use crate::console::Operator;
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
 use crate::support::time::to_utc;

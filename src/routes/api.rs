@@ -28,7 +28,7 @@ use crate::http::handlers::{
     governance_catalog, governance_warnings, guardianships, handoffs, holidays, home, home_layout,
     import_mappings, imports, inbound_hook_calls, inbound_hooks, installment_plans,
     insurance_policies, inventory_sessions, invoices, issued_document_signatures, issued_documents,
-    lapsing_memberships, legal_entities, lists, loan_requests, magic_links, me,
+    lapsing_memberships, legal_entities, lists, loan_requests, login_failures, magic_links, me,
     membership_applications, membership_book, membership_categories, membership_fees,
     membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
     membership_types, memberships, merges, movements, my_locale, national_holidays, not_duplicates,
@@ -44,18 +44,19 @@ use crate::http::handlers::{
     person_data_exports, person_documents, person_expense_claims, person_exports, person_imports,
     person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
     person_relations, person_relationships, person_standing_groups, person_tax_summary, persons,
-    places, portal_asset_categories, portal_asset_loans, portal_conduct, portal_document_files,
-    portal_document_requests, portal_engagements, portal_loan_requests,
-    portal_safeguarding_reports, practice_types, practices, price_lists, price_rules, profiles,
-    public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
-    public_checkin, public_documents, public_exports, public_space_slots, public_transparency,
-    public_unsubscribes, public_widget_origins, public_widgets, recovery_grants, relation_types,
-    relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
-    roles, safeguarding, safeguarding_channels, safeguarding_officers, safeguarding_reports,
-    search, seasons, section_revenue, sessions, site, space_booking_settings, space_bookings,
-    space_checkin_lists, space_closures, space_occupations, space_slots, spaces, staff_hours,
-    staff_roles, staff_thresholds, standing_group_members, standing_groups, stripe_onboardings,
-    stripe_webhooks, structure, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching,
+    places, platform_sessions, platform_tenant_accounts, platform_tenants, portal_asset_categories,
+    portal_asset_loans, portal_conduct, portal_document_files, portal_document_requests,
+    portal_engagements, portal_loan_requests, portal_safeguarding_reports, practice_types,
+    practices, price_lists, price_rules, profiles, public_bookable_spaces, public_booking_payments,
+    public_booking_slots, public_bookings, public_checkin, public_documents, public_exports,
+    public_space_slots, public_transparency, public_unsubscribes, public_widget_origins,
+    public_widgets, recovery_grants, relation_types, relationship_types, resolved_terms,
+    revenue_categories, revenue_natures, role_assignments, roles, safeguarding,
+    safeguarding_channels, safeguarding_officers, safeguarding_reports, search, seasons,
+    section_revenue, sessions, site, space_booking_settings, space_bookings, space_checkin_lists,
+    space_closures, space_occupations, space_slots, spaces, staff_hours, staff_roles,
+    staff_thresholds, standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks,
+    structure, support_accesses, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching,
     template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
     trashed_persons, two_factor, two_factor_recovery_codes, unit_types, units, volunteer_coverage,
     webhooks, widget_origins, widgets,
@@ -496,8 +497,8 @@ fn routes_3() -> Api {
         .routes(routes!(api_v1::offers))
         .routes(routes!(api_v1::keys, api_v1::create_key))
         .routes(routes!(api_v1::revoke))
-        .routes(routes!(console::handoff))
-        .routes(routes!(console::accesses))
+        .routes(routes!(support_accesses::claim))
+        .routes(routes!(support_accesses::index))
         .routes(routes!(tenant_exports::show))
         .routes(routes!(
             space_booking_settings::show,
@@ -668,14 +669,14 @@ fn platform_routes() -> Api {
         .routes(routes!(tls_ask::show))
         .routes(routes!(stripe_webhooks::store))
         .routes(routes!(email_bounces::store))
-        .routes(routes!(console::login))
-        .routes(routes!(console::me))
-        .routes(routes!(console::logout))
-        .routes(routes!(console::tenants))
-        .routes(routes!(console::set_status))
-        .routes(routes!(console::accounts))
-        .routes(routes!(console::support))
-        .routes(routes!(console::login_failures))
+        .routes(routes!(platform_sessions::store))
+        .routes(routes!(platform_sessions::show))
+        .routes(routes!(platform_sessions::destroy))
+        .routes(routes!(platform_tenants::index))
+        .routes(routes!(platform_tenants::update_status))
+        .routes(routes!(platform_tenant_accounts::index))
+        .routes(routes!(support_accesses::store))
+        .routes(routes!(login_failures::index))
         .routes(routes!(signup::signup))
         .routes(routes!(access_recovery::open))
         .routes(routes!(access_recovery::list))

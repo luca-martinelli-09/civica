@@ -769,7 +769,7 @@ export interface paths {
          * L'ingresso di un accesso di supporto sul dominio dell'ente: apre la sessione dell'operatore come
          *     l'account scelto, fino alla fine dell'accesso, una volta sola.
          */
-        get: operations["console.handoff"];
+        get: operations["support_accesses.claim"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5752,7 +5752,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Accesso di un operatore della piattaforma. */
-        post: operations["console.login"];
+        post: operations["platform_sessions.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5767,7 +5767,7 @@ export interface paths {
             cookie?: never;
         };
         /** Accessi falliti di tutta la piattaforma, per ente e per indirizzo, con gli allarmi. */
-        get: operations["console.login_failures"];
+        get: operations["login_failures.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5786,7 +5786,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Esce dalla console. */
-        post: operations["console.logout"];
+        post: operations["platform_sessions.destroy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5801,7 +5801,7 @@ export interface paths {
             cookie?: never;
         };
         /** L'operatore della sessione. */
-        get: operations["console.me"];
+        get: operations["platform_sessions.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5869,7 +5869,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli enti della piattaforma, dai più recenti, al massimo 100. */
-        get: operations["console.tenants"];
+        get: operations["platform_tenants.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5886,7 +5886,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli account con un ruolo di un ente: quelli con cui si può entrare per assistenza. */
-        get: operations["console.accounts"];
+        get: operations["platform_tenant_accounts.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5922,7 +5922,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Attiva o disattiva un ente: disattivo, resta consultabile in sola lettura. */
-        post: operations["console.set_status"];
+        post: operations["platform_tenants.update_status"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5942,7 +5942,7 @@ export interface paths {
          * Apre un accesso di supporto: una sessione a tempo come quell'account, registrata e visibile
          *     all'ente.
          */
-        post: operations["console.support"];
+        post: operations["support_accesses.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7888,7 +7888,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli accessi di supporto all'ente, con motivo e scritture fatte. Permesso `role.manage`. */
-        get: operations["console.accesses"];
+        get: operations["support_accesses.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -16331,7 +16331,7 @@ export interface operations {
             };
         };
     };
-    "console.handoff": {
+    "support_accesses.claim": {
         parameters: {
             query: {
                 h: string;
@@ -26744,7 +26744,7 @@ export interface operations {
             };
         };
     };
-    "console.login": {
+    "platform_sessions.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -26775,7 +26775,7 @@ export interface operations {
             };
         };
     };
-    "console.login_failures": {
+    "login_failures.index": {
         parameters: {
             query?: {
                 /** @description Ore indietro, predefinite 24 (al massimo 720). */
@@ -26805,7 +26805,7 @@ export interface operations {
             };
         };
     };
-    "console.logout": {
+    "platform_sessions.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -26822,7 +26822,7 @@ export interface operations {
             };
         };
     };
-    "console.me": {
+    "platform_sessions.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -26942,7 +26942,7 @@ export interface operations {
             };
         };
     };
-    "console.tenants": {
+    "platform_tenants.index": {
         parameters: {
             query?: {
                 /** @description Cerca nel nome o nell'indirizzo dell'ente. */
@@ -26972,7 +26972,7 @@ export interface operations {
             };
         };
     };
-    "console.accounts": {
+    "platform_tenant_accounts.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27026,7 +27026,7 @@ export interface operations {
             };
         };
     };
-    "console.set_status": {
+    "platform_tenants.update_status": {
         parameters: {
             query?: never;
             header?: never;
@@ -27057,7 +27057,7 @@ export interface operations {
             };
         };
     };
-    "console.support": {
+    "support_accesses.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -30856,7 +30856,7 @@ export interface operations {
             };
         };
     };
-    "console.accesses": {
+    "support_accesses.index": {
         parameters: {
             query?: never;
             header?: never;

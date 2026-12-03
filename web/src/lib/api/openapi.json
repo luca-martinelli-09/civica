@@ -2334,7 +2334,7 @@
           "auth"
         ],
         "summary": "L'ingresso di un accesso di supporto sul dominio dell'ente: apre la sessione dell'operatore come\nl'account scelto, fino alla fine dell'accesso, una volta sola.",
-        "operationId": "console.handoff",
+        "operationId": "support_accesses.claim",
         "parameters": [
           {
             "name": "h",
@@ -19045,7 +19045,7 @@
           "platform"
         ],
         "summary": "Accesso di un operatore della piattaforma.",
-        "operationId": "console.login",
+        "operationId": "platform_sessions.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -19086,7 +19086,7 @@
           "platform"
         ],
         "summary": "Accessi falliti di tutta la piattaforma, per ente e per indirizzo, con gli allarmi.",
-        "operationId": "console.login_failures",
+        "operationId": "login_failures.index",
         "parameters": [
           {
             "name": "hours",
@@ -19129,7 +19129,7 @@
           "platform"
         ],
         "summary": "Esce dalla console.",
-        "operationId": "console.logout",
+        "operationId": "platform_sessions.destroy",
         "responses": {
           "204": {
             "description": ""
@@ -19143,7 +19143,7 @@
           "platform"
         ],
         "summary": "L'operatore della sessione.",
-        "operationId": "console.me",
+        "operationId": "platform_sessions.show",
         "responses": {
           "200": {
             "description": "",
@@ -19294,7 +19294,7 @@
           "platform"
         ],
         "summary": "Gli enti della piattaforma, dai più recenti, al massimo 100.",
-        "operationId": "console.tenants",
+        "operationId": "platform_tenants.index",
         "parameters": [
           {
             "name": "q",
@@ -19342,7 +19342,7 @@
           "platform"
         ],
         "summary": "Gli account con un ruolo di un ente: quelli con cui si può entrare per assistenza.",
-        "operationId": "console.accounts",
+        "operationId": "platform_tenant_accounts.index",
         "parameters": [
           {
             "name": "tenant",
@@ -19429,7 +19429,7 @@
           "platform"
         ],
         "summary": "Attiva o disattiva un ente: disattivo, resta consultabile in sola lettura.",
-        "operationId": "console.set_status",
+        "operationId": "platform_tenants.update_status",
         "parameters": [
           {
             "name": "tenant",
@@ -19474,7 +19474,7 @@
           "platform"
         ],
         "summary": "Apre un accesso di supporto: una sessione a tempo come quell'account, registrata e visibile\nall'ente.",
-        "operationId": "console.support",
+        "operationId": "support_accesses.store",
         "parameters": [
           {
             "name": "tenant",
@@ -25314,7 +25314,7 @@
           "platform"
         ],
         "summary": "Gli accessi di supporto all'ente, con motivo e scritture fatte. Permesso `role.manage`.",
-        "operationId": "console.accesses",
+        "operationId": "support_accesses.index",
         "responses": {
           "200": {
             "description": "",

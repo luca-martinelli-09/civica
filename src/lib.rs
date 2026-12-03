@@ -10,7 +10,6 @@ pub mod booking_flow;
 pub mod booking_shares;
 mod commands;
 pub mod config_io;
-pub mod console;
 pub mod crypto;
 pub mod delivery;
 pub mod dns;

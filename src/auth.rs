@@ -221,6 +221,47 @@ pub(crate) struct Support {
     pub until: chrono::DateTime<chrono::Utc>,
 }
 
+/// Il cookie della sessione di un operatore della piattaforma (solo su `/api/platform`).
+pub const OPERATOR_COOKIE: &str = "psid";
+
+/// L'operatore della richiesta, dal cookie della console.
+pub struct Operator {
+    pub id: Uuid,
+    pub name: String,
+}
+
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Operator {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        s: &S,
+    ) -> Result<Self, Self::Rejection> {
+        let crate::State(_state) = crate::State::<AppState>::from_request_parts(parts, s).await?;
+        let jar = axum_extra::extract::CookieJar::from_headers(&parts.headers);
+        let token = jar
+            .get(OPERATOR_COOKIE)
+            .ok_or(AppError::Unauthenticated)?
+            .value()
+            .to_owned();
+        let row: Option<(Uuid, String)> = db::table("platform.operator_session as s")
+            .join(
+                "platform.operator as o",
+                col("o.id").eq(col("s.operator_id")),
+            )
+            .select(["o.id", "o.name"])
+            .filter(
+                col("s.token_hash").eq(token_hash(&token))
+                    & db::raw!("s.expires_at > now()")
+                    & col("o.active").eq(true),
+            )
+            .first()
+            .await?;
+        let (id, name) = row.ok_or(AppError::Unauthenticated)?;
+        Ok(Self { id, name })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
