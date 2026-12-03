@@ -259,3 +259,25 @@ async fn soci_rate_e_consegne_tornano_col_file_e_si_annullano(app: laravel::Appl
     .await);
     assert_eq!(saved[0]["mapping"]["Euro"], "amount");
 }
+
+/// Un valore fuori dall'elenco in una query è un 400 col codice che il web traduce, non con la
+/// frase inglese della regola di Laravel.
+#[laravel::test]
+async fn query_non_valida_col_codice_dell_api(app: laravel::Application) {
+    let ctx = crate::common::setup(&app).await;
+    let cookie = crate::common::login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let res = crate::common::send(
+        &ctx.app,
+        "GET",
+        &ctx.a,
+        "/api/import-mappings?kind=nessuno",
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(res.status, axum::http::StatusCode::BAD_REQUEST);
+    assert_eq!(res.body["error"]["code"], "request.invalid");
+}

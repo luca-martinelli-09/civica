@@ -712,7 +712,14 @@ pub fn laravel_response(
 
 fn laravel_body(error: &laravel::Error) -> Response {
     if let Some(invalid) = error.downcast_ref::<laravel::validation::InvalidInput>() {
-        let code = invalid.errors().values().flatten().next().cloned();
+        // le regole di serie (data, enum…) hanno per messaggio una frase, non un codice
+        let code = invalid
+            .errors()
+            .values()
+            .flatten()
+            .next()
+            .filter(|m| is_code(m))
+            .cloned();
         return body(
             StatusCode::BAD_REQUEST,
             code.unwrap_or_else(|| "request.invalid".into()),
@@ -721,11 +728,7 @@ fn laravel_body(error: &laravel::Error) -> Response {
     }
     let status = error.status();
     let message = error.to_string();
-    let is_code = !message.is_empty()
-        && message
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_');
-    let code = if is_code && !status.is_server_error() {
+    let code = if is_code(&message) && !status.is_server_error() {
         message
     } else {
         match status {
@@ -738,6 +741,14 @@ fn laravel_body(error: &laravel::Error) -> Response {
         .to_owned()
     };
     body(status, code, None)
+}
+
+/// Un codice d'errore che il web traduce (`person.name_required`), non una frase.
+fn is_code(message: &str) -> bool {
+    !message.is_empty()
+        && message
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_')
 }
 
 impl AppError {
