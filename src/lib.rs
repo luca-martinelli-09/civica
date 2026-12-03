@@ -50,7 +50,6 @@ pub mod pdf;
 pub mod permissions;
 pub mod portal;
 pub mod practices;
-pub mod recoveries;
 pub mod recovery;
 pub mod register;
 pub mod routes;

@@ -4,9 +4,6 @@
 //! `recovery.grant` lo concede anche fuori da queste condizioni. I diritti scaduti decadono.
 
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use laravel::db::{self, col, values};
 use laravel::model::update;
@@ -15,11 +12,9 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::actions::offer_types::OccurrencePolicy;
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
+use crate::error::AppError;
 use crate::levels::{self, Level, Origin};
 use crate::models::{Occurrence, RecoveryCredit};
-use crate::permissions::{RECOVERY_GRANT, has};
 use crate::support::time::{from_naive, to_utc};
 
 /// La regola del registro dell'offerta: quella dell'offerta, del tipo, o la predefinita.
@@ -39,7 +34,7 @@ pub(crate) async fn policy_of(offer: Uuid) -> Result<OccurrencePolicy, AppError>
 }
 
 /// Primo giorno e ultimo giorno del periodo che contiene il giorno (4 mesi = quadrimestri).
-fn period(day: NaiveDate, months: i32) -> (NaiveDate, NaiveDate) {
+pub(crate) fn period(day: NaiveDate, months: i32) -> (NaiveDate, NaiveDate) {
     let months = months.clamp(1, 12) as u32;
     let first = (day.month0() / months) * months;
     let start = NaiveDate::from_ymd_opt(day.year(), first + 1, 1).expect("data");
@@ -51,7 +46,7 @@ fn period(day: NaiveDate, months: i32) -> (NaiveDate, NaiveDate) {
 }
 
 /// Lezione, iscrizione della persona in quella lezione e giorno locale.
-async fn facts(
+pub(crate) async fn facts(
     occurrence: Uuid,
     person: Uuid,
 ) -> Result<(Uuid, Uuid, DateTime<Utc>, NaiveDate), AppError> {
@@ -148,56 +143,6 @@ pub(crate) async fn notify(
         recovery: made > 0,
         expires_on,
     })
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct GrantInput {
-    pub person_id: Uuid,
-}
-
-/// Il maestro concede il recupero di una lezione a una persona dell'elenco, anche fuori dalla
-/// regola. Permesso `recovery.grant`.
-#[utoipa::path(post, path = "/occurrences/{occurrence}/recovery-grants", tag = "register", params(("occurrence" = Uuid, Path)),
-    request_body = GrantInput, security(("session" = [])),
-    responses((status = 201, body = AbsenceNoticed),
-              (status = 400, body = ErrorBody, description = "`occurrence.invalid` (con `detail`)"),
-              (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
-pub async fn grant(
-    current: CurrentAccount,
-    Path(occurrence): Path<Uuid>,
-    Json(g): Json<GrantInput>,
-) -> Result<(StatusCode, Json<AbsenceNoticed>), AppError> {
-    if !has(current.id, RECOVERY_GRANT).await? {
-        return Err(AppError::Forbidden(RECOVERY_GRANT));
-    }
-    let (offer, enrollment, _, day) = facts(occurrence, g.person_id).await?;
-    let policy = policy_of(offer).await?;
-    let expires_on = policy
-        .expires_at_period_end
-        .then(|| period(day, policy.period_months).1);
-    // SQL: upsert con una `where`: si riapre solo un diritto annullato, e l'esito lo dice
-    let made = crate::sql::query(
-        "insert into recovery_credit (enrollment_id, source_occurrence_id, reason, granted_by_person_id, expires_on)
-         values ($1, $2, 'granted', $3, $4)
-         on conflict (tenant_id, source_occurrence_id, enrollment_id)
-             do update set status = 'open', reason = 'granted', granted_by_person_id = $3, expires_on = $4
-             where recovery_credit.status = 'void'",
-    )
-    .bind(enrollment)
-    .bind(occurrence)
-    .bind(current.person_id)
-    .bind(expires_on).exec()
-    .await?;
-    if made == 0 {
-        return Err(AppError::OccurrenceInvalid("il recupero c'è già".into()));
-    }
-    Ok((
-        StatusCode::CREATED,
-        Json(AbsenceNoticed {
-            recovery: true,
-            expires_on,
-        }),
-    ))
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]

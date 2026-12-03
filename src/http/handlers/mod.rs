@@ -146,6 +146,7 @@ pub mod public_documents;
 pub mod public_space_slots;
 pub mod public_widget_origins;
 pub mod public_widgets;
+pub mod recovery_grants;
 pub mod relation_types;
 pub mod relationship_types;
 pub mod resolved_terms;

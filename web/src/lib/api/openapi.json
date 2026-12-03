@@ -13743,7 +13743,7 @@
           "register"
         ],
         "summary": "Il maestro concede il recupero di una lezione a una persona dell'elenco, anche fuori dalla\nregola. Permesso `recovery.grant`.",
-        "operationId": "recoveries.grant",
+        "operationId": "recovery_grants.store",
         "parameters": [
           {
             "name": "occurrence",

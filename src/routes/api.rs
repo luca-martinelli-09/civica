@@ -36,13 +36,13 @@ use crate::http::handlers::{
     person_tax_summary, persons, places, portal_document_files, portal_document_requests,
     price_lists, price_rules, profiles, public_bookable_spaces, public_booking_payments,
     public_booking_slots, public_bookings, public_checkin, public_documents, public_space_slots,
-    public_widget_origins, public_widgets, relation_types, relationship_types, resolved_terms,
-    revenue_categories, revenue_natures, role_assignments, roles, search, seasons, section_revenue,
-    site, space_booking_settings, space_bookings, space_checkin_lists, space_closures,
-    space_occupations, space_slots, spaces, standing_group_members, standing_groups,
-    stripe_onboardings, stripe_webhooks, structure, tags, tax_codes, tax_rules, tax_summaries,
-    tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons,
-    unit_types, units, widget_origins, widgets,
+    public_widget_origins, public_widgets, recovery_grants, relation_types, relationship_types,
+    resolved_terms, revenue_categories, revenue_natures, role_assignments, roles, search, seasons,
+    section_revenue, site, space_booking_settings, space_bookings, space_checkin_lists,
+    space_closures, space_occupations, space_slots, spaces, standing_group_members,
+    standing_groups, stripe_onboardings, stripe_webhooks, structure, tags, tax_codes, tax_rules,
+    tax_summaries, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
+    trashed_persons, unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -446,7 +446,7 @@ fn routes_3() -> Api {
         .routes(routes!(portal::register))
         .routes(routes!(portal::absence))
         .routes(routes!(portal::recoveries))
-        .routes(routes!(recoveries::grant))
+        .routes(routes!(recovery_grants::store))
         .routes(routes!(section_revenue::index))
         .routes(routes!(section_revenue::export))
         .routes(routes!(section_revenue::overview))

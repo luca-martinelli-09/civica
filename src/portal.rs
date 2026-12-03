@@ -136,30 +136,30 @@ pub async fn register(
 /// Avviso d'assenza per una lezione futura della persona; la regola del registro decide se dà
 /// diritto al recupero.
 #[utoipa::path(post, path = "/portal/people/{person}/absences", tag = "portal", params(("person" = Uuid, Path)),
-    request_body = crate::recoveries::AbsenceInput, security(("session" = [])),
-    responses((status = 200, body = crate::recoveries::AbsenceNoticed),
+    request_body = crate::actions::recoveries::AbsenceInput, security(("session" = [])),
+    responses((status = 200, body = crate::actions::recoveries::AbsenceNoticed),
               (status = 400, body = ErrorBody, description = "`occurrence.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
 pub async fn absence(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
-    Json(a): Json<crate::recoveries::AbsenceInput>,
-) -> Result<Json<crate::recoveries::AbsenceNoticed>, AppError> {
+    Json(a): Json<crate::actions::recoveries::AbsenceInput>,
+) -> Result<Json<crate::actions::recoveries::AbsenceNoticed>, AppError> {
     visible(current.person_id, id).await?;
-    let noticed = crate::recoveries::notify(current.id, id, &a).await?;
+    let noticed = crate::actions::recoveries::notify(current.id, id, &a).await?;
     Ok(Json(noticed))
 }
 
 /// I recuperi ancora da fare della persona, separati per origine e con la scadenza.
 #[utoipa::path(get, path = "/portal/people/{person}/recoveries", tag = "portal", params(("person" = Uuid, Path)),
     security(("session" = [])),
-    responses((status = 200, body = Vec<crate::recoveries::OpenRecovery>), (status = 404, body = ErrorBody)))]
+    responses((status = 200, body = Vec<crate::actions::recoveries::OpenRecovery>), (status = 404, body = ErrorBody)))]
 pub async fn recoveries(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
-) -> Result<Json<Vec<crate::recoveries::OpenRecovery>>, AppError> {
+) -> Result<Json<Vec<crate::actions::recoveries::OpenRecovery>>, AppError> {
     visible(current.person_id, id).await?;
-    let open = crate::recoveries::open_of(&current.tenant.default_locale, id).await?;
+    let open = crate::actions::recoveries::open_of(&current.tenant.default_locale, id).await?;
     Ok(Json(open))
 }
 

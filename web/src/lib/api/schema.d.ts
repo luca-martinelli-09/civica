@@ -4208,7 +4208,7 @@ export interface paths {
          * Il maestro concede il recupero di una lezione a una persona dell'elenco, anche fuori dalla
          *     regola. Permesso `recovery.grant`.
          */
-        post: operations["recoveries.grant"];
+        post: operations["recovery_grants.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -23387,7 +23387,7 @@ export interface operations {
             };
         };
     };
-    "recoveries.grant": {
+    "recovery_grants.store": {
         parameters: {
             query?: never;
             header?: never;

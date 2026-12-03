@@ -152,7 +152,7 @@ async fn trash() -> laravel::Result<()> {
 }
 
 async fn recoveries() -> laravel::Result<()> {
-    done(crate::recoveries::expire().await)
+    done(crate::actions::recoveries::expire().await)
 }
 
 async fn sessions() -> laravel::Result<()> {
