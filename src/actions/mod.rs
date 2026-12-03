@@ -42,6 +42,7 @@ pub mod profiles;
 pub mod providers;
 pub mod receipts;
 pub mod recoveries;
+pub mod register;
 pub mod relationships;
 pub mod section_revenue;
 pub mod signatures;

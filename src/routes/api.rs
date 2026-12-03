@@ -25,10 +25,11 @@ use crate::http::handlers::{
     membership_book, membership_categories, membership_fees, membership_periods,
     membership_ratifications, membership_renewals, membership_status_rules, membership_types,
     memberships, merges, movements, my_locale, national_holidays, not_duplicates, notes, notices,
-    offer_addons, offer_enrollment_bulk, offer_enrollments, offer_options, offer_pass_rules,
-    offer_prices, offer_requirements, offer_rule_previews, offer_type_requirements, offer_types,
-    offers, online_payments, option_lists, organization_estimates, organization_invoices,
-    organizations, payment_receipts, payment_refunds, payment_voids, payments, person_access,
+    occurrence_recoveries, occurrences, offer_addons, offer_enrollment_bulk, offer_enrollments,
+    offer_occurrences, offer_options, offer_pass_rules, offer_prices, offer_requirements,
+    offer_rule_previews, offer_schedules, offer_type_requirements, offer_types, offers,
+    online_payments, option_lists, organization_estimates, organization_invoices, organizations,
+    payment_receipts, payment_refunds, payment_voids, payments, person_access,
     person_anonymizations, person_cards, person_charges, person_checks, person_conditions,
     person_consents, person_credit, person_custom_values, person_data_exports, person_documents,
     person_exports, person_imports, person_issued_documents, person_labels, person_passes,
@@ -39,7 +40,7 @@ use crate::http::handlers::{
     public_widget_origins, public_widgets, recovery_grants, relation_types, relationship_types,
     resolved_terms, revenue_categories, revenue_natures, role_assignments, roles, search, seasons,
     section_revenue, site, space_booking_settings, space_bookings, space_checkin_lists,
-    space_closures, space_occupations, space_slots, spaces, standing_group_members,
+    space_closures, space_occupations, space_slots, spaces, staff_hours, standing_group_members,
     standing_groups, stripe_onboardings, stripe_webhooks, structure, tags, tax_codes, tax_rules,
     tax_summaries, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
     trashed_persons, unit_types, units, widget_origins, widgets,
@@ -428,20 +429,20 @@ fn routes_3() -> Api {
         .routes(routes!(space_closures::store))
         .routes(routes!(space_closures::destroy))
         .routes(routes!(space_occupations::index))
-        .routes(routes!(register::schedules, register::add_schedule))
-        .routes(routes!(register::remove_schedule))
-        .routes(routes!(register::generate))
-        .routes(routes!(register::list))
-        .routes(routes!(register::detail, register::remove_extra))
-        .routes(routes!(register::add_extra))
+        .routes(routes!(offer_schedules::index, offer_schedules::store))
+        .routes(routes!(offer_schedules::destroy))
+        .routes(routes!(offer_occurrences::generate))
+        .routes(routes!(occurrences::index))
+        .routes(routes!(occurrences::show, occurrences::destroy))
+        .routes(routes!(offer_occurrences::store))
         .routes(routes!(teaching::teachers, teaching::set_teachers))
         .routes(routes!(teaching::mine))
         .routes(routes!(holidays::index, holidays::store))
         .routes(routes!(national_holidays::store))
         .routes(routes!(holidays::destroy))
-        .routes(routes!(register::record))
-        .routes(routes!(register::recover))
-        .routes(routes!(register::staff_hours))
+        .routes(routes!(occurrences::record))
+        .routes(routes!(occurrence_recoveries::store))
+        .routes(routes!(staff_hours::index))
         .routes(routes!(assignments::list, assignments::assign))
         .routes(routes!(portal::register))
         .routes(routes!(portal::absence))

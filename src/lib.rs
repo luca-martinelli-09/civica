@@ -51,7 +51,6 @@ pub mod permissions;
 pub mod portal;
 pub mod practices;
 pub mod recovery;
-pub mod register;
 pub mod routes;
 pub mod safeguarding;
 mod schedule;

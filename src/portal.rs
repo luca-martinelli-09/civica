@@ -120,16 +120,21 @@ pub struct YearQuery {
 
 /// Il registro di una persona della famiglia: lezioni, presenze, argomenti e compiti.
 #[utoipa::path(get, path = "/portal/people/{person}/register", tag = "portal",
-    params(("person" = Uuid, Path), crate::register::PeriodQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<crate::register::FamilyLesson>), (status = 404, body = ErrorBody)))]
+    params(("person" = Uuid, Path), crate::actions::register::PeriodQuery), security(("session" = [])),
+    responses((status = 200, body = Vec<crate::actions::register::FamilyLesson>), (status = 404, body = ErrorBody)))]
 pub async fn register(
     current: CurrentAccount,
     Path(id): Path<Uuid>,
-    Query(q): Query<crate::register::PeriodQuery>,
-) -> Result<Json<Vec<crate::register::FamilyLesson>>, AppError> {
+    Query(q): Query<crate::actions::register::PeriodQuery>,
+) -> Result<Json<Vec<crate::actions::register::FamilyLesson>>, AppError> {
     visible(current.person_id, id).await?;
-    let lessons =
-        crate::register::lessons_of(&current.tenant.default_locale, id, q.from, q.to).await?;
+    let lessons = crate::actions::register::lessons_of(
+        &current.tenant.default_locale,
+        id,
+        crate::support::time::to_utc(q.from),
+        crate::support::time::to_utc(q.to),
+    )
+    .await?;
     Ok(Json(lessons))
 }
 

@@ -13,11 +13,11 @@ use laravel::model::update;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::actions::register::{Generated, Skipped, Source, midnight};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{Assignment, Enrollment, EnrollmentPolicy, Offer};
 use crate::permissions::ASSIGNMENT_WRITE;
-use crate::register::{Generated, Skipped, Source, midnight};
 use crate::support::time::{from_naive, to_naive};
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -120,7 +120,7 @@ pub async fn assign(
     let from = midnight(from_day);
     let to = midnight(ends_on.map_or(from_day + Days::new(90), to_naive) + Days::new(1));
     let starts = match timing {
-        Some((start, _)) => crate::register::starts(start, a.rrule.as_deref(), from, to)?,
+        Some((start, _)) => crate::actions::register::starts(start, a.rrule.as_deref(), from, to)?,
         None => vec![],
     };
 
@@ -176,7 +176,7 @@ pub async fn assign(
     for start in starts {
         let end = start + Duration::minutes(timing.map_or(0, |(_, m)| m).into());
         let placed = crate::sql::savepoint(async || {
-            crate::register::place(
+            crate::actions::register::place(
                 offer,
                 Source::Assignment(id),
                 start,

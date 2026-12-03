@@ -4122,7 +4122,7 @@ export interface paths {
          * Occorrenze di un periodo: chi ha `person.read` le vede tutte, gli altri solo le proprie
          *     come insegnante.
          */
-        get: operations["register.list"];
+        get: operations["occurrences.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4142,14 +4142,14 @@ export interface paths {
          * Un'occorrenza con chi partecipa e le presenze. L'insegnante vede le sue; chi ha `person.read`
          *     tutte.
          */
-        get: operations["register.detail"];
+        get: operations["occurrences.show"];
         put?: never;
         post?: never;
         /**
          * Toglie una lezione fuori calendario ancora da registrare (inserita per sbaglio). Le lezioni
          *     del calendario non si tolgono: si registrano come non svolte. Stessi permessi della creazione.
          */
-        delete: operations["register.remove_extra"];
+        delete: operations["occurrences.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4167,7 +4167,7 @@ export interface paths {
          * Registra un'occorrenza: stato, presenze, contenuti. Uno stato che non conta come svolta libera
          *     spazio e insegnante; tornare a uno che conta li riprende, se sono ancora liberi.
          */
-        put: operations["register.record"];
+        put: operations["occurrences.record"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4188,7 +4188,7 @@ export interface paths {
          * Programma il recupero di una lezione: consuma i diritti ancora aperti che quella lezione ha
          *     dato, e chi li aveva è l'elenco del recupero. Dall'insegnante o con `occurrence.record`.
          */
-        post: operations["register.recover"];
+        post: operations["occurrence_recoveries.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4229,7 +4229,7 @@ export interface paths {
          * Toglie un calendario con le sue occorrenze future non registrate; quelle passate restano.
          *     Permesso `offer.manage`.
          */
-        delete: operations["register.remove_schedule"];
+        delete: operations["offer_schedules.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4465,7 +4465,7 @@ export interface paths {
          *     estemporanee o per chi non lavora a orari fissi. Occupa insegnante e spazio come le altre.
          *     Permesso `occurrence.record`, o l'insegnante che insegna già nell'offerta, per sé.
          */
-        post: operations["register.add_extra"];
+        post: operations["offer_occurrences.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4486,7 +4486,7 @@ export interface paths {
          *     che ci sono già restano; quelle con spazio o insegnante occupati si saltano e si elencano.
          *     Permesso `offer.manage`.
          */
-        post: operations["register.generate"];
+        post: operations["offer_occurrences.generate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4597,10 +4597,10 @@ export interface paths {
             cookie?: never;
         };
         /** Calendari di un'offerta. Permesso `person.read`. */
-        get: operations["register.schedules"];
+        get: operations["offer_schedules.index"];
         put?: never;
         /** Aggiunge un calendario all'offerta. Permesso `offer.manage`. */
-        post: operations["register.add_schedule"];
+        post: operations["offer_schedules.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7724,7 +7724,7 @@ export interface paths {
          * Ore dello staff in un periodo, dalle occorrenze registrate. Chi ha `person.read` vede tutti,
          *     gli altri solo le proprie.
          */
-        get: operations["register.staff_hours"];
+        get: operations["staff_hours.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -23189,7 +23189,7 @@ export interface operations {
             };
         };
     };
-    "register.list": {
+    "occurrences.index": {
         parameters: {
             query: {
                 from: string;
@@ -23214,7 +23214,7 @@ export interface operations {
             };
         };
     };
-    "register.detail": {
+    "occurrences.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -23243,7 +23243,7 @@ export interface operations {
             };
         };
     };
-    "register.remove_extra": {
+    "occurrences.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -23287,7 +23287,7 @@ export interface operations {
             };
         };
     };
-    "register.record": {
+    "occurrences.record": {
         parameters: {
             query?: never;
             header?: never;
@@ -23336,7 +23336,7 @@ export interface operations {
             };
         };
     };
-    "register.recover": {
+    "occurrence_recoveries.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -23437,7 +23437,7 @@ export interface operations {
             };
         };
     };
-    "register.remove_schedule": {
+    "offer_schedules.destroy": {
         parameters: {
             query?: never;
             header?: never;
@@ -24004,7 +24004,7 @@ export interface operations {
             };
         };
     };
-    "register.add_extra": {
+    "offer_occurrences.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -24063,7 +24063,7 @@ export interface operations {
             };
         };
     };
-    "register.generate": {
+    "offer_occurrences.generate": {
         parameters: {
             query?: never;
             header?: never;
@@ -24336,7 +24336,7 @@ export interface operations {
             };
         };
     };
-    "register.schedules": {
+    "offer_schedules.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -24357,7 +24357,7 @@ export interface operations {
             };
         };
     };
-    "register.add_schedule": {
+    "offer_schedules.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -30530,7 +30530,7 @@ export interface operations {
             };
         };
     };
-    "register.staff_hours": {
+    "staff_hours.index": {
         parameters: {
             query: {
                 from: string;

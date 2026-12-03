@@ -13421,7 +13421,7 @@
           "register"
         ],
         "summary": "Occorrenze di un periodo: chi ha `person.read` le vede tutte, gli altri solo le proprie\ncome insegnante.",
-        "operationId": "register.list",
+        "operationId": "occurrences.index",
         "parameters": [
           {
             "name": "from",
@@ -13491,7 +13491,7 @@
           "register"
         ],
         "summary": "Un'occorrenza con chi partecipa e le presenze. L'insegnante vede le sue; chi ha `person.read`\ntutte.",
-        "operationId": "register.detail",
+        "operationId": "occurrences.show",
         "parameters": [
           {
             "name": "occurrence",
@@ -13536,7 +13536,7 @@
           "register"
         ],
         "summary": "Toglie una lezione fuori calendario ancora da registrare (inserita per sbaglio). Le lezioni\ndel calendario non si tolgono: si registrano come non svolte. Stessi permessi della creazione.",
-        "operationId": "register.remove_extra",
+        "operationId": "occurrences.destroy",
         "parameters": [
           {
             "name": "occurrence",
@@ -13596,7 +13596,7 @@
           "register"
         ],
         "summary": "Registra un'occorrenza: stato, presenze, contenuti. Uno stato che non conta come svolta libera\nspazio e insegnante; tornare a uno che conta li riprende, se sono ancora liberi.",
-        "operationId": "register.record",
+        "operationId": "occurrences.record",
         "parameters": [
           {
             "name": "occurrence",
@@ -13666,7 +13666,7 @@
           "register"
         ],
         "summary": "Programma il recupero di una lezione: consuma i diritti ancora aperti che quella lezione ha\ndato, e chi li aveva è l'elenco del recupero. Dall'insegnante o con `occurrence.record`.",
-        "operationId": "register.recover",
+        "operationId": "occurrence_recoveries.store",
         "parameters": [
           {
             "name": "occurrence",
@@ -13820,7 +13820,7 @@
           "register"
         ],
         "summary": "Toglie un calendario con le sue occorrenze future non registrate; quelle passate restano.\nPermesso `offer.manage`.",
-        "operationId": "register.remove_schedule",
+        "operationId": "offer_schedules.destroy",
         "parameters": [
           {
             "name": "offer_schedule",
@@ -14692,7 +14692,7 @@
           "register"
         ],
         "summary": "Una lezione fuori calendario: senza orario dell'offerta né assegnazione, per le lezioni\nestemporanee o per chi non lavora a orari fissi. Occupa insegnante e spazio come le altre.\nPermesso `occurrence.record`, o l'insegnante che insegna già nell'offerta, per sé.",
-        "operationId": "register.add_extra",
+        "operationId": "offer_occurrences.store",
         "parameters": [
           {
             "name": "offer",
@@ -14779,7 +14779,7 @@
           "register"
         ],
         "summary": "Genera le occorrenze dei calendari dall'inizio dell'offerta (o da oggi). Ripetibile: quelle\nche ci sono già restano; quelle con spazio o insegnante occupati si saltano e si elencano.\nPermesso `offer.manage`.",
-        "operationId": "register.generate",
+        "operationId": "offer_occurrences.generate",
         "parameters": [
           {
             "name": "offer",
@@ -15225,7 +15225,7 @@
           "register"
         ],
         "summary": "Calendari di un'offerta. Permesso `person.read`.",
-        "operationId": "register.schedules",
+        "operationId": "offer_schedules.index",
         "parameters": [
           {
             "name": "offer",
@@ -15263,7 +15263,7 @@
           "register"
         ],
         "summary": "Aggiunge un calendario all'offerta. Permesso `offer.manage`.",
-        "operationId": "register.add_schedule",
+        "operationId": "offer_schedules.store",
         "parameters": [
           {
             "name": "offer",
@@ -24796,7 +24796,7 @@
           "register"
         ],
         "summary": "Ore dello staff in un periodo, dalle occorrenze registrate. Chi ha `person.read` vede tutti,\ngli altri solo le proprie.",
-        "operationId": "register.staff_hours",
+        "operationId": "staff_hours.index",
         "parameters": [
           {
             "name": "from",

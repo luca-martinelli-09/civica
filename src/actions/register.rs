@@ -1,0 +1,409 @@
+//! Registro (analisi §5.8, §15.4): i calendari dell'offerta (ricorrenza RFC 5545 in ora locale,
+//! con spazio e insegnante) generano le occorrenze; ogni occorrenza occupa lo spazio e
+//! l'insegnante. L'insegnante registra stato, presenze e contenuti delle sue occorrenze; la
+//! segreteria (permesso `occurrence.record`) di tutte. Gli stati vengono dal tipo di offerta.
+
+use crate::sql::Fetch as _;
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use laravel::db::{self, col};
+use serde::Serialize;
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::actions::offer_types::{AttendanceState, OccurrenceState};
+use crate::auth::CurrentAccount;
+use crate::error::AppError;
+use crate::models::{Assignment, Enrollment, Occurrence};
+use crate::permissions::{OCCURRENCE_RECORD, has};
+
+const ZONE: &str = "Europe/Rome";
+
+/// La mezzanotte di un giorno in ora italiana, come istante (`::timestamp at time zone`).
+pub(crate) fn midnight(day: NaiveDate) -> DateTime<Utc> {
+    use chrono::TimeZone as _;
+    chrono_tz::Europe::Rome
+        .from_local_datetime(&day.and_time(chrono::NaiveTime::MIN))
+        .earliest()
+        .expect("a Roma l'ora legale cambia alle 2: la mezzanotte c'è sempre")
+        .with_timezone(&Utc)
+}
+
+/// Gli inizi di un calendario in `[from, to)`, con l'ora legale di Roma.
+pub(crate) fn starts(
+    dtstart: NaiveDateTime,
+    rrule: Option<&str>,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Result<Vec<DateTime<Utc>>, AppError> {
+    let rule = rrule
+        .filter(|r| !r.trim().is_empty())
+        .unwrap_or("FREQ=DAILY;COUNT=1");
+    let text = format!(
+        "DTSTART;TZID={ZONE}:{}\nRRULE:{}",
+        dtstart.format("%Y%m%dT%H%M%S"),
+        rule.trim().trim_start_matches("RRULE:")
+    );
+    let set: rrule::RRuleSet = text
+        .parse()
+        .map_err(|e| AppError::OccurrenceInvalid(format!("ricorrenza: {e}")))?;
+    let found = set
+        .after(from.with_timezone(&rrule::Tz::UTC))
+        .before(to.with_timezone(&rrule::Tz::UTC))
+        .all(1000);
+    Ok(found
+        .dates
+        .into_iter()
+        .map(|d| d.with_timezone(&Utc))
+        .filter(|d| *d >= from && *d < to)
+        .collect())
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct Skipped {
+    pub starts_at: DateTime<Utc>,
+    /// `space.busy` (anche per una chiusura) o `occurrence.staff_busy`.
+    pub reason: String,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct Generated {
+    pub created: usize,
+    pub skipped: Vec<Skipped>,
+}
+
+/// Da dove nasce un'occorrenza generata.
+#[derive(Clone, Copy)]
+pub(crate) enum Source {
+    Schedule(Uuid),
+    Assignment(Uuid),
+}
+
+/// Crea un'occorrenza del calendario o dell'assegnazione se non c'è già, con spazio e insegnante.
+pub(crate) async fn place(
+    offer: Uuid,
+    source: Source,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    space: Option<Uuid>,
+    staff: Option<Uuid>,
+) -> Result<bool, AppError> {
+    let (column, from) = match source {
+        Source::Schedule(id) => ("schedule_id", id),
+        Source::Assignment(id) => ("assignment_id", id),
+    };
+    // SQL: `on conflict … do nothing returning id`, atomico se due generano insieme
+    let id: Option<Uuid> = crate::sql::query_built(&format!(
+        "insert into occurrence (offer_id, {column}, starts_at, ends_at, space_id, staff_person_id)
+         values ($1, $2, $3, $4, $5, $6) on conflict (tenant_id, {column}, starts_at) do nothing returning id"
+    ))
+    .bind(offer)
+    .bind(from)
+    .bind(start)
+    .bind(end)
+    .bind(space)
+    .bind(staff).scalar_optional()
+    .await
+    .map_err(staff_busy)?;
+    let Some(id) = id else { return Ok(false) };
+    if let Some(space) = space {
+        crate::actions::spaces::occupy(space, start, end, "occurrence", id).await?;
+    }
+    Ok(true)
+}
+
+pub(crate) fn staff_busy(e: laravel::Error) -> AppError {
+    match crate::sql::db_error(&e) {
+        Some(db) if db.code().as_deref() == Some("23P01") => AppError::StaffBusy,
+        _ => e.into(),
+    }
+}
+
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct OccurrenceRow {
+    pub id: Uuid,
+    pub offer_id: Uuid,
+    pub offer_name: String,
+    pub origin: String,
+    pub starts_at: DateTime<Utc>,
+    pub ends_at: DateTime<Utc>,
+    pub staff_person_id: Option<Uuid>,
+    pub staff_name: Option<String>,
+    pub space_name: Option<String>,
+    /// L'allievo di una lezione individuale (assegnata o fuori calendario).
+    pub pupil_name: Option<String>,
+    /// Null = da registrare.
+    pub state: Option<String>,
+    #[sqlx(skip)]
+    pub state_label: Option<String>,
+    pub active: bool,
+    #[serde(skip)]
+    type_states: Option<Value>,
+}
+
+/// L'etichetta dello stato, dal tipo di offerta o dai predefiniti.
+pub(crate) fn with_labels(rows: Vec<OccurrenceRow>) -> Vec<OccurrenceRow> {
+    let defaults = crate::actions::offer_types::default_occurrence();
+    rows.into_iter()
+        .map(|r| {
+            let states: Vec<OccurrenceState> = r
+                .type_states
+                .clone()
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_else(|| defaults.clone());
+            let state_label = r.state.as_ref().map(|c| {
+                states
+                    .iter()
+                    .find(|s| &s.code == c)
+                    .map_or(c.clone(), |s| s.label.clone())
+            });
+            OccurrenceRow { state_label, ..r }
+        })
+        .collect()
+}
+
+pub(crate) const ROWS: &str = "select o.id, o.offer_id, coalesce(f.name_i18n ->> $1, f.name_i18n ->> 'it') as offer_name, o.origin,
+            o.starts_at, o.ends_at, o.staff_person_id,
+            nullif(concat_ws(' ', p.first_name, p.last_name), '') as staff_name,
+            coalesce(s.name_i18n ->> $1, s.name_i18n ->> 'it') as space_name,
+            (select concat_ws(' ', x.first_name, x.last_name) from enrollment e join person x on x.tenant_id = e.tenant_id and x.id = e.person_id
+             where e.tenant_id = o.tenant_id
+               and e.id = coalesce(o.enrollment_id, (select a.enrollment_id from assignment a where a.id = o.assignment_id))) as pupil_name,
+            o.state, o.active, t.occurrence_states as type_states
+     from occurrence o
+     join offer f on f.tenant_id = o.tenant_id and f.id = o.offer_id
+     left join offer_type t on t.tenant_id = f.tenant_id and t.id = f.offer_type_id
+     left join person p on p.tenant_id = o.tenant_id and p.id = o.staff_person_id
+     left join space s on s.tenant_id = o.tenant_id and s.id = o.space_id";
+
+/// Le lezioni di oggi (ora italiana) di chi insegna, per la home.
+pub(crate) async fn today_for(locale: &str, person: Uuid) -> laravel::Result<Vec<OccurrenceRow>> {
+    // SQL: le righe del registro (`ROWS`) con sottoquery e nomi, e il contratto in chrono
+    let rows = crate::sql::query_built(&format!(
+        "{ROWS} where o.staff_person_id = $2 and o.active
+                  and (o.starts_at at time zone 'Europe/Rome')::date = (now() at time zone 'Europe/Rome')::date
+         order by o.starts_at"
+    ))
+    .bind(locale)
+    .bind(person).all()
+    .await?;
+    Ok(with_labels(rows))
+}
+
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct RosterEntry {
+    pub person_id: Uuid,
+    pub first_name: String,
+    pub last_name: String,
+    /// Codice dello stato di presenza, se registrato.
+    pub status: Option<String>,
+    pub note: Option<String>,
+    /// La famiglia ha avvisato dell'assenza dal portale.
+    pub notified: bool,
+    /// Il diritto al recupero che questa lezione ha dato alla persona: `open`, `used`, `expired`.
+    pub recovery: Option<String>,
+    /// Semaforo dei documenti a scadenza: `expired`, `expiring`, `ok`.
+    pub document_light: Option<String>,
+}
+
+/// L'offerta col suo tipo, se ce l'ha (`o` e `t`).
+pub(crate) fn with_type(offer: Uuid) -> db::Builder {
+    db::table("offer as o")
+        .left_join("offer_type as t", col("t.id").eq(col("o.offer_type_id")))
+        .filter(col("o.id").eq(offer))
+}
+
+/// Stati del registro e delle presenze dell'offerta: quelli del tipo, o i predefiniti.
+pub(crate) async fn states_of(
+    offer: Uuid,
+) -> Result<(Vec<OccurrenceState>, Vec<AttendanceState>), AppError> {
+    let (occ, att): (Option<Value>, Option<Value>) = with_type(offer)
+        .select(["t.occurrence_states", "t.attendance_states"])
+        .first()
+        .await?
+        .unwrap_or((None, None));
+    let occ = occ
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_else(crate::actions::offer_types::default_occurrence);
+    let att = att
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_else(crate::actions::offer_types::default_attendance);
+    Ok((occ, att))
+}
+
+/// Chi partecipa all'occorrenza, con l'iscrizione: gli iscritti vivi quel giorno (in ora locale:
+/// chi si ritira dal 10 non c'è il 10) e non sospesi; per un recupero, chi ne usa il diritto.
+/// `$1` è l'occorrenza, `$2` gli stati di chi frequenta (`Enrollment::ATTENDING`).
+pub(crate) const ENROLLED: &str = "with o as (select offer_id, origin, assignment_id, enrollment_id, (starts_at at time zone 'Europe/Rome')::date as day
+                    from occurrence where id = $1),
+     enrolled as (
+       select e.person_id, e.id as enrollment_id from enrollment e, o
+       where o.origin <> 'recovery' and e.offer_id = o.offer_id
+         and (o.assignment_id is null or e.id = (select a.enrollment_id from assignment a where a.id = o.assignment_id))
+         and (o.enrollment_id is null or e.id = o.enrollment_id)
+         -- nelle lezioni collettive non c'è chi ha scelto una formula senza (es. «Solo individuale»)
+         and (o.assignment_id is not null or o.enrollment_id is not null
+              or not exists (select 1 from enrollment_option x
+                             join offer_option_choice ch on ch.tenant_id = x.tenant_id and ch.id = x.offer_option_choice_id
+                             where x.enrollment_id = e.id and x.removed_at is null and not ch.in_group_lessons))
+         and (e.status = any($2)
+              or (e.status in ('withdrawn', 'transferred') and e.ended_on > o.day))
+         and not exists (select 1 from enrollment_suspension s
+                         where s.enrollment_id = e.id and s.starts_on <= o.day
+                           and (s.ends_on is null or s.ends_on >= o.day)
+                           and (s.resumed_at is null or (s.resumed_at at time zone 'Europe/Rome')::date > o.day))
+       union
+       select e.person_id, e.id from recovery_credit r join enrollment e on e.tenant_id = r.tenant_id and e.id = r.enrollment_id
+       where r.used_by_occurrence_id = $1)";
+
+pub(crate) async fn roster(occurrence: Uuid) -> Result<Vec<RosterEntry>, AppError> {
+    // SQL: CTE (`ENROLLED`), `union` e il semaforo dei documenti
+    Ok(crate::sql::query_built(&format!(
+        "{ENROLLED},
+         who as (select person_id from enrolled union select person_id from attendance where occurrence_id = $1)
+         select p.id as person_id, p.first_name, p.last_name, a.status, a.note,
+                exists (select 1 from absence_notice n where n.occurrence_id = $1 and n.person_id = p.id) as notified,
+                (select r.status from recovery_credit r join enrollment e on e.tenant_id = r.tenant_id and e.id = r.enrollment_id
+                 where r.source_occurrence_id = $1 and e.person_id = p.id and r.status <> 'void' limit 1) as recovery,
+                {} as document_light
+         from who join person p on p.id = who.person_id
+         left join attendance a on a.occurrence_id = $1 and a.person_id = p.id
+         order by p.last_name, p.first_name",
+        crate::actions::documents::light_of("p.id")
+    ))
+    .bind(occurrence)
+    .bind(Enrollment::ATTENDING.to_vec())
+    .all()
+    .await?)
+}
+
+/// L'iscrizione con cui la persona sta nell'elenco dell'occorrenza.
+pub(crate) async fn enrollment_in(
+    occurrence: Uuid,
+    person: Uuid,
+) -> Result<Option<Uuid>, AppError> {
+    // SQL: CTE (`ENROLLED`)
+    Ok(crate::sql::query_built(&format!(
+        "{ENROLLED} select enrollment_id from enrolled where person_id = $3 limit 1"
+    ))
+    .bind(occurrence)
+    .bind(Enrollment::ATTENDING.to_vec())
+    .bind(person)
+    .scalar_optional()
+    .await?)
+}
+
+/// Può gestire le lezioni fuori calendario di un'offerta: con `occurrence.record`, o se insegna già
+/// in quell'offerta (un orario, un'assegnazione o una lezione sua) e la lezione è sua.
+pub(crate) async fn may_add(
+    current: &CurrentAccount,
+    offer: Uuid,
+    staff: Option<Uuid>,
+) -> Result<(), AppError> {
+    if has(current.id, OCCURRENCE_RECORD).await? {
+        return Ok(());
+    }
+    let me = current.person_id;
+    let teaches = db::table("offer_schedule")
+        .filter(col("offer_id").eq(offer) & col("staff_person_id").eq(me))
+        .exists()
+        .await?
+        || db::table("offer_teacher")
+            .filter(col("offer_id").eq(offer) & col("person_id").eq(me))
+            .exists()
+            .await?
+        || Assignment::query()
+            .join("enrollment", Enrollment::id.eq(Assignment::enrollment_id))
+            .filter(Enrollment::offer_id.eq(offer) & Assignment::staff_person_id.eq(me))
+            .exists()
+            .await?
+        || Occurrence::query()
+            .filter(Occurrence::offer_id.eq(offer) & Occurrence::staff_person_id.eq(me))
+            .exists()
+            .await?;
+    if teaches && staff == Some(current.person_id) {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden(OCCURRENCE_RECORD))
+    }
+}
+
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PeriodQuery {
+    #[param(value_type = DateTime<Utc>)]
+    pub from: laravel::time::Timestamp,
+    #[param(value_type = DateTime<Utc>)]
+    pub to: laravel::time::Timestamp,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct FamilyLesson {
+    pub id: Uuid,
+    pub offer_name: String,
+    pub origin: String,
+    pub starts_at: DateTime<Utc>,
+    pub ends_at: DateTime<Utc>,
+    pub state_label: Option<String>,
+    /// La presenza di questa persona, se registrata.
+    pub attendance: Option<String>,
+    /// Argomento, compiti, nota per la famiglia (mai la nota privata).
+    pub content: Value,
+    /// La famiglia ha già avvisato dell'assenza.
+    pub notified: bool,
+}
+
+/// Le occorrenze di una persona in un periodo, come le vede la famiglia: solo quelle in cui è
+/// nell'elenco (iscritta e non sospesa quel giorno, o nel suo recupero).
+pub(crate) async fn lessons_of(
+    locale: &str,
+    person: Uuid,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Result<Vec<FamilyLesson>, AppError> {
+    // SQL: le righe del registro (`ROWS`)
+    let candidates: Vec<OccurrenceRow> = crate::sql::query_built(&format!(
+        "{ROWS} where o.starts_at < $3 and o.ends_at > $2
+                  and o.offer_id in (select offer_id from enrollment where person_id = $4)
+         order by o.starts_at desc"
+    ))
+    .bind(locale)
+    .bind(from)
+    .bind(to)
+    .bind(person)
+    .all()
+    .await?;
+    let mut out = vec![];
+    for row in with_labels(candidates) {
+        let Some(me) = roster(row.id)
+            .await?
+            .into_iter()
+            .find(|p| p.person_id == person)
+        else {
+            continue;
+        };
+        let (_, attendance_states) = states_of(row.offer_id).await?;
+        let content = Occurrence::query()
+            .filter(Occurrence::id.eq(row.id))
+            .value(Occurrence::content)
+            .await?
+            .unwrap_or_default();
+        out.push(FamilyLesson {
+            id: row.id,
+            offer_name: row.offer_name,
+            origin: row.origin,
+            starts_at: row.starts_at,
+            ends_at: row.ends_at,
+            state_label: row.state_label,
+            attendance: me.status.map(|code| {
+                attendance_states
+                    .iter()
+                    .find(|s| s.code == code)
+                    .map_or(code.clone(), |s| s.label.clone())
+            }),
+            content,
+            notified: me.notified,
+        });
+    }
+    Ok(out)
+}

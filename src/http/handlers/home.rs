@@ -7,6 +7,7 @@ use laravel::db::{self, col};
 use laravel::http::Json;
 use serde::Serialize;
 
+use crate::actions::register::OccurrenceRow;
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::models::{Engagement, LegalEntity, Occurrence, Payment};
@@ -14,7 +15,6 @@ use crate::permissions::{
     ENROLLMENT_WRITE, MEMBERSHIP_ADMIT, PAYMENT_RECORD, PAYOUT_MANAGE, PERSON_READ, PERSON_WRITE,
     SAFEGUARDING_MANAGE, has,
 };
-use crate::register::OccurrenceRow;
 
 /// I widget, nell'ordine predefinito.
 pub(crate) const CATALOG: &[&str] = &["lessons", "todos", "payments_today", "portal"];
@@ -190,7 +190,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Home>> {
         .map(|c| c.into_iter().filter(|w| available.contains(w)).collect())
         .unwrap_or_else(|| available.clone());
     let lessons = if widgets.iter().any(|w| w == "lessons") {
-        crate::register::today_for(&current.tenant.default_locale, me).await?
+        crate::actions::register::today_for(&current.tenant.default_locale, me).await?
     } else {
         vec![]
     };

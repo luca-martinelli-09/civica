@@ -19,7 +19,7 @@ use crate::support::time::{from_naive, to_utc};
 
 /// La regola del registro dell'offerta: quella dell'offerta, del tipo, o la predefinita.
 pub(crate) async fn policy_of(offer: Uuid) -> Result<OccurrencePolicy, AppError> {
-    let (own, of_type): (Option<Value>, Option<Value>) = crate::register::with_type(offer)
+    let (own, of_type): (Option<Value>, Option<Value>) = crate::actions::register::with_type(offer)
         .select(["o.occurrence_policy", "t.occurrence_policy"])
         .first()
         .await?
@@ -50,7 +50,7 @@ pub(crate) async fn facts(
     occurrence: Uuid,
     person: Uuid,
 ) -> Result<(Uuid, Uuid, DateTime<Utc>, NaiveDate), AppError> {
-    let enrollment = crate::register::enrollment_in(occurrence, person)
+    let enrollment = crate::actions::register::enrollment_in(occurrence, person)
         .await?
         .ok_or_else(|| AppError::OccurrenceInvalid("persona fuori dall'elenco".into()))?;
     let lesson = Occurrence::find_or_fail(occurrence).await?;
