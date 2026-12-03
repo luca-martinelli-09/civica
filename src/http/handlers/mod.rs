@@ -3,6 +3,9 @@
 pub mod access_recoveries;
 pub mod account_invitations;
 pub mod affiliation_bodies;
+pub mod api_enrollments;
+pub mod api_keys;
+pub mod api_offers;
 pub mod asset_categories;
 pub mod asset_files;
 pub mod asset_labels;

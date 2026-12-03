@@ -169,7 +169,7 @@
           "public-api"
         ],
         "summary": "Le chiavi dell'API. Permesso `api_key.manage`.",
-        "operationId": "api_v1.keys",
+        "operationId": "api_keys.index",
         "responses": {
           "200": {
             "description": "",
@@ -196,7 +196,7 @@
           "public-api"
         ],
         "summary": "Una nuova chiave con i suoi permessi. Permesso `api_key.manage`.",
-        "operationId": "api_v1.create_key",
+        "operationId": "api_keys.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -242,7 +242,7 @@
           "public-api"
         ],
         "summary": "Revoca una chiave: da subito non apre più nulla. Permesso `api_key.manage`.",
-        "operationId": "api_v1.revoke",
+        "operationId": "api_keys.revoke",
         "parameters": [
           {
             "name": "api_key",
@@ -26134,7 +26134,7 @@
           "public-api"
         ],
         "summary": "Le iscrizioni dell'ente, dalla più vecchia. Chiave con `enrollments.read`.",
-        "operationId": "api_v1.enrollments",
+        "operationId": "api_enrollments.index",
         "parameters": [
           {
             "name": "status",
@@ -26243,7 +26243,7 @@
           "public-api"
         ],
         "summary": "Le attività (offerte) dell'ente. Chiave con `offers.read`.",
-        "operationId": "api_v1.offers",
+        "operationId": "api_offers.index",
         "responses": {
           "200": {
             "description": "",

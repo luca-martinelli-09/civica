@@ -1,6 +1,5 @@
 #![recursion_limit = "256"]
 pub mod actions;
-pub mod api_v1;
 mod app;
 pub mod auth;
 pub mod backup;

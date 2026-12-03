@@ -50,10 +50,10 @@ export interface paths {
             cookie?: never;
         };
         /** Le chiavi dell'API. Permesso `api_key.manage`. */
-        get: operations["api_v1.keys"];
+        get: operations["api_keys.index"];
         put?: never;
         /** Una nuova chiave con i suoi permessi. Permesso `api_key.manage`. */
-        post: operations["api_v1.create_key"];
+        post: operations["api_keys.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -70,7 +70,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Revoca una chiave: da subito non apre più nulla. Permesso `api_key.manage`. */
-        post: operations["api_v1.revoke"];
+        post: operations["api_keys.revoke"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8195,7 +8195,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le iscrizioni dell'ente, dalla più vecchia. Chiave con `enrollments.read`. */
-        get: operations["api_v1.enrollments"];
+        get: operations["api_enrollments.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8212,7 +8212,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le attività (offerte) dell'ente. Chiave con `offers.read`. */
-        get: operations["api_v1.offers"];
+        get: operations["api_offers.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14821,7 +14821,7 @@ export interface operations {
             };
         };
     };
-    "api_v1.keys": {
+    "api_keys.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -14840,7 +14840,7 @@ export interface operations {
             };
         };
     };
-    "api_v1.create_key": {
+    "api_keys.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -14871,7 +14871,7 @@ export interface operations {
             };
         };
     };
-    "api_v1.revoke": {
+    "api_keys.revoke": {
         parameters: {
             query?: never;
             header?: never;
@@ -31450,7 +31450,7 @@ export interface operations {
             };
         };
     };
-    "api_v1.enrollments": {
+    "api_enrollments.index": {
         parameters: {
             query?: {
                 status?: string | null;
@@ -31493,7 +31493,7 @@ export interface operations {
             };
         };
     };
-    "api_v1.offers": {
+    "api_offers.index": {
         parameters: {
             query?: never;
             header?: never;

@@ -149,6 +149,10 @@ async fn integrazione_legge_le_iscrizioni_con_la_chiave(app: laravel::Applicatio
     .await;
     assert_eq!(second.body["data"].as_array().unwrap().len(), 1);
     assert!(second.body["next_cursor"].is_null());
+    // un filtro non valido è un errore, non un filtro ignorato
+    let bad = get(&ctx, &ctx.a, "/api/v1/enrollments?cursor=x", Some(&token)).await;
+    assert_eq!(bad.status, 400);
+    assert_eq!(bad.body["error"]["code"], "request.invalid");
     let names: Vec<String> = first.body["data"]
         .as_array()
         .unwrap()
@@ -199,7 +203,7 @@ async fn oltre_il_limite_al_minuto_la_chiave_aspetta(app: laravel::Application) 
     )
     .await);
     let token = key["token"].as_str().unwrap().to_owned();
-    for _ in 0..app::api_v1::RATE_PER_MINUTE {
+    for _ in 0..app::actions::api_keys::RATE_PER_MINUTE {
         assert_eq!(
             get(&ctx, &ctx.a, "/api/v1/offers", Some(&token))
                 .await
