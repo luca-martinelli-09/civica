@@ -3906,7 +3906,7 @@
           "bookings"
         ],
         "summary": "Revoca un codice d'accesso. Permesso `structure.manage`.",
-        "operationId": "checkin.revoke",
+        "operationId": "checkin_accesses.revoke",
         "parameters": [
           {
             "name": "checkin_access",
@@ -3946,7 +3946,7 @@
           "bookings"
         ],
         "summary": "Tutte le liste d'ingresso degli spazi attivi, per la pagina dell'ingresso. Permesso\n`person.read`.",
-        "operationId": "checkin.all_lists",
+        "operationId": "checkin_lists.index",
         "responses": {
           "200": {
             "description": "",
@@ -3975,7 +3975,7 @@
           "bookings"
         ],
         "summary": "Gli accessi temporanei di una lista. Permesso `structure.manage`.",
-        "operationId": "checkin.accesses",
+        "operationId": "checkin_accesses.index",
         "parameters": [
           {
             "name": "checkin_list",
@@ -4013,7 +4013,7 @@
           "bookings"
         ],
         "summary": "Nuovo codice d'accesso per i volontari della lista. Permesso `structure.manage`.",
-        "operationId": "checkin.add_access",
+        "operationId": "checkin_accesses.store",
         "parameters": [
           {
             "name": "checkin_list",
@@ -4070,7 +4070,7 @@
           "bookings"
         ],
         "summary": "Passaggio dalla segreteria. Permesso `payment.record` o `ticket.sell`.",
-        "operationId": "checkin.scan_staff",
+        "operationId": "checkin_scans.store",
         "parameters": [
           {
             "name": "checkin_list",
@@ -22286,7 +22286,7 @@
           "bookings"
         ],
         "summary": "Ingresso del volontario col codice d'accesso, senza account: vede lo spazio, la sua lista,\nquanti sono passati e l'esito della prenotazione, nient'altro.",
-        "operationId": "checkin.volunteer",
+        "operationId": "public_checkin.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22327,7 +22327,7 @@
           "bookings"
         ],
         "summary": "Le prenotazioni di oggi della lista, per controllare senza rete: codice, iniziali, persone e\ntariffe. Solo per le liste che lo permettono.",
-        "operationId": "checkin.offline_bookings",
+        "operationId": "public_checkin.bookings",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22381,7 +22381,7 @@
           "bookings"
         ],
         "summary": "Carica i passaggi fatti senza rete. Il primo che arriva vale; una prenotazione già passata resta\ncome passaggio `duplicate`, mai cancellato. Rimandare lo stesso passaggio dallo stesso\ndispositivo non cambia nulla. Vale fino a 24 ore dopo la scadenza dell'accesso.",
-        "operationId": "checkin.sync",
+        "operationId": "public_checkin.sync",
         "requestBody": {
           "content": {
             "application/json": {
@@ -24434,7 +24434,7 @@
           "bookings"
         ],
         "summary": "Le liste d'ingresso dello spazio, con passati e attesi di oggi. Permesso `person.read`.",
-        "operationId": "checkin.lists",
+        "operationId": "space_checkin_lists.index",
         "parameters": [
           {
             "name": "space",
@@ -24472,7 +24472,7 @@
           "bookings"
         ],
         "summary": "Sostituisce le liste dello spazio, per codice: una lista con passaggi non si toglie. Permesso\n`structure.manage`.",
-        "operationId": "checkin.save_lists",
+        "operationId": "space_checkin_lists.update",
         "parameters": [
           {
             "name": "space",

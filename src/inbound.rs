@@ -230,7 +230,7 @@ async fn run(
         .filter(|c| !c.is_empty())
         .ok_or_else(|| AppError::WebhookInvalid("manca il codice letto".into()))?;
     let list = list.ok_or(AppError::NotFound)?;
-    let out = crate::checkin::scan(list, &code, None, None).await?;
+    let out = crate::actions::checkin::scan(list, &code, None, None).await?;
     models::InboundHook::query()
         .filter(models::InboundHook::id.eq(id))
         .update_values(values! { last_used_at: db::raw!("now()"), uses: col("uses") + 1 })
@@ -241,10 +241,10 @@ async fn run(
 /// Il dispositivo chiama il link col codice letto: `GET /api/hooks/<segreto>?code=…`. Senza
 /// accesso: il segreto è il link.
 #[utoipa::path(get, path = "/hooks/{token}", tag = "public", params(("token" = String, Path), HookCall),
-    responses((status = 200, body = crate::checkin::ScanResult, description = "Può entrare"),
-              (status = 409, body = crate::checkin::ScanResult, description = "Già entrata"),
+    responses((status = 200, body = crate::actions::checkin::ScanResult, description = "Può entrare"),
+              (status = 409, body = crate::actions::checkin::ScanResult, description = "Già entrata"),
               (status = 404, description = "Codice o link sconosciuto"),
-              (status = 422, body = crate::checkin::ScanResult, description = "Non valida qui o oggi")))]
+              (status = 422, body = crate::actions::checkin::ScanResult, description = "Non valida qui o oggi")))]
 pub async fn call_get(
     State(state): State<AppState>,
     tenant: Tenant,
@@ -257,8 +257,8 @@ pub async fn call_get(
 /// Come la chiamata `GET`, col codice nel corpo: JSON `{"code": "…"}` o il testo letto così com'è.
 #[utoipa::path(post, path = "/hooks/{token}", tag = "public", params(("token" = String, Path), HookCall),
     request_body(content = String, description = "JSON `{\"code\": \"…\"}` o il codice come testo"),
-    responses((status = 200, body = crate::checkin::ScanResult), (status = 409, body = crate::checkin::ScanResult),
-              (status = 404, description = "Codice o link sconosciuto"), (status = 422, body = crate::checkin::ScanResult)))]
+    responses((status = 200, body = crate::actions::checkin::ScanResult), (status = 409, body = crate::actions::checkin::ScanResult),
+              (status = 404, description = "Codice o link sconosciuto"), (status = 422, body = crate::actions::checkin::ScanResult)))]
 pub async fn call_post(
     State(state): State<AppState>,
     tenant: Tenant,

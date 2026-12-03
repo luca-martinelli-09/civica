@@ -11,7 +11,6 @@ pub mod bank_files;
 pub mod booking_flow;
 pub mod booking_shares;
 pub mod bookings;
-pub mod checkin;
 mod commands;
 pub mod config_io;
 pub mod console;

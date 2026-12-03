@@ -1266,7 +1266,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Revoca un codice d'accesso. Permesso `structure.manage`. */
-        post: operations["checkin.revoke"];
+        post: operations["checkin_accesses.revoke"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1284,7 +1284,7 @@ export interface paths {
          * Tutte le liste d'ingresso degli spazi attivi, per la pagina dell'ingresso. Permesso
          *     `person.read`.
          */
-        get: operations["checkin.all_lists"];
+        get: operations["checkin_lists.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1301,10 +1301,10 @@ export interface paths {
             cookie?: never;
         };
         /** Gli accessi temporanei di una lista. Permesso `structure.manage`. */
-        get: operations["checkin.accesses"];
+        get: operations["checkin_accesses.index"];
         put?: never;
         /** Nuovo codice d'accesso per i volontari della lista. Permesso `structure.manage`. */
-        post: operations["checkin.add_access"];
+        post: operations["checkin_accesses.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1321,7 +1321,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Passaggio dalla segreteria. Permesso `payment.record` o `ticket.sell`. */
-        post: operations["checkin.scan_staff"];
+        post: operations["checkin_scans.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6896,7 +6896,7 @@ export interface paths {
          * Ingresso del volontario col codice d'accesso, senza account: vede lo spazio, la sua lista,
          *     quanti sono passati e l'esito della prenotazione, nient'altro.
          */
-        post: operations["checkin.volunteer"];
+        post: operations["public_checkin.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6916,7 +6916,7 @@ export interface paths {
          * Le prenotazioni di oggi della lista, per controllare senza rete: codice, iniziali, persone e
          *     tariffe. Solo per le liste che lo permettono.
          */
-        post: operations["checkin.offline_bookings"];
+        post: operations["public_checkin.bookings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6937,7 +6937,7 @@ export interface paths {
          *     come passaggio `duplicate`, mai cancellato. Rimandare lo stesso passaggio dallo stesso
          *     dispositivo non cambia nulla. Vale fino a 24 ore dopo la scadenza dell'accesso.
          */
-        post: operations["checkin.sync"];
+        post: operations["public_checkin.sync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7605,12 +7605,12 @@ export interface paths {
             cookie?: never;
         };
         /** Le liste d'ingresso dello spazio, con passati e attesi di oggi. Permesso `person.read`. */
-        get: operations["checkin.lists"];
+        get: operations["space_checkin_lists.index"];
         /**
          * Sostituisce le liste dello spazio, per codice: una lista con passaggi non si toglie. Permesso
          *     `structure.manage`.
          */
-        put: operations["checkin.save_lists"];
+        put: operations["space_checkin_lists.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -17276,7 +17276,7 @@ export interface operations {
             };
         };
     };
-    "checkin.revoke": {
+    "checkin_accesses.revoke": {
         parameters: {
             query?: never;
             header?: never;
@@ -17303,7 +17303,7 @@ export interface operations {
             };
         };
     };
-    "checkin.all_lists": {
+    "checkin_lists.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -17322,7 +17322,7 @@ export interface operations {
             };
         };
     };
-    "checkin.accesses": {
+    "checkin_accesses.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -17343,7 +17343,7 @@ export interface operations {
             };
         };
     };
-    "checkin.add_access": {
+    "checkin_accesses.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -17376,7 +17376,7 @@ export interface operations {
             };
         };
     };
-    "checkin.scan_staff": {
+    "checkin_scans.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -28907,7 +28907,7 @@ export interface operations {
             };
         };
     };
-    "checkin.volunteer": {
+    "public_checkin.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -28939,7 +28939,7 @@ export interface operations {
             };
         };
     };
-    "checkin.offline_bookings": {
+    "public_checkin.bookings": {
         parameters: {
             query?: never;
             header?: never;
@@ -28978,7 +28978,7 @@ export interface operations {
             };
         };
     };
-    "checkin.sync": {
+    "public_checkin.sync": {
         parameters: {
             query?: never;
             header?: never;
@@ -30333,7 +30333,7 @@ export interface operations {
             };
         };
     };
-    "checkin.lists": {
+    "space_checkin_lists.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -30354,7 +30354,7 @@ export interface operations {
             };
         };
     };
-    "checkin.save_lists": {
+    "space_checkin_lists.update": {
         parameters: {
             query?: never;
             header?: never;

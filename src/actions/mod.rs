@@ -5,6 +5,7 @@ pub mod affiliations;
 pub mod bank;
 pub mod branding;
 pub mod charges;
+pub mod checkin;
 pub mod checks;
 pub mod conditions;
 pub mod config;
