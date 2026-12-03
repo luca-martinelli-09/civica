@@ -1336,7 +1336,7 @@ export interface paths {
             cookie?: never;
         };
         /** I compensi registrati. Permesso `person.read`. */
-        get: operations["staff.compensations"];
+        get: operations["compensations.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1931,10 +1931,10 @@ export interface paths {
             cookie?: never;
         };
         /** Gli incarichi, quelli in corso per primi. Permesso `person.read`. */
-        get: operations["staff.list"];
+        get: operations["engagements.index"];
         put?: never;
         /** Nuovo incarico. Permesso `staff.manage`. */
-        post: operations["staff.create"];
+        post: operations["engagements.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1950,7 +1950,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un incarico. Permesso `staff.manage`. */
-        put: operations["staff.update"];
+        put: operations["engagements.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1969,7 +1969,7 @@ export interface paths {
          * Il compenso di un periodo calcolato dal registro, da controllare prima di salvarlo.
          *     Permesso `staff.manage`.
          */
-        get: operations["staff.preview"];
+        get: operations["compensation_previews.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1988,7 +1988,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Registra il compenso di un periodo (una volta per periodo). Permesso `staff.manage`. */
-        post: operations["staff.compensate"];
+        post: operations["engagement_compensations.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2008,7 +2008,7 @@ export interface paths {
          * Emette la lettera d'incarico dal modello `lettera-incarico`: la presa visione si rifà da capo.
          *     Permesso `staff.manage`.
          */
-        post: operations["staff.letter"];
+        post: operations["engagement_letters.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4796,7 +4796,7 @@ export interface paths {
          * Il tesoriere verifica l'IBAN (con chi l'ha comunicato, fuori dal gestionale): da qui vale per
          *     i bonifici. Chi l'ha inserito non lo verifica. Permesso `payout.manage`.
          */
-        post: operations["staff.verify"];
+        post: operations["payee_accounts.verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4908,14 +4908,14 @@ export interface paths {
             cookie?: never;
         };
         /** Le distinte dei bonifici. Permesso `payout.manage`. */
-        get: operations["staff.batches"];
+        get: operations["payout_batches.index"];
         put?: never;
         /**
          * Prepara la distinta dei bonifici: i compensi non pagati dell'entità, per chi ha un IBAN
          *     valido e verificato dal tesoriere; gli altri restano fuori con il motivo. Permesso
          *     `payout.manage`.
          */
-        post: operations["staff.prepare"];
+        post: operations["payout_batches.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4933,7 +4933,7 @@ export interface paths {
          * Il file pain.001.001.09 della distinta, da caricare nell'home banking dell'entità.
          *     Permesso `payout.manage`.
          */
-        get: operations["staff.xml"];
+        get: operations["payout_batches.xml"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5573,13 +5573,13 @@ export interface paths {
             cookie?: never;
         };
         /** Il conto valido del collaboratore (solo le ultime cifre). Lo staff o la persona stessa. */
-        get: operations["staff.payee_account"];
+        get: operations["person_payee_accounts.show"];
         put?: never;
         /**
          * Nuovo IBAN del collaboratore: sostituisce il precedente e non vale per i bonifici finché il
          *     tesoriere non lo verifica. Lo staff o la persona stessa.
          */
-        post: operations["staff.set_payee_account"];
+        post: operations["person_payee_accounts.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6088,7 +6088,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli incarichi di chi accede, con la lettera da leggere. Basta l'accesso. */
-        get: operations["staff.portal"];
+        get: operations["portal_engagements.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6107,7 +6107,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Presa visione della lettera d'incarico, dal portale di chi ha l'incarico. Basta l'accesso. */
-        post: operations["staff.acknowledge"];
+        post: operations["portal_engagements.acknowledge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7744,7 +7744,7 @@ export interface paths {
          * I ruoli dello staff (elenco `staff_roles`, creato alla prima occorrenza). Permesso
          *     `person.read`.
          */
-        get: operations["staff.roles"];
+        get: operations["staff_roles.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -17401,7 +17401,7 @@ export interface operations {
             };
         };
     };
-    "staff.compensations": {
+    "compensations.index": {
         parameters: {
             query?: {
                 /** @description Solo quelli non ancora in una distinta. */
@@ -18671,7 +18671,7 @@ export interface operations {
             };
         };
     };
-    "staff.list": {
+    "engagements.index": {
         parameters: {
             query?: {
                 person_id?: string | null;
@@ -18692,7 +18692,7 @@ export interface operations {
             };
         };
     };
-    "staff.create": {
+    "engagements.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -18724,7 +18724,7 @@ export interface operations {
             };
         };
     };
-    "staff.update": {
+    "engagements.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -18763,7 +18763,7 @@ export interface operations {
             };
         };
     };
-    "staff.preview": {
+    "compensation_previews.show": {
         parameters: {
             query: {
                 from: string;
@@ -18787,7 +18787,7 @@ export interface operations {
             };
         };
     };
-    "staff.compensate": {
+    "engagement_compensations.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -18820,7 +18820,7 @@ export interface operations {
             };
         };
     };
-    "staff.letter": {
+    "engagement_letters.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -24747,7 +24747,7 @@ export interface operations {
             };
         };
     };
-    "staff.verify": {
+    "payee_accounts.verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -24962,7 +24962,7 @@ export interface operations {
             };
         };
     };
-    "staff.batches": {
+    "payout_batches.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -24981,7 +24981,7 @@ export interface operations {
             };
         };
     };
-    "staff.prepare": {
+    "payout_batches.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -25012,7 +25012,7 @@ export interface operations {
             };
         };
     };
-    "staff.xml": {
+    "payout_batches.xml": {
         parameters: {
             query?: never;
             header?: never;
@@ -26468,7 +26468,7 @@ export interface operations {
             };
         };
     };
-    "staff.payee_account": {
+    "person_payee_accounts.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -26489,7 +26489,7 @@ export interface operations {
             };
         };
     };
-    "staff.set_payee_account": {
+    "person_payee_accounts.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -27305,7 +27305,7 @@ export interface operations {
             };
         };
     };
-    "staff.portal": {
+    "portal_engagements.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27324,7 +27324,7 @@ export interface operations {
             };
         };
     };
-    "staff.acknowledge": {
+    "portal_engagements.acknowledge": {
         parameters: {
             query?: never;
             header?: never;
@@ -30552,7 +30552,7 @@ export interface operations {
             };
         };
     };
-    "staff.roles": {
+    "staff_roles.index": {
         parameters: {
             query?: never;
             header?: never;

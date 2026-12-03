@@ -4117,7 +4117,7 @@
           "staff"
         ],
         "summary": "I compensi registrati. Permesso `person.read`.",
-        "operationId": "staff.compensations",
+        "operationId": "compensations.index",
         "parameters": [
           {
             "name": "unpaid",
@@ -6002,7 +6002,7 @@
           "staff"
         ],
         "summary": "Gli incarichi, quelli in corso per primi. Permesso `person.read`.",
-        "operationId": "staff.list",
+        "operationId": "engagements.index",
         "parameters": [
           {
             "name": "person_id",
@@ -6043,7 +6043,7 @@
           "staff"
         ],
         "summary": "Nuovo incarico. Permesso `staff.manage`.",
-        "operationId": "staff.create",
+        "operationId": "engagements.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -6089,7 +6089,7 @@
           "staff"
         ],
         "summary": "Modifica un incarico. Permesso `staff.manage`.",
-        "operationId": "staff.update",
+        "operationId": "engagements.update",
         "parameters": [
           {
             "name": "engagement",
@@ -6149,7 +6149,7 @@
           "staff"
         ],
         "summary": "Il compenso di un periodo calcolato dal registro, da controllare prima di salvarlo.\nPermesso `staff.manage`.",
-        "operationId": "staff.preview",
+        "operationId": "compensation_previews.show",
         "parameters": [
           {
             "name": "engagement",
@@ -6204,7 +6204,7 @@
           "staff"
         ],
         "summary": "Registra il compenso di un periodo (una volta per periodo). Permesso `staff.manage`.",
-        "operationId": "staff.compensate",
+        "operationId": "engagement_compensations.store",
         "parameters": [
           {
             "name": "engagement",
@@ -6261,7 +6261,7 @@
           "staff"
         ],
         "summary": "Emette la lettera d'incarico dal modello `lettera-incarico`: la presa visione si rifà da capo.\nPermesso `staff.manage`.",
-        "operationId": "staff.letter",
+        "operationId": "engagement_letters.store",
         "parameters": [
           {
             "name": "engagement",
@@ -15890,7 +15890,7 @@
           "staff"
         ],
         "summary": "Il tesoriere verifica l'IBAN (con chi l'ha comunicato, fuori dal gestionale): da qui vale per\ni bonifici. Chi l'ha inserito non lo verifica. Permesso `payout.manage`.",
-        "operationId": "staff.verify",
+        "operationId": "payee_accounts.verify",
         "parameters": [
           {
             "name": "payee_account",
@@ -16213,7 +16213,7 @@
           "staff"
         ],
         "summary": "Le distinte dei bonifici. Permesso `payout.manage`.",
-        "operationId": "staff.batches",
+        "operationId": "payout_batches.index",
         "responses": {
           "200": {
             "description": "",
@@ -16240,7 +16240,7 @@
           "staff"
         ],
         "summary": "Prepara la distinta dei bonifici: i compensi non pagati dell'entità, per chi ha un IBAN\nvalido e verificato dal tesoriere; gli altri restano fuori con il motivo. Permesso\n`payout.manage`.",
-        "operationId": "staff.prepare",
+        "operationId": "payout_batches.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -16286,7 +16286,7 @@
           "staff"
         ],
         "summary": "Il file pain.001.001.09 della distinta, da caricare nell'home banking dell'entità.\nPermesso `payout.manage`.",
-        "operationId": "staff.xml",
+        "operationId": "payout_batches.xml",
         "parameters": [
           {
             "name": "payout_batch",
@@ -18547,7 +18547,7 @@
           "staff"
         ],
         "summary": "Il conto valido del collaboratore (solo le ultime cifre). Lo staff o la persona stessa.",
-        "operationId": "staff.payee_account",
+        "operationId": "person_payee_accounts.show",
         "parameters": [
           {
             "name": "person",
@@ -18589,7 +18589,7 @@
           "staff"
         ],
         "summary": "Nuovo IBAN del collaboratore: sostituisce il precedente e non vale per i bonifici finché il\ntesoriere non lo verifica. Lo staff o la persona stessa.",
-        "operationId": "staff.set_payee_account",
+        "operationId": "person_payee_accounts.store",
         "parameters": [
           {
             "name": "person",
@@ -19831,7 +19831,7 @@
           "portal"
         ],
         "summary": "Gli incarichi di chi accede, con la lettera da leggere. Basta l'accesso.",
-        "operationId": "staff.portal",
+        "operationId": "portal_engagements.index",
         "responses": {
           "200": {
             "description": "",
@@ -19860,7 +19860,7 @@
           "portal"
         ],
         "summary": "Presa visione della lettera d'incarico, dal portale di chi ha l'incarico. Basta l'accesso.",
-        "operationId": "staff.acknowledge",
+        "operationId": "portal_engagements.acknowledge",
         "parameters": [
           {
             "name": "engagement",
@@ -24845,7 +24845,7 @@
           "staff"
         ],
         "summary": "I ruoli dello staff (elenco `staff_roles`, creato alla prima occorrenza). Permesso\n`person.read`.",
-        "operationId": "staff.roles",
+        "operationId": "staff_roles.index",
         "responses": {
           "200": {
             "description": "",

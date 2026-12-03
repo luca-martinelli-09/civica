@@ -57,7 +57,6 @@ pub mod space_periods;
 pub mod space_rates;
 pub mod sql;
 pub mod sso;
-pub mod staff;
 pub mod stocktake;
 pub mod support;
 pub mod tabular;
