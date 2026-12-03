@@ -2786,10 +2786,10 @@ export interface paths {
          * Il dispositivo chiama il link col codice letto: `GET /api/hooks/<segreto>?code=…`. Senza
          *     accesso: il segreto è il link.
          */
-        get: operations["inbound.call_get"];
+        get: operations["inbound_hook_calls.show"];
         put?: never;
         /** Come la chiamata `GET`, col codice nel corpo: JSON `{"code": "…"}` o il testo letto così com'è. */
-        post: operations["inbound.call_post"];
+        post: operations["inbound_hook_calls.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2884,10 +2884,10 @@ export interface paths {
             cookie?: never;
         };
         /** I webhook in entrata dell'ente. Permesso `webhook.manage`. */
-        get: operations["inbound.list"];
+        get: operations["inbound_hooks.index"];
         put?: never;
         /** Nuovo webhook in entrata: restituisce il link, una volta sola. Permesso `webhook.manage`. */
-        post: operations["inbound.create"];
+        post: operations["inbound_hooks.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2906,10 +2906,10 @@ export interface paths {
          * Attiva o disattiva un webhook in entrata: disattivato, il link non fa più nulla. Permesso
          *     `webhook.manage`.
          */
-        put: operations["inbound.set_active"];
+        put: operations["inbound_hooks.update"];
         post?: never;
         /** Toglie un webhook in entrata. Permesso `webhook.manage`. */
-        delete: operations["inbound.remove"];
+        delete: operations["inbound_hooks.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -20321,7 +20321,7 @@ export interface operations {
             };
         };
     };
-    "inbound.call_get": {
+    "inbound_hook_calls.show": {
         parameters: {
             query?: {
                 /** @description Il codice letto dal dispositivo (o il link della prenotazione). */
@@ -20371,7 +20371,7 @@ export interface operations {
             };
         };
     };
-    "inbound.call_post": {
+    "inbound_hook_calls.store": {
         parameters: {
             query?: {
                 /** @description Il codice letto dal dispositivo (o il link della prenotazione). */
@@ -20598,7 +20598,7 @@ export interface operations {
             };
         };
     };
-    "inbound.list": {
+    "inbound_hooks.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -20617,7 +20617,7 @@ export interface operations {
             };
         };
     };
-    "inbound.create": {
+    "inbound_hooks.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -20649,7 +20649,7 @@ export interface operations {
             };
         };
     };
-    "inbound.set_active": {
+    "inbound_hooks.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -20680,7 +20680,7 @@ export interface operations {
             };
         };
     };
-    "inbound.remove": {
+    "inbound_hooks.destroy": {
         parameters: {
             query?: never;
             header?: never;

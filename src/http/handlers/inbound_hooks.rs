@@ -1,22 +1,16 @@
 //! Webhook in entrata: un link segreto che un dispositivo chiama per fare un'azione nel
 //! gestionale, senza accesso e senza firmare nulla (un lettore QR o NFC sa solo chiamare un
 //! indirizzo). Il segreto è nel link: se ne salva solo l'hash, si mostra una volta sola e si
-//! revoca disattivandolo. L'azione per ora è far passare una prenotazione da una lista
-//! d'ingresso: il dispositivo manda il codice letto (`?code=` o nel corpo) e la risposta dice se
-//! può entrare, con lo stato HTTP che un lettore sa interpretare (200 entra, 409 già entrata,
-//! 404 sconosciuta, 422 non valida qui).
+//! revoca disattivandolo. La chiamata del dispositivo è in `inbound_hook_calls`.
 
-use crate::State;
-use axum::Json;
-use axum::extract::{Path, Query};
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
-use laravel::auth::Authorizable as _;
-use laravel::db::{self, col, values};
+use laravel::db::{self, col};
+use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
+use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
 use laravel::time::Timestamp;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -25,9 +19,8 @@ use crate::auth::{CurrentAccount, new_token};
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, InboundHookPolicy};
 use crate::support::time::to_utc;
-use crate::tenancy::Tenant;
 
-fn hash(token: &str) -> Vec<u8> {
+pub(crate) fn hash(token: &str) -> Vec<u8> {
     Sha256::digest(token.trim().as_bytes()).to_vec()
 }
 
@@ -49,7 +42,7 @@ pub struct InboundHook {
 /// I webhook in entrata dell'ente. Permesso `webhook.manage`.
 #[utoipa::path(get, path = "/inbound-hooks", tag = "webhooks", security(("session" = [])),
     responses((status = 200, body = Vec<InboundHook>)))]
-pub async fn list(current: CurrentAccount) -> Result<Json<Vec<InboundHook>>, AppError> {
+pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<InboundHook>>> {
     current.authorize(InboundHookPolicy::manage, ()).await?;
     #[derive(db::FromRow)]
     struct Row {
@@ -99,7 +92,9 @@ pub async fn list(current: CurrentAccount) -> Result<Json<Vec<InboundHook>>, App
     ))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct InboundHookInput {
     pub name: String,
     /// `checkin`.
@@ -118,18 +113,18 @@ pub struct NewInboundHook {
 #[utoipa::path(post, path = "/inbound-hooks", tag = "webhooks", request_body = InboundHookInput,
     security(("session" = [])),
     responses((status = 201, body = NewInboundHook), (status = 400, body = ErrorBody, description = "`webhook.invalid` (con `detail`)")))]
-pub async fn create(
-    State(state): State<AppState>,
+pub async fn store(
+    state: Inject<AppState>,
     current: CurrentAccount,
-    headers: axum::http::HeaderMap,
-    Json(h): Json<InboundHookInput>,
-) -> Result<(StatusCode, Json<NewInboundHook>), AppError> {
+    headers: HeaderMap,
+    Valid(h): Valid<InboundHookInput>,
+) -> laravel::Result<Created<NewInboundHook>> {
     let invalid = |d: &str| AppError::WebhookInvalid(d.into());
     if h.name.trim().is_empty() {
-        return Err(invalid("nome"));
+        return Err(invalid("nome").into());
     }
     if h.action != "checkin" || h.checkin_list_id.is_none() {
-        return Err(invalid("azione: ingresso da una lista"));
+        return Err(invalid("azione: ingresso da una lista").into());
     }
     current.authorize(InboundHookPolicy::manage, ()).await?;
     let token = new_token();
@@ -146,16 +141,15 @@ pub async fn create(
     })?
     .id;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    Ok((
-        StatusCode::CREATED,
-        Json(NewInboundHook {
-            id,
-            url: format!("{origin}/api/hooks/{token}"),
-        }),
-    ))
+    Ok(Created(NewInboundHook {
+        id,
+        url: format!("{origin}/api/hooks/{token}"),
+    }))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct InboundHookActive {
     pub active: bool,
 }
@@ -165,112 +159,36 @@ pub struct InboundHookActive {
 #[utoipa::path(put, path = "/inbound-hooks/{inbound_hook}", tag = "webhooks", params(("inbound_hook" = Uuid, Path)),
     request_body = InboundHookActive, security(("session" = [])),
     responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn set_active(
+pub async fn update(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(a): Json<InboundHookActive>,
-) -> Result<StatusCode, AppError> {
+    Params(id): Params<Uuid>,
+    Valid(a): Valid<InboundHookActive>,
+) -> laravel::Result<NoContent> {
     current.authorize(InboundHookPolicy::manage, ()).await?;
     let done = update!(models::InboundHook::query().filter(models::InboundHook::id.eq(id)) {
         active: a.active,
     })
     .await?;
     if done == 0 {
-        return Err(AppError::NotFound);
+        return Err(AppError::NotFound.into());
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// Toglie un webhook in entrata. Permesso `webhook.manage`.
 #[utoipa::path(delete, path = "/inbound-hooks/{inbound_hook}", tag = "webhooks", params(("inbound_hook" = Uuid, Path)),
     security(("session" = [])), responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn remove(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
     current.authorize(InboundHookPolicy::manage, ()).await?;
     let done = models::InboundHook::query()
         .filter(models::InboundHook::id.eq(id))
         .delete()
         .await?;
     if done == 0 {
-        return Err(AppError::NotFound);
+        return Err(AppError::NotFound.into());
     }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Deserialize, utoipa::IntoParams, utoipa::ToSchema)]
-pub struct HookCall {
-    /// Il codice letto dal dispositivo (o il link della prenotazione).
-    pub code: Option<String>,
-}
-
-/// Lo stato HTTP dell'esito, per i lettori che guardano solo quello.
-fn status_of(result: &str) -> StatusCode {
-    match result {
-        "ok" => StatusCode::OK,
-        "already" => StatusCode::CONFLICT,
-        "unknown" => StatusCode::NOT_FOUND,
-        _ => StatusCode::UNPROCESSABLE_ENTITY,
-    }
-}
-
-async fn run(
-    _state: &AppState,
-    _tenant: &Tenant,
-    token: &str,
-    code: Option<String>,
-) -> Result<Response, AppError> {
-    let hook = models::InboundHook::query()
-        .filter(models::InboundHook::token_hash.eq(hash(token)))
-        .filter(models::InboundHook::active.eq(true) & models::InboundHook::action.eq("checkin"))
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let (id, list) = (hook.id, hook.checkin_list_id);
-    let code = code
-        .map(|c| c.trim().to_owned())
-        .filter(|c| !c.is_empty())
-        .ok_or_else(|| AppError::WebhookInvalid("manca il codice letto".into()))?;
-    let list = list.ok_or(AppError::NotFound)?;
-    let out = crate::actions::checkin::scan(list, &code, None, None).await?;
-    models::InboundHook::query()
-        .filter(models::InboundHook::id.eq(id))
-        .update_values(values! { last_used_at: db::raw!("now()"), uses: col("uses") + 1 })
-        .await?;
-    Ok((status_of(&out.result), Json(out)).into_response())
-}
-
-/// Il dispositivo chiama il link col codice letto: `GET /api/hooks/<segreto>?code=…`. Senza
-/// accesso: il segreto è il link.
-#[utoipa::path(get, path = "/hooks/{token}", tag = "public", params(("token" = String, Path), HookCall),
-    responses((status = 200, body = crate::actions::checkin::ScanResult, description = "Può entrare"),
-              (status = 409, body = crate::actions::checkin::ScanResult, description = "Già entrata"),
-              (status = 404, description = "Codice o link sconosciuto"),
-              (status = 422, body = crate::actions::checkin::ScanResult, description = "Non valida qui o oggi")))]
-pub async fn call_get(
-    State(state): State<AppState>,
-    tenant: Tenant,
-    Path(token): Path<String>,
-    Query(q): Query<HookCall>,
-) -> Result<Response, AppError> {
-    run(&state, &tenant, &token, q.code).await
-}
-
-/// Come la chiamata `GET`, col codice nel corpo: JSON `{"code": "…"}` o il testo letto così com'è.
-#[utoipa::path(post, path = "/hooks/{token}", tag = "public", params(("token" = String, Path), HookCall),
-    request_body(content = String, description = "JSON `{\"code\": \"…\"}` o il codice come testo"),
-    responses((status = 200, body = crate::actions::checkin::ScanResult), (status = 409, body = crate::actions::checkin::ScanResult),
-              (status = 404, description = "Codice o link sconosciuto"), (status = 422, body = crate::actions::checkin::ScanResult)))]
-pub async fn call_post(
-    State(state): State<AppState>,
-    tenant: Tenant,
-    Path(token): Path<String>,
-    Query(q): Query<HookCall>,
-    body: String,
-) -> Result<Response, AppError> {
-    let code = q.code.or_else(|| {
-        serde_json::from_str::<HookCall>(&body)
-            .ok()
-            .and_then(|c| c.code)
-            .or_else(|| Some(body.trim().to_owned()))
-    });
-    run(&state, &tenant, &token, code).await
+    Ok(NoContent)
 }

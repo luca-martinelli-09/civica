@@ -59,6 +59,8 @@ pub mod fiscal_documents;
 pub mod guardianships;
 pub mod handoffs;
 pub mod holidays;
+pub mod inbound_hook_calls;
+pub mod inbound_hooks;
 pub mod installment_plans;
 pub mod invoices;
 pub mod issued_document_signatures;

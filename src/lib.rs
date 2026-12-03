@@ -30,7 +30,6 @@ pub mod home;
 pub mod http;
 pub mod i18n;
 pub mod imports;
-pub mod inbound;
 pub mod inventory;
 pub mod jobs;
 pub mod layouts;

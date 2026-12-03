@@ -8667,7 +8667,7 @@
           "public"
         ],
         "summary": "Il dispositivo chiama il link col codice letto: `GET /api/hooks/<segreto>?code=…`. Senza\naccesso: il segreto è il link.",
-        "operationId": "inbound.call_get",
+        "operationId": "inbound_hook_calls.show",
         "parameters": [
           {
             "name": "token",
@@ -8731,7 +8731,7 @@
           "public"
         ],
         "summary": "Come la chiamata `GET`, col codice nel corpo: JSON `{\"code\": \"…\"}` o il testo letto così com'è.",
-        "operationId": "inbound.call_post",
+        "operationId": "inbound_hook_calls.store",
         "parameters": [
           {
             "name": "token",
@@ -9087,7 +9087,7 @@
           "webhooks"
         ],
         "summary": "I webhook in entrata dell'ente. Permesso `webhook.manage`.",
-        "operationId": "inbound.list",
+        "operationId": "inbound_hooks.index",
         "responses": {
           "200": {
             "description": "",
@@ -9114,7 +9114,7 @@
           "webhooks"
         ],
         "summary": "Nuovo webhook in entrata: restituisce il link, una volta sola. Permesso `webhook.manage`.",
-        "operationId": "inbound.create",
+        "operationId": "inbound_hooks.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9160,7 +9160,7 @@
           "webhooks"
         ],
         "summary": "Attiva o disattiva un webhook in entrata: disattivato, il link non fa più nulla. Permesso\n`webhook.manage`.",
-        "operationId": "inbound.set_active",
+        "operationId": "inbound_hooks.update",
         "parameters": [
           {
             "name": "inbound_hook",
@@ -9208,7 +9208,7 @@
           "webhooks"
         ],
         "summary": "Toglie un webhook in entrata. Permesso `webhook.manage`.",
-        "operationId": "inbound.remove",
+        "operationId": "inbound_hooks.destroy",
         "parameters": [
           {
             "name": "inbound_hook",

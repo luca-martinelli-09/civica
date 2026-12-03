@@ -19,27 +19,28 @@ use crate::http::handlers::{
     enrollment_signatures, enrollment_suspensions, enrollment_transfers,
     enrollment_withdrawal_previews, enrollment_withdrawals, estimates, expense_attachments,
     expenses, fake_checkouts, fake_webhooks, family_signups, fiscal_credit_notes, fiscal_documents,
-    guardianships, handoffs, holidays, installment_plans, invoices, issued_document_signatures,
-    issued_documents, lapsing_memberships, legal_entities, membership_applications,
-    membership_book, membership_categories, membership_fees, membership_periods,
-    membership_ratifications, membership_renewals, membership_status_rules, membership_types,
-    memberships, merges, movements, my_locale, national_holidays, not_duplicates, notes, notices,
-    offer_addons, offer_enrollment_bulk, offer_enrollments, offer_options, offer_pass_rules,
-    offer_prices, offer_requirements, offer_rule_previews, offer_type_requirements, offer_types,
-    offers, online_payments, option_lists, organization_estimates, organization_invoices,
-    organizations, payment_receipts, payment_refunds, payment_voids, payments, person_access,
-    person_anonymizations, person_cards, person_charges, person_checks, person_conditions,
-    person_consents, person_credit, person_custom_values, person_data_exports, person_documents,
-    person_exports, person_imports, person_issued_documents, person_labels, person_passes,
-    person_payments, person_relations, person_relationships, person_standing_groups,
-    person_tax_summary, persons, portal_document_files, portal_document_requests, price_lists,
-    price_rules, profiles, public_checkin, public_documents, public_widget_origins, public_widgets,
-    relation_types, relationship_types, resolved_terms, revenue_categories, revenue_natures,
-    role_assignments, roles, search, seasons, section_revenue, site, space_checkin_lists,
-    space_closures, space_occupations, spaces, standing_group_members, standing_groups,
-    stripe_onboardings, stripe_webhooks, structure, tags, tax_rules, tax_summaries, tenant_exports,
-    tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units,
-    widget_origins, widgets,
+    guardianships, handoffs, holidays, inbound_hook_calls, inbound_hooks, installment_plans,
+    invoices, issued_document_signatures, issued_documents, lapsing_memberships, legal_entities,
+    membership_applications, membership_book, membership_categories, membership_fees,
+    membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
+    membership_types, memberships, merges, movements, my_locale, national_holidays, not_duplicates,
+    notes, notices, offer_addons, offer_enrollment_bulk, offer_enrollments, offer_options,
+    offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews,
+    offer_type_requirements, offer_types, offers, online_payments, option_lists,
+    organization_estimates, organization_invoices, organizations, payment_receipts,
+    payment_refunds, payment_voids, payments, person_access, person_anonymizations, person_cards,
+    person_charges, person_checks, person_conditions, person_consents, person_credit,
+    person_custom_values, person_data_exports, person_documents, person_exports, person_imports,
+    person_issued_documents, person_labels, person_passes, person_payments, person_relations,
+    person_relationships, person_standing_groups, person_tax_summary, persons,
+    portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
+    public_checkin, public_documents, public_widget_origins, public_widgets, relation_types,
+    relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
+    roles, search, seasons, section_revenue, site, space_checkin_lists, space_closures,
+    space_occupations, spaces, standing_group_members, standing_groups, stripe_onboardings,
+    stripe_webhooks, structure, tags, tax_rules, tax_summaries, tenant_exports, tenant_language,
+    tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units, widget_origins,
+    widgets,
 };
 use crate::*;
 
@@ -238,7 +239,7 @@ fn event_routes() -> Api {
         .routes(routes!(public_checkin::store))
         .routes(routes!(public_checkin::bookings))
         .routes(routes!(checkin_lists::index))
-        .routes(routes!(inbound::call_get, inbound::call_post))
+        .routes(routes!(inbound_hook_calls::show, inbound_hook_calls::store))
         .routes(routes!(public_checkin::sync))
 }
 
@@ -468,8 +469,8 @@ fn routes_3() -> Api {
         .routes(routes!(bookings::set_status))
         .routes(routes!(bookings::export))
         .routes(routes!(price_lists::index, price_lists::store))
-        .routes(routes!(inbound::list, inbound::create))
-        .routes(routes!(inbound::set_active, inbound::remove))
+        .routes(routes!(inbound_hooks::index, inbound_hooks::store))
+        .routes(routes!(inbound_hooks::update, inbound_hooks::destroy))
         .routes(routes!(price_lists::update, price_lists::destroy))
         .routes(routes!(offer_pass_rules::show, offer_pass_rules::update))
         .routes(routes!(person_passes::index))
