@@ -635,3 +635,39 @@ in `src/actions/<dominio>.rs`; corpi con `Valid<T>`, query con `#[laravel::query
   (`asset_file_routes`, stesso limite del corpo); il webhook dei rimbalzi resta col segreto
   nell'intestazione e il corpo letto con `Valid`; PDF, verbali e file restano risposte costruite a
   mano.
+- Accesso e piattaforma (gruppo 7): accesso con password, uscita e `/me`, verifica in due
+  passaggi, passkey, reimpostazione della password, link di accesso e inviti, console della
+  piattaforma e accessi di supporto, recupero dell'accesso, SSO, OAuth, attivazione self-service,
+  reti di enti, portale, API pubblica. Risorse: `sessions` (store, destroy), `me` (show),
+  `two_factor` (show, setup, enable, disable, verify), `two_factor_recovery_codes`, `passkeys`
+  (index, start, store, destroy), `passkey_logins` (start, store), `password_resets` (store,
+  confirm), `magic_links` (store, confirm), `account_invitations` (store, accept),
+  `platform_sessions`, `platform_tenants` (index, update_status), `platform_tenant_accounts`,
+  `support_accesses` (index, store, claim), `login_failures`, `access_recoveries` (index, store,
+  complete), `public_access_recoveries` (show, object), `sso_providers`, `sso_logins` (start,
+  callback), `sso_dev` (show, authorize), `oauth` (metadati, register, token, revoke),
+  `oauth_authorizations`, `oauth_grants`, `signups`, `networks`, `network_invitations`,
+  `network_memberships`, `portal_family`, `portal_people`, `portal_register`, `portal_absences`,
+  `portal_recoveries`, `portal_tax_summary`, `portal_fiscal_documents`, `portal_payments`,
+  `portal_cards` (index, pdf), `public_cards`, `portal_offers`, `public_offers` (index,
+  calendar), `portal_offer_notices`, `portal_enrollments`, `portal_person_documents`,
+  `api_enrollments`, `api_offers`, `api_keys` (index, store, revoke); azioni `two_factor`,
+  `passkeys`, `accounts`, `sso` (con `Sso` dello stato), `oauth` (`issuer`, `bearer`), `signups`
+  (`DPA_VERSION`), `portal` (famiglia, offerte aperte, informative), `api_keys` (controllo della
+  chiave, `RATE_PER_MINUTE`), `tenant_modules`. Note: `auth.rs` resta (non è più un'area): tiene
+  `CurrentAccount`, password, token, `log_in` e ora anche l'estrattore `Operator` della console;
+  `origin` passa in `tenancy`; niente binding del modello (`Params<Uuid>` filtrati per account,
+  ente o famiglia, `Params<String>` per token e codici); controlli, limiti di frequenza (scritti
+  fuori dalla transazione), cookie e ordine dei controlli di accesso, 2FA, passkey e SSO sono gli
+  stessi; gli ingressi senza sessione che aprono una sessione, cambiano una password o creano un
+  ente (accesso, secondo passaggio, link di accesso, reimpostazione, invito, passkey, console,
+  attivazione) leggono il corpo con `Json` di Laravel e non con `Valid`, che accetta anche i
+  moduli di un altro sito: restano solo JSON (415), come con axum; le credenziali WebAuthn si leggono come `Value` nell'input e si convertono per prime
+  nell'handler (400 `request.invalid` se malformate); la decisione OAuth (`flatten`) si legge con
+  `request.json()`; le rotte RFC di OAuth restano con `Form` e `Json` di axum e `OAuthError`; il
+  modulo del fornitore SSO di sviluppo si legge con `Valid` (form); le query dell'API pubblica
+  restano severe (testo convertito nell'handler: un filtro non valido è ancora un 400) mentre
+  `hours` degli accessi falliti e `year` del riepilogo 730 del portale sono tolleranti; nel
+  riordino finale `PersonInput` passa in `actions::persons`, `MODULES` in
+  `actions::tenant_modules` e `yes` in `support`, così `src/actions/` non dipende più dagli
+  handler; `mcp.rs` resta dov'è.
