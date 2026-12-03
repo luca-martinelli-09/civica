@@ -56,7 +56,8 @@ use crate::http::handlers::{
     staff_roles, staff_thresholds, standing_group_members, standing_groups, stripe_onboardings,
     stripe_webhooks, structure, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching,
     template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
-    trashed_persons, unit_types, units, volunteer_coverage, webhooks, widget_origins, widgets,
+    trashed_persons, two_factor, two_factor_recovery_codes, unit_types, units, volunteer_coverage,
+    webhooks, widget_origins, widgets,
 };
 use crate::*;
 
@@ -306,12 +307,12 @@ fn routes_1() -> Api {
         .routes(routes!(recovery::magic_link_confirm))
         .routes(routes!(recovery::invite))
         .routes(routes!(recovery::invitation_accept))
-        .routes(routes!(twofa::status))
-        .routes(routes!(twofa::setup))
-        .routes(routes!(twofa::enable))
-        .routes(routes!(twofa::regenerate_recovery_codes))
-        .routes(routes!(twofa::disable))
-        .routes(routes!(twofa::verify))
+        .routes(routes!(two_factor::show))
+        .routes(routes!(two_factor::setup))
+        .routes(routes!(two_factor::enable))
+        .routes(routes!(two_factor_recovery_codes::store))
+        .routes(routes!(two_factor::disable))
+        .routes(routes!(two_factor::verify))
         .routes(routes!(passkeys::list))
         .routes(routes!(passkeys::register_start))
         .routes(routes!(passkeys::register_finish))

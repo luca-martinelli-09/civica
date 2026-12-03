@@ -1435,7 +1435,7 @@
           "2fa"
         ],
         "summary": "Stato della verifica in due passaggi dell'account.",
-        "operationId": "twofa.status",
+        "operationId": "two_factor.show",
         "responses": {
           "200": {
             "description": "",
@@ -1461,7 +1461,7 @@
           "2fa"
         ],
         "summary": "Disattiva la verifica (non per chi ha un ruolo, se l'ente la chiede); serve un codice valido.",
-        "operationId": "twofa.disable",
+        "operationId": "two_factor.disable",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1510,7 +1510,7 @@
           "2fa"
         ],
         "summary": "Attiva la verifica con il primo codice dell'app; restituisce i codici di recupero.",
-        "operationId": "twofa.enable",
+        "operationId": "two_factor.enable",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1566,7 +1566,7 @@
           "2fa"
         ],
         "summary": "Nuovi codici di recupero (i precedenti smettono di valere); serve un codice valido.",
-        "operationId": "twofa.regenerate_recovery_codes",
+        "operationId": "two_factor_recovery_codes.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1612,7 +1612,7 @@
           "2fa"
         ],
         "summary": "Prepara un nuovo segreto (non ancora attivo: serve `/auth/2fa/enable` con un codice dell'app).",
-        "operationId": "twofa.setup",
+        "operationId": "two_factor.setup",
         "responses": {
           "200": {
             "description": "",
@@ -1648,7 +1648,7 @@
           "2fa"
         ],
         "summary": "Secondo passaggio dell'accesso: con il codice giusto si apre la sessione.",
-        "operationId": "twofa.verify",
+        "operationId": "two_factor.verify",
         "requestBody": {
           "content": {
             "application/json": {

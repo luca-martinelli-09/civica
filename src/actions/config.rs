@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::actions::two_factor;
 use crate::auth::CurrentAccount;
 use crate::config_io::{self, ConfigImportReport, FORMAT_VERSION};
 use crate::error::AppError;
@@ -13,7 +14,6 @@ use crate::models::TenantProfile;
 use crate::permissions::CONFIG_IMPORT;
 use crate::sql::Fetch as _;
 use crate::tenancy::start_operation;
-use crate::twofa;
 use laravel::model::row;
 
 fn sha(text: &str) -> String {
@@ -81,7 +81,7 @@ pub(crate) async fn run_import(
         current.require(CONFIG_IMPORT).await?;
         current
             .detached(async || {
-                twofa::step_up(state, current, code)
+                two_factor::step_up(state, current, code)
                     .await
                     .map_err(laravel::Error::from)
             })

@@ -252,6 +252,8 @@ pub mod terms;
 pub mod timeline;
 pub mod tls_ask;
 pub mod trashed_persons;
+pub mod two_factor;
+pub mod two_factor_recovery_codes;
 pub mod unit_types;
 pub mod units;
 pub mod volunteer_coverage;

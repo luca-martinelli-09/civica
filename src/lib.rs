@@ -54,7 +54,6 @@ pub mod tax_code;
 pub mod templates;
 pub mod tenancy;
 pub mod testing;
-pub mod twofa;
 
 pub use app::configure;
 pub use routes::openapi;

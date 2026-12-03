@@ -85,7 +85,7 @@ pub async fn store(
         .is_some();
     if two_factor {
         // password giusta: i tentativi falliti restano finché non arriva anche il codice
-        let challenge = crate::twofa::start_challenge(account_id).await?;
+        let challenge = crate::actions::two_factor::start_challenge(account_id).await?;
         return Ok(LoginOutcome::SecondStep(SecondStep { challenge }));
     }
     db::table("login_attempt")

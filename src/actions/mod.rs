@@ -60,5 +60,6 @@ pub mod suspensions;
 pub mod template_texts;
 pub mod transfers;
 pub mod trash;
+pub mod two_factor;
 pub mod waitlist;
 pub mod webhooks;

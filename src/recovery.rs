@@ -314,7 +314,7 @@ pub async fn magic_link_confirm(
         .totp_enabled_at
         .is_some();
     if two_factor {
-        let challenge = crate::twofa::start_challenge(account_id).await?;
+        let challenge = crate::actions::two_factor::start_challenge(account_id).await?;
         return Ok(crate::http::handlers::sessions::LoginOutcome::SecondStep(
             crate::http::handlers::sessions::SecondStep { challenge },
         ));

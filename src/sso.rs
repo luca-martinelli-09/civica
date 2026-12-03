@@ -404,7 +404,7 @@ async fn login_from_provider(
         };
         let url = if two_factor {
             // il fornitore non sostituisce il codice dell'app: si chiede come dopo la password
-            let challenge = crate::twofa::start_challenge(account_id).await?;
+            let challenge = crate::actions::two_factor::start_challenge(account_id).await?;
             format!("{}/login?challenge={challenge}", pending.return_origin)
         } else {
             let token = new_token();

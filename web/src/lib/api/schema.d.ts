@@ -391,7 +391,7 @@ export interface paths {
             cookie?: never;
         };
         /** Stato della verifica in due passaggi dell'account. */
-        get: operations["twofa.status"];
+        get: operations["two_factor.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -410,7 +410,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Disattiva la verifica (non per chi ha un ruolo, se l'ente la chiede); serve un codice valido. */
-        post: operations["twofa.disable"];
+        post: operations["two_factor.disable"];
         delete?: never;
         options?: never;
         head?: never;
@@ -427,7 +427,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Attiva la verifica con il primo codice dell'app; restituisce i codici di recupero. */
-        post: operations["twofa.enable"];
+        post: operations["two_factor.enable"];
         delete?: never;
         options?: never;
         head?: never;
@@ -444,7 +444,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Nuovi codici di recupero (i precedenti smettono di valere); serve un codice valido. */
-        post: operations["twofa.regenerate_recovery_codes"];
+        post: operations["two_factor_recovery_codes.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -461,7 +461,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Prepara un nuovo segreto (non ancora attivo: serve `/auth/2fa/enable` con un codice dell'app). */
-        post: operations["twofa.setup"];
+        post: operations["two_factor.setup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -478,7 +478,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Secondo passaggio dell'accesso: con il codice giusto si apre la sessione. */
-        post: operations["twofa.verify"];
+        post: operations["two_factor.verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15602,7 +15602,7 @@ export interface operations {
             };
         };
     };
-    "twofa.status": {
+    "two_factor.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -15621,7 +15621,7 @@ export interface operations {
             };
         };
     };
-    "twofa.disable": {
+    "two_factor.disable": {
         parameters: {
             query?: never;
             header?: never;
@@ -15661,7 +15661,7 @@ export interface operations {
             };
         };
     };
-    "twofa.enable": {
+    "two_factor.enable": {
         parameters: {
             query?: never;
             header?: never;
@@ -15702,7 +15702,7 @@ export interface operations {
             };
         };
     };
-    "twofa.regenerate_recovery_codes": {
+    "two_factor_recovery_codes.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -15734,7 +15734,7 @@ export interface operations {
             };
         };
     };
-    "twofa.setup": {
+    "two_factor.setup": {
         parameters: {
             query?: never;
             header?: never;
@@ -15762,7 +15762,7 @@ export interface operations {
             };
         };
     };
-    "twofa.verify": {
+    "two_factor.verify": {
         parameters: {
             query?: never;
             header?: never;
