@@ -17,42 +17,42 @@ use crate::http::handlers::{
     config_schema, consistency_check_people, consistency_checks, cost_centers, custom_field_groups,
     custom_fields, deceased, document_files, document_requests, document_template_versions,
     document_templates, document_types, documents, domains, donations, due_installments,
-    dunning_policies, duplicates, email_notices, engagement_compensations, engagement_letters,
-    engagements, enrollment_acceptances, enrollment_approvals, enrollment_assignments,
-    enrollment_choices, enrollment_signatures, enrollment_suspensions, enrollment_transfers,
-    enrollment_withdrawal_previews, enrollment_withdrawals, estimates, expense_attachments,
-    expense_claim_decisions, expense_claims, expenses, export_runs, export_templates, exports,
-    fake_checkouts, fake_webhooks, family_signups, fiscal_credit_notes, fiscal_documents,
-    governance_catalog, governance_warnings, guardianships, handoffs, holidays, home, home_layout,
-    inbound_hook_calls, inbound_hooks, installment_plans, insurance_policies, invoices,
-    issued_document_signatures, issued_documents, lapsing_memberships, legal_entities, lists,
-    membership_applications, membership_book, membership_categories, membership_fees,
+    dunning_policies, duplicates, email_bounces, email_notices, engagement_compensations,
+    engagement_letters, engagements, enrollment_acceptances, enrollment_approvals,
+    enrollment_assignments, enrollment_choices, enrollment_signatures, enrollment_suspensions,
+    enrollment_transfers, enrollment_withdrawal_previews, enrollment_withdrawals, estimates,
+    expense_attachments, expense_claim_decisions, expense_claims, expenses, export_runs,
+    export_templates, exports, fake_checkouts, fake_webhooks, family_signups, fiscal_credit_notes,
+    fiscal_documents, governance_catalog, governance_warnings, guardianships, handoffs, holidays,
+    home, home_layout, inbound_hook_calls, inbound_hooks, installment_plans, insurance_policies,
+    invoices, issued_document_signatures, issued_documents, lapsing_memberships, legal_entities,
+    lists, membership_applications, membership_book, membership_categories, membership_fees,
     membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
     membership_types, memberships, merges, movements, my_locale, national_holidays, not_duplicates,
-    notes, notices, occurrence_recoveries, occurrences, offer_addons, offer_enrollment_bulk,
-    offer_enrollments, offer_occurrences, offer_options, offer_pass_rules, offer_prices,
-    offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
-    offer_type_requirements, offer_types, offers, office_role_grants, office_tasks, offices,
-    online_payments, option_lists, organization_estimates, organization_invoices, organizations,
-    payee_accounts, payment_receipts, payment_refunds, payment_voids, payments, payout_batches,
-    person_access, person_anonymizations, person_cards, person_charges, person_checks,
-    person_conditions, person_consents, person_credit, person_custom_values, person_data_exports,
-    person_documents, person_expense_claims, person_exports, person_imports,
+    notes, notices, notification_preferences, notifications, occurrence_recoveries, occurrences,
+    offer_addons, offer_enrollment_bulk, offer_enrollments, offer_occurrences, offer_options,
+    offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews, offer_schedules,
+    offer_teachers, offer_type_requirements, offer_types, offers, office_role_grants, office_tasks,
+    offices, online_payments, option_lists, organization_estimates, organization_invoices,
+    organizations, payee_accounts, payment_receipts, payment_refunds, payment_voids, payments,
+    payout_batches, person_access, person_anonymizations, person_cards, person_charges,
+    person_checks, person_conditions, person_consents, person_credit, person_custom_values,
+    person_data_exports, person_documents, person_expense_claims, person_exports, person_imports,
     person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
     person_relations, person_relationships, person_standing_groups, person_tax_summary, persons,
     places, portal_conduct, portal_document_files, portal_document_requests, portal_engagements,
     portal_safeguarding_reports, practice_types, practices, price_lists, price_rules, profiles,
     public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
     public_checkin, public_documents, public_exports, public_space_slots, public_transparency,
-    public_widget_origins, public_widgets, recovery_grants, relation_types, relationship_types,
-    resolved_terms, revenue_categories, revenue_natures, role_assignments, roles, safeguarding,
-    safeguarding_channels, safeguarding_officers, safeguarding_reports, search, seasons,
-    section_revenue, site, space_booking_settings, space_bookings, space_checkin_lists,
-    space_closures, space_occupations, space_slots, spaces, staff_hours, staff_roles,
-    staff_thresholds, standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks,
-    structure, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching, template_texts,
-    tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons,
-    unit_types, units, volunteer_coverage, widget_origins, widgets,
+    public_unsubscribes, public_widget_origins, public_widgets, recovery_grants, relation_types,
+    relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
+    roles, safeguarding, safeguarding_channels, safeguarding_officers, safeguarding_reports,
+    search, seasons, section_revenue, site, space_booking_settings, space_bookings,
+    space_checkin_lists, space_closures, space_occupations, space_slots, spaces, staff_hours,
+    staff_roles, staff_thresholds, standing_group_members, standing_groups, stripe_onboardings,
+    stripe_webhooks, structure, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching,
+    template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
+    trashed_persons, unit_types, units, volunteer_coverage, widget_origins, widgets,
 };
 use crate::*;
 
@@ -175,14 +175,14 @@ fn ledger_routes() -> Api {
         .routes(routes!(document_requests::index))
         .routes(routes!(document_requests::decide))
         .routes(routes!(
-            notifications::preferences,
-            notifications::set_preference
+            notification_preferences::index,
+            notification_preferences::update
         ))
-        .routes(routes!(notifications::center))
-        .routes(routes!(notifications::seen))
+        .routes(routes!(notifications::index))
+        .routes(routes!(notifications::mark_seen))
         .routes(routes!(
-            notifications::unsubscribe_info,
-            notifications::unsubscribe
+            public_unsubscribes::show,
+            public_unsubscribes::store
         ))
         .routes(routes!(access_recovery::notice))
         .routes(routes!(access_recovery::object))
@@ -647,7 +647,7 @@ fn platform_routes() -> Api {
     Api::new()
         .routes(routes!(tls_ask::show))
         .routes(routes!(stripe_webhooks::store))
-        .routes(routes!(notifications::bounce))
+        .routes(routes!(email_bounces::store))
         .routes(routes!(console::login))
         .routes(routes!(console::me))
         .routes(routes!(console::logout))

@@ -38,7 +38,6 @@ pub mod membership_fees;
 pub mod messages;
 pub mod models;
 pub mod networks;
-pub mod notifications;
 pub mod oauth;
 pub mod pagination;
 pub mod passkeys;

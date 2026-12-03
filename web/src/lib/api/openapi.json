@@ -13118,7 +13118,7 @@
           "portal"
         ],
         "summary": "Le ultime 30 comunicazioni ricevute da chi accede, con quante sono nuove. Restano fuori quelle\nd'accesso (con un link segreto, che vale solo nell'email) e quelle non partite. Basta l'accesso.",
-        "operationId": "notifications.center",
+        "operationId": "notifications.index",
         "responses": {
           "200": {
             "description": "",
@@ -13144,7 +13144,7 @@
           "portal"
         ],
         "summary": "Segna come viste tutte le comunicazioni ricevute fin qui. Basta l'accesso.",
-        "operationId": "notifications.seen",
+        "operationId": "notifications.mark_seen",
         "responses": {
           "204": {
             "description": ""
@@ -20078,7 +20078,7 @@
           "portal"
         ],
         "summary": "Le preferenze di chi accede: le categorie facoltative che lo riguardano. Basta l'accesso.",
-        "operationId": "notifications.preferences",
+        "operationId": "notification_preferences.index",
         "responses": {
           "200": {
             "description": "",
@@ -20105,7 +20105,7 @@
           "portal"
         ],
         "summary": "Accende o spegne una categoria facoltativa per chi accede. Basta l'accesso.",
-        "operationId": "notifications.set_preference",
+        "operationId": "notification_preferences.update",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22738,7 +22738,7 @@
           "public"
         ],
         "summary": "Che cosa disiscrive il link di un'email. Pubblica, senza accesso.",
-        "operationId": "notifications.unsubscribe_info",
+        "operationId": "public_unsubscribes.show",
         "parameters": [
           {
             "name": "token",
@@ -22777,7 +22777,7 @@
           "public"
         ],
         "summary": "Disiscrizione in un clic (anche dal client di posta, RFC 8058): spegne solo quella categoria,\nricevute e solleciti continuano. Pubblica, senza accesso.",
-        "operationId": "notifications.unsubscribe",
+        "operationId": "public_unsubscribes.store",
         "parameters": [
           {
             "name": "token",
@@ -26385,7 +26385,7 @@
           "public"
         ],
         "summary": "Rimbalzi e segnalazioni di spam dal provider delle email (`EMAIL_WEBHOOK_SECRET` nell'intestazione\n`X-Webhook-Secret`): permanente o spam sospende subito l'indirizzo, tre temporanei anche.",
-        "operationId": "notifications.bounce",
+        "operationId": "email_bounces.store",
         "requestBody": {
           "content": {
             "application/json": {

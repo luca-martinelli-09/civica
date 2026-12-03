@@ -170,7 +170,7 @@ async fn exports() -> laravel::Result<()> {
 /// Il riepilogo serale delle iscrizioni ai responsabili.
 async fn digests(state: Inject<AppState>) -> laravel::Result<()> {
     done(
-        crate::notifications::send_digests(
+        crate::actions::notifications::send_digests(
             chrono::Utc::now(),
             None,
             &state.base_domain,

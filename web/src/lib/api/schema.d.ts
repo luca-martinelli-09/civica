@@ -4033,7 +4033,7 @@ export interface paths {
          * Le ultime 30 comunicazioni ricevute da chi accede, con quante sono nuove. Restano fuori quelle
          *     d'accesso (con un link segreto, che vale solo nell'email) e quelle non partite. Basta l'accesso.
          */
-        get: operations["notifications.center"];
+        get: operations["notifications.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4052,7 +4052,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Segna come viste tutte le comunicazioni ricevute fin qui. Basta l'accesso. */
-        post: operations["notifications.seen"];
+        post: operations["notifications.mark_seen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6180,9 +6180,9 @@ export interface paths {
             cookie?: never;
         };
         /** Le preferenze di chi accede: le categorie facoltative che lo riguardano. Basta l'accesso. */
-        get: operations["notifications.preferences"];
+        get: operations["notification_preferences.index"];
         /** Accende o spegne una categoria facoltativa per chi accede. Basta l'accesso. */
-        put: operations["notifications.set_preference"];
+        put: operations["notification_preferences.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7105,13 +7105,13 @@ export interface paths {
             cookie?: never;
         };
         /** Che cosa disiscrive il link di un'email. Pubblica, senza accesso. */
-        get: operations["notifications.unsubscribe_info"];
+        get: operations["public_unsubscribes.show"];
         put?: never;
         /**
          * Disiscrizione in un clic (anche dal client di posta, RFC 8058): spegne solo quella categoria,
          *     ricevute e solleciti continuano. Pubblica, senza accesso.
          */
-        post: operations["notifications.unsubscribe"];
+        post: operations["public_unsubscribes.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8272,7 +8272,7 @@ export interface paths {
          * Rimbalzi e segnalazioni di spam dal provider delle email (`EMAIL_WEBHOOK_SECRET` nell'intestazione
          *     `X-Webhook-Secret`): permanente o spam sospende subito l'indirizzo, tre temporanei anche.
          */
-        post: operations["notifications.bounce"];
+        post: operations["email_bounces.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -23010,7 +23010,7 @@ export interface operations {
             };
         };
     };
-    "notifications.center": {
+    "notifications.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -23029,7 +23029,7 @@ export interface operations {
             };
         };
     };
-    "notifications.seen": {
+    "notifications.mark_seen": {
         parameters: {
             query?: never;
             header?: never;
@@ -27477,7 +27477,7 @@ export interface operations {
             };
         };
     };
-    "notifications.preferences": {
+    "notification_preferences.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -27496,7 +27496,7 @@ export interface operations {
             };
         };
     };
-    "notifications.set_preference": {
+    "notification_preferences.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -29229,7 +29229,7 @@ export interface operations {
             };
         };
     };
-    "notifications.unsubscribe_info": {
+    "public_unsubscribes.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -29258,7 +29258,7 @@ export interface operations {
             };
         };
     };
-    "notifications.unsubscribe": {
+    "public_unsubscribes.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -31597,7 +31597,7 @@ export interface operations {
             };
         };
     };
-    "notifications.bounce": {
+    "email_bounces.store": {
         parameters: {
             query?: never;
             header?: never;
