@@ -20,9 +20,9 @@ use laravel::auth::Authorizable as _;
 use laravel::model::{create, update};
 
 use crate::AppState;
+use crate::actions::invoices::{Invoice, InvoiceInput, InvoiceLine, check_lines, total};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::invoices::{Invoice, InvoiceInput, InvoiceLine, check_lines, total};
 use crate::models::{self, PaymentPolicy};
 use crate::support::time::from_naive;
 
@@ -241,7 +241,7 @@ pub async fn to_invoice(
         "rejected" => return Err(invalid("il preventivo è stato rifiutato")),
         _ => {}
     }
-    let invoice = crate::invoices::create(InvoiceInput {
+    let invoice = crate::actions::invoices::create(InvoiceInput {
         legal_entity_id: entity,
         organization_id: organization,
         issued_on: None,

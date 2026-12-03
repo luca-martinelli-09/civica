@@ -36,7 +36,6 @@ pub mod i18n;
 pub mod imports;
 pub mod inbound;
 pub mod inventory;
-pub mod invoices;
 pub mod jobs;
 pub mod layouts;
 pub mod levels;

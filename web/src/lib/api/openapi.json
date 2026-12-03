@@ -9729,7 +9729,7 @@
           "money"
         ],
         "summary": "Emette una fattura elettronica a un'organizzazione. Permesso `payment.record`.",
-        "operationId": "invoices.issue",
+        "operationId": "invoices.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -15850,7 +15850,7 @@
           "money"
         ],
         "summary": "Fatture emesse a un'organizzazione, dalle più recenti. Permesso `person.read`.",
-        "operationId": "invoices.of_organization",
+        "operationId": "organization_invoices.index",
         "parameters": [
           {
             "name": "organization",

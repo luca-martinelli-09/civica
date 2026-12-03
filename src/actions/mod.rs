@@ -22,6 +22,7 @@ pub mod enrollments;
 pub mod families;
 pub mod gdpr;
 pub mod holidays;
+pub mod invoices;
 pub mod ledger;
 pub mod memberships;
 pub mod offer_types;

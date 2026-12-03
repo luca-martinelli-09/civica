@@ -3074,7 +3074,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Emette una fattura elettronica a un'organizzazione. Permesso `payment.record`. */
-        post: operations["invoices.issue"];
+        post: operations["invoices.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4774,7 +4774,7 @@ export interface paths {
             cookie?: never;
         };
         /** Fatture emesse a un'organizzazione, dalle più recenti. Permesso `person.read`. */
-        get: operations["invoices.of_organization"];
+        get: operations["organization_invoices.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -21006,7 +21006,7 @@ export interface operations {
             };
         };
     };
-    "invoices.issue": {
+    "invoices.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -24726,7 +24726,7 @@ export interface operations {
             };
         };
     };
-    "invoices.of_organization": {
+    "organization_invoices.index": {
         parameters: {
             query?: never;
             header?: never;

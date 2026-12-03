@@ -5,21 +5,15 @@
 //! [S] tracciato, regime fiscale e nature IVA da far rivedere a un commercialista.
 
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Response};
 use chrono::{Datelike, NaiveDate};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::model::create;
 
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
-use crate::models::{self, PaymentPolicy};
+use crate::error::AppError;
+use crate::models;
 use crate::support::time::{from_naive, to_naive};
 
 /// Nature IVA delle operazioni senza imposta (tracciato 1.2.x).
@@ -27,7 +21,8 @@ const NATURES: &[&str] = &[
     "N1", "N2.1", "N2.2", "N3.1", "N3.2", "N3.3", "N3.4", "N3.5", "N3.6", "N4", "N5", "N6.9", "N7",
 ];
 
-#[derive(Deserialize, Serialize, Clone, utoipa::ToSchema)]
+#[laravel::input]
+#[derive(Serialize, Clone, utoipa::ToSchema)]
 pub struct InvoiceLine {
     pub description: String,
     #[serde(default = "one")]
@@ -44,13 +39,16 @@ fn one() -> i64 {
     1
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct InvoiceInput {
     pub legal_entity_id: Uuid,
     pub organization_id: Uuid,
     /// Predefinita oggi.
     #[serde(default)]
-    pub issued_on: Option<NaiveDate>,
+    #[schema(value_type = Option<NaiveDate>)]
+    pub issued_on: Option<laravel::time::civil::Date>,
     pub lines: Vec<InvoiceLine>,
     /// Regime fiscale di chi emette (predefinito `RF01`, ordinario).
     #[serde(default)]
@@ -225,19 +223,6 @@ pub fn fattura_pa(data: &Value) -> Result<String, String> {
     ))
 }
 
-/// Emette una fattura elettronica a un'organizzazione. Permesso `payment.record`.
-#[utoipa::path(post, path = "/invoices", tag = "money", request_body = InvoiceInput, security(("session" = [])),
-    responses((status = 201, body = Invoice), (status = 400, body = ErrorBody, description = "`invoice.invalid` (con `detail`)"),
-              (status = 404, body = ErrorBody)))]
-pub async fn issue(
-    current: CurrentAccount,
-    Json(i): Json<InvoiceInput>,
-) -> Result<(StatusCode, Json<Invoice>), AppError> {
-    current.authorize(PaymentPolicy::record, ()).await?;
-    let invoice = create(i).await?;
-    Ok((StatusCode::CREATED, Json(invoice)))
-}
-
 /// Righe valide: descrizione, quantità e prezzo; aliquota o, a zero, la natura.
 pub(crate) fn check_lines(lines: &[InvoiceLine]) -> Result<(), AppError> {
     let lines_ok = !lines.is_empty()
@@ -299,7 +284,7 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
         ));
     }
     let today = crate::tenancy::today().await?;
-    let issued_on = i.issued_on.unwrap_or(today);
+    let issued_on = i.issued_on.map(to_naive).unwrap_or(today);
     let year = issued_on.year() as i16;
     // la numerazione delle fatture segue le date: niente date future né prima dell'ultima fattura
     let last: Option<NaiveDate> = models::FiscalDocument::query()
@@ -360,66 +345,6 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
         issued_on,
         total_cents: total,
     })
-}
-
-/// Fatture emesse a un'organizzazione, dalle più recenti. Permesso `person.read`.
-#[utoipa::path(get, path = "/organizations/{organization}/invoices", tag = "money", params(("organization" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Vec<Invoice>)))]
-pub async fn of_organization(
-    current: CurrentAccount,
-    Path(organization): Path<Uuid>,
-) -> Result<Json<Vec<Invoice>>, AppError> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    let name = models::Organization::find(organization)
-        .await?
-        .ok_or(AppError::NotFound)?
-        .name;
-    // il destinatario è copiato nel documento: si riconosce dal nome e dagli identificativi di allora
-    // SQL: confronti sulle chiavi del jsonb del destinatario
-    let rows = crate::sql::query(
-        "select d.id, d.year || '/' || lpad(d.number::text, 4, '0') as number, d.issued_on, d.total_cents
-         from fiscal_document d, organization o
-         where d.kind = 'invoice' and o.id = $1
-           and (d.recipient ->> 'vat_number' = o.vat_number or d.recipient ->> 'tax_code' = o.tax_code
-                or d.recipient ->> 'name' = $2)
-         order by d.issued_on desc, d.number desc",
-    )
-    .bind(organization)
-    .bind(name).all()
-    .await?;
-    Ok(Json(rows))
-}
-
-/// L'XML FatturaPA della fattura, col nome che vuole lo SdI. Permesso `person.read`.
-#[utoipa::path(get, path = "/invoices/{invoice}/xml", tag = "money", params(("invoice" = Uuid, Path)),
-    security(("session" = [])),
-    responses((status = 200, description = "XML FatturaPA", content_type = "application/xml"), (status = 404, body = ErrorBody)))]
-pub async fn xml(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Response, AppError> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    let data = models::FiscalDocument::query()
-        .filter(models::FiscalDocument::id.eq(id))
-        .filter(models::FiscalDocument::kind.eq("invoice"))
-        .first()
-        .await?
-        .and_then(|d| d.data)
-        .ok_or(AppError::NotFound)?;
-    let xml = fattura_pa(&data).map_err(AppError::Internal)?;
-    let name = format!(
-        "IT{}_{}.xml",
-        data["issuer"]["tax_code"].as_str().unwrap_or_default(),
-        data["invoice"]["progressive"].as_str().unwrap_or_default()
-    );
-    Ok((
-        [
-            (header::CONTENT_TYPE, "application/xml".to_owned()),
-            (
-                header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"{name}\""),
-            ),
-        ],
-        xml,
-    )
-        .into_response())
 }
 
 #[cfg(test)]
