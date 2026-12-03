@@ -4,25 +4,16 @@
 //! L'importo libero si rimborsa (contanti, bonifico) o diventa credito della persona che ha pagato,
 //! usabile come metodo di pagamento.
 
-use crate::State;
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::{Path, Query};
-use axum::http::{HeaderMap, StatusCode};
 use chrono::{Datelike, NaiveDate};
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col, values};
 use laravel::model::{create, update};
 
-use crate::AppState;
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
-use crate::models::{self, PaymentPolicy};
-use crate::support::time::from_naive;
+use crate::error::AppError;
+use crate::models;
 
 #[derive(sqlx::FromRow)]
 struct Future {
@@ -106,27 +97,6 @@ pub(crate) async fn withdraw_charges(
     Ok(released)
 }
 
-#[derive(Deserialize, utoipa::IntoParams)]
-pub struct PreviewQuery {
-    /// Data di efficacia del ritiro (predefinita oggi).
-    pub effective_on: Option<NaiveDate>,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct WithdrawalPreview {
-    /// Già pagato sulle voci rimborsabili.
-    pub paid_cents: i64,
-    /// Quanto il ritiro libera sugli incassi: le rate pagate che scadono dopo la data.
-    pub released_cents: i64,
-    /// Rate ancora da pagare che il ritiro annulla.
-    pub cancelled_cents: i64,
-    /// Rimborso proposto dalla regola dell'offerta (o del tipo; predefinita il pro-rata per giorni),
-    /// correggibile. Assente se la regola è pro-rata e l'offerta non ha inizio e fine.
-    pub pro_rata_cents: Option<i64>,
-    /// La regola usata: `none`, `pro_rata_time`.
-    pub refund_mode: String,
-}
-
 /// Regola di rimborso valida: `mode` none o pro_rata_time (`unit` day o month), trattenuta
 /// facoltativa a importo o percentuale.
 pub fn check_refund_policy(policy: &Value) -> Result<(), String> {
@@ -194,58 +164,6 @@ pub fn proposal(
     Some((base - retention).max(0))
 }
 
-/// Proposta per un ritiro, senza farlo: cosa liberano le rate e quanto sarebbe il rimborso in
-/// proporzione ai giorni non goduti. Permesso `person.read`.
-#[utoipa::path(get, path = "/enrollments/{enrollment}/withdrawal-preview", tag = "offers",
-    params(("enrollment" = Uuid, Path), PreviewQuery), security(("session" = [])),
-    responses((status = 200, body = WithdrawalPreview), (status = 404, body = ErrorBody)))]
-pub async fn withdrawal_preview(
-    current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Query(q): Query<PreviewQuery>,
-) -> Result<Json<WithdrawalPreview>, AppError> {
-    let on = q.effective_on.unwrap_or_else(crate::tenancy::today_offline);
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    // SQL: la regola di rimborso dell'offerta o del suo tipo (join e `coalesce`)
-    let (starts, ends, policy): (Option<NaiveDate>, Option<NaiveDate>, Option<Value>) =
-        crate::sql::query(
-            "select o.starts_on, o.ends_on, coalesce(o.refund_policy, t.refund_policy)
-         from enrollment e join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
-         left join offer_type t on t.tenant_id = o.tenant_id and t.id = o.offer_type_id
-         where e.id = $1",
-        )
-        .bind(id)
-        .optional()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    // SQL: somme con `filter` sull'incassato di ogni rata
-    let (due, paid, released, cancelled): (i64, i64, i64, i64) = crate::sql::query(
-        "select coalesce(sum(amount_cents) filter (where refundable), 0)::bigint,
-                coalesce(sum(paid) filter (where refundable), 0)::bigint,
-                coalesce(sum(paid) filter (where refundable and due_date > $2), 0)::bigint,
-                coalesce(sum(amount_cents - paid) filter (where due_date > $2 and (paid = 0 or refundable)), 0)::bigint
-         from (select i.amount_cents, i.due_date, coalesce(op.refundable, true) as refundable,
-                      coalesce((select sum(pa.amount_cents) from payment_allocation pa
-                                join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
-                                where pa.installment_id = i.id and p.status not in ('failed', 'cancelled')), 0) as paid
-               from installment i
-               join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-               left join offer_price op on op.tenant_id = c.tenant_id and op.id = c.offer_price_id
-               where c.enrollment_id = $1 and c.cancelled_at is null and i.cancelled_at is null) x",
-    )
-    .bind(id)
-    .bind(on).one()
-    .await?;
-    let policy = policy.unwrap_or_else(|| json!({"mode": "pro_rata_time", "unit": "day"}));
-    Ok(Json(WithdrawalPreview {
-        paid_cents: paid,
-        released_cents: released,
-        cancelled_cents: cancelled,
-        pro_rata_cents: proposal(&policy, paid, due, starts.zip(ends), on),
-        refund_mode: policy["mode"].as_str().unwrap_or("pro_rata_time").into(),
-    }))
-}
-
 /// Annulla un addebito con una rettifica: le rate da pagare spariscono, quelle pagate liberano il
 /// loro importo sugli incassi. Restituisce (importo tolto, importo liberato).
 pub(crate) async fn cancel_charge(
@@ -308,126 +226,6 @@ async fn balance(id: Uuid) -> laravel::Result<i64> {
         .sum("amount_cents")
         .await?
         .unwrap_or(0))
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct Credit {
-    pub legal_entity_id: Uuid,
-    pub entity_name: String,
-    pub balance_cents: i64,
-}
-
-/// Credito della persona, per entità. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons/{person}/credit", tag = "money", params(("person" = Uuid, Path)),
-    security(("session" = [])), responses((status = 200, body = Vec<Credit>)))]
-pub async fn of_person(
-    current: CurrentAccount,
-    Path(person): Path<Uuid>,
-) -> Result<Json<Vec<Credit>>, AppError> {
-    current.authorize(PaymentPolicy::view_any, ()).await?;
-    // SQL: join con l'entità e il saldo di ogni conto in una sola lettura
-    let rows = crate::sql::query(
-        "select a.legal_entity_id, e.name as entity_name,
-                coalesce((select sum(x.amount_cents) from prepaid_entry x where x.prepaid_account_id = a.id), 0)::bigint as balance_cents
-         from prepaid_account a join legal_entity e on e.tenant_id = a.tenant_id and e.id = a.legal_entity_id
-         where a.person_id = $1 order by e.name",
-    )
-    .bind(person).all()
-    .await?;
-    Ok(Json(rows))
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct RefundInput {
-    pub amount_cents: i64,
-    /// `cash`, `bank_transfer` o `credit` (credito a chi ha pagato).
-    pub method: String,
-    pub reason: String,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct RefundSaved {
-    pub id: Uuid,
-    /// Nota di credito collegata alla ricevuta per il denaro restituito (non per il credito).
-    pub credit_note: Option<crate::fiscal::CreditNote>,
-}
-
-/// Rimborsa la parte libera di un incasso (non ripartita su rate), o la mette a credito di chi ha
-/// pagato. Il denaro restituito storna la ricevuta per lo stesso importo, con una nota di credito
-/// collegata; il credito no, perché resta all'ente e paga altre rate. Permesso `refund.approve`.
-#[utoipa::path(post, path = "/payments/{payment}/refund", tag = "money", params(("payment" = Uuid, Path)),
-    request_body = RefundInput, security(("session" = [])),
-    responses((status = 201, body = RefundSaved), (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)")))]
-pub async fn refund(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    headers: HeaderMap,
-    Path(payment): Path<Uuid>,
-    Json(r): Json<RefundInput>,
-) -> Result<(StatusCode, Json<RefundSaved>), AppError> {
-    let invalid = |d: &str| AppError::PaymentInvalid(d.into());
-    if !["cash", "bank_transfer", "credit"].contains(&r.method.as_str())
-        || r.reason.trim().is_empty()
-    {
-        return Err(invalid("metodo e motivo del rimborso"));
-    }
-    current.authorize(PaymentPolicy::refund, ()).await?;
-    // SQL: lucchetto sull'incasso insieme alla parte libera, in una sola lettura
-    let (entity, payer, method, available): (Uuid, Option<Uuid>, String, i64) = crate::sql::query(
-        "select p.legal_entity_id, p.payer_person_id, p.method,
-                (p.amount_cents - coalesce((select sum(amount_cents) from payment_allocation where payment_id = p.id), 0)
-                                - coalesce((select sum(amount_cents) from refund where payment_id = p.id), 0))::bigint
-         from payment p where p.id = $1 and p.status = 'succeeded' for update",
-    )
-    .bind(payment).optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    if r.amount_cents <= 0 || r.amount_cents > available {
-        return Err(invalid("importo oltre la parte libera dell'incasso"));
-    }
-    if method == "credit" && r.method != "credit" {
-        return Err(invalid("un pagamento col credito torna solo a credito"));
-    }
-    let id = create!(models::Refund {
-        payment_id: payment,
-        amount_cents: r.amount_cents,
-        refunded_on: from_naive(crate::tenancy::today().await?),
-        reason: r.reason.trim(),
-        created_by_account_id: current.id,
-        method: &r.method,
-        approved_by_account_id: current.id,
-    })
-    .await?
-    .id;
-    if r.method == "credit" {
-        let payer =
-            payer.ok_or_else(|| invalid("incasso senza pagante: il credito va a una persona"))?;
-        let (account, _) = account(payer, entity).await?;
-        create!(models::PrepaidEntry {
-            prepaid_account_id: account,
-            amount_cents: r.amount_cents,
-            origin: "refund",
-            refund_id: id,
-            note: r.reason.trim(),
-        })
-        .await?;
-    }
-    let credit_note = match receipt_left(payment).await? {
-        Some((receipt, left)) if r.method != "credit" && left > 0 => {
-            let origin = crate::recovery::origin(&headers, state.secure_cookies);
-            Some(
-                crate::fiscal::issue_credit_note(
-                    &origin,
-                    receipt,
-                    Some(r.amount_cents.min(left)),
-                    &format!("Rimborso: {}", r.reason.trim()),
-                )
-                .await?,
-            )
-        }
-        _ => None,
-    };
-    Ok((StatusCode::CREATED, Json(RefundSaved { id, credit_note })))
 }
 
 /// La ricevuta dell'incasso e quanto ne resta da stornare.
@@ -500,6 +298,7 @@ pub async fn expire() -> Result<i64, AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn d(s: &str) -> NaiveDate {
         NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()

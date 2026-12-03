@@ -66,7 +66,7 @@ pub async fn store(
     if b.action == "withdraw" {
         let today = crate::tenancy::today().await?;
         for id in &done {
-            crate::credit::withdraw_charges(*id, today, b.reason.trim()).await?;
+            crate::actions::credit::withdraw_charges(*id, today, b.reason.trim()).await?;
         }
     }
     let promoted = if b.action == "withdraw" && !done.is_empty() {

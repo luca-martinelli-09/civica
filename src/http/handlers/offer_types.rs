@@ -143,7 +143,7 @@ fn check(t: &OfferTypeInput) -> Result<String, AppError> {
     let refund_ok = t
         .refund_policy
         .as_ref()
-        .is_none_or(|p| crate::credit::check_refund_policy(p).is_ok());
+        .is_none_or(|p| crate::actions::credit::check_refund_policy(p).is_ok());
     if !DELIVERIES.contains(&t.delivery.as_str()) || !effect_ok || !refund_ok || !policy_ok {
         return Err(AppError::OfferTypeInvalid);
     }

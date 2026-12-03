@@ -1431,8 +1431,8 @@ async fn ritiro_rimborso_e_credito(app: laravel::Application) {
         .await
         .unwrap();
     owner.commit().await.unwrap();
-    assert_eq!(app::credit::expire().await.unwrap(), 500);
-    app::credit::expire().await.unwrap();
+    assert_eq!(app::actions::credit::expire().await.unwrap(), 500);
+    app::actions::credit::expire().await.unwrap();
     let credit = ok(call(&ctx, &c, "GET", &format!("/api/persons/{ada}/credit"), None).await);
     assert_eq!(credit[0]["balance_cents"], 0);
 

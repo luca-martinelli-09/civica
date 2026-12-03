@@ -90,7 +90,7 @@ pub async fn change(
         .await?;
     for charge in charges {
         let (gone, freed) =
-            crate::credit::cancel_charge(charge, "modification", "Scelta tolta").await?;
+            crate::actions::credit::cancel_charge(charge, "modification", "Scelta tolta").await?;
         out.removed_cents += gone;
         out.released_cents += freed;
     }

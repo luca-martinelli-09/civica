@@ -6885,7 +6885,7 @@
           "offers"
         ],
         "summary": "Proposta per un ritiro, senza farlo: cosa liberano le rate e quanto sarebbe il rimborso in\nproporzione ai giorni non goduti. Permesso `person.read`.",
-        "operationId": "credit.withdrawal_preview",
+        "operationId": "enrollment_withdrawal_previews.show",
         "parameters": [
           {
             "name": "enrollment",
@@ -16089,7 +16089,7 @@
           "money"
         ],
         "summary": "Rimborsa la parte libera di un incasso (non ripartita su rate), o la mette a credito di chi ha\npagato. Il denaro restituito storna la ricevuta per lo stesso importo, con una nota di credito\ncollegata; il credito no, perché resta all'ente e paga altre rate. Permesso `refund.approve`.",
-        "operationId": "credit.refund",
+        "operationId": "payment_refunds.store",
         "parameters": [
           {
             "name": "payment",
@@ -17727,7 +17727,7 @@
           "money"
         ],
         "summary": "Credito della persona, per entità. Permesso `person.read`.",
-        "operationId": "credit.of_person",
+        "operationId": "person_credit.index",
         "parameters": [
           {
             "name": "person",

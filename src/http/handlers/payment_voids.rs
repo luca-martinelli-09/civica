@@ -86,7 +86,7 @@ pub async fn store(
     if method == "credit"
         && let Some(payer) = payer
     {
-        let (account, _) = crate::credit::account(payer, entity).await?;
+        let (account, _) = crate::actions::credit::account(payer, entity).await?;
         create!(models::PrepaidEntry {
             prepaid_account_id: account,
             amount_cents: amount,
@@ -96,7 +96,7 @@ pub async fn store(
         })
         .await?;
     }
-    let credit_note = match crate::credit::receipt_left(id).await? {
+    let credit_note = match crate::actions::credit::receipt_left(id).await? {
         Some((receipt, left)) if left > 0 => {
             let origin = crate::recovery::origin(&headers, state.secure_cookies);
             Some(

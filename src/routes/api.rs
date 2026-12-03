@@ -15,25 +15,25 @@ use crate::http::handlers::{
     consistency_checks, cost_centers, custom_field_groups, custom_fields, deceased, document_files,
     document_requests, document_template_versions, document_templates, document_types, documents,
     domains, duplicates, email_notices, enrollment_acceptances, enrollment_approvals,
-    enrollment_signatures, enrollment_suspensions, enrollment_transfers, enrollment_withdrawals,
-    expense_attachments, expenses, family_signups, guardianships, handoffs, holidays,
-    installment_plans, issued_document_signatures, issued_documents, lapsing_memberships,
-    legal_entities, membership_applications, membership_book, membership_categories,
-    membership_fees, membership_periods, membership_ratifications, membership_renewals,
-    membership_status_rules, membership_types, memberships, merges, movements, my_locale,
-    national_holidays, not_duplicates, notes, notices, offer_addons, offer_enrollment_bulk,
-    offer_enrollments, offer_options, offer_prices, offer_requirements, offer_rule_previews,
-    offer_type_requirements, offer_types, offers, option_lists, organizations, payment_voids,
-    payments, person_access, person_anonymizations, person_cards, person_charges, person_checks,
-    person_conditions, person_consents, person_custom_values, person_data_exports,
-    person_documents, person_exports, person_imports, person_issued_documents, person_labels,
-    person_payments, person_relations, person_relationships, person_standing_groups, persons,
-    portal_document_files, portal_document_requests, price_lists, price_rules, profiles,
-    public_widget_origins, public_widgets, relation_types, relationship_types, resolved_terms,
-    revenue_categories, revenue_natures, role_assignments, roles, search, seasons, site,
-    standing_group_members, standing_groups, structure, tags, tenant_exports, tenant_language,
-    tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units, widget_origins,
-    widgets,
+    enrollment_signatures, enrollment_suspensions, enrollment_transfers,
+    enrollment_withdrawal_previews, enrollment_withdrawals, expense_attachments, expenses,
+    family_signups, guardianships, handoffs, holidays, installment_plans,
+    issued_document_signatures, issued_documents, lapsing_memberships, legal_entities,
+    membership_applications, membership_book, membership_categories, membership_fees,
+    membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
+    membership_types, memberships, merges, movements, my_locale, national_holidays, not_duplicates,
+    notes, notices, offer_addons, offer_enrollment_bulk, offer_enrollments, offer_options,
+    offer_prices, offer_requirements, offer_rule_previews, offer_type_requirements, offer_types,
+    offers, option_lists, organizations, payment_refunds, payment_voids, payments, person_access,
+    person_anonymizations, person_cards, person_charges, person_checks, person_conditions,
+    person_consents, person_credit, person_custom_values, person_data_exports, person_documents,
+    person_exports, person_imports, person_issued_documents, person_labels, person_payments,
+    person_relations, person_relationships, person_standing_groups, persons, portal_document_files,
+    portal_document_requests, price_lists, price_rules, profiles, public_widget_origins,
+    public_widgets, relation_types, relationship_types, resolved_terms, revenue_categories,
+    revenue_natures, role_assignments, roles, search, seasons, site, standing_group_members,
+    standing_groups, structure, tags, tenant_exports, tenant_language, tenant_modules, terms,
+    timeline, tls_ask, trashed_persons, unit_types, units, widget_origins, widgets,
 };
 use crate::*;
 
@@ -491,8 +491,8 @@ fn routes_4() -> Api {
         .routes(routes!(cash_closings::pending))
         .routes(routes!(cash_closings::store, cash_closings::index))
         .routes(routes!(dunning::due))
-        .routes(routes!(credit::of_person))
-        .routes(routes!(credit::refund))
+        .routes(routes!(person_credit::index))
+        .routes(routes!(payment_refunds::store))
         .routes(routes!(price_rules::index, price_rules::update))
         .routes(routes!(price_rules::catalog))
         .routes(routes!(price_rules::preview))
@@ -510,7 +510,7 @@ fn routes_4() -> Api {
         .routes(routes!(offer_type_requirements::update))
         .routes(routes!(offer_enrollments::index, offer_enrollments::store))
         .routes(routes!(enrollment_withdrawals::store))
-        .routes(routes!(credit::withdrawal_preview))
+        .routes(routes!(enrollment_withdrawal_previews::show))
         .routes(routes!(modifications::change))
         .routes(routes!(enrollment_approvals::store))
         .routes(routes!(enrollment_signatures::store))

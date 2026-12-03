@@ -137,7 +137,7 @@ async fn dunning() -> laravel::Result<()> {
 }
 
 async fn credit() -> laravel::Result<()> {
-    done(crate::credit::expire().await)
+    done(crate::actions::credit::expire().await)
 }
 
 async fn trash() -> laravel::Result<()> {

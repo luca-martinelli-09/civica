@@ -15,7 +15,6 @@ pub mod checkin;
 mod commands;
 pub mod config_io;
 pub mod console;
-pub mod credit;
 pub mod crypto;
 pub mod delivery;
 pub mod dns;

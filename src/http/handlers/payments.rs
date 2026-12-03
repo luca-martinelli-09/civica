@@ -139,7 +139,7 @@ pub async fn store(
     if let (true, Some(payer)) = (p.method == "credit", p.payer_person_id) {
         // il credito non muove denaro: si scala dal conto del pagante, e niente nuova ricevuta
         current.authorize(PaymentPolicy::use_credit, ()).await?;
-        let (account, balance) = crate::credit::account(payer, entity).await?;
+        let (account, balance) = crate::actions::credit::account(payer, entity).await?;
         if balance < p.amount_cents {
             return Err(invalid("credito insufficiente").into());
         }

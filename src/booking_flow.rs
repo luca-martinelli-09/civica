@@ -586,7 +586,7 @@ pub(crate) async fn close(booking: Uuid, reason: &str, to: &str) -> Result<(), A
         .delete()
         .await?;
     for charge in charges_of(&b).await? {
-        crate::credit::cancel_charge(charge, "cancellation", reason).await?;
+        crate::actions::credit::cancel_charge(charge, "cancellation", reason).await?;
     }
     notify(booking, "booking").await?;
     if was != "waitlist" {

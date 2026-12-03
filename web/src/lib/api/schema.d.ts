@@ -2198,7 +2198,7 @@ export interface paths {
          * Proposta per un ritiro, senza farlo: cosa liberano le rate e quanto sarebbe il rimborso in
          *     proporzione ai giorni non goduti. Permesso `person.read`.
          */
-        get: operations["credit.withdrawal_preview"];
+        get: operations["enrollment_withdrawal_previews.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4871,7 +4871,7 @@ export interface paths {
          *     pagato. Il denaro restituito storna la ricevuta per lo stesso importo, con una nota di credito
          *     collegata; il credito no, perché resta all'ente e paga altre rate. Permesso `refund.approve`.
          */
-        post: operations["credit.refund"];
+        post: operations["payment_refunds.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5342,7 +5342,7 @@ export interface paths {
             cookie?: never;
         };
         /** Credito della persona, per entità. Permesso `person.read`. */
-        get: operations["credit.of_person"];
+        get: operations["person_credit.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19219,7 +19219,7 @@ export interface operations {
             };
         };
     };
-    "credit.withdrawal_preview": {
+    "enrollment_withdrawal_previews.show": {
         parameters: {
             query?: {
                 /** @description Data di efficacia del ritiro (predefinita oggi). */
@@ -24885,7 +24885,7 @@ export interface operations {
             };
         };
     };
-    "credit.refund": {
+    "payment_refunds.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -25946,7 +25946,7 @@ export interface operations {
             };
         };
     };
-    "credit.of_person": {
+    "person_credit.index": {
         parameters: {
             query?: never;
             header?: never;
