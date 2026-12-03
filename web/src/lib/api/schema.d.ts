@@ -732,7 +732,7 @@ export interface paths {
             cookie?: never;
         };
         /** Fornitori di accesso attivi, per i pulsanti della pagina di accesso. */
-        get: operations["sso.providers"];
+        get: operations["sso_providers.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -749,7 +749,7 @@ export interface paths {
             cookie?: never;
         };
         /** Comincia l'accesso: porta alla pagina del fornitore. */
-        get: operations["sso.start"];
+        get: operations["sso_logins.start"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7687,7 +7687,7 @@ export interface paths {
          *     passa al dominio di partenza già autenticati (o al secondo passaggio, se l'account ha la
          *     verifica in due passaggi). Gli errori tornano alla pagina di accesso come `?sso=<codice>`.
          */
-        get: operations["sso.callback"];
+        get: operations["sso_logins.callback"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7704,7 +7704,7 @@ export interface paths {
             cookie?: never;
         };
         /** Pagina del fornitore finto: si sceglie l'email con cui "accedere". Solo con `SSO_DEV=true`. */
-        get: operations["sso.dev_form"];
+        get: operations["sso_dev.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -16280,7 +16280,7 @@ export interface operations {
             };
         };
     };
-    "sso.providers": {
+    "sso_providers.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -16299,7 +16299,7 @@ export interface operations {
             };
         };
     };
-    "sso.start": {
+    "sso_logins.start": {
         parameters: {
             query?: {
                 /** @description Pagina a cui tornare dopo l'accesso (solo percorsi di questo sito). */
@@ -30478,7 +30478,7 @@ export interface operations {
             };
         };
     };
-    "sso.callback": {
+    "sso_logins.callback": {
         parameters: {
             query?: {
                 state?: string;
@@ -30501,7 +30501,7 @@ export interface operations {
             };
         };
     };
-    "sso.dev_form": {
+    "sso_dev.show": {
         parameters: {
             query: {
                 state: string;

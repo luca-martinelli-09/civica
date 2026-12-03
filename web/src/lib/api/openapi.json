@@ -2267,7 +2267,7 @@
           "auth"
         ],
         "summary": "Fornitori di accesso attivi, per i pulsanti della pagina di accesso.",
-        "operationId": "sso.providers",
+        "operationId": "sso_providers.index",
         "responses": {
           "200": {
             "description": "",
@@ -2291,7 +2291,7 @@
           "auth"
         ],
         "summary": "Comincia l'accesso: porta alla pagina del fornitore.",
-        "operationId": "sso.start",
+        "operationId": "sso_logins.start",
         "parameters": [
           {
             "name": "provider",
@@ -24712,7 +24712,7 @@
           "auth"
         ],
         "summary": "Ritorno dal fornitore, sull'indirizzo della piattaforma: identifica l'account nell'ente e\npassa al dominio di partenza già autenticati (o al secondo passaggio, se l'account ha la\nverifica in due passaggi). Gli errori tornano alla pagina di accesso come `?sso=<codice>`.",
-        "operationId": "sso.callback",
+        "operationId": "sso_logins.callback",
         "parameters": [
           {
             "name": "state",
@@ -24753,7 +24753,7 @@
           "auth"
         ],
         "summary": "Pagina del fornitore finto: si sceglie l'email con cui \"accedere\". Solo con `SSO_DEV=true`.",
-        "operationId": "sso.dev_form",
+        "operationId": "sso_dev.show",
         "parameters": [
           {
             "name": "state",

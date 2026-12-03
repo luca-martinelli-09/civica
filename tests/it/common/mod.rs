@@ -78,10 +78,12 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
         dns: dns.clone(),
         cname_target: Some("domini.localhost".into()),
         pdf_service: std::env::var("PDF_SERVICE_URL").ok().map(Into::into),
-        sso: Arc::new(app::sso::Sso {
-            providers: vec![app::sso::Sso::dev_provider("http://accesso.localhost")],
+        sso: Arc::new(app::actions::sso::Sso {
+            providers: vec![app::actions::sso::Sso::dev_provider(
+                "http://accesso.localhost",
+            )],
             callback_base: Some("http://accesso.localhost".into()),
-            exchange: Arc::new(app::sso::HttpExchange::default()),
+            exchange: Arc::new(app::actions::sso::HttpExchange::default()),
         }),
         trust_proxy: true,
         fake_payments: true,

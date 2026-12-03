@@ -56,6 +56,7 @@ pub mod safeguarding;
 pub mod section_revenue;
 pub mod signatures;
 pub mod spaces;
+pub mod sso;
 pub mod staff;
 pub mod stripe;
 pub mod suspensions;

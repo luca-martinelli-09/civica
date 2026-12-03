@@ -54,12 +54,13 @@ use crate::http::handlers::{
     relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
     roles, safeguarding, safeguarding_channels, safeguarding_officers, safeguarding_reports,
     search, seasons, section_revenue, sessions, site, space_booking_settings, space_bookings,
-    space_checkin_lists, space_closures, space_occupations, space_slots, spaces, staff_hours,
-    staff_roles, staff_thresholds, standing_group_members, standing_groups, stripe_onboardings,
-    stripe_webhooks, structure, support_accesses, tags, tasks, tax_codes, tax_rules, tax_summaries,
-    teaching, template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline,
-    tls_ask, trashed_persons, two_factor, two_factor_recovery_codes, unit_types, units,
-    volunteer_coverage, webhooks, widget_origins, widgets,
+    space_checkin_lists, space_closures, space_occupations, space_slots, spaces, sso_dev,
+    sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds, standing_group_members,
+    standing_groups, stripe_onboardings, stripe_webhooks, structure, support_accesses, tags, tasks,
+    tax_codes, tax_rules, tax_summaries, teaching, template_texts, tenant_exports, tenant_language,
+    tenant_modules, terms, timeline, tls_ask, trashed_persons, two_factor,
+    two_factor_recovery_codes, unit_types, units, volunteer_coverage, webhooks, widget_origins,
+    widgets,
 };
 use crate::*;
 
@@ -301,8 +302,8 @@ fn routes_1() -> Api {
         .routes(routes!(oauth::preview, oauth::decide))
         .routes(routes!(oauth::grants))
         .routes(routes!(oauth::revoke_app))
-        .routes(routes!(sso::providers))
-        .routes(routes!(sso::start))
+        .routes(routes!(sso_providers::index))
+        .routes(routes!(sso_logins::start))
         .routes(routes!(password_resets::store))
         .routes(routes!(password_resets::confirm))
         .routes(routes!(magic_links::store))
@@ -681,8 +682,8 @@ fn platform_routes() -> Api {
         .routes(routes!(access_recoveries::store))
         .routes(routes!(access_recoveries::index))
         .routes(routes!(access_recoveries::complete))
-        .routes(routes!(sso::callback))
-        .routes(routes!(sso::dev_form))
+        .routes(routes!(sso_logins::callback))
+        .routes(routes!(sso_dev::show))
 }
 
 // Le rotte stanno in più funzioni: in debug una sola catena fa una cornice di stack che non sta
@@ -731,7 +732,7 @@ pub fn routes(route: &mut Router) {
     });
     // fuori dall'ente: webhook dei provider, SSO, console della piattaforma, documentazione
     platform_routes().register(route, false);
-    route.post("/sso/dev/authorize", sso::dev_login);
+    route.post("/sso/dev/authorize", sso_dev::authorize);
     route.get("/docs", docs_page);
     route.get("/openapi.json", openapi_json);
 }

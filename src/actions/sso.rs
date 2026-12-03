@@ -4,39 +4,34 @@
 //! vale solo nell'ente in cui è collegata; la prima volta si collega all'account attivo con la
 //! stessa email, se il fornitore la dichiara verificata.
 
-use crate::sql::Fetch as _;
+//!
+//! Qui fornitori, scambio del codice e controllo delle affermazioni; gli handler sono in
+//! `http::handlers::{sso_providers, sso_logins, sso_dev}`.
+
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use crate::State;
-use axum::Form;
-use axum::extract::{Path, Query};
-use axum::http::HeaderMap;
-use axum::response::{Html, IntoResponse, Redirect, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::db::{self, col, values};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::actions::domains::{HANDOFF_SECONDS, safe_next, url_escape};
+use crate::actions::domains::{HANDOFF_SECONDS, url_escape};
 use crate::auth::{new_token, token_hash};
 use crate::error::AppError;
-use crate::tenancy::Tenant;
-use crate::tenancy::origin;
 
 pub struct Provider {
     pub id: &'static str,
     pub label: &'static str,
-    authorize_url: String,
+    pub authorize_url: String,
     token_url: String,
     /// L'emittente del token deve cominciare così (Microsoft ne ha uno per ogni organizzazione).
     issuer_prefix: String,
-    client_id: String,
+    pub client_id: String,
     client_secret: String,
 }
 
@@ -150,11 +145,11 @@ impl Sso {
         }
     }
 
-    fn provider(&self, id: &str) -> Option<&Provider> {
+    pub fn provider(&self, id: &str) -> Option<&Provider> {
         self.providers.iter().find(|p| p.id == id)
     }
 
-    fn redirect_uri(&self) -> String {
+    pub fn redirect_uri(&self) -> String {
         format!(
             "{}/api/sso/callback",
             self.callback_base.as_deref().unwrap_or_default()
@@ -162,7 +157,7 @@ impl Sso {
     }
 }
 
-fn pkce_challenge(verifier: &str) -> String {
+pub fn pkce_challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
@@ -193,134 +188,20 @@ fn check_claims(p: &Provider, claims: &Value, nonce: &str, now: i64) -> Result<I
     }
 }
 
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct SsoProvider {
-    pub id: String,
-    pub label: String,
-}
-
-/// Fornitori di accesso attivi, per i pulsanti della pagina di accesso.
-#[utoipa::path(get, path = "/auth/sso/providers", tag = "auth",
-    responses((status = 200, body = Vec<SsoProvider>)))]
-pub async fn providers(
-    State(state): State<AppState>,
-    _tenant: Tenant,
-) -> axum::Json<Vec<SsoProvider>> {
-    axum::Json(
-        state
-            .sso
-            .providers
-            .iter()
-            .map(|p| SsoProvider {
-                id: p.id.into(),
-                label: p.label.into(),
-            })
-            .collect(),
-    )
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct StartQuery {
-    /// Pagina a cui tornare dopo l'accesso (solo percorsi di questo sito).
-    pub next: Option<String>,
-}
-
-/// Comincia l'accesso: porta alla pagina del fornitore.
-#[utoipa::path(get, path = "/auth/sso/{provider}/start", tag = "auth",
-    params(("provider" = String, Path), StartQuery),
-    responses((status = 303, description = "Alla pagina del fornitore"),
-              (status = 404, body = crate::error::ErrorBody, description = "`not_found`: fornitore non attivo")))]
-pub async fn start(
-    State(state): State<AppState>,
-    tenant: Tenant,
-    headers: HeaderMap,
-    Path(provider): Path<String>,
-    Query(q): Query<StartQuery>,
-) -> Result<Redirect, AppError> {
-    let p = state.sso.provider(&provider).ok_or(AppError::NotFound)?;
-    let (state_token, nonce, verifier) = (new_token(), new_token(), new_token());
-    db::table("platform.sso_state")
-        .filter(db::raw!("expires_at < now()"))
-        .delete()
-        .await?;
-    db::table("platform.sso_state")
-        .insert(values! {
-            state_hash: token_hash(&state_token),
-            tenant_id: tenant.id,
-            provider: p.id,
-            nonce: &nonce,
-            code_verifier: &verifier,
-            return_origin: origin(&headers, state.secure_cookies),
-            next_path: safe_next(q.next.as_deref()),
-        })
-        .await?;
-    let url = format!(
-        "{}?response_type=code&scope=openid%20email%20profile&client_id={}&redirect_uri={}&state={state_token}&nonce={nonce}&code_challenge={}&code_challenge_method=S256&prompt=select_account",
-        p.authorize_url,
-        url_escape(&p.client_id),
-        url_escape(&state.sso.redirect_uri()),
-        pkce_challenge(&verifier),
-    );
-    Ok(Redirect::to(&url))
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct CallbackQuery {
-    pub state: Option<String>,
-    pub code: Option<String>,
-    /// Il fornitore segnala un errore (es. l'utente ha annullato).
-    pub error: Option<String>,
-}
-
+/// Lo stato salvato all'inizio dell'accesso, ritrovato al ritorno dal fornitore.
 #[derive(sqlx::FromRow)]
-struct Pending {
-    tenant_id: Uuid,
-    provider: String,
-    nonce: String,
-    code_verifier: String,
-    return_origin: String,
-    next_path: String,
+pub struct Pending {
+    pub tenant_id: Uuid,
+    pub provider: String,
+    pub nonce: String,
+    pub code_verifier: String,
+    pub return_origin: String,
+    pub next_path: String,
 }
 
-/// Ritorno dal fornitore, sull'indirizzo della piattaforma: identifica l'account nell'ente e
-/// passa al dominio di partenza già autenticati (o al secondo passaggio, se l'account ha la
-/// verifica in due passaggi). Gli errori tornano alla pagina di accesso come `?sso=<codice>`.
-#[utoipa::path(get, path = "/sso/callback", tag = "auth", params(CallbackQuery),
-    responses((status = 303, description = "Al dominio dell'ente")))]
-pub async fn callback(
-    State(state): State<AppState>,
-    Query(q): Query<CallbackQuery>,
-) -> Result<Response, AppError> {
-    let Some(state_token) = q.state else {
-        return Err(AppError::SsoFailed);
-    };
-    // SQL: `delete … returning`: lo stato si consuma nella stessa istruzione che lo legge
-    let pending: Pending = crate::sql::query(
-        "delete from platform.sso_state where state_hash = $1 and expires_at > now()
-         returning tenant_id, provider, nonce, code_verifier, return_origin, next_path",
-    )
-    .bind(token_hash(&state_token))
-    .optional()
-    .await?
-    .ok_or(AppError::SsoFailed)?;
-    let back = |code: &str| {
-        Redirect::to(&format!(
-            "{}/login?sso={}",
-            pending.return_origin,
-            url_escape(code)
-        ))
-        .into_response()
-    };
-    match login_from_provider(&state, &pending, q.code, q.error).await {
-        Ok(url) => Ok(Redirect::to(&url).into_response()),
-        Err(e @ (AppError::SsoFailed | AppError::SsoNoAccount)) => Ok(back(e.code())),
-        Err(e) => Err(e),
-    }
-}
-
-async fn login_from_provider(
+/// Il ritorno dal fornitore: l'indirizzo a cui mandare il browser, già autenticato sul dominio
+/// di partenza (o al secondo passaggio, se l'account ha la verifica in due passaggi).
+pub async fn login_from_provider(
     state: &AppState,
     pending: &Pending,
     code: Option<String>,
@@ -426,73 +307,6 @@ async fn login_from_provider(
         Ok(url)
     })
     .await
-}
-
-// ───────────────────────── Fornitore finto di sviluppo ─────────────────────────
-
-#[derive(Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct DevAuthorize {
-    pub state: String,
-    pub nonce: String,
-    pub redirect_uri: String,
-}
-
-/// Pagina del fornitore finto: si sceglie l'email con cui "accedere". Solo con `SSO_DEV=true`.
-#[utoipa::path(get, path = "/sso/dev/authorize", tag = "auth", params(DevAuthorize),
-    responses((status = 200, description = "Modulo HTML"), (status = 404, description = "Fornitore finto spento")))]
-pub async fn dev_form(
-    State(state): State<AppState>,
-    Query(q): Query<DevAuthorize>,
-) -> Result<Html<String>, AppError> {
-    state.sso.provider("dev").ok_or(AppError::NotFound)?;
-    let attr = |s: &str| {
-        s.replace('&', "&amp;")
-            .replace('"', "&quot;")
-            .replace('<', "&lt;")
-    };
-    Ok(Html(format!(
-        r#"<!doctype html><meta charset="utf-8"><title>Fornitore di sviluppo</title>
-<form method="post" style="font-family:sans-serif;max-width:24rem;margin:4rem auto;display:grid;gap:.75rem">
-<h1 style="font-size:1.2rem">Fornitore di accesso finto (solo sviluppo)</h1>
-<label>Email <input name="email" type="email" required autofocus style="width:100%"></label>
-<input type="hidden" name="state" value="{}"><input type="hidden" name="nonce" value="{}">
-<input type="hidden" name="redirect_uri" value="{}">
-<button>Accedi</button></form>"#,
-        attr(&q.state),
-        attr(&q.nonce),
-        attr(&q.redirect_uri)
-    )))
-}
-
-#[derive(Deserialize)]
-pub struct DevLogin {
-    email: String,
-    state: String,
-    nonce: String,
-    redirect_uri: String,
-}
-
-/// Il fornitore finto risponde con un codice che contiene le affermazioni in chiaro.
-pub async fn dev_login(
-    State(state): State<AppState>,
-    Form(f): Form<DevLogin>,
-) -> Result<Redirect, AppError> {
-    state.sso.provider("dev").ok_or(AppError::NotFound)?;
-    if f.redirect_uri != state.sso.redirect_uri() {
-        return Err(AppError::SsoFailed);
-    }
-    let email = f.email.trim().to_lowercase();
-    let claims = serde_json::json!({
-        "iss": "dev", "aud": "dev", "sub": format!("dev:{email}"), "email": email,
-        "email_verified": true, "nonce": f.nonce, "exp": chrono::Utc::now().timestamp() + 300,
-    });
-    let code = URL_SAFE_NO_PAD.encode(claims.to_string());
-    Ok(Redirect::to(&format!(
-        "{}?state={}&code={code}",
-        f.redirect_uri,
-        url_escape(&f.state)
-    )))
 }
 
 #[cfg(test)]
