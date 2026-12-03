@@ -596,7 +596,7 @@ export interface paths {
             cookie?: never;
         };
         /** Passkey dell'account. */
-        get: operations["passkeys.list"];
+        get: operations["passkeys.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -615,7 +615,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Inizio dell'accesso con una passkey: il dispositivo propone le passkey di questo dominio. */
-        post: operations["passkeys.login_start"];
+        post: operations["passkey_logins.start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -632,7 +632,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Fine dell'accesso: la passkey firmata apre la sessione. */
-        post: operations["passkeys.login_finish"];
+        post: operations["passkey_logins.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -649,7 +649,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Inizio della creazione di una passkey per l'account. */
-        post: operations["passkeys.register_start"];
+        post: operations["passkeys.start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -666,7 +666,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Fine della creazione: la passkey si salva sull'account. */
-        post: operations["passkeys.register_finish"];
+        post: operations["passkeys.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -684,7 +684,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Rimuove una passkey dell'account. */
-        delete: operations["passkeys.remove"];
+        delete: operations["passkeys.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -16042,7 +16042,7 @@ export interface operations {
             };
         };
     };
-    "passkeys.list": {
+    "passkeys.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -16070,7 +16070,7 @@ export interface operations {
             };
         };
     };
-    "passkeys.login_start": {
+    "passkey_logins.start": {
         parameters: {
             query?: never;
             header?: never;
@@ -16098,7 +16098,7 @@ export interface operations {
             };
         };
     };
-    "passkeys.login_finish": {
+    "passkey_logins.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -16129,7 +16129,7 @@ export interface operations {
             };
         };
     };
-    "passkeys.register_start": {
+    "passkeys.start": {
         parameters: {
             query?: never;
             header?: never;
@@ -16157,7 +16157,7 @@ export interface operations {
             };
         };
     };
-    "passkeys.register_finish": {
+    "passkeys.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -16198,7 +16198,7 @@ export interface operations {
             };
         };
     };
-    "passkeys.remove": {
+    "passkeys.destroy": {
         parameters: {
             query?: never;
             header?: never;

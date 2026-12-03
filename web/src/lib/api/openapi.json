@@ -1973,7 +1973,7 @@
           "auth"
         ],
         "summary": "Passkey dell'account.",
-        "operationId": "passkeys.list",
+        "operationId": "passkeys.index",
         "responses": {
           "200": {
             "description": "",
@@ -2012,7 +2012,7 @@
           "auth"
         ],
         "summary": "Inizio dell'accesso con una passkey: il dispositivo propone le passkey di questo dominio.",
-        "operationId": "passkeys.login_start",
+        "operationId": "passkey_logins.start",
         "responses": {
           "200": {
             "description": "",
@@ -2043,7 +2043,7 @@
           "auth"
         ],
         "summary": "Fine dell'accesso: la passkey firmata apre la sessione.",
-        "operationId": "passkeys.login_finish",
+        "operationId": "passkey_logins.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2077,7 +2077,7 @@
           "auth"
         ],
         "summary": "Inizio della creazione di una passkey per l'account.",
-        "operationId": "passkeys.register_start",
+        "operationId": "passkeys.start",
         "responses": {
           "200": {
             "description": "",
@@ -2113,7 +2113,7 @@
           "auth"
         ],
         "summary": "Fine della creazione: la passkey si salva sull'account.",
-        "operationId": "passkeys.register_finish",
+        "operationId": "passkeys.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2169,7 +2169,7 @@
           "auth"
         ],
         "summary": "Rimuove una passkey dell'account.",
-        "operationId": "passkeys.remove",
+        "operationId": "passkeys.destroy",
         "parameters": [
           {
             "name": "passkey",

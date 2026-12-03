@@ -34,7 +34,6 @@ pub mod models;
 pub mod networks;
 pub mod oauth;
 pub mod pagination;
-pub mod passkeys;
 pub mod pdf;
 pub mod permissions;
 pub mod portal;
