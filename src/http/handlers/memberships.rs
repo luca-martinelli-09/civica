@@ -1,12 +1,13 @@
 //! Libro soci (analisi M3): elenco, ammissione, scheda con periodi e storico degli stati, numero
 //! socio e stato fissato a mano. Il calcolo sta in `membership`.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::{NaiveDate, Utc};
 use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Query, Valid};
+use laravel::prelude::{Authorizable as _, Query};
 use serde::Serialize;
 use uuid::Uuid;
 

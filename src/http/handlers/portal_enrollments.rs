@@ -1,7 +1,7 @@
 //! L'iscrizione online dal portale, di sé o di un figlio che si può iscrivere.
 
+use crate::http::Valid;
 use laravel::http::Created;
-use laravel::prelude::Valid;
 use uuid::Uuid;
 
 use crate::actions::portal::{offer_notices, visible};

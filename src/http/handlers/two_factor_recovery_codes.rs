@@ -1,7 +1,8 @@
 //! Nuovi codici di recupero della verifica in due passaggi, al posto dei precedenti.
 
+use crate::http::Valid;
 use laravel::http::Json;
-use laravel::prelude::{Inject, Valid};
+use laravel::prelude::Inject;
 
 use crate::AppState;
 use crate::actions::two_factor::{check_code, load, replace_recovery_codes};

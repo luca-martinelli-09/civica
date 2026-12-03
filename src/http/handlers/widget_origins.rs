@@ -2,9 +2,10 @@
 //! siti autorizzati. L'elenco lo legge il server delle pagine per l'intestazione `frame-ancestors`,
 //! che il browser applica: su un sito non autorizzato il widget non si apre.
 
+use crate::http::Valid;
 use laravel::http::{Json, NoContent};
 use laravel::model::row;
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 
 use crate::auth::CurrentAccount;

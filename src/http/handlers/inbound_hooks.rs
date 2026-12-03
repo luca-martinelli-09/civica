@@ -3,12 +3,13 @@
 //! indirizzo). Il segreto è nel link: se ne salva solo l'hash, si mostra una volta sola e si
 //! revoca disattivandolo. La chiamata del dispositivo è in `inbound_hook_calls`.
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use laravel::time::Timestamp;
 use serde::Serialize;
 use sha2::{Digest, Sha256};

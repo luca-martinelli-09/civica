@@ -1,12 +1,12 @@
 //! L'ingresso dei volontari col codice d'accesso, senza account: la loro lista, i passaggi, la
 //! lista da scaricare per lavorare senza rete e i passaggi fatti senza rete da caricare dopo.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::{DateTime, Utc};
 use laravel::db::{self, col};
 use laravel::http::Json;
 use laravel::model::create;
-use laravel::prelude::Valid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 use uuid::Uuid;

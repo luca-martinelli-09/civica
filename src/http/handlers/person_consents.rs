@@ -3,10 +3,11 @@
 //! regola delle firme dell'informativa; chi ha raggiunto l'età per decidere da sé e ha solo il
 //! consenso del tutore lo deve confermare.
 
+use crate::http::Valid;
 use chrono::{DateTime, Utc};
 use laravel::db::{self, col};
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

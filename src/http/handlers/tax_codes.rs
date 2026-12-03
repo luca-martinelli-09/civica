@@ -1,7 +1,7 @@
 //! Codice fiscale calcolato dai dati anagrafici.
 
+use crate::http::Valid;
 use laravel::http::Json;
-use laravel::prelude::Valid;
 use serde::Serialize;
 
 use crate::actions::places::{comune_code, country_code};

@@ -1,9 +1,10 @@
 //! Conti di cassa e banca con il saldo a una data.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::NaiveDate;
 use laravel::http::{Created, Json, NoContent};
-use laravel::prelude::{Authorizable as _, Params, Query, Valid};
+use laravel::prelude::{Authorizable as _, Params, Query};
 use serde::Serialize;
 use uuid::Uuid;
 

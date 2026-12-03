@@ -1,10 +1,11 @@
 //! Le passkey dell'account: elenco, creazione e rimozione. Una passkey chiede sempre la verifica
 //! dell'utente sul dispositivo (impronta, PIN), quindi vale già come accesso in due passaggi.
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
-use laravel::prelude::{Inject, Params, Valid};
+use laravel::prelude::{Inject, Params};
 use serde::Serialize;
 use uuid::Uuid;
 use webauthn_rs::prelude::{PasskeyRegistration, RegisterPublicKeyCredential};

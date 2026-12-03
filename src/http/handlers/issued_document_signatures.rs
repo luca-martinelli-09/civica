@@ -1,8 +1,9 @@
 //! La firma di un tutore su un documento emesso a un minore, dal back-office.
 
+use crate::http::Valid;
 use laravel::db::{self, col};
 use laravel::http::NoContent;
-use laravel::prelude::{Params, Valid};
+use laravel::prelude::Params;
 use uuid::Uuid;
 
 use crate::actions::enrollments::SignatureInput;

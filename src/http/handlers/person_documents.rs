@@ -1,7 +1,8 @@
 //! Documenti a scadenza di una persona, col semaforo.
 
+use crate::http::Valid;
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::documents::{DocumentInput, DocumentSaved, PersonDocument, insert, list};

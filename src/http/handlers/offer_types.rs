@@ -3,10 +3,11 @@
 //! recupero, un allenamento saltato per infortunio non conta né come presenza né come assenza.
 //! Un tipo senza stati propri eredita quelli predefiniti, con il risolutore dei livelli.
 
+use crate::http::Valid;
 use laravel::db::{self, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;

@@ -1,8 +1,9 @@
 //! Le categorie di bene: a beni singoli o a quantità per variante.
 
+use crate::http::Valid;
 use laravel::db::{self, col};
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

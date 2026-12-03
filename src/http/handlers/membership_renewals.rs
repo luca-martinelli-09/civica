@@ -1,9 +1,10 @@
 //! Rinnovo in blocco delle quote dei soci.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::Json;
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

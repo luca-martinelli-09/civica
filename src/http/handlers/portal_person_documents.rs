@@ -1,8 +1,9 @@
 //! I documenti a scadenza di una persona della famiglia (certificato medico…), dal portale.
 
+use crate::http::Valid;
 use laravel::db::{self, col};
 use laravel::http::{Created, Json};
-use laravel::prelude::{Params, Valid};
+use laravel::prelude::Params;
 use serde::Serialize;
 use uuid::Uuid;
 

@@ -1,8 +1,9 @@
 //! Anonimizzazione di una persona (diritto alla cancellazione compatibile con gli obblighi
 //! contabili), confermata riscrivendo il nome.
 
+use crate::http::Valid;
 use laravel::http::Json;
-use laravel::prelude::{Params, Valid};
+use laravel::prelude::Params;
 use uuid::Uuid;
 
 use crate::actions::gdpr::{AnonymizeReport, anonymize};

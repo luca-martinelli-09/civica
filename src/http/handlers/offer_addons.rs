@@ -1,8 +1,9 @@
 //! Gli add-on di un'offerta.
 
+use crate::http::Valid;
 use laravel::db::{self, values};
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

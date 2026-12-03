@@ -1,10 +1,11 @@
 //! Il pagamento online di una prenotazione trattenuta fatta senza accesso.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use laravel::http::Created;
-use laravel::prelude::{Inject, Valid};
+use laravel::prelude::Inject;
 use uuid::Uuid;
 
 use crate::AppState;

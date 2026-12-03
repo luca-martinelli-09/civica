@@ -1,8 +1,9 @@
 //! I tariffari dell'ente: elenco, creazione, modifica ed eliminazione.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::{Created, Json, NoContent};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 
 use laravel::model::{create, row, update};
 

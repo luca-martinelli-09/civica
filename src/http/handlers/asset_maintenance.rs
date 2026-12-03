@@ -1,8 +1,9 @@
 //! Le manutenzioni e le revisioni di un bene.
 
+use crate::http::Valid;
 use laravel::http::Created;
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::inventory::invalid;

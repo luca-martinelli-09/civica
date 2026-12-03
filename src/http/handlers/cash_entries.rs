@@ -1,7 +1,8 @@
 //! Movimenti a mano della prima nota.
 
+use crate::http::Valid;
 use laravel::http::Created;
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use uuid::Uuid;
 
 use laravel::model::create;

@@ -5,12 +5,13 @@
 //! (stessi controlli, XML FatturaPA), collegandola al preventivo. Il PDF si compone con la carta
 //! intestata dell'entità.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{Datelike, NaiveDate};
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;

@@ -1,10 +1,11 @@
 //! Tutele (analisi §13.3.1): chi è tutore di chi, con i permessi del tutore sul minore. Si
 //! chiudono con una data e un motivo, mai cancellate: restano nello storico e nell'audit.
 
+use crate::http::Valid;
 use chrono::NaiveDate;
 use laravel::http::{self, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Params, Request, Valid};
+use laravel::prelude::{Authorizable as _, Params, Request};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -127,6 +128,7 @@ pub async fn store(
     current: CurrentAccount,
     request: Request,
 ) -> laravel::Result<http::Created<Created>> {
+    crate::http::require_json(request.header("content-type"))?;
     let req: NewGuardianship = serde_json::from_value(request.json()?)
         .map_err(|e| AppError::RequestInvalid(e.to_string()))?;
     if req.guardian_id == req.ward_id {

@@ -1,9 +1,10 @@
 //! Unità organizzative dell'ente: sezioni, scuole, gruppi.
 
+use crate::http::Valid;
 use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update as save};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;

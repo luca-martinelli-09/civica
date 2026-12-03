@@ -1,10 +1,11 @@
 //! Documenti fiscali emessi: il PDF/A e la riemissione di una ricevuta.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use laravel::http::Created;
-use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use uuid::Uuid;
 
 use crate::AppState;

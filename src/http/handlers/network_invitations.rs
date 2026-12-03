@@ -1,8 +1,8 @@
 //! Gli inviti della capofila agli altri enti, per indirizzo. Permesso `network.manage`.
 
+use crate::http::Valid;
 use laravel::db::{self, col};
 use laravel::http::NoContent;
-use laravel::prelude::Valid;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;

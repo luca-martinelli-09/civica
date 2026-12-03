@@ -5,7 +5,8 @@ use laravel::config::database::ConnectionConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::layer;
 use laravel::http::middleware::{
-    ConvertEmptyStringsToNull, HandleCors, SecurityHeaders, Timeout, TrimStrings, TrustHosts,
+    ConvertEmptyStringsToNull, HandleCors, SecurityHeaders, SpoofMethods, Timeout, TrimStrings,
+    TrustHosts,
 };
 
 use crate::AppState;
@@ -24,9 +25,11 @@ pub fn configure() -> ApplicationBuilder {
             // L'API ha già le sue intestazioni di sicurezza (guard.rs), che lasciano incorniciare i
             // widget dai siti dell'ente; i domini propri degli enti non si conoscono in anticipo;
             // il corpo JSON arriva agli handler così com'è, senza spazi tolti né "" diventati null;
-            // le pagine chiamano l'API dallo stesso dominio, quindi niente CORS (come prima).
+            // le pagine chiamano l'API dallo stesso dominio, quindi niente CORS (come prima);
+            // niente `_method`: un POST da un'altra pagina non deve poter diventare un DELETE.
             middleware
                 .remove::<SecurityHeaders>()
+                .remove::<SpoofMethods>()
                 .remove::<HandleCors>()
                 .remove::<TrustHosts>()
                 .remove::<TrimStrings>()

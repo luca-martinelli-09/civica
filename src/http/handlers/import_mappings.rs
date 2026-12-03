@@ -2,9 +2,10 @@
 
 use std::collections::HashMap;
 
+use crate::http::Valid;
 use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Authorizable as _, Query, Valid};
+use laravel::prelude::{Authorizable as _, Query};
 use serde::Serialize;
 
 use crate::auth::CurrentAccount;

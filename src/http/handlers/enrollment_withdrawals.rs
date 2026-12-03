@@ -1,7 +1,8 @@
 //! Ritiro di un'iscrizione, con il ripescaggio dalla lista d'attesa.
 
+use crate::http::Valid;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 
 use laravel::model::update;
 

@@ -3,12 +3,13 @@
 //! laboratorio di ogni settimana del grest), requisiti con la grammatica delle condizioni e
 //! finestre d'iscrizione. Le iscrizioni stanno in `enrollments`.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::NaiveDate;
 use laravel::db::{self, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;

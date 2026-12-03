@@ -1,10 +1,11 @@
 //! I webhook dell'ente: la configurazione, le ultime consegne e la prova. Le consegne le prepara il
 //! database e le invia il worker (`actions::webhooks`).
 
+use crate::http::Valid;
 use laravel::db;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;

@@ -3,11 +3,12 @@
 //! le sue lezioni future non registrate e ne genera di nuove, così lo storico resta. Chi insegna a
 //! chi lo sceglie la segreteria.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::{Days, Duration, NaiveDate, NaiveDateTime};
 use laravel::http::{Created, Json};
 use laravel::model::update;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

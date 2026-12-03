@@ -1,8 +1,9 @@
 //! Addebiti della persona: elenco con le rate e addebito a mano.
 
+use crate::http::Valid;
 use chrono::Datelike;
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use laravel::db::{self, col};

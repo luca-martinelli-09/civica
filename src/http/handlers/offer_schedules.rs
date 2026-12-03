@@ -1,11 +1,12 @@
 //! Calendari di un'offerta (ricorrenza RFC 5545 in ora locale, con spazio e insegnante): elencare,
 //! aggiungere, togliere. La logica del registro è in `actions::register`.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::{NaiveDateTime, Utc};
 use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

@@ -3,10 +3,10 @@
 //! e la segna come evasa (dopo aver fatto la consegna) o rifiutata, con una nota che la famiglia
 //! legge nel portale.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::{Created, Json};
 use laravel::model::create;
-use laravel::prelude::Valid;
 use uuid::Uuid;
 
 use crate::actions::inventory::invalid;

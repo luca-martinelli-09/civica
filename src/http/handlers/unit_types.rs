@@ -1,9 +1,10 @@
 //! Tipi di unità organizzativa (sezione, scuola, gruppo).
 
+use crate::http::Valid;
 use laravel::db;
 use laravel::http::Created;
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;

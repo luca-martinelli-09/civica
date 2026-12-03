@@ -1,8 +1,8 @@
 //! L'ordine e la scelta dei widget della home di chi accede.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::NoContent;
-use laravel::prelude::Valid;
 
 use crate::auth::CurrentAccount;
 use crate::http::handlers::home::CATALOG;

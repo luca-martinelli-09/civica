@@ -1,8 +1,9 @@
 //! Profili della piattaforma (analisi §17.3): l'elenco con la versione applicata all'ente, e la
 //! prova o l'applicazione di un profilo, che è un import della sua configurazione.
 
+use crate::http::Valid;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 
 use crate::AppState;

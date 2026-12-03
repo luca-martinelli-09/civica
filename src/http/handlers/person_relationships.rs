@@ -1,11 +1,12 @@
 //! Rapporti di una persona con l'ente: si aprono controllando i requisiti del tipo alla data di
 //! inizio e si chiudono con una data.
 
+use crate::http::Valid;
 use chrono::{Datelike, NaiveDate};
 use laravel::db;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Params, Request, Valid};
+use laravel::prelude::{Authorizable as _, Params, Request};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -207,6 +208,7 @@ pub async fn set_custom(
     relationship: models::PersonRelationship,
     request: Request,
 ) -> laravel::Result<NoContent> {
+    crate::http::require_json(request.header("content-type"))?;
     let values: Map<String, Value> = request.json()?;
     current
         .authorize(PersonRelationshipPolicy::update, ())

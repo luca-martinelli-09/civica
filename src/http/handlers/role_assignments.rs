@@ -1,10 +1,11 @@
 //! Assegnazioni dei ruoli agli account, con date e, per i ruoli limitati, la sezione o il gruppo:
 //! una delega temporanea è un'assegnazione con la data di fine.
 
+use crate::http::Valid;
 use laravel::db::{self, values};
 use laravel::http::{Created, NoContent};
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde_json::json;
 use uuid::Uuid;
 

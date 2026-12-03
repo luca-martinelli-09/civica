@@ -1,11 +1,12 @@
 //! Festività e chiusure dell'ente: un periodo con un nome. Le lezioni che ci cadono diventano
 //! «Festività» finché nessuno le registra in altro modo; togliendo la festività tornano da registrare.
 
+use crate::http::Valid;
 use chrono::NaiveDate;
 use laravel::db::{self, col, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Query, Valid};
+use laravel::prelude::{Authorizable as _, Query};
 use serde::Serialize;
 use uuid::Uuid;
 

@@ -2,10 +2,11 @@
 //! ha una posizione presa da un elenco di opzioni (sezioni strumentali, voci, ruoli) e un periodo;
 //! un passaggio di gruppo o di posizione chiude il periodo e ne apre uno nuovo, e lo storico resta.
 
+use crate::http::Valid;
 use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update as save};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;

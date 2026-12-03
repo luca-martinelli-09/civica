@@ -1,8 +1,9 @@
 //! Note di credito che stornano una ricevuta, per intero o in parte.
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use laravel::http::Created;
-use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use uuid::Uuid;
 
 use crate::AppState;

@@ -1,10 +1,11 @@
 //! Vocabolario configurabile (analisi §15.2): etichette dei termini principali per tutto l'ente
 //! o per un'unità, nella lingua dell'ente. Vuoto = vale il termine predefinito dell'interfaccia.
 
+use crate::http::Valid;
 use laravel::db;
 use laravel::http::{Json, NoContent};
 use laravel::model::update as save;
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;

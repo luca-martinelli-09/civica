@@ -3,12 +3,13 @@
 //! la segreteria lo approva e il PDF nasce dal suo modello (`attestato-frequenza`, `riepilogo-730`)
 //! con il QR della verifica pubblica, o lo respinge con un motivo. Chi ha chiesto riceve un'email.
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use chrono::{DateTime, NaiveDate, Utc};
 use laravel::db::{self, col};
 use laravel::http::{Json, NoContent};
 use laravel::model::update;
-use laravel::prelude::{Authorizable as _, Inject, Params, Query, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params, Query};
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;

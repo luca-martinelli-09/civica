@@ -1,8 +1,9 @@
 //! L'import della configurazione in YAML: a vuoto mostra le differenze; applicato scrive tutto o
 //! niente, con la verifica in due passaggi.
 
+use crate::http::Valid;
 use laravel::http::Json;
-use laravel::prelude::{Inject, Valid};
+use laravel::prelude::Inject;
 
 use crate::AppState;
 use crate::actions::config::{StepUp, run_import};

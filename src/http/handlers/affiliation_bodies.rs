@@ -1,8 +1,9 @@
 //! Enti di affiliazione (FSN, EPS, reti nazionali come ANBIMA).
 
+use crate::http::Valid;
 use laravel::http::Json;
 use laravel::model::row;
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

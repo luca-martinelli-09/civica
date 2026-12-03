@@ -3,12 +3,13 @@
 
 use std::collections::HashMap;
 
+use crate::http::Valid;
 use chrono::{DateTime, NaiveDate, Utc};
 use laravel::db::sqlx::AssertSqlSafe;
 use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::update;
-use laravel::prelude::{Authorizable, Query, Valid};
+use laravel::prelude::{Authorizable, Query};
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;

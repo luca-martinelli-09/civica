@@ -1,8 +1,9 @@
 //! Rimborsi spese chiesti per una persona.
 
+use crate::http::Valid;
 use laravel::http::Created;
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;

@@ -2,9 +2,10 @@
 //! sportello: approvare chi è in attesa di approvazione, ritirare più iscritti insieme (con un solo
 //! ripescaggio dalla lista d'attesa alla fine). Le iscrizioni non nello stato giusto si saltano.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

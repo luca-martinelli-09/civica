@@ -2,10 +2,11 @@
 //! registra da solo (nome, cognome, email) e riceve il link per scegliere la password, lo stesso
 //! degli inviti, che prova anche che l'email è sua.
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use laravel::db::{self, col, values};
 use laravel::http::NoContent;
-use laravel::prelude::{Inject, Valid};
+use laravel::prelude::Inject;
 
 use crate::AppState;
 use crate::actions::accounts::{invite_person, remind};

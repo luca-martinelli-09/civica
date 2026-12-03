@@ -1,10 +1,11 @@
 //! Chiusure di uno spazio (e dei sottospazi) per un periodo: festività, manutenzione, uso del
 //! Comune.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::db::{self, col};
 use laravel::http::{Created, NoContent};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::spaces::{occupy, release};

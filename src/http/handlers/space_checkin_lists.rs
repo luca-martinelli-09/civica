@@ -56,6 +56,7 @@ pub async fn update(
     request: Request,
 ) -> laravel::Result<NoContent> {
     // il corpo è un elenco: niente `Valid`
+    crate::http::require_json(request.header("content-type"))?;
     let input: Vec<CheckinListInput> = request.json()?;
     current.authorize(SpacePolicy::manage, ()).await?;
     let codes: Vec<&str> = input.iter().map(|l| l.code.as_str()).collect();

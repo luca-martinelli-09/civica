@@ -1,7 +1,8 @@
 //! Accettazioni del codice di condotta firmate su carta.
 
+use crate::http::Valid;
 use laravel::http::NoContent;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::safeguarding::accept;

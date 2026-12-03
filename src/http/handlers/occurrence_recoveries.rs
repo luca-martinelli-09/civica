@@ -1,8 +1,9 @@
 //! Il recupero di una lezione: consuma i diritti ancora aperti che quella lezione ha dato.
 
+use crate::http::Valid;
 use laravel::http::Created;
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::register::staff_busy;

@@ -1,9 +1,10 @@
 //! Polizze dell'ente, con cosa coprono.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::NaiveDate;
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

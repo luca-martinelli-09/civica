@@ -36,6 +36,7 @@ pub async fn update(
     request: Request,
 ) -> laravel::Result<NoContent> {
     // il corpo può essere `null`: niente `Valid`
+    crate::http::require_json(request.header("content-type"))?;
     let rule: Option<PassRule> = request.json()?;
     if rule
         .as_ref()

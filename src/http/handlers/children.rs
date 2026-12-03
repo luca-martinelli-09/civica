@@ -2,9 +2,9 @@
 //! figlio già in anagrafica (stesso codice fiscale) non si collega da qui: lo collega la segreteria,
 //! perché il codice fiscale non prova la parentela.
 
+use crate::http::Valid;
 use chrono::Months;
 use laravel::http;
-use laravel::prelude::Valid;
 use serde_json::json;
 
 use crate::actions::families::parent_of;

@@ -3,12 +3,13 @@
 //! il verbale; i vecchi amministratori ricevono un avviso con il link per opporsi; solo dopo
 //! l'attesa e senza opposizioni il nuovo amministratore riceve l'invito con il ruolo di sistema.
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use laravel::db::{self, col, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
-use laravel::prelude::{Inject, Params, Valid};
+use laravel::prelude::{Inject, Params};
 use laravel::time::Timestamp;
 use serde::Serialize;
 use serde_json::json;

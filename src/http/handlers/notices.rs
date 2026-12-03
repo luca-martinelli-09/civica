@@ -1,9 +1,10 @@
 //! Informative versionate per lingua: si scrivono in bozza, si pubblicano (e la versione
 //! precedente nella stessa lingua si ritira) e da lì non cambiano più.
 
+use crate::http::Valid;
 use laravel::http::{Json, NoContent};
 use laravel::model::update;
-use laravel::prelude::{Authorizable as _, Params, Query, Valid};
+use laravel::prelude::{Authorizable as _, Params, Query};
 use serde::Serialize;
 use uuid::Uuid;
 

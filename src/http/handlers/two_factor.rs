@@ -1,11 +1,12 @@
 //! La verifica in due passaggi dell'account: stato, preparazione, attivazione, disattivazione e
 //! secondo passaggio dell'accesso. Le regole dei codici sono in `actions::two_factor`.
 
+use crate::http::Valid;
 use axum::http::StatusCode;
 use axum_extra::extract::CookieJar;
 use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Inject, Valid};
+use laravel::prelude::Inject;
 use serde::Serialize;
 use totp_rs::Secret;
 use uuid::Uuid;

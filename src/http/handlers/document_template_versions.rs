@@ -1,8 +1,9 @@
 //! Le versioni di un modello di documento: salvarlo ne pubblica una nuova, e le precedenti e i
 //! documenti emessi non cambiano.
 
+use crate::http::Valid;
 use laravel::http::Created;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 
 use crate::actions::document_templates::{
     Draft, TemplateField, TemplateVersion, check, check_fields, ensure_defaults, given, insert,

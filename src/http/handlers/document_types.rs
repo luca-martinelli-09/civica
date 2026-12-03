@@ -1,8 +1,9 @@
 //! Tipi di documento a scadenza dell'ente: se scade, con quanti giorni di anticipo avvisare, se è
 //! un dato sanitario.
 
+use crate::http::Valid;
 use laravel::http::{Created, Json, NoContent};
-use laravel::prelude::{Params, Valid};
+use laravel::prelude::Params;
 use serde::Serialize;
 use uuid::Uuid;
 

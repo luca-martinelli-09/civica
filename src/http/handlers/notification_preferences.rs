@@ -1,7 +1,7 @@
 //! Le preferenze delle notifiche di chi accede: le categorie facoltative (il riepilogo serale).
 
+use crate::http::Valid;
 use laravel::http::{Json, NoContent};
-use laravel::prelude::Valid;
 use serde::Serialize;
 
 use laravel::db::{self, col};

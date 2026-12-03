@@ -1,7 +1,8 @@
 //! Firme dei tutori su un'iscrizione.
 
+use crate::http::Valid;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 
 use serde::Serialize;
 use uuid::Uuid;

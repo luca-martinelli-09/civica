@@ -2,9 +2,10 @@
 //! controllo di contrasto sulla carta bianca. Logo e firme in `branding_logos` e
 //! `branding_signatures`; i controlli sui colori e sulle immagini in `actions::branding`.
 
+use crate::http::Valid;
 use laravel::http::{Json, NoContent};
 use laravel::model::{Columns, IntoRow, row};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

@@ -2,10 +2,11 @@
 //! nuovo modello e l'anteprima di uno non ancora salvato. Le regole dei modelli sono in
 //! `actions::document_templates`.
 
+use crate::http::Valid;
 use axum::response::Response;
 use chrono::{DateTime, Utc};
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Inject, Params, Query, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params, Query};
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;

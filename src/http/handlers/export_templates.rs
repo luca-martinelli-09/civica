@@ -1,11 +1,12 @@
 //! I modelli di esportazione: un elenco del catalogo (`lists`) con filtri, colonne e ordine scelti,
 //! da scaricare subito o da mandare ogni mese per email.
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use laravel::db::{self, values};
 use laravel::http::{Created, NoContent};
-use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde_json::{Value, json};
 use uuid::Uuid;
 

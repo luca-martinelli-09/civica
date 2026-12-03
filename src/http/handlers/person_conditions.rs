@@ -1,8 +1,8 @@
 //! Le condizioni sulla persona per l'editor delle regole: il catalogo dei campi con il JSON
 //! Schema, e la prova di una condizione su una persona.
 
+use crate::http::Valid;
 use laravel::http::Json;
-use laravel::prelude::Valid;
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;

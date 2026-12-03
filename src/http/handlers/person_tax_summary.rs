@@ -1,9 +1,10 @@
 //! Riepilogo per il 730 di chi paga: le detrazioni dell'anno e il documento emesso dal modello
 //! `riepilogo-730`.
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Inject, Params, Query, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params, Query};
 use uuid::Uuid;
 
 use crate::AppState;

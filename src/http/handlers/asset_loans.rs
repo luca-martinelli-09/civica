@@ -4,12 +4,13 @@
 //! verbale si compone dal modello `verbale-consegna`. Gli avvisi elencano le consegne scadute e
 //! quelle di chi ha lasciato il corso o non è più socio. Permesso `loan.manage`.
 
+use crate::http::Valid;
 use axum::response::{IntoResponse, Response};
 use chrono::NaiveDate;
 use laravel::db::{self, col, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::update;
-use laravel::prelude::{Authorizable as _, Inject, Params, Query, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params, Query};
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;

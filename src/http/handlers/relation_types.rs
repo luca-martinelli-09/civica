@@ -1,10 +1,11 @@
 //! Tipi di relazione configurabili: una delega al ritiro di un minore, un familiare, il referente
 //! di un'azienda o di un Comune.
 
+use crate::http::Valid;
 use laravel::db;
 use laravel::http::{Created, Json};
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;

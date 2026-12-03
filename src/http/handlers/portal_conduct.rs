@@ -1,8 +1,8 @@
 //! I codici di condotta da accettare dal portale, per sé e per i minori di cui si è tutori.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::{Json, NoContent};
-use laravel::prelude::Valid;
 use serde::Serialize;
 use uuid::Uuid;
 

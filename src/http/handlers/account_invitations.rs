@@ -1,11 +1,12 @@
 //! Inviti: la segreteria dà un account a una persona, che lo attiva scegliendo la password (link
 //! valido 7 giorni).
 
+use crate::http::Valid;
 use axum::http::{HeaderMap, StatusCode};
 use axum_extra::extract::CookieJar;
 use laravel::db::{self, col, values};
 use laravel::http::{Created, Json};
-use laravel::prelude::{Inject, Valid};
+use laravel::prelude::Inject;
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;

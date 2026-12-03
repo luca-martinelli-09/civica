@@ -2,10 +2,11 @@
 //! strumento del corso, la giacca della divisa) e mostra a chi manca ancora la consegna: iscrizioni
 //! in corso senza una consegna aperta, alla persona, di un bene o di un articolo di quella categoria.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::{Json, NoContent};
 use laravel::model::update;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

@@ -1,8 +1,9 @@
 //! Compensi di lavoro sportivo ricevuti da altri enti, dichiarati dal collaboratore.
 
+use crate::http::Valid;
 use laravel::db::{self, values};
 use laravel::http::NoContent;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;

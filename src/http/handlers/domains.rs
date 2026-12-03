@@ -2,10 +2,11 @@
 //! controllo per i certificati del proxy, e passaggio fra domini dello stesso ente senza rifare
 //! l'accesso (token di passaggio monouso, decisione D1).
 
+use crate::http::Valid;
 use laravel::db::{self, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::update;
-use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

@@ -1,10 +1,11 @@
 //! Le segnalazioni riservate, che legge solo il responsabile in carica dell'entità (nemmeno
 //! l'amministratore); ogni lettura va nell'audit.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::{DateTime, Utc};
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Inject, Params, Valid};
+use laravel::prelude::{Inject, Params};
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;

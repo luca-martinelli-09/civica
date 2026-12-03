@@ -1,9 +1,10 @@
 //! Gruppi di campi personalizzati delle persone, dei rapporti o dei beni.
 
+use crate::http::Valid;
 use laravel::db::{self, col};
 use laravel::http::Created;
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use uuid::Uuid;
 
 use crate::actions::custom_fields::{db_error, i18n, valid_code};

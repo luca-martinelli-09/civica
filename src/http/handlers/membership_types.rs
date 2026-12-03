@@ -1,8 +1,9 @@
 //! Tipi di tessera di ogni entità: periodo, durata, categorie dei soci e modo di ammissione.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::{Created, Json, NoContent};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;

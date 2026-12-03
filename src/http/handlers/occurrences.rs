@@ -1,11 +1,12 @@
 //! Le occorrenze del registro: elencare, vedere, togliere quelle fuori calendario e registrarle
 //! (stato, presenze, contenuti). La logica del registro è in `actions::register`.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
 use laravel::model::update;
-use laravel::prelude::{Authorizable as _, Params, Query, Valid};
+use laravel::prelude::{Authorizable as _, Params, Query};
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;

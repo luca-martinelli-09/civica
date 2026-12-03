@@ -1,7 +1,8 @@
 //! Nomina del responsabile della protezione di un'entità.
 
+use crate::http::Valid;
 use laravel::http::NoContent;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use laravel::db::{self, values};

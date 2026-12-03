@@ -2,8 +2,9 @@
 //! (email, documenti, back-office di chi non ne ha scelta una); ogni account può scegliere la sua,
 //! che vale per le sue email e per l'interfaccia.
 
+use crate::http::Valid;
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 
 use crate::auth::CurrentAccount;

@@ -2,12 +2,13 @@
 //! e condizione dagli elenchi di opzioni, campi personalizzati, manutenzioni e storico delle
 //! consegne.
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use chrono::NaiveDate;
 use laravel::db::{self, col, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Inject, Params, Query, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params, Query};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;

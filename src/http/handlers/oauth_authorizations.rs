@@ -152,6 +152,7 @@ pub async fn store(
     headers: HeaderMap,
     request: Request,
 ) -> laravel::Result<Json<AuthorizeRedirect>> {
+    crate::http::require_json(request.header("content-type"))?;
     let d: AuthorizeDecision = serde_json::from_value(request.json()?)
         .map_err(|e| AppError::RequestInvalid(e.to_string()))?;
     let iss = issuer(&state, &headers);

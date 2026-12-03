@@ -1,9 +1,10 @@
 //! Voci d'entrata dell'ente, ognuna con la sua natura dell'entrata del catalogo.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::db;
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 
 use crate::actions::prices::slug_ok;

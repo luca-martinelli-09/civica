@@ -1,11 +1,12 @@
 //! Le impostazioni di prenotazione di uno spazio: prenotabilità, orari, regole, tariffe, periodi e
 //! modulo.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::NaiveTime;
 use laravel::db::{self, col};
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;

@@ -1,8 +1,9 @@
 //! Schede segnate come persone diverse: non si propongono più come doppioni.
 
+use crate::http::Valid;
 use laravel::db::{self, values};
 use laravel::http::NoContent;
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;

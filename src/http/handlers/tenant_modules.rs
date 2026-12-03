@@ -1,7 +1,7 @@
 //! I moduli del menu che l'ente non usa.
 
+use crate::http::Valid;
 use laravel::http::NoContent;
-use laravel::prelude::Valid;
 
 use crate::actions::tenant_modules::MODULES;
 use crate::auth::CurrentAccount;

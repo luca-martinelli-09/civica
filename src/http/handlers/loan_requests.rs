@@ -1,11 +1,12 @@
 //! Richieste di un bene dal portale, viste dalla segreteria: le richieste aperte, da segnare come
 //! evase (dopo aver fatto la consegna) o rifiutate, con una nota che la famiglia legge nel portale.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::{DateTime, Utc};
 use laravel::http::{Json, NoContent};
 use laravel::model::update;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

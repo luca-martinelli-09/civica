@@ -544,3 +544,70 @@ async fn l_accesso_vuole_il_json(app: laravel::Application) {
     let me = send(&ctx.app, "GET", &ctx.a, "/api/me", Some(&cookie), None).await;
     assert_eq!(me.status, StatusCode::UNAUTHORIZED);
 }
+
+/// Con la sessione, le scritture vogliono un corpo JSON e il metodo non si cambia con `_method`:
+/// un modulo di un'altra pagina dello stesso sito non crea né cancella nulla.
+#[laravel::test]
+async fn le_scritture_vogliono_il_json_e_niente_method(app: laravel::Application) {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use tower::ServiceExt;
+
+    let ctx = setup(&app).await;
+    let cookie = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let host = format!("{}.localhost", ctx.a);
+    let post = |path: &str, content_type: &str, body: &'static str| {
+        Request::post(path)
+            .header(header::HOST, &host)
+            .header(header::COOKIE, &cookie)
+            .header(header::CONTENT_TYPE, content_type)
+            .body(Body::from(body))
+            .unwrap()
+    };
+
+    for content_type in ["application/x-www-form-urlencoded", "text/plain"] {
+        let res = ctx
+            .app
+            .clone()
+            .oneshot(post(
+                "/api/persons",
+                content_type,
+                "first_name=Teo&last_name=Lago",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            res.status(),
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "{content_type}"
+        );
+    }
+
+    let person = send(
+        &ctx.app,
+        "POST",
+        &ctx.a,
+        "/api/persons",
+        Some(&cookie),
+        Some(json!({"first_name": "Teo", "last_name": "Lago"})),
+    )
+    .await;
+    assert_eq!(person.status, StatusCode::CREATED);
+    let path = format!("/api/persons/{}", person.body["id"].as_str().unwrap());
+    let spoofed = ctx
+        .app
+        .clone()
+        .oneshot(post(
+            &format!("{path}?_method=DELETE"),
+            "application/x-www-form-urlencoded",
+            "_method=DELETE",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(spoofed.status(), StatusCode::METHOD_NOT_ALLOWED);
+    let still = send(&ctx.app, "GET", &ctx.a, &path, Some(&cookie), None).await;
+    assert_eq!(still.status, StatusCode::OK);
+}

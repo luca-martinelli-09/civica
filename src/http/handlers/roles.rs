@@ -2,11 +2,12 @@
 //! una sezione, un gruppo, le persone che segue). Le assegnazioni hanno date e, per i ruoli limitati a
 //! una sezione o a un gruppo, quale: una delega temporanea è un'assegnazione con la data di fine.
 
+use crate::http::Valid;
 use chrono::NaiveDate;
 use laravel::db::{self, col, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update as save};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;

@@ -1,9 +1,10 @@
 //! Widget per i siti dell'ente (analisi F5): attività o spazi da prenotare, con il loro stile.
 
+use crate::http::Valid;
 use laravel::db::{self, col};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

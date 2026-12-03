@@ -3,8 +3,9 @@
 //! permesso `template.edit`; impaginazione, condizioni e campi di legge restano dove sono. I campi
 //! obbligatori del tipo sono in `actions::template_texts`.
 
+use crate::http::Valid;
 use laravel::http::Created;
-use laravel::prelude::{Params, Valid};
+use laravel::prelude::Params;
 
 use crate::actions::document_templates::TemplateVersion;
 use crate::actions::template_texts::require_edit;

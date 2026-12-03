@@ -1,8 +1,9 @@
 //! Webhook del provider di pagamento finto (sviluppo e test, solo con `FAKE_PAYMENTS=true`).
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use laravel::http::Json;
-use laravel::prelude::{Inject, Valid};
+use laravel::prelude::Inject;
 
 use crate::AppState;
 use crate::actions::providers::{Event, WebhookOutcome, apply_event};

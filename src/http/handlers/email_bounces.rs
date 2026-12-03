@@ -1,9 +1,9 @@
 //! Rimbalzi e segnalazioni di spam dal provider delle email: gli indirizzi entrano nell'elenco di
 //! soppressione della piattaforma.
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use laravel::http::Json;
-use laravel::prelude::Valid;
 use serde::Serialize;
 
 use crate::auth::token_hash;

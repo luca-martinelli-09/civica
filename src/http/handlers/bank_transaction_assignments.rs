@@ -7,11 +7,12 @@
 //! - Qualsiasi riga può diventare un movimento a mano (interessi, commissioni, contributi senza
 //!   ricevuta) o un giroconto con un altro conto.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use chrono::{Datelike, NaiveDate};
 use laravel::http::Created;
-use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

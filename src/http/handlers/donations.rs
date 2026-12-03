@@ -5,11 +5,12 @@
 //! vuole un pagamento tracciabile. La ricevuta entra nel riepilogo per il 730 di chi dona.
 //! [S] diciture e regole da far rivedere a un commercialista.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use chrono::Datelike;
 use laravel::http::Created;
-use laravel::prelude::{Authorizable as _, Inject, Valid};
+use laravel::prelude::{Authorizable as _, Inject};
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;

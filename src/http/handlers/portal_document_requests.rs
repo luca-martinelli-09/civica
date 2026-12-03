@@ -1,10 +1,10 @@
 //! Le richieste di documenti dal portale: la famiglia chiede un attestato di frequenza per
 //! un'iscrizione viva, o il riepilogo per il 730 di un anno.
 
+use crate::http::Valid;
 use laravel::db::{self, col};
 use laravel::http::{Created, Json};
 use laravel::model::create;
-use laravel::prelude::Valid;
 use serde::Serialize;
 use uuid::Uuid;
 

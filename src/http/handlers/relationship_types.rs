@@ -1,10 +1,11 @@
 //! Tipi di rapporto con l'ente oltre al socio (staff, volontario, animatore), con i requisiti:
 //! età minima e, sotto una certa età, l'autorizzazione di un tutore che può firmare.
 
+use crate::http::Valid;
 use laravel::db;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use uuid::Uuid;

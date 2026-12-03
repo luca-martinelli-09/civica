@@ -1,8 +1,9 @@
 //! Entità giuridiche dell'ente, con forma e iscrizioni a registri.
 
+use crate::http::Valid;
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update as save};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde_json::json;
 
 use crate::auth::CurrentAccount;

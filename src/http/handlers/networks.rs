@@ -3,10 +3,10 @@
 //! vuole. La capofila vede, per ente e in totale, solo i numeri concessi: soci in corso, iscrizioni
 //! attive, incassi dell'anno. Le persone non escono mai dall'ente. Permesso `network.manage`.
 
+use crate::http::Valid;
 use chrono::{DateTime, Datelike, Utc};
 use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
-use laravel::prelude::Valid;
 use serde::Serialize;
 use uuid::Uuid;
 

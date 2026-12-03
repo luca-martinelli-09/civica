@@ -1,7 +1,8 @@
 //! Requisiti propri di un'offerta.
 
+use crate::http::Valid;
 use laravel::http::NoContent;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::offers::{Requirement, save_requirements};

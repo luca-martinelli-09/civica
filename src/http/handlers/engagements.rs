@@ -1,8 +1,9 @@
 //! Incarichi dello staff con inquadramento, ruolo dall'elenco `staff_roles`, periodo e compenso.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::{Created, Json, NoContent};
-use laravel::prelude::{Authorizable as _, Params, Query, Valid};
+use laravel::prelude::{Authorizable as _, Params, Query};
 use serde_json::Value;
 use uuid::Uuid;
 

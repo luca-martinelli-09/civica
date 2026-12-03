@@ -1,7 +1,8 @@
 //! I compensi registrati di un incarico, uno per periodo.
 
+use crate::http::Valid;
 use laravel::http::Created;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use laravel::model::create;

@@ -1,10 +1,11 @@
 //! La quota associativa pagata dalla scheda del socio: periodo, addebito, incasso e ricevuta.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::{Datelike, NaiveDate};
 use laravel::http::Created;
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

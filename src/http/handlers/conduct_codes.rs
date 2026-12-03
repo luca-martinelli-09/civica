@@ -1,8 +1,9 @@
 //! Le versioni del codice di condotta di un'entità.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::Created;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::safeguarding::ConductCode;

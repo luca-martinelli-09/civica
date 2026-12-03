@@ -1,7 +1,8 @@
 //! Politiche dei solleciti dell'entità giuridica e dell'offerta (null = eredita).
 
+use crate::http::Valid;
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde_json::Value;
 use uuid::Uuid;
 

@@ -1,11 +1,12 @@
 //! I codici d'accesso a scadenza dei volontari di una lista d'ingresso: aprono quella lista e
 //! nient'altro, e se ne salva solo l'hash.
 
+use crate::http::Valid;
 use chrono::{DateTime, Utc};
 use laravel::db::{self, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

@@ -1,12 +1,13 @@
 //! Passaggio fra domini dello stesso ente senza rifare l'accesso (token di passaggio monouso,
 //! decisione D1).
 
+use crate::http::Valid;
 use axum::http::header;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum_extra::extract::CookieJar;
 use laravel::http::Json;
 use laravel::model::{create, update};
-use laravel::prelude::{Inject, Query, Valid};
+use laravel::prelude::{Inject, Query};
 use laravel::time::{Dates as _, ToSpan as _};
 use serde::Serialize;
 

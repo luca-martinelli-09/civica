@@ -1,7 +1,8 @@
 //! Prova di una regola d'iscrizione scritta sulle ultime iscrizioni di un'offerta.
 
+use crate::http::Valid;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 
 use serde::Serialize;
 use uuid::Uuid;

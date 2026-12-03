@@ -1,8 +1,9 @@
 //! Controlli di coerenza dell'ente: elenco, creazione e modifica, con la condizione validata sul
 //! catalogo della grammatica unica.
 
+use crate::http::Valid;
 use laravel::http::{Created, IntoResponse as _, Json, NoContent, Response};
-use laravel::prelude::{Params, StatusCode, Valid};
+use laravel::prelude::{Params, StatusCode};
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;

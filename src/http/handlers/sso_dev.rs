@@ -4,7 +4,9 @@
 use axum::response::{Html, Redirect};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use laravel::prelude::{Inject, Query, Valid};
+use laravel::prelude::{Inject, Query};
+// la pagina del fornitore finto invia un modulo HTML, come un fornitore vero
+use laravel::prelude::Valid;
 
 use crate::AppState;
 use crate::actions::domains::url_escape;

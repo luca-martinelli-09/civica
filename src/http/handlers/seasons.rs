@@ -1,9 +1,10 @@
 //! Stagioni dell'ente (es. `2026/27`), dove stanno le offerte.
 
+use crate::http::Valid;
 use chrono::NaiveDate;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update as save};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

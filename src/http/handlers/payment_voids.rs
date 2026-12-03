@@ -1,9 +1,10 @@
 //! Annullo di un incasso manuale registrato per errore.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

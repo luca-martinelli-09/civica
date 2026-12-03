@@ -1,8 +1,9 @@
 //! L'IBAN del collaboratore, cifrato: vale per i bonifici solo dopo la verifica del tesoriere.
 
+use crate::http::Valid;
 use chrono::{DateTime, NaiveDate, Utc};
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

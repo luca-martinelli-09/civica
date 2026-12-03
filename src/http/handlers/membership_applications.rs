@@ -1,12 +1,13 @@
 //! Domande di ammissione con la modalità del tipo di tessera (analisi M3): delibera del consiglio,
 //! ammissione al pagamento con ratifica successiva, o delegata a chi ha `membership.admit`.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::{DateTime, NaiveDate, Utc};
 use laravel::db::{self, col};
 use laravel::http::{Created, Json};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Params, Query, Valid};
+use laravel::prelude::{Authorizable as _, Params, Query};
 use serde::Serialize;
 use uuid::Uuid;
 

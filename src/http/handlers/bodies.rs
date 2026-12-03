@@ -1,9 +1,10 @@
 //! Organi dell'ente con le cariche in corso e lo storico; la pubblicazione nella pagina trasparenza.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::{Json, NoContent};
 use laravel::model::update;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

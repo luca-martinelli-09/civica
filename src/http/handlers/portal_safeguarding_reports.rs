@@ -1,8 +1,9 @@
 //! Segnalazioni riservate inviate dal portale: il testo è cifrato con la chiave dell'ente, e quella
 //! anonima non conserva né la persona né l'account di chi scrive.
 
+use crate::http::Valid;
 use laravel::http::NoContent;
-use laravel::prelude::{Inject, Valid};
+use laravel::prelude::Inject;
 use serde_json::json;
 use uuid::Uuid;
 

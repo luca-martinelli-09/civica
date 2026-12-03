@@ -1,9 +1,10 @@
 //! "Paga ora": il pagamento online delle rate della famiglia.
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use laravel::db::{self, col};
 use laravel::http::Created;
-use laravel::prelude::{Inject, Valid};
+use laravel::prelude::Inject;
 use uuid::Uuid;
 
 use crate::AppState;

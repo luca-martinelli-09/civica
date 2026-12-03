@@ -1,8 +1,9 @@
 //! Iscrizioni di un'offerta: l'elenco e l'iscrizione allo sportello.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;

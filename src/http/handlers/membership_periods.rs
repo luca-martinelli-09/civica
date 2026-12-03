@@ -1,9 +1,10 @@
 //! Periodi coperti dalla quota, registrati a mano.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use laravel::http::Created;
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;

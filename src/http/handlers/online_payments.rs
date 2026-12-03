@@ -1,8 +1,9 @@
 //! Pagamenti online avviati dallo sportello: l'incasso in attesa e la pagina del provider.
 
+use crate::http::Valid;
 use axum::http::HeaderMap;
 use laravel::http::Created;
-use laravel::prelude::{Authorizable as _, Inject, Valid};
+use laravel::prelude::{Authorizable as _, Inject};
 use uuid::Uuid;
 
 use crate::AppState;

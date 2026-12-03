@@ -1,10 +1,11 @@
 //! Gli articoli a quantità (per categoria, sezione, variante e ubicazione), col disponibile
 //! calcolato dalle consegne aperte.
 
+use crate::http::Valid;
 use laravel::db::{self, col};
 use laravel::http::{Json, NoContent};
 use laravel::model::row;
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

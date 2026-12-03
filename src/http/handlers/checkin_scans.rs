@@ -1,7 +1,8 @@
 //! Il passaggio di una prenotazione da una lista d'ingresso, fatto dalla segreteria.
 
+use crate::http::Valid;
 use laravel::http::Json;
-use laravel::prelude::{Params, Valid};
+use laravel::prelude::Params;
 use uuid::Uuid;
 
 use crate::actions::checkin::{ScanResult, scan};

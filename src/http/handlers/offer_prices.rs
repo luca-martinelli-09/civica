@@ -32,6 +32,7 @@ pub async fn update(
     request: Request,
 ) -> laravel::Result<NoContent> {
     // il corpo è un elenco: niente `Valid`
+    crate::http::require_json(request.header("content-type"))?;
     let prices: Vec<OfferPrice> = request.json()?;
     current.authorize(PricePolicy::manage, ()).await?;
     save_prices(&current.tenant.default_locale, offer, &prices).await?;

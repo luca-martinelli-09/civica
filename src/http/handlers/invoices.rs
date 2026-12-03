@@ -1,10 +1,11 @@
 //! Fatture elettroniche: emissione e XML FatturaPA. Numerazione, controlli e tracciato in
 //! `actions::invoices`.
 
+use crate::http::Valid;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use laravel::http::Created;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use crate::actions::invoices::{Invoice, InvoiceInput, create, fattura_pa};

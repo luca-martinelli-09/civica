@@ -1,10 +1,11 @@
 //! Relazioni configurabili di una persona verso un'altra persona o un'organizzazione, nei due
 //! versi; si chiudono con una data.
 
+use crate::http::Valid;
 use chrono::NaiveDate;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;

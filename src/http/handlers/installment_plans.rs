@@ -1,7 +1,8 @@
 //! Piani rate dell'ente: elenco e salvataggio. Il calcolo delle rate è in `actions::charges`.
 
+use crate::http::Valid;
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 
 use crate::actions::charges::{InstallmentPlan, plan_lines, save_plan};
 use crate::auth::CurrentAccount;

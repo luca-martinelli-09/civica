@@ -3,12 +3,13 @@
 //! nasce o si ritrova come per i biglietti; la prenotazione ha un codice casuale, e chi lo ha paga
 //! online quella trattenuta. Il resto (turni, posti, prezzo, scadenza) è quello del portale.
 
+use crate::http::Valid;
 use crate::sql::Fetch as _;
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use laravel::db;
 use laravel::http::{Created, Json};
-use laravel::prelude::{Inject, Params, Query, Valid};
+use laravel::prelude::{Inject, Params, Query};
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;

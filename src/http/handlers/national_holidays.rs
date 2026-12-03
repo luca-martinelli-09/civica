@@ -1,7 +1,8 @@
 //! Le festività nazionali italiane di un anno, aggiunte in blocco.
 
+use crate::http::Valid;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 
 use crate::actions::holidays::{apply, national};
 use crate::auth::CurrentAccount;

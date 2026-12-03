@@ -1,8 +1,8 @@
 //! La lingua dell'account, per le sue email e per l'interfaccia.
 
+use crate::http::Valid;
 use laravel::http::NoContent;
 use laravel::model::update;
-use laravel::prelude::Valid;
 
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;

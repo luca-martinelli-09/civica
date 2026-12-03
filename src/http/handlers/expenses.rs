@@ -1,7 +1,8 @@
 //! Spese pagate da un conto.
 
+use crate::http::Valid;
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Valid};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 

@@ -1,10 +1,11 @@
 //! Spazi con gerarchia (analisi §5.8): aule, campi, sale, la palestra intera e le sue metà.
 //! L'occupazione unica è in `actions::spaces`.
 
+use crate::http::Valid;
 use laravel::db::{self, values};
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;

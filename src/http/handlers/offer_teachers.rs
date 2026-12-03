@@ -1,8 +1,9 @@
 //! Gli insegnanti di un corso collettivo: tengono le lezioni del corso e ne mettono l'orario.
 
+use crate::http::Valid;
 use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 

@@ -1,10 +1,11 @@
 //! I documenti emessi a una persona dai modelli (lettere, attestati): l'elenco con le firme dei
 //! tutori, l'emissione e l'anteprima prima di emettere.
 
+use crate::http::Valid;
 use axum::response::Response;
 use chrono::{DateTime, Utc};
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Params, Valid};
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;

@@ -1,10 +1,11 @@
 //! Il decesso di una persona: account disattivato, ruoli e tutele in cui è tutore chiusi, nessuna
 //! comunicazione. È un'operazione che si annulla insieme (`undo_operation`).
 
+use crate::http::Valid;
 use laravel::db::{self, col, values};
 use laravel::http::NoContent;
 use laravel::model::{create, update};
-use laravel::prelude::{Params, Valid};
+use laravel::prelude::Params;
 use serde_json::json;
 use uuid::Uuid;
 
