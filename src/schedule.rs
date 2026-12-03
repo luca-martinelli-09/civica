@@ -164,7 +164,7 @@ async fn limits() -> laravel::Result<()> {
 }
 
 async fn exports() -> laravel::Result<()> {
-    done(crate::exports::send_scheduled().await)
+    done(crate::actions::exports::send_scheduled().await)
 }
 
 /// Il riepilogo serale delle iscrizioni ai responsabili.

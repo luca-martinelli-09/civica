@@ -144,7 +144,7 @@ async fn elenco_per_l_assicurazione_ogni_mese(app: laravel::Application) {
         .to_owned();
     // il job accodato, eseguito qui
     app::tenancy::run(tenant, async || {
-        app::exports::build_run(run.parse().unwrap()).await
+        app::actions::exports::build_run(run.parse().unwrap()).await
     })
     .await
     .unwrap();
@@ -170,8 +170,8 @@ async fn elenco_per_l_assicurazione_ogni_mese(app: laravel::Application) {
 
     let Some(_) = day else { return };
     // l'invio del giorno: un'email con il link, una volta sola
-    assert_eq!(app::exports::send_scheduled().await.unwrap(), 1);
-    assert_eq!(app::exports::send_scheduled().await.unwrap(), 0);
+    assert_eq!(app::actions::exports::send_scheduled().await.unwrap(), 1);
+    assert_eq!(app::actions::exports::send_scheduled().await.unwrap(), 0);
     let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
     let payload: Value = sqlx::query_scalar(
         "select payload from message where template = 'export-ready' and recipient = 'polizze@assicurazione.example'",

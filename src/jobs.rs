@@ -63,6 +63,6 @@ impl BuildExport {
     }
 
     async fn handle(self) -> laravel::Result<()> {
-        crate::exports::build_run(self.run_id).await
+        crate::actions::exports::build_run(self.run_id).await
     }
 }

@@ -1,0 +1,216 @@
+//! Esportazioni salvate (analisi §20.2): il file di un modello (un elenco del catalogo con filtri,
+//! colonne e ordine scelti), preparato in background o mandato ogni mese per email (l'elenco per
+//! l'assicurazione). Il file resta sul server: l'email porta un link con un token monouso
+//! nell'hash, che scade dopo 7 giorni.
+
+use crate::sql::Fetch as _;
+use axum::http::header;
+use axum::response::{IntoResponse, Response};
+use chrono::Datelike;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use laravel::db::{self, Condition, col, values};
+use laravel::model::{create, update};
+use laravel::time::{Dates as _, ToSpan as _};
+
+use crate::actions::lists::ListParams;
+use crate::auth::{new_token, token_hash};
+use crate::error::AppError;
+use crate::messages::{NewEmail, enqueue_email};
+use crate::models::ExportRun as Run;
+use crate::support::time::from_naive;
+
+fn invalid(why: impl Into<String>) -> AppError {
+    AppError::ExportInvalid(why.into())
+}
+
+pub(crate) fn file(name: String, kind: String, data: Vec<u8>) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, kind),
+            (
+                header::CONTENT_DISPOSITION,
+                format!(
+                    "attachment; filename=\"{}\"",
+                    name.replace(['"', '\\', '\r', '\n'], "_")
+                ),
+            ),
+        ],
+        data,
+    )
+        .into_response()
+}
+
+/// Genera il file del modello: nome, tipo, byte e righe.
+pub(crate) async fn build(id: Uuid) -> Result<(String, String, Vec<u8>, i32), AppError> {
+    // SQL: le colonne sono un array di testo
+    let (name, code, columns, filters, format): (String, String, Vec<String>, Value, String) =
+        crate::sql::query(
+            "select name, dataset, columns, filters, format from export_template where id = $1",
+        )
+        .bind(id)
+        .optional()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let today = crate::tenancy::today().await?;
+    let slug: String = name
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '-' })
+        .collect();
+    let locale: String = db::table("platform.tenant")
+        .filter(db::raw!("id = app_tenant()"))
+        .value("default_locale")
+        .await?
+        .ok_or_else(|| AppError::Internal("ente".into()))?;
+    let params = ListParams {
+        columns: Some(columns.join("|")),
+        ..serde_json::from_value(filters).map_err(|_| invalid("filtri"))?
+    };
+    let t = crate::actions::lists::shape(
+        crate::actions::lists::build(None, &locale, &code, &params).await?,
+        &params,
+    );
+    let rows = t.rows.len() as i32;
+    let file_name = format!("{slug}-{today}.{format}");
+    Ok(if format == "csv" {
+        (
+            file_name,
+            "text/csv; charset=utf-8".into(),
+            t.to_csv()?,
+            rows,
+        )
+    } else {
+        (
+            file_name,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".into(),
+            t.to_xlsx()?,
+            rows,
+        )
+    })
+}
+
+/// Genera il file di un'esportazione in coda (job `BuildExport`, nella transazione dell'ente).
+pub async fn build_run(run: Uuid) -> laravel::Result<()> {
+    let Some(queued) = Run::query()
+        .filter(Run::id.eq(run) & Run::status.eq("queued"))
+        .first()
+        .await?
+    else {
+        return Ok(()); // già fatta da un tentativo precedente
+    };
+    let tenant = queued.tenant_id;
+    let built = match build(queued.export_template_id).await {
+        Ok((name, kind, data, rows)) => crate::files::put(tenant, "esportazioni", &data)
+            .await
+            .map(|path| (name, kind, path, rows)),
+        Err(e) => Err(e),
+    };
+    let this = Run::query().filter(Run::id.eq(run));
+    match built {
+        Ok((name, kind, path, rows)) => {
+            update!(this {
+                status: "done",
+                file_name: name,
+                content_type: kind,
+                path,
+                rows,
+            })
+            .await?
+        }
+        Err(e) => {
+            update!(this {
+                status: "failed",
+                error: e.to_string(),
+            })
+            .await?
+        }
+    };
+    Ok(())
+}
+pub(crate) async fn done_file(
+    tenant: Uuid,
+    filter: Condition,
+) -> Result<(String, String, Vec<u8>), AppError> {
+    let run = Run::query()
+        .filter(filter & Run::status.eq("done"))
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let data = crate::files::get(
+        tenant,
+        "esportazioni",
+        run.path.as_deref().unwrap_or_default(),
+    )
+    .await?;
+    Ok((
+        run.file_name.unwrap_or_default(),
+        run.content_type.unwrap_or_default(),
+        data,
+    ))
+}
+
+/// Gli invii mensili del giorno: per ogni modello programmato, una volta al giorno, il file e
+/// un'email con il link a ogni destinatario. La chiama il worker ogni ora.
+pub async fn send_scheduled() -> Result<usize, AppError> {
+    let tenants: Vec<(Uuid, String, String)> = db::table("platform.tenant")
+        .select(["id", "name", "default_locale"])
+        .filter(col("status").eq("active"))
+        .get()
+        .await?;
+    let today = crate::tenancy::today_offline();
+    let mut sent = 0;
+    for (tenant, tenant_name, locale) in tenants {
+        let one = crate::tenancy::run(tenant, async || {
+            // SQL: i destinatari sono un array di testo; `for update skip locked`
+            let due: Vec<(Uuid, String, Vec<String>, String)> = crate::sql::query(
+                "select id, name, recipients, origin from export_template
+                 where schedule_day = $1 and (last_sent_on is null or last_sent_on < $2)
+                 for update skip locked",
+            )
+            .bind(today.day() as i16)
+            .bind(today).all()
+            .await?;
+            for (id, name, recipients, origin) in due {
+                let (file_name, kind, data, rows) = build(id).await?;
+                let path = crate::files::put(tenant, "esportazioni", &data).await?;
+                let token = new_token();
+                create!(Run {
+                    export_template_id: id,
+                    trigger: "schedule",
+                    status: "done",
+                    rows,
+                    file_name,
+                    content_type: kind,
+                    path,
+                    token_hash: token_hash(&token),
+                    expires_at: laravel::now().plus(7.days()),
+                })
+                .await?;
+                for to in &recipients {
+                    enqueue_email(
+                        NewEmail {
+                            person_id: None,
+                            recipient: to,
+                            template: "export-ready",
+                            locale: &locale,
+                            payload: json!({"name": name, "rows": rows.to_string(), "tenant": tenant_name,
+                                            "secret_link": format!("{origin}/api/public/exports/{token}")}),
+                        },
+                    )
+                    .await?;
+                }
+                db::table("export_template")
+                    .filter(col("id").eq(id))
+                    .update(values! { last_sent_on: from_naive(today) })
+                    .await?;
+                sent += 1;
+            }
+            Ok::<_, AppError>(())
+        })
+        .await;
+        crate::tenancy::logged(tenant, "esportazioni programmate", one);
+    }
+    Ok(sent)
+}

@@ -7545,7 +7545,7 @@
           "exports"
         ],
         "summary": "Il file di un'esportazione pronta. Permesso `export.manage`.",
-        "operationId": "exports.run_file",
+        "operationId": "export_runs.download",
         "parameters": [
           {
             "name": "export_run",
@@ -7597,7 +7597,7 @@
           "exports"
         ],
         "summary": "Un nuovo modello di esportazione. Permesso `export.manage`.",
-        "operationId": "exports.create",
+        "operationId": "export_templates.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -7643,7 +7643,7 @@
           "exports"
         ],
         "summary": "Modifica un modello di esportazione. Permesso `export.manage`.",
-        "operationId": "exports.update",
+        "operationId": "export_templates.update",
         "parameters": [
           {
             "name": "export_template",
@@ -7703,7 +7703,7 @@
           "exports"
         ],
         "summary": "Il file del modello, generato ora. Permesso `export.manage`.",
-        "operationId": "exports.download",
+        "operationId": "export_templates.download",
         "parameters": [
           {
             "name": "export_template",
@@ -7755,7 +7755,7 @@
           "exports"
         ],
         "summary": "Prepara il file in background: compare fra le esportazioni quando è pronto.\nPermesso `export.manage`.",
-        "operationId": "exports.queue",
+        "operationId": "export_runs.store",
         "parameters": [
           {
             "name": "export_template",
@@ -7802,7 +7802,7 @@
           "exports"
         ],
         "summary": "Esportazioni salvate e ultime esportazioni. Permesso `export.manage`.",
-        "operationId": "exports.overview",
+        "operationId": "exports.index",
         "responses": {
           "200": {
             "description": "",
@@ -22463,7 +22463,7 @@
           "public"
         ],
         "summary": "Il file dal link dell'email, finché il token non scade. Pubblica, senza accesso.",
-        "operationId": "exports.public_file",
+        "operationId": "public_exports.show",
         "parameters": [
           {
             "name": "token",

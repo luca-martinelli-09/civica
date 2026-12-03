@@ -21,6 +21,7 @@ pub mod dunning;
 pub mod emails;
 pub mod enrollment_rules;
 pub mod enrollments;
+pub mod exports;
 pub mod families;
 pub mod fiscal;
 pub mod gdpr;

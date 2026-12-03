@@ -2379,7 +2379,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il file di un'esportazione pronta. Permesso `export.manage`. */
-        get: operations["exports.run_file"];
+        get: operations["export_runs.download"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2398,7 +2398,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Un nuovo modello di esportazione. Permesso `export.manage`. */
-        post: operations["exports.create"];
+        post: operations["export_templates.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2414,7 +2414,7 @@ export interface paths {
         };
         get?: never;
         /** Modifica un modello di esportazione. Permesso `export.manage`. */
-        put: operations["exports.update"];
+        put: operations["export_templates.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2430,7 +2430,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il file del modello, generato ora. Permesso `export.manage`. */
-        get: operations["exports.download"];
+        get: operations["export_templates.download"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2452,7 +2452,7 @@ export interface paths {
          * Prepara il file in background: compare fra le esportazioni quando è pronto.
          *     Permesso `export.manage`.
          */
-        post: operations["exports.queue"];
+        post: operations["export_runs.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2467,7 +2467,7 @@ export interface paths {
             cookie?: never;
         };
         /** Esportazioni salvate e ultime esportazioni. Permesso `export.manage`. */
-        get: operations["exports.overview"];
+        get: operations["exports.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6972,7 +6972,7 @@ export interface paths {
             cookie?: never;
         };
         /** Il file dal link dell'email, finché il token non scade. Pubblica, senza accesso. */
-        get: operations["exports.public_file"];
+        get: operations["public_exports.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19624,7 +19624,7 @@ export interface operations {
             };
         };
     };
-    "exports.run_file": {
+    "export_runs.download": {
         parameters: {
             query?: never;
             header?: never;
@@ -19653,7 +19653,7 @@ export interface operations {
             };
         };
     };
-    "exports.create": {
+    "export_templates.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -19684,7 +19684,7 @@ export interface operations {
             };
         };
     };
-    "exports.update": {
+    "export_templates.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -19723,7 +19723,7 @@ export interface operations {
             };
         };
     };
-    "exports.download": {
+    "export_templates.download": {
         parameters: {
             query?: never;
             header?: never;
@@ -19752,7 +19752,7 @@ export interface operations {
             };
         };
     };
-    "exports.queue": {
+    "export_runs.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -19781,7 +19781,7 @@ export interface operations {
             };
         };
     };
-    "exports.overview": {
+    "exports.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -29038,7 +29038,7 @@ export interface operations {
             };
         };
     };
-    "exports.public_file": {
+    "public_exports.show": {
         parameters: {
             query?: never;
             header?: never;
