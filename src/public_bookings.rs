@@ -168,14 +168,14 @@ pub struct BookingPaymentInput {
 /// Paga online la prenotazione trattenuta fatta senza accesso: chi ha il codice avvia il
 /// pagamento, intestato a chi ha prenotato. Senza accesso.
 #[utoipa::path(post, path = "/public/booking-payments", tag = "bookings", request_body = BookingPaymentInput,
-    responses((status = 201, body = crate::providers::Checkout),
+    responses((status = 201, body = crate::actions::providers::Checkout),
               (status = 404, body = ErrorBody, description = "`not_found`: codice sconosciuto, già pagato o scaduto")))]
 pub async fn pay(
     State(state): State<AppState>,
     tenant: Tenant,
     headers: axum::http::HeaderMap,
     Json(p): Json<BookingPaymentInput>,
-) -> Result<(StatusCode, Json<crate::providers::Checkout>), AppError> {
+) -> Result<(StatusCode, Json<crate::actions::providers::Checkout>), AppError> {
     // la prenotazione si blocca: il worker non la fa scadere mentre il pagamento parte
     // SQL: join con addebito e rata, `for update of b` e la scadenza sull'ora del database
     let (installment, payer, hold): (Uuid, Uuid, DateTime<Utc>) = crate::sql::query(
@@ -189,7 +189,7 @@ pub async fn pay(
     .await?
     .ok_or(AppError::NotFound)?;
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let checkout = crate::providers::start(
+    let checkout = crate::actions::providers::start(
         &state,
         tenant.id,
         None,

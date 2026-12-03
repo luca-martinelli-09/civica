@@ -15986,7 +15986,7 @@
           "money"
         ],
         "summary": "Avvia un pagamento online del residuo delle rate scelte. Permesso `payment.record`.",
-        "operationId": "providers.checkout",
+        "operationId": "online_payments.store",
         "requestBody": {
           "content": {
             "application/json": {
@@ -22509,7 +22509,7 @@
           "public"
         ],
         "summary": "Pagina di pagamento del provider finto: importo, chi incassa e stato. Solo con `FAKE_PAYMENTS=true`.",
-        "operationId": "providers.fake_checkout",
+        "operationId": "fake_checkouts.show",
         "parameters": [
           {
             "name": "reference",
@@ -26436,7 +26436,7 @@
           "public"
         ],
         "summary": "Webhook del provider finto: nessun accesso, ma solo con `FAKE_PAYMENTS=true`.",
-        "operationId": "providers.fake_webhook",
+        "operationId": "fake_webhooks.store",
         "requestBody": {
           "content": {
             "application/json": {

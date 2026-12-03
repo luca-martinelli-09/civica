@@ -225,14 +225,14 @@ pub struct PortalPay {
 /// "Paga ora": pagamento online delle rate scelte, di chi accede o dei minori di cui può pagare.
 /// Basta l'accesso.
 #[utoipa::path(post, path = "/portal/pay", tag = "portal", request_body = PortalPay, security(("session" = [])),
-    responses((status = 201, body = crate::providers::Checkout), (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)"),
+    responses((status = 201, body = crate::actions::providers::Checkout), (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
 pub async fn pay(
     State(state): State<AppState>,
     current: CurrentAccount,
     headers: HeaderMap,
     Json(p): Json<PortalPay>,
-) -> Result<(StatusCode, Json<crate::providers::Checkout>), AppError> {
+) -> Result<(StatusCode, Json<crate::actions::providers::Checkout>), AppError> {
     let payable: Vec<Uuid> = family(current.person_id)
         .await?
         .into_iter()
@@ -251,7 +251,7 @@ pub async fn pay(
         return Err(AppError::NotFound);
     }
     let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let checkout = crate::providers::start(
+    let checkout = crate::actions::providers::start(
         &state,
         current.tenant.id,
         Some(current.id),

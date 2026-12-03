@@ -4833,7 +4833,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Avvia un pagamento online del residuo delle rate scelte. Permesso `payment.record`. */
-        post: operations["providers.checkout"];
+        post: operations["online_payments.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6989,7 +6989,7 @@ export interface paths {
             cookie?: never;
         };
         /** Pagina di pagamento del provider finto: importo, chi incassa e stato. Solo con `FAKE_PAYMENTS=true`. */
-        get: operations["providers.fake_checkout"];
+        get: operations["fake_checkouts.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8289,7 +8289,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Webhook del provider finto: nessun accesso, ma solo con `FAKE_PAYMENTS=true`. */
-        post: operations["providers.fake_webhook"];
+        post: operations["fake_webhooks.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -24815,7 +24815,7 @@ export interface operations {
             };
         };
     };
-    "providers.checkout": {
+    "online_payments.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -29067,7 +29067,7 @@ export interface operations {
             };
         };
     };
-    "providers.fake_checkout": {
+    "fake_checkouts.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -31636,7 +31636,7 @@ export interface operations {
             };
         };
     };
-    "providers.fake_webhook": {
+    "fake_webhooks.store": {
         parameters: {
             query?: never;
             header?: never;

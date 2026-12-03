@@ -20,10 +20,10 @@ use laravel::auth::Authorizable as _;
 use laravel::db::{self, col, values};
 
 use crate::AppState;
+use crate::actions::providers::{Event, WebhookOutcome, apply_event};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::LegalEntityPolicy;
-use crate::providers::{Event, WebhookOutcome, apply_event};
 
 const API: &str = "https://api.stripe.com/v1";
 /// Una firma più vecchia di così si rifiuta, come fanno le librerie di Stripe.
@@ -220,7 +220,7 @@ pub(crate) async fn checkout_session(
 /// Stripe come provider: lo stato di una Checkout Session sull'account dell'entità.
 pub struct StripeProvider(pub std::sync::Arc<StripeConfig>);
 
-impl crate::providers::PaymentProvider for StripeProvider {
+impl crate::actions::providers::PaymentProvider for StripeProvider {
     fn name(&self) -> &'static str {
         "stripe"
     }
@@ -229,8 +229,8 @@ impl crate::providers::PaymentProvider for StripeProvider {
         &self,
         reference: String,
         account: Option<String>,
-    ) -> crate::providers::OutcomeFuture {
-        use crate::providers::Outcome;
+    ) -> crate::actions::providers::OutcomeFuture {
+        use crate::actions::providers::Outcome;
         let stripe = self.0.clone();
         Box::pin(async move {
             let account = account.ok_or("entità senza account Stripe")?;
@@ -388,7 +388,8 @@ pub async fn webhook(
     let Some(tenant) = crate::tenancy::by_stripe_account(account).await? else {
         return ignored();
     };
-    let origin = crate::providers::site_origin(&tenant, &state.base_domain, state.secure_cookies);
+    let origin =
+        crate::actions::providers::site_origin(&tenant, &state.base_domain, state.secure_cookies);
     let result = apply_event(
         &tenant,
         &Event {

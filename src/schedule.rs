@@ -113,7 +113,14 @@ async fn offers() -> laravel::Result<()> {
 /// Gli incassi online il cui esito non è arrivato col webhook, chiesti ai provider.
 async fn payments(state: Inject<AppState>) -> laravel::Result<()> {
     let providers = crate::delivery::providers(&state);
-    done(crate::providers::poll_pending(&providers, &state.base_domain, state.secure_cookies).await)
+    done(
+        crate::actions::providers::poll_pending(
+            &providers,
+            &state.base_domain,
+            state.secure_cookies,
+        )
+        .await,
+    )
 }
 
 async fn maintenance() -> laravel::Result<()> {
@@ -149,7 +156,7 @@ async fn recoveries() -> laravel::Result<()> {
 }
 
 async fn sessions() -> laravel::Result<()> {
-    done(crate::providers::expire_sessions().await)
+    done(crate::actions::providers::expire_sessions().await)
 }
 
 async fn limits() -> laravel::Result<()> {

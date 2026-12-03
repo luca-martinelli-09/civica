@@ -7,33 +7,18 @@
 //! Il provider finto (`fake`), per sviluppo e test, è attivo solo con `FAKE_PAYMENTS=true`; Stripe
 //! Connect (`stripe.rs`) usa lo stesso percorso quando l'entità ha collegato il suo account.
 
-use crate::State;
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::{HeaderMap, StatusCode};
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col, values};
 use laravel::model::{create, update};
 
 use crate::AppState;
-use crate::auth::CurrentAccount;
-use crate::error::{AppError, ErrorBody};
-use crate::models::{self, PaymentPolicy};
+use crate::error::AppError;
+use crate::models;
 use crate::tenancy::Tenant;
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct CheckoutInput {
-    pub payer_person_id: Uuid,
-    pub installment_ids: Vec<Uuid>,
-    /// `stripe`, `fake` (sviluppo) o `auto`: Stripe se l'entità ha un account attivo, altrimenti
-    /// il provider finto se è acceso.
-    pub provider: String,
-}
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Checkout {
@@ -42,32 +27,6 @@ pub struct Checkout {
     /// Pagina del provider dove chi paga completa il pagamento.
     pub checkout_url: String,
     pub amount_cents: i64,
-}
-
-/// Avvia un pagamento online del residuo delle rate scelte. Permesso `payment.record`.
-#[utoipa::path(post, path = "/payments/online", tag = "money", request_body = CheckoutInput,
-    security(("session" = [])),
-    responses((status = 201, body = Checkout), (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)")))]
-pub async fn checkout(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    headers: HeaderMap,
-    Json(c): Json<CheckoutInput>,
-) -> Result<(StatusCode, Json<Checkout>), AppError> {
-    current.authorize(PaymentPolicy::record, ()).await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let out = start(
-        &state,
-        current.tenant.id,
-        Some(current.id),
-        c.payer_person_id,
-        &c.installment_ids,
-        &c.provider,
-        &origin,
-        crate::stripe::longest_expiry(),
-    )
-    .await?;
-    Ok((StatusCode::CREATED, Json(out)))
 }
 
 /// Avvia il pagamento online del residuo delle rate, nella transazione del chiamante: dallo
@@ -169,51 +128,10 @@ pub(crate) async fn start(
     })
 }
 
-/// Evento del provider finto, nella forma di quelli veri.
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct FakeEvent {
-    /// Identificativo dell'evento: lo stesso evento due volte conta una.
-    pub event_id: String,
-    pub provider_ref: String,
-    /// `payment.succeeded` o `payment.failed`.
-    #[serde(rename = "type")]
-    pub kind: String,
-    #[serde(default)]
-    pub fee_cents: i64,
-    pub created_at: DateTime<Utc>,
-}
-
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct WebhookOutcome {
     /// `applied`, `duplicate` (evento già visto), `ignored` (incasso già concluso o sconosciuto).
     pub result: String,
-}
-
-/// Webhook del provider finto: nessun accesso, ma solo con `FAKE_PAYMENTS=true`.
-#[utoipa::path(post, path = "/webhooks/fake", tag = "public", request_body = FakeEvent,
-    responses((status = 200, body = WebhookOutcome), (status = 404, body = ErrorBody, description = "provider finto spento")))]
-pub async fn fake_webhook(
-    State(state): State<AppState>,
-    tenant: Tenant,
-    headers: HeaderMap,
-    Json(e): Json<FakeEvent>,
-) -> Result<Json<WebhookOutcome>, AppError> {
-    if !state.fake_payments {
-        return Err(AppError::NotFound);
-    }
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let event = Event {
-        provider: "fake",
-        event_id: &e.event_id,
-        provider_ref: &e.provider_ref,
-        kind: &e.kind,
-        created_at: e.created_at,
-        fee_cents: e.fee_cents,
-    };
-    let result = apply_event(&tenant, &event, &origin).await?;
-    Ok(Json(WebhookOutcome {
-        result: result.into(),
-    }))
 }
 
 /// Esito di un pagamento come lo manda un provider.
@@ -478,41 +396,4 @@ pub async fn expire_sessions() -> Result<u64, AppError> {
         crate::tenancy::logged(tenant, "sessioni di pagamento scadute", one);
     }
     Ok(expired)
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct FakeCheckout {
-    pub amount_cents: i64,
-    pub issuer: String,
-    /// `pending`, `succeeded`, `failed`, `cancelled`.
-    pub status: String,
-}
-
-/// Pagina di pagamento del provider finto: importo, chi incassa e stato. Solo con `FAKE_PAYMENTS=true`.
-#[utoipa::path(get, path = "/public/fake-checkout/{reference}", tag = "public",
-    params(("reference" = String, Path)),
-    responses((status = 200, body = FakeCheckout), (status = 404, body = ErrorBody)))]
-pub async fn fake_checkout(
-    State(state): State<AppState>,
-    _tenant: Tenant,
-    Path(reference): Path<String>,
-) -> Result<Json<FakeCheckout>, AppError> {
-    if !state.fake_payments {
-        return Err(AppError::NotFound);
-    }
-    let found: Option<(i64, String, String)> = db::table("payment as p")
-        .join(
-            "legal_entity as e",
-            col("e.tenant_id").eq(col("p.tenant_id")) & col("e.id").eq(col("p.legal_entity_id")),
-        )
-        .select(["p.amount_cents", "e.name", "p.status"])
-        .filter(col("p.provider").eq("fake") & col("p.provider_ref").eq(reference.as_str()))
-        .first()
-        .await?;
-    let (amount_cents, issuer, status) = found.ok_or(AppError::NotFound)?;
-    Ok(Json(FakeCheckout {
-        amount_cents,
-        issuer,
-        status,
-    }))
 }

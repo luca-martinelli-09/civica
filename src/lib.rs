@@ -57,7 +57,6 @@ pub mod permissions;
 pub mod places;
 pub mod portal;
 pub mod practices;
-pub mod providers;
 pub mod public_bookings;
 pub mod recoveries;
 pub mod recovery;

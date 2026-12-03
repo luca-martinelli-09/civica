@@ -38,13 +38,15 @@ impl Mailable for TenantEmail {
 }
 
 /// I provider per il controllo degli incassi online (Stripe, se configurato).
-pub fn providers(state: &AppState) -> Vec<std::sync::Arc<dyn crate::providers::PaymentProvider>> {
+pub fn providers(
+    state: &AppState,
+) -> Vec<std::sync::Arc<dyn crate::actions::providers::PaymentProvider>> {
     state
         .stripe
         .clone()
         .map(|s| {
             std::sync::Arc::new(crate::stripe::StripeProvider(s))
-                as std::sync::Arc<dyn crate::providers::PaymentProvider>
+                as std::sync::Arc<dyn crate::actions::providers::PaymentProvider>
         })
         .into_iter()
         .collect()

@@ -2973,7 +2973,7 @@ async fn pagamento_online_webhook_ripetuti_e_fuori_ordine(app: laravel::Applicat
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    assert!(app::providers::expire_sessions().await.unwrap() >= 1);
+    assert!(app::actions::providers::expire_sessions().await.unwrap() >= 1);
     // `auto` sceglie Stripe solo con un account attivo dell'entità; qui resta il provider finto
     let again = ok(call(
         &ctx,
@@ -3816,9 +3816,9 @@ async fn incasso_stripe_senza_webhook(app: laravel::Application) {
         webhook_secret: "whsec_test".into(),
         api_base: crate::common::fake_stripe().await,
     });
-    let providers: Vec<std::sync::Arc<dyn app::providers::PaymentProvider>> =
+    let providers: Vec<std::sync::Arc<dyn app::actions::providers::PaymentProvider>> =
         vec![std::sync::Arc::new(app::stripe::StripeProvider(stripe))];
-    let poll = || app::providers::poll_pending(&providers, "localhost", false);
+    let poll = || app::actions::providers::poll_pending(&providers, "localhost", false);
     assert!(poll().await.unwrap() >= 2, "la pagata e la scaduta");
     let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
     let mut states: Vec<(String, String, i64)> = sqlx::query_as(
