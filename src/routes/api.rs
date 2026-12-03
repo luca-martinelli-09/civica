@@ -8,10 +8,10 @@ use utoipa::OpenApi;
 
 use super::{Api, in_tenant, routes};
 use crate::http::handlers::{
-    account_invitations, affiliation_bodies, asset_categories, asset_files, asset_labels,
-    asset_loans, asset_maintenance, asset_options, asset_stocks, assets, bank_accounts,
-    bank_transaction_assignments, bank_transaction_matches, bank_transactions, bodies,
-    bookable_spaces, bookings, branding, branding_logos, branding_signatures, cards,
+    access_recoveries, account_invitations, affiliation_bodies, asset_categories, asset_files,
+    asset_labels, asset_loans, asset_maintenance, asset_options, asset_stocks, assets,
+    bank_accounts, bank_transaction_assignments, bank_transaction_matches, bank_transactions,
+    bodies, bookable_spaces, bookings, branding, branding_logos, branding_signatures, cards,
     cash_account_openings, cash_accounts, cash_closings, cash_entries, cash_transfers,
     checkin_accesses, checkin_lists, checkin_scans, children, co_guardians, coming_of_age,
     compensation_declarations, compensation_previews, compensations, conduct_acceptances,
@@ -47,19 +47,19 @@ use crate::http::handlers::{
     places, platform_sessions, platform_tenant_accounts, platform_tenants, portal_asset_categories,
     portal_asset_loans, portal_conduct, portal_document_files, portal_document_requests,
     portal_engagements, portal_loan_requests, portal_safeguarding_reports, practice_types,
-    practices, price_lists, price_rules, profiles, public_bookable_spaces, public_booking_payments,
-    public_booking_slots, public_bookings, public_checkin, public_documents, public_exports,
-    public_space_slots, public_transparency, public_unsubscribes, public_widget_origins,
-    public_widgets, recovery_grants, relation_types, relationship_types, resolved_terms,
-    revenue_categories, revenue_natures, role_assignments, roles, safeguarding,
-    safeguarding_channels, safeguarding_officers, safeguarding_reports, search, seasons,
-    section_revenue, sessions, site, space_booking_settings, space_bookings, space_checkin_lists,
-    space_closures, space_occupations, space_slots, spaces, staff_hours, staff_roles,
-    staff_thresholds, standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks,
-    structure, support_accesses, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching,
-    template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
-    trashed_persons, two_factor, two_factor_recovery_codes, unit_types, units, volunteer_coverage,
-    webhooks, widget_origins, widgets,
+    practices, price_lists, price_rules, profiles, public_access_recoveries,
+    public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
+    public_checkin, public_documents, public_exports, public_space_slots, public_transparency,
+    public_unsubscribes, public_widget_origins, public_widgets, recovery_grants, relation_types,
+    relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
+    roles, safeguarding, safeguarding_channels, safeguarding_officers, safeguarding_reports,
+    search, seasons, section_revenue, sessions, site, space_booking_settings, space_bookings,
+    space_checkin_lists, space_closures, space_occupations, space_slots, spaces, staff_hours,
+    staff_roles, staff_thresholds, standing_group_members, standing_groups, stripe_onboardings,
+    stripe_webhooks, structure, support_accesses, tags, tasks, tax_codes, tax_rules, tax_summaries,
+    teaching, template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline,
+    tls_ask, trashed_persons, two_factor, two_factor_recovery_codes, unit_types, units,
+    volunteer_coverage, webhooks, widget_origins, widgets,
 };
 use crate::*;
 
@@ -191,8 +191,8 @@ fn ledger_routes() -> Api {
             public_unsubscribes::show,
             public_unsubscribes::store
         ))
-        .routes(routes!(access_recovery::notice))
-        .routes(routes!(access_recovery::object))
+        .routes(routes!(public_access_recoveries::show))
+        .routes(routes!(public_access_recoveries::object))
 }
 
 /// Organi e cariche (F10).
@@ -678,9 +678,9 @@ fn platform_routes() -> Api {
         .routes(routes!(support_accesses::store))
         .routes(routes!(login_failures::index))
         .routes(routes!(signup::signup))
-        .routes(routes!(access_recovery::open))
-        .routes(routes!(access_recovery::list))
-        .routes(routes!(access_recovery::complete))
+        .routes(routes!(access_recoveries::store))
+        .routes(routes!(access_recoveries::index))
+        .routes(routes!(access_recoveries::complete))
         .routes(routes!(sso::callback))
         .routes(routes!(sso::dev_form))
 }

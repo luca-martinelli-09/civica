@@ -5818,7 +5818,7 @@ export interface paths {
             cookie?: never;
         };
         /** Le pratiche di recupero, dalle più recenti. */
-        get: operations["access_recovery.list"];
+        get: operations["access_recoveries.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5837,7 +5837,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Conclude la pratica: dopo l'attesa e senza opposizioni il nuovo amministratore riceve l'invito. */
-        post: operations["access_recovery.complete"];
+        post: operations["access_recoveries.complete"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5905,7 +5905,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Apre la pratica di recupero e avvisa i vecchi amministratori. */
-        post: operations["access_recovery.open"];
+        post: operations["access_recoveries.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6689,7 +6689,7 @@ export interface paths {
             cookie?: never;
         };
         /** La pratica dal link dell'avviso: chi la chiede e fino a quando ci si può opporre. Pubblica. */
-        get: operations["access_recovery.notice"];
+        get: operations["public_access_recoveries.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6708,7 +6708,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** L'opposizione di un vecchio amministratore: ferma la pratica. Pubblica, dal link dell'avviso. */
-        post: operations["access_recovery.object"];
+        post: operations["public_access_recoveries.object"];
         delete?: never;
         options?: never;
         head?: never;
@@ -26849,7 +26849,7 @@ export interface operations {
             };
         };
     };
-    "access_recovery.list": {
+    "access_recoveries.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -26868,7 +26868,7 @@ export interface operations {
             };
         };
     };
-    "access_recovery.complete": {
+    "access_recoveries.complete": {
         parameters: {
             query?: never;
             header?: never;
@@ -26993,7 +26993,7 @@ export interface operations {
             };
         };
     };
-    "access_recovery.open": {
+    "access_recoveries.store": {
         parameters: {
             query?: never;
             header?: never;
@@ -28519,7 +28519,7 @@ export interface operations {
             };
         };
     };
-    "access_recovery.notice": {
+    "public_access_recoveries.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -28548,7 +28548,7 @@ export interface operations {
             };
         };
     };
-    "access_recovery.object": {
+    "public_access_recoveries.object": {
         parameters: {
             query?: never;
             header?: never;

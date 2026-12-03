@@ -3,24 +3,22 @@
 //! il verbale; i vecchi amministratori ricevono un avviso con il link per opporsi; solo dopo
 //! l'attesa e senza opposizioni il nuovo amministratore riceve l'invito con il ruolo di sistema.
 
-use crate::State;
-use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use laravel::db::{self, col, values};
+use laravel::http::{Created, Json, NoContent};
 use laravel::model::create;
+use laravel::prelude::{Inject, Params, Valid};
 use laravel::time::Timestamp;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::Operator;
-use crate::auth::{new_token, token_hash};
+use crate::auth::{Operator, new_token, token_hash};
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
+use crate::sql::Fetch as _;
 use crate::support::time::to_utc;
 use crate::tenancy::Tenant;
 
@@ -39,7 +37,9 @@ fn origin(state: &AppState, headers: &HeaderMap, slug: &str) -> String {
     format!("{scheme}://{slug}.{}{port}", state.base_domain)
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct AccessRecoveryInput {
     pub representative_name: String,
     pub representative_tax_code: String,
@@ -72,27 +72,25 @@ pub struct AccessRecovery {
 /// Apre la pratica di recupero e avvisa i vecchi amministratori.
 #[utoipa::path(post, path = "/platform/tenants/{tenant}/recovery", tag = "platform", params(("tenant" = Uuid, Path)),
     request_body = AccessRecoveryInput, responses((status = 201, body = AccessRecovery), (status = 400, body = ErrorBody)))]
-pub async fn open(
-    State(state): State<AppState>,
+pub async fn store(
+    state: Inject<AppState>,
     operator: Operator,
     headers: HeaderMap,
-    Path(id): Path<Uuid>,
-    Json(r): Json<AccessRecoveryInput>,
-) -> Result<(StatusCode, Json<AccessRecovery>), AppError> {
+    Params(id): Params<Uuid>,
+    Valid(r): Valid<AccessRecoveryInput>,
+) -> laravel::Result<Created<AccessRecovery>> {
     let wait = r.wait_days.unwrap_or(7);
     let email = r.new_admin_email.trim().to_lowercase();
     if !r.document_checked {
-        return Err(invalid("serve la verifica del documento e della nomina"));
+        return Err(invalid("serve la verifica del documento e della nomina").into());
     }
     if r.minutes.trim().chars().count() < 20 || wait < 3 || !email.contains('@') {
-        return Err(invalid(
-            "verbale (almeno 20 caratteri), attesa di almeno 3 giorni ed email",
-        ));
+        return Err(
+            invalid("verbale (almeno 20 caratteri), attesa di almeno 3 giorni ed email").into(),
+        );
     }
     if r.representative_name.trim().is_empty() || r.representative_tax_code.trim().len() != 16 {
-        return Err(invalid(
-            "legale rappresentante e codice fiscale (16 caratteri)",
-        ));
+        return Err(invalid("legale rappresentante e codice fiscale (16 caratteri)").into());
     }
     let tenant = crate::tenancy::by_id(id).await?.ok_or(AppError::NotFound)?;
     let token = new_token();
@@ -167,14 +165,14 @@ pub async fn open(
             after: json!({ "new_admin": email }),
         })
         .await?;
-    Ok((StatusCode::CREATED, Json(row)))
+    Ok(Created(row))
 }).await
 }
 
 /// Le pratiche di recupero, dalle più recenti.
 #[utoipa::path(get, path = "/platform/recoveries", tag = "platform",
     responses((status = 200, body = Vec<AccessRecovery>)))]
-pub async fn list(_operator: Operator) -> Result<Json<Vec<AccessRecovery>>, AppError> {
+pub async fn index(_operator: Operator) -> laravel::Result<Json<Vec<AccessRecovery>>> {
     // SQL: date chrono del contratto, col nome dell'ente
     let rows = crate::sql::query(
         "select r.id, r.tenant_id, t.name as tenant_name, r.representative_name, r.new_admin_email, r.opened_at,
@@ -190,11 +188,11 @@ pub async fn list(_operator: Operator) -> Result<Json<Vec<AccessRecovery>>, AppE
 #[utoipa::path(post, path = "/platform/recoveries/{recovery}/complete", tag = "platform", params(("recovery" = Uuid, Path)),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn complete(
-    State(state): State<AppState>,
+    state: Inject<AppState>,
     operator: Operator,
     headers: HeaderMap,
-    Path(id): Path<Uuid>,
-) -> Result<StatusCode, AppError> {
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
     type Case = (
         Uuid,
         String,
@@ -220,13 +218,13 @@ pub async fn complete(
         .ok_or(AppError::NotFound)?;
     let (tenant_id, first, last, email, wait_until, objected, completed) = case;
     if completed.is_some() {
-        return Err(invalid("pratica già conclusa"));
+        return Err(invalid("pratica già conclusa").into());
     }
     if objected.is_some() {
-        return Err(AppError::RecoveryObjected);
+        return Err(AppError::RecoveryObjected.into());
     }
     if to_utc(wait_until) > Utc::now() {
-        return Err(AppError::RecoveryWaiting);
+        return Err(AppError::RecoveryWaiting.into());
     }
     let tenant: Tenant = crate::tenancy::by_id(tenant_id)
         .await?
@@ -274,62 +272,6 @@ pub async fn complete(
         .filter(col("id").eq(id))
         .update(values! { completed_at: db::raw!("now()"), completed_by_operator_id: operator.id })
         .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }).await
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct RecoveryNotice {
-    pub representative_name: String,
-    pub new_admin_email: String,
-    pub wait_until: DateTime<Utc>,
-    pub objected: bool,
-    pub completed: bool,
-}
-
-/// La pratica dal link dell'avviso: chi la chiede e fino a quando ci si può opporre. Pubblica.
-#[utoipa::path(get, path = "/public/access-recovery/{token}", tag = "public", params(("token" = String, Path)),
-    responses((status = 200, body = RecoveryNotice), (status = 404, body = ErrorBody)))]
-pub async fn notice(
-    tenant: Tenant,
-    Path(token): Path<String>,
-) -> Result<Json<RecoveryNotice>, AppError> {
-    let row: (String, String, Timestamp, bool, bool) = db::table("platform.access_recovery")
-        .select((
-            "representative_name",
-            "new_admin_email",
-            "wait_until",
-            db::raw!("objected_at is not null").alias("objected"),
-            db::raw!("completed_at is not null").alias("completed"),
-        ))
-        .filter(col("tenant_id").eq(tenant.id) & col("objection_hash").eq(token_hash(&token)))
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    Ok(Json(RecoveryNotice {
-        representative_name: row.0,
-        new_admin_email: row.1,
-        wait_until: to_utc(row.2),
-        objected: row.3,
-        completed: row.4,
-    }))
-}
-
-/// L'opposizione di un vecchio amministratore: ferma la pratica. Pubblica, dal link dell'avviso.
-#[utoipa::path(post, path = "/public/access-recovery/{token}/object", tag = "public", params(("token" = String, Path)),
-    responses((status = 204), (status = 404, body = ErrorBody)))]
-pub async fn object(tenant: Tenant, Path(token): Path<String>) -> Result<StatusCode, AppError> {
-    let done = db::table("platform.access_recovery")
-        .filter(
-            col("tenant_id").eq(tenant.id)
-                & col("objection_hash").eq(token_hash(&token))
-                & col("objected_at").is_null()
-                & col("completed_at").is_null(),
-        )
-        .update(values! { objected_at: db::raw!("now()") })
-        .await?;
-    if done == 0 {
-        return Err(AppError::NotFound);
-    }
-    Ok(StatusCode::NO_CONTENT)
 }

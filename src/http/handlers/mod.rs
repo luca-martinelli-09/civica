@@ -1,5 +1,6 @@
 //! Gli handler dell'API, uno per risorsa (`index`, `show`, `store`, `update`, `destroy`).
 
+pub mod access_recoveries;
 pub mod account_invitations;
 pub mod affiliation_bodies;
 pub mod asset_categories;
@@ -203,6 +204,7 @@ pub mod practices;
 pub mod price_lists;
 pub mod price_rules;
 pub mod profiles;
+pub mod public_access_recoveries;
 pub mod public_bookable_spaces;
 pub mod public_booking_payments;
 pub mod public_booking_slots;
