@@ -7,7 +7,6 @@ pub mod asset_files;
 pub mod assignments;
 pub mod auth;
 pub mod backup;
-pub mod bank_assign;
 pub mod bank_files;
 pub mod booking_flow;
 pub mod booking_shares;

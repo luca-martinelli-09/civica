@@ -2,6 +2,7 @@
 
 pub mod affiliation_bodies;
 pub mod bank_accounts;
+pub mod bank_transaction_assignments;
 pub mod bank_transaction_matches;
 pub mod bank_transactions;
 pub mod branding;

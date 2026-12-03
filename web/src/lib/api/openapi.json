@@ -2510,7 +2510,7 @@
           "money"
         ],
         "summary": "Assegna una riga dell'estratto conto. Permessi: `payment.record` per le quote (anche\n`membership.admit` per i soci), `ledger.manage` per movimenti, spese e giroconti.",
-        "operationId": "bank_assign.assign",
+        "operationId": "bank_transaction_assignments.store",
         "parameters": [
           {
             "name": "transaction",

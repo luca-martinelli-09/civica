@@ -848,7 +848,7 @@ export interface paths {
          * Assegna una riga dell'estratto conto. Permessi: `payment.record` per le quote (anche
          *     `membership.admit` per i soci), `ledger.manage` per movimenti, spese e giroconti.
          */
-        post: operations["bank_assign.assign"];
+        post: operations["bank_transaction_assignments.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16442,7 +16442,7 @@ export interface operations {
             };
         };
     };
-    "bank_assign.assign": {
+    "bank_transaction_assignments.store": {
         parameters: {
             query?: never;
             header?: never;

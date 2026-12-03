@@ -7,16 +7,14 @@
 //! - Qualsiasi riga può diventare un movimento a mano (interessi, commissioni, contributi senza
 //!   ricevuta) o un giroconto con un altro conto.
 
-use crate::State;
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::HeaderMap;
 use chrono::{Datelike, NaiveDate};
-use serde::{Deserialize, Serialize};
+use laravel::http::Created;
+use laravel::prelude::{Authorizable as _, Inject, Params, Valid};
+use serde::Serialize;
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col, values};
 use laravel::model::create;
 
@@ -28,7 +26,9 @@ use crate::models::{self, LedgerPolicy, MembershipPolicy, PaymentPolicy};
 use crate::receipts::Receipt;
 use crate::support::time::{from_naive, to_naive};
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct AssignInput {
     /// `charge` (quota nuova di una persona), `membership` (quota associativa di un socio),
     /// `entry` (movimento a mano), `expense` (spesa, solo per le uscite), `transfer` (giroconto).
@@ -85,13 +85,13 @@ fn text(value: &Option<String>, what: &str) -> Result<String, AppError> {
     responses((status = 201, body = Assigned),
               (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
-pub async fn assign(
-    State(state): State<AppState>,
+pub async fn store(
+    state: Inject<AppState>,
     current: CurrentAccount,
     headers: HeaderMap,
-    Path(id): Path<Uuid>,
-    Json(a): Json<AssignInput>,
-) -> Result<(StatusCode, Json<Assigned>), AppError> {
+    Params(id): Params<Uuid>,
+    Valid(a): Valid<AssignInput>,
+) -> laravel::Result<Created<Assigned>> {
     let found = models::BankTransaction::query()
         .filter(models::BankTransaction::id.eq(id))
         .lock_for_update()
@@ -99,7 +99,7 @@ pub async fn assign(
         .await?
         .ok_or(AppError::NotFound)?;
     if found.assigned() {
-        return Err(AppError::PaymentInvalid("movimento già abbinato".into()));
+        return Err(AppError::PaymentInvalid("movimento già abbinato".into()).into());
     }
     let (entity, account, booked_on, amount) = (
         found.legal_entity_id,
@@ -122,9 +122,9 @@ pub async fn assign(
         "charge" | "membership" => {
             current.authorize(PaymentPolicy::record, ()).await?;
             if amount <= 0 {
-                return Err(AppError::PaymentInvalid(
-                    "una quota si paga con un'entrata".into(),
-                ));
+                return Err(
+                    AppError::PaymentInvalid("una quota si paga con un'entrata".into()).into(),
+                );
             }
             let payment = if a.kind == "charge" {
                 let person = a
@@ -186,7 +186,7 @@ pub async fn assign(
                 (Link::CashEntry(created), "cash_entry", created)
             } else {
                 if amount >= 0 {
-                    return Err(AppError::PaymentInvalid("una spesa è un'uscita".into()));
+                    return Err(AppError::PaymentInvalid("una spesa è un'uscita".into()).into());
                 }
                 let created = create!(models::Expense {
                     cash_account_id: account,
@@ -224,9 +224,7 @@ pub async fn assign(
                 .exists()
                 .await?;
             if !same {
-                return Err(AppError::PaymentInvalid(
-                    "un conto della stessa entità".into(),
-                ));
+                return Err(AppError::PaymentInvalid("un conto della stessa entità".into()).into());
             }
             // l'uscita va dalla banca all'altro conto, l'entrata dall'altro conto alla banca
             let (from, to) = if amount < 0 {
@@ -246,9 +244,9 @@ pub async fn assign(
             .id;
             link(id, Link::CashTransfer(created)).await?;
         }
-        _ => return Err(AppError::PaymentInvalid("tipo di assegnazione".into())),
+        _ => return Err(AppError::PaymentInvalid("tipo di assegnazione".into()).into()),
     }
-    Ok((StatusCode::CREATED, Json(out)))
+    Ok(Created(out))
 }
 
 /// Il movimento che la riga dell'estratto conto diventa.
