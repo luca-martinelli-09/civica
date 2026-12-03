@@ -93,7 +93,7 @@ pub async fn upsert(
         Some(db) if db.is_check_violation() => AppError::GovernanceInvalid("codice dell'organo".into()),
         _ => e.into(),
     })?
-    .ok_or_else(|| AppError::GovernanceInvalid(format!("tipo di organo {} sconosciuto", b.body_type).into()))?;
+    .ok_or_else(|| AppError::GovernanceInvalid(format!("tipo di organo {} sconosciuto", b.body_type)))?;
     Ok(Json(Saved { id }))
 }
 
