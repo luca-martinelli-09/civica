@@ -3,20 +3,19 @@
 //! in corso senza una consegna aperta, alla persona, di un bene o di un articolo di quella categoria.
 
 use crate::sql::Fetch as _;
-use axum::Json;
-use axum::extract::Path;
-use axum::http::StatusCode;
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
-
-use laravel::auth::Authorizable as _;
+use laravel::http::{Json, NoContent};
 use laravel::model::update;
+use laravel::prelude::{Authorizable as _, Params, Valid};
+use serde::Serialize;
+use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{AssetCategory, Enrollment, Offer, OfferPolicy};
 
-#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct LoanKit {
     /// Codici delle categorie di beni.
     pub categories: Vec<String>,
@@ -25,10 +24,10 @@ pub struct LoanKit {
 /// Il kit dell'offerta. Permesso `person.read`.
 #[utoipa::path(get, path = "/offers/{offer}/loan-kit", tag = "inventory", params(("offer" = Uuid, Path)),
     security(("session" = [])), responses((status = 200, body = LoanKit), (status = 404, body = ErrorBody)))]
-pub async fn get(
+pub async fn show(
     current: CurrentAccount,
-    Path(offer): Path<Uuid>,
-) -> Result<Json<LoanKit>, AppError> {
+    Params(offer): Params<Uuid>,
+) -> laravel::Result<Json<LoanKit>> {
     current.authorize(OfferPolicy::view_any, ()).await?;
     let offer = Offer::find(offer).await?.ok_or(AppError::NotFound)?;
     Ok(Json(LoanKit {
@@ -41,11 +40,11 @@ pub async fn get(
 #[utoipa::path(put, path = "/offers/{offer}/loan-kit", tag = "inventory", params(("offer" = Uuid, Path)),
     request_body = LoanKit, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
-pub async fn set(
+pub async fn update(
     current: CurrentAccount,
-    Path(offer): Path<Uuid>,
-    Json(k): Json<LoanKit>,
-) -> Result<StatusCode, AppError> {
+    Params(offer): Params<Uuid>,
+    Valid(k): Valid<LoanKit>,
+) -> laravel::Result<NoContent> {
     let mut codes = k.categories.clone();
     codes.sort();
     codes.dedup();
@@ -55,18 +54,16 @@ pub async fn set(
         .count()
         .await?;
     if known != codes.len() as u64 {
-        return Err(AppError::OfferInvalid(
-            "categoria di beni sconosciuta".into(),
-        ));
+        return Err(AppError::OfferInvalid("categoria di beni sconosciuta".into()).into());
     }
     let done = update!(Offer::query().filter(Offer::id.eq(offer)) {
         loan_kit: serde_json::json!(codes),
     })
     .await?;
     if done == 0 {
-        return Err(AppError::NotFound);
+        return Err(AppError::NotFound.into());
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -83,8 +80,8 @@ pub struct KitPending {
     security(("session" = [])), responses((status = 200, body = Vec<KitPending>)))]
 pub async fn pending(
     current: CurrentAccount,
-    Path(offer): Path<Uuid>,
-) -> Result<Json<Vec<KitPending>>, AppError> {
+    Params(offer): Params<Uuid>,
+) -> laravel::Result<Json<Vec<KitPending>>> {
     current.authorize(OfferPolicy::view_any, ()).await?;
     // SQL: le categorie del kit (operatore jsonb `?`) raccolte in un array per iscrizione
     let rows = crate::sql::query(

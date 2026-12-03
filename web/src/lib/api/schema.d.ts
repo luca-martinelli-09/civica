@@ -4424,9 +4424,9 @@ export interface paths {
             cookie?: never;
         };
         /** Il kit dell'offerta. Permesso `person.read`. */
-        get: operations["loan_kits.get"];
+        get: operations["offer_loan_kits.show"];
         /** Salva il kit dell'offerta: categorie esistenti, senza doppioni. Permesso `offer.manage`. */
-        put: operations["loan_kits.set"];
+        put: operations["offer_loan_kits.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4442,7 +4442,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gli iscritti in corso a cui manca qualcosa del kit. Permesso `person.read`. */
-        get: operations["loan_kits.pending"];
+        get: operations["offer_loan_kits.pending"];
         put?: never;
         post?: never;
         delete?: never;
@@ -23915,7 +23915,7 @@ export interface operations {
             };
         };
     };
-    "loan_kits.get": {
+    "offer_loan_kits.show": {
         parameters: {
             query?: never;
             header?: never;
@@ -23944,7 +23944,7 @@ export interface operations {
             };
         };
     };
-    "loan_kits.set": {
+    "offer_loan_kits.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -23983,7 +23983,7 @@ export interface operations {
             };
         };
     };
-    "loan_kits.pending": {
+    "offer_loan_kits.pending": {
         parameters: {
             query?: never;
             header?: never;

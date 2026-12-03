@@ -14547,7 +14547,7 @@
           "inventory"
         ],
         "summary": "Il kit dell'offerta. Permesso `person.read`.",
-        "operationId": "loan_kits.get",
+        "operationId": "offer_loan_kits.show",
         "parameters": [
           {
             "name": "offer",
@@ -14592,7 +14592,7 @@
           "inventory"
         ],
         "summary": "Salva il kit dell'offerta: categorie esistenti, senza doppioni. Permesso `offer.manage`.",
-        "operationId": "loan_kits.set",
+        "operationId": "offer_loan_kits.update",
         "parameters": [
           {
             "name": "offer",
@@ -14652,7 +14652,7 @@
           "inventory"
         ],
         "summary": "Gli iscritti in corso a cui manca qualcosa del kit. Permesso `person.read`.",
-        "operationId": "loan_kits.pending",
+        "operationId": "offer_loan_kits.pending",
         "parameters": [
           {
             "name": "offer",

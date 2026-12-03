@@ -126,6 +126,7 @@ pub mod occurrences;
 pub mod offer_addons;
 pub mod offer_enrollment_bulk;
 pub mod offer_enrollments;
+pub mod offer_loan_kits;
 pub mod offer_occurrences;
 pub mod offer_options;
 pub mod offer_pass_rules;

@@ -32,30 +32,30 @@ use crate::http::handlers::{
     membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
     membership_types, memberships, merges, movements, my_locale, national_holidays, not_duplicates,
     notes, notices, notification_preferences, notifications, occurrence_recoveries, occurrences,
-    offer_addons, offer_enrollment_bulk, offer_enrollments, offer_occurrences, offer_options,
-    offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews, offer_schedules,
-    offer_teachers, offer_type_requirements, offer_types, offers, office_role_grants, office_tasks,
-    offices, online_payments, option_lists, organization_estimates, organization_invoices,
-    organizations, payee_accounts, payment_receipts, payment_refunds, payment_voids, payments,
-    payout_batches, person_access, person_anonymizations, person_cards, person_charges,
-    person_checks, person_conditions, person_consents, person_credit, person_custom_values,
-    person_data_exports, person_documents, person_expense_claims, person_exports, person_imports,
-    person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
-    person_relations, person_relationships, person_standing_groups, person_tax_summary, persons,
-    places, portal_asset_loans, portal_conduct, portal_document_files, portal_document_requests,
-    portal_engagements, portal_safeguarding_reports, practice_types, practices, price_lists,
-    price_rules, profiles, public_bookable_spaces, public_booking_payments, public_booking_slots,
-    public_bookings, public_checkin, public_documents, public_exports, public_space_slots,
-    public_transparency, public_unsubscribes, public_widget_origins, public_widgets,
-    recovery_grants, relation_types, relationship_types, resolved_terms, revenue_categories,
-    revenue_natures, role_assignments, roles, safeguarding, safeguarding_channels,
-    safeguarding_officers, safeguarding_reports, search, seasons, section_revenue, site,
-    space_booking_settings, space_bookings, space_checkin_lists, space_closures, space_occupations,
-    space_slots, spaces, staff_hours, staff_roles, staff_thresholds, standing_group_members,
-    standing_groups, stripe_onboardings, stripe_webhooks, structure, tags, tasks, tax_codes,
-    tax_rules, tax_summaries, teaching, template_texts, tenant_exports, tenant_language,
-    tenant_modules, terms, timeline, tls_ask, trashed_persons, unit_types, units,
-    volunteer_coverage, webhooks, widget_origins, widgets,
+    offer_addons, offer_enrollment_bulk, offer_enrollments, offer_loan_kits, offer_occurrences,
+    offer_options, offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews,
+    offer_schedules, offer_teachers, offer_type_requirements, offer_types, offers,
+    office_role_grants, office_tasks, offices, online_payments, option_lists,
+    organization_estimates, organization_invoices, organizations, payee_accounts, payment_receipts,
+    payment_refunds, payment_voids, payments, payout_batches, person_access, person_anonymizations,
+    person_cards, person_charges, person_checks, person_conditions, person_consents, person_credit,
+    person_custom_values, person_data_exports, person_documents, person_expense_claims,
+    person_exports, person_imports, person_issued_documents, person_labels, person_passes,
+    person_payee_accounts, person_payments, person_relations, person_relationships,
+    person_standing_groups, person_tax_summary, persons, places, portal_asset_loans,
+    portal_conduct, portal_document_files, portal_document_requests, portal_engagements,
+    portal_safeguarding_reports, practice_types, practices, price_lists, price_rules, profiles,
+    public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
+    public_checkin, public_documents, public_exports, public_space_slots, public_transparency,
+    public_unsubscribes, public_widget_origins, public_widgets, recovery_grants, relation_types,
+    relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
+    roles, safeguarding, safeguarding_channels, safeguarding_officers, safeguarding_reports,
+    search, seasons, section_revenue, site, space_booking_settings, space_bookings,
+    space_checkin_lists, space_closures, space_occupations, space_slots, spaces, staff_hours,
+    staff_roles, staff_thresholds, standing_group_members, standing_groups, stripe_onboardings,
+    stripe_webhooks, structure, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching,
+    template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
+    trashed_persons, unit_types, units, volunteer_coverage, webhooks, widget_origins, widgets,
 };
 use crate::*;
 
@@ -225,8 +225,8 @@ fn inventory_routes() -> Api {
         .routes(routes!(loan_requests::ask, loan_requests::mine))
         .routes(routes!(loan_requests::open))
         .routes(routes!(loan_requests::decide))
-        .routes(routes!(loan_kits::get, loan_kits::set))
-        .routes(routes!(loan_kits::pending))
+        .routes(routes!(offer_loan_kits::show, offer_loan_kits::update))
+        .routes(routes!(offer_loan_kits::pending))
         .routes(routes!(asset_loans::mark_signed))
         .routes(routes!(asset_loans::pdf))
         .routes(routes!(portal_asset_loans::index))
