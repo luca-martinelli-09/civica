@@ -8249,10 +8249,10 @@ export interface paths {
             cookie?: never;
         };
         /** I webhook, le ultime consegne e il catalogo degli eventi. Permesso `webhook.manage`. */
-        get: operations["webhooks.list"];
+        get: operations["webhooks.index"];
         put?: never;
         /** Un nuovo webhook, con il suo segreto di firma. Permesso `webhook.manage`. */
-        post: operations["webhooks.create"];
+        post: operations["webhooks.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -31547,7 +31547,7 @@ export interface operations {
             };
         };
     };
-    "webhooks.list": {
+    "webhooks.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -31566,7 +31566,7 @@ export interface operations {
             };
         };
     };
-    "webhooks.create": {
+    "webhooks.store": {
         parameters: {
             query?: never;
             header?: never;

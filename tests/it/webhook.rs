@@ -116,7 +116,7 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
     let later = book(120).await;
     // il task che accoda le consegne in scadenza, poi i job accodati eseguiti qui
     let drain = || async {
-        app::webhooks::dispatch_due().await.unwrap();
+        app::actions::webhooks::dispatch_due().await.unwrap();
         let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
         let queued: Vec<(uuid::Uuid, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
             "select id, scheduled_at from webhook_delivery where status = 'pending' and queued_at is not null",
@@ -126,7 +126,7 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
         .unwrap();
         drop(tx);
         for (delivery, planned) in queued {
-            let _ = app::webhooks::deliver(tenant, delivery, planned, 1, 5).await;
+            let _ = app::actions::webhooks::deliver(tenant, delivery, planned, 1, 5).await;
         }
     };
     drain().await;
@@ -167,7 +167,7 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
             .unwrap();
     drop(tx);
     let old = chrono::Utc::now() + chrono::Duration::minutes(115);
-    app::webhooks::deliver(tenant, delivery, old, 1, 5)
+    app::actions::webhooks::deliver(tenant, delivery, old, 1, 5)
         .await
         .unwrap();
     assert_eq!(received.lock().unwrap().len(), 2);

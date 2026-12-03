@@ -52,7 +52,7 @@ use crate::http::handlers::{
     staff_roles, staff_thresholds, standing_group_members, standing_groups, stripe_onboardings,
     stripe_webhooks, structure, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching,
     template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
-    trashed_persons, unit_types, units, volunteer_coverage, widget_origins, widgets,
+    trashed_persons, unit_types, units, volunteer_coverage, webhooks, widget_origins, widgets,
 };
 use crate::*;
 
@@ -469,7 +469,7 @@ fn routes_3() -> Api {
         .routes(routes!(section_revenue::index))
         .routes(routes!(section_revenue::export))
         .routes(routes!(section_revenue::overview))
-        .routes(routes!(webhooks::list, webhooks::create))
+        .routes(routes!(webhooks::index, webhooks::store))
         .routes(routes!(webhooks::update))
         .routes(routes!(webhooks::test))
         .routes(routes!(api_v1::enrollments))

@@ -237,5 +237,6 @@ pub mod trashed_persons;
 pub mod unit_types;
 pub mod units;
 pub mod volunteer_coverage;
+pub mod webhooks;
 pub mod widget_origins;
 pub mod widgets;

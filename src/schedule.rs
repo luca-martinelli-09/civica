@@ -99,7 +99,7 @@ fn done<T, E: std::fmt::Display>(result: Result<T, E>) -> laravel::Result<()> {
 }
 
 async fn webhooks() -> laravel::Result<()> {
-    crate::webhooks::dispatch_due().await.map(|_| ())
+    crate::actions::webhooks::dispatch_due().await.map(|_| ())
 }
 
 async fn holds() -> laravel::Result<()> {

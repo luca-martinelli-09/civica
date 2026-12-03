@@ -26315,7 +26315,7 @@
           "webhooks"
         ],
         "summary": "I webhook, le ultime consegne e il catalogo degli eventi. Permesso `webhook.manage`.",
-        "operationId": "webhooks.list",
+        "operationId": "webhooks.index",
         "responses": {
           "200": {
             "description": "",
@@ -26339,7 +26339,7 @@
           "webhooks"
         ],
         "summary": "Un nuovo webhook, con il suo segreto di firma. Permesso `webhook.manage`.",
-        "operationId": "webhooks.create",
+        "operationId": "webhooks.store",
         "requestBody": {
           "content": {
             "application/json": {

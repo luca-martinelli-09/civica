@@ -31,7 +31,7 @@ impl SendMessage {
     }
 }
 
-/// Una consegna di webhook arrivata al suo orario (`webhooks::dispatch_due`).
+/// Una consegna di webhook arrivata al suo orario (`actions::webhooks::dispatch_due`).
 #[derive(Queueable)]
 pub struct DeliverWebhook {
     pub tenant: Uuid,
@@ -43,9 +43,15 @@ pub struct DeliverWebhook {
 impl DeliverWebhook {
     async fn handle(self, attempt: &laravel::queue::Attempt) -> laravel::Result<()> {
         let attempt = i32::try_from(attempt.number()).unwrap_or(i32::MAX);
-        crate::webhooks::deliver(self.tenant, self.delivery_id, self.scheduled_at, attempt, 5)
-            .await
-            .map_err(laravel::Error::msg)
+        crate::actions::webhooks::deliver(
+            self.tenant,
+            self.delivery_id,
+            self.scheduled_at,
+            attempt,
+            5,
+        )
+        .await
+        .map_err(laravel::Error::msg)
     }
 }
 

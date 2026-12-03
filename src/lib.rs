@@ -62,7 +62,6 @@ pub mod templates;
 pub mod tenancy;
 pub mod testing;
 pub mod twofa;
-pub mod webhooks;
 
 pub use app::configure;
 pub use routes::openapi;
