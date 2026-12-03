@@ -526,3 +526,32 @@ in `src/actions/<dominio>.rs`; corpi con `Valid<T>`, query con `#[laravel::query
   registro, opzioni, scelte, requisiti, tariffe) sono `#[laravel::input]` anche se escono nelle
   risposte; `membership`, `membership_fees`, `enrollment_summary`, `levels`, `events` e `forms`
   restano dove sono (non sono handler).
+- Economia (gruppo 3): addebiti e piani rate, incassi, prima nota, chiusure di cassa, estratto
+  conto e righe assegnate a mano, ritiri, rimborsi e credito, scadenzario e solleciti, ricevute,
+  fatture, preventivi, erogazioni liberali, note di credito e riepilogo per il 730, incassi per
+  sezione, pagamenti online, Stripe. Risorse: `installment_plans`, `person_charges`, `payments`,
+  `payment_voids`, `person_payments`, `movements` (index, classify), `cash_accounts`,
+  `cash_account_openings`, `cash_transfers`, `cash_entries`, `expenses`, `expense_attachments`,
+  `tags`, `cost_centers`, `cash_closings` (index, store, pending), `bank_transactions` (index,
+  import), `bank_accounts`, `bank_transaction_matches`, `bank_transaction_assignments`,
+  `enrollment_withdrawal_previews`, `person_credit`, `payment_refunds`, `due_installments`,
+  `dunning_policies` (show, update, update_offer), `fiscal_documents` (show il PDF, reissue),
+  `payment_receipts`, `public_documents`, `tax_rules`, `invoices` (store, xml),
+  `organization_invoices`, `estimates` (store, update, change_status, invoice, pdf),
+  `organization_estimates`, `donations`, `fiscal_credit_notes`, `person_tax_summary` (show,
+  issue), `tax_summaries` (index, export), `section_revenue` (index, export, overview),
+  `online_payments`, `fake_webhooks`, `fake_checkouts`, `stripe_onboardings`, `stripe_webhooks`;
+  azioni `charges`, `payments`, `ledger`, `bank`, `credit`, `dunning`, `receipts`, `invoices`,
+  `fiscal`, `section_revenue`, `providers`, `stripe`. Note: niente binding del modello (tutti
+  `Params<Uuid>`): gli handler dei soldi leggono la riga bloccata (`for update`) o filtrata, o
+  controllano il corpo prima del 404, e così restano identici transazioni, lucchetti e ordine
+  degli errori; le date di corpi e query in jiff (`to_naive`/`from_naive` dove serve chrono), una
+  data o un numero non valido in un `Option` della query diventa assente (`within_days`,
+  `effective_on`, `on`, `year`, i filtri della prima nota); `MovementQuery` è una
+  `#[laravel::query]` con `Default` in `actions::ledger` (la usano anche gli elenchi);
+  l'istante dell'evento del provider finto è un `Timestamp` jiff (un `DateTime` chrono non può
+  stare in un input); `Json(..).into_response().into_http()` dove un handler risponde JSON o file
+  (`movements::index`); il webhook di Stripe resta col corpo grezzo (`Bytes`) e la firma, e
+  `bank_transactions::import` e `expense_attachments::update` col file nel corpo; il modello della
+  ricevuta per erogazione liberale passa in `actions::receipts`; `bank_files` resta dove è (non ha
+  handler).
