@@ -182,7 +182,8 @@ pub async fn verify(
     tenant: Tenant,
     auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
-    Valid(req): Valid<VerifyRequest>,
+    // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
+    Json(req): Json<VerifyRequest>,
 ) -> laravel::Result<(CookieJar, StatusCode)> {
     // SQL: token valido col suo account attivo, scadenza confrontata con l'ora del database
     let (token_id, account_id, email): (Uuid, Uuid, String) = crate::sql::query(

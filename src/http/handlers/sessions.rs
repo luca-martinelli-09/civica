@@ -5,7 +5,6 @@ use axum_extra::extract::CookieJar;
 use laravel::auth::Auth;
 use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
-use laravel::prelude::Valid;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -36,7 +35,8 @@ pub async fn store(
     tenant: Tenant,
     auth: Auth<crate::models::Account>,
     jar: CookieJar,
-    Valid(req): Valid<LoginRequest>,
+    // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
+    Json(req): Json<LoginRequest>,
 ) -> laravel::Result<LoginOutcome> {
     let email = req.email.trim().to_lowercase();
     let minutes = LOCKOUT_MINUTES;

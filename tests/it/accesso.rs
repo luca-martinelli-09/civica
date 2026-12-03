@@ -515,3 +515,32 @@ async fn le_rotte_pubbliche_non_aprono_sessioni(app: laravel::Application) {
     let login = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a").await;
     assert!(login.session_cookie.is_some());
 }
+
+/// L'accesso vuole un corpo JSON: un modulo (anche di un altro sito) non apre la sessione.
+#[laravel::test]
+async fn l_accesso_vuole_il_json(app: laravel::Application) {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use tower::ServiceExt;
+
+    let ctx = setup(&app).await;
+    let form = Request::post("/api/auth/login")
+        .header(header::HOST, format!("{}.localhost", ctx.a))
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(
+            "email=anna%40example.org&password=password-di-a",
+        ))
+        .unwrap();
+    let res = ctx.app.clone().oneshot(form).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    // il cookie della sessione c'è sempre, ma non porta nessun accesso
+    let cookie = res
+        .headers()
+        .get(header::SET_COOKIE)
+        .and_then(|c| c.to_str().ok())
+        .and_then(|c| c.split(';').next())
+        .unwrap_or_default()
+        .to_owned();
+    let me = send(&ctx.app, "GET", &ctx.a, "/api/me", Some(&cookie), None).await;
+    assert_eq!(me.status, StatusCode::UNAUTHORIZED);
+}

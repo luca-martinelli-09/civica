@@ -3,8 +3,8 @@
 use axum::http::HeaderMap;
 use axum_extra::extract::CookieJar;
 use laravel::db::{self, col, values};
-use laravel::http::NoContent;
-use laravel::prelude::{Inject, Valid};
+use laravel::http::{Json, NoContent};
+use laravel::prelude::Inject;
 
 use crate::AppState;
 use crate::actions::accounts::{Purpose, consume, request_email};
@@ -21,7 +21,8 @@ pub async fn store(
     state: Inject<AppState>,
     tenant: Tenant,
     headers: HeaderMap,
-    Valid(req): Valid<EmailRequest>,
+    // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
+    Json(req): Json<EmailRequest>,
 ) -> laravel::Result<NoContent> {
     request_email(&state, &tenant, &headers, &req.email, Purpose::MagicLink).await?;
     Ok(NoContent)
@@ -43,7 +44,8 @@ pub async fn confirm(
     _tenant: Tenant,
     auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
-    Valid(req): Valid<TokenRequest>,
+    // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
+    Json(req): Json<TokenRequest>,
 ) -> laravel::Result<LoginOutcome> {
     let account_id = consume(&req.token, Purpose::MagicLink).await?;
     let active = db::table("account")

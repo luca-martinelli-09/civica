@@ -5,7 +5,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum_extra::extract::CookieJar;
 use laravel::db::{self, col, values};
 use laravel::http::Json;
-use laravel::prelude::{Inject, Valid};
+use laravel::prelude::Inject;
 use uuid::Uuid;
 use webauthn_rs::prelude::{DiscoverableAuthentication, Passkey, PublicKeyCredential};
 
@@ -56,7 +56,8 @@ pub async fn store(
     headers: HeaderMap,
     auth: laravel::auth::Auth<crate::models::Account>,
     jar: CookieJar,
-    Valid(req): Valid<LoginFinish>,
+    // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
+    Json(req): Json<LoginFinish>,
 ) -> laravel::Result<(CookieJar, StatusCode)> {
     // la credenziale si legge prima di tutto, come quando era nel corpo
     let signed: PublicKeyCredential = serde_json::from_value(req.credential)

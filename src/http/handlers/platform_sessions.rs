@@ -5,7 +5,7 @@ use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use laravel::db::{self, col, values};
 use laravel::http::Json;
-use laravel::prelude::{Inject, Valid};
+use laravel::prelude::Inject;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -37,7 +37,8 @@ pub struct OperatorMe {
 pub async fn store(
     state: Inject<AppState>,
     jar: CookieJar,
-    Valid(l): Valid<OperatorLogin>,
+    // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
+    Json(l): Json<OperatorLogin>,
 ) -> laravel::Result<(CookieJar, Json<OperatorMe>)> {
     // un operatore apre ogni ente: pochi tentativi per email, oltre al limite per IP (guard.rs)
     let key = format!("operator-login|{}", l.email.trim().to_lowercase());

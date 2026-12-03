@@ -2,8 +2,8 @@
 
 use axum::http::HeaderMap;
 use laravel::db::{self, col, values};
-use laravel::http::NoContent;
-use laravel::prelude::{Inject, Valid};
+use laravel::http::{Json, NoContent};
+use laravel::prelude::Inject;
 
 use crate::AppState;
 use crate::actions::accounts::{
@@ -28,7 +28,8 @@ pub async fn store(
     state: Inject<AppState>,
     tenant: Tenant,
     headers: HeaderMap,
-    Valid(req): Valid<EmailRequest>,
+    // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
+    Json(req): Json<EmailRequest>,
 ) -> laravel::Result<NoContent> {
     request_email(
         &state,
@@ -56,7 +57,8 @@ pub struct NewPasswordRequest {
               (status = 400, body = ErrorBody, description = "`auth.token_invalid`, `auth.password_too_short`")))]
 pub async fn confirm(
     _tenant: Tenant,
-    Valid(req): Valid<NewPasswordRequest>,
+    // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
+    Json(req): Json<NewPasswordRequest>,
 ) -> laravel::Result<NoContent> {
     check_password(&req.password)?;
     let hash = hash_password_blocking(req.password).await?;

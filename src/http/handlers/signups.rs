@@ -4,9 +4,9 @@
 //! il resto della configurazione li fa dall'ente.
 
 use axum::http::HeaderMap;
-use laravel::http::Created;
+use laravel::http::{Created, Json};
 use laravel::model::create;
-use laravel::prelude::{Inject, Valid};
+use laravel::prelude::Inject;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -61,7 +61,8 @@ pub struct Signup {
 pub async fn store(
     state: Inject<AppState>,
     headers: HeaderMap,
-    Valid(s): Valid<SignupInput>,
+    // solo JSON (415 altrimenti), come prima: un modulo di un altro sito non arriva fin qui
+    Json(s): Json<SignupInput>,
 ) -> laravel::Result<Created<Signup>> {
     let slug = s.slug.trim().to_lowercase();
     let valid_slug = (3..=30).contains(&slug.len())
