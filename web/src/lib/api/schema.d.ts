@@ -2804,9 +2804,9 @@ export interface paths {
             cookie?: never;
         };
         /** Abbinamenti salvati per il tipo d'import. Permesso `data.import`. */
-        get: operations["imports.mappings"];
+        get: operations["import_mappings.index"];
         /** Salva (o sostituisce, con lo stesso nome) un abbinamento. Permesso `data.import`. */
-        put: operations["imports.save_mapping"];
+        put: operations["import_mappings.update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2822,13 +2822,13 @@ export interface paths {
             cookie?: never;
         };
         /** Gli import dell'ente, dai più recenti. Permesso `data.import`. */
-        get: operations["imports.list"];
+        get: operations["imports.index"];
         put?: never;
         /**
          * Carica il file da importare (CSV o XLSX, prima riga: intestazioni) e suggerisce l'abbinamento
          *     delle colonne. Non importa nulla. Permesso `data.import`.
          */
-        post: operations["imports.upload"];
+        post: operations["imports.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20423,7 +20423,7 @@ export interface operations {
             };
         };
     };
-    "imports.mappings": {
+    "import_mappings.index": {
         parameters: {
             query: {
                 kind: components["schemas"]["ImportKind"];
@@ -20444,7 +20444,7 @@ export interface operations {
             };
         };
     };
-    "imports.save_mapping": {
+    "import_mappings.update": {
         parameters: {
             query?: never;
             header?: never;
@@ -20473,7 +20473,7 @@ export interface operations {
             };
         };
     };
-    "imports.list": {
+    "imports.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -20492,7 +20492,7 @@ export interface operations {
             };
         };
     };
-    "imports.upload": {
+    "imports.store": {
         parameters: {
             query: {
                 kind: components["schemas"]["ImportKind"];

@@ -8808,7 +8808,7 @@
           "imports"
         ],
         "summary": "Abbinamenti salvati per il tipo d'import. Permesso `data.import`.",
-        "operationId": "imports.mappings",
+        "operationId": "import_mappings.index",
         "parameters": [
           {
             "name": "kind",
@@ -8845,7 +8845,7 @@
           "imports"
         ],
         "summary": "Salva (o sostituisce, con lo stesso nome) un abbinamento. Permesso `data.import`.",
-        "operationId": "imports.save_mapping",
+        "operationId": "import_mappings.update",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8884,7 +8884,7 @@
           "imports"
         ],
         "summary": "Gli import dell'ente, dai più recenti. Permesso `data.import`.",
-        "operationId": "imports.list",
+        "operationId": "imports.index",
         "responses": {
           "200": {
             "description": "",
@@ -8911,7 +8911,7 @@
           "imports"
         ],
         "summary": "Carica il file da importare (CSV o XLSX, prima riga: intestazioni) e suggerisce l'abbinamento\ndelle colonne. Non importa nulla. Permesso `data.import`.",
-        "operationId": "imports.upload",
+        "operationId": "imports.store",
         "parameters": [
           {
             "name": "kind",

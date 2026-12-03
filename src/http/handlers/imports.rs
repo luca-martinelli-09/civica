@@ -8,18 +8,16 @@
 //! giorni finché quelle righe non sono servite ad altro (un pagamento sulla rata, una ricevuta).
 
 use crate::sql::Fetch as _;
+use laravel::http::{Created, Json, NoContent};
+use laravel::prelude::{Authorizable as _, Params, Query, Valid};
 use std::collections::HashMap;
 
-use axum::Json;
 use axum::body::Bytes;
-use axum::extract::{Path, Query};
-use axum::http::StatusCode;
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col, values};
 use laravel::model::{create, update};
 
@@ -51,7 +49,9 @@ const PERSON_FIELDS: &[&str] = &[
     "country",
 ];
 
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize, utoipa::ToSchema)]
+#[derive(
+    Clone, Copy, PartialEq, Eq, Deserialize, Serialize, laravel::prelude::Enum, utoipa::ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ImportKind {
     Members,
@@ -60,7 +60,7 @@ pub enum ImportKind {
 }
 
 impl ImportKind {
-    fn code(self) -> &'static str {
+    pub(crate) fn code(self) -> &'static str {
         match self {
             Self::Members => "members",
             Self::Installments => "installments",
@@ -68,7 +68,7 @@ impl ImportKind {
         }
     }
 
-    fn parse(code: &str) -> Option<Self> {
+    pub(crate) fn parse(code: &str) -> Option<Self> {
         [Self::Members, Self::Installments, Self::Loans]
             .into_iter()
             .find(|k| k.code() == code)
@@ -114,7 +114,7 @@ impl ImportKind {
         }
     }
 
-    fn all_fields(self) -> impl Iterator<Item = (&'static str, bool)> {
+    pub(crate) fn all_fields(self) -> impl Iterator<Item = (&'static str, bool)> {
         let (own, required) = self.fields();
         PERSON_FIELDS
             .iter()
@@ -181,7 +181,8 @@ fn table(bytes: &[u8]) -> Result<(Vec<String>, Lines), AppError> {
     Ok((headers, data))
 }
 
-#[derive(Deserialize, utoipa::IntoParams)]
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct UploadQuery {
     pub kind: ImportKind,
@@ -212,11 +213,11 @@ pub struct ImportUpload {
 #[utoipa::path(post, path = "/imports", tag = "imports", params(UploadQuery),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
     responses((status = 201, body = ImportUpload), (status = 400, body = ErrorBody, description = "`import.unreadable`")))]
-pub async fn upload(
+pub async fn store(
     current: CurrentAccount,
     Query(q): Query<UploadQuery>,
     body: Bytes,
-) -> Result<(StatusCode, Json<ImportUpload>), AppError> {
+) -> laravel::Result<Created<ImportUpload>> {
     // il permesso prima di leggere il file: leggerlo costa
     current.authorize(ImportPolicy::import, ()).await?;
     let (headers, data) = table(&body)?;
@@ -237,32 +238,31 @@ pub async fn upload(
             mapping.insert(h.clone(), f.to_owned());
         }
     }
-    Ok((
-        StatusCode::CREATED,
-        Json(ImportUpload {
-            id,
-            kind: q.kind,
-            sample: data
-                .iter()
-                .take(3)
-                .map(|(_, r)| r.iter().map(|c| text(c).unwrap_or_default()).collect())
-                .collect(),
-            rows: data.len(),
-            headers,
-            mapping,
-            fields: q
-                .kind
-                .all_fields()
-                .map(|(code, required)| ImportField {
-                    code: code.to_owned(),
-                    required,
-                })
-                .collect(),
-        }),
-    ))
+    Ok(Created(ImportUpload {
+        id,
+        kind: q.kind,
+        sample: data
+            .iter()
+            .take(3)
+            .map(|(_, r)| r.iter().map(|c| text(c).unwrap_or_default()).collect())
+            .collect(),
+        rows: data.len(),
+        headers,
+        mapping,
+        fields: q
+            .kind
+            .all_fields()
+            .map(|(code, required)| ImportField {
+                code: code.to_owned(),
+                required,
+            })
+            .collect(),
+    }))
 }
 
-#[derive(Deserialize, utoipa::ToSchema)]
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
 pub struct ImportRunInput {
     /// Intestazione del file → campo.
     pub mapping: HashMap<String, String>,
@@ -694,9 +694,9 @@ fn line_amount(kind: ImportKind, fields: &[Option<&'static str>], cells: &[Cell]
               (status = 409, body = ErrorBody, description = "`import.invalid`: già importato")))]
 pub async fn run(
     current: CurrentAccount,
-    Path(id): Path<Uuid>,
-    Json(input): Json<ImportRunInput>,
-) -> Result<Json<GuidedImportReport>, AppError> {
+    Params(id): Params<Uuid>,
+    Valid(input): Valid<ImportRunInput>,
+) -> laravel::Result<Json<GuidedImportReport>> {
     current.authorize(ImportPolicy::import, ()).await?;
     let Upload {
         kind, status, path, ..
@@ -708,7 +708,7 @@ pub async fn run(
         .ok_or(AppError::NotFound)?;
     let data = crate::files::get(current.tenant.id, "import", &path).await?;
     if status != "ready" {
-        return Err(invalid("file già importato"));
+        return Err(invalid("file già importato").into());
     }
     let kind = ImportKind::parse(&kind).ok_or(AppError::NotFound)?;
     let (headers, data) = table(&data)?;
@@ -729,7 +729,8 @@ pub async fn run(
             return Err(invalid(format!(
                 "campo abbinato due volte: {}",
                 field.unwrap_or_default()
-            )));
+            ))
+            .into());
         }
         fields.push(field);
     }
@@ -742,7 +743,8 @@ pub async fn run(
         return Err(invalid(format!(
             "campi obbligatori senza colonna: {}",
             missing.join(", ")
-        )));
+        ))
+        .into());
     }
     if kind == ImportKind::Loans {
         crate::inventory::ensure_lists(&current.tenant.default_locale).await?;
@@ -862,7 +864,7 @@ pub async fn run(
 #[utoipa::path(post, path = "/imports/{import}/undo", tag = "imports", params(("import" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204), (status = 409, body = ErrorBody, description = "`import.undo_blocked`")))]
-pub async fn undo(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<StatusCode, AppError> {
+pub async fn undo(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel::Result<NoContent> {
     current.authorize(ImportPolicy::import, ()).await?;
     let upload = Upload::query()
         .filter(Upload::id.eq(id))
@@ -872,12 +874,10 @@ pub async fn undo(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Statu
         .ok_or(AppError::NotFound)?;
     let (status, imported_at) = (upload.status, upload.imported_at.map(to_utc));
     if status != "done" {
-        return Err(AppError::ImportUndoBlocked("l'import non è attivo".into()));
+        return Err(AppError::ImportUndoBlocked("l'import non è attivo".into()).into());
     }
     if imported_at.is_some_and(|t| t + chrono::Duration::days(UNDO_DAYS) < Utc::now()) {
-        return Err(AppError::ImportUndoBlocked(format!(
-            "passati {UNDO_DAYS} giorni"
-        )));
+        return Err(AppError::ImportUndoBlocked(format!("passati {UNDO_DAYS} giorni")).into());
     }
     let rows: Vec<(i32, String, Uuid)> = db::table("import_row")
         .select(["line", "entity", "entity_id"])
@@ -905,7 +905,7 @@ pub async fn undo(current: CurrentAccount, Path(id): Path<Uuid>) -> Result<Statu
         undone_at: laravel::now(),
     })
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// Cancella una riga creata dall'import con quel che le è nato attorno.
@@ -973,7 +973,7 @@ pub struct ImportRunSummary {
 /// Gli import dell'ente, dai più recenti. Permesso `data.import`.
 #[utoipa::path(get, path = "/imports", tag = "imports", security(("session" = [])),
     responses((status = 200, body = Vec<ImportRunSummary>)))]
-pub async fn list(current: CurrentAccount) -> Result<Json<Vec<ImportRunSummary>>, AppError> {
+pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<ImportRunSummary>>> {
     current.authorize(ImportPolicy::import, ()).await?;
     // SQL: la scadenza dell'annullo con `make_interval`, date del contratto
     let rows = crate::sql::query(
@@ -984,69 +984,6 @@ pub async fn list(current: CurrentAccount) -> Result<Json<Vec<ImportRunSummary>>
     .bind(UNDO_DAYS as i32).all()
     .await?;
     Ok(Json(rows))
-}
-
-#[derive(Serialize, Deserialize, db::FromRow, utoipa::ToSchema)]
-pub struct ImportMapping {
-    /// `members`, `installments`, `loans`.
-    pub kind: String,
-    pub name: String,
-    #[schema(value_type = HashMap<String, String>)]
-    #[db(json)]
-    pub mapping: HashMap<String, String>,
-}
-
-#[derive(Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct MappingQuery {
-    pub kind: ImportKind,
-}
-
-/// Abbinamenti salvati per il tipo d'import. Permesso `data.import`.
-#[utoipa::path(get, path = "/import-mappings", tag = "imports", params(MappingQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<ImportMapping>)))]
-pub async fn mappings(
-    current: CurrentAccount,
-    Query(q): Query<MappingQuery>,
-) -> Result<Json<Vec<ImportMapping>>, AppError> {
-    current.authorize(ImportPolicy::import, ()).await?;
-    let rows = db::table("import_mapping")
-        .select(["kind", "name", "mapping"])
-        .filter(col("kind").eq(q.kind.code()))
-        .order_by("name")
-        .get()
-        .await?;
-    Ok(Json(rows))
-}
-
-/// Salva (o sostituisce, con lo stesso nome) un abbinamento. Permesso `data.import`.
-#[utoipa::path(put, path = "/import-mappings", tag = "imports", request_body = ImportMapping,
-    security(("session" = [])), responses((status = 204), (status = 400, body = ErrorBody)))]
-pub async fn save_mapping(
-    current: CurrentAccount,
-    Json(m): Json<ImportMapping>,
-) -> Result<StatusCode, AppError> {
-    let kind = ImportKind::parse(&m.kind).ok_or_else(|| invalid("tipo d'import"))?;
-    if m.name.trim().is_empty() {
-        return Err(invalid("nome dell'abbinamento"));
-    }
-    if m.mapping
-        .values()
-        .any(|f| !f.is_empty() && !kind.all_fields().any(|(k, _)| k == f))
-    {
-        return Err(invalid("campo sconosciuto nell'abbinamento"));
-    }
-    current.authorize(ImportPolicy::import, ()).await?;
-    let mapping =
-        serde_json::to_value(&m.mapping).map_err(|e| AppError::Internal(e.to_string()))?;
-    db::table("import_mapping")
-        .upsert(
-            values! { kind: kind.code(), name: m.name.trim(), mapping: mapping },
-            ["tenant_id", "kind", "name"],
-            ["mapping"],
-        )
-        .await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]

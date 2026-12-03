@@ -24,7 +24,6 @@ pub mod forms;
 pub mod guard;
 pub mod http;
 pub mod i18n;
-pub mod imports;
 pub mod inventory;
 pub mod jobs;
 pub mod layouts;
