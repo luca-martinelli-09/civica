@@ -1,61 +1,25 @@
 //! Riconciliazione bancaria (analisi M7). L'estratto conto (CSV o XLSX della banca) si importa su
 //! un conto bancario dell'entità: i movimenti già visti su quel conto si saltano (impronta di data,
-//! importo e descrizione). Ogni entrata
-//! si abbina da sola a un bonifico già registrato con lo stesso importo e una data vicina; se non
-//! c'è, si propone la rata aperta con lo stesso residuo e il cognome nella causale, e la segreteria
-//! conferma: nasce l'incasso, ripartito e con la sua ricevuta. Le altre righe si assegnano a mano
-//! (`bank_assign`).
+//! importo e descrizione). Ogni entrata si abbina da sola a un bonifico già registrato con lo stesso
+//! importo e una data vicina; se non c'è, si propone la rata aperta con lo stesso residuo e il
+//! cognome nella causale, e la segreteria conferma (`bank_transaction_matches`). Le altre righe si
+//! assegnano a mano (`bank_transaction_assignments`).
 
-use crate::State;
 use crate::sql::Fetch as _;
-use axum::Json;
 use axum::body::Bytes;
-use axum::extract::{Path, Query};
-use axum::http::HeaderMap;
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
+use laravel::http::Json;
+use laravel::prelude::{Authorizable as _, Query};
+use serde::Serialize;
 use uuid::Uuid;
 
-use laravel::auth::Authorizable as _;
 use laravel::db::{self, col};
-use laravel::model::{create, update};
 
-use crate::AppState;
+use crate::actions::bank::parse_amount;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::models::{self, PaymentPolicy};
-use crate::support::time::{from_naive, to_naive};
+use crate::models::PaymentPolicy;
 use crate::tabular::{Cell, parse_date, read};
-
-/// Importo scritto dalla banca: `1.234,56`, `-12,00`, `1234.56`, `1.500`, con o senza `€`. Il
-/// separatore dei decimali è l'ultimo `,` o `.` con una o due cifre dopo; gli altri sono migliaia.
-pub fn parse_amount(text: &str) -> Option<i64> {
-    let t: String = text
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '€')
-        .collect();
-    let (negative, t) = match t.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, t.strip_prefix('+').unwrap_or(&t)),
-    };
-    let decimal = t
-        .rfind([',', '.'])
-        .filter(|&i| (1..=2).contains(&(t.len() - i - 1)));
-    let (whole, fraction) = decimal.map_or((t, ""), |i| (&t[..i], &t[i + 1..]));
-    let whole: String = whole.chars().filter(|c| !matches!(c, '.' | ',')).collect();
-    let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
-    if (whole.is_empty() && fraction.is_empty()) || !digits(&whole) || !digits(fraction) {
-        return None;
-    }
-    let euros: i64 = if whole.is_empty() {
-        0
-    } else {
-        whole.parse().ok()?
-    };
-    let cents: i64 = format!("{fraction:0<2}").parse().ok()?;
-    let value = euros.checked_mul(100)?.checked_add(cents)?;
-    Some(if negative { -value } else { value })
-}
 
 fn cell_text(c: Option<&Cell>) -> String {
     match c {
@@ -92,7 +56,9 @@ fn columns(headers: &[String]) -> Option<Columns> {
     })
 }
 
-#[derive(Deserialize, utoipa::IntoParams)]
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ImportQuery {
     /// Conto bancario (`cash_account` di tipo `bank`).
     pub cash_account_id: Uuid,
@@ -154,12 +120,12 @@ pub async fn import(
     current: CurrentAccount,
     Query(q): Query<ImportQuery>,
     body: Bytes,
-) -> Result<Json<BankImport>, AppError> {
+) -> laravel::Result<Json<BankImport>> {
     // il permesso prima di leggere il file: leggerlo costa
     current.authorize(PaymentPolicy::record, ()).await?;
     let table = read(&body)?;
     let Some((head, rows)) = table.split_first() else {
-        return Err(AppError::ImportUnreadable);
+        return Err(AppError::ImportUnreadable.into());
     };
     let headers: Vec<String> = head.iter().map(|h| cell_text(Some(h))).collect();
     let cols = columns(&headers).ok_or(AppError::ImportUnreadable)?;
@@ -235,40 +201,6 @@ pub async fn import(
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
-pub struct BankAccount {
-    pub id: Uuid,
-    pub legal_entity_id: Uuid,
-    /// `bank` o `cash`.
-    pub kind: String,
-    pub name: String,
-}
-
-/// Conti attivi delle entità: le banche dove importare l'estratto e tutti i conti per i
-/// giroconti. Permesso `payment.record`.
-#[utoipa::path(get, path = "/bank/accounts", tag = "money", security(("session" = [])),
-    responses((status = 200, body = Vec<BankAccount>)))]
-pub async fn accounts(current: CurrentAccount) -> Result<Json<Vec<BankAccount>>, AppError> {
-    current.authorize(PaymentPolicy::record, ()).await?;
-    let rows: Vec<(Uuid, Uuid, String, String)> = db::table("cash_account")
-        .select(["id", "legal_entity_id", "kind", "name"])
-        .filter(col("active").eq(true))
-        .order_by("kind")
-        .order_by("name")
-        .get()
-        .await?;
-    Ok(Json(
-        rows.into_iter()
-            .map(|(id, legal_entity_id, kind, name)| BankAccount {
-                id,
-                legal_entity_id,
-                kind,
-                name,
-            })
-            .collect(),
-    ))
-}
-
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Suggestion {
     /// Residuo della rata.
     pub left_cents: i64,
@@ -312,7 +244,9 @@ type TransactionRow = (
     Option<String>,
 );
 
-#[derive(Deserialize, utoipa::IntoParams)]
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ListQuery {
     pub cash_account_id: Uuid,
 }
@@ -321,10 +255,10 @@ pub struct ListQuery {
 /// Permesso `payment.record`.
 #[utoipa::path(get, path = "/bank/transactions", tag = "money", params(ListQuery), security(("session" = [])),
     responses((status = 200, body = Vec<BankTransaction>)))]
-pub async fn list(
+pub async fn index(
     current: CurrentAccount,
     Query(q): Query<ListQuery>,
-) -> Result<Json<Vec<BankTransaction>>, AppError> {
+) -> laravel::Result<Json<Vec<BankTransaction>>> {
     current.authorize(PaymentPolicy::record, ()).await?;
     let entity = bank_entity(q.cash_account_id).await?;
     // SQL: sei join per dire cosa è diventata ogni riga
@@ -433,116 +367,4 @@ async fn candidates(entity: Uuid, text: &str) -> Result<Vec<Suggestion>, AppErro
     .bind(entity)
     .bind(text).all()
     .await?)
-}
-
-#[derive(Deserialize, utoipa::ToSchema)]
-pub struct MatchInput {
-    pub installment_ids: Vec<Uuid>,
-    pub payer_person_id: Uuid,
-}
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct Matched {
-    pub payment_id: Uuid,
-    pub receipt: Option<crate::receipts::Receipt>,
-}
-
-/// Abbina un'entrata alle rate scelte: nasce l'incasso col bonifico, ripartito e con la ricevuta.
-/// Permesso `payment.record`.
-#[utoipa::path(post, path = "/bank/transactions/{transaction}/match", tag = "money", params(("transaction" = Uuid, Path)),
-    request_body = MatchInput, security(("session" = [])),
-    responses((status = 201, body = Matched), (status = 400, body = ErrorBody, description = "`payment.invalid` (con `detail`)")))]
-pub async fn confirm(
-    State(state): State<AppState>,
-    current: CurrentAccount,
-    headers: HeaderMap,
-    Path(id): Path<Uuid>,
-    Json(m): Json<MatchInput>,
-) -> Result<(axum::http::StatusCode, Json<Matched>), AppError> {
-    let invalid = |d: &str| AppError::PaymentInvalid(d.into());
-    current.authorize(PaymentPolicy::record, ()).await?;
-    let row = models::BankTransaction::query()
-        .filter(models::BankTransaction::id.eq(id))
-        .lock_for_update()
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let (entity, account, booked_on, amount) = (
-        row.legal_entity_id,
-        row.cash_account_id,
-        to_naive(row.booked_on),
-        row.amount_cents,
-    );
-    if row.assigned() || amount <= 0 {
-        return Err(invalid("movimento già abbinato o in uscita"));
-    }
-    // SQL: lucchetto sulle rate (`for update of i`) col residuo dagli incassi validi
-    let open: Vec<(Uuid, i64)> = crate::sql::query(
-        "select i.id,
-                i.amount_cents - coalesce((select sum(pa.amount_cents) from payment_allocation pa
-                                           join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
-                                           where pa.installment_id = i.id and p.status not in ('failed', 'cancelled')), 0)::bigint
-         from installment i join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-         where i.id = any($1) and c.legal_entity_id = $2 and i.cancelled_at is null
-         order by i.due_date for update of i",
-    )
-    .bind(&m.installment_ids)
-    .bind(entity).all()
-    .await?;
-    if open.is_empty() || open.len() != m.installment_ids.len() {
-        return Err(invalid("rate dell'entità"));
-    }
-    let parts =
-        crate::actions::payments::allocate(amount, &open).map_err(AppError::PaymentInvalid)?;
-    let payment = create!(models::Payment {
-        legal_entity_id: entity,
-        payer_person_id: m.payer_person_id,
-        method: "bank_transfer",
-        amount_cents: amount,
-        status: "succeeded",
-        received_on: from_naive(booked_on),
-        recorded_by_account_id: current.id,
-        note: "Da estratto conto",
-        cash_account_id: account,
-    })
-    .await?
-    .id;
-    crate::actions::payments::allocate_to(payment, &parts).await?;
-    update!(models::BankTransaction::query().filter(models::BankTransaction::id.eq(id)) {
-        payment_id: payment,
-        matched_at: laravel::now().timestamp(),
-    })
-    .await?;
-    let origin = crate::recovery::origin(&headers, state.secure_cookies);
-    let receipt = crate::receipts::issue(&current.tenant, payment, &origin).await?;
-    crate::membership_fees::confirm_paid(payment).await?;
-    Ok((
-        axum::http::StatusCode::CREATED,
-        Json(Matched {
-            payment_id: payment,
-            receipt: Some(receipt),
-        }),
-    ))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn importi_della_banca() {
-        assert_eq!(parse_amount("1.234,56"), Some(123_456));
-        assert_eq!(parse_amount("-12,00 €"), Some(-1_200));
-        assert_eq!(parse_amount("1234.5"), Some(123_450));
-        assert_eq!(parse_amount("1,234.56"), Some(123_456));
-        assert_eq!(
-            parse_amount("1.500"),
-            Some(150_000),
-            "migliaia senza decimali"
-        );
-        assert_eq!(parse_amount("1.234.567"), Some(123_456_700));
-        assert_eq!(parse_amount("12,5"), Some(1_250));
-        assert_eq!(parse_amount("SALDO"), None);
-        assert_eq!(parse_amount(""), None);
-    }
 }

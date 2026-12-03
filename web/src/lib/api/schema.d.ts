@@ -789,7 +789,7 @@ export interface paths {
          * Conti attivi delle entità: le banche dove importare l'estratto e tutti i conti per i
          *     giroconti. Permesso `payment.record`.
          */
-        get: operations["bank.accounts"];
+        get: operations["bank_accounts.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -808,7 +808,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Importa un estratto conto su un conto bancario. Permesso `payment.record`. */
-        post: operations["bank.import"];
+        post: operations["bank_transactions.import"];
         delete?: never;
         options?: never;
         head?: never;
@@ -826,7 +826,7 @@ export interface paths {
          * Movimenti dell'estratto conto, dai più recenti, con le proposte per le entrate da abbinare.
          *     Permesso `payment.record`.
          */
-        get: operations["bank.list"];
+        get: operations["bank_transactions.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -868,7 +868,7 @@ export interface paths {
          * Abbina un'entrata alle rate scelte: nasce l'incasso col bonifico, ripartito e con la ricevuta.
          *     Permesso `payment.record`.
          */
-        post: operations["bank.confirm"];
+        post: operations["bank_transaction_matches.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16359,7 +16359,7 @@ export interface operations {
             };
         };
     };
-    "bank.accounts": {
+    "bank_accounts.index": {
         parameters: {
             query?: never;
             header?: never;
@@ -16378,7 +16378,7 @@ export interface operations {
             };
         };
     };
-    "bank.import": {
+    "bank_transactions.import": {
         parameters: {
             query: {
                 /** @description Conto bancario (`cash_account` di tipo `bank`). */
@@ -16421,7 +16421,7 @@ export interface operations {
             };
         };
     };
-    "bank.list": {
+    "bank_transactions.index": {
         parameters: {
             query: {
                 cash_account_id: string;
@@ -16484,7 +16484,7 @@ export interface operations {
             };
         };
     };
-    "bank.confirm": {
+    "bank_transaction_matches.store": {
         parameters: {
             query?: never;
             header?: never;

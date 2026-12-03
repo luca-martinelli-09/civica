@@ -2,6 +2,7 @@
 
 pub mod addons;
 pub mod affiliations;
+pub mod bank;
 pub mod branding;
 pub mod charges;
 pub mod checks;

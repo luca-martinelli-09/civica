@@ -2368,7 +2368,7 @@
           "money"
         ],
         "summary": "Conti attivi delle entità: le banche dove importare l'estratto e tutti i conti per i\ngiroconti. Permesso `payment.record`.",
-        "operationId": "bank.accounts",
+        "operationId": "bank_accounts.index",
         "responses": {
           "200": {
             "description": "",
@@ -2397,7 +2397,7 @@
           "money"
         ],
         "summary": "Importa un estratto conto su un conto bancario. Permesso `payment.record`.",
-        "operationId": "bank.import",
+        "operationId": "bank_transactions.import",
         "parameters": [
           {
             "name": "cash_account_id",
@@ -2470,7 +2470,7 @@
           "money"
         ],
         "summary": "Movimenti dell'estratto conto, dai più recenti, con le proposte per le entrate da abbinare.\nPermesso `payment.record`.",
-        "operationId": "bank.list",
+        "operationId": "bank_transactions.index",
         "parameters": [
           {
             "name": "cash_account_id",
@@ -2577,7 +2577,7 @@
           "money"
         ],
         "summary": "Abbina un'entrata alle rate scelte: nasce l'incasso col bonifico, ripartito e con la ricevuta.\nPermesso `payment.record`.",
-        "operationId": "bank.confirm",
+        "operationId": "bank_transaction_matches.store",
         "parameters": [
           {
             "name": "transaction",

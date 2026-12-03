@@ -337,7 +337,7 @@ impl Row<'_> {
             None | Some(Cell::Empty) => Ok(None),
             Some(Cell::Money(c)) => Ok(Some(*c)),
             Some(c) => text(c)
-                .and_then(|t| crate::bank::parse_amount(&t))
+                .and_then(|t| crate::actions::bank::parse_amount(&t))
                 .map(Some)
                 .ok_or_else(|| invalid(format!("importo illeggibile in {field}"))),
         }

@@ -1,6 +1,9 @@
 //! Gli handler dell'API, uno per risorsa (`index`, `show`, `store`, `update`, `destroy`).
 
 pub mod affiliation_bodies;
+pub mod bank_accounts;
+pub mod bank_transaction_matches;
+pub mod bank_transactions;
 pub mod branding;
 pub mod branding_logos;
 pub mod branding_signatures;
