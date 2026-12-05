@@ -692,3 +692,30 @@ in `src/actions/<dominio>.rs`; corpi con `Valid<T>`, query con `#[laravel::query
   percorso esatto, ma il router di Laravel ignora le barre finali: `POST /api/auth/login/`
   arrivava al login senza contare. Ora le barre finali si tolgono prima del confronto (test in
   `guard.rs`, provato dal vivo: 30 tentativi e poi 429 con e senza barra).
+
+### Contatti e progetti (5/12/2026)
+
+Branch `feat/contatti-e-progetti` (da 6eb3897); spec in
+`docs/superpowers/specs/2026-12-05-contatti-e-progetti-design.md`.
+
+- **Contatti**: punti di contatto di persone e organizzazioni (`contact_point`), relazioni fra
+  organizzazioni (`organization_relation`) e `role` sulle relazioni fra persone
+  (`person_relation.role`, più `relation_type.source`), storico dei contatti (`contact_log` con le
+  parti in `contact_log_party`) anche nella cronologia della persona. Tutte in `0003_persone.sql`.
+  Nel web: scheda dell'organizzazione con punti di contatto e storico.
+- **Progetti**: `project` con stati propri (`task_status`, copiati da quelli dell'ente alla
+  creazione), colonne e ordine nelle colonne. `task` rifatta per i progetti, con `task_assignee`,
+  `task_contact` (contatti citati) e `task_file` (allegati). Tutte in `0008_organi_e_staff.sql`.
+  Nel web: progetti, colonne e "Le mie cose da fare" per scadenza e progetto.
+- **Permessi**: `project.read` e `project.manage`, modulo `projects`. Codici d'errore con prefisso
+  `contact.*`, `project.*`, `task.*`.
+- **Anonimizzazione e fusione**: le nuove tabelle seguono GDPR e fusione delle persone; in
+  `0011` le voci di `reach`, le esclusioni dell'audit e `audit_forget_person(p, rewritten uuid[])`.
+  L'audit delle cose da fare non conserva il nome.
+- **Tolto**: il "passaggio di consegne" dell'ufficio (le cose da fare di consegna); l'avviso
+  all'invito ora si calcola.
+- **Database di sviluppo**: `gestionale` NON ha ancora il nuovo schema (migrazioni 0003, 0008 e 0011
+  corrette sul posto): lo applica il coordinatore con l'utente, a mano, dopo questo branch. Le
+  prove nel browser sono state fatte su un database usa e getta, `gestionale_web`.
+- **Verifiche**: test d'integrazione, clippy, fmt, `check` e `check:i18n` del web verdi; contratto
+  OpenAPI identico a `web/src/lib/api/openapi.json`.
