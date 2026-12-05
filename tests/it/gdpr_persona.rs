@@ -239,7 +239,7 @@ async fn anonimizzazione_dei_contatti(app: laravel::Application) {
         "/api/tasks",
         Some(
             json!({"title": "Contattare @Bea Conti", "description": "Chiedere a @Bea Conti",
-        "assignees": [], "persons": [bea], "organizations": []}),
+        "assignees": [bea], "persons": [bea], "organizations": []}),
         ),
     )
     .await));
@@ -316,5 +316,17 @@ async fn anonimizzazione_dei_contatti(app: laravel::Application) {
            and concat(before::text, after::text) like '%' || $1 || '%'")
         .bind(&bea).fetch_one(&mut *tx).await.unwrap();
     assert_eq!(traces, 0, "l'audit non tiene più il suo id");
+    let names: i64 = sqlx::query_scalar(
+        "select count(*) from audit_log where entity in ('task', 'contact_log', 'contact_point')
+           and (before::text like '%Bea Conti%' or after::text like '%Bea Conti%'
+             or before::text like '%Solo lei%' or after::text like '%Solo lei%')",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(
+        names, 0,
+        "l'audit non tiene più il suo nome né i contatti cancellati"
+    );
     tx.rollback().await.unwrap();
 }

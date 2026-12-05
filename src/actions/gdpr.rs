@@ -102,16 +102,20 @@ pub(crate) async fn anonymize(
     // le citazioni `@Nome Cognome` nelle cose da fare seguono il nome anonimo (prima che la
     // scheda cambi, e prima di togliere i collegamenti che dicono quali cose la citano)
     // SQL: `replace` sul testo
-    crate::sql::query(
+    let mut rewritten: Vec<uuid::Uuid> = crate::sql::query(
         "update task t set title = replace(t.title, '@' || p.first_name || ' ' || p.last_name, '@Persona anonima ' || $2),
                            description = replace(t.description, '@' || p.first_name || ' ' || p.last_name, '@Persona anonima ' || $2)
          from person p
-         where p.id = $1 and t.id in (select task_id from task_contact where person_id = $1)",
+         where p.id = $1 and t.id in (select task_id from task_contact where person_id = $1)
+         returning t.id",
     )
     .bind(id)
     .bind(short)
-    .exec()
-    .await?;
+    .all::<(uuid::Uuid,)>()
+    .await?
+    .into_iter()
+    .map(|(t,)| t)
+    .collect();
     // i contatti registrati in cui compariva si cancellano se restano senza nessuno
     let logs: Vec<uuid::Uuid> = db::table("contact_log_party")
         .filter(col("person_id").eq(id))
@@ -138,16 +142,21 @@ pub(crate) async fn anonymize(
         .exec()
         .await?;
     // SQL: i contatti rimasti senza parti, tra quelli in cui compariva
-    let orphans = crate::sql::query(
+    let orphans: Vec<uuid::Uuid> = crate::sql::query(
         "delete from contact_log l where l.id = any($1)
-           and not exists (select 1 from contact_log_party p where p.contact_log_id = l.id)",
+           and not exists (select 1 from contact_log_party p where p.contact_log_id = l.id)
+         returning l.id",
     )
     .bind(logs)
-    .exec()
-    .await?;
-    if orphans > 0 {
-        *deleted.entry("contact_log".to_owned()).or_insert(0) += orphans;
+    .all::<(uuid::Uuid,)>()
+    .await?
+    .into_iter()
+    .map(|(l,)| l)
+    .collect();
+    if !orphans.is_empty() {
+        *deleted.entry("contact_log".to_owned()).or_insert(0) += orphans.len() as u64;
     }
+    rewritten.extend(orphans);
     update!(Person::query().filter(Person::id.eq(id)) {
         first_name: "Persona",
         last_name: format!("anonima {short}"),
@@ -212,8 +221,9 @@ pub(crate) async fn anonymize(
     }
     // anche l'audit e le fusioni smettono di portare i suoi dati; resta il segno dell'anonimizzazione
     // SQL: funzione del database che toglie i dati della persona dall'audit
-    crate::sql::query("select audit_forget_person($1)")
+    crate::sql::query("select audit_forget_person($1, $2)")
         .bind(id)
+        .bind(rewritten)
         .exec()
         .await?;
     update!(PersonMerge::query()

@@ -147,7 +147,7 @@ $$;
 -- prima/dopo di ogni modifica, e app_user non può modificarlo. Questa funzione del proprietario,
 -- dentro la RLS dell'ente, svuota prima e dopo delle righe della persona anonimizzata, dei suoi
 -- account e delle righe cancellate con lei (`ERASE`); restano chi ha fatto cosa e quando.
-create function audit_forget_person(p uuid) returns bigint
+create function audit_forget_person(p uuid, rewritten uuid[] default '{}') returns bigint
     language sql security definer set search_path = public, pg_temp
     as $$
     with forgotten as (
@@ -155,6 +155,8 @@ create function audit_forget_person(p uuid) returns bigint
         where (entity = 'person' and entity_id = p)
            or (entity = 'account' and entity_id in (select id from account where person_id = p))
            or (entity = 'contact_log' and p::text in (before ->> 'by_person_id', after ->> 'by_person_id'))
+           -- cose da fare riscritte (il nome nel testo) e contatti cancellati con lei: le righe d'audit portano il testo
+           or (entity in ('task', 'contact_log') and entity_id = any(rewritten))
            or (entity = 'task' and p::text in (before ->> 'closed_by_person_id', after ->> 'closed_by_person_id'))
            or (entity in ('person_document', 'person_note', 'message', 'unsubscribe_token',
                           'notification_preference', 'person_not_duplicate', 'payee_bank_account',
