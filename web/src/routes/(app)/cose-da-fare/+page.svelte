@@ -9,25 +9,22 @@
 	let { data }: PageProps = $props();
 	let target = $state<TaskTarget | null>(null);
 
-	// scadute in cima, poi per scadenza; senza scadenza in fondo
-	const groups = $derived(
-		[
-			{ title: m.tasks_group_overdue(), items: data.tasks.filter((t) => t.overdue) },
-			{
-				title: m.tasks_group_open(),
-				items: data.tasks.filter((t) => !t.overdue && t.category === 'open')
-			},
-			{
-				title: m.tasks_group_waiting(),
-				items: data.tasks.filter((t) => !t.overdue && t.category === 'waiting')
-			}
-		]
-			.map((g) => ({
-				...g,
-				items: g.items.sort((a, b) => (a.due_on ?? '9999').localeCompare(b.due_on ?? '9999'))
-			}))
-			.filter((g) => g.items.length > 0)
-	);
+	// per scadenza (le scadute vengono prima, senza scadenza in fondo), poi raggruppate per progetto
+	// nell'ordine in cui compaiono
+	const groups = $derived.by(() => {
+		const sorted = [...data.tasks].sort((a, b) =>
+			(a.due_on ?? '9999').localeCompare(b.due_on ?? '9999')
+		);
+		const out: { key: string; title: string; items: typeof sorted }[] = [];
+		for (const t of sorted) {
+			const key = t.project_id ?? '';
+			let group = out.find((g) => g.key === key);
+			if (!group)
+				out.push((group = { key, title: t.project_name ?? m.tasks_no_project(), items: [] }));
+			group.items.push(t);
+		}
+		return out;
+	});
 </script>
 
 <svelte:head>
@@ -45,13 +42,12 @@
 {#if groups.length === 0}
 	<p class="text-muted-foreground">{m.tasks_mine_empty()}</p>
 {/if}
-{#each groups as g (g.title)}
-	<section class="flex max-w-2xl flex-col gap-2" aria-labelledby="group-{g.title}">
-		<h2 id="group-{g.title}" class="text-sm font-medium">{g.title}</h2>
+{#each groups as g (g.key)}
+	<section class="flex max-w-2xl flex-col gap-2" aria-labelledby="group-{g.key || 'none'}">
+		<h2 id="group-{g.key || 'none'}" class="text-sm font-medium">{g.title}</h2>
 		{#each g.items as t (t.id)}
 			<TaskCard
 				task={t}
-				showProject
 				showStatus
 				onopen={() => (target = { id: t.id, projectId: t.project_id ?? null })}
 			/>

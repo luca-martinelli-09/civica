@@ -14479,7 +14479,7 @@ export interface components {
                 [key: string]: string;
             };
             /** @description L'ordine della lista è la posizione degli stati. */
-            statuses: components["schemas"]["StatusInput"][];
+            statuses: components["schemas"]["TaskStatusInput"][];
         };
         StockInput: {
             category: string;
@@ -14673,6 +14673,8 @@ export interface components {
             /** Format: uuid */
             status_id: string;
             status_name: string;
+            /** @description Gli stati tra cui scegliere (del progetto, o quelli dell'ente senza progetto), in ordine. */
+            statuses: components["schemas"]["Status"][];
             title: string;
         };
         TaskFileInfo: {
@@ -14703,6 +14705,15 @@ export interface components {
              */
             status_id?: string | null;
             title: string;
+        };
+        TaskStatusInput: {
+            category: string;
+            /**
+             * Format: uuid
+             * @description Vuoto per uno stato nuovo.
+             */
+            id?: string | null;
+            name: string;
         };
         TaskSummary: {
             assignees: components["schemas"]["Named"][];

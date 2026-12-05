@@ -55,8 +55,6 @@
 		busy = true;
 		error = null;
 		try {
-			// `StatusInput` di questo contratto è oscurato da quello delle prenotazioni: il corpo vero
-			// è {id?, name, category}
 			const body = {
 				statuses: rows,
 				moves: Object.fromEntries(
@@ -64,7 +62,7 @@
 						.filter((r) => moves[r.id] ?? targets[0])
 						.map((r) => [r.id, moves[r.id] ?? targets[0].value])
 				)
-			} as unknown as Schemas['StatusesInput'];
+			} satisfies Schemas['StatusesInput'];
 			await api(path, { method: 'PUT', body });
 			await invalidateAll();
 		} catch (e) {

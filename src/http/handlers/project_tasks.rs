@@ -17,6 +17,7 @@ use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::contact_points::ContactPoint;
 use crate::http::handlers::structure::{Saved, optional, required};
 use crate::http::handlers::task_files::{TaskFileInfo, files_of};
+use crate::http::handlers::task_statuses::{Status, statuses_of};
 use crate::http::{Query, Valid};
 use crate::models::{self, ProjectPolicy};
 use crate::permissions::{PERSON_READ, PERSON_WRITE, PROJECT_MANAGE, PROJECT_READ};
@@ -90,6 +91,8 @@ pub struct TaskDetail {
     pub assignees: Vec<Named>,
     pub contacts: Vec<ContactDetail>,
     pub files: Vec<TaskFileInfo>,
+    /// Gli stati tra cui scegliere (del progetto, o quelli dell'ente senza progetto), in ordine.
+    pub statuses: Vec<Status>,
 }
 
 #[laravel::query]
@@ -286,6 +289,7 @@ async fn detail(current: &CurrentAccount, task: Uuid) -> laravel::Result<TaskDet
         )
         .await?,
         files: files_of(task).await?,
+        statuses: statuses_of(s.project_id).await?,
     })
 }
 

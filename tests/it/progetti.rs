@@ -618,6 +618,34 @@ async fn cose_da_fare(app: laravel::Application) {
     // la apre, con i recapiti del contatto citato anche senza `person.read`
     let open = call(&ctx, &c, "GET", &format!("/api/tasks/{t1}"), None).await;
     assert_eq!(open.status, StatusCode::OK, "{}", open.body);
+    // porta gli stati del suo progetto (senza `project.read`) e può spostarsi in uno di loro
+    assert_eq!(
+        names(&open.body["statuses"]),
+        names(&statuses),
+        "{}",
+        open.body
+    );
+    let attesa = status_id(&open.body["statuses"], "In attesa di risposta");
+    let moved = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/tasks/{t1}/move"),
+        Some(json!({"status_id": attesa, "position": 0})),
+    )
+    .await;
+    assert_eq!(moved.status, StatusCode::NO_CONTENT, "{}", moved.body);
+    let open = call(&ctx, &c, "GET", &format!("/api/tasks/{t1}"), None).await;
+    assert_eq!(open.body["status_id"], attesa.as_str());
+    let back = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/tasks/{t1}/move"),
+        Some(json!({"status_id": status_id(&statuses, "Da fare"), "position": 0})),
+    )
+    .await;
+    assert_eq!(back.status, StatusCode::NO_CONTENT, "{}", back.body);
     let contact = &open.body["contacts"][0];
     assert_eq!(contact["name"], "Rosa Contatto");
     assert_eq!(contact["kind"], "person");

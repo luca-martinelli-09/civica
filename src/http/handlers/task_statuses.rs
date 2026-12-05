@@ -37,7 +37,7 @@ impl From<models::TaskStatus> for Status {
 #[laravel::input]
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
-pub struct StatusInput {
+pub struct TaskStatusInput {
     /// Vuoto per uno stato nuovo.
     pub id: Option<Uuid>,
     pub name: String,
@@ -49,7 +49,7 @@ pub struct StatusInput {
 #[derive(utoipa::ToSchema)]
 pub struct StatusesInput {
     /// L'ordine della lista è la posizione degli stati.
-    pub statuses: Vec<StatusInput>,
+    pub statuses: Vec<TaskStatusInput>,
     /// Per ogni stato tolto che ha cose da fare, lo stato (della lista nuova) dove spostarle.
     #[serde(default)]
     pub moves: BTreeMap<Uuid, Uuid>,

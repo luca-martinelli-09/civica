@@ -45967,7 +45967,7 @@
           "statuses": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StatusInput"
+              "$ref": "#/components/schemas/TaskStatusInput"
             },
             "description": "L'ordine della lista è la posizione degli stati."
           }
@@ -46479,7 +46479,8 @@
           "created_at",
           "assignees",
           "contacts",
-          "files"
+          "files",
+          "statuses"
         ],
         "properties": {
           "assignees": {
@@ -46557,6 +46558,13 @@
           },
           "status_name": {
             "type": "string"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Status"
+            },
+            "description": "Gli stati tra cui scegliere (del progetto, o quelli dell'ente senza progetto), in ordine."
           },
           "title": {
             "type": "string"
@@ -46653,6 +46661,29 @@
             "description": "Uno stato del progetto (o dell'ente); se manca, il primo aperto (in modifica, lo stato attuale)."
           },
           "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskStatusInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "category"
+        ],
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Vuoto per uno stato nuovo."
+          },
+          "name": {
             "type": "string"
           }
         }

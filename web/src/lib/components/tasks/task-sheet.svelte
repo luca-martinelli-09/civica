@@ -90,7 +90,16 @@
 			t.id || t.projectId
 				? []
 				: await api<Schemas['ProjectSummary'][]>('/projects').catch(() => []);
-		await loadStatuses(projectId);
+		if (d) {
+			// gli stati arrivano con la cosa da fare: l'assegnato non ha `project.read`
+			[statuses, projectName] = [d.statuses, d.project_name ?? null];
+			// l'archiviazione è solo un avviso: il server rifiuta comunque le scritture
+			archived = d.project_id
+				? await api<Schemas['ProjectDetail']>(`/projects/${d.project_id}`)
+						.then((p) => p.archived)
+						.catch(() => false)
+				: false;
+		} else await loadStatuses(projectId);
 	}
 
 	$effect(() => {
