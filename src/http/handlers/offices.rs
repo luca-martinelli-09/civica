@@ -1,4 +1,4 @@
-//! Cariche: nomina e chiusura, coi ruoli del gestionale che concedono e il passaggio di consegne.
+//! Cariche: nomina e chiusura, coi ruoli del gestionale che concedono.
 
 use crate::http::Valid;
 use crate::sql::Fetch as _;
@@ -77,10 +77,10 @@ pub async fn store(
 }
 
 /// I ruoli che la carica concede all'account della persona, fino a fine mandato. Senza account,
-/// un incarico ricorda di invitarla.
+/// la persona compare fra quelle da invitare negli avvisi della governance.
 async fn grant_roles(office: Uuid) -> Result<(), AppError> {
     // SQL: `insert … select` con le chiavi dei ruoli dall'array jsonb (`jsonb_array_elements_text`)
-    let granted = crate::sql::query(
+    crate::sql::query(
         "insert into role_assignment (account_id, role_id, valid_from, valid_to, office_id, note)
          select a.id, r.id, o.starts_on, coalesce(o.ended_on, o.term_ends_on), o.id, 'Carica'
          from office o
@@ -93,35 +93,8 @@ async fn grant_roles(office: Uuid) -> Result<(), AppError> {
     )
     .bind(office).exec()
     .await?;
-    if granted == 0 {
-        // SQL: `insert … select` del titolo con il nome, solo se la carica concede ruoli
-        crate::sql::query(
-            "insert into task (title, assignee_person_id, office_id, item_code)
-             select 'Invitare ' || p.first_name || ' ' || p.last_name || ' nel gestionale per i ruoli della carica', null, o.id, 'invite'
-             from office o join person p on p.tenant_id = o.tenant_id and p.id = o.person_id
-             join option_list l on l.tenant_id = o.tenant_id and l.code = 'office_roles'
-             join option_item i on i.tenant_id = l.tenant_id and i.option_list_id = l.id and i.code = o.role
-             where o.id = $1 and jsonb_array_length(coalesce(i.attrs -> 'grants_roles', '[]')) > 0
-             on conflict (tenant_id, office_id, item_code) do nothing",
-        )
-        .bind(office).exec()
-        .await?;
-    }
     Ok(())
 }
-
-/// Le voci del passaggio di consegne quando una carica finisce.
-const HANDOVER: [(&str, &str); 6] = [
-    ("roles", "Ruoli e accessi del gestionale"),
-    ("signature", "Firma nei documenti"),
-    (
-        "payment_provider_kyc",
-        "Referente del provider di pagamento e verifica dell'identità",
-    ),
-    ("service_email", "Email di servizio"),
-    ("domains", "Domini"),
-    ("integration_credentials", "Credenziali delle integrazioni"),
-];
 
 #[laravel::input]
 #[validate(anyone)]
@@ -159,11 +132,5 @@ pub async fn end(
             valid_to: db::raw!("greatest(valid_from, least(coalesce(valid_to, {ended}), {ended}))"),
         })
         .await?;
-    // le voci che ci sono già restano (`on conflict do nothing`)
-    let handover: Vec<_> = HANDOVER
-        .iter()
-        .map(|(code, title)| values! { title: *title, office_id: id, item_code: *code })
-        .collect();
-    db::table("task").insert_or_ignore(handover).await?;
     Ok(NoContent)
 }

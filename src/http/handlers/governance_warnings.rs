@@ -1,13 +1,14 @@
-//! Gli avvisi della governance: amministratori, mandati in scadenza, consegne aperte.
+//! Gli avvisi della governance: amministratori, mandati in scadenza, persone da invitare.
 
 use crate::sql::Fetch as _;
 use laravel::http::Json;
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
+use uuid::Uuid;
 
-use crate::actions::governance::{OFFICES, Office, Task, tasks_of};
+use crate::actions::governance::{OFFICES, Office};
 use crate::auth::CurrentAccount;
-use crate::models::{self, GovernancePolicy};
+use crate::models::GovernancePolicy;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct GovernanceWarnings {
@@ -17,16 +18,16 @@ pub struct GovernanceWarnings {
     pub single_admin: bool,
     /// Cariche col mandato che scade entro 60 giorni.
     pub terms_ending: Vec<Office>,
-    /// Voci di consegna ancora aperte.
-    pub open_handovers: i64,
-    /// Le cariche con voci da fare (consegne o inviti), con le loro liste.
-    pub handovers: Vec<Handover>,
+    /// Cariche in corso che concedono ruoli a una persona che non ha ancora un account.
+    pub people_to_invite: Vec<OfficeToInvite>,
 }
 
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct Handover {
-    pub office: Office,
-    pub tasks: Vec<Task>,
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct OfficeToInvite {
+    pub office_id: Uuid,
+    pub person_id: Uuid,
+    pub person_name: String,
+    pub role_label: String,
 }
 
 /// Gli avvisi della governance. Permesso `person.read`.
@@ -49,27 +50,24 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<GovernanceWar
     ))
     .bind(&current.tenant.default_locale).all()
     .await?;
-    let open_handovers = models::Task::query()
-        .filter(models::Task::office_id.is_not_null() & models::Task::status.eq("open"))
-        .count()
-        .await? as i64;
-    // SQL: `OFFICES`, vedi sopra
-    let offices: Vec<Office> = crate::sql::query_built(&format!(
-        "{OFFICES} where exists (select 1 from task t where t.office_id = o.id and t.status = 'open')
-         order by o.ended_on desc nulls first, o.starts_on desc"
-    ))
+    // SQL: cariche in corso il cui ruolo concede ruoli (`attrs` jsonb) e la persona senza account
+    let people_to_invite: Vec<OfficeToInvite> = crate::sql::query_built(
+        "select o.id as office_id, o.person_id, p.first_name || ' ' || p.last_name as person_name,
+            coalesce(i.label_i18n ->> $1, i.label_i18n ->> 'it', o.role) as role_label
+         from office o
+         join person p on p.tenant_id = o.tenant_id and p.id = o.person_id
+         join option_list l on l.tenant_id = o.tenant_id and l.code = 'office_roles'
+         join option_item i on i.tenant_id = l.tenant_id and i.option_list_id = l.id and i.code = o.role
+         where o.ended_on is null and jsonb_array_length(coalesce(i.attrs -> 'grants_roles', '[]')) > 0
+           and not exists (select 1 from account a where a.tenant_id = o.tenant_id and a.person_id = o.person_id and a.status <> 'disabled')
+         order by o.starts_on, p.last_name",
+    )
     .bind(&current.tenant.default_locale).all()
     .await?;
-    let mut handovers = vec![];
-    for office in offices {
-        let tasks = tasks_of(office.id).await?;
-        handovers.push(Handover { office, tasks });
-    }
     Ok(Json(GovernanceWarnings {
         admins,
         single_admin: admins == 1,
         terms_ending,
-        open_handovers,
-        handovers,
+        people_to_invite,
     }))
 }

@@ -64,6 +64,7 @@ mod practice;
 mod prepaid;
 mod price_list;
 mod price_rule;
+mod project;
 mod relation_type;
 mod relationship_type;
 mod requirement_rule;
@@ -75,6 +76,7 @@ mod section;
 mod space;
 mod standing_group;
 mod standing_group_membership;
+mod task;
 mod tenant_domain;
 mod tenant_profile;
 mod term_label;
@@ -88,7 +90,7 @@ pub use asset::{Asset, AssetCategory, AssetFile, AssetMaintenance, AssetStock, I
 pub use asset_loan::AssetLoan;
 pub use auth_token::AuthToken;
 pub use bank_transaction::BankTransaction;
-pub use body::{Body, GovernancePolicy, Office, Task};
+pub use body::{Body, GovernancePolicy, Office};
 pub use booking::{
     Booking, BookingParticipant, BookingPass, BookingPolicy, Checkin, CheckinAccess, CheckinList,
     InboundHook, InboundHookPolicy, PassUse,
@@ -152,6 +154,7 @@ pub use practice::{Practice, PracticePolicy};
 pub use prepaid::{PrepaidAccount, PrepaidEntry};
 pub use price_list::{PriceList, PriceListItem};
 pub use price_rule::PriceRule;
+pub use project::Project;
 pub use relation_type::{RelationTarget, RelationType, RelationTypePolicy};
 pub use relationship_type::{RelationshipType, RelationshipTypePolicy};
 pub use requirement_rule::RequirementRule;
@@ -165,6 +168,7 @@ pub use section::{Section, SectionPolicy};
 pub use space::{Space, SpacePeriod, SpacePolicy};
 pub use standing_group::{StandingGroup, StandingGroupPolicy};
 pub use standing_group_membership::{StandingGroupMembership, StandingGroupMembershipPolicy};
+pub use task::{Task, TaskAssignee, TaskContact, TaskFile, TaskStatus};
 pub use tenant_domain::{TenantDomain, TenantDomainPolicy};
 pub use tenant_profile::TenantProfile;
 pub use term_label::{TermLabel, TermLabelPolicy};

@@ -5,7 +5,7 @@
 //! («Assemblea dei soci del 12/04/2025»). Permesso `governance.manage`.
 
 use crate::sql::Fetch as _;
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::NaiveDate;
 use laravel::db::{self, values};
 use laravel::model::create;
 use serde::{Deserialize, Serialize};
@@ -13,8 +13,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::error::AppError;
-use crate::models::{self, OptionItem};
-use crate::support::time::to_utc;
+use crate::models::OptionItem;
 
 /// Tipi di organo predefiniti: codice, nome, membri (`members` = soci, `offices` = cariche).
 const TYPES: [(&str, &str, &str); 4] = [
@@ -88,35 +87,3 @@ pub(crate) const OFFICES: &str =
                   where l.code = 'office_roles' and i.code = o.role), o.role) as role_label,
         o.starts_on, o.term_ends_on, o.ended_on, o.end_reason, o.appointed_by, o.compensation_cents
      from office o join person p on p.tenant_id = o.tenant_id and p.id = o.person_id";
-
-#[derive(Serialize, utoipa::ToSchema)]
-pub struct Task {
-    pub id: Uuid,
-    pub title: String,
-    pub item_code: Option<String>,
-    pub status: String,
-    pub done_at: Option<DateTime<Utc>>,
-    pub note: Option<String>,
-}
-
-/// La lista di una carica: prima le voci da fare.
-pub(crate) async fn tasks_of(office: Uuid) -> laravel::Result<Vec<Task>> {
-    use models::Task as Item;
-    Ok(Item::query()
-        .filter(Item::office_id.eq(office))
-        .order_by(db::raw!("status = 'done'"))
-        .order_by(Item::created_at)
-        .order_by(Item::item_code)
-        .get()
-        .await?
-        .into_iter()
-        .map(|t| Task {
-            id: t.id,
-            title: t.title,
-            item_code: t.item_code,
-            status: t.status,
-            done_at: t.done_at.map(to_utc),
-            note: t.note,
-        })
-        .collect())
-}

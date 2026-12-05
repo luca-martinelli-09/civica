@@ -38,22 +38,21 @@ use crate::http::handlers::{
     occurrence_recoveries, occurrences, offer_addons, offer_enrollment_bulk, offer_enrollments,
     offer_loan_kits, offer_occurrences, offer_options, offer_pass_rules, offer_prices,
     offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
-    offer_type_requirements, offer_types, offers, office_role_grants, office_tasks, offices,
-    online_payments, option_lists, organization_estimates, organization_invoices, organizations,
-    passkey_logins, passkeys, password_resets, payee_accounts, payment_receipts, payment_refunds,
-    payment_voids, payments, payout_batches, person_access, person_anonymizations, person_cards,
-    person_charges, person_checks, person_conditions, person_consents, person_credit,
-    person_custom_values, person_data_exports, person_documents, person_expense_claims,
-    person_exports, person_imports, person_issued_documents, person_labels, person_passes,
-    person_payee_accounts, person_payments, person_relations, person_relationships,
-    person_standing_groups, person_tax_summary, persons, places, platform_sessions,
-    platform_tenant_accounts, platform_tenants, portal_absences, portal_asset_categories,
-    portal_asset_loans, portal_cards, portal_conduct, portal_document_files,
-    portal_document_requests, portal_engagements, portal_enrollments, portal_family,
-    portal_fiscal_documents, portal_loan_requests, portal_offer_notices, portal_offers,
-    portal_payments, portal_people, portal_person_documents, portal_recoveries, portal_register,
-    portal_safeguarding_reports, portal_tax_summary, practice_types, practices, price_lists,
-    price_rules, profiles, public_access_recoveries, public_bookable_spaces,
+    offer_type_requirements, offer_types, offers, office_role_grants, offices, online_payments,
+    option_lists, organization_estimates, organization_invoices, organizations, passkey_logins,
+    passkeys, password_resets, payee_accounts, payment_receipts, payment_refunds, payment_voids,
+    payments, payout_batches, person_access, person_anonymizations, person_cards, person_charges,
+    person_checks, person_conditions, person_consents, person_credit, person_custom_values,
+    person_data_exports, person_documents, person_expense_claims, person_exports, person_imports,
+    person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
+    person_relations, person_relationships, person_standing_groups, person_tax_summary, persons,
+    places, platform_sessions, platform_tenant_accounts, platform_tenants, portal_absences,
+    portal_asset_categories, portal_asset_loans, portal_cards, portal_conduct,
+    portal_document_files, portal_document_requests, portal_engagements, portal_enrollments,
+    portal_family, portal_fiscal_documents, portal_loan_requests, portal_offer_notices,
+    portal_offers, portal_payments, portal_people, portal_person_documents, portal_recoveries,
+    portal_register, portal_safeguarding_reports, portal_tax_summary, practice_types, practices,
+    price_lists, price_rules, profiles, public_access_recoveries, public_bookable_spaces,
     public_booking_payments, public_booking_slots, public_bookings, public_cards, public_checkin,
     public_documents, public_exports, public_offers, public_space_slots, public_transparency,
     public_unsubscribes, public_widget_origins, public_widgets, recovery_grants, relation_types,
@@ -63,7 +62,7 @@ use crate::http::handlers::{
     space_bookings, space_checkin_lists, space_closures, space_occupations, space_slots, spaces,
     sso_dev, sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds,
     standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure,
-    support_accesses, tags, tasks, tax_codes, tax_rules, tax_summaries, teaching, template_texts,
+    support_accesses, tags, tax_codes, tax_rules, tax_summaries, teaching, template_texts,
     tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons,
     two_factor, two_factor_recovery_codes, unit_types, units, volunteer_coverage, webhooks,
     widget_origins, widgets,
@@ -210,8 +209,6 @@ fn governance_routes() -> Api {
         .routes(routes!(bodies::update_published))
         .routes(routes!(offices::store))
         .routes(routes!(offices::end))
-        .routes(routes!(office_tasks::index))
-        .routes(routes!(tasks::complete))
         .routes(routes!(office_role_grants::update))
         .routes(routes!(governance_warnings::show))
 }

@@ -1,23 +1,14 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, type Schemas } from '#lib/api.js';
+	import type { Schemas } from '#lib/api.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	/** Avvisi: un solo amministratore, mandati in scadenza, consegne ancora aperte. */
+	/** Avvisi: un solo amministratore, mandati in scadenza, persone da invitare. */
 	let { warnings }: { warnings: Schemas['GovernanceWarnings'] } = $props();
 	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
-	async function done(id: string) {
-		await api(`/tasks/${id}/done`, {
-			method: 'POST',
-			body: { note: null } satisfies Schemas['TaskDone']
-		});
-		await invalidateAll();
-	}
 </script>
 
 {#if warnings.single_admin}
@@ -27,7 +18,7 @@
 	</Alert.Root>
 {/if}
 
-{#if warnings.terms_ending.length || warnings.handovers.length}
+{#if warnings.terms_ending.length || warnings.people_to_invite.length}
 	<Card.Root class="max-w-6xl">
 		<Card.Header><Card.Title><h2>{m.gov_warnings()}</h2></Card.Title></Card.Header>
 		<Card.Content class="flex flex-col gap-4 text-sm">
@@ -40,35 +31,23 @@
 					})}
 				</p>
 			{/each}
-			{#each warnings.handovers as h (h.office.id)}
+			{#if warnings.people_to_invite.length}
 				<section class="flex flex-col gap-1">
-					<h3 class="font-medium">
-						<a
-							class="underline-offset-2 hover:underline"
-							href={resolve('/(app)/persone/[id]', { id: h.office.person_id })}
-							>{h.office.person_name}</a
-						>
-						· {h.office.role_label}
-						{h.office.ended_on ? ` · ${m.gov_ended_on({ date: day(h.office.ended_on) })}` : ''}
-					</h3>
+					<h3 class="font-medium">{m.gov_to_invite()}</h3>
 					<ul class="flex flex-col divide-y rounded-md border">
-						{#each h.tasks as t (t.id)}
-							<li class="flex items-center gap-2 px-3 py-1.5">
-								<span
-									class={t.status === 'done'
-										? 'flex-1 text-muted-foreground line-through'
-										: 'flex-1'}>{t.title}</span
+						{#each warnings.people_to_invite as o (o.office_id)}
+							<li class="px-3 py-1.5">
+								<a
+									class="underline-offset-2 hover:underline"
+									href={`${resolve('/(app)/persone/[id]', { id: o.person_id })}#accessi`}
+									>{o.person_name}</a
 								>
-								{#if t.status === 'open'}
-									<Button size="sm" variant="ghost" onclick={() => done(t.id)}
-										>{m.gov_task_done()}</Button
-									>
-								{/if}
+								· {o.role_label}
 							</li>
 						{/each}
 					</ul>
 				</section>
-			{/each}
+			{/if}
 		</Card.Content>
 	</Card.Root>
 {/if}

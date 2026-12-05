@@ -15498,46 +15498,6 @@
         ]
       }
     },
-    "/offices/{office}/tasks": {
-      "get": {
-        "tags": [
-          "governance"
-        ],
-        "summary": "La lista delle consegne (e gli incarichi) di una carica. Permesso `person.read`.",
-        "operationId": "office_tasks.index",
-        "parameters": [
-          {
-            "name": "office",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Task"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
     "/option-lists": {
       "get": {
         "tags": [
@@ -25410,56 +25370,6 @@
         ]
       }
     },
-    "/tasks/{task}/done": {
-      "post": {
-        "tags": [
-          "governance"
-        ],
-        "summary": "Segna fatta una voce. Permesso `governance.manage`.",
-        "operationId": "tasks.complete",
-        "parameters": [
-          {
-            "name": "task",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskDone"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
     "/tax-code": {
       "post": {
         "tags": [
@@ -33401,8 +33311,7 @@
           "admins",
           "single_admin",
           "terms_ending",
-          "open_handovers",
-          "handovers"
+          "people_to_invite"
         ],
         "properties": {
           "admins": {
@@ -33410,17 +33319,12 @@
             "format": "int64",
             "description": "Account che amministrano tutto l'ente."
           },
-          "handovers": {
+          "people_to_invite": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Handover"
+              "$ref": "#/components/schemas/OfficeToInvite"
             },
-            "description": "Le cariche con voci da fare (consegne o inviti), con le loro liste."
-          },
-          "open_handovers": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Voci di consegna ancora aperte."
+            "description": "Cariche in corso che concedono ruoli a una persona che non ha ancora un account."
           },
           "single_admin": {
             "type": "boolean",
@@ -33724,24 +33628,6 @@
               "null"
             ],
             "description": "Pagina di arrivo (percorso che comincia con `/`), predefinita `/`."
-          }
-        }
-      },
-      "Handover": {
-        "type": "object",
-        "required": [
-          "office",
-          "tasks"
-        ],
-        "properties": {
-          "office": {
-            "$ref": "#/components/schemas/Office"
-          },
-          "tasks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Task"
-            }
           }
         }
       },
@@ -38449,6 +38335,31 @@
             "description": "Ruoli del gestionale che la carica concede, fino a fine mandato."
           },
           "label": {
+            "type": "string"
+          }
+        }
+      },
+      "OfficeToInvite": {
+        "type": "object",
+        "required": [
+          "office_id",
+          "person_id",
+          "person_name",
+          "role_label"
+        ],
+        "properties": {
+          "office_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person_name": {
+            "type": "string"
+          },
+          "role_label": {
             "type": "string"
           }
         }
@@ -44153,56 +44064,6 @@
             "type": "string"
           },
           "report_line": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
-      "Task": {
-        "type": "object",
-        "required": [
-          "id",
-          "title",
-          "status"
-        ],
-        "properties": {
-          "done_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "item_code": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "note": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        }
-      },
-      "TaskDone": {
-        "type": "object",
-        "properties": {
-          "note": {
             "type": [
               "string",
               "null"

@@ -4662,23 +4662,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/offices/{office}/tasks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** La lista delle consegne (e gli incarichi) di una carica. Permesso `person.read`. */
-        get: operations["office_tasks.index"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/option-lists": {
         parameters: {
             query?: never;
@@ -7915,23 +7898,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/tasks/{task}/done": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Segna fatta una voce. Permesso `governance.manage`. */
-        post: operations["tasks.complete"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/tax-code": {
         parameters: {
             query?: never;
@@ -10603,13 +10569,8 @@ export interface components {
              * @description Account che amministrano tutto l'ente.
              */
             admins: number;
-            /** @description Le cariche con voci da fare (consegne o inviti), con le loro liste. */
-            handovers: components["schemas"]["Handover"][];
-            /**
-             * Format: int64
-             * @description Voci di consegna ancora aperte.
-             */
-            open_handovers: number;
+            /** @description Cariche in corso che concedono ruoli a una persona che non ha ancora un account. */
+            people_to_invite: components["schemas"]["OfficeToInvite"][];
             /** @description Un solo amministratore: se se ne va, nessuno può più assegnare i ruoli. */
             single_admin: boolean;
             /** @description Cariche col mandato che scade entro 60 giorni. */
@@ -10716,10 +10677,6 @@ export interface components {
             host: string;
             /** @description Pagina di arrivo (percorso che comincia con `/`), predefinita `/`. */
             next?: string | null;
-        };
-        Handover: {
-            office: components["schemas"]["Office"];
-            tasks: components["schemas"]["Task"][];
         };
         HistoryItem: {
             /**
@@ -12237,6 +12194,14 @@ export interface components {
             /** @description Ruoli del gestionale che la carica concede, fino a fine mandato. */
             grants_roles: string[];
             label: string;
+        };
+        OfficeToInvite: {
+            /** Format: uuid */
+            office_id: string;
+            /** Format: uuid */
+            person_id: string;
+            person_name: string;
+            role_label: string;
         };
         Officer: {
             contact_email?: string | null;
@@ -14119,19 +14084,6 @@ export interface components {
             color?: string | null;
             name: string;
             report_line?: string | null;
-        };
-        Task: {
-            /** Format: date-time */
-            done_at?: string | null;
-            /** Format: uuid */
-            id: string;
-            item_code?: string | null;
-            note?: string | null;
-            status: string;
-            title: string;
-        };
-        TaskDone: {
-            note?: string | null;
         };
         TaughtCourse: {
             /** Format: int64 */
@@ -24505,27 +24457,6 @@ export interface operations {
             };
         };
     };
-    "office_tasks.index": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                office: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"][];
-                };
-            };
-        };
-    };
     "option_lists.index": {
         parameters: {
             query?: never;
@@ -30916,37 +30847,6 @@ export interface operations {
                 };
             };
             400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    "tasks.complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                task: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskDone"];
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

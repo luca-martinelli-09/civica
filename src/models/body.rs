@@ -1,7 +1,6 @@
 use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde_json::Value;
 
@@ -43,28 +42,7 @@ pub struct Office {
     pub compensation_cents: Option<i64>,
 }
 
-/// Voce da fare: il passaggio di consegne di una carica, un invito.
-#[model(table = "task")]
-pub struct Task {
-    #[default]
-    pub tenant_id: Uuid,
-    pub id: Uuid,
-    pub title: String,
-    pub assignee_person_id: Option<Uuid>,
-    pub due_on: Option<Date>,
-    /// `open` o `done`.
-    #[default]
-    pub status: String,
-    pub office_id: Option<Uuid>,
-    pub item_code: Option<String>,
-    pub done_at: Option<Timestamp>,
-    pub done_by_person_id: Option<Uuid>,
-    pub note: Option<String>,
-    #[default]
-    pub created_at: Timestamp,
-}
-
-/// Organi, cariche e consegne.
+/// Organi e cariche.
 pub struct GovernancePolicy;
 
 #[policy]

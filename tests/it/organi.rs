@@ -114,6 +114,80 @@ async fn cariche_con_chi_le_ha_elette_e_storico(app: laravel::Application) {
 }
 
 #[laravel::test]
+async fn avviso_invito_per_carica_che_concede_ruoli(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |v: serde_json::Value| v["id"].as_str().unwrap().to_owned();
+    let entity = id(ok(call(&ctx, &c, "POST", "/api/legal-entities", Some(json!({"code": "asd",
+        "name": "ASD Esempio", "legal_form": "asd", "tax_code": "01234567897", "fiscal_year_start_month": 1}))).await));
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/roles",
+        Some(json!({"key": "segreteria", "name": "Segreteria",
+        "permissions": ["person.read"]})),
+    )
+    .await);
+    let r = call(
+        &ctx,
+        &c,
+        "PUT",
+        "/api/governance/office-roles/secretary/grants",
+        Some(json!({"roles": ["segreteria"]})),
+    )
+    .await;
+    assert_eq!(r.status, 204, "{}", r.body);
+    let board = id(ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        "/api/bodies",
+        Some(json!({"code": "cd",
+        "name": "Consiglio direttivo", "body_type": "board", "legal_entity_id": entity})),
+    )
+    .await));
+    let sara = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Sara", "last_name": "Neri"})),
+    )
+    .await));
+    let office = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/offices",
+        Some(json!({"body_id": board, "person_id": sara,
+        "role": "secretary"})),
+    )
+    .await));
+    let w = ok(call(&ctx, &c, "GET", "/api/governance/warnings", None).await);
+    assert_eq!(w["people_to_invite"][0]["person_id"], sara.as_str(), "{w}");
+    assert_eq!(
+        w["people_to_invite"][0]["office_id"],
+        office.as_str(),
+        "{w}"
+    );
+    assert_eq!(w["people_to_invite"][0]["role_label"], "Segretario", "{w}");
+    // la vecchia lista delle consegne non c'è più
+    let r = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/offices/{office}/tasks"),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 404, "{}", r.body);
+}
+
+#[laravel::test]
 async fn il_ruolo_del_presidente_scade_col_mandato(app: laravel::Application) {
     let ctx = setup(&app).await;
     let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
@@ -234,23 +308,31 @@ async fn il_ruolo_del_presidente_scade_col_mandato(app: laravel::Application) {
         403,
         "mandato scaduto"
     );
-    // Marco senza account: un incarico ricorda di invitarlo
-    let marco = appoint(
-        person("Marco", None).await,
-        today + chrono::Duration::days(30),
-    )
-    .await;
-    let tasks = ok(call(
-        &ctx,
-        &c,
-        "GET",
-        &format!("/api/offices/{marco}/tasks"),
-        None,
-    )
-    .await);
-    assert_eq!(tasks[0]["item_code"], "invite", "{tasks}");
+    // Marco senza account: compare fra le persone da invitare, e la vecchia lista delle consegne non c'è più
+    let marco_person = person("Marco", None).await;
+    let marco = appoint(marco_person.clone(), today + chrono::Duration::days(30)).await;
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "GET",
+            &format!("/api/offices/{marco}/tasks"),
+            None
+        )
+        .await
+        .status,
+        404,
+        "rotta tolta"
+    );
+    let w = ok(call(&ctx, &c, "GET", "/api/governance/warnings", None).await);
+    assert_eq!(
+        w["people_to_invite"][0]["person_id"],
+        marco_person.as_str(),
+        "{w}"
+    );
+    assert_eq!(w["people_to_invite"].as_array().unwrap().len(), 1, "{w}");
 
-    // Lucia lascia: il ruolo finisce con la carica e nasce la lista delle consegne
+    // Lucia lascia: il ruolo finisce con la carica
     let r = call(
         &ctx,
         &c,
@@ -265,57 +347,8 @@ async fn il_ruolo_del_presidente_scade_col_mandato(app: laravel::Application) {
         403,
         "dimessa"
     );
-    let tasks = ok(call(
-        &ctx,
-        &c,
-        "GET",
-        &format!("/api/offices/{office}/tasks"),
-        None,
-    )
-    .await);
-    assert_eq!(tasks.as_array().unwrap().len(), 6);
-    let domains = tasks
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["item_code"] == "domains")
-        .unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert_eq!(
-        call(
-            &ctx,
-            &c,
-            "POST",
-            &format!("/api/tasks/{domains}/done"),
-            Some(json!({"note": "Passato al nuovo presidente"}))
-        )
-        .await
-        .status,
-        204
-    );
-    let tasks = ok(call(
-        &ctx,
-        &c,
-        "GET",
-        &format!("/api/offices/{office}/tasks"),
-        None,
-    )
-    .await);
-    let open: Vec<&str> = tasks
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|t| t["status"] == "open")
-        .map(|t| t["item_code"].as_str().unwrap())
-        .collect();
-    assert_eq!(open.len(), 5, "le voci ancora aperte: {open:?}");
-    assert!(!open.contains(&"domains"));
-
     let w = ok(call(&ctx, &c, "GET", "/api/governance/warnings", None).await);
     assert_eq!(w["single_admin"], w["admins"] == 1, "{w}");
-    assert!(w["open_handovers"].as_i64().unwrap() >= 6, "{w}");
     assert!(
         w["terms_ending"]
             .as_array()

@@ -55,26 +55,97 @@ create table office (
 create index office_tenant_id_body_id_idx on office (tenant_id, body_id) where (ended_on is null);
 alter table role_assignment add constraint role_assignment_tenant_id_office_id_fkey foreign key (tenant_id, office_id) references office (tenant_id, id);
 
-create table task (
-    tenant_id          uuid not null default app_tenant() references platform.tenant (id),
-    id                 uuid not null default uuidv7(),
-    title              text not null check (length(trim(both from title)) > 0),
-    assignee_person_id uuid,
-    due_on             date,
-    status             text not null default 'open' check (status in ('open', 'done')),
-    office_id          uuid,  -- passaggio di consegne: la carica che finisce e la voce della lista
-    item_code          text,
-    done_at            timestamptz,
-    done_by_person_id  uuid,
-    note               text,
-    created_at         timestamptz not null default now(),
-    check ((status = 'done') = (done_at is not null)),
+-- Progetti e cose da fare: un progetto raggruppa le cose da fare e ha i suoi stati; le cose da fare
+-- senza progetto stanno nella lista personale dell'ente, con gli stati dell'ente (project_id nullo).
+create table project (
+    tenant_id             uuid not null default app_tenant() references platform.tenant (id),
+    id                    uuid not null default uuidv7(),
+    name                  text not null check (length(trim(both from name)) > 0),
+    description           text,
+    archived_at           timestamptz,
+    created_at            timestamptz not null default now(),
+    created_by_account_id uuid,
     primary key (tenant_id, id),
-    unique (tenant_id, office_id, item_code),
-    foreign key (tenant_id, assignee_person_id) references person (tenant_id, id),
-    foreign key (tenant_id, office_id) references office (tenant_id, id),
-    foreign key (tenant_id, done_by_person_id) references person (tenant_id, id)
+    foreign key (tenant_id, created_by_account_id) references account (tenant_id, id)
 );
+
+create table task_status (
+    tenant_id  uuid not null default app_tenant() references platform.tenant (id),
+    id         uuid not null default uuidv7(),
+    project_id uuid,
+    name       text not null,
+    -- aperto, in attesa o chiuso: la chiusura mette `closed_at` alla cosa da fare
+    category   text not null check (category in ('open', 'waiting', 'closed')),
+    position   integer not null,
+    primary key (tenant_id, id),
+    foreign key (tenant_id, project_id) references project (tenant_id, id) on delete cascade
+);
+create unique index task_status_name on task_status (tenant_id, coalesce(project_id, '00000000-0000-0000-0000-000000000000'), lower(name));
+
+create table task (
+    tenant_id             uuid not null default app_tenant() references platform.tenant (id),
+    id                    uuid not null default uuidv7(),
+    project_id            uuid,
+    title                 text not null check (length(trim(both from title)) > 0),
+    description           text,
+    status_id             uuid not null,
+    due_on                date,
+    position              integer not null default 0,
+    closed_at             timestamptz,
+    closed_by_person_id   uuid,
+    created_at            timestamptz not null default now(),
+    created_by_account_id uuid,
+    primary key (tenant_id, id),
+    foreign key (tenant_id, project_id) references project (tenant_id, id) on delete cascade,
+    foreign key (tenant_id, status_id) references task_status (tenant_id, id),
+    foreign key (tenant_id, closed_by_person_id) references person (tenant_id, id),
+    foreign key (tenant_id, created_by_account_id) references account (tenant_id, id)
+);
+create index task_tenant_id_project_id_idx on task (tenant_id, project_id);
+
+create table task_assignee (
+    tenant_id uuid not null default app_tenant() references platform.tenant (id),
+    task_id   uuid not null,
+    person_id uuid not null,
+    primary key (tenant_id, task_id, person_id),
+    foreign key (tenant_id, task_id) references task (tenant_id, id) on delete cascade,
+    foreign key (tenant_id, person_id) references person (tenant_id, id)
+);
+
+create table task_contact (
+    tenant_id       uuid not null default app_tenant() references platform.tenant (id),
+    id              uuid not null default uuidv7(),
+    task_id         uuid not null,
+    person_id       uuid,
+    organization_id uuid,
+    check (num_nonnulls(person_id, organization_id) = 1),
+    primary key (tenant_id, id),
+    foreign key (tenant_id, task_id) references task (tenant_id, id) on delete cascade,
+    foreign key (tenant_id, person_id) references person (tenant_id, id),
+    foreign key (tenant_id, organization_id) references organization (tenant_id, id)
+);
+create unique index task_contact_person on task_contact (tenant_id, task_id, person_id) where person_id is not null;
+create unique index task_contact_organization on task_contact (tenant_id, task_id, organization_id) where organization_id is not null;
+
+-- Allegati di una cosa da fare: come quelli dei beni, niente trigger d'audit (i byte non vanno nel registro).
+create table task_file (
+    tenant_id              uuid not null default app_tenant() references platform.tenant (id),
+    id                     uuid not null default uuidv7(),
+    task_id                uuid not null,
+    file_name              text not null check ((length(file_name) >= 1) and (length(file_name) <= 200)),
+    content_type           text not null,
+    size_bytes             integer not null check (size_bytes > 0),
+    path                   text not null,  -- file cifrato sul disco di Laravel (files.rs)
+    uploaded_by_account_id uuid,
+    created_at             timestamptz not null default now(),
+    primary key (tenant_id, id),
+    foreign key (tenant_id, task_id) references task (tenant_id, id) on delete cascade,
+    foreign key (tenant_id, uploaded_by_account_id) references account (tenant_id, id)
+);
+create index task_file_tenant_id_task_id_idx on task_file (tenant_id, task_id);
+
+-- lo storico dei contatti (0003) può nascere da una cosa da fare
+alter table contact_log add foreign key (tenant_id, task_id) references task (tenant_id, id) on delete set null (task_id);
 
 create table engagement (
     tenant_id              uuid not null default app_tenant() references platform.tenant (id),

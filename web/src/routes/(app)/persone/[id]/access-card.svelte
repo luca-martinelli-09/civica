@@ -96,7 +96,7 @@
 	const end = (id: string) => act(() => api(`/role-assignments/${id}/end`, { method: 'POST' }));
 </script>
 
-<Card.Root>
+<Card.Root id="accessi">
 	<Card.Header>
 		<Card.Title><h2>{m.access_title()}</h2></Card.Title>
 		<Card.Description>

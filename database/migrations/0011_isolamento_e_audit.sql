@@ -157,7 +157,7 @@ create function audit_forget_person(p uuid) returns bigint
            or (entity = 'contact_log' and p::text in (before ->> 'by_person_id', after ->> 'by_person_id'))
            or (entity in ('person_document', 'person_note', 'message', 'unsubscribe_token',
                           'notification_preference', 'person_not_duplicate', 'payee_bank_account',
-                          'contact_point', 'contact_log_party')
+                          'contact_point', 'contact_log_party', 'task_assignee', 'task_contact')
                and p::text in (before ->> 'person_id', after ->> 'person_id',
                                before ->> 'other_person_id', after ->> 'other_person_id'))
         returning 1
@@ -246,7 +246,7 @@ begin
                    'notification_digest', 'oauth_client', 'oauth_token', 'person_document_file', 'person_merge',
                    'person_not_duplicate', 'recovery_code', 'safeguarding_report', 'tenant_profile',
                    'unsubscribe_token', 'webauthn_challenge', 'webhook_delivery', 'account_passkey',
-                   'cash_closing', 'dunning_log', 'guardian_signature', 'oauth_grant', 'widget_origin'])
+                   'cash_closing', 'dunning_log', 'guardian_signature', 'oauth_grant', 'widget_origin', 'task_file'])
     loop
         execute format('create trigger audit after insert or delete or update on %I for each row execute function audit_row()', t);
     end loop;
@@ -308,7 +308,7 @@ revoke update, delete on
 -- senza modifiche
 revoke update on
     absence_notice, asset_file, booking_participant, holiday, offer_teacher, pass_use,
-    space_closure, space_occupation, widget_origin
+    space_closure, space_occupation, task_file, widget_origin
     from app_user;
 -- piattaforma: solo ciò che serve prima di conoscere l'ente o fra enti
 grant select on platform.legal_form, platform.operator, platform.revenue_nature, platform.tax_rule, platform.tenant to app_user;
