@@ -154,8 +154,10 @@ create function audit_forget_person(p uuid) returns bigint
         update audit_log set before = null, after = null
         where (entity = 'person' and entity_id = p)
            or (entity = 'account' and entity_id in (select id from account where person_id = p))
+           or (entity = 'contact_log' and p::text in (before ->> 'by_person_id', after ->> 'by_person_id'))
            or (entity in ('person_document', 'person_note', 'message', 'unsubscribe_token',
-                          'notification_preference', 'person_not_duplicate', 'payee_bank_account')
+                          'notification_preference', 'person_not_duplicate', 'payee_bank_account',
+                          'contact_point', 'contact_log_party')
                and p::text in (before ->> 'person_id', after ->> 'person_id',
                                before ->> 'other_person_id', after ->> 'other_person_id'))
         returning 1
@@ -194,6 +196,8 @@ begin
         ('compensation_declaration', 'person_id'),
         ('conduct_acceptance', 'person_id'),
         ('consent', 'person_id'),
+        ('contact_log_party', 'person_id'),
+        ('contact_point', 'person_id'),
         ('document_request', 'person_id'),
         ('engagement', 'person_id'),
         ('enrollment', 'person_id'),

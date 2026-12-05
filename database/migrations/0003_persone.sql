@@ -183,6 +183,8 @@ create table relation_type (
     code              text not null check (code ~ '^[a-z0-9][a-z0-9_-]*$'),
     name_i18n         jsonb not null check (i18n_ok(name_i18n)),
     target            text not null check (target in ('person', 'organization')),
+    -- chi sta dal lato di partenza: una persona (person_relation) o un'organizzazione (organization_relation)
+    source            text not null default 'person' check (source in ('person', 'organization')),
     requires_document boolean not null default false,
     active            boolean not null default true,
     primary key (tenant_id, id),
@@ -196,6 +198,7 @@ create table person_relation (
     person_id               uuid not null,
     related_person_id       uuid,
     related_organization_id uuid,
+    role                    text,  -- ruolo nella relazione (es. referente, presidente)
     valid_from              date not null default current_date,
     valid_to                date,
     note                    text,
@@ -210,6 +213,76 @@ create table person_relation (
 );
 create index person_relation_person on person_relation (tenant_id, person_id);
 create index person_relation_related on person_relation (tenant_id, related_person_id);
+
+create table organization_relation (
+    tenant_id               uuid not null default app_tenant() references platform.tenant (id),
+    id                      uuid not null default uuidv7(),
+    relation_type_id        uuid not null,
+    organization_id         uuid not null,
+    related_organization_id uuid not null,
+    role                    text,
+    valid_from              date not null default current_date,
+    valid_to                date,
+    note                    text,
+    check (organization_id <> related_organization_id),
+    check (valid_to is null or valid_to >= valid_from),
+    primary key (tenant_id, id),
+    foreign key (tenant_id, relation_type_id) references relation_type (tenant_id, id),
+    foreign key (tenant_id, organization_id) references organization (tenant_id, id),
+    foreign key (tenant_id, related_organization_id) references organization (tenant_id, id)
+);
+create index organization_relation_organization on organization_relation (tenant_id, organization_id);
+create index organization_relation_related on organization_relation (tenant_id, related_organization_id);
+
+-- Recapiti di una persona o di un'organizzazione (più per ciascuno, in ordine di `position`)
+create table contact_point (
+    tenant_id       uuid not null default app_tenant() references platform.tenant (id),
+    id              uuid not null default uuidv7(),
+    person_id       uuid,
+    organization_id uuid,
+    kind            text not null check (kind in ('email', 'phone', 'pec', 'website', 'social', 'other')),
+    value           text not null check (length(trim(value)) > 0),
+    label           text,
+    position        integer not null default 0,
+    check (num_nonnulls(person_id, organization_id) = 1),
+    primary key (tenant_id, id),
+    foreign key (tenant_id, person_id) references person (tenant_id, id) on delete cascade,
+    foreign key (tenant_id, organization_id) references organization (tenant_id, id) on delete cascade
+);
+create index contact_point_person on contact_point (tenant_id, person_id);
+create index contact_point_organization on contact_point (tenant_id, organization_id);
+
+-- Storico dei contatti: chi è stato sentito, da chi, con quale mezzo (la FK verso `task` è nella 0008)
+create table contact_log (
+    tenant_id             uuid not null default app_tenant() references platform.tenant (id),
+    id                    uuid not null default uuidv7(),
+    contacted_on          date not null default current_date,
+    by_person_id          uuid,
+    channel               text not null,
+    subject               text not null check (length(trim(subject)) > 0),
+    outcome               text,
+    task_id               uuid,
+    created_by_account_id uuid,
+    created_at            timestamptz not null default now(),
+    primary key (tenant_id, id),
+    foreign key (tenant_id, by_person_id) references person (tenant_id, id)
+);
+create index contact_log_day on contact_log (tenant_id, contacted_on desc);
+
+create table contact_log_party (
+    tenant_id       uuid not null default app_tenant() references platform.tenant (id),
+    id              uuid not null default uuidv7(),
+    contact_log_id  uuid not null,
+    person_id       uuid,
+    organization_id uuid,
+    check (num_nonnulls(person_id, organization_id) = 1),
+    primary key (tenant_id, id),
+    foreign key (tenant_id, contact_log_id) references contact_log (tenant_id, id) on delete cascade,
+    foreign key (tenant_id, person_id) references person (tenant_id, id),
+    foreign key (tenant_id, organization_id) references organization (tenant_id, id)
+);
+create unique index contact_log_party_person on contact_log_party (tenant_id, contact_log_id, person_id) where person_id is not null;
+create unique index contact_log_party_organization on contact_log_party (tenant_id, contact_log_id, organization_id) where organization_id is not null;
 
 create table custom_field_group (
     tenant_id         uuid not null default app_tenant() references platform.tenant (id),
