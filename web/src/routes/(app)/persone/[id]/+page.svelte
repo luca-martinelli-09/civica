@@ -38,6 +38,7 @@
 	import GroupsCard from './groups-card.svelte';
 	import RelationsCard from './relations-card.svelte';
 	import RelationshipsCard from './relationships-card.svelte';
+	import TasksCard from './tasks-card.svelte';
 	import TimelineCard from './timeline-card.svelte';
 	import type { PageProps } from './$types';
 
@@ -337,6 +338,11 @@
 	<div class="md:col-span-2">
 		<AccessCard person={p} access={data.access} />
 	</div>
+	{#if data.tasks}
+		<div class="md:col-span-2">
+			<TasksCard person={{ id: p.id, name: `${p.first_name} ${p.last_name}` }} tasks={data.tasks} />
+		</div>
+	{/if}
 	<div class="md:col-span-2">
 		<TimelineCard
 			personId={p.id}

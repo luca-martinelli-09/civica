@@ -1,7 +1,8 @@
-import { api, type Schemas } from '#lib/api.js';
+import { api, ApiError, type Schemas } from '#lib/api.js';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch }) => {
+export const load: PageLoad = async ({ fetch, parent }) => {
+	const { me } = await parent();
 	const [
 		structure,
 		relationshipTypes,
@@ -13,7 +14,8 @@ export const load: PageLoad = async ({ fetch }) => {
 		taxRules,
 		spaces,
 		language,
-		lists
+		lists,
+		taskStatuses
 	] = await Promise.all([
 		api<Schemas['Structure']>('/structure', { fetch }),
 		api<Schemas['RelationshipType'][]>('/relationship-types', { fetch }),
@@ -25,7 +27,14 @@ export const load: PageLoad = async ({ fetch }) => {
 		api<Schemas['TaxRule'][]>('/tax-rules', { fetch }),
 		api<Schemas['Space'][]>('/spaces', { fetch }),
 		api<Schemas['TenantLanguage']>('/tenant/language', { fetch }),
-		api<Schemas['OptionList'][]>('/option-lists', { fetch })
+		api<Schemas['OptionList'][]>('/option-lists', { fetch }),
+		// senza il permesso (o con il modulo spento) la scheda degli stati non c'è
+		me.hidden_modules.includes('projects')
+			? Promise.resolve(null)
+			: api<Schemas['Status'][]>('/task-statuses', { fetch }).catch((e) => {
+					if (e instanceof ApiError && e.status === 403) return null;
+					throw e;
+				})
 	]);
 	return {
 		structure,
@@ -38,6 +47,7 @@ export const load: PageLoad = async ({ fetch }) => {
 		taxRules,
 		spaces,
 		language,
-		channels: lists.find((l) => l.code === 'contact_channels') ?? null
+		channels: lists.find((l) => l.code === 'contact_channels') ?? null,
+		taskStatuses
 	};
 };

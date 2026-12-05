@@ -128,6 +128,13 @@ export const sections: { label: () => string; tabs: Tab[] }[] = [
 			{ route: '/(app)/incassi-sezioni', label: m.nav_section_revenue }
 		]
 	},
+	{
+		label: m.nav_projects,
+		tabs: [
+			{ route: '/(app)/progetti', label: m.nav_projects },
+			{ route: '/(app)/cose-da-fare', label: m.nav_my_tasks }
+		]
+	},
 	{ label: m.nav_exports, tabs: [{ route: '/(app)/esportazioni', label: m.nav_exports }] },
 	{
 		label: m.nav_settings,

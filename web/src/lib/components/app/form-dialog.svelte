@@ -18,6 +18,7 @@
 		title,
 		description,
 		submitLabel = m.save(),
+		cancelLabel = m.cancel(),
 		destructive = false,
 		wide = false,
 		onsubmit,
@@ -27,6 +28,7 @@
 		title: string;
 		description?: string;
 		submitLabel?: string;
+		cancelLabel?: string;
 		/** Conferma di un'azione che toglie qualcosa: pulsante rosso. */
 		destructive?: boolean;
 		/** Finestra larga, per un modulo con l'anteprima accanto. */
@@ -73,7 +75,7 @@
 			{#if error}<ErrorAlert message={error} />{/if}
 			{@render children?.()}
 			<Dialog.Footer>
-				<Button variant="ghost" onclick={() => (open = false)}>{m.cancel()}</Button>
+				<Button variant="ghost" onclick={() => (open = false)}>{cancelLabel}</Button>
 				<Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={pending}>
 					{#if pending}<Spinner data-icon="inline-start" />{/if}
 					{submitLabel}

@@ -16,7 +16,9 @@
 		open = $bindable(false),
 		parties = [],
 		log = null,
-		taskId = null
+		taskId = null,
+		defaultSubject = '',
+		cancelLabel = m.cancel()
 	}: {
 		open?: boolean;
 		/** Chi è già coinvolto all'apertura (la scheda da cui si parte). */
@@ -25,6 +27,9 @@
 		log?: Schemas['ContactLog'] | null;
 		/** La cosa da fare a cui collegare un contatto nuovo; in modifica resta quella del contatto. */
 		taskId?: string | null;
+		/** L'oggetto già scritto in un contatto nuovo. */
+		defaultSubject?: string;
+		cancelLabel?: string;
 	} = $props();
 
 	const today = () => new Date().toISOString().slice(0, 10);
@@ -40,7 +45,7 @@
 		if (!open) return;
 		loadError = null;
 		contactedOn = log?.contacted_on ?? today();
-		subject = log?.subject ?? '';
+		subject = log?.subject ?? defaultSubject;
 		outcome = log?.outcome ?? '';
 		who = log
 			? log.parties.map((p) => ({
@@ -83,6 +88,7 @@
 	bind:open
 	title={log ? m.contacts_log_edit() : m.contacts_log_add()}
 	description={m.contacts_log_description()}
+	{cancelLabel}
 	onsubmit={save}
 >
 	<Field.FieldGroup>

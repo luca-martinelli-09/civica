@@ -196,6 +196,34 @@
 			</Card.Root>
 		{/if}
 	{/each}
+
+	{#if data.tasks.some((t) => t.overdue || t.category === 'waiting')}
+		{@const late = data.tasks.filter((t) => t.overdue)}
+		{@const waiting = data.tasks.filter((t) => !t.overdue && t.category === 'waiting')}
+		<Card.Root>
+			<Card.Header>
+				<Card.Title><h2>{m.nav_my_tasks()}</h2></Card.Title>
+				<Card.Description>
+					{m.home_tasks_summary({ overdue: late.length, waiting: waiting.length })}
+				</Card.Description>
+				<Card.Action>
+					<Button size="sm" variant="ghost" href={resolve('/(app)/cose-da-fare')}>
+						{m.home_tasks_open()}
+					</Button>
+				</Card.Action>
+			</Card.Header>
+			<Card.Content>
+				<ul class="flex flex-col divide-y">
+					{#each [...late, ...waiting].slice(0, 5) as t (t.id)}
+						<li class="flex min-h-12 items-center gap-3 py-2 text-sm">
+							<span class="flex-1 font-medium">{t.title}</span>
+							<Badge variant={t.overdue ? 'destructive' : 'outline'}>{t.status_name}</Badge>
+						</li>
+					{/each}
+				</ul>
+			</Card.Content>
+		</Card.Root>
+	{/if}
 </div>
 
 <FormDialog

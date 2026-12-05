@@ -1,7 +1,8 @@
-import { api, type Schemas } from '#lib/api.js';
+import { api, ApiError, type Schemas } from '#lib/api.js';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, params }) => {
+export const load: PageLoad = async ({ fetch, params, parent }) => {
+	const { me } = await parent();
 	const get = <T>(path: string) => api<T>(`/persons/${params.id}${path}`, { fetch });
 	const [
 		person,
@@ -48,7 +49,15 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		get<Schemas['Credit'][]>('/credit'),
 		get<Schemas['ContactPoint'][]>('/contact-points')
 	]);
+	// le cose da fare: senza il modulo o il permesso la scheda non c'è
+	const tasks = me.hidden_modules.includes('projects')
+		? null
+		: await api<Schemas['TaskSummary'][]>(`/tasks?person_id=${params.id}`, { fetch }).catch((e) => {
+				if (e instanceof ApiError && e.status === 403) return null;
+				throw e;
+			});
 	return {
+		tasks,
 		person,
 		family,
 		access,

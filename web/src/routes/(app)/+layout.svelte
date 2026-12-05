@@ -17,7 +17,7 @@
 	{#if !data.me.two_factor_setup_required}
 		<AppSidebar me={data.me} />
 	{/if}
-	<Sidebar.Inset class="bg-transparent">
+	<Sidebar.Inset class="min-w-0 bg-transparent">
 		{#if !data.me.two_factor_setup_required}
 			<header class="flex h-12 items-center gap-2 px-4 md:hidden">
 				<Sidebar.Trigger aria-label={m.nav_menu()} />

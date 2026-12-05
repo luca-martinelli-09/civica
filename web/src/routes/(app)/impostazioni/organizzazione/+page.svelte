@@ -13,6 +13,7 @@
 	import SeasonsCard from './seasons-card.svelte';
 	import HolidaysCard from './holidays-card.svelte';
 	import SpacesCard from './spaces-card.svelte';
+	import TaskStatusesCard from './task-statuses-card.svelte';
 	import TermsCard from './terms-card.svelte';
 	import UnitsCard from './units-card.svelte';
 	import type { PageProps } from './$types';
@@ -43,6 +44,7 @@
 	<RelationshipTypesCard types={data.relationshipTypes} />
 	<RelationTypesCard types={data.relationTypes} />
 	{#if data.channels}<ContactChannelsCard list={data.channels} />{/if}
+	{#if data.taskStatuses}<TaskStatusesCard statuses={data.taskStatuses} />{/if}
 	<DocumentTypesCard types={data.documentTypes} />
 	<TermsCard labels={data.terms} units={data.structure.units} />
 </div>
