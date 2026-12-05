@@ -196,6 +196,7 @@
 	"error_contact_parties_required": "Indica almeno una persona o un'organizzazione.",
 	"error_contact_channel_invalid": "Scegli un canale di contatto dell'elenco.",
 	"error_contact_filter_invalid": "Serve un solo filtro: persona, organizzazione o cosa da fare.",
+	"error_contact_subject_required": "Scrivi l'oggetto del contatto.",
 	"error_relation_source_invalid": "Una relazione che parte da un'organizzazione può arrivare solo a un'organizzazione.",
 	"family_title": "Famiglia",
 	"family_empty": "Nessun tutore e nessun minore collegato.",

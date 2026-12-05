@@ -386,13 +386,23 @@ async fn contatto_nella_cronologia(app: laravel::Application) {
     )
     .await;
     let bea = bea.body["id"].as_str().unwrap().to_owned();
+    let gino = call(
+        &ctx,
+        &admin,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Gino", "last_name": "Volontario"})),
+    )
+    .await;
+    let gino = gino.body["id"].as_str().unwrap().to_owned();
+    // l'amministratrice registra un contatto fatto da Gino
     let log = call(
         &ctx,
         &admin,
         "POST",
         "/api/contact-logs",
         Some(json!({"channel": "phone", "subject": "Patrocinio festa", "outcome": "Richiamare a gennaio",
-                    "persons": [bea], "organizations": []})),
+                    "by_person_id": gino, "persons": [bea], "organizations": []})),
     )
     .await;
     assert_eq!(log.status, 201, "{}", log.body);
@@ -414,4 +424,8 @@ async fn contatto_nella_cronologia(app: laravel::Application) {
     assert_eq!(voce["contact"]["subject"], "Patrocinio festa");
     assert_eq!(voce["contact"]["channel_label"], "Telefono");
     assert_eq!(voce["contact"]["outcome"], "Richiamare a gennaio");
+    assert_eq!(
+        voce["author"], "Gino Volontario",
+        "chi ha contattato, non chi ha scritto"
+    );
 }

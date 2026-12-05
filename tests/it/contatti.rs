@@ -372,6 +372,10 @@ async fn storico_dei_contatti(app: laravel::Application) {
     )
     .await;
     assert_eq!(fax.body["error"]["code"], "contact.channel_invalid");
+    let mut vuoto = nuovo("phone", vec![&bea], vec![]);
+    vuoto["subject"] = json!("  ");
+    let vuoto = call(&ctx, &c, "POST", "/api/contact-logs", Some(vuoto)).await;
+    assert_eq!(vuoto.body["error"]["code"], "contact.subject_required");
     let filtri = call(&ctx, &c, "GET", "/api/contact-logs", None).await;
     assert_eq!(filtri.body["error"]["code"], "contact.filter_invalid");
 

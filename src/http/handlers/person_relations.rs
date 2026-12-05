@@ -123,7 +123,7 @@ pub async fn store(
             r.related_organization_id.is_some() && r.related_person_id.is_none()
         }
     };
-    if !fits || r.related_person_id == Some(r.person_id) {
+    if !fits || kind.source != RelationTarget::Person || r.related_person_id == Some(r.person_id) {
         return Err(AppError::RelationTargetMismatch.into());
     }
     let note = r.note.as_deref().map(str::trim).filter(|n| !n.is_empty());

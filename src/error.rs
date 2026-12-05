@@ -147,6 +147,8 @@ pub enum AppError {
     ContactPartiesRequired,
     #[error("canale di contatto sconosciuto")]
     ContactChannelInvalid,
+    #[error("serve l'oggetto del contatto")]
+    ContactSubjectRequired,
     #[error("serve un solo filtro: persona, organizzazione o cosa da fare")]
     ContactFilterInvalid,
     #[error("il progetto è archiviato")]
@@ -449,6 +451,7 @@ impl AppError {
             Self::ProjectStatusInvalid => "project.status_invalid",
             Self::ContactPartiesRequired => "contact.parties_required",
             Self::ContactChannelInvalid => "contact.channel_invalid",
+            Self::ContactSubjectRequired => "contact.subject_required",
             Self::ContactFilterInvalid => "contact.filter_invalid",
             Self::ProjectArchived => "project.archived",
             Self::TaskStatusInvalid => "task.status_invalid",
@@ -611,6 +614,7 @@ impl AppError {
             | Self::ProjectStatusInvalid
             | Self::ContactPartiesRequired
             | Self::ContactChannelInvalid
+            | Self::ContactSubjectRequired
             | Self::ContactFilterInvalid
             | Self::ProjectArchived
             | Self::TaskStatusInvalid

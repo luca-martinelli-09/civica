@@ -49,11 +49,11 @@ pub struct ContactLog {
     pub parties: Sql<Vec<Party>>,
 }
 
-/// Canali di contatto in uso (le voci attive). Permesso `person.read`.
+/// Canali di contatto in uso (le voci attive). È configurazione, non dati personali: basta un
+/// account (chi è assegnato a una cosa da fare registra il contatto anche senza `person.read`).
 #[utoipa::path(get, path = "/contact-channels", tag = "persons", security(("session" = [])),
     responses((status = 200, body = Vec<Channel>)))]
 pub async fn channels(current: CurrentAccount) -> laravel::Result<Json<Vec<Channel>>> {
-    current.authorize(ContactPolicy::view_any, ()).await?;
     let locale = &current.tenant.default_locale;
     ensure_channels(locale).await?;
     // SQL: voci di un elenco configurabile, con l'etichetta dal jsonb i18n
@@ -215,7 +215,7 @@ async fn check(
         return Err(AppError::ContactPartiesRequired.into());
     }
     if c.subject.trim().is_empty() {
-        return Err(AppError::ContactValueRequired.into());
+        return Err(AppError::ContactSubjectRequired.into());
     }
     ensure_channels(&current.tenant.default_locale).await?;
     // SQL: la voce deve esistere e essere attiva nell'elenco dei canali
@@ -269,7 +269,7 @@ async fn set_parties(
 #[utoipa::path(post, path = "/contact-logs", tag = "persons", request_body = ContactLogInput,
     security(("session" = [])),
     responses((status = 201, body = Saved),
-              (status = 400, body = ErrorBody, description = "`contact.parties_required`, `contact.channel_invalid`, `contact.value_required`"),
+              (status = 400, body = ErrorBody, description = "`contact.parties_required`, `contact.channel_invalid`, `contact.subject_required`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn store(
     current: CurrentAccount,
@@ -305,7 +305,7 @@ pub async fn store(
 #[utoipa::path(put, path = "/contact-logs/{contact_log}", tag = "persons", params(("contact_log" = Uuid, Path)),
     request_body = ContactLogInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"),
-              (status = 400, body = ErrorBody, description = "`contact.parties_required`, `contact.channel_invalid`, `contact.value_required`"),
+              (status = 400, body = ErrorBody, description = "`contact.parties_required`, `contact.channel_invalid`, `contact.subject_required`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
     current: CurrentAccount,

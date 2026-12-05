@@ -196,6 +196,7 @@
 	"error_contact_parties_required": "Add at least one person or organization.",
 	"error_contact_channel_invalid": "Choose a channel from the list.",
 	"error_contact_filter_invalid": "Use exactly one filter: person, organization or task.",
+	"error_contact_subject_required": "Enter the subject of the contact.",
 	"error_relation_source_invalid": "A relationship starting from an organization can only point to an organization.",
 	"family_title": "Family",
 	"family_empty": "No guardians or dependants linked.",

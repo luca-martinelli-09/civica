@@ -88,6 +88,8 @@ pub struct TaskDetail {
     pub position: i32,
     pub created_at: DateTime<Utc>,
     pub closed_at: Option<DateTime<Utc>>,
+    /// Il progetto è archiviato: la cosa da fare si legge soltanto.
+    pub archived: bool,
     pub assignees: Vec<Named>,
     pub contacts: Vec<ContactDetail>,
     pub files: Vec<TaskFileInfo>,
@@ -103,7 +105,7 @@ pub struct TasksQuery {
     pub project_id: Option<Uuid>,
     /// `true`: le mie cose da fare non chiuse.
     pub mine: Option<bool>,
-    /// Le cose da fare che citano la persona.
+    /// Le cose da fare che citano la persona o in cui è assegnata.
     #[param(nullable)]
     pub person_id: Option<Uuid>,
     /// Le cose da fare che citano l'organizzazione.
@@ -145,7 +147,8 @@ async fn summaries(
          where ($1::uuid is null or t.id = $1)
            and ($2::uuid is null or t.project_id = $2)
            and (not $3 or (s.category <> 'closed' and exists (select 1 from task_assignee a where a.task_id = t.id and a.person_id = $6)))
-           and ($4::uuid is null or exists (select 1 from task_contact c where c.task_id = t.id and c.person_id = $4))
+           and ($4::uuid is null or exists (select 1 from task_contact c where c.task_id = t.id and c.person_id = $4)
+                or exists (select 1 from task_assignee a where a.task_id = t.id and a.person_id = $4))
            and ($5::uuid is null or exists (select 1 from task_contact c where c.task_id = t.id and c.organization_id = $5))
            and ($7 or exists (select 1 from task_assignee a where a.task_id = t.id and a.person_id = $6))
          order by case when $3 then t.due_on end nulls last, case when $3 then lower(p.name) end nulls last,
@@ -259,15 +262,20 @@ async fn detail(current: &CurrentAccount, task: Uuid) -> laravel::Result<TaskDet
         .await?
         .pop()
         .ok_or(AppError::NotFound)?;
-    // SQL: i tre campi che l'elenco non porta
-    let (description, created_at, closed_at): (
+    // SQL: i campi che l'elenco non porta, con l'archiviazione del progetto
+    let (description, created_at, closed_at, archived): (
         Option<String>,
         DateTime<Utc>,
         Option<DateTime<Utc>>,
-    ) = crate::sql::query("select description, created_at, closed_at from task where id = $1")
-        .bind(task)
-        .one()
-        .await?;
+        bool,
+    ) = crate::sql::query(
+        "select t.description, t.created_at, t.closed_at, coalesce(p.archived_at is not null, false)
+         from task t left join project p on p.tenant_id = t.tenant_id and p.id = t.project_id
+         where t.id = $1",
+    )
+    .bind(task)
+    .one()
+    .await?;
     Ok(TaskDetail {
         id: s.id,
         project_id: s.project_id,
@@ -282,6 +290,7 @@ async fn detail(current: &CurrentAccount, task: Uuid) -> laravel::Result<TaskDet
         position: s.position,
         created_at,
         closed_at,
+        archived,
         assignees: s.assignees.0,
         contacts: contacts_of(
             task,

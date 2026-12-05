@@ -250,8 +250,9 @@ async fn progetti_e_stati(app: laravel::Application) {
     .fetch_one(&mut *tx)
     .await
     .unwrap();
-    // anche "Chiusa", inserita in "Fatto" senza `closed_at`, si riallinea
-    assert_eq!(chiuse, 3);
+    // le due arrivate da "Da fare"; "Chiusa", inserita a mano in "Fatto" senza `closed_at`, resta
+    // com'è: si riallineano solo gli stati tenuti che cambiano categoria
+    assert_eq!(chiuse, 2);
     tx.rollback().await.unwrap();
 
     // archiviare
@@ -607,6 +608,23 @@ async fn cose_da_fare(app: laravel::Application) {
     )
     .await;
     let t2 = new_task(&ctx, &a, task_body(Some(&project), "Altra cosa", &[], &[])).await;
+    // il filtro per persona trova anche le cose in cui è assegnata, non solo citata
+    let of_dario = call(
+        &ctx,
+        &a,
+        "GET",
+        &format!("/api/tasks?person_id={dario}"),
+        None,
+    )
+    .await;
+    assert_eq!(of_dario.status, StatusCode::OK, "{}", of_dario.body);
+    assert_eq!(
+        of_dario.body.as_array().unwrap().len(),
+        1,
+        "{}",
+        of_dario.body
+    );
+    assert_eq!(of_dario.body[0]["id"], t1.as_str());
 
     // il volontario assegnato la vede fra le sue
     let mine = call(&ctx, &c, "GET", "/api/tasks?mine=true", None).await;
@@ -693,6 +711,10 @@ async fn cose_da_fare(app: laravel::Application) {
     assert_eq!(open.body["due_on"], "2027-01-12");
     assert_eq!(open.body["assignees"].as_array().unwrap().len(), 1);
 
+    // i mezzi di contatto sono configurazione: li legge anche senza `person.read`
+    let canali = call(&ctx, &c, "GET", "/api/contact-channels", None).await;
+    assert_eq!(canali.status, StatusCode::OK, "{}", canali.body);
+    assert!(!canali.body.as_array().unwrap().is_empty());
     // storico: con `task_id` sì, senza no, e solo con le persone di quella cosa da fare
     let log = |task: Value, persons: Vec<&str>| {
         json!({"channel": "phone", "subject": "Telefonata", "task_id": task,
@@ -974,6 +996,25 @@ async fn ordine_nelle_colonne(app: laravel::Application) {
     )
     .await;
     assert_eq!(bad.body["error"]["code"], "task.status_invalid");
+
+    // togliendo "Da fare" le sue cose vanno in fondo a "In corso", senza posizioni doppie
+    let senza: Vec<Value> = input(&statuses, &["Da fare"]);
+    let put = call(
+        &ctx,
+        &a,
+        "PUT",
+        &format!("/api/projects/{project}/statuses"),
+        Some(json!({"statuses": senza, "moves": {da_fare.clone(): in_corso.clone()}})),
+    )
+    .await;
+    assert_eq!(put.status, StatusCode::NO_CONTENT, "{}", put.body);
+    let merged = list(&in_corso).await;
+    assert_eq!(
+        order(&merged),
+        [("3", 0), ("5", 1), ("1", 2), ("2", 3), ("4", 4)]
+            .map(|(t, p)| (t.to_owned(), p))
+            .to_vec()
+    );
 }
 
 #[laravel::test]
@@ -1008,6 +1049,7 @@ async fn progetto_archiviato_e_stati_sbagliati(app: laravel::Application) {
     let open = call(&ctx, &a, "GET", &format!("/api/tasks/{free}"), None).await;
     assert_eq!(open.body["project_id"], project.as_str());
     assert_eq!(open.body["status_name"], "Da fare");
+    assert_eq!(open.body["archived"], false);
 
     let put = call(
         &ctx,
@@ -1078,9 +1120,109 @@ async fn progetto_archiviato_e_stati_sbagliati(app: laravel::Application) {
         "{}",
         log.body
     );
-    // ma si legge
+    // né si cambiano gli stati
+    let stati = call(
+        &ctx,
+        &a,
+        "PUT",
+        &format!("/api/projects/{project}/statuses"),
+        Some(json!({"statuses": input(&statuses, &[]), "moves": {}})),
+    )
+    .await;
+    assert_eq!(stati.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        stati.body["error"]["code"], "project.archived",
+        "{}",
+        stati.body
+    );
+    // ma si legge, e la cosa da fare dice che il progetto è archiviato
     let open = call(&ctx, &a, "GET", &format!("/api/tasks/{free}"), None).await;
     assert_eq!(open.status, StatusCode::OK);
+    assert_eq!(open.body["archived"], true, "{}", open.body);
+}
+
+/// Chi ha chiuso la cosa da fare (`closed_by_person_id`), letto dal database.
+async fn closed_by(ctx: &Ctx, task: &str) -> (Option<Uuid>, Option<chrono::DateTime<chrono::Utc>>) {
+    let mut tx = begin(&ctx.pool, tenant(ctx).await).await.unwrap();
+    let row = sqlx::query_as("select closed_by_person_id, closed_at from task where id = $1")
+        .bind(Uuid::parse_str(task).unwrap())
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    tx.rollback().await.unwrap();
+    row
+}
+
+#[laravel::test]
+async fn chi_ha_chiuso_non_cambia(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let a = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (project, statuses) = new_project(&ctx, &a, "Gita").await;
+    let fatto = status_id(&statuses, "Fatto");
+    let t = new_task(&ctx, &a, task_body(Some(&project), "Pullman", &[], &[])).await;
+    let mv = call(
+        &ctx,
+        &a,
+        "POST",
+        &format!("/api/tasks/{t}/move"),
+        Some(json!({"status_id": fatto, "position": 0})),
+    )
+    .await;
+    assert_eq!(mv.status, StatusCode::NO_CONTENT, "{}", mv.body);
+    // come dopo l'anonimizzazione di chi l'aveva chiusa
+    let mut tx = begin(&ctx.pool, tenant(&ctx).await).await.unwrap();
+    sqlx::query("update task set closed_by_person_id = null where id = $1")
+        .bind(Uuid::parse_str(&t).unwrap())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (_, closed_at) = closed_by(&ctx, &t).await;
+    assert!(closed_at.is_some());
+
+    // un altro la riordina nella colonna e rinomina gli stati: chi l'ha chiusa resta vuoto
+    let (_, lia) = account(&ctx, &a, "Lia", &["project.read", "project.manage"]).await;
+    let mv = call(
+        &ctx,
+        &lia,
+        "POST",
+        &format!("/api/tasks/{t}/move"),
+        Some(json!({"status_id": fatto, "position": 0})),
+    )
+    .await;
+    assert_eq!(mv.status, StatusCode::NO_CONTENT, "{}", mv.body);
+    assert_eq!(closed_by(&ctx, &t).await, (None, closed_at));
+    let mut renamed = input(&statuses, &[]);
+    for s in &mut renamed {
+        if s["name"] == "Fatto" {
+            s["name"] = json!("Completato");
+        }
+    }
+    let put = call(
+        &ctx,
+        &lia,
+        "PUT",
+        &format!("/api/projects/{project}/statuses"),
+        Some(json!({"statuses": renamed, "moves": {}})),
+    )
+    .await;
+    assert_eq!(put.status, StatusCode::NO_CONTENT, "{}", put.body);
+    assert_eq!(closed_by(&ctx, &t).await, (None, closed_at));
+    // anche passando a un altro stato chiuso
+    let annullato = status_id(&statuses, "Annullato");
+    let mv = call(
+        &ctx,
+        &lia,
+        "POST",
+        &format!("/api/tasks/{t}/move"),
+        Some(json!({"status_id": annullato, "position": 0})),
+    )
+    .await;
+    assert_eq!(mv.status, StatusCode::NO_CONTENT, "{}", mv.body);
+    assert_eq!(closed_by(&ctx, &t).await, (None, closed_at));
 }
 
 #[laravel::test]

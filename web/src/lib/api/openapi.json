@@ -4606,7 +4606,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Canali di contatto in uso (le voci attive). Permesso `person.read`.",
+        "summary": "Canali di contatto in uso (le voci attive). È configurazione, non dati personali: basta un\naccount (chi è assegnato a una cosa da fare registra il contatto anche senza `person.read`).",
         "operationId": "contact_logs.channels",
         "responses": {
           "200": {
@@ -4734,7 +4734,7 @@
             }
           },
           "400": {
-            "description": "`contact.parties_required`, `contact.channel_invalid`, `contact.value_required`",
+            "description": "`contact.parties_required`, `contact.channel_invalid`, `contact.subject_required`",
             "content": {
               "application/json": {
                 "schema": {
@@ -4794,7 +4794,7 @@
             "description": "Salvato"
           },
           "400": {
-            "description": "`contact.parties_required`, `contact.channel_invalid`, `contact.value_required`",
+            "description": "`contact.parties_required`, `contact.channel_invalid`, `contact.subject_required`",
             "content": {
               "application/json": {
                 "schema": {
@@ -22609,7 +22609,7 @@
         "tags": [
           "projects"
         ],
-        "summary": "Sostituisce gli stati del progetto. Permesso `project.manage`.",
+        "summary": "Sostituisce gli stati del progetto (non archiviato). Permesso `project.manage`.",
         "operationId": "projects.update_statuses",
         "parameters": [
           {
@@ -22637,7 +22637,7 @@
             "description": "Salvati"
           },
           "400": {
-            "description": "`project.status_in_use`, `project.statuses_incomplete`, `project.status_duplicate`, `project.status_invalid`, `structure.name_required`",
+            "description": "`project.archived`, `project.status_in_use`, `project.statuses_incomplete`, `project.status_duplicate`, `project.status_invalid`, `structure.name_required`",
             "content": {
               "application/json": {
                 "schema": {
@@ -26600,7 +26600,7 @@
           {
             "name": "person_id",
             "in": "query",
-            "description": "Le cose da fare che citano la persona.",
+            "description": "Le cose da fare che citano la persona o in cui è assegnata.",
             "required": false,
             "schema": {
               "type": [
@@ -46477,12 +46477,17 @@
           "overdue",
           "position",
           "created_at",
+          "archived",
           "assignees",
           "contacts",
           "files",
           "statuses"
         ],
         "properties": {
+          "archived": {
+            "type": "boolean",
+            "description": "Il progetto è archiviato: la cosa da fare si legge soltanto."
+          },
           "assignees": {
             "type": "array",
             "items": {

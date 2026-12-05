@@ -1516,7 +1516,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Canali di contatto in uso (le voci attive). Permesso `person.read`. */
+        /**
+         * Canali di contatto in uso (le voci attive). È configurazione, non dati personali: basta un
+         *     account (chi è assegnato a una cosa da fare registra il contatto anche senza `person.read`).
+         */
         get: operations["contact_logs.channels"];
         put?: never;
         post?: never;
@@ -6889,7 +6892,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Sostituisce gli stati del progetto. Permesso `project.manage`. */
+        /** Sostituisce gli stati del progetto (non archiviato). Permesso `project.manage`. */
         put: operations["projects.update_statuses"];
         post?: never;
         delete?: never;
@@ -14651,6 +14654,8 @@ export interface components {
             report_line?: string | null;
         };
         TaskDetail: {
+            /** @description Il progetto è archiviato: la cosa da fare si legge soltanto. */
+            archived: boolean;
             assignees: components["schemas"]["Named"][];
             category: string;
             /** Format: date-time */
@@ -18412,7 +18417,7 @@ export interface operations {
                     "application/json": components["schemas"]["Saved"];
                 };
             };
-            /** @description `contact.parties_required`, `contact.channel_invalid`, `contact.value_required` */
+            /** @description `contact.parties_required`, `contact.channel_invalid`, `contact.subject_required` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18454,7 +18459,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `contact.parties_required`, `contact.channel_invalid`, `contact.value_required` */
+            /** @description `contact.parties_required`, `contact.channel_invalid`, `contact.subject_required` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29753,7 +29758,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `project.status_in_use`, `project.statuses_incomplete`, `project.status_duplicate`, `project.status_invalid`, `structure.name_required` */
+            /** @description `project.archived`, `project.status_in_use`, `project.statuses_incomplete`, `project.status_duplicate`, `project.status_invalid`, `structure.name_required` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -32331,7 +32336,7 @@ export interface operations {
                 project_id?: string | null;
                 /** @description `true`: le mie cose da fare non chiuse. */
                 mine?: boolean;
-                /** @description Le cose da fare che citano la persona. */
+                /** @description Le cose da fare che citano la persona o in cui è assegnata. */
                 person_id?: string | null;
                 /** @description Le cose da fare che citano l'organizzazione. */
                 organization_id?: string | null;

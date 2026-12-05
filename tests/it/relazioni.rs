@@ -241,6 +241,14 @@ async fn ruoli_e_relazioni_fra_organizzazioni(app: laravel::Application) {
     let same = call(&ctx, &c, "POST", "/api/organization-relations",
         Some(json!({"relation_type_id": patrocina, "organization_id": comune, "related_organization_id": comune}))).await;
     assert_eq!(same.body["error"]["code"], "relation.target_mismatch");
+    // un tipo che parte da un'organizzazione non lega una persona
+    let from_person = call(&ctx, &c, "POST", "/api/person-relations",
+        Some(json!({"relation_type_id": patrocina, "person_id": bea, "related_organization_id": proloco}))).await;
+    assert_eq!(
+        from_person.body["error"]["code"], "relation.target_mismatch",
+        "{}",
+        from_person.body
+    );
 
     let res = call(
         &ctx,

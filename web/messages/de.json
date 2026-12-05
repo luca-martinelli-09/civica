@@ -196,6 +196,7 @@
 	"error_contact_parties_required": "Mindestens eine Person oder Organisation angeben.",
 	"error_contact_channel_invalid": "Einen Kanal aus der Liste wählen.",
 	"error_contact_filter_invalid": "Genau ein Filter ist nötig: Person, Organisation oder Aufgabe.",
+	"error_contact_subject_required": "Betreff des Kontakts eingeben.",
 	"error_relation_source_invalid": "Eine Beziehung, die von einer Organisation ausgeht, kann nur auf eine Organisation zeigen.",
 	"family_title": "Familie",
 	"family_empty": "Kein Erziehungsberechtigter und kein Minderjähriger verknüpft.",

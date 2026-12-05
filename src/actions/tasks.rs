@@ -142,18 +142,21 @@ pub(crate) async fn first_open_status(project: Option<Uuid>) -> Result<Uuid, App
 }
 
 /// Sposta in `to` le cose da fare indicate da `filter` (una condizione su `task`, con `$2` per
-/// l'argomento): chiudere nella categoria `closed` mette `closed_at` e `closed_by_person_id`
-/// (la persona dell'account che agisce), uscirne li toglie.
+/// l'argomento): entrare nella categoria `closed` mette `closed_at` e `closed_by_person_id`
+/// (la persona dell'account che agisce), restarci li conserva (anche vuoti, dopo
+/// un'anonimizzazione), uscirne li toglie.
 async fn move_where(filter: &str, arg: Uuid, to: Uuid) -> Result<(), AppError> {
-    // SQL: `closed_*` seguono la categoria dello stato di arrivo, in una sola istruzione
+    // SQL: `closed_*` seguono la categoria dello stato di arrivo, in una sola istruzione; a
+    // destra del `set` `closed_at` è il valore di prima: vuoto solo alla chiusura
     crate::sql::query_built(&format!(
         "update task set status_id = $1,
              closed_at = case when (select category from task_status where id = $1) = 'closed'
                               then coalesce(closed_at, now()) end,
              closed_by_person_id = case when (select category from task_status where id = $1) = 'closed'
-                              then coalesce(closed_by_person_id,
-                                   (select person_id from account
-                                    where id = nullif(current_setting('app.account_id', true), '')::uuid)) end
+                              then case when closed_at is null
+                                   then (select person_id from account
+                                         where id = nullif(current_setting('app.account_id', true), '')::uuid)
+                                   else closed_by_person_id end end
          where {filter}"
     ))
     .bind(to)
@@ -180,6 +183,7 @@ async fn renumber(ids: Vec<Uuid>) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Le cose da fare della colonna in ordine, senza `except`.
 async fn column(status: Uuid, except: Uuid) -> Result<Vec<Uuid>, AppError> {
     Ok(query(
         "select id from task where status_id = $1 and id <> $2 order by position, created_at, id",
@@ -211,9 +215,16 @@ pub(crate) async fn move_to(task: Uuid, status: Uuid, position: i32) -> Result<(
     Ok(())
 }
 
-/// Sposta tutte le cose da fare di uno stato in un altro.
+/// Sposta tutte le cose da fare di uno stato in un altro (o lo stesso, per riallinearne la
+/// categoria). In un altro stato arrivano in fondo, nel loro ordine, e la colonna si rinumera.
 async fn move_all(from: Uuid, to: Uuid) -> Result<(), AppError> {
-    move_where("status_id = $2", from, to).await
+    if from == to {
+        return move_where("status_id = $2", from, to).await;
+    }
+    let mut ids = column(to, Uuid::nil()).await?;
+    ids.extend(column(from, Uuid::nil()).await?);
+    move_where("status_id = $2", from, to).await?;
+    renumber(ids).await
 }
 
 /// Sostituisce gli stati di un progetto (o quelli dell'ente se `project` è vuoto) con la lista
@@ -241,11 +252,14 @@ pub(crate) async fn replace_statuses(
         return Err(AppError::ProjectStatusesIncomplete);
     }
 
-    let current: Vec<Uuid> =
-        query("select id from task_status where project_id is not distinct from $1")
+    let before: HashMap<Uuid, String> =
+        query("select id, category from task_status where project_id is not distinct from $1")
             .bind(project)
-            .scalar_all()
-            .await?;
+            .all::<(Uuid, String)>()
+            .await?
+            .into_iter()
+            .collect();
+    let current: Vec<Uuid> = before.keys().copied().collect();
     let kept: HashSet<Uuid> = statuses.iter().filter_map(|s| s.id).collect();
     if kept.len() != statuses.iter().filter(|s| s.id.is_some()).count()
         || !kept.iter().all(|id| current.contains(id))
@@ -299,9 +313,13 @@ pub(crate) async fn replace_statuses(
             }
         }
     }
-    // la categoria può essere cambiata: `closed_at` delle cose da fare dentro si riallinea
-    for id in &kept {
-        move_all(*id, *id).await?;
+    // dove la categoria è cambiata, `closed_*` delle cose da fare dentro si riallineano
+    for s in &statuses {
+        if let Some(id) = s.id
+            && before.get(&id) != Some(&s.category)
+        {
+            move_all(id, id).await?;
+        }
     }
     for (gone, to) in targets {
         move_all(gone, to).await?;

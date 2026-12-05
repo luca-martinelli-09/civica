@@ -105,9 +105,12 @@ create index task_tenant_id_project_id_idx on task (tenant_id, project_id);
 
 create table task_assignee (
     tenant_id uuid not null default app_tenant() references platform.tenant (id),
+    -- l'audit e `undo_operation` (annullare una fusione) ritrovano la riga per `id`
+    id        uuid not null default uuidv7(),
     task_id   uuid not null,
     person_id uuid not null,
-    primary key (tenant_id, task_id, person_id),
+    primary key (tenant_id, id),
+    unique (tenant_id, task_id, person_id),
     foreign key (tenant_id, task_id) references task (tenant_id, id) on delete cascade,
     foreign key (tenant_id, person_id) references person (tenant_id, id)
 );

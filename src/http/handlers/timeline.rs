@@ -82,7 +82,10 @@ pub async fn index(
                 or (e.subject_table = 'person_relationship' and e.payload ->> 'person_id' = $1::text)
              union all
              select l.id, case when l.contacted_on = current_date then l.created_at else l.contacted_on::timestamptz end,
-                    {}, 'contact.logged', null, null, null, false, false,
+                    -- chi ha fatto il contatto; chi l'ha scritto solo se manca (anonimizzato)
+                    coalesce((select p.first_name || ' ' || p.last_name from person p
+                              where p.tenant_id = l.tenant_id and p.id = l.by_person_id), {}),
+                    'contact.logged', null, null, null, false, false,
                     jsonb_build_object('channel_label',
                         coalesce((select coalesce(i.label_i18n ->> $3, i.label_i18n ->> 'it')
                                   from option_item i join option_list ol on ol.tenant_id = i.tenant_id and ol.id = i.option_list_id

@@ -41,7 +41,7 @@ pub struct Task {
 pub struct TaskAssignee {
     #[default]
     pub tenant_id: Uuid,
-    #[key]
+    pub id: Uuid,
     pub task_id: Uuid,
     pub person_id: Uuid,
 }
