@@ -51,9 +51,11 @@
 		const task = tasks.find((t) => t.id === dragged);
 		[dragged, over, error] = [null, null, null];
 		if (!task) return;
-		// il posto è quello della scheda davanti a cui si lascia, o in fondo alla colonna
+		// il posto è quello della scheda davanti a cui si lascia (il server la toglie prima dalla
+		// colonna: scendendo nella stessa colonna le schede in mezzo salgono di uno), o in fondo
+		const below = task.status_id === status.id && before && task.position < before.position;
 		const position = before
-			? before.position
+			? before.position - (below ? 1 : 0)
 			: tasks.filter((t) => t.status_id === status.id && t.id !== task.id).length;
 		try {
 			await api(`/tasks/${task.id}/move`, {

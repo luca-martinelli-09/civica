@@ -76,7 +76,11 @@
 			<section class="flex flex-col gap-3" aria-labelledby="project-statuses">
 				<h3 id="project-statuses" class="text-sm font-medium">{m.projects_statuses()}</h3>
 				<p class="text-sm text-muted-foreground">{m.projects_statuses_hint()}</p>
-				<StatusesEditor path="/projects/{project.id}/statuses" statuses={project.statuses} />
+				<StatusesEditor
+					path="/projects/{project.id}/statuses"
+					statuses={project.statuses}
+					readonly={project.archived}
+				/>
 			</section>
 		</div>
 	</Sheet.Content>

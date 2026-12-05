@@ -14,7 +14,11 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Gli stati di un progetto o, senza progetto, quelli predefiniti dell'ente: nome, tipo e ordine. */
-	let { path, statuses }: { path: string; statuses: Schemas['Status'][] } = $props();
+	let {
+		path,
+		statuses,
+		readonly = false
+	}: { path: string; statuses: Schemas['Status'][]; readonly?: boolean } = $props();
 
 	type Row = { id?: string; name: string; category: string };
 	let rows = $state<Row[]>([]);
@@ -36,6 +40,10 @@
 	];
 	// le cose da fare di uno stato tolto passano a uno che resta (e che esiste già)
 	const targets = $derived(rows.filter((r) => r.id).map((r) => ({ value: r.id!, label: r.name })));
+	// di base il primo che resta della stessa categoria: togliere "Annullato" non riapre le annullate
+	const fallback = (r: Schemas['Status']) =>
+		(rows.find((x) => x.id && x.category === r.category) ?? rows.find((x) => x.id))?.id;
+	const target = (r: Schemas['Status']) => moves[r.id] ?? fallback(r);
 
 	function move(i: number, by: number) {
 		const next = [...rows];
@@ -57,11 +65,7 @@
 		try {
 			const body = {
 				statuses: rows,
-				moves: Object.fromEntries(
-					removed
-						.filter((r) => moves[r.id] ?? targets[0])
-						.map((r) => [r.id, moves[r.id] ?? targets[0].value])
-				)
+				moves: Object.fromEntries(removed.filter((r) => target(r)).map((r) => [r.id, target(r)]))
 			} satisfies Schemas['StatusesInput'];
 			await api(path, { method: 'PUT', body });
 			await invalidateAll();
@@ -78,79 +82,84 @@
 
 <form class="flex flex-col gap-3" onsubmit={save}>
 	{#if error}<ErrorAlert message={error} />{/if}
-	<ul class="flex flex-col gap-2">
-		{#each rows as r, i (r.id ?? i)}
-			<li class="flex flex-wrap items-center gap-2">
-				<Input
-					class="min-w-32 flex-1"
-					aria-label={m.tasks_status_name()}
-					required
-					bind:value={r.name}
-				/>
+	{#if readonly}<p class="text-sm text-muted-foreground">{m.error_project_archived()}</p>{/if}
+	<fieldset class="contents" disabled={readonly}>
+		<ul class="flex flex-col gap-2">
+			{#each rows as r, i (r.id ?? i)}
+				<li class="flex flex-wrap items-center gap-2">
+					<Input
+						class="min-w-32 flex-1"
+						aria-label={m.tasks_status_name()}
+						required
+						bind:value={r.name}
+					/>
+					<Choice
+						class="w-36"
+						aria-label={m.tasks_status_category()}
+						items={categories}
+						bind:value={r.category}
+					/>
+					<div class="flex">
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-sm"
+							aria-label={m.home_move_up()}
+							disabled={i === 0}
+							onclick={() => move(i, -1)}
+						>
+							<ArrowUpIcon />
+						</Button>
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-sm"
+							aria-label={m.home_move_down()}
+							disabled={i === rows.length - 1}
+							onclick={() => move(i, 1)}
+						>
+							<ArrowDownIcon />
+						</Button>
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-sm"
+							aria-label={m.states_remove({ label: r.name })}
+							onclick={() => remove(i)}
+						>
+							<XIcon />
+						</Button>
+					</div>
+				</li>
+			{/each}
+		</ul>
+		{#each removed as r (r.id)}
+			<Field.Field>
+				<Field.FieldLabel for="move-{r.id}"
+					>{m.tasks_status_move({ name: r.name })}</Field.FieldLabel
+				>
 				<Choice
-					class="w-36"
-					aria-label={m.tasks_status_category()}
-					items={categories}
-					bind:value={r.category}
+					id="move-{r.id}"
+					items={targets}
+					value={target(r) ?? ''}
+					onchange={(v) => (moves[r.id] = v)}
 				/>
-				<div class="flex">
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon-sm"
-						aria-label={m.home_move_up()}
-						disabled={i === 0}
-						onclick={() => move(i, -1)}
-					>
-						<ArrowUpIcon />
-					</Button>
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon-sm"
-						aria-label={m.home_move_down()}
-						disabled={i === rows.length - 1}
-						onclick={() => move(i, 1)}
-					>
-						<ArrowDownIcon />
-					</Button>
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon-sm"
-						aria-label={m.states_remove({ label: r.name })}
-						onclick={() => remove(i)}
-					>
-						<XIcon />
-					</Button>
-				</div>
-			</li>
+			</Field.Field>
 		{/each}
-	</ul>
-	{#each removed as r (r.id)}
-		<Field.Field>
-			<Field.FieldLabel for="move-{r.id}">{m.tasks_status_move({ name: r.name })}</Field.FieldLabel>
-			<Choice
-				id="move-{r.id}"
-				items={targets}
-				value={moves[r.id] ?? targets[0]?.value ?? ''}
-				onchange={(v) => (moves[r.id] = v)}
-			/>
-		</Field.Field>
-	{/each}
-	<div class="flex flex-wrap gap-2">
-		<Button
-			type="button"
-			variant="outline"
-			size="sm"
-			onclick={() => (rows = [...rows, { name: '', category: 'open' }])}
-		>
-			<PlusIcon data-icon="inline-start" />
-			{m.states_add()}
-		</Button>
-		<Button type="submit" size="sm" disabled={busy}>
-			{#if busy}<Spinner data-icon="inline-start" />{/if}
-			{m.save()}
-		</Button>
-	</div>
+		<div class="flex flex-wrap gap-2">
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				onclick={() => (rows = [...rows, { name: '', category: 'open' }])}
+			>
+				<PlusIcon data-icon="inline-start" />
+				{m.states_add()}
+			</Button>
+			<Button type="submit" size="sm" disabled={busy}>
+				{#if busy}<Spinner data-icon="inline-start" />{/if}
+				{m.save()}
+			</Button>
+		</div>
+	</fieldset>
 </form>

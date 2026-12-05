@@ -56,6 +56,12 @@
 			: e instanceof UserError
 				? e.message
 				: m.error_internal();
+	// email e telefono principali più i punti di contatto, senza ripetere lo stesso recapito
+	const reach = (c: Schemas['ContactDetail']) => [
+		...new Set(
+			[c.phone, c.email, ...c.contact_points.map((p) => p.value)].filter((v): v is string => !!v)
+		)
+	];
 	const day = (iso: string) =>
 		new Date(iso).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 
@@ -64,8 +70,9 @@
 			const p = await api<Schemas['ProjectDetail']>(`/projects/${project}`);
 			[statuses, archived, projectName] = [p.statuses, p.archived, p.name];
 		} else {
+			// con solo `person.write` gli stati dell'ente non si leggono: lo stato lo sceglie il server
 			[statuses, archived, projectName] = [
-				await api<Schemas['Status'][]>('/task-statuses'),
+				await api<Schemas['Status'][]>('/task-statuses').catch(() => []),
 				false,
 				null
 			];
@@ -92,13 +99,8 @@
 				: await api<Schemas['ProjectSummary'][]>('/projects').catch(() => []);
 		if (d) {
 			// gli stati arrivano con la cosa da fare: l'assegnato non ha `project.read`
-			[statuses, projectName] = [d.statuses, d.project_name ?? null];
 			// l'archiviazione è solo un avviso: il server rifiuta comunque le scritture
-			archived = d.project_id
-				? await api<Schemas['ProjectDetail']>(`/projects/${d.project_id}`)
-						.then((p) => p.archived)
-						.catch(() => false)
-				: false;
+			[statuses, projectName, archived] = [d.statuses, d.project_name ?? null, d.archived];
 		} else await loadStatuses(projectId);
 	}
 
@@ -224,14 +226,16 @@
 					<Textarea id="task-description" rows={3} bind:value={description} />
 				</Field.Field>
 				<div class="grid gap-4 sm:grid-cols-2">
-					<Field.Field>
-						<Field.FieldLabel for="task-status">{m.tasks_status()}</Field.FieldLabel>
-						<Choice
-							id="task-status"
-							items={statuses.map((s) => ({ value: s.id, label: s.name }))}
-							bind:value={statusId}
-						/>
-					</Field.Field>
+					{#if statuses.length > 0}
+						<Field.Field>
+							<Field.FieldLabel for="task-status">{m.tasks_status()}</Field.FieldLabel>
+							<Choice
+								id="task-status"
+								items={statuses.map((s) => ({ value: s.id, label: s.name }))}
+								bind:value={statusId}
+							/>
+						</Field.Field>
+					{/if}
 					<Field.Field>
 						<Field.FieldLabel for="task-due">{m.tasks_due()}</Field.FieldLabel>
 						<Input id="task-due" type="date" bind:value={dueOn} />
@@ -265,14 +269,12 @@
 				</Field.Field>
 			</Field.FieldGroup>
 
-			{#if detail && detail.contacts.some((c) => c.email || c.phone)}
+			{#if detail && detail.contacts.some((c) => reach(c).length > 0)}
 				<ul class="flex flex-col gap-1 text-sm">
-					{#each detail.contacts.filter((c) => c.email || c.phone) as c (c.id)}
+					{#each detail.contacts.filter((c) => reach(c).length > 0) as c (c.id)}
 						<li>
 							<span class="font-medium">{c.name}</span>
-							<span class="text-muted-foreground">
-								{[c.phone, c.email].filter(Boolean).join(' · ')}
-							</span>
+							<span class="text-muted-foreground">{reach(c).join(' · ')}</span>
 						</li>
 					{/each}
 				</ul>
