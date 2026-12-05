@@ -64,11 +64,8 @@ pub(crate) async fn holds(
     Ok(current.tenant.backoffice && has(current.id, permission).await?)
 }
 
-/// Vede la cosa da fare: chi ha `project.read`, o chi è tra gli assegnati.
-pub(crate) async fn can_see(current: &CurrentAccount, task: Uuid) -> Result<bool, AppError> {
-    if holds(current, PROJECT_READ).await? {
-        return Ok(true);
-    }
+/// È tra gli assegnati della cosa da fare.
+pub(crate) async fn is_assignee(current: &CurrentAccount, task: Uuid) -> Result<bool, AppError> {
     if !current.tenant.backoffice {
         return Ok(false);
     }
@@ -79,6 +76,27 @@ pub(crate) async fn can_see(current: &CurrentAccount, task: Uuid) -> Result<bool
             .scalar_one()
             .await?,
     )
+}
+
+/// Vede la cosa da fare: chi ha `project.read`, o chi è tra gli assegnati.
+pub(crate) async fn can_see(current: &CurrentAccount, task: Uuid) -> Result<bool, AppError> {
+    Ok(holds(current, PROJECT_READ).await? || is_assignee(current, task).await?)
+}
+
+/// In un progetto archiviato non si scrive sulle sue cose da fare (si legge soltanto).
+pub(crate) async fn ensure_writable(task: Uuid) -> Result<(), AppError> {
+    let archived: bool = query(
+        "select exists (select 1 from task t join project p on p.tenant_id = t.tenant_id and p.id = t.project_id
+                        where t.id = $1 and p.archived_at is not null)",
+    )
+    .bind(task)
+    .scalar_one()
+    .await?;
+    if archived {
+        Err(AppError::ProjectArchived)
+    } else {
+        Ok(())
+    }
 }
 
 /// Ci lavora (modifica, sposta, allega, scrive nello storico): come `can_see`. Eliminarla e

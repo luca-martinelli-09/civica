@@ -198,9 +198,9 @@ struct ContactRow {
     phone: Option<String>,
 }
 
-/// I contatti citati con i recapiti, letti con la portata dell'account (niente permesso
-/// `person.read`: li vede chi può vedere la cosa da fare).
-async fn contacts_of(task: Uuid) -> laravel::Result<Vec<ContactDetail>> {
+/// I contatti citati; i recapiti (`details`) solo a chi ha `person.read` o è assegnato, gli altri
+/// ne leggono il nome. Letti con la portata dell'account.
+async fn contacts_of(task: Uuid, details: bool) -> laravel::Result<Vec<ContactDetail>> {
     // SQL: persona o organizzazione in un'unica colonna, ciò che la RLS nasconde resta vuoto
     let rows: Vec<ContactRow> = crate::sql::query(
         "select coalesce(c.person_id, c.organization_id) as id,
@@ -222,19 +222,23 @@ async fn contacts_of(task: Uuid) -> laravel::Result<Vec<ContactDetail>> {
         } else {
             "organization_id"
         };
-        let points = models::ContactPoint::query()
-            .filter(col(owner).eq(r.id))
-            .order_by("position")
-            .order_by("kind")
-            .order_by("value")
-            .get()
-            .await?;
+        let points = if details {
+            models::ContactPoint::query()
+                .filter(col(owner).eq(r.id))
+                .order_by("position")
+                .order_by("kind")
+                .order_by("value")
+                .get()
+                .await?
+        } else {
+            vec![]
+        };
         out.push(ContactDetail {
             id: r.id,
             name: r.name,
             kind: r.kind,
-            email: r.email,
-            phone: r.phone,
+            email: r.email.filter(|_| details),
+            phone: r.phone.filter(|_| details),
             contact_points: points.into_iter().map(ContactPoint::from).collect(),
         });
     }
@@ -276,7 +280,11 @@ async fn detail(current: &CurrentAccount, task: Uuid) -> laravel::Result<TaskDet
         created_at,
         closed_at,
         assignees: s.assignees.0,
-        contacts: contacts_of(task).await?,
+        contacts: contacts_of(
+            task,
+            tasks::holds(current, PERSON_READ).await? || tasks::is_assignee(current, task).await?,
+        )
+        .await?,
         files: files_of(task).await?,
     })
 }
@@ -329,17 +337,54 @@ fn unique(mut ids: Vec<Uuid>) -> Vec<Uuid> {
     ids
 }
 
-/// Persone e organizzazioni indicate, senza doppioni, lette con la portata dell'account.
-async fn people(input: &TaskInput) -> laravel::Result<(Vec<Uuid>, Vec<Uuid>, Vec<Uuid>)> {
+/// Persone e organizzazioni indicate, senza doppioni. Senza `person.read` si tengono o si tolgono
+/// quelle già in `task` (assegnati: si aggiunge solo se stessi); un id nuovo è 403 prima di
+/// cercarlo, così non si scopre se esiste. Gli id nuovi si leggono con la portata dell'account.
+async fn people(
+    current: &CurrentAccount,
+    task: Option<Uuid>,
+    input: &TaskInput,
+) -> laravel::Result<(Vec<Uuid>, Vec<Uuid>, Vec<Uuid>)> {
     let (a, p, o) = (
         unique(input.assignees.clone()),
         unique(input.persons.clone()),
         unique(input.organizations.clone()),
     );
-    for id in a.iter().chain(&p) {
+    let (mut have_a, mut have_p, mut have_o): (Vec<Uuid>, Vec<Uuid>, Vec<Uuid>) =
+        Default::default();
+    if let Some(t) = task {
+        // SQL: gli assegnati e i citati di adesso
+        have_a = crate::sql::query("select person_id from task_assignee where task_id = $1")
+            .bind(t)
+            .scalar_all()
+            .await?;
+        have_p = crate::sql::query(
+            "select person_id from task_contact where task_id = $1 and person_id is not null",
+        )
+        .bind(t)
+        .scalar_all()
+        .await?;
+        have_o = crate::sql::query(
+            "select organization_id from task_contact where task_id = $1 and organization_id is not null",
+        )
+        .bind(t)
+        .scalar_all()
+        .await?;
+    }
+    let free = tasks::holds(current, PERSON_READ).await?;
+    let fresh = |ids: &[Uuid], have: &[Uuid]| -> Vec<Uuid> {
+        ids.iter().filter(|i| !have.contains(i)).copied().collect()
+    };
+    let (new_a, new_p, new_o) = (fresh(&a, &have_a), fresh(&p, &have_p), fresh(&o, &have_o));
+    if !free
+        && (new_a.iter().any(|i| *i != current.person_id) || !new_p.is_empty() || !new_o.is_empty())
+    {
+        return Err(AppError::Forbidden(PERSON_READ).into());
+    }
+    for id in new_a.iter().chain(&new_p) {
         models::Person::find_or_fail(*id).await?;
     }
-    for id in &o {
+    for id in &new_o {
         models::Organization::find_or_fail(*id).await?;
     }
     Ok((a, p, o))
@@ -425,7 +470,7 @@ pub async fn store(
         None => tasks::first_open_status(input.project_id).await?,
     };
     tasks::check_status(input.project_id, status).await?;
-    let (assignees, persons, organizations) = people(&input).await?;
+    let (assignees, persons, organizations) = people(&current, None, &input).await?;
     // SQL: la posizione si fissa subito dopo, con `move_to`, che rinumera la colonna
     let id: Uuid = crate::sql::query(
         "insert into task (project_id, title, description, status_id, due_on, created_by_account_id)
@@ -458,6 +503,7 @@ pub async fn update(
     Valid(input): Valid<TaskInput>,
 ) -> laravel::Result<NoContent> {
     ensure_work(&current, task.id).await?;
+    tasks::ensure_writable(task.id).await?;
     let moved_project = input.project_id != task.project_id;
     if moved_project {
         if !tasks::can_manage(&current).await? {
@@ -474,7 +520,7 @@ pub async fn update(
         (None, false) => task.status_id,
     };
     tasks::check_status(input.project_id, status).await?;
-    let (assignees, persons, organizations) = people(&input).await?;
+    let (assignees, persons, organizations) = people(&current, Some(task.id), &input).await?;
     // SQL: il progetto cambia prima dello stato, che `move_to` confronta col progetto
     crate::sql::query(
         "update task set project_id = $2, title = $3, description = $4, due_on = $5 where id = $1",
@@ -516,6 +562,7 @@ pub async fn move_to(
     Valid(input): Valid<MoveInput>,
 ) -> laravel::Result<NoContent> {
     ensure_work(&current, task.id).await?;
+    tasks::ensure_writable(task.id).await?;
     tasks::move_to(task.id, input.status_id, input.position).await?;
     Ok(NoContent)
 }
@@ -527,6 +574,7 @@ pub async fn move_to(
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn destroy(current: CurrentAccount, task: models::Task) -> laravel::Result<NoContent> {
     current.authorize(ProjectPolicy::manage, ()).await?;
+    tasks::ensure_writable(task.id).await?;
     let paths: Vec<String> = crate::sql::query("select path from task_file where task_id = $1")
         .bind(task.id)
         .scalar_all()

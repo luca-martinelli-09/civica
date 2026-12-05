@@ -13,6 +13,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::document_files::{MAX_BYTES, sniff};
+use crate::actions::tasks;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::Query;
@@ -77,6 +78,7 @@ pub async fn store(
     body: Bytes,
 ) -> laravel::Result<Created<Saved>> {
     ensure_work(&current, task.id).await?;
+    tasks::ensure_writable(task.id).await?;
     let invalid = |why: &str| AppError::FileInvalid(why.into());
     if body.is_empty() || body.len() > MAX_BYTES {
         return Err(invalid("file vuoto o oltre 10 MB").into());
@@ -159,6 +161,7 @@ pub async fn destroy(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     let file = find(&current, id).await?;
+    tasks::ensure_writable(file.task_id).await?;
     // SQL: `delete … returning path`: il file esce dal disco una volta sola
     let path: String = crate::sql::query("delete from task_file where id = $1 returning path")
         .bind(file.id)

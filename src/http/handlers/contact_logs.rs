@@ -276,6 +276,9 @@ pub async fn store(
     Valid(c): Valid<ContactLogInput>,
 ) -> laravel::Result<Created<Saved>> {
     let full = authorize_write(&current, c.task_id).await?;
+    if let Some(t) = c.task_id {
+        tasks::ensure_writable(t).await?;
+    }
     let (persons, organizations) = check(&current, &c).await?;
     if let (false, Some(t)) = (full, c.task_id) {
         within_task(&current, t, &persons, &organizations, c.by_person_id).await?;
@@ -311,6 +314,9 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     let old = authorize_write(&current, contact_log.task_id).await?;
     let full = authorize_write(&current, c.task_id).await?;
+    for t in contact_log.task_id.iter().chain(c.task_id.iter()) {
+        tasks::ensure_writable(*t).await?;
+    }
     let (persons, organizations) = check(&current, &c).await?;
     if let (false, Some(t)) = (old && full, c.task_id) {
         within_task(&current, t, &persons, &organizations, c.by_person_id).await?;
@@ -344,6 +350,9 @@ pub async fn destroy(
 ) -> laravel::Result<NoContent> {
     let log = models::ContactLog::find_or_fail(id).await?;
     authorize_write(&current, log.task_id).await?;
+    if let Some(t) = log.task_id {
+        tasks::ensure_writable(t).await?;
+    }
     log.delete().await?;
     Ok(NoContent)
 }

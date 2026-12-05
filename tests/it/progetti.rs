@@ -810,6 +810,14 @@ async fn cose_da_fare(app: laravel::Application) {
     .await;
     let open = call(&ctx, &a, "GET", &format!("/api/tasks/{t1}"), None).await;
     assert!(open.body["closed_at"].is_null(), "{}", open.body);
+    let mut tx = begin(&ctx.pool, tenant(&ctx).await).await.unwrap();
+    let by: Option<Uuid> = sqlx::query_scalar("select closed_by_person_id from task where id = $1")
+        .bind(Uuid::parse_str(&t1).unwrap())
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    tx.rollback().await.unwrap();
+    assert_eq!(by, None, "riaperta: nessuno l'ha chiusa");
 
     // tolto dagli assegnati, non la vede più
     let mut without = edit;
@@ -992,6 +1000,174 @@ async fn progetto_archiviato_e_stati_sbagliati(app: laravel::Application) {
     .await;
     assert_eq!(bad.status, StatusCode::BAD_REQUEST);
     assert_eq!(bad.body["error"]["code"], "project.archived");
+    // nel progetto archiviato non si scrive: spostare, modificare, allegare, eliminare, storico
+    let in_corso = status_id(&statuses, "In corso");
+    let mv = call(
+        &ctx,
+        &a,
+        "POST",
+        &format!("/api/tasks/{free}/move"),
+        Some(json!({"status_id": in_corso, "position": 0})),
+    )
+    .await;
+    assert_eq!(mv.body["error"]["code"], "project.archived", "{}", mv.body);
+    let mut edit = task_body(Some(&project), "Libera", &[], &[]);
+    edit["status_id"] = json!(in_corso);
+    let put = call(&ctx, &a, "PUT", &format!("/api/tasks/{free}"), Some(edit)).await;
+    assert_eq!(
+        put.body["error"]["code"], "project.archived",
+        "{}",
+        put.body
+    );
+    let up = raw(
+        &ctx,
+        &a,
+        "POST",
+        &format!("/api/tasks/{free}/files?name=a.pdf"),
+        PDF,
+    )
+    .await;
+    assert_eq!(up.0, StatusCode::BAD_REQUEST);
+    assert!(String::from_utf8_lossy(&up.1).contains("project.archived"));
+    let del = call(&ctx, &a, "DELETE", &format!("/api/tasks/{free}"), None).await;
+    assert_eq!(
+        del.body["error"]["code"], "project.archived",
+        "{}",
+        del.body
+    );
+    let log = call(
+        &ctx,
+        &a,
+        "POST",
+        "/api/contact-logs",
+        Some(json!({
+        "channel": "phone", "subject": "X", "task_id": free,
+        "persons": [], "organizations": [Uuid::nil()]})),
+    )
+    .await;
+    assert_eq!(
+        log.body["error"]["code"], "project.archived",
+        "{}",
+        log.body
+    );
+    // ma si legge
+    let open = call(&ctx, &a, "GET", &format!("/api/tasks/{free}"), None).await;
+    assert_eq!(open.status, StatusCode::OK);
+}
+
+#[laravel::test]
+async fn citazioni_senza_anagrafica(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let a = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (carla, c) = account(&ctx, &a, "Carla", &[]).await;
+    let (_, reader) = account(&ctx, &a, "Lia", &["project.read"]).await;
+    let mut ids = vec![];
+    for name in ["Rosa", "Nino"] {
+        let p = call(
+            &ctx,
+            &a,
+            "POST",
+            "/api/persons",
+            Some(json!({"first_name": name, "last_name": "Contatto"})),
+        )
+        .await;
+        let p = p.body["id"].as_str().unwrap().to_owned();
+        call(
+            &ctx,
+            &a,
+            "POST",
+            "/api/contact-points",
+            Some(json!({"person_id": p, "kind": "phone", "value": "+393331234567"})),
+        )
+        .await;
+        ids.push(p);
+    }
+    let (rosa, nino) = (&ids[0], &ids[1]);
+    let t = new_task(&ctx, &a, task_body(None, "Chiama", &[&carla], &[rosa])).await;
+    // chi non ha `person.read` non aggiunge citazioni né assegnati altrui (403 senza cercarli)
+    let path = format!("/api/tasks/{t}");
+    for body in [
+        task_body(None, "Chiama", &[&carla], &[rosa, nino]),
+        task_body(
+            None,
+            "Chiama",
+            &[&carla],
+            &[rosa, &Uuid::new_v4().to_string()],
+        ),
+        task_body(None, "Chiama", &[&carla, nino], &[rosa]),
+    ] {
+        let put = call(&ctx, &c, "PUT", &path, Some(body)).await;
+        assert_eq!(put.status, StatusCode::FORBIDDEN, "{}", put.body);
+    }
+    let post = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/tasks",
+        Some(task_body(None, "X", &[], &[rosa])),
+    )
+    .await;
+    assert_eq!(post.status, StatusCode::FORBIDDEN);
+    // tenere quelle che ci sono va bene, e toglierle pure
+    let keep = call(
+        &ctx,
+        &c,
+        "PUT",
+        &path,
+        Some(task_body(None, "Chiama bene", &[&carla], &[rosa])),
+    )
+    .await;
+    assert_eq!(keep.status, StatusCode::NO_CONTENT, "{}", keep.body);
+    let open = call(&ctx, &c, "GET", &path, None).await;
+    assert_eq!(
+        open.body["contacts"][0]["contact_points"][0]["value"],
+        "+393331234567"
+    );
+    // chi ha solo `project.read` e non è assegnato vede i nomi, non i recapiti
+    let open = call(&ctx, &reader, "GET", &path, None).await;
+    assert_eq!(open.status, StatusCode::OK, "{}", open.body);
+    let contact = &open.body["contacts"][0];
+    assert_eq!(contact["name"], "Rosa Contatto");
+    assert_eq!(
+        contact["contact_points"].as_array().unwrap().len(),
+        0,
+        "{contact}"
+    );
+    assert!(contact["phone"].is_null() && contact["email"].is_null());
+    let drop = call(
+        &ctx,
+        &c,
+        "PUT",
+        &path,
+        Some(task_body(None, "Chiama bene", &[&carla], &[])),
+    )
+    .await;
+    assert_eq!(drop.status, StatusCode::NO_CONTENT, "{}", drop.body);
+    let open = call(&ctx, &c, "GET", &path, None).await;
+    assert_eq!(open.body["contacts"].as_array().unwrap().len(), 0);
+    // e una volta tolta non la rimette
+    let back = call(
+        &ctx,
+        &c,
+        "PUT",
+        &path,
+        Some(task_body(None, "Chiama bene", &[&carla], &[rosa])),
+    )
+    .await;
+    assert_eq!(back.status, StatusCode::FORBIDDEN);
+    // chi ha `person.read` aggiunge (e vede i recapiti)
+    let put = call(
+        &ctx,
+        &a,
+        "PUT",
+        &path,
+        Some(task_body(None, "Chiama", &[&carla], &[rosa])),
+    )
+    .await;
+    assert_eq!(put.status, StatusCode::NO_CONTENT, "{}", put.body);
 }
 
 #[laravel::test]
