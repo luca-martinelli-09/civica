@@ -75,6 +75,10 @@ const ERASE: &[(&str, &str)] = &[
     ("person_not_duplicate", "person_id"),
     ("person_not_duplicate", "other_person_id"),
     ("payee_bank_account", "person_id"),
+    ("contact_point", "person_id"),
+    ("contact_log_party", "person_id"),
+    ("task_assignee", "person_id"),
+    ("task_contact", "person_id"),
 ];
 
 /// Il cuore dell'anonimizzazione, nella transazione di chi chiama: dalla richiesta della persona
@@ -94,6 +98,25 @@ pub(crate) async fn anonymize(
     for path in files {
         crate::files::forget(path).await?;
     }
+    let short = &id.simple().to_string()[..8];
+    // le citazioni `@Nome Cognome` nelle cose da fare seguono il nome anonimo (prima che la
+    // scheda cambi, e prima di togliere i collegamenti che dicono quali cose la citano)
+    // SQL: `replace` sul testo
+    crate::sql::query(
+        "update task t set title = replace(t.title, '@' || p.first_name || ' ' || p.last_name, '@Persona anonima ' || $2),
+                           description = replace(t.description, '@' || p.first_name || ' ' || p.last_name, '@Persona anonima ' || $2)
+         from person p
+         where p.id = $1 and t.id in (select task_id from task_contact where person_id = $1)",
+    )
+    .bind(id)
+    .bind(short)
+    .exec()
+    .await?;
+    // i contatti registrati in cui compariva si cancellano se restano senza nessuno
+    let logs: Vec<uuid::Uuid> = db::table("contact_log_party")
+        .filter(col("person_id").eq(id))
+        .pluck("contact_log_id")
+        .await?;
     let mut deleted = std::collections::BTreeMap::new();
     for (table, column) in ERASE {
         let n = db::table(*table)
@@ -104,7 +127,27 @@ pub(crate) async fn anonymize(
             *deleted.entry((*table).to_owned()).or_insert(0) += n;
         }
     }
-    let short = &id.simple().to_string()[..8];
+    // chi ha chiuso le cose da fare e chi ha registrato i contatti è un collegamento alla persona
+    // SQL: azzera le colonne che puntano a lei
+    crate::sql::query("update task set closed_by_person_id = null where closed_by_person_id = $1")
+        .bind(id)
+        .exec()
+        .await?;
+    crate::sql::query("update contact_log set by_person_id = null where by_person_id = $1")
+        .bind(id)
+        .exec()
+        .await?;
+    // SQL: i contatti rimasti senza parti, tra quelli in cui compariva
+    let orphans = crate::sql::query(
+        "delete from contact_log l where l.id = any($1)
+           and not exists (select 1 from contact_log_party p where p.contact_log_id = l.id)",
+    )
+    .bind(logs)
+    .exec()
+    .await?;
+    if orphans > 0 {
+        *deleted.entry("contact_log".to_owned()).or_insert(0) += orphans;
+    }
     update!(Person::query().filter(Person::id.eq(id)) {
         first_name: "Persona",
         last_name: format!("anonima {short}"),

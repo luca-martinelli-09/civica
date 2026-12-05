@@ -367,3 +367,63 @@ async fn decesso_di_un_tutore(app: laravel::Application) {
     .await;
     assert_eq!(access.body["account"]["status"], "invited");
 }
+
+#[laravel::test]
+async fn fusione_con_cose_da_fare(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let a = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Laura", "last_name": "Bianchi", "tax_code": "BNCLRA12P45L781R"}),
+    )
+    .await;
+    let b = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Laura", "last_name": "Bianchi", "birth_date": "2012-09-05"}),
+    )
+    .await;
+    let t = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/tasks",
+        Some(json!({"title": "Preparare la sala",
+        "assignees": [a, b], "persons": [a, b], "organizations": []})),
+    )
+    .await;
+    assert_eq!(t.status, StatusCode::CREATED, "{}", t.body);
+    let task = t.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(assignees(&ctx, &c, &task).await, 2);
+    let merged = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons/merge",
+        Some(json!({"kept_id": a, "merged_id": b, "fields": {}})),
+    )
+    .await;
+    assert_eq!(merged.status, StatusCode::OK, "{}", merged.body);
+    assert_eq!(
+        assignees(&ctx, &c, &task).await,
+        1,
+        "un solo assegnato dopo la fusione"
+    );
+    let id = merged.body["id"].as_str().unwrap();
+    let undo = call(&ctx, &c, "POST", &format!("/api/merges/{id}/undo"), None).await;
+    assert_eq!(undo.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        assignees(&ctx, &c, &task).await,
+        2,
+        "annullando tornano due"
+    );
+}
+
+async fn assignees(ctx: &Ctx, c: &str, task: &str) -> usize {
+    let t = call(ctx, c, "GET", &format!("/api/tasks/{task}"), None).await;
+    t.body["assignees"].as_array().unwrap().len()
+}

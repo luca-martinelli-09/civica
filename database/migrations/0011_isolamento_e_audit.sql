@@ -155,6 +155,7 @@ create function audit_forget_person(p uuid) returns bigint
         where (entity = 'person' and entity_id = p)
            or (entity = 'account' and entity_id in (select id from account where person_id = p))
            or (entity = 'contact_log' and p::text in (before ->> 'by_person_id', after ->> 'by_person_id'))
+           or (entity = 'task' and p::text in (before ->> 'closed_by_person_id', after ->> 'closed_by_person_id'))
            or (entity in ('person_document', 'person_note', 'message', 'unsubscribe_token',
                           'notification_preference', 'person_not_duplicate', 'payee_bank_account',
                           'contact_point', 'contact_log_party', 'task_assignee', 'task_contact')

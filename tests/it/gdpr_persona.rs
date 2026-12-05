@@ -180,3 +180,141 @@ async fn esportazione_e_anonimizzazione_di_una_persona(app: laravel::Application
     let leo = ok(call(&ctx, &c, "GET", &format!("/api/persons/{figlio}"), None).await);
     assert_eq!(leo["first_name"], "Leo");
 }
+
+#[laravel::test]
+async fn anonimizzazione_dei_contatti(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    let bea = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Bea", "last_name": "Conti"})),
+    )
+    .await));
+    let comune = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/organizations",
+        Some(json!({"name": "Comune di Sona"})),
+    )
+    .await));
+    let altra = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Ugo", "last_name": "Neri"})),
+    )
+    .await));
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/contact-points",
+        Some(json!({"kind": "email", "value": "bea@example.org", "person_id": bea})),
+    )
+    .await);
+    let solo = id(ok(call(&ctx, &c, "POST", "/api/contact-logs", Some(json!({"channel": "phone", "subject": "Solo lei", "persons": [bea], "organizations": []}))).await));
+    let con_comune = id(ok(call(&ctx, &c, "POST", "/api/contact-logs", Some(json!({"channel": "phone", "subject": "Lei e Comune", "persons": [bea], "organizations": [comune]}))).await));
+    let registrato = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/contact-logs",
+        Some(json!({"channel": "phone", "subject": "Registrato da lei",
+        "by_person_id": bea, "persons": [altra], "organizations": []})),
+    )
+    .await));
+    let task = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/tasks",
+        Some(
+            json!({"title": "Contattare @Bea Conti", "description": "Chiedere a @Bea Conti",
+        "assignees": [], "persons": [bea], "organizations": []}),
+        ),
+    )
+    .await));
+    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
+        .bind(&ctx.a)
+        .fetch_one(&ctx.owner)
+        .await
+        .unwrap();
+    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+    sqlx::query("update task set closed_by_person_id = $1::uuid where id = $2::uuid")
+        .bind(&bea)
+        .bind(&task)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/persons/{bea}/anonymize"),
+        Some(json!({"confirm_name": "Bea Conti"})),
+    )
+    .await);
+
+    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
+    let c0: i64 =
+        sqlx::query_scalar("select count(*) from contact_point where person_id = $1::uuid")
+            .bind(&bea)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(c0, 0);
+    let c1: i64 = sqlx::query_scalar("select count(*) from contact_log where id = $1::uuid")
+        .bind(&solo)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(c1, 0, "il contatto solo con lei sparisce");
+    let parties: Vec<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+        "select person_id, organization_id from contact_log_party where contact_log_id = $1::uuid",
+    )
+    .bind(&con_comune)
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(parties.len(), 1, "resta il solo Comune: {parties:?}");
+    assert_eq!(parties[0].1.map(|u| u.to_string()), Some(comune.clone()));
+    let by: Option<Uuid> =
+        sqlx::query_scalar("select by_person_id from contact_log where id = $1::uuid")
+            .bind(&registrato)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(by, None);
+    let (title, description, closed_by): (String, Option<String>, Option<Uuid>) = sqlx::query_as(
+        "select title, description, closed_by_person_id from task where id = $1::uuid",
+    )
+    .bind(&task)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let short = &bea.replace('-', "")[..8];
+    assert_eq!(title, format!("Contattare @Persona anonima {short}"));
+    assert_eq!(
+        description.as_deref(),
+        Some(format!("Chiedere a @Persona anonima {short}").as_str())
+    );
+    assert_eq!(closed_by, None);
+    let traces: i64 = sqlx::query_scalar(
+        "select count(*) from audit_log
+         where entity in ('contact_point', 'contact_log_party', 'task_assignee', 'task_contact', 'task', 'contact_log')
+           and concat(before::text, after::text) like '%' || $1 || '%'")
+        .bind(&bea).fetch_one(&mut *tx).await.unwrap();
+    assert_eq!(traces, 0, "l'audit non tiene più il suo id");
+    tx.rollback().await.unwrap();
+}
