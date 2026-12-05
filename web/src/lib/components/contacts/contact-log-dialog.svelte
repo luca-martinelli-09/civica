@@ -15,13 +15,16 @@
 	let {
 		open = $bindable(false),
 		parties = [],
-		log = null
+		log = null,
+		taskId = null
 	}: {
 		open?: boolean;
 		/** Chi è già coinvolto all'apertura (la scheda da cui si parte). */
 		parties?: Contact[];
 		/** Il contatto da correggere; senza, se ne registra uno nuovo. */
 		log?: Schemas['ContactLog'] | null;
+		/** La cosa da fare a cui collegare un contatto nuovo; in modifica resta quella del contatto. */
+		taskId?: string | null;
 	} = $props();
 
 	const today = () => new Date().toISOString().slice(0, 10);
@@ -66,6 +69,7 @@
 			contacted_on: contactedOn,
 			subject,
 			outcome: outcome || null,
+			task_id: log ? (log.task_id ?? null) : taskId,
 			persons: who.filter((w) => w.kind === 'person').map((w) => w.id),
 			organizations: who.filter((w) => w.kind === 'organization').map((w) => w.id)
 		} satisfies Schemas['ContactLogInput'];
