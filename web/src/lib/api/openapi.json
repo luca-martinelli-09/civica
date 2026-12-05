@@ -4601,6 +4601,160 @@
         ]
       }
     },
+    "/contact-points": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Nuovo recapito. Permesso `person.write`.",
+        "operationId": "contact_points.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactPointInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`contact.email_invalid`, `contact.phone_invalid`, `contact.url_invalid`, `contact.kind_invalid`, `contact.owner_invalid`, `contact.value_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/contact-points/{contact_point}": {
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Modifica un recapito. Permesso `person.write`.",
+        "operationId": "contact_points.update",
+        "parameters": [
+          {
+            "name": "contact_point",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactPointInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "`contact.email_invalid`, `contact.phone_invalid`, `contact.url_invalid`, `contact.kind_invalid`, `contact.value_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Toglie un recapito. Permesso `person.write`.",
+        "operationId": "contact_points.destroy",
+        "parameters": [
+          {
+            "name": "contact_point",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Tolto"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/cost-centers": {
       "get": {
         "tags": [
@@ -15715,6 +15869,51 @@
       }
     },
     "/organizations/{organization}": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Scheda di un'organizzazione. Permesso `person.read`.",
+        "operationId": "organizations.show",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "put": {
         "tags": [
           "persons"
@@ -15745,6 +15944,56 @@
         "responses": {
           "204": {
             "description": "Salvata"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/organizations/{organization}/contact-points": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Recapiti di un'organizzazione. Permesso `person.read`.",
+        "operationId": "contact_points.organization_index",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContactPoint"
+                  }
+                }
+              }
+            }
           },
           "404": {
             "description": "`not_found`",
@@ -17665,6 +17914,56 @@
           },
           "400": {
             "description": "`consent.guardian_required`, `consent.declaration_required`, `enrollment.signature_not_allowed`, `notice.not_published`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/persons/{person}/contact-points": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Recapiti di una persona. Permesso `person.read`.",
+        "operationId": "contact_points.person_index",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContactPoint"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
             "content": {
               "application/json": {
                 "schema": {
@@ -30851,6 +31150,74 @@
           "notice_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "ContactPoint": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "value",
+          "position"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`email`, `phone`, `pec`, `website`, `social` o `other`."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ContactPointInput": {
+        "type": "object",
+        "required": [
+          "kind",
+          "value"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "organization_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il titolare: una persona oppure un'organizzazione, non entrambe. Ignorato in modifica."
+          },
+          "value": {
+            "type": "string"
           }
         }
       },

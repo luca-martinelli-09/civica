@@ -16,8 +16,8 @@ use crate::http::handlers::{
     cash_closings, cash_entries, cash_transfers, checkin_accesses, checkin_lists, checkin_scans,
     children, co_guardians, coming_of_age, compensation_declarations, compensation_previews,
     compensations, conduct_acceptances, conduct_codes, conduct_pending, config_exports,
-    config_imports, config_schema, consistency_check_people, consistency_checks, cost_centers,
-    custom_field_groups, custom_fields, deceased, document_files, document_requests,
+    config_imports, config_schema, consistency_check_people, consistency_checks, contact_points,
+    cost_centers, custom_field_groups, custom_fields, deceased, document_files, document_requests,
     document_template_versions, document_templates, document_types, documents, domains, donations,
     due_installments, dunning_policies, duplicates, email_bounces, email_notices,
     engagement_compensations, engagement_letters, engagements, enrollment_acceptances,
@@ -211,6 +211,16 @@ fn governance_routes() -> Api {
         .routes(routes!(offices::end))
         .routes(routes!(office_role_grants::update))
         .routes(routes!(governance_warnings::show))
+}
+
+/// Punti di contatto di persone e organizzazioni.
+fn contact_routes() -> Api {
+    Api::new()
+        .routes(routes!(contact_points::person_index))
+        .routes(routes!(contact_points::organization_index))
+        .routes(routes!(contact_points::store))
+        .routes(routes!(contact_points::update, contact_points::destroy))
+        .routes(routes!(organizations::show))
 }
 
 /// Inventario, consegne e inventari periodici (F9).
@@ -540,6 +550,7 @@ fn routes_4() -> Api {
         .merge(event_routes())
         .merge(inventory_routes())
         .merge(governance_routes())
+        .merge(contact_routes())
         .merge(staff_routes())
         .merge(ledger_routes())
         .routes(routes!(invoices::store))

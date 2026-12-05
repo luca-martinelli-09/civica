@@ -53,3 +53,235 @@ async fn schema_dei_contatti_isolato(app: laravel::Application) {
             .await;
     assert!(senza_titolare.is_err(), "un contatto senza titolare passa");
 }
+
+async fn call(
+    ctx: &crate::common::Ctx,
+    c: &str,
+    method: &str,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> crate::common::Resp {
+    crate::common::send(&ctx.app, method, &ctx.a, path, Some(c), body).await
+}
+
+#[laravel::test]
+async fn punti_di_contatto(app: laravel::Application) {
+    use serde_json::json;
+    let ctx = setup(&app).await;
+    let c = crate::common::login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let persona = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Leo", "last_name": "Riva"})),
+    )
+    .await;
+    let persona = persona.body["id"].as_str().unwrap().to_owned();
+    let ente = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/organizations",
+        Some(json!({"name": "Comune di Sona"})),
+    )
+    .await;
+    let ente = ente.body["id"].as_str().unwrap().to_owned();
+
+    for (owner, key, path) in [
+        (
+            &persona,
+            "person_id",
+            format!("/api/persons/{persona}/contact-points"),
+        ),
+        (
+            &ente,
+            "organization_id",
+            format!("/api/organizations/{ente}/contact-points"),
+        ),
+    ] {
+        let add = |kind: &str, value: &str| {
+            let mut b = json!({"kind": kind, "value": value, "label": "ufficio"});
+            b[key] = json!(owner);
+            call(&ctx, &c, "POST", "/api/contact-points", Some(b))
+        };
+        assert_eq!(add("phone", "045 1234567").await.status, 201);
+        assert_eq!(add("email", "Mario@Example.org").await.status, 201);
+        let bad = add("email", "x").await;
+        assert_eq!(
+            (bad.status.as_u16(), bad.body["error"]["code"].as_str()),
+            (400, Some("contact.email_invalid"))
+        );
+        let list = call(&ctx, &c, "GET", &path, None).await;
+        let values: Vec<_> = list
+            .body
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["value"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            values,
+            ["mario@example.org", "+390451234567"],
+            "{}",
+            list.body
+        );
+    }
+    let senza = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/contact-points",
+        Some(json!({"kind": "email", "value": "a@example.org"})),
+    )
+    .await;
+    assert_eq!(senza.body["error"]["code"], "contact.owner_invalid");
+    let doppio = call(&ctx, &c, "POST", "/api/contact-points", Some(json!({"kind": "email", "value": "a@example.org", "person_id": persona, "organization_id": ente}))).await;
+    assert_eq!(doppio.body["error"]["code"], "contact.owner_invalid");
+    let tipo = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/contact-points",
+        Some(json!({"kind": "fax", "value": "1", "person_id": persona})),
+    )
+    .await;
+    assert_eq!(tipo.body["error"]["code"], "contact.kind_invalid");
+
+    // modifica e rimozione
+    let list = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{persona}/contact-points"),
+        None,
+    )
+    .await;
+    let id = list.body[0]["id"].as_str().unwrap().to_owned();
+    let put = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/contact-points/{id}"),
+        Some(json!({"kind": "website", "value": "example.org"})),
+    )
+    .await;
+    assert_eq!(put.status, 204);
+    let list = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{persona}/contact-points"),
+        None,
+    )
+    .await;
+    assert!(
+        list.body
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["value"] == "https://example.org")
+    );
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "DELETE",
+            &format!("/api/contact-points/{id}"),
+            None
+        )
+        .await
+        .status,
+        204
+    );
+
+    // solo `person.read`: legge, non scrive
+    let role = call(&ctx, &c, "POST", "/api/roles", Some(json!({"key": "lettore", "name": "Lettore", "reach": "all", "permissions": ["person.read"]}))).await;
+    let role = role.body["id"].as_str().unwrap().to_owned();
+    let carla = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Carla", "last_name": "Neri", "email": "carla@example.org"})),
+    )
+    .await;
+    let carla = carla.body["id"].as_str().unwrap().to_owned();
+    let inv = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/accounts/invitations",
+        Some(json!({"person_id": carla})),
+    )
+    .await;
+    let account = inv.body["account_id"].as_str().unwrap().to_owned();
+    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
+        .bind(&ctx.a)
+        .fetch_one(&ctx.owner)
+        .await
+        .unwrap();
+    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
+    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
+        .bind(Uuid::parse_str(&account).unwrap())
+        .bind(app::auth::hash_password("password-di-carla").await.unwrap())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let a = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/role-assignments",
+        Some(json!({"account_id": account, "role_id": role})),
+    )
+    .await;
+    assert!(a.status.is_success(), "{}", a.body);
+    let r = crate::common::login(&ctx.app, &ctx.a, "carla@example.org", "password-di-carla")
+        .await
+        .session_cookie
+        .unwrap();
+    let w = call(
+        &ctx,
+        &r,
+        "POST",
+        "/api/contact-points",
+        Some(json!({"kind": "email", "value": "b@example.org", "person_id": persona})),
+    )
+    .await;
+    assert_eq!(w.status, 403, "{}", w.body);
+    let l = call(
+        &ctx,
+        &r,
+        "GET",
+        &format!("/api/persons/{persona}/contact-points"),
+        None,
+    )
+    .await;
+    assert_eq!(l.status, 200);
+}
+
+#[laravel::test]
+async fn scheda_organizzazione(app: laravel::Application) {
+    use serde_json::json;
+    let ctx = setup(&app).await;
+    let c = crate::common::login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let ente = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/organizations",
+        Some(json!({"name": "Comune di Sona"})),
+    )
+    .await;
+    let ente = ente.body["id"].as_str().unwrap().to_owned();
+    let scheda = call(&ctx, &c, "GET", &format!("/api/organizations/{ente}"), None).await;
+    assert_eq!(scheda.body["name"], "Comune di Sona");
+}

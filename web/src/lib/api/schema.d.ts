@@ -1509,6 +1509,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contact-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Nuovo recapito. Permesso `person.write`. */
+        post: operations["contact_points.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-points/{contact_point}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Modifica un recapito. Permesso `person.write`. */
+        put: operations["contact_points.update"];
+        post?: never;
+        /** Toglie un recapito. Permesso `person.write`. */
+        delete: operations["contact_points.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cost-centers": {
         parameters: {
             query?: never;
@@ -4722,9 +4757,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Scheda di un'organizzazione. Permesso `person.read`. */
+        get: operations["organizations.show"];
         /** Modifica un'organizzazione. Permesso `person.write`. */
         put: operations["organizations.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{organization}/contact-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recapiti di un'organizzazione. Permesso `person.read`. */
+        get: operations["contact_points.organization_index"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -5311,6 +5364,23 @@ export interface paths {
          *     dichiarazione. Permesso `person.write`.
          */
         post: operations["person_consents.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persons/{person}/contact-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recapiti di una persona. Permesso `person.read`. */
+        get: operations["contact_points.person_index"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9775,6 +9845,28 @@ export interface components {
             granted: boolean;
             /** Format: uuid */
             notice_id: string;
+        };
+        ContactPoint: {
+            /** Format: uuid */
+            id: string;
+            /** @description `email`, `phone`, `pec`, `website`, `social` o `other`. */
+            kind: string;
+            label?: string | null;
+            /** Format: int32 */
+            position: number;
+            value: string;
+        };
+        ContactPointInput: {
+            kind: string;
+            label?: string | null;
+            /** Format: uuid */
+            organization_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Il titolare: una persona oppure un'organizzazione, non entrambe. Ignorato in modifica.
+             */
+            person_id?: string | null;
+            value: string;
         };
         CostCenter: {
             /** Format: date */
@@ -17682,6 +17774,118 @@ export interface operations {
             };
         };
     };
+    "contact_points.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactPointInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationSaved"];
+                };
+            };
+            /** @description `contact.email_invalid`, `contact.phone_invalid`, `contact.url_invalid`, `contact.kind_invalid`, `contact.owner_invalid`, `contact.value_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "contact_points.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact_point: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactPointInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `contact.email_invalid`, `contact.phone_invalid`, `contact.url_invalid`, `contact.kind_invalid`, `contact.value_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "contact_points.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact_point: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tolto */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "cost_centers.index": {
         parameters: {
             query?: never;
@@ -24603,6 +24807,36 @@ export interface operations {
             };
         };
     };
+    "organizations.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "organizations.update": {
         parameters: {
             query?: never;
@@ -24624,6 +24858,36 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "contact_points.organization_index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactPoint"][];
+                };
             };
             /** @description `not_found` */
             404: {
@@ -25868,6 +26132,36 @@ export interface operations {
             };
             /** @description `consent.guardian_required`, `consent.declaration_required`, `enrollment.signature_not_allowed`, `notice.not_published` */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "contact_points.person_index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactPoint"][];
+                };
+            };
+            /** @description `not_found` */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

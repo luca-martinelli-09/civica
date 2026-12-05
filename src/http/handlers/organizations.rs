@@ -64,6 +64,18 @@ pub async fn index(
     Ok(Json(rows.into_iter().map(Organization::from).collect()))
 }
 
+/// Scheda di un'organizzazione. Permesso `person.read`.
+#[utoipa::path(get, path = "/organizations/{organization}", tag = "persons", params(("organization" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 200, body = Organization), (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn show(
+    current: CurrentAccount,
+    organization: models::Organization,
+) -> laravel::Result<Json<Organization>> {
+    current.authorize(OrganizationPolicy::view_any, ()).await?;
+    Ok(Json(organization.into()))
+}
+
 impl From<models::Organization> for Organization {
     fn from(o: models::Organization) -> Self {
         Self {

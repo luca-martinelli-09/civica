@@ -119,6 +119,18 @@ pub enum AppError {
     GuardianConsentRequired,
     #[error("il tipo di relazione chiede una persona oppure un'organizzazione")]
     RelationTargetMismatch,
+    #[error("email non valida")]
+    ContactEmailInvalid,
+    #[error("telefono non valido")]
+    ContactPhoneInvalid,
+    #[error("indirizzo web non valido")]
+    ContactUrlInvalid,
+    #[error("tipo di recapito sconosciuto")]
+    ContactKindInvalid,
+    #[error("il recapito vuole una persona oppure un'organizzazione")]
+    ContactOwnerInvalid,
+    #[error("serve il testo del recapito")]
+    ContactValueRequired,
     #[error(
         "per calcolare il codice fiscale servono nome, cognome, data, sesso e luogo di nascita"
     )]
@@ -402,6 +414,12 @@ impl AppError {
             Self::BirthDateRequired => "relationship.birth_date_required",
             Self::GuardianConsentRequired => "relationship.guardian_consent_required",
             Self::RelationTargetMismatch => "relation.target_mismatch",
+            Self::ContactEmailInvalid => "contact.email_invalid",
+            Self::ContactPhoneInvalid => "contact.phone_invalid",
+            Self::ContactUrlInvalid => "contact.url_invalid",
+            Self::ContactKindInvalid => "contact.kind_invalid",
+            Self::ContactOwnerInvalid => "contact.owner_invalid",
+            Self::ContactValueRequired => "contact.value_required",
             Self::TaxCodeDataMissing => "tax_code.data_missing",
             Self::PlaceUnknown => "tax_code.place_unknown",
             Self::TermUnknown => "term.unknown",
@@ -548,6 +566,12 @@ impl AppError {
             | Self::BirthDateRequired
             | Self::GuardianConsentRequired
             | Self::RelationTargetMismatch
+            | Self::ContactEmailInvalid
+            | Self::ContactPhoneInvalid
+            | Self::ContactUrlInvalid
+            | Self::ContactKindInvalid
+            | Self::ContactOwnerInvalid
+            | Self::ContactValueRequired
             | Self::TaxCodeDataMissing
             | Self::PlaceUnknown
             | Self::TermUnknown

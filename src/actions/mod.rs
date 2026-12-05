@@ -13,6 +13,7 @@ pub mod checks;
 pub mod conditions;
 pub mod config;
 pub mod consents;
+pub mod contacts;
 pub mod credit;
 pub mod custom_fields;
 pub mod document_files;
