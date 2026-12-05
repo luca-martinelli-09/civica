@@ -191,6 +191,8 @@
 	"error_project_statuses_incomplete": "At least one open and one closed status are needed.",
 	"error_project_status_duplicate": "Two statuses have the same name.",
 	"error_project_status_invalid": "Unknown status or invalid destination.",
+	"error_project_archived": "The project is archived.",
+	"error_task_status_invalid": "The status does not belong to the task's project.",
 	"error_contact_parties_required": "Add at least one person or organization.",
 	"error_contact_channel_invalid": "Choose a channel from the list.",
 	"error_contact_filter_invalid": "Use exactly one filter: person, organization or task.",

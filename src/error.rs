@@ -149,6 +149,10 @@ pub enum AppError {
     ContactChannelInvalid,
     #[error("serve un solo filtro: persona, organizzazione o cosa da fare")]
     ContactFilterInvalid,
+    #[error("il progetto è archiviato")]
+    ProjectArchived,
+    #[error("lo stato non è del progetto della cosa da fare")]
+    TaskStatusInvalid,
     #[error(
         "per calcolare il codice fiscale servono nome, cognome, data, sesso e luogo di nascita"
     )]
@@ -446,6 +450,8 @@ impl AppError {
             Self::ContactPartiesRequired => "contact.parties_required",
             Self::ContactChannelInvalid => "contact.channel_invalid",
             Self::ContactFilterInvalid => "contact.filter_invalid",
+            Self::ProjectArchived => "project.archived",
+            Self::TaskStatusInvalid => "task.status_invalid",
             Self::TaxCodeDataMissing => "tax_code.data_missing",
             Self::PlaceUnknown => "tax_code.place_unknown",
             Self::TermUnknown => "term.unknown",
@@ -606,6 +612,8 @@ impl AppError {
             | Self::ContactPartiesRequired
             | Self::ContactChannelInvalid
             | Self::ContactFilterInvalid
+            | Self::ProjectArchived
+            | Self::TaskStatusInvalid
             | Self::TaxCodeDataMissing
             | Self::PlaceUnknown
             | Self::TermUnknown

@@ -191,6 +191,8 @@
 	"error_project_statuses_incomplete": "Servono almeno uno stato aperto e uno chiuso.",
 	"error_project_status_duplicate": "Due stati hanno lo stesso nome.",
 	"error_project_status_invalid": "Stato sconosciuto o destinazione non valida.",
+	"error_project_archived": "Il progetto è archiviato.",
+	"error_task_status_invalid": "Lo stato non è del progetto della cosa da fare.",
 	"error_contact_parties_required": "Indica almeno una persona o un'organizzazione.",
 	"error_contact_channel_invalid": "Scegli un canale di contatto dell'elenco.",
 	"error_contact_filter_invalid": "Serve un solo filtro: persona, organizzazione o cosa da fare.",

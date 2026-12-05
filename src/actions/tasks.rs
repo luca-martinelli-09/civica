@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use uuid::Uuid;
 
+use crate::auth::CurrentAccount;
 use crate::error::AppError;
+use crate::permissions::{PROJECT_MANAGE, PROJECT_READ, has};
 use crate::sql::{Fetch as _, query};
 
 /// Stati predefiniti dell'ente: nome e categoria, nell'ordine.
@@ -54,14 +56,86 @@ pub(crate) async fn copy_default_statuses(project: Uuid) -> Result<(), AppError>
     Ok(())
 }
 
+/// Ha il permesso (e l'ente ha il back-office, che i permessi presuppongono).
+pub(crate) async fn holds(
+    current: &CurrentAccount,
+    permission: &'static str,
+) -> Result<bool, AppError> {
+    Ok(current.tenant.backoffice && has(current.id, permission).await?)
+}
+
+/// Vede la cosa da fare: chi ha `project.read`, o chi è tra gli assegnati.
+pub(crate) async fn can_see(current: &CurrentAccount, task: Uuid) -> Result<bool, AppError> {
+    if holds(current, PROJECT_READ).await? {
+        return Ok(true);
+    }
+    if !current.tenant.backoffice {
+        return Ok(false);
+    }
+    Ok(
+        query("select exists (select 1 from task_assignee where task_id = $1 and person_id = $2)")
+            .bind(task)
+            .bind(current.person_id)
+            .scalar_one()
+            .await?,
+    )
+}
+
+/// Ci lavora (modifica, sposta, allega, scrive nello storico): come `can_see`. Eliminarla e
+/// cambiarle progetto restano di `project.manage`.
+pub(crate) async fn can_work_on(current: &CurrentAccount, task: Uuid) -> Result<bool, AppError> {
+    can_see(current, task).await
+}
+
+/// Può gestire i progetti (eliminare cose da fare, cambiarne il progetto).
+pub(crate) async fn can_manage(current: &CurrentAccount) -> Result<bool, AppError> {
+    holds(current, PROJECT_MANAGE).await
+}
+
+/// Lo stato deve essere del progetto (o dell'ente se la cosa da fare non ha progetto).
+pub(crate) async fn check_status(project: Option<Uuid>, status: Uuid) -> Result<(), AppError> {
+    let ok: bool = query(
+        "select exists (select 1 from task_status where id = $1 and project_id is not distinct from $2)",
+    )
+    .bind(status)
+    .bind(project)
+    .scalar_one()
+    .await?;
+    if ok {
+        Ok(())
+    } else {
+        Err(AppError::TaskStatusInvalid)
+    }
+}
+
+/// Il primo stato aperto del progetto, o dell'ente se `project` è vuoto.
+pub(crate) async fn first_open_status(project: Option<Uuid>) -> Result<Uuid, AppError> {
+    if project.is_none() {
+        ensure_default_statuses().await?;
+    }
+    query(
+        "select id from task_status where project_id is not distinct from $1 and category = 'open'
+         order by position limit 1",
+    )
+    .bind(project)
+    .scalar_optional()
+    .await?
+    .ok_or(AppError::TaskStatusInvalid)
+}
+
 /// Sposta in `to` le cose da fare indicate da `filter` (una condizione su `task`, con `$2` per
-/// l'argomento): chiudere nella categoria `closed` mette `closed_at`, uscirne lo toglie.
+/// l'argomento): chiudere nella categoria `closed` mette `closed_at` e `closed_by_person_id`
+/// (la persona dell'account che agisce), uscirne li toglie.
 async fn move_where(filter: &str, arg: Uuid, to: Uuid) -> Result<(), AppError> {
-    // SQL: `closed_at` segue la categoria dello stato di arrivo, in una sola istruzione
+    // SQL: `closed_*` seguono la categoria dello stato di arrivo, in una sola istruzione
     crate::sql::query_built(&format!(
         "update task set status_id = $1,
              closed_at = case when (select category from task_status where id = $1) = 'closed'
-                              then coalesce(closed_at, now()) end
+                              then coalesce(closed_at, now()) end,
+             closed_by_person_id = case when (select category from task_status where id = $1) = 'closed'
+                              then coalesce(closed_by_person_id,
+                                   (select person_id from account
+                                    where id = nullif(current_setting('app.account_id', true), '')::uuid)) end
          where {filter}"
     ))
     .bind(to)
@@ -72,9 +146,51 @@ async fn move_where(filter: &str, arg: Uuid, to: Uuid) -> Result<(), AppError> {
 }
 
 /// Sposta una cosa da fare in un altro stato, impostando o togliendo `closed_at`.
-#[allow(dead_code)] // lo usano le mosse delle cose da fare (Task 8)
-pub(crate) async fn move_task(task: Uuid, to: Uuid) -> Result<(), AppError> {
+async fn move_task(task: Uuid, to: Uuid) -> Result<(), AppError> {
     move_where("id = $2", task, to).await
+}
+
+/// Numera da 0 le cose da fare di una colonna nell'ordine dato.
+async fn renumber(ids: Vec<Uuid>) -> Result<(), AppError> {
+    query(
+        "update task t set position = (v.pos - 1)::int
+         from unnest($1::uuid[]) with ordinality as v(id, pos) where t.id = v.id",
+    )
+    .bind(ids)
+    .exec()
+    .await?;
+    Ok(())
+}
+
+async fn column(status: Uuid, except: Uuid) -> Result<Vec<Uuid>, AppError> {
+    Ok(query(
+        "select id from task where status_id = $1 and id <> $2 order by position, created_at, id",
+    )
+    .bind(status)
+    .bind(except)
+    .scalar_all()
+    .await?)
+}
+
+/// Mette la cosa da fare nella colonna `status` alla `position` (oltre la fine: in fondo) e
+/// rinumera da 0 la colonna di arrivo e quella di partenza; cambiare stato imposta o toglie
+/// `closed_at`. Lo stato deve essere del progetto della cosa da fare.
+pub(crate) async fn move_to(task: Uuid, status: Uuid, position: i32) -> Result<(), AppError> {
+    let (project, from): (Option<Uuid>, Uuid) =
+        query("select project_id, status_id from task where id = $1")
+            .bind(task)
+            .one::<(Option<Uuid>, Uuid)>()
+            .await?;
+    check_status(project, status).await?;
+    move_task(task, status).await?;
+    let mut ids = column(status, task).await?;
+    ids.insert((position.max(0) as usize).min(ids.len()), task);
+    renumber(ids).await?;
+    if from != status {
+        let rest = column(from, task).await?;
+        renumber(rest).await?;
+    }
+    Ok(())
 }
 
 /// Sposta tutte le cose da fare di uno stato in un altro.

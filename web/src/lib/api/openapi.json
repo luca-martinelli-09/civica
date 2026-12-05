@@ -4635,7 +4635,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Contatti di una persona, di un'organizzazione o legati a una cosa da fare (un solo filtro),\ndal più recente. Permesso `person.read`.",
+        "summary": "Contatti di una persona, di un'organizzazione o legati a una cosa da fare (un solo filtro),\ndal più recente. Permesso `person.read`; per una cosa da fare basta vederla (`project.read` o\nessere assegnati).",
         "operationId": "contact_logs.index",
         "parameters": [
           {
@@ -4710,7 +4710,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Registra un contatto. Permesso `person.write`.",
+        "summary": "Registra un contatto. Permesso `person.write`, o lavorare sulla cosa da fare indicata.",
         "operationId": "contact_logs.store",
         "requestBody": {
           "content": {
@@ -4766,7 +4766,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Modifica un contatto; le parti indicate sostituiscono le precedenti. Permesso `person.write`.",
+        "summary": "Modifica un contatto; le parti indicate sostituiscono le precedenti. Permesso `person.write`,\no lavorare sulla cosa da fare del contatto.",
         "operationId": "contact_logs.update",
         "parameters": [
           {
@@ -4824,7 +4824,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Toglie un contatto. Permesso `person.write`.",
+        "summary": "Toglie un contatto. Permesso `person.write`, o lavorare sulla sua cosa da fare.",
         "operationId": "contact_logs.destroy",
         "parameters": [
           {
@@ -26372,6 +26372,116 @@
         ]
       }
     },
+    "/task-files/{task_file}": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Il file, da vedere nel browser. Permesso `project.read` o essere tra gli assegnati.",
+        "operationId": "task_files.show",
+        "parameters": [
+          {
+            "name": "task_file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Toglie un allegato. Permesso `project.read` o essere tra gli assegnati.",
+        "operationId": "task_files.destroy",
+        "parameters": [
+          {
+            "name": "task_file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/task-statuses": {
       "get": {
         "tags": [
@@ -26442,6 +26552,560 @@
           },
           "403": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/tasks": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "L'elenco delle cose da fare. Con `mine=true` le mie non chiuse, senza permessi; con\n`project_id` serve `project.read`; per `person_id` o `organization_id` basta `person.read`\n(la persona deve essere nella portata dell'account) ma si vedono solo le cose da fare in cui\nsono assegnato.",
+        "operationId": "project_tasks.index",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "description": "`true`: le mie cose da fare non chiuse.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "person_id",
+            "in": "query",
+            "description": "Le cose da fare che citano la persona.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "organization_id",
+            "in": "query",
+            "description": "Le cose da fare che citano l'organizzazione.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskSummary"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Nuova cosa da fare, in fondo alla colonna. Permesso `project.read`, o `person.write` se è\nsenza progetto.",
+        "operationId": "project_tasks.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`project.archived`, `task.status_invalid`, `structure.name_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/tasks/{task}": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Una cosa da fare con descrizione, contatti con i recapiti e allegati. Permesso `project.read`\no essere tra gli assegnati.",
+        "operationId": "project_tasks.show",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Modifica tutti i campi. Permesso `project.read` o essere tra gli assegnati; il progetto lo\ncambia solo `project.manage`. Cambiare progetto o stato mette la cosa da fare in fondo alla colonna.",
+        "operationId": "project_tasks.update",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvata"
+          },
+          "400": {
+            "description": "`project.archived`, `task.status_invalid`, `structure.name_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Toglie la cosa da fare, con i suoi allegati. Permesso `project.manage`.",
+        "operationId": "project_tasks.destroy",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Tolta"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/tasks/{task}/files": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "I file della cosa da fare. Permesso `project.read` o essere tra gli assegnati.",
+        "operationId": "task_files.index",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskFileInfo"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Aggiunge un allegato (il file nel corpo). Permesso `project.read` o essere tra gli assegnati.",
+        "operationId": "task_files.store",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Nome del file, come l'ha scelto chi carica.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`document.file_invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/tasks/{task}/move": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Mette la cosa da fare in una colonna a un posto, e rinumera la colonna. Chiudere imposta\n`closed_at` e chi l'ha chiusa. Permesso `project.read` o essere tra gli assegnati.",
+        "operationId": "project_tasks.move_to",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Spostata"
+          },
+          "400": {
+            "description": "`task.status_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
             "content": {
               "application/json": {
                 "schema": {
@@ -31957,6 +32621,48 @@
           }
         }
       },
+      "ContactDetail": {
+        "type": "object",
+        "description": "Un contatto citato con i suoi recapiti (vuoti se la persona è fuori dalla portata dell'account).",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "contact_points"
+        ],
+        "properties": {
+          "contact_points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactPoint"
+            }
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Email e telefono principali."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`person` o `organization`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ContactLog": {
         "type": "object",
         "required": [
@@ -32150,6 +32856,28 @@
             "description": "Il titolare: una persona oppure un'organizzazione, non entrambe. Ignorato in modifica."
           },
           "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ContactRef": {
+        "type": "object",
+        "description": "Un contatto citato: una persona o un'organizzazione.",
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`person` o `organization`."
+          },
+          "name": {
             "type": "string"
           }
         }
@@ -37678,6 +38406,24 @@
           }
         }
       },
+      "MoveInput": {
+        "type": "object",
+        "required": [
+          "status_id",
+          "position"
+        ],
+        "properties": {
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Il posto nella colonna, da 0; oltre la fine vale in fondo."
+          },
+          "status_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "Movement": {
         "type": "object",
         "required": [
@@ -37821,6 +38567,23 @@
       },
       "MyRole": {
         "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "Named": {
+        "type": "object",
+        "description": "Una persona, con il nome.",
         "required": [
           "id",
           "name"
@@ -45700,6 +46463,271 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "TaskDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status_id",
+          "status_name",
+          "category",
+          "overdue",
+          "position",
+          "created_at",
+          "assignees",
+          "contacts",
+          "files"
+        ],
+        "properties": {
+          "assignees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            }
+          },
+          "category": {
+            "type": "string"
+          },
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactDetail"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskFileInfo"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "project_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status_name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskFileInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "file_name",
+          "content_type",
+          "size_bytes",
+          "created_at"
+        ],
+        "properties": {
+          "content_type": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TaskInput": {
+        "type": "object",
+        "required": [
+          "title",
+          "assignees",
+          "persons",
+          "organizations"
+        ],
+        "properties": {
+          "assignees": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "organizations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "persons": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il progetto; vuoto per la lista dell'ente. In modifica cambia solo con `project.manage`."
+          },
+          "status_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Uno stato del progetto (o dell'ente); se manca, il primo aperto (in modifica, lo stato attuale)."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status_id",
+          "status_name",
+          "category",
+          "overdue",
+          "position",
+          "assignees",
+          "contacts"
+        ],
+        "properties": {
+          "assignees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            }
+          },
+          "category": {
+            "type": "string",
+            "description": "`open`, `waiting` o `closed`."
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactRef"
+            }
+          },
+          "due_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Con scadenza passata e non chiusa."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "project_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status_name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

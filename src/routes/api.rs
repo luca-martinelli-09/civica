@@ -53,20 +53,21 @@ use crate::http::handlers::{
     portal_fiscal_documents, portal_loan_requests, portal_offer_notices, portal_offers,
     portal_payments, portal_people, portal_person_documents, portal_recoveries, portal_register,
     portal_safeguarding_reports, portal_tax_summary, practice_types, practices, price_lists,
-    price_rules, profiles, projects, public_access_recoveries, public_bookable_spaces,
-    public_booking_payments, public_booking_slots, public_bookings, public_cards, public_checkin,
-    public_documents, public_exports, public_offers, public_space_slots, public_transparency,
-    public_unsubscribes, public_widget_origins, public_widgets, recovery_grants, relation_types,
-    relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
-    roles, safeguarding, safeguarding_channels, safeguarding_officers, safeguarding_reports,
-    search, seasons, section_revenue, sessions, signups, site, space_booking_settings,
-    space_bookings, space_checkin_lists, space_closures, space_occupations, space_slots, spaces,
-    sso_dev, sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds,
-    standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure,
-    support_accesses, tags, task_statuses, tax_codes, tax_rules, tax_summaries, teaching,
-    template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
-    trashed_persons, two_factor, two_factor_recovery_codes, unit_types, units, volunteer_coverage,
-    webhooks, widget_origins, widgets,
+    price_rules, profiles, project_tasks, projects, public_access_recoveries,
+    public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
+    public_cards, public_checkin, public_documents, public_exports, public_offers,
+    public_space_slots, public_transparency, public_unsubscribes, public_widget_origins,
+    public_widgets, recovery_grants, relation_types, relationship_types, resolved_terms,
+    revenue_categories, revenue_natures, role_assignments, roles, safeguarding,
+    safeguarding_channels, safeguarding_officers, safeguarding_reports, search, seasons,
+    section_revenue, sessions, signups, site, space_booking_settings, space_bookings,
+    space_checkin_lists, space_closures, space_occupations, space_slots, spaces, sso_dev,
+    sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds, standing_group_members,
+    standing_groups, stripe_onboardings, stripe_webhooks, structure, support_accesses, tags,
+    task_files, task_statuses, tax_codes, tax_rules, tax_summaries, teaching, template_texts,
+    tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons,
+    two_factor, two_factor_recovery_codes, unit_types, units, volunteer_coverage, webhooks,
+    widget_origins, widgets,
 };
 use crate::*;
 
@@ -237,6 +238,15 @@ fn project_routes() -> Api {
         .routes(routes!(projects::show, projects::update))
         .routes(routes!(projects::update_statuses))
         .routes(routes!(task_statuses::index, task_statuses::update))
+        .routes(routes!(project_tasks::index, project_tasks::store))
+        .routes(routes!(
+            project_tasks::show,
+            project_tasks::update,
+            project_tasks::destroy
+        ))
+        .routes(routes!(project_tasks::move_to))
+        .routes(routes!(task_files::index, task_files::store))
+        .routes(routes!(task_files::show, task_files::destroy))
 }
 
 /// Inventario, consegne e inventari periodici (F9).

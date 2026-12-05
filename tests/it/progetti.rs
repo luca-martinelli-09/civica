@@ -452,3 +452,678 @@ async fn stati_coerenti_e_nomi_riusabili(app: laravel::Application) {
     let n = names(&detail.body["statuses"]);
     assert!(n.contains(&"Fatto") && n.contains(&"In corso"), "{n:?}");
 }
+
+// ---- Cose da fare ----
+
+/// Una persona con un account attivo e, se `perms` non è vuoto, un ruolo con quei permessi.
+/// Restituisce l'id della persona e il cookie di sessione.
+async fn account(ctx: &Ctx, a: &str, first: &str, perms: &[&str]) -> (String, String) {
+    let email = format!("{}@example.org", first.to_lowercase());
+    let person = call(
+        ctx,
+        a,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": first, "last_name": "Prova", "email": email})),
+    )
+    .await;
+    let person = person.body["id"].as_str().unwrap().to_owned();
+    let invite = call(
+        ctx,
+        a,
+        "POST",
+        "/api/accounts/invitations",
+        Some(json!({"person_id": person})),
+    )
+    .await;
+    let account = Uuid::parse_str(invite.body["account_id"].as_str().unwrap()).unwrap();
+    let mut tx = begin(&ctx.pool, tenant(ctx).await).await.unwrap();
+    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
+        .bind(account)
+        .bind(app::auth::hash_password("password-di-prova").await.unwrap())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    if !perms.is_empty() {
+        let reach = if first == "Rita" { "own" } else { "all" };
+        let role = call(
+            ctx,
+            a,
+            "POST",
+            "/api/roles",
+            Some(
+                json!({"key": format!("r-{}", first.to_lowercase()), "name": first,
+                        "reach": reach, "permissions": perms}),
+            ),
+        )
+        .await;
+        assert!(role.status.is_success(), "{}", role.body);
+        let r = call(
+            ctx,
+            a,
+            "POST",
+            "/api/role-assignments",
+            Some(json!({"account_id": account, "role_id": role.body["id"]})),
+        )
+        .await;
+        assert!(r.status.is_success(), "{}", r.body);
+    }
+    let cookie = login(&ctx.app, &ctx.a, &email, "password-di-prova")
+        .await
+        .session_cookie
+        .unwrap();
+    (person, cookie)
+}
+
+async fn new_project(ctx: &Ctx, c: &str, name: &str) -> (String, Value) {
+    let p = call(ctx, c, "POST", "/api/projects", Some(json!({"name": name}))).await;
+    assert_eq!(p.status, StatusCode::CREATED, "{}", p.body);
+    let p = p.body["id"].as_str().unwrap().to_owned();
+    let d = call(ctx, c, "GET", &format!("/api/projects/{p}"), None).await;
+    (p, d.body["statuses"].clone())
+}
+
+fn task_body(project: Option<&str>, title: &str, assignees: &[&str], persons: &[&str]) -> Value {
+    json!({"project_id": project, "title": title, "assignees": assignees,
+           "persons": persons, "organizations": []})
+}
+
+async fn new_task(ctx: &Ctx, c: &str, body: Value) -> String {
+    let t = call(ctx, c, "POST", "/api/tasks", Some(body)).await;
+    assert_eq!(t.status, StatusCode::CREATED, "{}", t.body);
+    t.body["id"].as_str().unwrap().to_owned()
+}
+
+/// Corpo grezzo (un allegato) e risposta con stato, tipo e byte.
+async fn raw(
+    ctx: &Ctx,
+    cookie: &str,
+    method: &str,
+    path: &str,
+    body: &'static [u8],
+) -> (StatusCode, Vec<u8>) {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let req = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::HOST, format!("{}.localhost", ctx.a))
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .body(Body::from(body))
+        .unwrap();
+    let res = ctx.app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    (
+        status,
+        res.into_body().collect().await.unwrap().to_bytes().to_vec(),
+    )
+}
+
+const PDF: &[u8] = b"%PDF-1.4\n% allegato di prova\n%%EOF\n";
+
+#[laravel::test]
+async fn cose_da_fare(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let a = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (project, statuses) = new_project(&ctx, &a, "Sagra").await;
+    let fatto = status_id(&statuses, "Fatto");
+    let (carla, c) = account(&ctx, &a, "Carla", &[]).await;
+    let (dario, _) = account(&ctx, &a, "Dario", &[]).await;
+    let rosa = call(
+        &ctx,
+        &a,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Rosa", "last_name": "Contatto"})),
+    )
+    .await;
+    let rosa = rosa.body["id"].as_str().unwrap().to_owned();
+    let phone = call(
+        &ctx,
+        &a,
+        "POST",
+        "/api/contact-points",
+        Some(json!({"person_id": rosa, "kind": "phone", "value": "+393331234567"})),
+    )
+    .await;
+    assert_eq!(phone.status, StatusCode::CREATED, "{}", phone.body);
+
+    let t1 = new_task(
+        &ctx,
+        &a,
+        task_body(
+            Some(&project),
+            "Chiamare il Comune",
+            &[&carla, &dario],
+            &[&rosa],
+        ),
+    )
+    .await;
+    let t2 = new_task(&ctx, &a, task_body(Some(&project), "Altra cosa", &[], &[])).await;
+
+    // il volontario assegnato la vede fra le sue
+    let mine = call(&ctx, &c, "GET", "/api/tasks?mine=true", None).await;
+    assert_eq!(mine.status, StatusCode::OK, "{}", mine.body);
+    assert_eq!(mine.body.as_array().unwrap().len(), 1, "{}", mine.body);
+    assert_eq!(mine.body[0]["id"], t1.as_str());
+    assert_eq!(mine.body[0]["assignees"].as_array().unwrap().len(), 2);
+    assert_eq!(mine.body[0]["project_name"], "Sagra");
+    // la apre, con i recapiti del contatto citato anche senza `person.read`
+    let open = call(&ctx, &c, "GET", &format!("/api/tasks/{t1}"), None).await;
+    assert_eq!(open.status, StatusCode::OK, "{}", open.body);
+    let contact = &open.body["contacts"][0];
+    assert_eq!(contact["name"], "Rosa Contatto");
+    assert_eq!(contact["kind"], "person");
+    assert_eq!(contact["contact_points"][0]["kind"], "phone");
+    assert_eq!(contact["contact_points"][0]["value"], "+393331234567");
+    let no_card = call(&ctx, &c, "GET", &format!("/api/persons/{rosa}"), None).await;
+    assert_eq!(no_card.status, StatusCode::FORBIDDEN);
+    // non vede il progetto né le altre cose da fare, né l'elenco generale
+    for path in [
+        format!("/api/projects/{project}"),
+        format!("/api/tasks/{t2}"),
+        "/api/tasks".to_owned(),
+        format!("/api/tasks?project_id={project}"),
+        format!("/api/tasks/{t2}/files"),
+    ] {
+        let r = call(&ctx, &c, "GET", &path, None).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{path} {}", r.body);
+    }
+    let del = call(&ctx, &c, "DELETE", &format!("/api/tasks/{t1}"), None).await;
+    assert_eq!(del.status, StatusCode::FORBIDDEN);
+
+    // modifica tutto, ma non il progetto
+    let mut edit = task_body(
+        Some(&project),
+        "Chiamare il Comune di Sona",
+        &[&carla],
+        &[&rosa],
+    );
+    edit["due_on"] = json!("2027-01-12");
+    let put = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/tasks/{t1}"),
+        Some(edit.clone()),
+    )
+    .await;
+    assert_eq!(put.status, StatusCode::NO_CONTENT, "{}", put.body);
+    let mut away = edit.clone();
+    away["project_id"] = Value::Null;
+    let put = call(&ctx, &c, "PUT", &format!("/api/tasks/{t1}"), Some(away)).await;
+    assert_eq!(put.status, StatusCode::FORBIDDEN, "{}", put.body);
+    let open = call(&ctx, &c, "GET", &format!("/api/tasks/{t1}"), None).await;
+    assert_eq!(open.body["title"], "Chiamare il Comune di Sona");
+    assert_eq!(open.body["due_on"], "2027-01-12");
+    assert_eq!(open.body["assignees"].as_array().unwrap().len(), 1);
+
+    // storico: con `task_id` sì, senza no, e solo con le persone di quella cosa da fare
+    let log = |task: Value, persons: Vec<&str>| {
+        json!({"channel": "phone", "subject": "Telefonata", "task_id": task,
+               "persons": persons, "organizations": []})
+    };
+    let ok = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/contact-logs",
+        Some(log(json!(t1), vec![&rosa])),
+    )
+    .await;
+    assert_eq!(ok.status, StatusCode::CREATED, "{}", ok.body);
+    let no_task = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/contact-logs",
+        Some(log(Value::Null, vec![&rosa])),
+    )
+    .await;
+    assert_eq!(no_task.status, StatusCode::FORBIDDEN);
+    let stranger = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/contact-logs",
+        Some(log(json!(t1), vec![&dario])),
+    )
+    .await;
+    assert_eq!(stranger.status, StatusCode::FORBIDDEN, "{}", stranger.body);
+    let other_task = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/contact-logs",
+        Some(log(json!(t2), vec![&rosa])),
+    )
+    .await;
+    assert_eq!(other_task.status, StatusCode::FORBIDDEN);
+    let logs = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/contact-logs?task_id={t1}"),
+        None,
+    )
+    .await;
+    assert_eq!(logs.status, StatusCode::OK, "{}", logs.body);
+    assert_eq!(logs.body.as_array().unwrap().len(), 1);
+    let by_person = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/contact-logs?person_id={rosa}"),
+        None,
+    )
+    .await;
+    assert_eq!(by_person.status, StatusCode::FORBIDDEN);
+    let log_id = ok.body["id"].as_str().unwrap();
+    let del = call(
+        &ctx,
+        &c,
+        "DELETE",
+        &format!("/api/contact-logs/{log_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(del.status, StatusCode::NO_CONTENT, "{}", del.body);
+
+    // allegati: PDF caricato e riletto uguale, un file di testo no
+    let up = raw(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/tasks/{t1}/files?name=verbale.pdf"),
+        PDF,
+    )
+    .await;
+    assert_eq!(
+        up.0,
+        StatusCode::CREATED,
+        "{:?}",
+        String::from_utf8_lossy(&up.1)
+    );
+    let file: Value = serde_json::from_slice(&up.1).unwrap();
+    let file = file["id"].as_str().unwrap().to_owned();
+    let got = raw(&ctx, &c, "GET", &format!("/api/task-files/{file}"), b"").await;
+    assert_eq!((got.0, got.1.as_slice()), (StatusCode::OK, PDF));
+    let list = call(&ctx, &c, "GET", &format!("/api/tasks/{t1}/files"), None).await;
+    assert_eq!(list.body[0]["file_name"], "verbale.pdf");
+    let text = raw(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/tasks/{t1}/files?name=a.txt"),
+        b"solo testo",
+    )
+    .await;
+    assert_eq!(text.0, StatusCode::BAD_REQUEST);
+    let text: Value = serde_json::from_slice(&text.1).unwrap();
+    assert_eq!(text["error"]["code"], "document.file_invalid");
+    let admin_file = raw(&ctx, &a, "GET", &format!("/api/task-files/{file}"), b"").await;
+    assert_eq!(admin_file.0, StatusCode::OK);
+
+    // la sposta in "Fatto": `closed_at` e chi l'ha chiusa
+    let mv = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/tasks/{t1}/move"),
+        Some(json!({"status_id": fatto, "position": 0})),
+    )
+    .await;
+    assert_eq!(mv.status, StatusCode::NO_CONTENT, "{}", mv.body);
+    let open = call(&ctx, &c, "GET", &format!("/api/tasks/{t1}"), None).await;
+    assert_eq!(open.body["category"], "closed");
+    assert!(open.body["closed_at"].is_string(), "{}", open.body);
+    let mut tx = begin(&ctx.pool, tenant(&ctx).await).await.unwrap();
+    let by: Option<Uuid> = sqlx::query_scalar("select closed_by_person_id from task where id = $1")
+        .bind(Uuid::parse_str(&t1).unwrap())
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    tx.rollback().await.unwrap();
+    assert_eq!(by, Some(Uuid::parse_str(&carla).unwrap()));
+    let mine = call(&ctx, &c, "GET", "/api/tasks?mine=true", None).await;
+    assert_eq!(
+        mine.body.as_array().unwrap().len(),
+        0,
+        "chiusa: non più fra le mie"
+    );
+    // e riaperta, si svuotano
+    let da_fare = status_id(&statuses, "Da fare");
+    call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/tasks/{t1}/move"),
+        Some(json!({"status_id": da_fare, "position": 0})),
+    )
+    .await;
+    let open = call(&ctx, &a, "GET", &format!("/api/tasks/{t1}"), None).await;
+    assert!(open.body["closed_at"].is_null(), "{}", open.body);
+
+    // tolto dagli assegnati, non la vede più
+    let mut without = edit;
+    without["assignees"] = json!([dario]);
+    let put = call(&ctx, &a, "PUT", &format!("/api/tasks/{t1}"), Some(without)).await;
+    assert_eq!(put.status, StatusCode::NO_CONTENT, "{}", put.body);
+    for path in [
+        format!("/api/tasks/{t1}"),
+        format!("/api/task-files/{file}"),
+    ] {
+        let r = call(&ctx, &c, "GET", &path, None).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}");
+    }
+    let mine = call(&ctx, &c, "GET", "/api/tasks?mine=true", None).await;
+    assert_eq!(mine.body.as_array().unwrap().len(), 0);
+}
+
+#[laravel::test]
+async fn ordine_nelle_colonne(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let a = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (project, statuses) = new_project(&ctx, &a, "Concerto").await;
+    let mut ids = vec![];
+    for n in 1..=5 {
+        ids.push(
+            new_task(
+                &ctx,
+                &a,
+                task_body(Some(&project), &n.to_string(), &[], &[]),
+            )
+            .await,
+        );
+    }
+    let order = |res: &Resp| -> Vec<(String, i64)> {
+        res.body
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                (
+                    t["title"].as_str().unwrap().to_owned(),
+                    t["position"].as_i64().unwrap(),
+                )
+            })
+            .collect()
+    };
+    let list = |status: &str| {
+        let (ctx, a, project, status) = (&ctx, a.clone(), project.clone(), status.to_owned());
+        async move {
+            let r = call(
+                ctx,
+                &a,
+                "GET",
+                &format!("/api/tasks?project_id={project}"),
+                None,
+            )
+            .await;
+            let filtered: Vec<Value> = r
+                .body
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|t| t["status_id"] == status.as_str())
+                .cloned()
+                .collect();
+            Resp {
+                body: Value::Array(filtered),
+                ..r
+            }
+        }
+    };
+    let da_fare = status_id(&statuses, "Da fare");
+    let start = list(&da_fare).await;
+    assert_eq!(
+        order(&start),
+        (1..=5).map(|n| (n.to_string(), n - 1)).collect::<Vec<_>>()
+    );
+    let mv = call(
+        &ctx,
+        &a,
+        "POST",
+        &format!("/api/tasks/{}/move", ids[4]),
+        Some(json!({"status_id": da_fare, "position": 0})),
+    )
+    .await;
+    assert_eq!(mv.status, StatusCode::NO_CONTENT, "{}", mv.body);
+    let after = list(&da_fare).await;
+    let expected: Vec<(String, i64)> = ["5", "1", "2", "3", "4"]
+        .iter()
+        .enumerate()
+        .map(|(i, t)| (t.to_string(), i as i64))
+        .collect();
+    assert_eq!(order(&after), expected);
+
+    // in un'altra colonna: la partenza si rinumera senza buchi
+    let in_corso = status_id(&statuses, "In corso");
+    let mv = call(
+        &ctx,
+        &a,
+        "POST",
+        &format!("/api/tasks/{}/move", ids[2]),
+        Some(json!({"status_id": in_corso, "position": 7})),
+    )
+    .await;
+    assert_eq!(mv.status, StatusCode::NO_CONTENT, "{}", mv.body);
+    let left = list(&da_fare).await;
+    assert_eq!(
+        order(&left),
+        [("5", 0), ("1", 1), ("2", 2), ("4", 3)]
+            .map(|(t, p)| (t.to_owned(), p))
+            .to_vec()
+    );
+    let arrived = list(&in_corso).await;
+    assert_eq!(order(&arrived), vec![("3".to_owned(), 0)]);
+    // uno stato di un altro progetto non vale
+    let (_, other) = new_project(&ctx, &a, "Altro").await;
+    let bad = call(
+        &ctx,
+        &a,
+        "POST",
+        &format!("/api/tasks/{}/move", ids[0]),
+        Some(json!({"status_id": status_id(&other, "Fatto"), "position": 0})),
+    )
+    .await;
+    assert_eq!(bad.body["error"]["code"], "task.status_invalid");
+}
+
+#[laravel::test]
+async fn progetto_archiviato_e_stati_sbagliati(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let a = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (project, statuses) = new_project(&ctx, &a, "Vecchio").await;
+    let (_, other) = new_project(&ctx, &a, "Nuovo").await;
+    // lo stato di un altro progetto, o uno del progetto per una cosa senza progetto
+    let mut body = task_body(Some(&project), "X", &[], &[]);
+    body["status_id"] = json!(status_id(&other, "Da fare"));
+    let bad = call(&ctx, &a, "POST", "/api/tasks", Some(body)).await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+    assert_eq!(bad.body["error"]["code"], "task.status_invalid");
+    let mut body = task_body(None, "X", &[], &[]);
+    body["status_id"] = json!(status_id(&statuses, "Da fare"));
+    let bad = call(&ctx, &a, "POST", "/api/tasks", Some(body)).await;
+    assert_eq!(bad.body["error"]["code"], "task.status_invalid");
+    // senza progetto: stati dell'ente
+    let free = new_task(&ctx, &a, task_body(None, "Libera", &[], &[])).await;
+    let open = call(&ctx, &a, "GET", &format!("/api/tasks/{free}"), None).await;
+    assert_eq!(open.body["status_name"], "Da fare");
+    assert!(open.body["project_id"].is_null());
+    // cambiare progetto porta nello stato aperto del nuovo
+    let mut moved = task_body(Some(&project), "Libera", &[], &[]);
+    moved["status_id"] = Value::Null;
+    let put = call(&ctx, &a, "PUT", &format!("/api/tasks/{free}"), Some(moved)).await;
+    assert_eq!(put.status, StatusCode::NO_CONTENT, "{}", put.body);
+    let open = call(&ctx, &a, "GET", &format!("/api/tasks/{free}"), None).await;
+    assert_eq!(open.body["project_id"], project.as_str());
+    assert_eq!(open.body["status_name"], "Da fare");
+
+    let put = call(
+        &ctx,
+        &a,
+        "PUT",
+        &format!("/api/projects/{project}"),
+        Some(json!({"name": "Vecchio", "archived": true})),
+    )
+    .await;
+    assert_eq!(put.status, StatusCode::NO_CONTENT);
+    let bad = call(
+        &ctx,
+        &a,
+        "POST",
+        "/api/tasks",
+        Some(task_body(Some(&project), "Y", &[], &[])),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+    assert_eq!(bad.body["error"]["code"], "project.archived");
+}
+
+#[laravel::test]
+async fn permessi_delle_cose_da_fare(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let a = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (project, _) = new_project(&ctx, &a, "Festa").await;
+    let (_, reader) = account(&ctx, &a, "Lia", &["project.read"]).await;
+    let (_, writer) = account(&ctx, &a, "Gino", &["person.write"]).await;
+    let (_, viewer) = account(&ctx, &a, "Pia", &["person.read"]).await;
+    let (_, nobody) = account(&ctx, &a, "Ugo", &[]).await;
+    let t = new_task(&ctx, &a, task_body(Some(&project), "Palco", &[], &[])).await;
+
+    // con `project.read` si lavora, ma non si elimina né si cambia progetto
+    let own = new_task(&ctx, &reader, task_body(Some(&project), "Sedie", &[], &[])).await;
+    let put = call(
+        &ctx,
+        &reader,
+        "PUT",
+        &format!("/api/tasks/{own}"),
+        Some(task_body(Some(&project), "Sedie e tavoli", &[], &[])),
+    )
+    .await;
+    assert_eq!(put.status, StatusCode::NO_CONTENT, "{}", put.body);
+    let away = call(
+        &ctx,
+        &reader,
+        "PUT",
+        &format!("/api/tasks/{own}"),
+        Some(task_body(None, "Sedie", &[], &[])),
+    )
+    .await;
+    assert_eq!(away.status, StatusCode::FORBIDDEN);
+    let del = call(&ctx, &reader, "DELETE", &format!("/api/tasks/{own}"), None).await;
+    assert_eq!(del.status, StatusCode::FORBIDDEN);
+    let all = call(&ctx, &reader, "GET", "/api/tasks", None).await;
+    assert_eq!(all.body.as_array().unwrap().len(), 2);
+    // con `person.write` solo senza progetto
+    let free = call(
+        &ctx,
+        &writer,
+        "POST",
+        "/api/tasks",
+        Some(task_body(None, "Da lista", &[], &[])),
+    )
+    .await;
+    assert_eq!(free.status, StatusCode::CREATED, "{}", free.body);
+    let with = call(
+        &ctx,
+        &writer,
+        "POST",
+        "/api/tasks",
+        Some(task_body(Some(&project), "No", &[], &[])),
+    )
+    .await;
+    assert_eq!(with.status, StatusCode::FORBIDDEN);
+    let see = call(&ctx, &writer, "GET", &format!("/api/tasks/{t}"), None).await;
+    assert_eq!(see.status, StatusCode::FORBIDDEN);
+    // `person.read` da solo non apre le cose da fare altrui
+    let p = call(
+        &ctx,
+        &viewer,
+        "GET",
+        &format!("/api/tasks?person_id={}", Uuid::new_v4()),
+        None,
+    )
+    .await;
+    assert_eq!(p.status, StatusCode::NOT_FOUND);
+    let see = call(&ctx, &viewer, "GET", &format!("/api/tasks/{t}"), None).await;
+    assert_eq!(see.status, StatusCode::FORBIDDEN);
+    // senza permessi: le proprie (nessuna), il resto no
+    let mine = call(&ctx, &nobody, "GET", "/api/tasks?mine=true", None).await;
+    assert_eq!(mine.status, StatusCode::OK);
+    let create = call(
+        &ctx,
+        &nobody,
+        "POST",
+        "/api/tasks",
+        Some(task_body(None, "No", &[], &[])),
+    )
+    .await;
+    assert_eq!(create.status, StatusCode::FORBIDDEN);
+    // l'amministratrice elimina
+    let del = call(&ctx, &a, "DELETE", &format!("/api/tasks/{t}"), None).await;
+    assert_eq!(del.status, StatusCode::NO_CONTENT, "{}", del.body);
+    let gone = call(&ctx, &a, "GET", &format!("/api/tasks/{t}"), None).await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+}
+
+#[laravel::test]
+async fn assegnata_fuori_portata_senza_recapiti(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let a = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    // ruolo limitato ai propri: la persona citata è fuori portata
+    let (rita, c) = account(&ctx, &a, "Rita", &["person.read"]).await;
+    let rosa = call(
+        &ctx,
+        &a,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Rosa", "last_name": "Fuori"})),
+    )
+    .await;
+    let rosa = rosa.body["id"].as_str().unwrap().to_owned();
+    call(
+        &ctx,
+        &a,
+        "POST",
+        "/api/contact-points",
+        Some(json!({"person_id": rosa, "kind": "phone", "value": "+393331234567"})),
+    )
+    .await;
+    let t = new_task(&ctx, &a, task_body(None, "Chiama", &[&rita], &[&rosa])).await;
+    let hidden = call(&ctx, &c, "GET", &format!("/api/persons/{rosa}"), None).await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND);
+    let open = call(&ctx, &c, "GET", &format!("/api/tasks/{t}"), None).await;
+    assert_eq!(open.status, StatusCode::OK, "{}", open.body);
+    let contact = &open.body["contacts"][0];
+    assert_eq!(contact["id"], rosa.as_str());
+    assert_eq!(
+        contact["contact_points"].as_array().unwrap().len(),
+        0,
+        "{contact}"
+    );
+    assert!(
+        contact["phone"].is_null() && contact["email"].is_null(),
+        "{contact}"
+    );
+}

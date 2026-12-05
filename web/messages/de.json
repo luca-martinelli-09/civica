@@ -191,6 +191,8 @@
 	"error_project_statuses_incomplete": "Mindestens ein offener und ein geschlossener Status sind nötig.",
 	"error_project_status_duplicate": "Zwei Status haben denselben Namen.",
 	"error_project_status_invalid": "Unbekannter Status oder ungültiges Ziel.",
+	"error_project_archived": "Das Projekt ist archiviert.",
+	"error_task_status_invalid": "Der Status gehört nicht zum Projekt der Aufgabe.",
 	"error_contact_parties_required": "Mindestens eine Person oder Organisation angeben.",
 	"error_contact_channel_invalid": "Einen Kanal aus der Liste wählen.",
 	"error_contact_filter_invalid": "Genau ein Filter ist nötig: Person, Organisation oder Aufgabe.",

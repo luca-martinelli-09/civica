@@ -1535,11 +1535,12 @@ export interface paths {
         };
         /**
          * Contatti di una persona, di un'organizzazione o legati a una cosa da fare (un solo filtro),
-         *     dal più recente. Permesso `person.read`.
+         *     dal più recente. Permesso `person.read`; per una cosa da fare basta vederla (`project.read` o
+         *     essere assegnati).
          */
         get: operations["contact_logs.index"];
         put?: never;
-        /** Registra un contatto. Permesso `person.write`. */
+        /** Registra un contatto. Permesso `person.write`, o lavorare sulla cosa da fare indicata. */
         post: operations["contact_logs.store"];
         delete?: never;
         options?: never;
@@ -1555,10 +1556,13 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Modifica un contatto; le parti indicate sostituiscono le precedenti. Permesso `person.write`. */
+        /**
+         * Modifica un contatto; le parti indicate sostituiscono le precedenti. Permesso `person.write`,
+         *     o lavorare sulla cosa da fare del contatto.
+         */
         put: operations["contact_logs.update"];
         post?: never;
-        /** Toglie un contatto. Permesso `person.write`. */
+        /** Toglie un contatto. Permesso `person.write`, o lavorare sulla sua cosa da fare. */
         delete: operations["contact_logs.destroy"];
         options?: never;
         head?: never;
@@ -8128,6 +8132,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/task-files/{task_file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Il file, da vedere nel browser. Permesso `project.read` o essere tra gli assegnati. */
+        get: operations["task_files.show"];
+        put?: never;
+        post?: never;
+        /** Toglie un allegato. Permesso `project.read` o essere tra gli assegnati. */
+        delete: operations["task_files.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/task-statuses": {
         parameters: {
             query?: never;
@@ -8143,6 +8165,95 @@ export interface paths {
          */
         put: operations["task_statuses.update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * L'elenco delle cose da fare. Con `mine=true` le mie non chiuse, senza permessi; con
+         *     `project_id` serve `project.read`; per `person_id` o `organization_id` basta `person.read`
+         *     (la persona deve essere nella portata dell'account) ma si vedono solo le cose da fare in cui
+         *     sono assegnato.
+         */
+        get: operations["project_tasks.index"];
+        put?: never;
+        /**
+         * Nuova cosa da fare, in fondo alla colonna. Permesso `project.read`, o `person.write` se è
+         *     senza progetto.
+         */
+        post: operations["project_tasks.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Una cosa da fare con descrizione, contatti con i recapiti e allegati. Permesso `project.read`
+         *     o essere tra gli assegnati.
+         */
+        get: operations["project_tasks.show"];
+        /**
+         * Modifica tutti i campi. Permesso `project.read` o essere tra gli assegnati; il progetto lo
+         *     cambia solo `project.manage`. Cambiare progetto o stato mette la cosa da fare in fondo alla colonna.
+         */
+        put: operations["project_tasks.update"];
+        post?: never;
+        /** Toglie la cosa da fare, con i suoi allegati. Permesso `project.manage`. */
+        delete: operations["project_tasks.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** I file della cosa da fare. Permesso `project.read` o essere tra gli assegnati. */
+        get: operations["task_files.index"];
+        put?: never;
+        /** Aggiunge un allegato (il file nel corpo). Permesso `project.read` o essere tra gli assegnati. */
+        post: operations["task_files.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mette la cosa da fare in una colonna a un posto, e rinumera la colonna. Chiudere imposta
+         *     `closed_at` e chi l'ha chiusa. Permesso `project.read` o essere tra gli assegnati.
+         */
+        post: operations["project_tasks.move_to"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10031,6 +10142,18 @@ export interface components {
             /** Format: uuid */
             notice_id: string;
         };
+        /** @description Un contatto citato con i suoi recapiti (vuoti se la persona è fuori dalla portata dell'account). */
+        ContactDetail: {
+            contact_points: components["schemas"]["ContactPoint"][];
+            /** @description Email e telefono principali. */
+            email?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description `person` o `organization`. */
+            kind: string;
+            name: string;
+            phone?: string | null;
+        };
         ContactLog: {
             by_name?: string | null;
             /** Format: uuid */
@@ -10089,6 +10212,14 @@ export interface components {
              */
             person_id?: string | null;
             value: string;
+        };
+        /** @description Un contatto citato: una persona o un'organizzazione. */
+        ContactRef: {
+            /** Format: uuid */
+            id: string;
+            /** @description `person` o `organization`. */
+            kind: string;
+            name: string;
         };
         CostCenter: {
             /** Format: date */
@@ -11866,6 +11997,15 @@ export interface components {
             /** @description Moduli nascosti dal menu; vuoto = tutti visibili. */
             hidden: string[];
         };
+        MoveInput: {
+            /**
+             * Format: int32
+             * @description Il posto nella colonna, da 0; oltre la fine vale in fondo.
+             */
+            position: number;
+            /** Format: uuid */
+            status_id: string;
+        };
         Movement: {
             /**
              * Format: int64
@@ -11920,6 +12060,12 @@ export interface components {
             source_id: string;
         };
         MyRole: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description Una persona, con il nome. */
+        Named: {
             /** Format: uuid */
             id: string;
             name: string;
@@ -14503,6 +14649,81 @@ export interface components {
             color?: string | null;
             name: string;
             report_line?: string | null;
+        };
+        TaskDetail: {
+            assignees: components["schemas"]["Named"][];
+            category: string;
+            /** Format: date-time */
+            closed_at?: string | null;
+            contacts: components["schemas"]["ContactDetail"][];
+            /** Format: date-time */
+            created_at: string;
+            description?: string | null;
+            /** Format: date */
+            due_on?: string | null;
+            files: components["schemas"]["TaskFileInfo"][];
+            /** Format: uuid */
+            id: string;
+            overdue: boolean;
+            /** Format: int32 */
+            position: number;
+            /** Format: uuid */
+            project_id?: string | null;
+            project_name?: string | null;
+            /** Format: uuid */
+            status_id: string;
+            status_name: string;
+            title: string;
+        };
+        TaskFileInfo: {
+            content_type: string;
+            /** Format: date-time */
+            created_at: string;
+            file_name: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            size_bytes: number;
+        };
+        TaskInput: {
+            assignees: string[];
+            description?: string | null;
+            /** Format: date */
+            due_on?: string | null;
+            organizations: string[];
+            persons: string[];
+            /**
+             * Format: uuid
+             * @description Il progetto; vuoto per la lista dell'ente. In modifica cambia solo con `project.manage`.
+             */
+            project_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Uno stato del progetto (o dell'ente); se manca, il primo aperto (in modifica, lo stato attuale).
+             */
+            status_id?: string | null;
+            title: string;
+        };
+        TaskSummary: {
+            assignees: components["schemas"]["Named"][];
+            /** @description `open`, `waiting` o `closed`. */
+            category: string;
+            contacts: components["schemas"]["ContactRef"][];
+            /** Format: date */
+            due_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Con scadenza passata e non chiusa. */
+            overdue: boolean;
+            /** Format: int32 */
+            position: number;
+            /** Format: uuid */
+            project_id?: string | null;
+            project_name?: string | null;
+            /** Format: uuid */
+            status_id: string;
+            status_name: string;
+            title: string;
         };
         TaughtCourse: {
             /** Format: int64 */
@@ -31955,6 +32176,78 @@ export interface operations {
             };
         };
     };
+    "task_files.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "task_files.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "task_statuses.index": {
         parameters: {
             query?: never;
@@ -32012,6 +32305,364 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "project_tasks.index": {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                /** @description `true`: le mie cose da fare non chiuse. */
+                mine?: boolean;
+                /** @description Le cose da fare che citano la persona. */
+                person_id?: string | null;
+                /** @description Le cose da fare che citano l'organizzazione. */
+                organization_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskSummary"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "project_tasks.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `project.archived`, `task.status_invalid`, `structure.name_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "project_tasks.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "project_tasks.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskInput"];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `project.archived`, `task.status_invalid`, `structure.name_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "project_tasks.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tolta */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "task_files.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskFileInfo"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "task_files.store": {
+        parameters: {
+            query: {
+                /** @description Nome del file, come l'ha scelto chi carica. */
+                name: string;
+            };
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `document.file_invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "project_tasks.move_to": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveInput"];
+            };
+        };
+        responses: {
+            /** @description Spostata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `task.status_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

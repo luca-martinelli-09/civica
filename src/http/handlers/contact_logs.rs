@@ -9,6 +9,7 @@ use sqlx::types::Json as Sql;
 use uuid::Uuid;
 
 use crate::actions::contacts::ensure_channels;
+use crate::actions::tasks;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::person_relations::trim;
@@ -80,7 +81,8 @@ pub struct LogFilter {
 }
 
 /// Contatti di una persona, di un'organizzazione o legati a una cosa da fare (un solo filtro),
-/// dal più recente. Permesso `person.read`.
+/// dal più recente. Permesso `person.read`; per una cosa da fare basta vederla (`project.read` o
+/// essere assegnati).
 #[utoipa::path(get, path = "/contact-logs", tag = "persons", params(LogFilter), security(("session" = [])),
     responses((status = 200, body = Vec<ContactLog>),
               (status = 400, body = ErrorBody, description = "`contact.filter_invalid`")))]
@@ -88,7 +90,13 @@ pub async fn index(
     current: CurrentAccount,
     Query(f): Query<LogFilter>,
 ) -> laravel::Result<Json<Vec<ContactLog>>> {
-    current.authorize(ContactPolicy::view_any, ()).await?;
+    let task_visible = match f.task_id {
+        Some(t) => tasks::can_see(&current, t).await?,
+        None => false,
+    };
+    if !task_visible {
+        current.authorize(ContactPolicy::view_any, ()).await?;
+    }
     let given = [f.person_id, f.organization_id, f.task_id];
     if given.iter().flatten().count() != 1 {
         return Err(AppError::ContactFilterInvalid.into());
@@ -145,11 +153,50 @@ pub struct ContactLogInput {
     pub organizations: Vec<Uuid>,
 }
 
-/// Chi può scrivere il contatto: oggi `person.write`; qui si aggiunge chi lavora sulla cosa
-/// da fare indicata.
-async fn authorize_write(current: &CurrentAccount, _task_id: Option<Uuid>) -> laravel::Result<()> {
+/// Chi può scrivere il contatto: `person.write` (`true`), oppure chi lavora sulla cosa da fare
+/// indicata (`false`: allora le parti restano quelle della cosa da fare, vedi `within_task`).
+async fn authorize_write(current: &CurrentAccount, task_id: Option<Uuid>) -> laravel::Result<bool> {
+    if let Some(t) = task_id
+        && tasks::can_work_on(current, t).await?
+        && !tasks::holds(current, crate::permissions::PERSON_WRITE).await?
+    {
+        return Ok(false);
+    }
     current.authorize(ContactPolicy::write, ()).await?;
-    Ok(())
+    Ok(true)
+}
+
+/// Senza `person.write` il contatto riguarda solo chi è citato o assegnato nella cosa da fare
+/// (e chi scrive): non si tocca l'anagrafica fuori da lì.
+async fn within_task(
+    current: &CurrentAccount,
+    task: Uuid,
+    persons: &[Uuid],
+    organizations: &[Uuid],
+    by: Option<Uuid>,
+) -> laravel::Result<()> {
+    // SQL: persone e organizzazioni ammesse, citate o assegnate nella cosa da fare
+    let people: Vec<Uuid> = crate::sql::query(
+        "select person_id from task_contact where task_id = $1 and person_id is not null
+         union select person_id from task_assignee where task_id = $1",
+    )
+    .bind(task)
+    .scalar_all()
+    .await?;
+    let orgs: Vec<Uuid> = crate::sql::query(
+        "select organization_id from task_contact where task_id = $1 and organization_id is not null",
+    )
+    .bind(task)
+    .scalar_all()
+    .await?;
+    let allowed = |id: &Uuid| *id == current.person_id || people.contains(id);
+    if persons.iter().chain(by.iter()).all(allowed)
+        && organizations.iter().all(|o| orgs.contains(o))
+    {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden(crate::permissions::PERSON_WRITE).into())
+    }
 }
 
 /// Controlla l'input e legge ciò a cui rimanda con la portata dell'account (fuori vista: 404).
@@ -218,7 +265,7 @@ async fn set_parties(
     Ok(())
 }
 
-/// Registra un contatto. Permesso `person.write`.
+/// Registra un contatto. Permesso `person.write`, o lavorare sulla cosa da fare indicata.
 #[utoipa::path(post, path = "/contact-logs", tag = "persons", request_body = ContactLogInput,
     security(("session" = [])),
     responses((status = 201, body = Saved),
@@ -228,8 +275,11 @@ pub async fn store(
     current: CurrentAccount,
     Valid(c): Valid<ContactLogInput>,
 ) -> laravel::Result<Created<Saved>> {
-    authorize_write(&current, c.task_id).await?;
+    let full = authorize_write(&current, c.task_id).await?;
     let (persons, organizations) = check(&current, &c).await?;
+    if let (false, Some(t)) = (full, c.task_id) {
+        within_task(&current, t, &persons, &organizations, c.by_person_id).await?;
+    }
     let id = create!(models::ContactLog {
         contacted_on: c
             .contacted_on
@@ -247,7 +297,8 @@ pub async fn store(
     Ok(Created(Saved { id }))
 }
 
-/// Modifica un contatto; le parti indicate sostituiscono le precedenti. Permesso `person.write`.
+/// Modifica un contatto; le parti indicate sostituiscono le precedenti. Permesso `person.write`,
+/// o lavorare sulla cosa da fare del contatto.
 #[utoipa::path(put, path = "/contact-logs/{contact_log}", tag = "persons", params(("contact_log" = Uuid, Path)),
     request_body = ContactLogInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"),
@@ -258,9 +309,12 @@ pub async fn update(
     mut contact_log: models::ContactLog,
     Valid(c): Valid<ContactLogInput>,
 ) -> laravel::Result<NoContent> {
-    authorize_write(&current, contact_log.task_id).await?;
-    authorize_write(&current, c.task_id).await?;
+    let old = authorize_write(&current, contact_log.task_id).await?;
+    let full = authorize_write(&current, c.task_id).await?;
     let (persons, organizations) = check(&current, &c).await?;
+    if let (false, Some(t)) = (old && full, c.task_id) {
+        within_task(&current, t, &persons, &organizations, c.by_person_id).await?;
+    }
     let contacted_on = c.contacted_on.unwrap_or(contact_log.contacted_on);
     let by_person_id = c.by_person_id.or(contact_log.by_person_id);
     update!(contact_log {
@@ -280,7 +334,7 @@ pub async fn update(
     Ok(NoContent)
 }
 
-/// Toglie un contatto. Permesso `person.write`.
+/// Toglie un contatto. Permesso `person.write`, o lavorare sulla sua cosa da fare.
 #[utoipa::path(delete, path = "/contact-logs/{contact_log}", tag = "persons", params(("contact_log" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Tolto"), (status = 404, body = ErrorBody, description = "`not_found`")))]
