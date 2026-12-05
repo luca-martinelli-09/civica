@@ -1509,6 +1509,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contact-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Canali di contatto in uso (le voci attive). Permesso `person.read`. */
+        get: operations["contact_logs.channels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contatti di una persona, di un'organizzazione o legati a una cosa da fare (un solo filtro),
+         *     dal più recente. Permesso `person.read`.
+         */
+        get: operations["contact_logs.index"];
+        put?: never;
+        /** Registra un contatto. Permesso `person.write`. */
+        post: operations["contact_logs.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-logs/{contact_log}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Modifica un contatto; le parti indicate sostituiscono le precedenti. Permesso `person.write`. */
+        put: operations["contact_logs.update"];
+        post?: never;
+        /** Toglie un contatto. Permesso `person.write`. */
+        delete: operations["contact_logs.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/contact-points": {
         parameters: {
             query?: never;
@@ -9528,6 +9584,10 @@ export interface components {
             membership_id: string;
             to_code?: string | null;
         };
+        Channel: {
+            code: string;
+            label: string;
+        };
         Charge: {
             /**
              * Format: int64
@@ -9896,6 +9956,43 @@ export interface components {
             granted: boolean;
             /** Format: uuid */
             notice_id: string;
+        };
+        ContactLog: {
+            by_name?: string | null;
+            /** Format: uuid */
+            by_person_id?: string | null;
+            channel: string;
+            channel_label: string;
+            /** Format: date */
+            contacted_on: string;
+            /** Format: uuid */
+            id: string;
+            outcome?: string | null;
+            parties: components["schemas"]["Party"][];
+            subject: string;
+            /** Format: uuid */
+            task_id?: string | null;
+            task_title?: string | null;
+        };
+        ContactLogInput: {
+            /**
+             * Format: uuid
+             * @description Chi ha fatto il contatto; la persona dell'account se manca.
+             */
+            by_person_id?: string | null;
+            /** @description Codice di una voce dell'elenco `contact_channels`. */
+            channel: string;
+            /**
+             * Format: date
+             * @description Il giorno del contatto; oggi se manca.
+             */
+            contacted_on?: string | null;
+            organizations: string[];
+            outcome?: string | null;
+            persons: string[];
+            subject: string;
+            /** Format: uuid */
+            task_id?: string | null;
         };
         ContactPoint: {
             /** Format: uuid */
@@ -12560,6 +12657,14 @@ export interface components {
             /** @default [] */
             fields: components["schemas"]["FormField"][];
         };
+        /** @description Una parte del contatto: una persona o un'organizzazione. */
+        Party: {
+            name: string;
+            /** Format: uuid */
+            organization_id?: string | null;
+            /** Format: uuid */
+            person_id?: string | null;
+        };
         Pass: {
             /** Format: uuid */
             id: string;
@@ -14484,6 +14589,12 @@ export interface components {
             /** Format: int32 */
             quantity: number;
         };
+        /** @description Il contatto registrato, per le voci `contact.logged`. */
+        TimelineContact: {
+            channel_label: string;
+            outcome?: string | null;
+            subject: string;
+        };
         /** @description Una voce della cronologia: una nota o un fatto (`event_type`, es. `person.updated`). */
         TimelineItem: {
             /** Format: date-time */
@@ -14492,6 +14603,7 @@ export interface components {
             author?: string | null;
             /** @description Solo per le note. */
             body?: string | null;
+            contact?: null | components["schemas"]["TimelineContact"];
             /** @description Solo per i fatti. */
             event_type?: string | null;
             /** Format: uuid */
@@ -17854,6 +17966,169 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["FlaggedPerson"][];
                 };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "contact_logs.channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"][];
+                };
+            };
+        };
+    };
+    "contact_logs.index": {
+        parameters: {
+            query?: {
+                person_id?: string | null;
+                organization_id?: string | null;
+                task_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactLog"][];
+                };
+            };
+            /** @description `contact.filter_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "contact_logs.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactLogInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `contact.parties_required`, `contact.channel_invalid`, `contact.value_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "contact_logs.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact_log: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactLogInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `contact.parties_required`, `contact.channel_invalid`, `contact.value_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "contact_logs.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact_log: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tolto */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description `not_found` */
             404: {

@@ -47,6 +47,7 @@ pub mod config_imports;
 pub mod config_schema;
 pub mod consistency_check_people;
 pub mod consistency_checks;
+pub mod contact_logs;
 pub mod contact_points;
 pub mod cost_centers;
 pub mod custom_field_groups;

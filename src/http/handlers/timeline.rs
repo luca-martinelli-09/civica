@@ -4,7 +4,7 @@
 use chrono::{DateTime, Utc};
 use laravel::http::Json;
 use laravel::prelude::Params;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -12,6 +12,14 @@ use crate::error::ErrorBody;
 use crate::models::Visibility;
 use crate::permissions::PERSON_READ;
 use crate::sql::Fetch as _;
+
+/// Il contatto registrato, per le voci `contact.logged`.
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TimelineContact {
+    pub channel_label: String,
+    pub subject: String,
+    pub outcome: Option<String>,
+}
 
 /// Una voce della cronologia: una nota o un fatto (`event_type`, es. `person.updated`).
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -30,6 +38,9 @@ pub struct TimelineItem {
     pub pinned: bool,
     /// La nota è dell'account corrente: la può modificare o togliere.
     pub mine: bool,
+    /// Solo per i contatti (`event_type = contact.logged`).
+    #[schema(value_type = Option<TimelineContact>)]
+    pub contact: Option<sqlx::types::Json<TimelineContact>>,
 }
 
 /// Cronologia di una persona. Le note "solo l'autore" degli altri non compaiono. Permesso `person.read`.
@@ -54,7 +65,8 @@ pub async fn index(
                     n.visibility,
                     (select coalesce(r.name_i18n ->> $3, r.name_i18n ->> 'it') from role r
                      where r.tenant_id = n.tenant_id and r.id = n.role_id) as role_name,
-                    n.pinned, n.author_account_id is not distinct from $2 as mine
+                    n.pinned, n.author_account_id is not distinct from $2 as mine,
+                    null::jsonb as contact
              from person_note n
              where n.person_id = $1
                and (n.visibility = 'staff' or n.author_account_id = $2
@@ -62,17 +74,28 @@ pub async fn index(
                         select 1 from role_assignment ra where ra.account_id = $2 and ra.role_id = n.role_id
                           and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to))))
              union all
-             select e.id, e.occurred_at, {}, e.type, null, null, null, false, false
+             select e.id, e.occurred_at, {}, e.type, null, null, null, false, false, null
              from domain_event e
              where (e.subject_table = 'person' and e.subject_id = $1)
                 or (e.subject_table = 'guardianship'
                     and $1::text in (e.payload ->> 'guardian_id', e.payload ->> 'ward_id'))
                 or (e.subject_table = 'person_relationship' and e.payload ->> 'person_id' = $1::text)
+             union all
+             select l.id, case when l.contacted_on = current_date then l.created_at else l.contacted_on::timestamptz end,
+                    {}, 'contact.logged', null, null, null, false, false,
+                    jsonb_build_object('channel_label',
+                        coalesce((select coalesce(i.label_i18n ->> $3, i.label_i18n ->> 'it')
+                                  from option_item i join option_list ol on ol.tenant_id = i.tenant_id and ol.id = i.option_list_id
+                                  where ol.code = 'contact_channels' and i.code = l.channel), l.channel),
+                        'subject', l.subject, 'outcome', l.outcome)
+             from contact_log_party s join contact_log l on l.tenant_id = s.tenant_id and l.id = s.contact_log_id
+             where s.person_id = $1
          ) t
          order by pinned desc, at desc
          limit 200",
         author("n.author_account_id"),
         author("e.account_id"),
+        author("l.created_by_account_id"),
     ))
     .bind(person)
     .bind(current.id)

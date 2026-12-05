@@ -285,3 +285,134 @@ async fn scheda_organizzazione(app: laravel::Application) {
     let scheda = call(&ctx, &c, "GET", &format!("/api/organizations/{ente}"), None).await;
     assert_eq!(scheda.body["name"], "Comune di Sona");
 }
+
+#[laravel::test]
+async fn storico_dei_contatti(app: laravel::Application) {
+    use serde_json::json;
+    let ctx = setup(&app).await;
+    let c = crate::common::login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let bea = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Bea", "last_name": "Riva"})),
+    )
+    .await;
+    let bea = bea.body["id"].as_str().unwrap().to_owned();
+    let comune = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/organizations",
+        Some(json!({"name": "Comune di Sona"})),
+    )
+    .await;
+    let comune = comune.body["id"].as_str().unwrap().to_owned();
+
+    let canali = call(&ctx, &c, "GET", "/api/contact-channels", None).await;
+    assert_eq!(canali.body.as_array().unwrap().len(), 7, "{}", canali.body);
+    assert_eq!(canali.body[0]["code"], "phone");
+    assert_eq!(canali.body[0]["label"], "Telefono");
+
+    let nuovo = |channel: &str, persons: Vec<&str>, organizations: Vec<&str>| {
+        json!({"channel": channel, "subject": "Patrocinio festa", "outcome": "Richiamare a gennaio",
+               "persons": persons, "organizations": organizations})
+    };
+    let ok = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/contact-logs",
+        Some(nuovo("phone", vec![&bea], vec![&comune])),
+    )
+    .await;
+    assert_eq!(ok.status, 201, "{}", ok.body);
+    let id = ok.body["id"].as_str().unwrap().to_owned();
+
+    for filtro in [
+        format!("person_id={bea}"),
+        format!("organization_id={comune}"),
+    ] {
+        let l = call(
+            &ctx,
+            &c,
+            "GET",
+            &format!("/api/contact-logs?{filtro}"),
+            None,
+        )
+        .await;
+        assert_eq!(l.status, 200, "{}", l.body);
+        let l = l.body.as_array().unwrap();
+        assert_eq!(l.len(), 1, "{filtro}");
+        assert_eq!(l[0]["subject"], "Patrocinio festa");
+        assert_eq!(l[0]["channel_label"], "Telefono");
+        assert_eq!(l[0]["by_name"], format!("Admin {}", ctx.a));
+        assert_eq!(l[0]["parties"].as_array().unwrap().len(), 2, "{}", l[0]);
+    }
+
+    let nessuna = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/contact-logs",
+        Some(nuovo("phone", vec![], vec![])),
+    )
+    .await;
+    assert_eq!(nessuna.body["error"]["code"], "contact.parties_required");
+    let fax = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/contact-logs",
+        Some(nuovo("fax", vec![&bea], vec![])),
+    )
+    .await;
+    assert_eq!(fax.body["error"]["code"], "contact.channel_invalid");
+    let filtri = call(&ctx, &c, "GET", "/api/contact-logs", None).await;
+    assert_eq!(filtri.body["error"]["code"], "contact.filter_invalid");
+
+    // modifica: le parti si sostituiscono; rimozione
+    let put = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/contact-logs/{id}"),
+        Some(nuovo("email", vec![&bea], vec![])),
+    )
+    .await;
+    assert_eq!(put.status, 204, "{}", put.body);
+    let l = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/contact-logs?person_id={bea}"),
+        None,
+    )
+    .await;
+    assert_eq!(l.body[0]["channel_label"], "Email");
+    assert_eq!(l.body[0]["parties"].as_array().unwrap().len(), 1);
+    let l = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/contact-logs?organization_id={comune}"),
+        None,
+    )
+    .await;
+    assert_eq!(l.body.as_array().unwrap().len(), 0);
+    let del = call(&ctx, &c, "DELETE", &format!("/api/contact-logs/{id}"), None).await;
+    assert_eq!(del.status, 204);
+    let l = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/contact-logs?person_id={bea}"),
+        None,
+    )
+    .await;
+    assert_eq!(l.body.as_array().unwrap().len(), 0);
+}

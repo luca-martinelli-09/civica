@@ -369,3 +369,49 @@ async fn nota_visibile_a_un_ruolo(app: laravel::Application) {
         "chi non ha il ruolo non la vede, nemmeno l'amministratore"
     );
 }
+
+#[laravel::test]
+async fn contatto_nella_cronologia(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let admin = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let bea = call(
+        &ctx,
+        &admin,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Bea", "last_name": "Riva"})),
+    )
+    .await;
+    let bea = bea.body["id"].as_str().unwrap().to_owned();
+    let log = call(
+        &ctx,
+        &admin,
+        "POST",
+        "/api/contact-logs",
+        Some(json!({"channel": "phone", "subject": "Patrocinio festa", "outcome": "Richiamare a gennaio",
+                    "persons": [bea], "organizations": []})),
+    )
+    .await;
+    assert_eq!(log.status, 201, "{}", log.body);
+    let t = call(
+        &ctx,
+        &admin,
+        "GET",
+        &format!("/api/persons/{bea}/timeline"),
+        None,
+    )
+    .await;
+    let voce = t
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["event_type"] == "contact.logged")
+        .unwrap_or_else(|| panic!("{}", t.body));
+    assert_eq!(voce["contact"]["subject"], "Patrocinio festa");
+    assert_eq!(voce["contact"]["channel_label"], "Telefono");
+    assert_eq!(voce["contact"]["outcome"], "Richiamare a gennaio");
+}

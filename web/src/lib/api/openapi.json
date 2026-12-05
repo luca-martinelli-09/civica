@@ -4601,6 +4601,264 @@
         ]
       }
     },
+    "/contact-channels": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Canali di contatto in uso (le voci attive). Permesso `person.read`.",
+        "operationId": "contact_logs.channels",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Channel"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/contact-logs": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Contatti di una persona, di un'organizzazione o legati a una cosa da fare (un solo filtro),\ndal più recente. Permesso `person.read`.",
+        "operationId": "contact_logs.index",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "organization_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContactLog"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`contact.filter_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Registra un contatto. Permesso `person.write`.",
+        "operationId": "contact_logs.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactLogInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`contact.parties_required`, `contact.channel_invalid`, `contact.value_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/contact-logs/{contact_log}": {
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Modifica un contatto; le parti indicate sostituiscono le precedenti. Permesso `person.write`.",
+        "operationId": "contact_logs.update",
+        "parameters": [
+          {
+            "name": "contact_log",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactLogInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "`contact.parties_required`, `contact.channel_invalid`, `contact.value_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Toglie un contatto. Permesso `person.write`.",
+        "operationId": "contact_logs.destroy",
+        "parameters": [
+          {
+            "name": "contact_log",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Tolto"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/contact-points": {
       "post": {
         "tags": [
@@ -30257,6 +30515,21 @@
           }
         }
       },
+      "Channel": {
+        "type": "object",
+        "required": [
+          "code",
+          "label"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "Charge": {
         "type": "object",
         "required": [
@@ -31295,6 +31568,135 @@
           },
           "notice_id": {
             "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ContactLog": {
+        "type": "object",
+        "required": [
+          "id",
+          "contacted_on",
+          "channel",
+          "channel_label",
+          "subject",
+          "parties"
+        ],
+        "properties": {
+          "by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "channel_label": {
+            "type": "string"
+          },
+          "contacted_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Party"
+            }
+          },
+          "subject": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "task_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ContactLogInput": {
+        "type": "object",
+        "required": [
+          "channel",
+          "subject",
+          "persons",
+          "organizations"
+        ],
+        "properties": {
+          "by_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Chi ha fatto il contatto; la persona dell'account se manca."
+          },
+          "channel": {
+            "type": "string",
+            "description": "Codice di una voce dell'elenco `contact_channels`."
+          },
+          "contacted_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Il giorno del contatto; oggi se manca."
+          },
+          "organizations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "persons": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "subject": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           }
         }
@@ -39546,6 +39948,32 @@
           }
         }
       },
+      "Party": {
+        "type": "object",
+        "description": "Una parte del contatto: una persona o un'organizzazione.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "Pass": {
         "type": "object",
         "required": [
@@ -45369,6 +45797,28 @@
           }
         }
       },
+      "TimelineContact": {
+        "type": "object",
+        "description": "Il contatto registrato, per le voci `contact.logged`.",
+        "required": [
+          "channel_label",
+          "subject"
+        ],
+        "properties": {
+          "channel_label": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
       "TimelineItem": {
         "type": "object",
         "description": "Una voce della cronologia: una nota o un fatto (`event_type`, es. `person.updated`).",
@@ -45396,6 +45846,17 @@
               "null"
             ],
             "description": "Solo per le note."
+          },
+          "contact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TimelineContact",
+                "description": "Solo per i contatti (`event_type = contact.logged`)."
+              }
+            ]
           },
           "event_type": {
             "type": [

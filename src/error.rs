@@ -135,6 +135,12 @@ pub enum AppError {
     ContactOwnerInvalid,
     #[error("serve il testo del recapito")]
     ContactValueRequired,
+    #[error("il contatto vuole almeno una persona o un'organizzazione")]
+    ContactPartiesRequired,
+    #[error("canale di contatto sconosciuto")]
+    ContactChannelInvalid,
+    #[error("serve un solo filtro: persona, organizzazione o cosa da fare")]
+    ContactFilterInvalid,
     #[error(
         "per calcolare il codice fiscale servono nome, cognome, data, sesso e luogo di nascita"
     )]
@@ -425,6 +431,9 @@ impl AppError {
             Self::ContactKindInvalid => "contact.kind_invalid",
             Self::ContactOwnerInvalid => "contact.owner_invalid",
             Self::ContactValueRequired => "contact.value_required",
+            Self::ContactPartiesRequired => "contact.parties_required",
+            Self::ContactChannelInvalid => "contact.channel_invalid",
+            Self::ContactFilterInvalid => "contact.filter_invalid",
             Self::TaxCodeDataMissing => "tax_code.data_missing",
             Self::PlaceUnknown => "tax_code.place_unknown",
             Self::TermUnknown => "term.unknown",
@@ -578,6 +587,9 @@ impl AppError {
             | Self::ContactKindInvalid
             | Self::ContactOwnerInvalid
             | Self::ContactValueRequired
+            | Self::ContactPartiesRequired
+            | Self::ContactChannelInvalid
+            | Self::ContactFilterInvalid
             | Self::TaxCodeDataMissing
             | Self::PlaceUnknown
             | Self::TermUnknown

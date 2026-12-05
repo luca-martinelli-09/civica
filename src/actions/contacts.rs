@@ -1,7 +1,47 @@
 //! Punti di contatto di persone e organizzazioni: controllo e normalizzazione del valore.
 
+use laravel::model::create;
+use serde_json::json;
+use uuid::Uuid;
+
 use crate::actions::persons::{normalize_phone, valid_email};
 use crate::error::AppError;
+use crate::models::OptionItem;
+use crate::sql::Fetch as _;
+
+const CHANNELS: &[(&str, &str)] = &[
+    ("phone", "Telefono"),
+    ("email", "Email"),
+    ("in_person", "Di persona"),
+    ("message", "Messaggio"),
+    ("letter", "Lettera"),
+    ("social", "Social"),
+    ("other", "Altro"),
+];
+
+/// Crea al primo uso l'elenco dei canali di contatto; se c'è già, non lo tocca.
+pub(crate) async fn ensure_channels(locale: &str) -> Result<(), AppError> {
+    // SQL: `on conflict do nothing returning id`: le voci solo a chi crea l'elenco
+    let list: Option<Uuid> = crate::sql::query(
+        "insert into option_list (code, name_i18n) values ('contact_channels', jsonb_build_object($1::text, 'Canali di contatto'))
+         on conflict (tenant_id, code) do nothing returning id",
+    )
+    .bind(locale)
+    .scalar_optional()
+    .await?;
+    if let Some(list) = list {
+        for (sort, (code, label)) in CHANNELS.iter().enumerate() {
+            create!(OptionItem {
+                option_list_id: list,
+                code: *code,
+                label_i18n: json!({ locale: label }),
+                sort: sort as i32,
+            })
+            .await?;
+        }
+    }
+    Ok(())
+}
 
 /// Valore pronto da salvare, secondo il tipo di recapito.
 pub(crate) fn clean_value(kind: &str, raw: &str) -> Result<String, AppError> {

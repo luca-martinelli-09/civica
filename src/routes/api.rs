@@ -16,19 +16,19 @@ use crate::http::handlers::{
     cash_closings, cash_entries, cash_transfers, checkin_accesses, checkin_lists, checkin_scans,
     children, co_guardians, coming_of_age, compensation_declarations, compensation_previews,
     compensations, conduct_acceptances, conduct_codes, conduct_pending, config_exports,
-    config_imports, config_schema, consistency_check_people, consistency_checks, contact_points,
-    cost_centers, custom_field_groups, custom_fields, deceased, document_files, document_requests,
-    document_template_versions, document_templates, document_types, documents, domains, donations,
-    due_installments, dunning_policies, duplicates, email_bounces, email_notices,
-    engagement_compensations, engagement_letters, engagements, enrollment_acceptances,
-    enrollment_approvals, enrollment_assignments, enrollment_choices, enrollment_signatures,
-    enrollment_suspensions, enrollment_transfers, enrollment_withdrawal_previews,
-    enrollment_withdrawals, estimates, expense_attachments, expense_claim_decisions,
-    expense_claims, expenses, export_runs, export_templates, exports, fake_checkouts,
-    fake_webhooks, family_signups, fiscal_credit_notes, fiscal_documents, governance_catalog,
-    governance_warnings, guardianships, handoffs, holidays, home, home_layout, import_mappings,
-    imports, inbound_hook_calls, inbound_hooks, installment_plans, insurance_policies,
-    inventory_sessions, invoices, issued_document_signatures, issued_documents,
+    config_imports, config_schema, consistency_check_people, consistency_checks, contact_logs,
+    contact_points, cost_centers, custom_field_groups, custom_fields, deceased, document_files,
+    document_requests, document_template_versions, document_templates, document_types, documents,
+    domains, donations, due_installments, dunning_policies, duplicates, email_bounces,
+    email_notices, engagement_compensations, engagement_letters, engagements,
+    enrollment_acceptances, enrollment_approvals, enrollment_assignments, enrollment_choices,
+    enrollment_signatures, enrollment_suspensions, enrollment_transfers,
+    enrollment_withdrawal_previews, enrollment_withdrawals, estimates, expense_attachments,
+    expense_claim_decisions, expense_claims, expenses, export_runs, export_templates, exports,
+    fake_checkouts, fake_webhooks, family_signups, fiscal_credit_notes, fiscal_documents,
+    governance_catalog, governance_warnings, guardianships, handoffs, holidays, home, home_layout,
+    import_mappings, imports, inbound_hook_calls, inbound_hooks, installment_plans,
+    insurance_policies, inventory_sessions, invoices, issued_document_signatures, issued_documents,
     lapsing_memberships, legal_entities, lists, loan_requests, login_failures, magic_links, me,
     membership_applications, membership_book, membership_categories, membership_fees,
     membership_periods, membership_ratifications, membership_renewals, membership_status_rules,
@@ -221,6 +221,9 @@ fn contact_routes() -> Api {
         .routes(routes!(contact_points::organization_index))
         .routes(routes!(contact_points::store))
         .routes(routes!(contact_points::update, contact_points::destroy))
+        .routes(routes!(contact_logs::channels))
+        .routes(routes!(contact_logs::index, contact_logs::store))
+        .routes(routes!(contact_logs::update, contact_logs::destroy))
         .routes(routes!(organizations::show))
         .routes(routes!(organization_relations::index))
         .routes(routes!(organization_relations::store))
