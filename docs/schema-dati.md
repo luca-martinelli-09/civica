@@ -240,8 +240,9 @@ Tabelle: `option_list`, `option_item`, `custom_field_group`, `custom_field_def`,
 | Ruoli (B16) | `role_assignment.offer_id`, `assigned_only` | §5.4 |
 | Eventi, check-in, risultati (B11, M19, M10) | `event`, `event_date`, `event_partner`, `checkin_list`, `checkin`, `checkin_access`, `competition_result` | §5.9 |
 | Richieste di disponibilità (B9) | `availability_request`, `availability_slot`, `availability_response` | §5.9 |
-| Governance (B12, M13) | `body_type`, `body`, `office`, `meeting`, `agenda_item`, `meeting_attendance`, `proxy`, `resolution`, `task`, `ballot`, `ballot_voter`, `ballot_token`, `vote`; voto segreto e assemblea a distanza (`ballot.secret`, `max_choices`, `paper_tally`, `meeting.mode`) | §5.11 |
-| Cariche e recupero dell'accesso | `role_assignment.office_id` (ruolo che scade con il mandato), `task.office_id` (passaggio di consegne), `platform.access_recovery_request` | §5.1, §5.4, §5.11 |
+| Governance (B12, M13) | `body_type`, `body`, `office`, `meeting`, `agenda_item`, `meeting_attendance`, `proxy`, `resolution`, `ballot`, `ballot_voter`, `ballot_token`, `vote`; voto segreto e assemblea a distanza (`ballot.secret`, `max_choices`, `paper_tally`, `meeting.mode`) | §5.11 |
+| Cariche e recupero dell'accesso | `role_assignment.office_id` (ruolo che scade con il mandato), `platform.access_recovery_request` | §5.1, §5.4, §5.11 |
+| Contatti, progetti e cose da fare | `contact_point`, `contact_log`, `contact_log_party`, `organization_relation`, `relation_type.source`, `project`, `task_status`, `task`, `task_assignee`, `task_contact`, `task_file` | §5.3, §5.11 |
 | Staff, compensi, volontari, safeguarding (M11) | `engagement`, `compensation`, `payout_batch`, `payee_bank_account`, `expense_claim`, `insurance_policy`, `safeguarding_report` | §5.12 |
 | Contabilità semplificata (M12) | `tag`, `tag_link`, `cost_center`, `cash_account`, `cash_account_opening`, `cash_transfer`, `cash_entry`, `expense`, `bank_statement_line`, `cash_closure`, `practice_type`, `practice` | §5.7, §5.13 |
 | Carnet e credito (M9) | `pass`, `pass_use`, `prepaid_account`, `prepaid_entry` (credito generale: prepagato, rimborso, trasferimento, manuale) | §5.6, §5.7 |
@@ -868,6 +869,12 @@ Con la regola `both` l'iscrizione resta `pending_signature` finché manca la fir
 | `person_relation.related_person_id`, `related_organization_id` | `uuid` | Verso chi |
 | `person_relation.valid_from`, `valid_to` | `date` | Validità |
 | `person_relation.attachment_id` | `uuid` | Documento collegato |
+
+`relation_type.source` (`person` o `organization`, `0003`) dice chi sta dal lato di partenza: le relazioni fra organizzazioni stanno in **`organization_relation`** (`relation_type_id`, `organization_id`, `related_organization_id`, `role`, `valid_from`, `valid_to`, `note`), con tipi `source = organization`.
+
+**`contact_point`** · `0003` — Recapiti di una persona o di un'organizzazione (una delle due): `kind text` (`email`, `phone`, `pec`, `website`, `social`, `other`), `value text`, `label text`, `position integer`. Email e telefono principali restano su `person` e `organization`.
+
+**`contact_log`**, **`contact_log_party`** · `0003` — Storico dei contatti: `contacted_on date`, `by_person_id uuid` (chi ha contattato), `channel text` (voce dell'elenco `contact_channels`), `subject text`, `outcome text`, `task_id uuid` (la cosa da fare da cui nasce), `created_by_account_id uuid`; le parti sono righe di `contact_log_party` con `person_id` oppure `organization_id`.
 
 **`relationship_type`**, **`person_relationship`** · migrazione 0013 (requisiti per ora come `min_age` e `guardian_consent_under`, con `guardian_consent_person_id`/`_at` sul rapporto) — Rapporti con l'ente oltre al socio: staff, volontario, animatore, collaboratore.
 
@@ -1514,7 +1521,7 @@ Formato di `quorum_rule` (parametri, non condizioni):
 | `compensation_cents` | `bigint` | Compenso annuo (trasparenza) |
 | `custom` | `jsonb` | Campi personalizzati della carica (es. deleghe operative) |
 
-Una carica può concedere ruoli che scadono con il mandato (`role_assignment.office_id`, §5.4). Quando una carica cambia, la piattaforma crea il **passaggio di consegne**: una lista di `task` con `office_id` e una voce ciascuno (ruoli, firma `signature.president`, referente del provider di pagamento e verifica KYC, email di servizio, domini, credenziali delle integrazioni), ognuno col suo stato.
+Una carica può concedere ruoli che scadono con il mandato (`role_assignment.office_id`, §5.4).
 
 **`meeting`** · `nuova` — Adunanza: `body_id uuid`, `convened_at`, `held_at timestamptz`, `place text`, `mode text` (`in_person`, `remote`, `mixed`), `video_url text` (collegamento esterno), `convocation jsonb` (modalità usate: email, affissione con data e luogo, posta; le lettere sono `message` con canale `post`), `quorum_reached boolean`, `minutes_document_id uuid`. Il verbale riporta modalità e presenti.
 
@@ -1556,7 +1563,13 @@ Una carica può concedere ruoli che scadono con il mandato (`role_assignment.off
 
 Voto segreto: in una transazione l'API registra il votante in `ballot_voter` e gli consegna un token; il voto arriva con il token, che si marca usato, e si scrive in `vote` senza persona, senza token e senza istante. Per i voti segreti `vote.id` è `gen_random_uuid()` e non `uuidv7()` (che conterrebbe l'ora) e la tabella non ha `created_at`; l'audit registra che la persona ha votato, mai la scelta. Rischio residuo dichiarato: chi amministra il database e ne legge i log di basso livello potrebbe correlare l'ordine di scrittura.
 
-**`task`** · `nuova` — Incarico: `title text`, `assignee_person_id uuid`, `due_on date`, `status text`, `resolution_id`, `meeting_id uuid`; per il passaggio di consegne `office_id uuid`, `item_code text` (`roles`, `signature`, `payment_provider_kyc`, `service_email`, `domains`, `integration_credentials`, voci aggiunte dall'ente), `done_at timestamptz`, `done_by_person_id uuid`, `note text`.
+**`project`** · `0008` — Progetto dell'ente: `name text`, `description text`, `archived_at timestamptz` (archiviato: le sue cose da fare si leggono soltanto), `created_by_account_id uuid`. Alla creazione copia gli stati predefiniti dell'ente.
+
+**`task_status`** · `0008` — Stato delle cose da fare: `project_id uuid` (vuoto: gli stati predefiniti dell'ente, per le cose senza progetto), `name text` (unico nel progetto senza distinzione di maiuscole), `category text` (`open`, `waiting`, `closed`), `position integer`.
+
+**`task`** · `0008` — Cosa da fare, di un progetto o della lista dell'ente: `project_id uuid`, `title text`, `description text`, `status_id uuid` (uno stato del suo progetto), `due_on date`, `position integer` (ordine nella colonna), `closed_at timestamptz` e `closed_by_person_id uuid` (impostati entrando in uno stato `closed`, conservati restandoci, tolti uscendone), `created_by_account_id uuid`.
+
+**`task_assignee`**, **`task_contact`**, **`task_file`** · `0008` — Chi se ne occupa (`task_id`, `person_id`, unici per cosa da fare), i contatti citati con il `@` (`task_id`, `person_id` oppure `organization_id`) e gli allegati (cifrati sul disco come quelli dei beni: `file_name`, `content_type`, `size_bytes`, `path`, `uploaded_by_account_id`). Chi è assegnato vede e modifica la cosa da fare, con i recapiti dei contatti citati, anche senza `project.read` né `person.read`.
 
 ### 5.12 Staff, compensi, volontari, safeguarding
 

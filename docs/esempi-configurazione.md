@@ -469,7 +469,6 @@ option_lists:
     - { code: tesoriere,      attrs: { grants_roles: [treasurer] } }
     - { code: segretario,     attrs: { grants_roles: [secretary] } }
     - { code: consigliere }
-  handover_items: [roles, signature, payment_provider_kyc, service_email, domains, integration_credentials]   # voci del passaggio di consegne
 
 custom_fields:
   - group: { code: gita, entity: enrollment, name: Gita, placement: [enrollment_form],
@@ -1237,6 +1236,6 @@ examples:   # NON importabile: dati illustrativi
 | Servizi su appuntamento | tipo con `delivery: appointment`, `staff_match_rule`, `booking_rules` e `space_rates` dell'offerta, disponibilità dell'istruttore negli `examples` | Polisportiva (lezione privata di padel) |
 | Firme dei tutori | `guardian_signature_rule` su informative e tipi di offerta | Banda (entrambi, immagini), Oratorio (uno con dichiarazione) |
 | Notifiche | `notification_settings` (di servizio, facoltative, rese di servizio se `can_be_mandatory`, riepilogo giornaliero), messaggi `newsletter` | Pro Loco |
-| Cariche, assemblea e voto segreto | `office_roles` con ruoli concessi, `handover_items`; cariche, adunanza mista e `ballots` segreti con spoglio negli `examples` | Pro Loco |
+| Cariche, assemblea e voto segreto | `office_roles` con ruoli concessi; cariche, adunanza mista e `ballots` segreti con spoglio negli `examples` | Pro Loco |
 
 Le condizioni (`condition`, `scope`) seguono la grammatica unica dello [schema dei dati](schema-dati.md) (§1.1), con il catalogo dei campi per contesto e il JSON Schema pubblicato che le valida al salvataggio e all'import; le impostazioni ripetute su più livelli si ereditano secondo il §1.2 dello schema (tabella completa nell'analisi, §17.11).

@@ -719,3 +719,16 @@ Branch `feat/contatti-e-progetti` (da 6eb3897); spec in
   prove nel browser sono state fatte su un database usa e getta, `gestionale_web`.
 - **Verifiche**: test d'integrazione, clippy, fmt, `check` e `check:i18n` del web verdi; contratto
   OpenAPI identico a `web/src/lib/api/openapi.json`.
+- **Revisione finale**: `task_assignee` ha ora una colonna `id` (chiave `(tenant_id, id)`, unico
+  `(tenant_id, task_id, person_id)`): l'audit registra `entity_id` e `undo_operation`, che ritrova
+  le righe per `id`, annulla anche una fusione in cui era assegnato solo il doppione. Lo stesso
+  limite, da prima di questo branch, resta sulle altre tabelle senza `id` che puntano a una
+  persona: `attendance`, `offer_staff`, `offer_teacher`, `notification_preference`. Inoltre: chi
+  ha chiuso una cosa da fare si fissa solo alla chiusura (riordinare o rinominare gli stati non lo
+  riattribuisce, e `replace_statuses` riallinea solo gli stati che cambiano categoria); le cose da
+  fare spostate da uno stato tolto vanno in fondo alla colonna, rinumerata; i mezzi di contatto
+  (`/contact-channels`) li legge qualsiasi account; nella cronologia l'autore di un contatto è chi
+  ha contattato; il filtro `person_id` delle cose da fare comprende gli assegnati; un tipo di
+  relazione che parte da un'organizzazione non si usa fra persone; gli stati di un progetto
+  archiviato non si cambiano (`project.archived`); oggetto vuoto del contatto:
+  `contact.subject_required`.
