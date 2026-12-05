@@ -53,7 +53,7 @@ use crate::http::handlers::{
     portal_fiscal_documents, portal_loan_requests, portal_offer_notices, portal_offers,
     portal_payments, portal_people, portal_person_documents, portal_recoveries, portal_register,
     portal_safeguarding_reports, portal_tax_summary, practice_types, practices, price_lists,
-    price_rules, profiles, public_access_recoveries, public_bookable_spaces,
+    price_rules, profiles, projects, public_access_recoveries, public_bookable_spaces,
     public_booking_payments, public_booking_slots, public_bookings, public_cards, public_checkin,
     public_documents, public_exports, public_offers, public_space_slots, public_transparency,
     public_unsubscribes, public_widget_origins, public_widgets, recovery_grants, relation_types,
@@ -63,10 +63,10 @@ use crate::http::handlers::{
     space_bookings, space_checkin_lists, space_closures, space_occupations, space_slots, spaces,
     sso_dev, sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds,
     standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure,
-    support_accesses, tags, tax_codes, tax_rules, tax_summaries, teaching, template_texts,
-    tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask, trashed_persons,
-    two_factor, two_factor_recovery_codes, unit_types, units, volunteer_coverage, webhooks,
-    widget_origins, widgets,
+    support_accesses, tags, task_statuses, tax_codes, tax_rules, tax_summaries, teaching,
+    template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline, tls_ask,
+    trashed_persons, two_factor, two_factor_recovery_codes, unit_types, units, volunteer_coverage,
+    webhooks, widget_origins, widgets,
 };
 use crate::*;
 
@@ -228,6 +228,15 @@ fn contact_routes() -> Api {
         .routes(routes!(organization_relations::index))
         .routes(routes!(organization_relations::store))
         .routes(routes!(organization_relations::end))
+}
+
+/// Progetti e stati delle cose da fare.
+fn project_routes() -> Api {
+    Api::new()
+        .routes(routes!(projects::index, projects::store))
+        .routes(routes!(projects::show, projects::update))
+        .routes(routes!(projects::update_statuses))
+        .routes(routes!(task_statuses::index, task_statuses::update))
 }
 
 /// Inventario, consegne e inventari periodici (F9).
@@ -558,6 +567,7 @@ fn routes_4() -> Api {
         .merge(inventory_routes())
         .merge(governance_routes())
         .merge(contact_routes())
+        .merge(project_routes())
         .merge(staff_routes())
         .merge(ledger_routes())
         .routes(routes!(invoices::store))

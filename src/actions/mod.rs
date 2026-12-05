@@ -65,6 +65,7 @@ pub mod sso;
 pub mod staff;
 pub mod stripe;
 pub mod suspensions;
+pub mod tasks;
 pub mod template_texts;
 pub mod tenant_modules;
 pub mod transfers;

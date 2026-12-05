@@ -135,6 +135,14 @@ pub enum AppError {
     ContactOwnerInvalid,
     #[error("serve il testo del recapito")]
     ContactValueRequired,
+    #[error("uno stato tolto ha ancora cose da fare: scegli dove spostarle")]
+    ProjectStatusInUse,
+    #[error("servono almeno uno stato aperto e uno chiuso")]
+    ProjectStatusesIncomplete,
+    #[error("due stati hanno lo stesso nome")]
+    ProjectStatusDuplicate,
+    #[error("stato sconosciuto o destinazione dello spostamento non valida")]
+    ProjectStatusInvalid,
     #[error("il contatto vuole almeno una persona o un'organizzazione")]
     ContactPartiesRequired,
     #[error("canale di contatto sconosciuto")]
@@ -431,6 +439,10 @@ impl AppError {
             Self::ContactKindInvalid => "contact.kind_invalid",
             Self::ContactOwnerInvalid => "contact.owner_invalid",
             Self::ContactValueRequired => "contact.value_required",
+            Self::ProjectStatusInUse => "project.status_in_use",
+            Self::ProjectStatusesIncomplete => "project.statuses_incomplete",
+            Self::ProjectStatusDuplicate => "project.status_duplicate",
+            Self::ProjectStatusInvalid => "project.status_invalid",
             Self::ContactPartiesRequired => "contact.parties_required",
             Self::ContactChannelInvalid => "contact.channel_invalid",
             Self::ContactFilterInvalid => "contact.filter_invalid",
@@ -587,6 +599,10 @@ impl AppError {
             | Self::ContactKindInvalid
             | Self::ContactOwnerInvalid
             | Self::ContactValueRequired
+            | Self::ProjectStatusInUse
+            | Self::ProjectStatusesIncomplete
+            | Self::ProjectStatusDuplicate
+            | Self::ProjectStatusInvalid
             | Self::ContactPartiesRequired
             | Self::ContactChannelInvalid
             | Self::ContactFilterInvalid

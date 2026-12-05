@@ -54,6 +54,7 @@ mod prenotazioni;
 mod preventivi;
 mod prima_nota;
 mod profili;
+mod progetti;
 mod rapporti;
 mod recupero_accesso;
 mod registro;

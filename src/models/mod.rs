@@ -160,7 +160,7 @@ pub use practice::{Practice, PracticePolicy};
 pub use prepaid::{PrepaidAccount, PrepaidEntry};
 pub use price_list::{PriceList, PriceListItem};
 pub use price_rule::PriceRule;
-pub use project::Project;
+pub use project::{Project, ProjectPolicy};
 pub use relation_type::{RelationTarget, RelationType, RelationTypePolicy};
 pub use relationship_type::{RelationshipType, RelationshipTypePolicy};
 pub use requirement_rule::RequirementRule;

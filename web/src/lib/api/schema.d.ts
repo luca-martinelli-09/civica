@@ -6841,6 +6841,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Elenco dei progetti con i conteggi. Permesso `project.read`. */
+        get: operations["projects.index"];
+        put?: never;
+        /** Nuovo progetto, con gli stati dell'ente copiati. Permesso `project.manage`. */
+        post: operations["projects.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Un progetto con i suoi stati. Permesso `project.read`. */
+        get: operations["projects.show"];
+        /** Modifica il progetto; `archived` lo archivia o lo riapre. Permesso `project.manage`. */
+        put: operations["projects.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/statuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sostituisce gli stati del progetto. Permesso `project.manage`. */
+        put: operations["projects.update_statuses"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/access-recovery/{token}": {
         parameters: {
             query?: never;
@@ -8069,6 +8122,27 @@ export interface paths {
         put?: never;
         /** Un nuovo tag. Permesso `ledger.manage`. */
         post: operations["tags.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/task-statuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stati predefiniti dell'ente (li crea al primo uso). Permesso `project.read`. */
+        get: operations["task_statuses.index"];
+        /**
+         * Sostituisce gli stati predefiniti dell'ente: i progetti già creati non cambiano.
+         *     Permesso `project.manage`.
+         */
+        put: operations["task_statuses.update"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13348,6 +13422,45 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        ProjectDetail: {
+            archived: boolean;
+            description?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            statuses: components["schemas"]["Status"][];
+        };
+        ProjectInput: {
+            description?: string | null;
+            name: string;
+        };
+        ProjectSummary: {
+            archived: boolean;
+            description?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description Cose da fare in uno stato `open`.
+             */
+            open_count: number;
+            /**
+             * Format: int64
+             * @description Con scadenza passata e non chiuse.
+             */
+            overdue_count: number;
+            /**
+             * Format: int64
+             * @description Cose da fare in uno stato `waiting`.
+             */
+            waiting_count: number;
+        };
+        ProjectUpdateInput: {
+            archived: boolean;
+            description?: string | null;
+            name: string;
+        };
         PublicBody: {
             name: string;
             /** @description Le cariche in essere nell'anno. */
@@ -14174,6 +14287,15 @@ export interface components {
             /** Format: uuid */
             section_id: string;
         };
+        Status: {
+            /** @description `open`, `waiting` o `closed`. */
+            category: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            position: number;
+        };
         StatusInput: {
             /** @description Il motivo, per chi annulla o rifiuta. */
             reason?: string;
@@ -14204,6 +14326,14 @@ export interface components {
             /** @description `application`, `admission`, `period_start`, `period_end`; assente nelle regole manuali. */
             start_anchor?: string | null;
             start_offset?: components["schemas"]["Offset"];
+        };
+        StatusesInput: {
+            /** @description Per ogni stato tolto che ha cose da fare, lo stato (della lista nuova) dove spostarle. */
+            moves?: {
+                [key: string]: string;
+            };
+            /** @description L'ordine della lista è la posizione degli stati. */
+            statuses: components["schemas"]["StatusInput"][];
         };
         StockInput: {
             category: string;
@@ -29211,6 +29341,214 @@ export interface operations {
             };
         };
     };
+    "projects.index": {
+        parameters: {
+            query?: {
+                /** @description `true` per i progetti archiviati; di norma quelli attivi. */
+                archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSummary"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "projects.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `structure.name_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "projects.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "projects.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectUpdateInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `structure.name_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "projects.update_statuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusesInput"];
+            };
+        };
+        responses: {
+            /** @description Salvati */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `project.status_in_use`, `project.statuses_incomplete`, `project.status_duplicate`, `project.status_invalid`, `structure.name_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "public_access_recoveries.show": {
         parameters: {
             query?: never;
@@ -31608,6 +31946,72 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "task_statuses.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Status"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "task_statuses.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusesInput"];
+            };
+        };
+        responses: {
+            /** @description Salvati */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `project.status_in_use`, `project.statuses_incomplete`, `project.status_duplicate`, `project.status_invalid`, `structure.name_required` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
