@@ -250,7 +250,8 @@ async fn progetti_e_stati(app: laravel::Application) {
     .fetch_one(&mut *tx)
     .await
     .unwrap();
-    assert_eq!(chiuse, 2);
+    // anche "Chiusa", inserita in "Fatto" senza `closed_at`, si riallinea
+    assert_eq!(chiuse, 3);
     tx.rollback().await.unwrap();
 
     // archiviare
@@ -348,4 +349,106 @@ async fn progetti_solo_lettura(app: laravel::Application) {
     )
     .await;
     assert_eq!(put.status, StatusCode::FORBIDDEN);
+}
+
+#[laravel::test]
+async fn stati_coerenti_e_nomi_riusabili(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let p = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/projects",
+        Some(json!({"name": "Sagra"})),
+    )
+    .await;
+    let p = p.body["id"].as_str().unwrap().to_owned();
+    let path = format!("/api/projects/{p}/statuses");
+    let detail = call(&ctx, &c, "GET", &format!("/api/projects/{p}"), None).await;
+    let statuses = detail.body["statuses"].clone();
+    let (annullato, da_fare) = (
+        status_id(&statuses, "Annullato"),
+        status_id(&statuses, "Da fare"),
+    );
+    let t = tenant(&ctx).await;
+    let mut tx = begin(&ctx.pool, t).await.unwrap();
+    let task = |title: &'static str, status: &str, closed: bool| {
+        let (p, status) = (
+            Uuid::parse_str(&p).unwrap(),
+            Uuid::parse_str(status).unwrap(),
+        );
+        sqlx::query_scalar::<_, Uuid>(
+            "insert into task (project_id, title, status_id, closed_at)
+             values ($1, $2, $3, case when $4 then now() end) returning id",
+        )
+        .bind(p)
+        .bind(title)
+        .bind(status)
+        .bind(closed)
+    };
+    let chiusa = task("Chiusa", &annullato, true)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let aperta = task("Aperta", &da_fare, false)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    // closed -> open e open -> closed sugli stati che restano
+    let mut list = input(&statuses, &[]);
+    for s in list.iter_mut() {
+        if s["id"] == annullato.as_str() {
+            s["category"] = json!("open");
+        } else if s["id"] == da_fare.as_str() {
+            s["category"] = json!("closed");
+        }
+    }
+    let ok = call(
+        &ctx,
+        &c,
+        "PUT",
+        &path,
+        Some(json!({"statuses": list, "moves": {}})),
+    )
+    .await;
+    assert_eq!(ok.status, StatusCode::NO_CONTENT, "{}", ok.body);
+    let mut tx = begin(&ctx.pool, t).await.unwrap();
+    for (id, expected) in [(chiusa, false), (aperta, true)] {
+        let got: bool = sqlx::query_scalar("select closed_at is not null from task where id = $1")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(got, expected);
+    }
+    tx.rollback().await.unwrap();
+
+    // un nome liberato da uno stato tolto si riusa nella stessa richiesta
+    let detail = call(&ctx, &c, "GET", &format!("/api/projects/{p}"), None).await;
+    let statuses = detail.body["statuses"].clone();
+    let mut list = input(&statuses, &["Fatto", "In corso"]);
+    for s in list.iter_mut() {
+        if s["id"] == annullato.as_str() {
+            s["name"] = json!("In corso");
+        }
+    }
+    list.push(json!({"name": "Fatto", "category": "closed"}));
+    let ok = call(
+        &ctx,
+        &c,
+        "PUT",
+        &path,
+        Some(json!({"statuses": list, "moves": {}})),
+    )
+    .await;
+    assert_eq!(ok.status, StatusCode::NO_CONTENT, "{}", ok.body);
+    let detail = call(&ctx, &c, "GET", &format!("/api/projects/{p}"), None).await;
+    let n = names(&detail.body["statuses"]);
+    assert!(n.contains(&"Fatto") && n.contains(&"In corso"), "{n:?}");
 }

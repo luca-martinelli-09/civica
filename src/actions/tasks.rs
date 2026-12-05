@@ -136,9 +136,9 @@ pub(crate) async fn replace_statuses(
         }
     }
 
-    // i nomi si liberano prima, così lo scambio di due nomi non urta l'indice univoco
+    // i nomi di tutti gli stati (anche di quelli tolti) si liberano prima: scambi e riusi non urtano l'indice univoco
     query("update task_status set name = id::text where id = any($1)")
-        .bind(kept.iter().copied().collect::<Vec<_>>())
+        .bind(current.clone())
         .exec()
         .await?;
     for (position, s) in statuses.iter().enumerate() {
@@ -164,6 +164,10 @@ pub(crate) async fn replace_statuses(
                     .await?;
             }
         }
+    }
+    // la categoria può essere cambiata: `closed_at` delle cose da fare dentro si riallinea
+    for id in &kept {
+        move_all(*id, *id).await?;
     }
     for (gone, to) in targets {
         move_all(gone, to).await?;
