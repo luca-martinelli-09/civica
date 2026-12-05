@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import BrandingCard from './branding-card.svelte';
+	import ContactChannelsCard from './contact-channels-card.svelte';
 	import DocumentTypesCard from './document-types-card.svelte';
 	import FamilySignupCard from './family-signup-card.svelte';
 	import LanguageCard from './language-card.svelte';
@@ -41,6 +42,7 @@
 	<OfferTypesCard types={data.offerTypes} inherited={data.inherited} taxRules={data.taxRules} />
 	<RelationshipTypesCard types={data.relationshipTypes} />
 	<RelationTypesCard types={data.relationTypes} />
+	{#if data.channels}<ContactChannelsCard list={data.channels} />{/if}
 	<DocumentTypesCard types={data.documentTypes} />
 	<TermsCard labels={data.terms} units={data.structure.units} />
 </div>

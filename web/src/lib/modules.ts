@@ -31,8 +31,8 @@ export const modules: { key: string; routes: string[]; label: () => string }[] =
 	{ key: 'section_revenue', routes: ['/(app)/incassi-sezioni'], label: m.nav_section_revenue },
 	{
 		key: 'invoicing',
-		routes: ['/(app)/organizzazioni', '/(app)/pratiche'],
-		label: () => [m.nav_organizations(), m.nav_practices()].join(', ')
+		routes: ['/(app)/pratiche'],
+		label: m.nav_practices
 	},
 	{
 		key: 'projects',

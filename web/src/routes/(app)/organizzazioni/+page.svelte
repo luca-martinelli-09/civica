@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
@@ -94,7 +95,10 @@
 				{#each data.organizations as o (o.id)}
 					<li class="flex items-center gap-3 py-3">
 						<div class="flex min-w-0 flex-1 flex-col">
-							<span class="font-medium">{o.name}</span>
+							<a
+								class="font-medium underline-offset-4 hover:underline"
+								href={resolve('/(app)/organizzazioni/[id]', { id: o.id ?? '' })}>{o.name}</a
+							>
 							<span class="truncate text-xs text-muted-foreground">
 								{[o.kind, o.tax_code, o.email, o.phone].filter(Boolean).join(' · ')}
 							</span>

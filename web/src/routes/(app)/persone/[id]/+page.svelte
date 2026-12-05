@@ -22,6 +22,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { severityLabel, severityVariant } from '#lib/severity.js';
+	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
 	import AccessCard from './access-card.svelte';
 	import CustomFieldsCard from './custom-fields-card.svelte';
 	import DocumentsCard from './documents-card.svelte';
@@ -291,6 +292,9 @@
 		</Card.Content>
 	</Card.Root>
 	<div class="md:col-span-2">
+		<ContactPointsCard owner={{ person_id: p.id }} points={data.points} />
+	</div>
+	<div class="md:col-span-2">
 		<DocumentsCard personId={p.id} documents={data.documents} />
 		<IssuedCard personId={p.id} issued={data.issued} />
 		<GroupsCard groups={data.standingGroups} />
@@ -334,7 +338,11 @@
 		<AccessCard person={p} access={data.access} />
 	</div>
 	<div class="md:col-span-2">
-		<TimelineCard personId={p.id} items={data.timeline} />
+		<TimelineCard
+			personId={p.id}
+			personName={`${p.first_name} ${p.last_name}`}
+			items={data.timeline}
+		/>
 	</div>
 	<div class="md:col-span-2">
 		<PrivacyCard person={p} />

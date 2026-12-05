@@ -15,6 +15,7 @@
 	let { types }: { types: Schemas['RelationType'][] } = $props();
 
 	let open = $state(false);
+	let source = $state('person');
 	let form = $state<Schemas['RelationTypeInput']>({
 		code: '',
 		name: '',
@@ -25,6 +26,7 @@
 
 	function add() {
 		form = { code: '', name: '', target: 'person', requires_document: false, active: true };
+		source = 'person';
 		open = true;
 	}
 </script>
@@ -42,6 +44,11 @@
 				{#each types as t (t.id)}
 					<li class="flex items-center gap-2 px-3 py-2">
 						<span class="flex-1 font-medium">{t.name}</span>
+						<Badge variant="outline">
+							{t.source === 'organization'
+								? m.reltypes_from_organization()
+								: m.reltypes_from_person()}
+						</Badge>
 						<Badge variant="secondary">
 							{t.target === 'person' ? m.reltypes_to_person() : m.reltypes_to_organization()}
 						</Badge>
@@ -62,7 +69,11 @@
 <FormDialog
 	bind:open
 	title={m.reltypes_new()}
-	onsubmit={() => api('/relation-types', { method: 'POST', body: form })}
+	onsubmit={() =>
+		api('/relation-types', {
+			method: 'POST',
+			body: { ...form, source: source as Schemas['RelationTarget'] }
+		})}
 >
 	<Field.FieldGroup>
 		<Field.Field>
@@ -79,9 +90,25 @@
 			<Input id="rlt-code" class="font-mono" required bind:value={form.code} />
 		</Field.Field>
 		<Field.Field>
+			<Field.FieldLabel for="rlt-source">{m.reltypes_source()}</Field.FieldLabel>
+			<Choice
+				id="rlt-source"
+				items={[
+					{ value: 'person', label: m.reltypes_from_person() },
+					{ value: 'organization', label: m.reltypes_from_organization() }
+				]}
+				bind:value={source}
+				onchange={(v) => {
+					// da un'organizzazione si arriva solo a un'organizzazione
+					if (v === 'organization') form.target = 'organization';
+				}}
+			/>
+		</Field.Field>
+		<Field.Field>
 			<Field.FieldLabel for="rlt-target">{m.reltypes_target()}</Field.FieldLabel>
 			<Choice
 				id="rlt-target"
+				disabled={source === 'organization'}
 				items={[
 					{ value: 'person', label: m.reltypes_to_person() },
 					{ value: 'organization', label: m.reltypes_to_organization() }

@@ -24,6 +24,7 @@
 	let error = $state<string | null>(null);
 	let type = $state('');
 	let picked = $state<ComboItem | null>(null);
+	let role = $state('');
 	let note = $state('');
 
 	const target = $derived(types.find((t) => t.id === type)?.target ?? 'person');
@@ -31,13 +32,16 @@
 	async function add() {
 		error = null;
 		try {
-			types = (await api<Schemas['RelationType'][]>('/relation-types')).filter((t) => t.active);
+			types = (await api<Schemas['RelationType'][]>('/relation-types')).filter(
+				(t) => t.active && t.source === 'person'
+			);
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 			return;
 		}
 		type = types[0]?.id ?? '';
 		picked = null;
+		role = '';
 		note = '';
 		open = true;
 	}
@@ -56,6 +60,7 @@
 				person_id: person.id,
 				related_person_id: target === 'person' ? picked.value : null,
 				related_organization_id: target === 'organization' ? picked.value : null,
+				role: role || null,
 				note: note || null
 			} satisfies Schemas['NewRelation']
 		});
@@ -97,6 +102,7 @@
 										? r.type_name
 										: m.relations_incoming({ type: r.type_name })}
 								</Badge>
+								{#if r.role}<span class="font-medium text-foreground">{r.role}</span>{/if}
 								{#if r.note}<span>{r.note}</span>{/if}
 							</div>
 						</div>
@@ -149,6 +155,10 @@
 			{#key target}
 				<Combobox id="relation-search" {search} bind:value={picked} />
 			{/key}
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="relation-role">{m.relations_role()}</Field.FieldLabel>
+			<Input id="relation-role" bind:value={role} />
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="relation-note">{m.access_note()}</Field.FieldLabel>

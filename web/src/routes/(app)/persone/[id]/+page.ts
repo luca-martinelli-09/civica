@@ -23,7 +23,8 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		consents,
 		charges,
 		payments,
-		credit
+		credit,
+		points
 	] = await Promise.all([
 		get<Schemas['Person']>(''),
 		get<Schemas['Family']>('/family'),
@@ -44,7 +45,8 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		get<Schemas['PersonConsent'][]>('/consents'),
 		get<Schemas['Charge'][]>('/charges'),
 		get<Schemas['PersonPayment'][]>('/payments'),
-		get<Schemas['Credit'][]>('/credit')
+		get<Schemas['Credit'][]>('/credit'),
+		get<Schemas['ContactPoint'][]>('/contact-points')
 	]);
 	return {
 		person,
@@ -66,6 +68,7 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		consents,
 		charges,
 		payments,
-		credit
+		credit,
+		points
 	};
 };

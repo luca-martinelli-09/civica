@@ -12,7 +12,8 @@ export const load: PageLoad = async ({ fetch }) => {
 		inherited,
 		taxRules,
 		spaces,
-		language
+		language,
+		lists
 	] = await Promise.all([
 		api<Schemas['Structure']>('/structure', { fetch }),
 		api<Schemas['RelationshipType'][]>('/relationship-types', { fetch }),
@@ -23,7 +24,8 @@ export const load: PageLoad = async ({ fetch }) => {
 		api<Schemas['InheritedStates']>('/offer-types/inherited', { fetch }),
 		api<Schemas['TaxRule'][]>('/tax-rules', { fetch }),
 		api<Schemas['Space'][]>('/spaces', { fetch }),
-		api<Schemas['TenantLanguage']>('/tenant/language', { fetch })
+		api<Schemas['TenantLanguage']>('/tenant/language', { fetch }),
+		api<Schemas['OptionList'][]>('/option-lists', { fetch })
 	]);
 	return {
 		structure,
@@ -35,6 +37,7 @@ export const load: PageLoad = async ({ fetch }) => {
 		inherited,
 		taxRules,
 		spaces,
-		language
+		language,
+		channels: lists.find((l) => l.code === 'contact_channels') ?? null
 	};
 };

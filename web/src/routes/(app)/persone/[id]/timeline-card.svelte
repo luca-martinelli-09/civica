@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import PhoneIcon from '@lucide/svelte/icons/phone';
 	import PinIcon from '@lucide/svelte/icons/pin';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -12,11 +13,18 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import ContactLogDialog from '#lib/components/contacts/contact-log-dialog.svelte';
 	import { page } from '$app/state';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { personId, items }: { personId: string; items: Schemas['TimelineItem'][] } = $props();
+	let {
+		personId,
+		personName,
+		items
+	}: { personId: string; personName: string; items: Schemas['TimelineItem'][] } = $props();
+
+	let contactOpen = $state(false);
 
 	let note = $state({ body: '', pinned: false });
 	/** `staff`, `author` oppure `role:<id>` per uno dei miei ruoli. */
@@ -79,6 +87,12 @@
 <Card.Root>
 	<Card.Header>
 		<Card.Title><h2>{m.timeline_title()}</h2></Card.Title>
+		<Card.Action>
+			<Button variant="outline" size="sm" onclick={() => (contactOpen = true)}>
+				<PhoneIcon data-icon="inline-start" />
+				{m.contacts_log_add()}
+			</Button>
+		</Card.Action>
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-4">
 		{#if error}<ErrorAlert message={error} />{/if}
@@ -150,6 +164,19 @@
 								</Button>
 							{/if}
 						</li>
+					{:else if item.contact}
+						<li class="flex flex-col gap-1 rounded-md border bg-card p-3">
+							<div class="flex flex-wrap items-center gap-2">
+								<Badge variant="secondary">{item.contact.channel_label}</Badge>
+								<span class="text-sm font-medium">{item.contact.subject}</span>
+							</div>
+							{#if item.contact.outcome}
+								<p class="text-sm whitespace-pre-line">{item.contact.outcome}</p>
+							{/if}
+							<span class="text-xs text-muted-foreground">
+								{item.author ?? m.timeline_someone()} · {when(item.at)}
+							</span>
+						</li>
 					{:else}
 						<li class="flex gap-2 px-3 text-xs text-muted-foreground">
 							<span class="font-medium text-foreground">
@@ -163,3 +190,8 @@
 		{/if}
 	</Card.Content>
 </Card.Root>
+
+<ContactLogDialog
+	bind:open={contactOpen}
+	parties={[{ kind: 'person', id: personId, name: personName }]}
+/>
