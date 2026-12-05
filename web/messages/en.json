@@ -3120,5 +3120,10 @@
 	"req_year": "Year",
 	"req_tax_hint": "The deductible expenses you paid that year, from the receipts: the office prepares it and you find it here.",
 	"tpl_kind_tax_summary": "Tax return summary",
-	"req_payer": "Who paid"
+	"req_payer": "Who paid",
+	"perm_project_read": "View projects and tasks",
+	"perm_project_manage": "Create and edit projects, tasks and phases",
+	"perm_group_projects": "Projects",
+	"nav_projects": "Projects",
+	"nav_my_tasks": "My tasks"
 }

@@ -100,6 +100,23 @@ async fn profili_applicati_come_copia(app: laravel::Application) {
         true
     );
 
+    // la segreteria gestisce i progetti
+    let roles = call(&ctx, &c, "GET", "/api/roles", None).await;
+    let segreteria = roles.body["roles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["key"] == "segreteria")
+        .unwrap();
+    assert!(
+        segreteria["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p == "project.manage"),
+        "{segreteria}"
+    );
+
     // riapplicato: nessuna differenza, e l'ente modifica liberamente la sua copia
     let again = call(
         &ctx,

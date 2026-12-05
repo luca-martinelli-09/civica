@@ -201,3 +201,31 @@ async fn ruoli_e_deleghe(app: laravel::Application) {
     .await;
     assert_eq!(res.body["error"]["code"], "role.system");
 }
+
+#[laravel::test]
+async fn permessi_dei_progetti(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let admin = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let c = Some(admin.as_str());
+    let roles = send(&ctx.app, "GET", &ctx.a, "/api/roles", c, None).await;
+    let catalog = roles.body["permissions"].as_array().unwrap();
+    for p in ["project.read", "project.manage"] {
+        assert!(catalog.iter().any(|x| x == p), "{p}");
+        let limited = roles.body["limited_permissions"].as_array().unwrap();
+        assert!(!limited.iter().any(|x| x == p), "{p}");
+    }
+    let bad = send(
+        &ctx.app,
+        "POST",
+        &ctx.a,
+        "/api/roles",
+        c,
+        Some(json!({"key": "sez", "name": "Sezione", "reach": "section",
+        "permissions": ["project.read"]})),
+    )
+    .await;
+    assert_eq!(bad.body["error"]["code"], "role.reach_permission");
+}

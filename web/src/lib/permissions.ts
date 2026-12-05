@@ -65,6 +65,7 @@ const AREAS: [() => string, string[]][] = [
 	],
 	[m.perm_group_staff, ['staff.manage', 'payout.manage']],
 	[m.perm_group_bookings, ['ticket.sell']],
+	[m.perm_group_projects, ['project.read', 'project.manage']],
 	[m.perm_group_inventory, ['inventory.manage', 'loan.manage']],
 	[
 		m.perm_group_settings,

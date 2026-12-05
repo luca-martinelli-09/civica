@@ -3120,5 +3120,10 @@
 	"req_year": "Anno",
 	"req_tax_hint": "Le spese detraibili che hai pagato in quell'anno, dalle ricevute: la segreteria lo prepara e lo trovi qui.",
 	"tpl_kind_tax_summary": "Riepilogo per il 730",
-	"req_payer": "Chi ha pagato"
+	"req_payer": "Chi ha pagato",
+	"perm_project_read": "Vedere progetti e cose da fare",
+	"perm_project_manage": "Creare e modificare progetti, cose da fare e fasi",
+	"perm_group_projects": "Progetti",
+	"nav_projects": "Progetti",
+	"nav_my_tasks": "Le mie cose da fare"
 }

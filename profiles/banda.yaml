@@ -47,7 +47,7 @@ relationship_types:
 relation_types:
   - { code: delega-ritiro, name: Delega al ritiro, target: person, requires_document: true, active: true }
 roles:
-  - { key: segreteria, name: Segreteria, permissions: [person.read, person.write, account.invite] }
+  - { key: segreteria, name: Segreteria, permissions: [person.read, person.write, account.invite, project.read, project.manage] }
   - { key: maestro, name: Maestro, permissions: [person.read] }
 offer_types:
   - code: lezione

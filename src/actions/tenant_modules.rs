@@ -1,7 +1,7 @@
 //! I moduli del menu che un ente può togliere.
 
 /// Moduli che si possono togliere dal menu, se l'ente non li usa.
-pub const MODULES: [&str; 13] = [
+pub const MODULES: [&str; 14] = [
     "members",
     "groups",
     "register",
@@ -15,4 +15,5 @@ pub const MODULES: [&str; 13] = [
     "section_revenue",
     "invoicing",
     "integrations",
+    "projects",
 ];

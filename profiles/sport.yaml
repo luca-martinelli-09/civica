@@ -42,7 +42,7 @@ document_types:
   - { code: certificato-medico, name: Certificato medico sportivo, has_expiry: true, privacy_class: special, needs_verification: true, reminder_days: [30, 15, 0], active: true }
   - { code: brevetto, name: Brevetto o qualifica tecnica, has_expiry: true, privacy_class: common, reminder_days: [60], active: true }
 roles:
-  - { key: segreteria, name: Segreteria, permissions: [person.read, person.write, account.invite] }
+  - { key: segreteria, name: Segreteria, permissions: [person.read, person.write, account.invite, project.read, project.manage] }
   - { key: istruttore, name: Istruttore, permissions: [person.read] }
 offer_types:
   - code: corso

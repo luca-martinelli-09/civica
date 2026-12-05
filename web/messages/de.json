@@ -3120,5 +3120,10 @@
 	"req_year": "Jahr",
 	"req_tax_hint": "Die absetzbaren Ausgaben, die du in dem Jahr bezahlt hast, aus den Quittungen: das Sekretariat bereitet sie vor, du findest sie hier.",
 	"tpl_kind_tax_summary": "Übersicht für die Steuererklärung",
-	"req_payer": "Wer bezahlt hat"
+	"req_payer": "Wer bezahlt hat",
+	"perm_project_read": "Projekte und Aufgaben ansehen",
+	"perm_project_manage": "Projekte, Aufgaben und Phasen anlegen und bearbeiten",
+	"perm_group_projects": "Projekte",
+	"nav_projects": "Projekte",
+	"nav_my_tasks": "Meine Aufgaben"
 }

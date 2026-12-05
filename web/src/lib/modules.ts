@@ -35,6 +35,11 @@ export const modules: { key: string; routes: string[]; label: () => string }[] =
 		label: () => [m.nav_organizations(), m.nav_practices()].join(', ')
 	},
 	{
+		key: 'projects',
+		routes: ['/(app)/progetti', '/(app)/progetti/[id]', '/(app)/cose-da-fare'],
+		label: () => [m.nav_projects(), m.nav_my_tasks()].join(', ')
+	},
+	{
 		key: 'integrations',
 		routes: [
 			'/(app)/impostazioni/domini',

@@ -39,7 +39,7 @@ relation_types:
 document_types:
   - { code: casellario, name: Certificato del casellario, has_expiry: true, privacy_class: common, needs_verification: true, reminder_days: [30], active: true }
 roles:
-  - { key: segreteria, name: Segreteria, permissions: [person.read, person.write, account.invite] }
+  - { key: segreteria, name: Segreteria, permissions: [person.read, person.write, account.invite, project.read, project.manage] }
   - { key: animatore, name: Animatore, permissions: [person.read] }
 offer_types:
   - { code: grest, name: Grest, delivery: group }

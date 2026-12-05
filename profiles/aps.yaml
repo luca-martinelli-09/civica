@@ -29,7 +29,7 @@ relationship_types:
 document_types:
   - { code: haccp, name: Attestato HACCP, has_expiry: true, privacy_class: common, reminder_days: [30], active: true }
 roles:
-  - { key: segreteria, name: Segreteria, permissions: [person.read, person.write, account.invite] }
+  - { key: segreteria, name: Segreteria, permissions: [person.read, person.write, account.invite, project.read, project.manage] }
 offer_types:
   - { code: tesseramento, name: Tesseramento, delivery: membership }
   - { code: turno, name: Turno dei volontari, delivery: shifts }

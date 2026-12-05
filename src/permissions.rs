@@ -68,6 +68,10 @@ pub const LEDGER_MANAGE: &str = "ledger.manage";
 pub const PRACTICE_MANAGE: &str = "practice.manage";
 /// Modelli di esportazione, file generati e invii programmati (contengono dati personali).
 pub const EXPORT_MANAGE: &str = "export.manage";
+/// Vedere progetti e cose da fare dell'ente (non si limita per sezione o gruppo).
+pub const PROJECT_READ: &str = "project.read";
+/// Creare e modificare progetti, cose da fare e fasi.
+pub const PROJECT_MANAGE: &str = "project.manage";
 /// Webhook verso sistemi esterni (luci, porte, gestionali) e il loro registro.
 pub const WEBHOOK_MANAGE: &str = "webhook.manage";
 /// Chiavi dell'API pubblica per le integrazioni esterne.
@@ -120,6 +124,8 @@ pub const CATALOG: &[&str] = &[
     SAFEGUARDING_MANAGE,
     LEDGER_MANAGE,
     PRACTICE_MANAGE,
+    PROJECT_READ,
+    PROJECT_MANAGE,
     EXPORT_MANAGE,
     WEBHOOK_MANAGE,
     API_KEY_MANAGE,
