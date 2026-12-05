@@ -134,3 +134,121 @@ async fn deleghe_e_referenti(app: laravel::Application) {
     .await;
     assert_eq!(other.body.as_array().unwrap().len(), 0);
 }
+
+#[laravel::test]
+async fn ruoli_e_relazioni_fra_organizzazioni(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let incarico = id(&call(&ctx, &c, "POST", "/api/relation-types",
+        Some(json!({"code": "incarico", "name": "Incarico", "target": "organization", "active": true}))).await);
+    let patrocina = id(&call(&ctx, &c, "POST", "/api/relation-types",
+        Some(json!({"code": "patrocina", "name": "Patrocina", "target": "organization", "source": "organization", "active": true}))).await);
+    let storto = call(&ctx, &c, "POST", "/api/relation-types",
+        Some(json!({"code": "storto", "name": "Storto", "target": "person", "source": "organization", "active": true}))).await;
+    assert_eq!(storto.body["error"]["code"], "relation.source_invalid");
+    let comune = id(&call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/organizations",
+        Some(json!({"name": "Comune di Sona"})),
+    )
+    .await);
+    let proloco = id(&call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/organizations",
+        Some(json!({"name": "Pro Loco"})),
+    )
+    .await);
+    let bea = id(&call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Bea", "last_name": "Conti"})),
+    )
+    .await);
+
+    id(&call(&ctx, &c, "POST", "/api/person-relations",
+        Some(json!({"relation_type_id": incarico, "person_id": bea, "related_organization_id": comune, "role": "Assessore allo sport"}))).await);
+    let list = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/organizations/{comune}/relations"),
+        None,
+    )
+    .await;
+    assert!(list.status.is_success(), "{} {}", list.status, list.body);
+    assert_eq!(
+        (
+            list.body[0]["other_name"].as_str(),
+            list.body[0]["role"].as_str(),
+            list.body[0]["direction"].as_str()
+        ),
+        (
+            Some("Bea Conti"),
+            Some("Assessore allo sport"),
+            Some("incoming")
+        )
+    );
+    let mine = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{bea}/relations"),
+        None,
+    )
+    .await;
+    assert_eq!(mine.body[0]["role"], "Assessore allo sport");
+
+    let rel = id(&call(&ctx, &c, "POST", "/api/organization-relations",
+        Some(json!({"relation_type_id": patrocina, "organization_id": comune, "related_organization_id": proloco}))).await);
+    let dir = |org: &str, other: &str| {
+        let (ctx, c) = (&ctx, &c);
+        let (org, other) = (org.to_owned(), other.to_owned());
+        async move {
+            let l = call(
+                ctx,
+                c,
+                "GET",
+                &format!("/api/organizations/{org}/relations"),
+                None,
+            )
+            .await;
+            l.body
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["other_name"] == other.as_str())
+                .map(|r| r["direction"].as_str().unwrap().to_owned())
+        }
+    };
+    assert_eq!(dir(&comune, "Pro Loco").await.as_deref(), Some("outgoing"));
+    assert_eq!(
+        dir(&proloco, "Comune di Sona").await.as_deref(),
+        Some("incoming")
+    );
+
+    let wrong = call(&ctx, &c, "POST", "/api/organization-relations",
+        Some(json!({"relation_type_id": incarico, "organization_id": comune, "related_organization_id": proloco}))).await;
+    assert_eq!(wrong.body["error"]["code"], "relation.target_mismatch");
+    let same = call(&ctx, &c, "POST", "/api/organization-relations",
+        Some(json!({"relation_type_id": patrocina, "organization_id": comune, "related_organization_id": comune}))).await;
+    assert_eq!(same.body["error"]["code"], "relation.target_mismatch");
+
+    let res = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/organization-relations/{rel}/end"),
+        None,
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+}

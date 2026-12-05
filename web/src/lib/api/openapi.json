@@ -15785,6 +15785,102 @@
         ]
       }
     },
+    "/organization-relations": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Nuova relazione fra due organizzazioni. Permesso `person.write`.",
+        "operationId": "organization_relations.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewOrganizationRelation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`relation.target_mismatch`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/organization-relations/{organization_relation}/end": {
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Chiude oggi una relazione in corso. Permesso `person.write`.",
+        "operationId": "organization_relations.end",
+        "parameters": [
+          {
+            "name": "organization_relation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Chiusa"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/organizations": {
       "get": {
         "tags": [
@@ -16081,6 +16177,56 @@
                   "items": {
                     "$ref": "#/components/schemas/Invoice"
                   }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/organizations/{organization}/relations": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Relazioni di un'organizzazione: persone e organizzazioni, nei due versi. Permesso `person.read`.",
+        "operationId": "organization_relations.index",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrganizationLink"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -23182,7 +23328,7 @@
             }
           },
           "400": {
-            "description": "`structure.code_invalid`, `structure.name_required`",
+            "description": "`structure.code_invalid`, `structure.name_required`, `relation.source_invalid`",
             "content": {
               "application/json": {
                 "schema": {
@@ -37247,6 +37393,48 @@
           }
         }
       },
+      "NewOrganizationRelation": {
+        "type": "object",
+        "required": [
+          "relation_type_id",
+          "organization_id",
+          "related_organization_id"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "related_organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relation_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ruolo nella relazione (es. \"Patrocinatore\")."
+          },
+          "valid_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
       "NewPasswordRequest": {
         "type": "object",
         "required": [
@@ -37298,6 +37486,13 @@
           "relation_type_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ruolo nella relazione (es. \"Assessore allo sport\")."
           },
           "valid_from": {
             "type": [
@@ -39102,6 +39297,73 @@
           }
         }
       },
+      "OrganizationLink": {
+        "type": "object",
+        "required": [
+          "id",
+          "type_name",
+          "direction",
+          "other_name",
+          "valid_from",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "direction": {
+            "type": "string",
+            "description": "`outgoing`: l'organizzazione ha la relazione verso l'altra parte; `incoming`: è l'altra\nparte (una persona o un'organizzazione) ad averla verso di lei."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "other_name": {
+            "type": "string"
+          },
+          "other_organization_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "other_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type_name": {
+            "type": "string"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
       "Origin": {
         "type": "object",
         "description": "Da dove viene un valore: livello e, se c'è, la riga (entità, unità, offerta…) col suo nome.",
@@ -40311,6 +40573,12 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "type_name": {
             "type": "string"
@@ -42015,6 +42283,7 @@
           "code",
           "name",
           "target",
+          "source",
           "requires_document",
           "active"
         ],
@@ -42034,6 +42303,10 @@
           },
           "requires_document": {
             "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "description": "`person` o `organization`: chi sta dal lato di partenza."
           },
           "target": {
             "type": "string",
@@ -42061,6 +42334,17 @@
           },
           "requires_document": {
             "type": "boolean"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RelationTarget",
+                "description": "Chi sta dal lato di partenza; se manca, una persona."
+              }
+            ]
           },
           "target": {
             "$ref": "#/components/schemas/RelationTarget"

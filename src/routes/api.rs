@@ -39,20 +39,21 @@ use crate::http::handlers::{
     offer_loan_kits, offer_occurrences, offer_options, offer_pass_rules, offer_prices,
     offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
     offer_type_requirements, offer_types, offers, office_role_grants, offices, online_payments,
-    option_lists, organization_estimates, organization_invoices, organizations, passkey_logins,
-    passkeys, password_resets, payee_accounts, payment_receipts, payment_refunds, payment_voids,
-    payments, payout_batches, person_access, person_anonymizations, person_cards, person_charges,
-    person_checks, person_conditions, person_consents, person_credit, person_custom_values,
-    person_data_exports, person_documents, person_expense_claims, person_exports, person_imports,
-    person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
-    person_relations, person_relationships, person_standing_groups, person_tax_summary, persons,
-    places, platform_sessions, platform_tenant_accounts, platform_tenants, portal_absences,
-    portal_asset_categories, portal_asset_loans, portal_cards, portal_conduct,
-    portal_document_files, portal_document_requests, portal_engagements, portal_enrollments,
-    portal_family, portal_fiscal_documents, portal_loan_requests, portal_offer_notices,
-    portal_offers, portal_payments, portal_people, portal_person_documents, portal_recoveries,
-    portal_register, portal_safeguarding_reports, portal_tax_summary, practice_types, practices,
-    price_lists, price_rules, profiles, public_access_recoveries, public_bookable_spaces,
+    option_lists, organization_estimates, organization_invoices, organization_relations,
+    organizations, passkey_logins, passkeys, password_resets, payee_accounts, payment_receipts,
+    payment_refunds, payment_voids, payments, payout_batches, person_access, person_anonymizations,
+    person_cards, person_charges, person_checks, person_conditions, person_consents, person_credit,
+    person_custom_values, person_data_exports, person_documents, person_expense_claims,
+    person_exports, person_imports, person_issued_documents, person_labels, person_passes,
+    person_payee_accounts, person_payments, person_relations, person_relationships,
+    person_standing_groups, person_tax_summary, persons, places, platform_sessions,
+    platform_tenant_accounts, platform_tenants, portal_absences, portal_asset_categories,
+    portal_asset_loans, portal_cards, portal_conduct, portal_document_files,
+    portal_document_requests, portal_engagements, portal_enrollments, portal_family,
+    portal_fiscal_documents, portal_loan_requests, portal_offer_notices, portal_offers,
+    portal_payments, portal_people, portal_person_documents, portal_recoveries, portal_register,
+    portal_safeguarding_reports, portal_tax_summary, practice_types, practices, price_lists,
+    price_rules, profiles, public_access_recoveries, public_bookable_spaces,
     public_booking_payments, public_booking_slots, public_bookings, public_cards, public_checkin,
     public_documents, public_exports, public_offers, public_space_slots, public_transparency,
     public_unsubscribes, public_widget_origins, public_widgets, recovery_grants, relation_types,
@@ -221,6 +222,9 @@ fn contact_routes() -> Api {
         .routes(routes!(contact_points::store))
         .routes(routes!(contact_points::update, contact_points::destroy))
         .routes(routes!(organizations::show))
+        .routes(routes!(organization_relations::index))
+        .routes(routes!(organization_relations::store))
+        .routes(routes!(organization_relations::end))
 }
 
 /// Inventario, consegne e inventari periodici (F9).

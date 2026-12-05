@@ -22,6 +22,8 @@ pub struct RelationType {
     pub name: String,
     /// `person` o `organization`.
     pub target: String,
+    /// `person` o `organization`: chi sta dal lato di partenza.
+    pub source: String,
     pub requires_document: bool,
     pub active: bool,
 }
@@ -34,7 +36,7 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Relation
     let rows = db::table("relation_type")
         .select(["id", "code"])
         .add_select([models::name_in(&current.tenant.default_locale).alias("name")])
-        .add_select(["target", "requires_document", "active"])
+        .add_select(["target", "source", "requires_document", "active"])
         .order_by(db::raw!("not active").asc())
         .order_by("name")
         .get()
@@ -50,6 +52,8 @@ pub struct RelationTypeInput {
     #[validate(required.message("structure.name_required"))]
     pub name: String,
     pub target: RelationTarget,
+    /// Chi sta dal lato di partenza; se manca, una persona.
+    pub source: Option<RelationTarget>,
     #[serde(default)]
     pub requires_document: bool,
     pub active: bool,
@@ -59,7 +63,7 @@ pub struct RelationTypeInput {
 #[utoipa::path(post, path = "/relation-types", tag = "persons", request_body = RelationTypeInput,
     security(("session" = [])),
     responses((status = 201, body = RelationSaved),
-              (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`"),
+              (status = 400, body = ErrorBody, description = "`structure.code_invalid`, `structure.name_required`, `relation.source_invalid`"),
               (status = 409, body = ErrorBody, description = "`structure.code_taken`")))]
 pub async fn store(
     current: CurrentAccount,
@@ -76,11 +80,16 @@ pub async fn store(
     if !ok {
         return Err(AppError::CodeInvalid.into());
     }
+    let source = t.source.unwrap_or(RelationTarget::Person);
+    if source == RelationTarget::Organization && t.target == RelationTarget::Person {
+        return Err(AppError::RelationSourceInvalid.into());
+    }
     current.authorize(RelationTypePolicy::create, ()).await?;
     let id = create!(models::RelationType {
         code,
         name_i18n: json!({ current.tenant.default_locale.as_str(): t.name.trim() }),
         target: t.target,
+        source,
         requires_document: t.requires_document,
         active: t.active,
     })

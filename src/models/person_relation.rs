@@ -16,6 +16,7 @@ pub struct PersonRelation {
     pub person_id: Uuid,
     pub related_person_id: Option<Uuid>,
     pub related_organization_id: Option<Uuid>,
+    pub role: Option<String>,
     #[default]
     pub valid_from: Date,
     pub valid_to: Option<Date>,

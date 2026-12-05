@@ -24,6 +24,9 @@ pub struct RelationType {
     pub code: String,
     pub name_i18n: serde_json::Value,
     pub target: RelationTarget,
+    /// Chi sta dal lato di partenza: una persona o un'organizzazione.
+    #[default]
+    pub source: RelationTarget,
     #[default]
     pub requires_document: bool,
     #[default]

@@ -35,6 +35,7 @@ pub struct PersonRelation {
     pub other_person_id: Option<Uuid>,
     pub other_organization_id: Option<Uuid>,
     pub other_name: String,
+    pub role: Option<String>,
     pub valid_from: NaiveDate,
     pub valid_to: Option<NaiveDate>,
     pub note: Option<String>,
@@ -62,9 +63,9 @@ pub async fn index(
                 coalesce((select o.name from organization o where o.tenant_id = r.tenant_id and o.id = r.related_organization_id and r.person_id = $2),
                          (select p.first_name || ' ' || p.last_name from person p where p.tenant_id = r.tenant_id
                             and p.id = case when r.person_id = $2 then r.related_person_id else r.person_id end)) as other_name,
-                r.valid_from, r.valid_to, r.note, (r.valid_to is null or r.valid_to >= current_date) as active
+                r.role, r.valid_from, r.valid_to, r.note, (r.valid_to is null or r.valid_to >= current_date) as active
          from person_relation r where r.person_id = $2 or r.related_person_id = $2
-         order by 10 desc, r.valid_from desc",
+         order by 11 desc, r.valid_from desc",
     )
     .bind(&current.tenant.default_locale)
     .bind(person)
@@ -82,6 +83,8 @@ pub struct NewRelation {
     /// Uno solo, secondo il destinatario del tipo.
     pub related_person_id: Option<Uuid>,
     pub related_organization_id: Option<Uuid>,
+    /// Ruolo nella relazione (es. "Assessore allo sport").
+    pub role: Option<String>,
     #[schema(value_type = Option<NaiveDate>)]
     pub valid_from: Option<laravel::time::civil::Date>,
     #[schema(value_type = Option<NaiveDate>)]
@@ -129,6 +132,7 @@ pub async fn store(
         person_id: r.person_id,
         related_person_id: r.related_person_id,
         related_organization_id: r.related_organization_id,
+        role: trim(r.role),
         valid_from: from,
         valid_to: r.valid_to,
         note: note.map(str::to_owned),

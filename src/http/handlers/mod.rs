@@ -162,6 +162,7 @@ pub mod online_payments;
 pub mod option_lists;
 pub mod organization_estimates;
 pub mod organization_invoices;
+pub mod organization_relations;
 pub mod organizations;
 pub mod passkey_logins;
 pub mod passkeys;

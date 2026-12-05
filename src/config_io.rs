@@ -381,7 +381,13 @@ const SECTIONS: &[Section] = &[
         name: "relation_types",
         kind: Kind::Plain(plain(
             "relation_type",
-            &["name_i18n", "target", "requires_document", "active"],
+            &[
+                "name_i18n",
+                "target",
+                "source",
+                "requires_document",
+                "active",
+            ],
         )),
     },
     Section {

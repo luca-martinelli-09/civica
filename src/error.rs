@@ -119,6 +119,10 @@ pub enum AppError {
     GuardianConsentRequired,
     #[error("il tipo di relazione chiede una persona oppure un'organizzazione")]
     RelationTargetMismatch,
+    #[error(
+        "un tipo di relazione che parte da un'organizzazione può arrivare solo a un'organizzazione"
+    )]
+    RelationSourceInvalid,
     #[error("email non valida")]
     ContactEmailInvalid,
     #[error("telefono non valido")]
@@ -414,6 +418,7 @@ impl AppError {
             Self::BirthDateRequired => "relationship.birth_date_required",
             Self::GuardianConsentRequired => "relationship.guardian_consent_required",
             Self::RelationTargetMismatch => "relation.target_mismatch",
+            Self::RelationSourceInvalid => "relation.source_invalid",
             Self::ContactEmailInvalid => "contact.email_invalid",
             Self::ContactPhoneInvalid => "contact.phone_invalid",
             Self::ContactUrlInvalid => "contact.url_invalid",
@@ -566,6 +571,7 @@ impl AppError {
             | Self::BirthDateRequired
             | Self::GuardianConsentRequired
             | Self::RelationTargetMismatch
+            | Self::RelationSourceInvalid
             | Self::ContactEmailInvalid
             | Self::ContactPhoneInvalid
             | Self::ContactUrlInvalid

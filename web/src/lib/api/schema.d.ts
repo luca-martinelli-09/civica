@@ -4732,6 +4732,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organization-relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Nuova relazione fra due organizzazioni. Permesso `person.write`. */
+        post: operations["organization_relations.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organization-relations/{organization_relation}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chiude oggi una relazione in corso. Permesso `person.write`. */
+        post: operations["organization_relations.end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations": {
         parameters: {
             query?: never;
@@ -4811,6 +4845,23 @@ export interface paths {
         };
         /** Fatture emesse a un'organizzazione, dalle più recenti. Permesso `person.read`. */
         get: operations["organization_invoices.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{organization}/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Relazioni di un'organizzazione: persone e organizzazioni, nei due versi. Permesso `person.read`. */
+        get: operations["organization_relations.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11822,6 +11873,19 @@ export interface components {
             /** @description Il link da dare al dispositivo, mostrato una volta sola: dopo resta solo l'hash. */
             url: string;
         };
+        NewOrganizationRelation: {
+            note?: string | null;
+            /** Format: uuid */
+            organization_id: string;
+            /** Format: uuid */
+            related_organization_id: string;
+            /** Format: uuid */
+            relation_type_id: string;
+            /** @description Ruolo nella relazione (es. "Patrocinatore"). */
+            role?: string | null;
+            /** Format: date */
+            valid_from?: string | null;
+        };
         NewPasswordRequest: {
             /** @description Da 10 a 200 caratteri. */
             password: string;
@@ -11840,6 +11904,8 @@ export interface components {
             related_person_id?: string | null;
             /** Format: uuid */
             relation_type_id: string;
+            /** @description Ruolo nella relazione (es. "Assessore allo sport"). */
+            role?: string | null;
             /** Format: date */
             valid_from?: string | null;
             /** Format: date */
@@ -12407,6 +12473,28 @@ export interface components {
             tax_code?: string | null;
             vat_number?: string | null;
         };
+        OrganizationLink: {
+            active: boolean;
+            /**
+             * @description `outgoing`: l'organizzazione ha la relazione verso l'altra parte; `incoming`: è l'altra
+             *     parte (una persona o un'organizzazione) ad averla verso di lei.
+             */
+            direction: string;
+            /** Format: uuid */
+            id: string;
+            note?: string | null;
+            other_name: string;
+            /** Format: uuid */
+            other_organization_id?: string | null;
+            /** Format: uuid */
+            other_person_id?: string | null;
+            role?: string | null;
+            type_name: string;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to?: string | null;
+        };
         /** @description Da dove viene un valore: livello e, se c'è, la riga (entità, unità, offerta…) col suo nome. */
         Origin: {
             /** Format: uuid */
@@ -12808,6 +12896,7 @@ export interface components {
             other_organization_id?: string | null;
             /** Format: uuid */
             other_person_id?: string | null;
+            role?: string | null;
             type_name: string;
             /** Format: date */
             valid_from: string;
@@ -13350,6 +13439,8 @@ export interface components {
             id: string;
             name: string;
             requires_document: boolean;
+            /** @description `person` o `organization`: chi sta dal lato di partenza. */
+            source: string;
             /** @description `person` o `organization`. */
             target: string;
         };
@@ -13358,6 +13449,7 @@ export interface components {
             code: string;
             name: string;
             requires_document?: boolean;
+            source?: null | components["schemas"]["RelationTarget"];
             target: components["schemas"]["RelationTarget"];
         };
         RelationshipSaved: {
@@ -24754,6 +24846,76 @@ export interface operations {
             };
         };
     };
+    "organization_relations.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewOrganizationRelation"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `relation.target_mismatch` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "organization_relations.end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_relation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chiusa */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "organizations.index": {
         parameters: {
             query?: {
@@ -24938,6 +25100,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Invoice"][];
+                };
+            };
+        };
+    };
+    "organization_relations.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationLink"][];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -29598,7 +29790,7 @@ export interface operations {
                     "application/json": components["schemas"]["RelationSaved"];
                 };
             };
-            /** @description `structure.code_invalid`, `structure.name_required` */
+            /** @description `structure.code_invalid`, `structure.name_required`, `relation.source_invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;

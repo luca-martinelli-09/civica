@@ -118,6 +118,11 @@ async fn esporta_importa_identico(app: laravel::Application) {
         json!({"code": "maestro", "name": "Maestro", "min_age": 18, "active": true}),
     )
     .await;
+    post(
+        "/api/relation-types",
+        json!({"code": "patrocina", "name": "Patrocina", "target": "organization", "source": "organization", "active": true}),
+    )
+    .await;
     post("/api/roles", json!({"key": "segreteria", "name": "Segreteria", "permissions": ["person.read", "person.write", "health_data.read"]})).await;
     let lezione = post(
         "/api/offer-types",
@@ -168,6 +173,7 @@ async fn esporta_importa_identico(app: laravel::Application) {
     assert_eq!(exported.status, StatusCode::OK);
     let yaml = String::from_utf8(exported.raw.clone()).unwrap();
     assert!(!yaml.contains("Segreto"), "niente dati delle persone");
+    assert!(yaml.contains("source: organization"), "{yaml}");
     assert!(
         yaml.contains("tromba") && yaml.contains("runts") && yaml.contains("5 mons"),
         "{yaml}"
