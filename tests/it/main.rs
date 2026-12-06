@@ -75,4 +75,5 @@ mod template;
 mod tessere;
 mod tipi_offerta;
 mod tutele;
+mod vincoli;
 mod webhook;
