@@ -19,7 +19,7 @@ pub(crate) async fn confirm_paid(payment: Uuid) -> Result<(), AppError> {
         Uuid,
         Uuid,
         Option<String>,
-        Vec<String>,
+        crate::sql::Jsonb<Vec<String>>,
         chrono::NaiveDate,
     );
     // le quote che questo incasso ha finito di pagare e che non hanno ancora dato il loro anno
@@ -48,7 +48,7 @@ pub(crate) async fn confirm_paid(payment: Uuid) -> Result<(), AppError> {
             Some(m) => m,
             None => {
                 let category = category
-                    .or_else(|| categories.first().cloned())
+                    .or_else(|| categories.0.first().cloned())
                     .ok_or(AppError::MembershipInvalid)?;
                 insert_membership(&NewMembership {
                     legal_entity_id: entity,

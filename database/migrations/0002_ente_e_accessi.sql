@@ -51,7 +51,7 @@ create table unit_type (
     id        uuid not null default uuidv7(),
     code      text not null check (code ~ '^[a-z0-9][a-z0-9_-]*$'),
     name_i18n jsonb not null check (i18n_ok(name_i18n)),
-    modules   text[] not null default '{}'::text[],
+    modules   jsonb not null default '[]'::jsonb check (jsonb_typeof(modules) = 'array'),
     defaults  jsonb not null default '{}'::jsonb,
     primary key (tenant_id, id),
     unique (tenant_id, code)
@@ -100,7 +100,7 @@ create table account (
     totp_enabled_at       timestamp,
     totp_last_step        bigint,  -- ultimo intervallo di 30 secondi usato: lo stesso codice non vale due volte
     -- predefinito per il suo ruolo (lezioni per chi insegna, da fare per la segreteria).
-    home_widgets          text[],
+    home_widgets          jsonb check (jsonb_typeof(home_widgets) = 'array'),
     -- Centro notifiche: le comunicazioni ricevute si rileggono nell'app; il segno dice fin dove le
     -- ha già viste chi accede.
     notifications_seen_at timestamp,
@@ -243,7 +243,7 @@ create table api_key (
     name                  text not null check (length(trim(both from name)) > 0),
     prefix                text not null,
     token_hash            bytea not null unique,
-    scopes                text[] not null check ((cardinality(scopes) > 0) and (scopes <@ array['enrollments.read', 'offers.read'])),
+    scopes                jsonb not null check ((jsonb_typeof(scopes) = 'array') and (scopes <> '[]'::jsonb) and (scopes <@ '["enrollments.read", "offers.read"]'::jsonb)),
     created_by_account_id uuid,
     created_at            timestamp not null default (now() at time zone 'utc'),
     last_used_at          timestamp,
@@ -263,7 +263,7 @@ create table oauth_client (
     id            uuid not null default uuidv7(),
     client_id     text not null unique,
     client_name   text not null check (length(trim(both from client_name)) > 0),
-    redirect_uris text[] not null check ((cardinality(redirect_uris) >= 1) and (cardinality(redirect_uris) <= 10)),
+    redirect_uris jsonb not null check (case when jsonb_typeof(redirect_uris) = 'array' then jsonb_array_length(redirect_uris) between 1 and 10 else false end),
     created_at    timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, id)
 );
@@ -352,7 +352,7 @@ create table config_snapshot (
     id              uuid not null default uuidv7(),
     direction       text not null check (direction in ('export', 'import')),
     format_version  text not null,
-    sections        text[] not null,
+    sections        jsonb not null check (jsonb_typeof(sections) = 'array'),
     sha256          text not null,
     mode            text check (mode in ('dry_run', 'apply')),  -- per l'import: `dry_run` o `apply`
     status          text not null check (status in ('valid', 'invalid', 'applied', 'failed')),

@@ -8,6 +8,9 @@ use laravel::db::sqlx::{self, Decode, FromRow, Postgres, Row, Type};
 
 pub type Query = laravel::db::Query<'static, Postgres>;
 
+/// Una colonna `jsonb` letta in un tipo Rust (array di testi, di interi…) dove non basta `#[sqlx(json)]`.
+pub use laravel::db::sqlx::types::Json as Jsonb;
+
 /// Una query dal testo fisso (i valori si legano con `bind`).
 pub fn query(sql: impl sqlx::SqlSafeStr) -> Query {
     laravel::db::default_connection_for::<Postgres>()

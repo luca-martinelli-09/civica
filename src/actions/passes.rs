@@ -12,7 +12,14 @@ use crate::error::AppError;
 use crate::models::{self, PassUse};
 
 /// Titolo da usare: titolare, ingressi, validità, spazi, stato dell'iscrizione.
-type Title = (Uuid, Option<i32>, NaiveDate, NaiveDate, Vec<Uuid>, String);
+type Title = (
+    Uuid,
+    Option<i32>,
+    NaiveDate,
+    NaiveDate,
+    crate::sql::Jsonb<Vec<Uuid>>,
+    String,
+);
 
 #[laravel::input]
 #[derive(Serialize, utoipa::ToSchema)]
@@ -41,7 +48,7 @@ pub(crate) async fn issue(enrollment: Uuid) -> Result<(), AppError> {
     let Ok(rule) = serde_json::from_value::<PassRule>(rule) else {
         return Ok(());
     };
-    // SQL: `space_ids` è un uuid[], che il query builder non lega; una volta sola (`on conflict`)
+    // SQL: `space_ids` è un jsonb, che il query builder non lega; una volta sola (`on conflict`)
     crate::sql::query(
         "insert into pass (enrollment_id, person_id, units_total, valid_from, valid_to, space_ids)
          values ($1, $2, $3, (now() at time zone 'Europe/Rome')::date, (now() at time zone 'Europe/Rome')::date + $4, $5) on conflict do nothing",
@@ -50,7 +57,7 @@ pub(crate) async fn issue(enrollment: Uuid) -> Result<(), AppError> {
     .bind(person)
     .bind(rule.units)
     .bind(rule.valid_days)
-    .bind(&rule.space_ids)
+    .bind(serde_json::json!(rule.space_ids))
     .exec()
     .await?;
     Ok(())
@@ -67,7 +74,7 @@ pub(crate) async fn spend(
     units: i32,
 ) -> Result<(), AppError> {
     let invalid = |why: &str| AppError::SpaceInvalid(why.into());
-    // SQL: `for update of t` col join sull'iscrizione e `space_ids` (uuid[])
+    // SQL: `for update of t` col join sull'iscrizione e `space_ids` (jsonb)
     let row: Option<Title> = crate::sql::query(
         "select t.person_id, t.units_total, t.valid_from, t.valid_to, t.space_ids, e.status
          from pass t join enrollment e on e.tenant_id = t.tenant_id and e.id = t.enrollment_id
@@ -78,6 +85,7 @@ pub(crate) async fn spend(
     .await?;
     let (owner, units_total, from, to, spaces, status) =
         row.ok_or_else(|| invalid("titolo sconosciuto"))?;
+    let spaces = spaces.0;
     if owner != person || !["active", "trial"].contains(&status.as_str()) {
         return Err(invalid("il titolo è di un'altra persona o non è attivo"));
     }

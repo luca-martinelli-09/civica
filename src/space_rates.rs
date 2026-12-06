@@ -26,6 +26,7 @@ pub struct Rate {
     pub amount_cents: i64,
     /// Giorni in cui vale (`mo`…`su`); vuoto = tutti.
     #[serde(default)]
+    #[sqlx(json(nullable))]
     pub days: Option<Vec<String>>,
     #[serde(default)]
     pub from_time: Option<NaiveTime>,
@@ -102,7 +103,7 @@ pub(crate) async fn is_member(space: Uuid, person: Uuid) -> Result<bool, AppErro
 }
 
 pub(crate) async fn rates_of(space: Uuid) -> Result<Vec<Rate>, AppError> {
-    // SQL: `days` è un text[], che il query builder non legge
+    // SQL: il query builder non legge il jsonb di `days` in un `Vec`
     Ok(crate::sql::query(
         "select code, label, pricing_mode, amount_cents, days, from_time, to_time, condition, formula,
                 max_amount_cents, version
@@ -156,7 +157,7 @@ pub(crate) async fn save(space: Uuid, rates: &[Rate]) -> Result<(), AppError> {
         .update(values! { retired_at: db::raw!("now()") })
         .await?;
     for (sort, r) in rates.iter().enumerate() {
-        // SQL: `days` è un text[], che il query builder non lega
+        // SQL: `days` è un jsonb, che il query builder non lega
         crate::sql::query(
             "insert into space_rate (space_id, code, label, pricing_mode, amount_cents, days, from_time, to_time, sort,
                                      condition, formula, max_amount_cents, version)
@@ -167,7 +168,7 @@ pub(crate) async fn save(space: Uuid, rates: &[Rate]) -> Result<(), AppError> {
         .bind(r.label.trim())
         .bind(&r.pricing_mode)
         .bind(r.amount_cents)
-        .bind(&r.days)
+        .bind(r.days.as_ref().map(|d| serde_json::json!(d)))
         .bind(r.from_time)
         .bind(r.to_time)
         .bind(sort as i16)

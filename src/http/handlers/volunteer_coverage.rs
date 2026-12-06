@@ -24,7 +24,7 @@ pub struct VolunteerCoverage {
     responses((status = 200, body = VolunteerCoverage)))]
 pub async fn show(current: CurrentAccount) -> laravel::Result<Json<VolunteerCoverage>> {
     current.authorize(StaffPolicy::view_any, ()).await?;
-    // SQL: `union all` con `count(distinct)` e la ricerca nel `text[]` delle coperture
+    // SQL: `union all` con `count(distinct)` e la ricerca nell'array jsonb delle coperture
     let (volunteers, insured): (i64, bool) = crate::sql::query(
         "select (select count(distinct person_id) from (
                     select r.person_id from person_relationship r
@@ -35,7 +35,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<VolunteerCove
                     select g.person_id from engagement g
                     where g.classification = 'volunteer' and g.valid_from <= (now() at time zone 'Europe/Rome')::date
                       and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date)) v),
-                exists (select 1 from insurance_policy where 'volunteers' = any(covers)
+                exists (select 1 from insurance_policy where covers @> jsonb_build_array('volunteers')
                         and valid_from <= (now() at time zone 'Europe/Rome')::date and valid_to >= (now() at time zone 'Europe/Rome')::date)",
     ).one()
     .await?;

@@ -29,6 +29,7 @@ pub struct Me {
     /// L'ente è in sola lettura per un abbonamento non pagato.
     pub read_only: bool,
     /// Moduli che l'ente ha tolto dal menu.
+    #[sqlx(json)]
     pub hidden_modules: Vec<String>,
 }
 

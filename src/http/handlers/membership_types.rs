@@ -32,6 +32,7 @@ pub struct MembershipType {
     #[schema(value_type = Vec<Category>)]
     pub categories: Value,
     /// Codici delle categorie dei soci minorenni: al compimento dei 18 anni si propone `adult_category`.
+    #[sqlx(json)]
     pub minor_categories: Vec<String>,
     pub adult_category: Option<String>,
     /// `board_resolution`, `on_payment_with_ratification`, `delegated`.
@@ -77,14 +78,14 @@ const TYPE_COLUMNS: &str = "id, legal_entity_id, code,
     period_kind, (extract(year from duration) * 12 + extract(month from duration))::int as duration_months,
     fixed_start, rollover_day,
     (select coalesce(jsonb_agg(jsonb_build_object('code', c, 'name', coalesce(category_names ->> c, c)) order by o), '[]')
-       from unnest(categories) with ordinality u(c, o)) as categories, minor_categories, adult_category, admission_mode, active, fee_cents";
+       from jsonb_array_elements_text(categories) with ordinality u(c, o)) as categories, minor_categories, adult_category, admission_mode, active, fee_cents";
 
 /// Tipi di tessera di tutte le entità. Permesso `person.read`.
 #[utoipa::path(get, path = "/membership-types", tag = "members", security(("session" = [])),
     responses((status = 200, body = Vec<MembershipType>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<MembershipType>>> {
     current.authorize(MembershipPolicy::view_any, ()).await?;
-    // SQL: durata da un `interval`, categorie da un `text[]` con `unnest … with ordinality`
+    // SQL: durata da un `interval`, categorie da un jsonb con `jsonb_array_elements_text … with ordinality`
     let rows = crate::sql::query_built(&format!(
         "select {TYPE_COLUMNS} from membership_type order by not active, name"
     ))
@@ -152,7 +153,7 @@ async fn save_type(
              where id = $1 returning id"
         }
     };
-    // SQL: `make_interval`, colonne `text[]` e nome che si fonde nel jsonb della lingua
+    // SQL: `make_interval`, colonne jsonb e nome che si fonde nel jsonb della lingua
     crate::sql::query_built(sql)
         .bind(id)
         .bind(t.legal_entity_id)
@@ -163,10 +164,10 @@ async fn save_type(
         .bind(t.duration_months)
         .bind(t.fixed_start.as_deref().filter(|s| !s.is_empty()))
         .bind(t.rollover_day.as_deref().filter(|s| !s.is_empty()))
-        .bind(&codes)
+        .bind(serde_json::json!(codes))
         .bind(&t.admission_mode)
         .bind(t.active)
-        .bind(&t.minor_categories)
+        .bind(serde_json::json!(t.minor_categories))
         .bind(t.adult_category.as_deref().filter(|c| !c.is_empty()))
         .bind(t.fee_cents)
         .bind(names)

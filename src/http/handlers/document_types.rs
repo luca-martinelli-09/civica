@@ -24,6 +24,7 @@ pub struct DocumentType {
     /// `common` o `special` (dato sanitario: scadenza visibile, contenuto riservato).
     pub privacy_class: String,
     pub needs_verification: bool,
+    #[sqlx(json)]
     pub reminder_days: Vec<i32>,
     pub active: bool,
 }
@@ -33,7 +34,7 @@ pub struct DocumentType {
     responses((status = 200, body = Vec<DocumentType>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<DocumentType>>> {
     current.require(PERSON_READ).await?;
-    // SQL: `reminder_days` è un array di interi, che il query builder non legge
+    // SQL: il query builder non legge il jsonb in un `Vec`
     let rows = crate::sql::query_built(&format!(
         "select id, code, {NAME} as name, has_expiry, privacy_class, needs_verification, reminder_days, active
          from document_type order by not active, 3"
@@ -93,7 +94,7 @@ pub async fn store(
 ) -> laravel::Result<Created<DocumentSaved>> {
     let (code, name) = check_type(&t)?;
     current.require(STRUCTURE_MANAGE).await?;
-    // SQL: `reminder_days` è un array di interi, che i modelli non scrivono
+    // SQL: i modelli non scrivono il jsonb di `reminder_days`
     let id = crate::sql::query(
         "insert into document_type (code, name_i18n, has_expiry, privacy_class, needs_verification, reminder_days, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6, $7, $8) returning id",
@@ -104,7 +105,7 @@ pub async fn store(
     .bind(t.has_expiry)
     .bind(&t.privacy_class)
     .bind(t.needs_verification)
-    .bind(&t.reminder_days)
+    .bind(serde_json::json!(t.reminder_days))
     .bind(t.active).scalar_one()
     .await
     .map_err(|e| match crate::sql::db_error(&e) {
@@ -125,7 +126,7 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     let (code, name) = check_type(&t)?;
     current.require(STRUCTURE_MANAGE).await?;
-    // SQL: `reminder_days` è un array di interi; il nome si fonde nel jsonb
+    // SQL: il nome si fonde nel jsonb
     let updated = crate::sql::query(
         "update document_type set code = $2, name_i18n = name_i18n || jsonb_build_object($3::text, $4::text),
                 has_expiry = $5, privacy_class = $6, needs_verification = $7, reminder_days = $8, active = $9
@@ -138,7 +139,7 @@ pub async fn update(
     .bind(t.has_expiry)
     .bind(&t.privacy_class)
     .bind(t.needs_verification)
-    .bind(&t.reminder_days)
+    .bind(serde_json::json!(t.reminder_days))
     .bind(t.active).exec()
     .await
     .map_err(|e| match crate::sql::db_error(&e) {

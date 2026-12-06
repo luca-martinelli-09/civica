@@ -24,6 +24,7 @@ pub struct NetworkMembership {
     /// L'ente capofila.
     pub owner_name: String,
     pub status: String,
+    #[sqlx(json)]
     pub shares: Vec<String>,
 }
 
@@ -32,7 +33,7 @@ pub struct NetworkMembership {
     responses((status = 200, body = Vec<NetworkMembership>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<NetworkMembership>>> {
     current.require(NETWORK_MANAGE).await?;
-    // SQL: gli aggregati concessi sono un `text[]`
+    // SQL: join con la piattaforma, che non ha modelli
     let rows = crate::sql::query(
         "select n.id as network_id, n.name as network_name, t.name as owner_name, m.status, m.shares
          from platform.network_member m join platform.network n on n.id = m.network_id
@@ -69,7 +70,7 @@ pub async fn update(
     shares.sort();
     shares.dedup();
     current.require(NETWORK_MANAGE).await?;
-    // SQL: gli aggregati concessi sono un `text[]`, che il query builder non lega
+    // SQL: aggiorna la piattaforma, che non ha modelli
     let done = crate::sql::query(
         "update platform.network_member set status = 'active', shares = $3, joined_at = coalesce(joined_at, now()),
                 changed_at = now()
@@ -77,7 +78,7 @@ pub async fn update(
     )
     .bind(id)
     .bind(current.tenant.id)
-    .bind(&shares).exec()
+    .bind(serde_json::json!(shares)).exec()
     .await?;
     if done == 0 {
         return Err(AppError::NotFound.into());
@@ -101,7 +102,7 @@ pub async fn destroy(
         )
         .update(values! {
             status: "left",
-            shares: db::raw!("'{{}}'"),
+            shares: db::raw!("'[]'"),
             changed_at: db::raw!("now()"),
         })
         .await?;

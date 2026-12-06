@@ -39,6 +39,7 @@ pub struct Check {
     /// `info`, `warn`, `approval`, `block`.
     pub severity: String,
     /// Operazioni in cui interviene; vuoto = solo negli elenchi.
+    #[sqlx(json)]
     pub enforce_on: Vec<String>,
     /// Testo mostrato, con segnaposto MiniJinja (`{{ params.giorni }}`).
     pub message: String,
@@ -123,7 +124,7 @@ async fn check_input(
     responses((status = 200, body = Vec<Check>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Check>>> {
     current.require(PERSON_READ).await?;
-    // SQL: `consistency_check` resta senza modello: `enforce_on` è un array `text[]`
+    // SQL: `consistency_check` resta senza modello
     let rows = crate::sql::query_built(&format!(
         "select id, code, {NAME} as name, condition, params, severity, enforce_on, {MESSAGE} as message, active
          from consistency_check order by not active, 3"
@@ -149,7 +150,7 @@ pub async fn store(
     if let Err(error) = valid {
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(CheckError { error })).into_response());
     }
-    // SQL: come sopra (`enforce_on`), e il messaggio vuoto non entra nel jsonb
+    // SQL: come sopra, e il messaggio vuoto non entra nel jsonb
     let id: Uuid = crate::sql::query(
         "insert into consistency_check (code, name_i18n, condition, params, severity, enforce_on, message_i18n, active)
          values ($1, jsonb_build_object($2::text, $3::text), $4, $5, $6, $7,
@@ -162,7 +163,7 @@ pub async fn store(
     .bind(&c.condition)
     .bind(&c.params)
     .bind(&c.severity)
-    .bind(&c.enforce_on)
+    .bind(serde_json::json!(c.enforce_on))
     .bind(c.message.trim())
     .bind(c.active).scalar_one()
     .await
@@ -204,7 +205,7 @@ pub async fn update(
     .bind(&c.condition)
     .bind(&c.params)
     .bind(&c.severity)
-    .bind(&c.enforce_on)
+    .bind(serde_json::json!(c.enforce_on))
     .bind(c.message.trim())
     .bind(c.active).exec()
     .await

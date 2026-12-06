@@ -31,10 +31,10 @@ pub async fn update(
         return Err(AppError::ModuleUnknown.into());
     }
     current.require(STRUCTURE_MANAGE).await?;
-    // SQL: `hidden_modules` è un array di testo, che i valori del query builder non legano
+    // SQL: platform.tenant non ha un modello
     crate::sql::query("update platform.tenant set hidden_modules = $2 where id = $1")
         .bind(current.tenant.id)
-        .bind(&s.hidden)
+        .bind(serde_json::json!(s.hidden))
         .exec()
         .await?;
     Ok(NoContent)

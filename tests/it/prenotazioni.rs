@@ -3032,3 +3032,113 @@ async fn turni_nei_giorni_del_cambio_d_ora(app: laravel::Application) {
         }
     }
 }
+
+/// Tag e giorni delle tariffe sono array jsonb: si salvano, si rileggono, la tariffa segue il
+/// giorno e la lista delle prenotazioni si filtra per tag.
+#[laravel::test]
+async fn tag_e_giorni_delle_tariffe_come_array_jsonb(app: laravel::Application) {
+    use chrono::Datelike;
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, _) = structure(&ctx, &c).await;
+    let space = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/spaces",
+        Some(json!({"section_id": unit, "code": "sala-tag", "name": "Sala"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let every_day: Value = ["mo", "tu", "we", "th", "fr", "sa", "su"]
+        .iter()
+        .map(|d| (d.to_string(), json!([["08:00", "22:00"]])))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
+    let path = format!("/api/spaces/{space}/booking-settings");
+    let r = call(&ctx, &c, "PUT", &path, Some(json!({
+        "status": "published", "opening_hours": every_day, "tags": ["coperto", " prove ", "coperto"],
+        "rates": [{"code": "feriale", "label": "Feriale", "pricing_mode": "per_slot", "amount_cents": 1000,
+                   "days": ["mo", "tu", "we", "th", "fr"]},
+                  {"code": "festivo", "label": "Festivo", "pricing_mode": "per_slot", "amount_cents": 2000,
+                   "days": ["sa", "su"]}]}))).await;
+    assert_eq!(r.status, 204, "{}", r.body);
+    let settings = ok(call(&ctx, &c, "GET", &path, None).await);
+    assert_eq!(settings["tags"], json!(["coperto", "prove"]));
+    assert_eq!(settings["rates"][1]["days"], json!(["sa", "su"]));
+    let spaces = ok(call(&ctx, &c, "GET", "/api/spaces", None).await);
+    assert_eq!(spaces[0]["tags"], json!(["coperto", "prove"]));
+    let bookable = ok(call(&ctx, &c, "GET", "/api/bookable-spaces", None).await);
+    assert_eq!(bookable[0]["tags"], json!(["coperto", "prove"]));
+
+    let tomorrow = app::tenancy::today_offline() + chrono::Duration::days(1);
+    let slots = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/spaces/{space}/slots?day={tomorrow}"),
+        None,
+    )
+    .await);
+    let at = slots[0]["starts_at"].as_str().unwrap().to_owned();
+    let ada = person(&ctx, &c, "Ada", "1990-01-01").await;
+    let made = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/bookings",
+        Some(json!({
+        "space_id": space, "person_id": ada, "starts_at": at, "party_size": 1})),
+    )
+    .await);
+    let expected = if tomorrow.weekday().number_from_monday() >= 6 {
+        2000
+    } else {
+        1000
+    };
+    assert_eq!(
+        made["amount_cents"], expected,
+        "la tariffa segue il giorno: {made}"
+    );
+    let id = made["id"].as_str().unwrap();
+    let r = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/bookings/{id}"),
+        Some(json!({
+        "party_size": 1, "tags": ["torneo"]})),
+    )
+    .await;
+    assert_eq!(r.status, 204, "{}", r.body);
+    let window = "from=2020-01-01T00:00:00Z&to=2099-01-01T00:00:00Z";
+    let by = |tag: &'static str| {
+        let (ctx, c, window) = (&ctx, &c, &window);
+        async move {
+            ok(call(
+                ctx,
+                c,
+                "GET",
+                &format!("/api/bookings?{window}&tag={tag}"),
+                None,
+            )
+            .await)
+        }
+    };
+    assert_eq!(
+        by("torneo").await.as_array().unwrap().len(),
+        1,
+        "tag della prenotazione"
+    );
+    assert_eq!(
+        by("prove").await.as_array().unwrap().len(),
+        1,
+        "tag dello spazio"
+    );
+    assert_eq!(by("altro").await.as_array().unwrap().len(), 0);
+}

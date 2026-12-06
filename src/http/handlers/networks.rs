@@ -92,7 +92,7 @@ type MemberRow = (
     String,
     String,
     String,
-    Vec<String>,
+    crate::sql::Jsonb<Vec<String>>,
     Option<DateTime<Utc>>,
 );
 
@@ -109,7 +109,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Option<Networ
     else {
         return Ok(Json(None));
     };
-    // SQL: gli aggregati concessi sono un `text[]`, con date chrono del contratto
+    // SQL: gli aggregati concessi sono un jsonb, con date chrono del contratto
     let rows: Vec<MemberRow> = crate::sql::query(
         "select t.id, t.name, t.slug, m.status, m.shares, m.joined_at at time zone 'UTC'
          from platform.network_member m join platform.tenant t on t.id = m.tenant_id
@@ -122,7 +122,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Option<Networ
     let mut members = Vec::with_capacity(rows.len());
     for (tenant_id, name, slug, status, shares, joined_at) in rows {
         let aggregates = if status == "active" {
-            aggregates(tenant_id, &shares).await?
+            aggregates(tenant_id, &shares.0).await?
         } else {
             NetworkAggregates::default()
         };
@@ -139,7 +139,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Option<Networ
             name,
             slug,
             status,
-            shares,
+            shares: shares.0,
             joined_at,
             aggregates,
         });

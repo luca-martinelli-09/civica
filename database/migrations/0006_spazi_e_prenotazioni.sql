@@ -37,7 +37,7 @@ create table space (
     kind               text not null default 'room' check (kind in ('room', 'court', 'museum', 'tour', 'event', 'parking', 'restaurant', 'other')),
     description        text,
     location           text,
-    tags               text[] not null default '{}'::text[],
+    tags               jsonb not null default '[]'::jsonb check (jsonb_typeof(tags) = 'array'),
     booking_status     text not null default 'draft' check (booking_status in ('draft', 'published', 'hidden', 'closed', 'cancelled')),
     codes_per_person   boolean not null default false,
     check ((parent_space_id is null) or (parent_space_id <> id)),
@@ -87,7 +87,7 @@ create table space_rate (
     -- per_slot: amount_cents a orario prenotato; per_person: amount_cents a persona
     pricing_mode        text not null check (pricing_mode in ('per_slot', 'per_person', 'formula')),
     amount_cents        bigint not null check (amount_cents >= 0),
-    days                text[],  -- fascia in cui vale: giorni e ore (vuoti = sempre); vince la prima per ordine
+    days                jsonb check (jsonb_typeof(days) = 'array'),  -- fascia in cui vale: giorni e ore (vuoti = sempre); vince la prima per ordine
     from_time           time without time zone,
     to_time             time without time zone,
     sort                smallint not null default 0,
@@ -149,7 +149,7 @@ create table booking (
     -- Ingresso con la prenotazione (7/11/2026), come un biglietto: il codice nel QR si legge
     -- all'ingresso e la prenotazione risulta entrata.
     checked_in_at         timestamp,
-    tags                  text[] not null default '{}'::text[],
+    tags                  jsonb not null default '[]'::jsonb check (jsonb_typeof(tags) = 'array'),
     check (ends_at > starts_at),
     primary key (tenant_id, id),
     foreign key (tenant_id, space_id) references space (tenant_id, id),
@@ -196,7 +196,7 @@ create table pass (
     units_total   integer check (units_total > 0),
     valid_from    date not null,
     valid_to      date not null,
-    space_ids     uuid[] not null default '{}'::uuid[],
+    space_ids     jsonb not null default '[]'::jsonb check (jsonb_typeof(space_ids) = 'array'),
     created_at    timestamp not null default (now() at time zone 'utc'),
     check (valid_to >= valid_from),
     primary key (tenant_id, id),

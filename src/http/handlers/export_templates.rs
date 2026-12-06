@@ -85,18 +85,18 @@ pub async fn store(
     let recipients = check(&t)?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     current.authorize(ExportPolicy::manage, ()).await?;
-    // SQL: colonne e destinatari sono array di testo
+    // SQL: colonne e destinatari sono array jsonb
     let id = crate::sql::query(
         "insert into export_template (name, dataset, columns, filters, format, schedule_day, recipients, origin, created_by_account_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id",
     )
     .bind(t.name.trim())
     .bind(&t.dataset)
-    .bind(&t.columns)
+    .bind(serde_json::json!(t.columns))
     .bind(&t.filters)
     .bind(&t.format)
     .bind(t.schedule_day)
-    .bind(&recipients)
+    .bind(serde_json::json!(recipients))
     .bind(origin)
     .bind(current.id).scalar_one()
     .await?;
@@ -117,7 +117,7 @@ pub async fn update(
     let recipients = check(&t)?;
     let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     current.authorize(ExportPolicy::manage, ()).await?;
-    // SQL: colonne e destinatari sono array di testo
+    // SQL: colonne e destinatari sono array jsonb
     let done = crate::sql::query(
         "update export_template set name = $2, dataset = $3, columns = $4, filters = $5, format = $6,
                 schedule_day = $7, recipients = $8, origin = $9
@@ -126,11 +126,11 @@ pub async fn update(
     .bind(id)
     .bind(t.name.trim())
     .bind(&t.dataset)
-    .bind(&t.columns)
+    .bind(serde_json::json!(t.columns))
     .bind(&t.filters)
     .bind(&t.format)
     .bind(t.schedule_day)
-    .bind(&recipients)
+    .bind(serde_json::json!(recipients))
     .bind(origin).exec()
     .await?;
     if done == 0 {

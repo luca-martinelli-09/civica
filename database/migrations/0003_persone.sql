@@ -312,7 +312,7 @@ create table custom_field_def (
     -- common: chi vede la persona; restricted: solo i ruoli indicati; special (art. 9): permesso
     -- health_data.read e uno dei ruoli indicati, ogni lettura registrata
     privacy_class  text not null default 'common' check (privacy_class in ('common', 'restricted', 'special')),
-    read_roles     text[] not null default '{}'::text[],
+    read_roles     jsonb not null default '[]'::jsonb check (jsonb_typeof(read_roles) = 'array'),
     sort           integer not null default 0,
     active         boolean not null default true,
     check ((type in ('choice', 'multi_choice')) = (option_list_id is not null)),
@@ -355,7 +355,7 @@ create table document_type (
     privacy_class      text not null default 'common' check (privacy_class in ('common', 'special')),
     needs_verification boolean not null default false,
     -- avvisi N giorni prima della scadenza (0 = il giorno stesso)
-    reminder_days      integer[] not null default '{30,15,0}'::integer[],
+    reminder_days      jsonb not null default '[30, 15, 0]'::jsonb check (jsonb_typeof(reminder_days) = 'array'),
     active             boolean not null default true,
     primary key (tenant_id, id),
     unique (tenant_id, code)
@@ -515,7 +515,7 @@ create table consistency_check (
     condition    jsonb not null,
     params       jsonb not null default '{}'::jsonb check (jsonb_typeof(params) = 'object'),
     severity     text not null default 'warn' check (severity in ('info', 'warn', 'approval', 'block')),
-    enforce_on   text[] not null default '{}'::text[] check (enforce_on <@ array['enrollment', 'attendance', 'booking', 'payment', 'refund', 'register', 'document']),
+    enforce_on   jsonb not null default '[]'::jsonb check ((jsonb_typeof(enforce_on) = 'array') and (enforce_on <@ '["enrollment", "attendance", "booking", "payment", "refund", "register", "document"]'::jsonb)),
     message_i18n jsonb not null default '{}'::jsonb,
     active       boolean not null default true,
     primary key (tenant_id, id),

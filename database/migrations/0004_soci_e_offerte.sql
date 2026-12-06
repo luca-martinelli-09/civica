@@ -15,11 +15,11 @@ create table membership_type (
     -- mese-giorno: inizio del periodo fisso e giorno da cui la quota copre anche il periodo dopo
     fixed_start      text check (fixed_start ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'),
     rollover_day     text check (rollover_day ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'),
-    categories       text[] not null default '{}'::text[],
+    categories       jsonb not null default '[]'::jsonb check (jsonb_typeof(categories) = 'array'),
     admission_mode   text not null default 'board_resolution' check (admission_mode in ('board_resolution', 'on_payment_with_ratification', 'delegated')),
     active           boolean not null default true,
     -- categorie dei soci minorenni e categoria proposta al compimento dei 18 anni
-    minor_categories text[] not null default '{}'::text[],
+    minor_categories jsonb not null default '[]'::jsonb check (jsonb_typeof(minor_categories) = 'array'),
     adult_category   text,
     -- La quota associativa come incasso (4/11/2026): il tipo di tessera ha la sua quota, proposta quando
     -- si registra il pagamento; un pagamento con importo crea il periodo, l'addebito «Quota associativa»
@@ -253,7 +253,7 @@ create table offer_schedule (
     dtstart         timestamp not null,  -- ora locale Europe/Rome
     duration        interval not null constraint activity_schedule_duration_check check (duration > '00:00:00'::interval),
     rrule           text,
-    exdates         timestamp[] not null default '{}'::timestamp[],
+    exdates         jsonb not null default '[]'::jsonb check (jsonb_typeof(exdates) = 'array'),
     location        text,
     space_id        uuid,
     staff_person_id uuid,

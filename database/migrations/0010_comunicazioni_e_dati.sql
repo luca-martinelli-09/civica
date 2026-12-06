@@ -133,17 +133,17 @@ create table export_template (
     id                    uuid not null default uuidv7(),
     name                  text not null check (length(trim(both from name)) > 0),
     dataset               text not null check (dataset ~ '^[a-z][a-z_]*$'),  -- `members` o `enrolled`
-    columns               text[] not null check (cardinality(columns) > 0),
+    columns               jsonb not null check ((jsonb_typeof(columns) = 'array') and (columns <> '[]'::jsonb)),
     -- filtri dell'elenco (`section_id` per gli iscritti, `legal_entity_id` per i soci)
     filters               jsonb not null default '{}'::jsonb check (jsonb_typeof(filters) = 'object'),
     format                text not null default 'xlsx' check (format in ('xlsx', 'csv')),
     -- invio mensile: giorno del mese, destinatari e l'indirizzo dell'ente per il link
     schedule_day          smallint check ((schedule_day >= 1) and (schedule_day <= 28)),
-    recipients            text[] not null default '{}'::text[],
+    recipients            jsonb not null default '[]'::jsonb check (jsonb_typeof(recipients) = 'array'),
     origin                text,
     last_sent_on          date,
     created_by_account_id uuid,
-    check ((schedule_day is null) or ((cardinality(recipients) > 0) and (origin is not null))),
+    check ((schedule_day is null) or ((recipients <> '[]'::jsonb) and (origin is not null))),
     primary key (tenant_id, id),
     foreign key (tenant_id, created_by_account_id) references account (tenant_id, id)
 );

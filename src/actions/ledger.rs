@@ -91,7 +91,7 @@ from mv m
 left join lateral (
     select a.id, a.name from cash_account a
     where a.id = m.account_id
-       or (m.account_id is null and a.legal_entity_id = m.legal_entity_id and m.method = any(a.methods))
+       or (m.account_id is null and a.legal_entity_id = m.legal_entity_id and a.methods @> jsonb_build_array(m.method::text))
     order by a.id = m.account_id desc, a.active desc, a.id limit 1) ca on true
 left join lateral (
     select string_agg(distinct coalesce(n.name_i18n ->> $1, n.name_i18n ->> 'it'), ', ') as nature,

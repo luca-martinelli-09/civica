@@ -328,7 +328,7 @@ create table cash_account (
     kind            text not null check (kind in ('cash', 'bank')),
     name            text not null check (length(trim(both from name)) > 0),
     -- metodi di incasso e rimborso che entrano o escono da qui (`cash`, `bank_transfer`, `card`…)
-    methods         text[] not null default '{}'::text[],
+    methods         jsonb not null default '[]'::jsonb check (jsonb_typeof(methods) = 'array'),
     active          boolean not null default true,
     primary key (tenant_id, id),
     foreign key (tenant_id, legal_entity_id) references legal_entity (tenant_id, id)

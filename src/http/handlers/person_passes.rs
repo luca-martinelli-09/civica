@@ -21,6 +21,7 @@ pub struct Pass {
     pub remaining: Option<i64>,
     pub valid_from: NaiveDate,
     pub valid_to: NaiveDate,
+    #[sqlx(json)]
     pub space_ids: Vec<Uuid>,
 }
 
@@ -42,7 +43,7 @@ pub async fn index(
     if person != current.person_id && !has(current.id, PAYMENT_RECORD).await? {
         crate::actions::portal::visible(current.person_id, person).await?;
     }
-    // SQL: `space_ids` è un uuid[], che il query builder non legge
+    // SQL: il query builder non legge il jsonb di `space_ids` in un `Vec`
     let rows = crate::sql::query_built(&format!(
         "{PASSES} where t.person_id = $1 and e.status in ('active', 'trial') order by t.valid_to desc"
     ))

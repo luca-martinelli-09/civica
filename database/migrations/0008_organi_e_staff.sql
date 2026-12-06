@@ -276,7 +276,7 @@ create table insurance_policy (
     insurer         text not null check (length(trim(both from insurer)) > 0),
     number          text not null check (length(trim(both from number)) > 0),
     -- `volunteers`, `members`, `activities`, `third_party`
-    covers          text[] not null default '{}'::text[] check (covers <@ array['volunteers', 'members', 'activities', 'third_party']),
+    covers          jsonb not null default '[]'::jsonb check ((jsonb_typeof(covers) = 'array') and (covers <@ '["volunteers", "members", "activities", "third_party"]'::jsonb)),
     valid_from      date not null,
     valid_to        date not null,
     note            text,
@@ -353,7 +353,7 @@ create table practice_type (
     id           uuid not null default uuidv7(),
     code         text not null check (code ~ '^[a-z0-9][a-z0-9_-]*$'),
     name_i18n    jsonb not null check (i18n_ok(name_i18n)),
-    states       text[] not null check (cardinality(states) > 0),  -- stati in ordine, il primo è quello iniziale
+    states       jsonb not null check ((jsonb_typeof(states) = 'array') and (states <> '[]'::jsonb)),  -- stati in ordine, il primo è quello iniziale
     public_grant boolean not null default false,
     primary key (tenant_id, id),
     unique (tenant_id, code)

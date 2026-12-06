@@ -83,10 +83,10 @@ pub(crate) async fn install(
         Some((p.code, p.version)),
     )
     .await?;
-    // SQL: platform.tenant non ha un modello, e `hidden_modules` è un array `text[]`
+    // SQL: platform.tenant non ha un modello
     crate::sql::query("update platform.tenant set hidden_modules = $2 where id = $1")
         .bind(current.tenant.id)
-        .bind(p.hidden_modules)
+        .bind(serde_json::json!(p.hidden_modules))
         .exec()
         .await?;
     Ok(report)

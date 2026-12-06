@@ -8,7 +8,7 @@ use crate::auth::CurrentAccount;
 use crate::permissions::PRACTICE_MANAGE;
 
 /// Pratica (servizio a terzi, sponsor, patrocinio, contributo pubblico) negli stati del suo tipo.
-// `practice_type` ha gli stati in un `text[]`: resta senza modello, letto e scritto in SQL.
+// `practice_type` ha gli stati in un jsonb: resta senza modello, letto e scritto in SQL.
 #[model(table = "practice")]
 pub struct Practice {
     #[default]

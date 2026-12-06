@@ -180,14 +180,14 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Home>> {
         })
         .map(|w| (*w).to_owned())
         .collect();
-    // SQL: `home_widgets` è un `text[]`, che i modelli non hanno
-    let chosen: Option<Vec<String>> =
+    // SQL: `home_widgets` è un array jsonb, che i modelli non hanno
+    let chosen: Option<crate::sql::Jsonb<Vec<String>>> =
         crate::sql::query("select home_widgets from account where id = $1")
             .bind(current.id)
             .scalar_one()
             .await?;
     let widgets = chosen
-        .map(|c| c.into_iter().filter(|w| available.contains(w)).collect())
+        .map(|c| c.0.into_iter().filter(|w| available.contains(w)).collect())
         .unwrap_or_else(|| available.clone());
     let lessons = if widgets.iter().any(|w| w == "lessons") {
         crate::actions::register::today_for(&current.tenant.default_locale, me).await?

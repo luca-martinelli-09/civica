@@ -34,14 +34,14 @@ create table platform.tenant (
     name              text not null,
     status            text not null default 'active' check (status in ('active', 'inactive')),
     default_locale    text not null default 'it',
-    locales           text[] not null default '{it}'::text[],
+    locales           jsonb not null default '["it"]'::jsonb check (jsonb_typeof(locales) = 'array'),
     created_at        timestamp not null default (now() at time zone 'utc'),
     require_staff_2fa boolean not null default true,
     dpa_accepted_at   timestamp,
     dpa_version       text,
     family_signup     boolean not null default false,
-    hidden_modules    text[] not null default '{}'::text[],
-    check (default_locale = any (locales))
+    hidden_modules    jsonb not null default '[]'::jsonb check (jsonb_typeof(hidden_modules) = 'array'),
+    check (locales @> jsonb_build_array(default_locale))
 );
 
 -- I webhook di Stripe Connect arrivano prima di sapere l'ente: si risale da qui.
@@ -132,7 +132,7 @@ create table platform.tax_rule (
     cap_cents             bigint,
     min_age               smallint,
     max_age               smallint,
-    requires_registration text[] not null default '{}'::text[],
+    requires_registration jsonb not null default '[]'::jsonb check (jsonb_typeof(requires_registration) = 'array'),
     wording               text not null,
     valid_from            date not null,
     valid_to              date
@@ -209,7 +209,7 @@ create table platform.network_member (
     network_id uuid not null references platform.network (id) on delete cascade,
     tenant_id  uuid not null references platform.tenant (id),
     status     text not null default 'invited' check (status in ('invited', 'active', 'left')),
-    shares     text[] not null default '{}'::text[] check (shares <@ array['members', 'enrollments', 'revenue']),
+    shares     jsonb not null default '[]'::jsonb check ((jsonb_typeof(shares) = 'array') and (shares <@ '["members", "enrollments", "revenue"]'::jsonb)),
     invited_at timestamp not null default (now() at time zone 'utc'),
     joined_at  timestamp,
     changed_at timestamp not null default (now() at time zone 'utc'),
@@ -274,7 +274,7 @@ insert into platform.revenue_nature (code, name_i18n, treatment, receipt_wording
     ('specific_consideration', '{"en": "Specific consideration", "it": "Corrispettivo specifico"}', 'institutional', null, 2);
 
 insert into platform.tax_rule (code, name_i18n, legal_ref, percent, cap_cents, min_age, max_age, requires_registration, wording, valid_from, valid_to) values
-    ('donation_asd', '{"en": "Donation to an amateur sports club", "it": "Erogazione liberale a un''ASD"}', 'art. 15, comma 1, lettera i-ter, TUIR', 19.00, 150000, null, null, '{sport_registry}', 'Erogazione liberale in denaro di {beneficiary}, versata con mezzo tracciabile a un''associazione sportiva dilettantistica: detraibile ai sensi dell''art. 15, comma 1, lettera i-ter, del TUIR.', '2003-01-01', null),
-    ('donation_ets', '{"en": "Donation to a third-sector body", "it": "Erogazione liberale a un ETS"}', 'art. 83, D.Lgs. 117/2017', 30.00, 3000000, null, null, '{runts}', 'Erogazione liberale in denaro di {beneficiary}, versata con mezzo tracciabile a un ente del Terzo settore iscritto al RUNTS: detraibile ai sensi dell''art. 83, comma 1, del D.Lgs. 117/2017 o, in alternativa, deducibile nei limiti del comma 2.', '2018-01-01', null),
-    ('music_e_quater', '{"en": "Children''s music lessons", "it": "Studio della musica dei ragazzi"}', 'art. 15, comma 1, lettera e-quater, TUIR', 19.00, 100000, 5, 18, '{regional_music_schools,pa_recognition}', 'Spesa sostenuta per l''iscrizione e l''abbonamento di {beneficiary}, nato/a il {birth_date}, a scuola di musica iscritta nei registri regionali o riconosciuta da una pubblica amministrazione, detraibile ai sensi dell''art. 15, comma 1, lettera e-quater, del TUIR.', '2021-01-01', null),
-    ('sport_i_quinquies', '{"en": "Children''s sport", "it": "Attività sportiva dei ragazzi"}', 'art. 15, comma 1, lettera i-quinquies, TUIR', 19.00, 21000, 5, 18, '{sport_registry}', 'Spesa sostenuta per la pratica sportiva dilettantistica di {beneficiary}, nato/a il {birth_date}, detraibile ai sensi dell''art. 15, comma 1, lettera i-quinquies, del TUIR.', '2007-01-01', null);
+    ('donation_asd', '{"en": "Donation to an amateur sports club", "it": "Erogazione liberale a un''ASD"}', 'art. 15, comma 1, lettera i-ter, TUIR', 19.00, 150000, null, null, '["sport_registry"]', 'Erogazione liberale in denaro di {beneficiary}, versata con mezzo tracciabile a un''associazione sportiva dilettantistica: detraibile ai sensi dell''art. 15, comma 1, lettera i-ter, del TUIR.', '2003-01-01', null),
+    ('donation_ets', '{"en": "Donation to a third-sector body", "it": "Erogazione liberale a un ETS"}', 'art. 83, D.Lgs. 117/2017', 30.00, 3000000, null, null, '["runts"]', 'Erogazione liberale in denaro di {beneficiary}, versata con mezzo tracciabile a un ente del Terzo settore iscritto al RUNTS: detraibile ai sensi dell''art. 83, comma 1, del D.Lgs. 117/2017 o, in alternativa, deducibile nei limiti del comma 2.', '2018-01-01', null),
+    ('music_e_quater', '{"en": "Children''s music lessons", "it": "Studio della musica dei ragazzi"}', 'art. 15, comma 1, lettera e-quater, TUIR', 19.00, 100000, 5, 18, '["regional_music_schools", "pa_recognition"]', 'Spesa sostenuta per l''iscrizione e l''abbonamento di {beneficiary}, nato/a il {birth_date}, a scuola di musica iscritta nei registri regionali o riconosciuta da una pubblica amministrazione, detraibile ai sensi dell''art. 15, comma 1, lettera e-quater, del TUIR.', '2021-01-01', null),
+    ('sport_i_quinquies', '{"en": "Children''s sport", "it": "Attività sportiva dei ragazzi"}', 'art. 15, comma 1, lettera i-quinquies, TUIR', 19.00, 21000, 5, 18, '["sport_registry"]', 'Spesa sostenuta per la pratica sportiva dilettantistica di {beneficiary}, nato/a il {birth_date}, detraibile ai sensi dell''art. 15, comma 1, lettera i-quinquies, del TUIR.', '2007-01-01', null);

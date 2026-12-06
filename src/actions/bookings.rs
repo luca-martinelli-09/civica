@@ -351,6 +351,7 @@ pub struct BookableSpace {
     pub kind: String,
     pub description: Option<String>,
     pub location: Option<String>,
+    #[sqlx(json)]
     pub tags: Vec<String>,
     /// Turni di fila che si possono prendere.
     #[sqlx(default)]
@@ -374,7 +375,7 @@ pub(crate) async fn bookable_spaces(
     only: Option<&str>,
     all: bool,
 ) -> Result<Vec<BookableSpace>, AppError> {
-    // SQL: `tags` è un text[], che il query builder non legge
+    // SQL: `tags` è un jsonb, che il query builder non legge in un `Vec`
     let mut rows: Vec<BookableSpace> = crate::sql::query(
         "select id, code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, party_min, party_max,
                 booking_form as form, booking_access as access, shared_capacity, kind, description, location, tags
@@ -483,9 +484,11 @@ pub struct Booking {
     pub checked_in_at: Option<DateTime<Utc>>,
     /// Il codice per l'ingresso e il link (le prenotazioni di prima non ce l'hanno).
     pub code: Option<String>,
+    #[sqlx(json)]
     pub tags: Vec<String>,
     /// Tipologia e tag dello spazio, per filtrare.
     pub space_kind: String,
+    #[sqlx(json)]
     pub space_tags: Vec<String>,
 }
 

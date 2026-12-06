@@ -20,6 +20,7 @@ pub struct ApiKey {
     pub name: String,
     /// L'inizio della chiave, per riconoscerla.
     pub prefix: String,
+    #[sqlx(json)]
     pub scopes: Vec<String>,
     #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
@@ -34,7 +35,7 @@ pub struct ApiKey {
     responses((status = 200, body = Vec<ApiKey>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<ApiKey>>> {
     current.require(API_KEY_MANAGE).await?;
-    // SQL: gli `scopes` sono un `text[]`, che il query builder non legge
+    // SQL: il query builder non legge il jsonb in un `Vec`
     let rows = crate::sql::query(
         "select id, name, prefix, scopes, created_at, last_used_at, revoked_at from api_key
          order by revoked_at is not null, created_at desc",
@@ -75,7 +76,7 @@ pub async fn store(
     }
     let token = format!("gak_{}", new_token());
     current.require(API_KEY_MANAGE).await?;
-    // SQL: gli `scopes` sono un `text[]`, che il query builder non lega
+    // SQL: gli `scopes` sono un jsonb, che il query builder non lega
     let id = crate::sql::query(
         "insert into api_key (name, prefix, token_hash, scopes, created_by_account_id) values ($1, $2, $3, $4, $5)
          returning id",
@@ -83,7 +84,7 @@ pub async fn store(
     .bind(k.name.trim())
     .bind(&token[..12])
     .bind(token_hash(&token))
-    .bind(&k.scopes)
+    .bind(serde_json::json!(k.scopes))
     .bind(current.id).scalar_one()
     .await?;
     Ok(Created(CreatedApiKey { id, token }))

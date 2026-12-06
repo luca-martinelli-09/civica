@@ -37,12 +37,13 @@ async fn i_quattro_profili_fanno_il_giro_completo(app: laravel::Application) {
         tx.rollback().await.unwrap();
         assert_eq!(applied, [profile], "{profile}");
         // l'ente nuovo nasce con le voci del menu che il profilo non usa già spente
-        let hidden: Vec<String> =
-            sqlx::query_scalar("select unnest(hidden_modules) from platform.tenant where id = $1")
-                .bind(tenant)
-                .fetch_all(&ctx.owner)
-                .await
-                .unwrap();
+        let hidden: Vec<String> = sqlx::query_scalar(
+            "select jsonb_array_elements_text(hidden_modules) from platform.tenant where id = $1",
+        )
+        .bind(tenant)
+        .fetch_all(&ctx.owner)
+        .await
+        .unwrap();
         assert!(
             hidden.iter().any(|m| m == "integrations"),
             "{profile}: {hidden:?}"
