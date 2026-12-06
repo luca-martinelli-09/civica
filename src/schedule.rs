@@ -90,6 +90,20 @@ fn schedule(schedule: &mut Schedule) {
         .name("riepilogo-delle-iscrizioni")
         .hourly()
         .without_overlapping();
+    // il backup notturno di ogni ente (01:00 UTC) nella cartella `BACKUP_DIR`, da copiare fuori
+    // sede; giorni da tenere `BACKUP_KEEP_DAYS` (se manca, quelli del comando). Senza cartella il
+    // compito non c'è
+    if let Ok(dir) = std::env::var("BACKUP_DIR")
+        && !dir.trim().is_empty()
+    {
+        let mut args = vec![dir];
+        args.extend(std::env::var("BACKUP_KEEP_DAYS").ok());
+        schedule
+            .command("backup-all")
+            .args(args)
+            .daily_at("01:00")
+            .without_overlapping();
+    }
 }
 
 fn done<T, E: std::fmt::Display>(result: Result<T, E>) -> laravel::Result<()> {

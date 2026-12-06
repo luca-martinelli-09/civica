@@ -150,7 +150,7 @@ pub async fn store(
     .await
     .map_err(|e| match crate::sql::constraint(&e) {
         Some("guardianship_active") => AppError::GuardianshipExists,
-        _ if crate::sql::is_foreign_key_violation(&e) => AppError::NotFound,
+        _ if laravel::db::is_foreign_key_violation(&e) => AppError::NotFound,
         _ => e.into(),
     })?;
     let id = guardianship.id;

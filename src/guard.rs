@@ -32,9 +32,9 @@ const LIMITS: &[(&str, i32, i32)] = &[
 ];
 
 /// Limite per indirizzo IP sui moduli pubblici; senza indirizzo (test in processo) non si conta.
-pub async fn limit(State(state): State<AppState>, req: Request, next: Next) -> Response {
+pub async fn limit(mut req: Request, next: Next) -> Response {
     if let Some((path, max, window)) = limit_for(req.method(), req.uri().path())
-        && let Some(ip) = crate::tenancy::client_ip(&req, state.trust_proxy)
+        && let Some(ip) = crate::tenancy::client_ip(&mut req)
     {
         match hit(&format!("{path}|{ip}"), *window).await {
             Ok(n) if n > *max => return AppError::RateLimited.into_response(),

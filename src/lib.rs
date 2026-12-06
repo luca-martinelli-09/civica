@@ -76,8 +76,6 @@ pub struct AppState {
     pub sso: Arc<actions::sso::Sso>,
     /// Servizio PDF (`PDF_SERVICE_URL`); senza, le esportazioni in PDF rispondono non disponibili.
     pub pdf_service: Option<Arc<str>>,
-    /// L'API sta dietro un proxy che aggiunge l'IP del client in `X-Forwarded-For` (`TRUST_PROXY`).
-    pub trust_proxy: bool,
 }
 
 fn env(name: &str) -> Result<String, String> {
@@ -96,7 +94,6 @@ impl AppState {
             cname_target: env("DOMAIN_CNAME_TARGET").ok().map(Into::into),
             pdf_service: env("PDF_SERVICE_URL").ok().map(Into::into),
             sso: Arc::new(actions::sso::Sso::from_env()),
-            trust_proxy: env("TRUST_PROXY").is_ok_and(|v| v == "true"),
             fake_payments: env("FAKE_PAYMENTS").is_ok_and(|v| v == "true"),
             stripe: actions::stripe::StripeConfig::from_env().map(Arc::new),
         })

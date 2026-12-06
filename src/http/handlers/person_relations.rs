@@ -138,7 +138,7 @@ pub async fn store(
         note: note.map(str::to_owned),
     })
     .await
-    .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+    .map_err(|e| match laravel::db::is_foreign_key_violation(&e) {
         true => AppError::NotFound,
         false => e.into(),
     })?

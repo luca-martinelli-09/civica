@@ -74,8 +74,9 @@ pub async fn tenant_backup(
 }
 
 /// Un archivio per ogni ente (o per quelli il cui indirizzo comincia col prefisso),
-/// `<ente>-<data>.zip`, e via gli archivi più vecchi dei giorni da tenere. Si lancia ogni notte; la
-/// cartella va copiata fuori sede (montata in rete o sincronizzata dopo il comando).
+/// `<ente>-<data>.zip`, e via gli archivi più vecchi dei giorni da tenere. Lo lancia lo scheduler
+/// ogni notte se c'è `BACKUP_DIR` (schedule.rs); la cartella va copiata fuori sede (montata in rete
+/// o sincronizzata dopo il comando).
 #[command("backup-all")]
 pub async fn backup_all(
     dir: String,

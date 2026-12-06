@@ -62,7 +62,7 @@ pub async fn store(
     current.authorize(NoticePolicy::create, ()).await?;
     let id = insert(&n)
         .await
-        .map_err(|e| match crate::sql::is_unique_violation(&e) {
+        .map_err(|e| match laravel::db::is_unique_violation(&e) {
             true => AppError::NoticeVersionTaken,
             false => e.into(),
         })?;

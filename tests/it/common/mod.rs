@@ -85,7 +85,6 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
             callback_base: Some("http://accesso.localhost".into()),
             exchange: Arc::new(app::actions::sso::HttpExchange::default()),
         }),
-        trust_proxy: true,
         fake_payments: true,
         stripe: Some(Arc::new(app::actions::stripe::StripeConfig {
             secret_key: "sk_test_finta".into(),
@@ -96,14 +95,22 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
     // lo stato dell'API di questo test al posto di quello dell'ambiente
     app.swap(state);
     Ctx {
-        // la connessione arriva da 127.0.0.1, come col client di test di Laravel: senza,
-        // Laravel toglie X-Forwarded-For anche dai proxy fidati
+        // con X-Forwarded-For la richiesta arriva dal proxy fidato dei test (127.0.0.1,
+        // TRUST_PROXY): senza connessione Laravel toglierebbe l'intestazione. Le altre non hanno
+        // un IP, come le richieste costruite a mano, e non contano nei limiti per indirizzo
         app: app
             .clone()
             .into_router()
-            .layer(axum::Extension(axum::extract::ConnectInfo(
-                std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
-            ))),
+            .layer(tower::util::MapRequestLayer::new(
+                |mut req: axum::extract::Request| {
+                    if req.headers().contains_key("x-forwarded-for") {
+                        req.extensions_mut().insert(axum::extract::ConnectInfo(
+                            std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
+                        ));
+                    }
+                    req
+                },
+            )),
         dns,
         owner,
         pool,
@@ -215,6 +222,12 @@ impl Ctx {
 pub async fn session(app: &Application, slug: &str, email: &str, password: &str) -> String {
     app.post("/api/auth/login")
         .header("host", host(slug))
+        // il client di test arriva da 127.0.0.1, il proxy dei test: un client a caso dietro di
+        // lui, così gli accessi di tutta la suite non si sommano nel limite per indirizzo
+        .header(
+            "x-forwarded-for",
+            format!("198.18.{}.{}", rand::random::<u8>(), rand::random::<u8>()),
+        )
         .json(json!({ "email": email, "password": password }))
         .await
         .assert_no_content()

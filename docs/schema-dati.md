@@ -1,7 +1,7 @@
 # Schema dati
 
 > Versione 0.4 — 01/11/2026
-> §1–§3: migrazione già scritta, [db/migrations/0001_nucleo.sql](../db/migrations/0001_nucleo.sql); in caso di differenze vale l'SQL. Usano i nomi della migrazione: nella `0002` la tabella `activity` diventa `offer` (e `activity_*` → `offer_*`, `activity_id` → `offer_id`) e `person.given_name`/`family_name` diventano `first_name`/`last_name`; il §5 usa già i nomi nuovi.
+> §1–§3: migrazioni già scritte, in [database/migrations](../database/migrations) (schema con `ops/schema-dump.sh`); in caso di differenze valgono le migrazioni. Dal 6/12/2026 i tipi seguono lo standard di Laravel (vedi «Tipi usati» al §5): dove una tabella qui sotto dice ancora `text[]`, `interval`, `tstzrange` o `inet`, la colonna è `jsonb`, un intero con l'unità nel nome, due colonne `starts_at`/`ends_at` o testo. Usano i nomi della migrazione: nella `0002` la tabella `activity` diventa `offer` (e `activity_*` → `offer_*`, `activity_id` → `offer_id`) e `person.given_name`/`family_name` diventano `first_name`/`last_name`; il §5 usa già i nomi nuovi.
 > §4: riepilogo delle estensioni per area, con rimando al §5; indice di copertura al §4.7.
 > §5: **dizionario dei dati** completo (tabelle, campi, tipi, stato) del modello generalizzato. Esempi di configurazione: [esempi-configurazione.md](esempi-configurazione.md).
 > Test: `tests/it/schema.rs` (isolamento, audit, nucleo), con `ENV_FILE=.env.testing ops/cargo.sh test --test it schema::`.
@@ -302,7 +302,7 @@ Elenco completo delle tabelle del modello generalizzato (analisi §17.8), con ca
 | `id` | `uuid` | Identificativo, default `uuidv7()`; chiave primaria `(tenant_id, id)` |
 | `created_at` | `timestamp` | Momento di creazione |
 
-Tipi usati: `uuid`; `text`; `jsonb`; `bigint` per gli importi in centesimi (suffisso `_cents`); `integer`; `smallint`; `boolean`; `date`; `timestamp` (istanti in UTC, e ora locale Europe/Rome per le ricorrenze); `interval`; `numeric` (quantità non monetarie, es. ore); `daterange` e `tstzrange` (periodi, con i vincoli `EXCLUDE`); `inet`; `bytea` (dati cifrati); `text[]`, `integer[]`, `uuid[]`, `timestamp[]`. I campi `*_i18n` sono `jsonb` `{"it": "…", "en": "…"}`. I riferimenti `*_id` sono FK composite `(tenant_id, *_id)` verso la tabella indicata.
+Tipi usati: `uuid`; `text`; `jsonb`; `bigint` per gli importi in centesimi (suffisso `_cents`); `integer`; `smallint`; `boolean`; `date`; `timestamp` (istanti in UTC, e ora locale Europe/Rome per le ricorrenze); `numeric` (quantità non monetarie, es. ore); `bytea` (dati cifrati); durate in interi con l'unità nel nome (`duration_minutes`, `…_months`); periodi in due colonne `starts_at`/`ends_at` (i vincoli `EXCLUDE` usano `tsrange(starts_at, ends_at)`); IP come testo; elenchi come array `jsonb`. I campi `*_i18n` sono `jsonb` `{"it": "…", "en": "…"}`. I riferimenti `*_id` sono FK composite `(tenant_id, *_id)` verso la tabella indicata.
 
 **Colonne delle tabelle di configurazione** (A4 del controllo del 01/11/2026), sulle tabelle elencate nella sezione YAML di `config_snapshot` (§5.2); dove una tabella le ha già, sono nella sua definizione.
 

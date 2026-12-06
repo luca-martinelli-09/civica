@@ -136,7 +136,7 @@ pub(crate) async fn insert(
         uploaded_by_account_id: account,
     })
     .await
-    .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+    .map_err(|e| match laravel::db::is_foreign_key_violation(&e) {
         true => AppError::NotFound,
         false => e.into(),
     })?

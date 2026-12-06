@@ -130,7 +130,7 @@ pub async fn store(
     })
     .await
     .map_err(|e| {
-        if crate::sql::is_foreign_key_violation(&e) {
+        if laravel::db::is_foreign_key_violation(&e) {
             invalid("organizzazione sconosciuta")
         } else {
             e.into()

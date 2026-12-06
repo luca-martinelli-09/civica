@@ -136,22 +136,6 @@ pub fn constraint(error: &laravel::Error) -> Option<&str> {
         .and_then(|e| e.constraint())
 }
 
-/// L'errore è una chiave esterna che punta a una riga che non c'è (o non è visibile all'ente).
-pub fn is_foreign_key_violation(error: &laravel::Error) -> bool {
-    error
-        .downcast_ref::<sqlx::Error>()
-        .and_then(|e| e.as_database_error())
-        .is_some_and(|e| e.is_foreign_key_violation())
-}
-
-/// L'errore è un valore doppio su un indice unico.
-pub fn is_unique_violation(error: &laravel::Error) -> bool {
-    error
-        .downcast_ref::<sqlx::Error>()
-        .and_then(|e| e.as_database_error())
-        .is_some_and(|e| e.is_unique_violation())
-}
-
 /// L'errore è "nessuna riga" (`one`, `scalar_one`).
 pub fn is_row_not_found(error: &laravel::Error) -> bool {
     matches!(

@@ -94,7 +94,7 @@ pub async fn store(
         active: t.active,
     })
     .await
-    .map_err(|e| match crate::sql::is_unique_violation(&e) {
+    .map_err(|e| match laravel::db::is_unique_violation(&e) {
         true => AppError::CodeTaken,
         false => e.into(),
     })?

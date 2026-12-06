@@ -8,6 +8,26 @@ nessuna connessione al database). Fonti: la documentazione del framework install
 6/12/2026). I conteggi vengono da `grep` sui sorgenti: sono esatti per le istruzioni SQL in testa
 di riga, approssimati (indicati con ~) dove dipendono dalla forma del testo.
 
+## Stato al 6/12/2026, dopo il piano «standard di Laravel Rust»
+
+Il resto del documento è l'inventario di partenza, lasciato com'era. Della lista della sezione 4:
+
+| # | Stato |
+|---|---|
+| 1 | fatto: `src/mail.rs` tolto |
+| 2 | fatto: `laravel::db::is_unique_violation`/`is_foreign_key_violation`; resta `sql::constraint` (nome del vincolo) |
+| 3, 4 | fatti: `tests/it/schema.rs`; `db/test.sh`, `db/tests/` e il job `db` della CI tolti |
+| 5, 15 | superati dalla scelta dell'utente: migrazioni col builder, SQL solo per sicurezza e vincoli dentro i `.rs` (nessun `.sql`), tipi dello standard; il database di sviluppo si converte con `ops/dev-db-standard.sql` |
+| 6 | fatto: connessione `owner` di Laravel (`sql::owner()`) per comandi e backup |
+| 7 | fatto: seeder `dev` ed `examples` in `database/seeders/` |
+| 8 | fatto: factory e `tenancy::run` nei test; `tenancy::begin` resta in 4 punti (3 in `fuso.rs`, 1 in `offerte.rs` che scrive come `owner`) |
+| 10 | fatto: `backup-all` nello scheduler con `BACKUP_DIR` (e `BACKUP_KEEP_DAYS`); senza cartella il compito non c'è |
+| 9, 11, 12, 13, 14 | restano per il piano successivo (rischio alto: client HTTP e webhook, Context e configurazione, limiti di frequenza, middleware, `RequestGuard`) |
+
+Nota A: `trust_proxies` non è più `"*"`. I proxy fidati sono gli indirizzi di `TRUST_PROXY` (mai
+`*`), e `tenancy::client_ip` è `request.ip()` di Laravel: limiti, audit e `sessions.ip_address`
+hanno lo stesso IP, che il client non sceglie.
+
 Legenda delle categorie:
 
 - **(a)** già uno strato sottile sopra il framework;

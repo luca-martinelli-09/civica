@@ -36,11 +36,22 @@ pub fn configure() -> ApplicationBuilder {
                 .remove::<ConvertEmptyStringsToNull>()
                 // esportazioni e backup possono durare più dei 30 secondi predefiniti
                 .append(Timeout::none())
-                // X-Forwarded-For arriva intatto: quale indirizzo vale lo decide `client_ip`
-                // (tenancy.rs) con TRUST_PROXY, come prima; Laravel non lo usa per nulla
-                .trust_proxies(["*"])
                 .append(layer(axum::middleware::from_fn(crate::guard::headers)))
                 .append(layer(axum::middleware::from_fn(crate::guard::limit)));
+            // TRUST_PROXY: indirizzi o reti dei proxy davanti all'API (es. `172.18.0.0/16`),
+            // separati da virgole; `false` o vuoto, nessuno. Solo da questi Laravel accetta
+            // X-Forwarded-For, e `request.ip()` è anche l'IP di limiti e audit (`client_ip`)
+            let proxies = std::env::var("TRUST_PROXY").unwrap_or_default();
+            if !matches!(proxies.trim(), "" | "false") {
+                // un valore sbagliato ferma l'avvio: senza, ogni client avrebbe l'IP del proxy;
+                // `*` no: Laravel prenderebbe il primo indirizzo, che sceglie il client
+                if proxies.split(',').any(|p| p.trim() == "*") {
+                    panic!("TRUST_PROXY: `*` non è ammesso, servono gli indirizzi dei proxy");
+                }
+                if let Err(e) = middleware.try_trust_proxies(proxies.split(',')) {
+                    panic!("TRUST_PROXY: {e}");
+                }
+            }
         })
         .with_errors(|errors, _| {
             errors.respond(crate::error::laravel_response);

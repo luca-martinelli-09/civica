@@ -69,7 +69,7 @@ pub async fn update(
         db::table("offer_teacher")
             .insert_or_ignore(rows)
             .await
-            .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+            .map_err(|e| match laravel::db::is_foreign_key_violation(&e) {
                 true => AppError::NotFound,
                 false => e.into(),
             })?;
