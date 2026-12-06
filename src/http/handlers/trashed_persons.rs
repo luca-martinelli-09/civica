@@ -21,9 +21,11 @@ pub struct TrashedPerson {
     pub id: Uuid,
     pub first_name: String,
     pub last_name: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub deleted_at: DateTime<Utc>,
     pub deleted_by: Option<String>,
     /// Ultimo giorno utile per il ripristino.
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub restorable_until: DateTime<Utc>,
 }
 

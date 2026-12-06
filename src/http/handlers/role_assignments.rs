@@ -107,7 +107,7 @@ pub async fn end(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel::
         "with admins as (
              select ra.id from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
              where r.is_system and r.key = 'admin' and num_nonnulls(ra.legal_entity_id, ra.section_id, ra.offer_id) = 0
-               and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)
+               and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)
              for update of ra)
          select $1 in (select id from admins) and (select count(*) from admins) = 1",
     )
@@ -118,15 +118,21 @@ pub async fn end(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel::
     }
     let assignment = RoleAssignment::query()
         .filter(RoleAssignment::id.eq(id))
-        .filter(db::raw!("valid_to is null or valid_to >= current_date"))
+        .filter(db::raw!(
+            "valid_to is null or valid_to >= (now() at time zone 'Europe/Rome')::date"
+        ))
         .first()
         .await?
         .ok_or(AppError::NotFound)?;
     // cominciata: resta nello storico, finita ieri; non ancora cominciata: sparisce
     let ended = RoleAssignment::query()
         .filter(RoleAssignment::id.eq(id))
-        .filter(db::raw!("valid_from < current_date"))
-        .update_values(values! { valid_to: db::raw!("current_date - 1") })
+        .filter(db::raw!(
+            "valid_from < (now() at time zone 'Europe/Rome')::date"
+        ))
+        .update_values(
+            values! { valid_to: db::raw!("(now() at time zone 'Europe/Rome')::date - 1") },
+        )
         .await?;
     if ended == 0 {
         assignment.delete().await?;

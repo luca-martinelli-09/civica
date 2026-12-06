@@ -25,6 +25,7 @@ pub struct Report {
     pub id: Uuid,
     pub legal_entity_id: Uuid,
     pub legal_entity_name: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub submitted_at: DateTime<Utc>,
     /// Null se anonima.
     pub reporter_name: Option<String>,

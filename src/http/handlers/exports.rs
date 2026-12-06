@@ -47,6 +47,7 @@ pub struct ExportRun {
     pub rows: Option<i32>,
     pub file_name: Option<String>,
     pub error: Option<String>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 

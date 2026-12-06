@@ -71,7 +71,7 @@ async fn roles(locale: &str, only: Option<Uuid>) -> Result<Vec<Role>, AppError> 
         .select([col("*").count()])
         .filter(col("a.role_id").eq(col("r.id")))
         .filter(db::raw!(
-            "current_date >= a.valid_from and (a.valid_to is null or current_date <= a.valid_to)"
+            "(now() at time zone 'Europe/Rome')::date >= a.valid_from and (a.valid_to is null or (now() at time zone 'Europe/Rome')::date <= a.valid_to)"
         ));
     let rows: Vec<RoleRow> = db::table("role as r")
         .select(["r.id", "r.key"])
@@ -177,7 +177,7 @@ pub async fn show(
          from role_assignment ra
          join account a on a.tenant_id = ra.tenant_id and a.id = ra.account_id
          join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
-         where ra.role_id = $2 and (ra.valid_to is null or ra.valid_to >= current_date)
+         where ra.role_id = $2 and (ra.valid_to is null or ra.valid_to >= (now() at time zone 'Europe/Rome')::date)
          order by 3, ra.valid_from"
     ))
     .bind(locale)

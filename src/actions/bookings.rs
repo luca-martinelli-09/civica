@@ -451,11 +451,14 @@ pub struct Booking {
     pub space_name: String,
     pub person_id: Uuid,
     pub person_name: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub starts_at: DateTime<Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub ends_at: DateTime<Utc>,
     pub party_size: i32,
     /// `held`, `confirmed`, `cancelled`, `no_show`.
     pub status: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub hold_expires_at: Option<DateTime<Utc>>,
     pub amount_cents: i64,
     /// La rata da pagare, per il pagamento online.
@@ -476,6 +479,7 @@ pub struct Booking {
     #[sqlx(json)]
     pub tickets: Vec<crate::actions::price_lists::TicketLine>,
     /// Quando è entrata col codice.
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub checked_in_at: Option<DateTime<Utc>>,
     /// Il codice per l'ingresso e il link (le prenotazioni di prima non ce l'hanno).
     pub code: Option<String>,

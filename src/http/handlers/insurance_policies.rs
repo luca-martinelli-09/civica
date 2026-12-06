@@ -36,7 +36,7 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Insuranc
     // SQL: `covers` è un `text[]`, che i modelli non hanno
     let rows = crate::sql::query(
         "select id, legal_entity_id, insurer, number, covers, valid_from, valid_to, note,
-                valid_to < current_date + 30 as expiring
+                valid_to < (now() at time zone 'Europe/Rome')::date + 30 as expiring
          from insurance_policy order by valid_to desc",
     )
     .all()

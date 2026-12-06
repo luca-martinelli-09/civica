@@ -43,6 +43,7 @@ pub struct WebhookDelivery {
     pub subscription_id: Uuid,
     pub subscription_name: String,
     pub event_type: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub scheduled_at: DateTime<Utc>,
     /// `pending`, `sent`, `failed`, `cancelled`, `skipped`.
     pub status: String,
@@ -50,6 +51,7 @@ pub struct WebhookDelivery {
     pub response_code: Option<i32>,
     pub duration_ms: Option<i32>,
     pub error: Option<String>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub delivered_at: Option<DateTime<Utc>>,
 }
 

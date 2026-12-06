@@ -20,7 +20,7 @@ pub(crate) async fn signing_guardians(ward: Uuid) -> Result<Vec<Uuid>, AppError>
     Ok(Guardianship::query()
         .filter(Guardianship::ward_id.eq(ward) & Guardianship::can_sign.eq(true))
         .filter(db::raw!(
-            "valid_from <= current_date and (valid_to is null or valid_to >= current_date)"
+            "valid_from <= (now() at time zone 'Europe/Rome')::date and (valid_to is null or valid_to >= (now() at time zone 'Europe/Rome')::date)"
         ))
         .pluck(Guardianship::guardian_id)
         .await?)
@@ -123,7 +123,7 @@ pub(crate) async fn of_document(
         .add_select([db::raw!("g.first_name || ' ' || g.last_name").alias("name")])
         .filter(col("t.ward_id").eq(ward) & col("t.can_sign").eq(true))
         .filter(db::raw!(
-            "t.valid_from <= current_date and (t.valid_to is null or t.valid_to >= current_date)"
+            "t.valid_from <= (now() at time zone 'Europe/Rome')::date and (t.valid_to is null or t.valid_to >= (now() at time zone 'Europe/Rome')::date)"
         ))
         .order_by("g.last_name")
         .order_by("g.first_name")

@@ -166,7 +166,7 @@ pub async fn has(account_id: Uuid, permission: &str) -> laravel::Result<bool> {
              join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
              left join role_permission rp on rp.tenant_id = r.tenant_id and rp.role_id = r.id and rp.permission = $2
              where ra.account_id = $1
-               and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)
+               and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)
                and ((r.is_system and r.key = 'admin') or rp.permission is not null))",
     )
     .bind(account_id)

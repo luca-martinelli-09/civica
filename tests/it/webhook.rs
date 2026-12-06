@@ -119,7 +119,7 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
         app::actions::webhooks::dispatch_due().await.unwrap();
         let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
         let queued: Vec<(uuid::Uuid, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
-            "select id, scheduled_at from webhook_delivery where status = 'pending' and queued_at is not null",
+            "select id, scheduled_at at time zone 'UTC' from webhook_delivery where status = 'pending' and queued_at is not null",
         )
         .fetch_all(&mut *tx)
         .await

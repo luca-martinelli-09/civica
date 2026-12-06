@@ -451,7 +451,7 @@ async fn bill(
     let (name, entity, section, local, nature): (String, Uuid, Uuid, NaiveDateTime, String) =
         crate::sql::query(
             "select coalesce(s.name_i18n ->> 'it', s.code), u.legal_entity_id, u.id,
-                    b.starts_at at time zone 'Europe/Rome',
+                    (b.starts_at at time zone 'UTC') at time zone 'Europe/Rome',
                     coalesce((select r.revenue_nature_code from space_rate r
                               where r.space_id = b.space_id and r.code = b.rate_applied ->> 'code' and r.retired_at is null),
                              (select l.revenue_nature_code from price_list l where l.code = b.rate_applied ->> 'price_list'),
@@ -640,8 +640,8 @@ pub(crate) async fn notify(booking: Uuid, template: &str) -> Result<(), AppError
     // SQL: join con persona, spazio ed ente (`platform.tenant`), orari formattati nell'ora locale
     let row: Option<Row> = crate::sql::query(
         "select b.code, p.email, p.first_name, p.id, coalesce(s.name_i18n ->> t.default_locale, s.name_i18n ->> 'it'),
-                to_char(b.starts_at at time zone 'Europe/Rome', 'DD/MM/YYYY HH24:MI') || '–'
-                  || to_char(b.ends_at at time zone 'Europe/Rome', 'HH24:MI'),
+                to_char((b.starts_at at time zone 'UTC') at time zone 'Europe/Rome', 'DD/MM/YYYY HH24:MI') || '–'
+                  || to_char((b.ends_at at time zone 'UTC') at time zone 'Europe/Rome', 'HH24:MI'),
                 b.status, coalesce((b.rate_applied ->> 'total_cents')::bigint, 0), b.link_origin, b.cancel_reason,
                 t.name, t.default_locale, t.id
          from booking b join person p on p.tenant_id = b.tenant_id and p.id = b.person_id

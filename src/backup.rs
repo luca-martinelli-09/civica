@@ -66,12 +66,10 @@ async fn catalog(conn: &mut PgConnection) -> Result<Vec<Table>, Error> {
 }
 
 async fn as_tenant(conn: &mut PgConnection, tenant: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "select set_config('app.tenant_id', $1, true), set_config('timezone', 'Europe/Rome', true)",
-    )
-    .bind(tenant.to_string())
-    .execute(conn)
-    .await?;
+    sqlx::query("select set_config('app.tenant_id', $1, true)")
+        .bind(tenant.to_string())
+        .execute(conn)
+        .await?;
     Ok(())
 }
 

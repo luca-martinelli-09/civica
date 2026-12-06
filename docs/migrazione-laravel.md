@@ -98,7 +98,7 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 - **Gancio della RLS**: Laravel non ha un aggancio "a ogni transazione"; ha però le transazioni a
   cui si uniscono tutte le query del contesto (modelli, `db::query!`, regole `exists`/`unique`). Il
   middleware dell'ente (`tenancy::resolve_tenant`) apre una transazione di Laravel per tutta la
-  richiesta con `app.tenant_id`, `app.ip` e il fuso, e la conferma solo se la risposta non è un
+  richiesta con `app.tenant_id` e `app.ip` (il fuso resta UTC, vedi «Date in UTC»), e la conferma solo se la risposta non è un
   errore (come il `?` sulle transazioni a mano di prima). `CurrentAccount` aggiunge `app.account_id`,
   `app.operator_id` e `app.reach` (`tenancy::act_as`). Fuori da lì una query non vede né scrive
   nulla: lo verificano i test `isolamento_orm`. Job, task e comandi: `tenancy::run(ente, …)`.
@@ -285,8 +285,8 @@ Note delle aree convertite il 2/12/2026:
   e `models::localized(&json, locale)` (in Rust, stesso risultato: i jsonb arrivano con le chiavi
   nel loro ordine);
 - in `db::raw!` gli interi si legano come `bigint`: `make_interval(days => {days}::int)`;
-- le date "oggi" e gli intervalli in giorni di calendario restano del database (`current_date`,
-  `make_interval`), che ha il fuso dell'ente; il query builder non legge i tipi chrono del
+- le date "oggi" restano del database, col giorno italiano esplicito
+  (`(now() at time zone 'Europe/Rome')::date`); il query builder non legge i tipi chrono del
   contratto, quindi le strutture con `DateTime<Utc>` si riempiono dai modelli (`support::time`).
 
 Note delle aree della configurazione (2/12/2026):
@@ -740,3 +740,20 @@ Branch `feat/contatti-e-progetti` (da 6eb3897); spec in
   `set app.reach` (un parametro non registrato lo imposta solo il superutente): svuota
   `app.reach` con `set_config` per leggere le parti e lo rimette. Test:
   `contatti::storico_dei_contatti_con_portata_limitata`.
+
+## Date in UTC (6/12/2026)
+
+- Gli istanti sono `timestamp` con l'ora UTC, come li scrive Laravel (`laravel::time::Timestamp`
+  li legge così); i default sono `(now() at time zone 'utc')`. `dtstart` ed `exdates` restano
+  `timestamp` in ora locale Europe/Rome.
+- La transazione dell'ente non imposta più `timezone = 'Europe/Rome'`: la sessione resta in UTC
+  (sqlx la apre così). Il giorno italiano è sempre esplicito: `tenancy::today()` o
+  `(now() at time zone 'Europe/Rome')::date`; l'ora italiana di una colonna è
+  `(col at time zone 'UTC') at time zone 'Europe/Rome'`, mai `col at time zone 'Europe/Rome'`
+  (che su `timestamp` fa la conversione opposta) né `col::date`.
+- sqlx legge `DateTime<Utc>` solo da `timestamptz`: i campi delle righe `FromRow` hanno
+  `#[sqlx(try_from = "crate::support::time::Instant")]`; tuple e scalari leggono
+  `col at time zone 'UTC'`. Il JSON dell'API resta in UTC con la `Z`.
+- Gli intervalli in giorni sommati a `now()` contano giorni UTC (24 ore): attorno al cambio d'ora
+  una scadenza può spostarsi di un'ora. Solo `undo_until` delle fusioni resta a giorni di
+  calendario italiani, come dice il suo commento.

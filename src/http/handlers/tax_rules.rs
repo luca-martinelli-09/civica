@@ -25,7 +25,7 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<TaxRule>
     let rows = crate::sql::query(
         "select code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, legal_ref, requires_registration
          from platform.tax_rule
-         where valid_from <= current_date and (valid_to is null or valid_to >= current_date) order by code",
+         where valid_from <= (now() at time zone 'Europe/Rome')::date and (valid_to is null or valid_to >= (now() at time zone 'Europe/Rome')::date) order by code",
     )
     .bind(&current.tenant.default_locale).all()
     .await?;

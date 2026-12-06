@@ -121,7 +121,7 @@ pub(crate) async fn notify(
             RecoveryCredit::reason.eq("absence_with_notice") & RecoveryCredit::status.ne("void"),
         )
         .filter(db::raw!(
-            "(occurrence.starts_at at time zone 'Europe/Rome')::date between {first} and {last}"
+            "((occurrence.starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date between {first} and {last}"
         ))
         .count()
         .await? as i64;
@@ -151,6 +151,7 @@ pub(crate) async fn notify(
 pub struct OpenRecovery {
     pub occurrence_id: Uuid,
     pub offer_name: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub starts_at: DateTime<Utc>,
     /// `cancelled_by_staff`, `absence_with_notice`, `granted`: i contatori restano separati.
     pub reason: String,

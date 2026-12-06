@@ -62,11 +62,15 @@ pub struct AccessRecovery {
     pub tenant_name: String,
     pub representative_name: String,
     pub new_admin_email: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub opened_at: DateTime<Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub wait_until: DateTime<Utc>,
     /// Vecchi amministratori avvisati.
     pub notified: i32,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub objected_at: Option<DateTime<Utc>>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub completed_at: Option<DateTime<Utc>>,
 }
 

@@ -37,7 +37,7 @@ async fn check_role(account: Uuid, input: &NoteInput) -> Result<Option<Uuid>, Ap
             models::RoleAssignment::account_id.eq(account)
                 & models::RoleAssignment::role_id.eq(role)
                 & db::raw!(
-                    "current_date >= valid_from and (valid_to is null or current_date <= valid_to)"
+                    "(now() at time zone 'Europe/Rome')::date >= valid_from and (valid_to is null or (now() at time zone 'Europe/Rome')::date <= valid_to)"
                 ),
         )
         .exists()

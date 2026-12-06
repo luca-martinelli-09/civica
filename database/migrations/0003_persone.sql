@@ -23,9 +23,9 @@ create table person (
     province              text,
     country               char(2) not null default 'IT' check (country ~ '^[A-Z]{2}$'),
     preferred_locale      text,
-    created_at            timestamptz not null default now(),
-    archived_at           timestamptz,
-    deleted_at            timestamptz,  -- ── Cestino: le persone eliminate restano ripristinabili per 30 giorni ──
+    created_at            timestamp not null default (now() at time zone 'utc'),
+    archived_at           timestamp,
+    deleted_at            timestamp,  -- ── Cestino: le persone eliminate restano ripristinabili per 30 giorni ──
     deleted_by_account_id uuid,
     merged_into_person_id uuid,
     deceased_on           date,
@@ -56,7 +56,7 @@ create table guardianship (
     can_enroll              boolean not null default true,
     can_pay                 boolean not null default true,
     receives_communications boolean not null default true,
-    valid_from              date not null default current_date,
+    valid_from              date not null default ((now() at time zone 'Europe/Rome')::date),
     valid_to                date,  -- chiusa a 18 anni o da una limitazione della segreteria
     restriction_note        text,
     -- Può firmare e accettare per il minore; falso per i tutori con limitazioni (es. revoca),
@@ -83,8 +83,8 @@ create table person_note (
     -- staff: chi vede la persona; author: solo chi l'ha scritta (`role` arriva con i ruoli per ambito)
     visibility        text not null default 'staff',
     pinned            boolean not null default false,
-    created_at        timestamptz not null default now(),
-    updated_at        timestamptz,
+    created_at        timestamp not null default (now() at time zone 'utc'),
+    updated_at        timestamp,
     role_id           uuid,
     primary key (tenant_id, id),
     foreign key (tenant_id, person_id) references person (tenant_id, id) on delete cascade,
@@ -102,9 +102,9 @@ create table person_merge (
     resolution           jsonb not null,
     operation_id         uuid not null,
     merged_by_account_id uuid,
-    merged_at            timestamptz not null default now(),
-    undo_until           timestamptz not null,
-    undone_at            timestamptz,
+    merged_at            timestamp not null default (now() at time zone 'utc'),
+    undo_until           timestamp not null,
+    undone_at            timestamp,
     undone_by_account_id uuid,
     primary key (tenant_id, id),
     foreign key (tenant_id, kept_person_id) references person (tenant_id, id),
@@ -117,7 +117,7 @@ create table person_not_duplicate (
     person_id       uuid not null,
     other_person_id uuid not null,
     by_account_id   uuid,
-    created_at      timestamptz not null default now(),
+    created_at      timestamp not null default (now() at time zone 'utc'),
     check (person_id < other_person_id),
     primary key (tenant_id, person_id, other_person_id),
     foreign key (tenant_id, person_id) references person (tenant_id, id) on delete cascade,
@@ -143,10 +143,10 @@ create table person_relationship (
     relationship_type_id       uuid not null,
     person_id                  uuid not null,
     section_id                 uuid,
-    valid_from                 date not null default current_date,
+    valid_from                 date not null default ((now() at time zone 'Europe/Rome')::date),
     valid_to                   date,
     guardian_consent_person_id uuid,  -- tutore che ha autorizzato un minore, e quando
-    guardian_consent_at        timestamptz,
+    guardian_consent_at        timestamp,
     note                       text,
     custom                     jsonb not null default '{}'::jsonb check (jsonb_typeof(custom) = 'object'),
     check ((valid_to is null) or (valid_to >= valid_from)),
@@ -171,7 +171,7 @@ create table organization (
     phone              text,
     address            text,
     custom             jsonb not null default '{}'::jsonb,
-    created_at         timestamptz not null default now(),
+    created_at         timestamp not null default (now() at time zone 'utc'),
     custom_special_enc bytea,
     primary key (tenant_id, id)
 );
@@ -199,7 +199,7 @@ create table person_relation (
     related_person_id       uuid,
     related_organization_id uuid,
     role                    text,  -- ruolo nella relazione (es. referente, presidente)
-    valid_from              date not null default current_date,
+    valid_from              date not null default ((now() at time zone 'Europe/Rome')::date),
     valid_to                date,
     note                    text,
     check (num_nonnulls(related_person_id, related_organization_id) = 1),
@@ -221,7 +221,7 @@ create table organization_relation (
     organization_id         uuid not null,
     related_organization_id uuid not null,
     role                    text,
-    valid_from              date not null default current_date,
+    valid_from              date not null default ((now() at time zone 'Europe/Rome')::date),
     valid_to                date,
     note                    text,
     check (organization_id <> related_organization_id),
@@ -256,14 +256,14 @@ create index contact_point_organization on contact_point (tenant_id, organizatio
 create table contact_log (
     tenant_id             uuid not null default app_tenant() references platform.tenant (id),
     id                    uuid not null default uuidv7(),
-    contacted_on          date not null default current_date,
+    contacted_on          date not null default ((now() at time zone 'Europe/Rome')::date),
     by_person_id          uuid,
     channel               text not null,
     subject               text not null check (length(trim(subject)) > 0),
     outcome               text,
     task_id               uuid,
     created_by_account_id uuid,
-    created_at            timestamptz not null default now(),
+    created_at            timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, id),
     foreign key (tenant_id, by_person_id) references person (tenant_id, id)
 );
@@ -374,8 +374,8 @@ create table person_document (
     rejection_reason       text,
     uploaded_by_account_id uuid,
     verified_by_account_id uuid,
-    verified_at            timestamptz,
-    created_at             timestamptz not null default now(),
+    verified_at            timestamp,
+    created_at             timestamp not null default (now() at time zone 'utc'),
     document_type_id       uuid not null,
     attrs                  jsonb not null default '{}'::jsonb,
     check ((expires_on is null) or (issued_on is null) or (expires_on >= issued_on)),
@@ -403,7 +403,7 @@ create table person_document_file (
     encrypted              boolean not null,
     path                   text not null,  -- file cifrato sul disco di Laravel (files.rs)
     uploaded_by_account_id uuid,
-    created_at             timestamptz not null default now(),
+    created_at             timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, id),
     unique (tenant_id, person_document_id),
     foreign key (tenant_id, person_document_id) references person_document (tenant_id, id) on delete cascade,
@@ -415,7 +415,7 @@ create table document_reminder (
     tenant_id          uuid not null default app_tenant() references platform.tenant (id),
     person_document_id uuid not null,
     days_before        integer not null,
-    sent_at            timestamptz not null default now(),
+    sent_at            timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, person_document_id, days_before),
     foreign key (tenant_id, person_document_id) references person_document (tenant_id, id) on delete cascade
 );
@@ -430,7 +430,7 @@ create table document_template (
     name                    text not null check (name <> ''),
     paper                   text check (paper in ('a4', 'a6', 'cr80')),
     html                    text not null,  -- MiniJinja: corpo della pagina con il suo <style>
-    created_at              timestamptz not null default now(),
+    created_at              timestamp not null default (now() at time zone 'utc'),
     created_by_account_id   uuid,
     guardian_signature_rule text check (guardian_signature_rule in ('one', 'one_with_declaration', 'both')),
     -- Campi da compilare all'emissione (4/11/2026): un modello di lettera o di attestato dichiara i dati
@@ -457,7 +457,7 @@ create table issued_document (
     -- dati con cui è stato composto: il PDF si rifà identico dalla stessa versione del modello
     data                 jsonb not null,
     verification_code    text not null,
-    issued_at            timestamptz not null default now(),
+    issued_at            timestamp not null default (now() at time zone 'utc'),
     issued_by_account_id uuid,
     primary key (tenant_id, id),
     unique (tenant_id, verification_code),
@@ -474,7 +474,7 @@ create table guardian_signature (
     subject_table        text not null check (subject_table in ('enrollment', 'notice', 'issued_document')),
     subject_id           uuid not null,
     declaration          boolean not null default false,  -- con un solo tutore: dichiara che l'altro è d'accordo
-    signed_at            timestamptz not null default now(),
+    signed_at            timestamp not null default (now() at time zone 'utc'),
     signed_by_account_id uuid default app_setting_uuid('app.account_id'),
     channel              text not null default 'desk' check (channel in ('desk', 'online')),
     primary key (tenant_id, id),
@@ -491,7 +491,7 @@ create table consent (
     person_id           uuid not null,
     notice_id           uuid not null,
     granted             boolean not null,
-    recorded_at         timestamptz not null default now(),
+    recorded_at         timestamp not null default (now() at time zone 'utc'),
     given_by_account_id uuid,  -- il tutore, per i minori
     channel             text not null check (channel in ('online', 'desk', 'paper_import')),
     ip                  inet,
@@ -543,7 +543,7 @@ create table standing_group_membership (
     standing_group_id uuid not null,
     person_id         uuid not null,
     position          text,
-    valid_from        date not null default current_date,
+    valid_from        date not null default ((now() at time zone 'Europe/Rome')::date),
     valid_to          date,
     check ((valid_to is null) or (valid_to >= valid_from)),
     primary key (tenant_id, id),
@@ -577,8 +577,8 @@ create table document_request (
     issued_document_id      uuid,
     requested_by_account_id uuid not null,
     decided_by_account_id   uuid,
-    decided_at              timestamptz,
-    created_at              timestamptz not null default now(),
+    decided_at              timestamp,
+    created_at              timestamp not null default (now() at time zone 'utc'),
     check ((status <> 'rejected') or (rejection_reason is not null)),
     constraint document_request_year check ((kind = 'tax_summary') = (year is not null)),
     constraint document_request_check1 check ((status <> 'approved') or (issued_document_id is not null)),
@@ -603,21 +603,21 @@ begin
        and exists (select 1 from account where person_id = merged) then
         raise exception using errcode = 'P0001', message = 'merge.both_accounts';
     end if;
-    update guardianship g set valid_to = greatest(current_date, g.valid_from), end_reason = 'other'
+    update guardianship g set valid_to = greatest((now() at time zone 'Europe/Rome')::date, g.valid_from), end_reason = 'other'
      where g.valid_to is null
        and ((g.guardian_id = merged and (g.ward_id = kept or exists (
                  select 1 from guardianship k where k.valid_to is null and k.guardian_id = kept and k.ward_id = g.ward_id)))
          or (g.ward_id = merged and (g.guardian_id = kept or exists (
                  select 1 from guardianship k where k.valid_to is null and k.ward_id = kept and k.guardian_id = g.guardian_id))));
-    update standing_group_membership g set valid_to = greatest(current_date, g.valid_from)
+    update standing_group_membership g set valid_to = greatest((now() at time zone 'Europe/Rome')::date, g.valid_from)
      where g.person_id = merged and g.valid_to is null
        and exists (select 1 from standing_group_membership k where k.person_id = kept and k.valid_to is null
                      and k.standing_group_id = g.standing_group_id);
-    update enrollment e set status = 'withdrawn', withdrawn_at = now(), withdrawal_reason = 'merge', ended_on = current_date
+    update enrollment e set status = 'withdrawn', withdrawn_at = (now() at time zone 'utc'), withdrawal_reason = 'merge', ended_on = (now() at time zone 'Europe/Rome')::date
      where e.person_id = merged and e.status not in ('withdrawn', 'transferred', 'rejected')
        and exists (select 1 from enrollment k where k.person_id = kept and k.offer_id = e.offer_id
                      and k.status not in ('withdrawn', 'transferred', 'rejected'));
-    update membership m set ended_on = greatest(current_date, m.admitted_on), end_reason = 'merge'
+    update membership m set ended_on = greatest((now() at time zone 'Europe/Rome')::date, m.admitted_on), end_reason = 'merge'
      where m.person_id = merged and m.ended_on is null
        and exists (select 1 from membership k where k.person_id = kept and k.ended_on is null
                      and k.legal_entity_id = m.legal_entity_id);

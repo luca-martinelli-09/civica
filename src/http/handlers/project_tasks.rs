@@ -126,7 +126,7 @@ async fn summaries(
     // fuori portata resta senza nome
     crate::sql::query(
         "select t.id, t.project_id, p.name as project_name, t.title, t.status_id, s.name as status_name,
-                s.category, t.due_on, coalesce(t.due_on < current_date and s.category <> 'closed', false) as overdue,
+                s.category, t.due_on, coalesce(t.due_on < (now() at time zone 'Europe/Rome')::date and s.category <> 'closed', false) as overdue,
                 t.position,
                 coalesce((select jsonb_agg(jsonb_build_object('id', a.person_id, 'name', coalesce(pa.first_name || ' ' || pa.last_name, ''))
                                            order by pa.last_name, pa.first_name, a.person_id)
@@ -269,7 +269,7 @@ async fn detail(current: &CurrentAccount, task: Uuid) -> laravel::Result<TaskDet
         Option<DateTime<Utc>>,
         bool,
     ) = crate::sql::query(
-        "select t.description, t.created_at, t.closed_at, coalesce(p.archived_at is not null, false)
+        "select t.description, t.created_at at time zone 'UTC', t.closed_at at time zone 'UTC', coalesce(p.archived_at is not null, false)
          from task t left join project p on p.tenant_id = t.tenant_id and p.id = t.project_id
          where t.id = $1",
     )

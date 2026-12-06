@@ -20,12 +20,10 @@ pub async fn tenant_with_account(
     .bind(slug)
     .fetch_one(&mut *tx)
     .await?;
-    sqlx::query(
-        "select set_config('app.tenant_id', $1, true), set_config('timezone', 'Europe/Rome', true)",
-    )
-    .bind(tenant_id.to_string())
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("select set_config('app.tenant_id', $1, true)")
+        .bind(tenant_id.to_string())
+        .execute(&mut *tx)
+        .await?;
 
     let exists: bool =
         sqlx::query_scalar("select exists (select 1 from account where lower(email) = lower($1))")

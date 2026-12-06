@@ -68,7 +68,7 @@ pub async fn seed_examples(console: &mut Console, app: &Application) -> laravel:
                 .fetch_one(&mut *tx)
                 .await
                 .map_err(fail)?;
-                sqlx::query("select set_config('app.tenant_id', $1, true), set_config('timezone', 'Europe/Rome', true)")
+                sqlx::query("select set_config('app.tenant_id', $1, true)")
                     .bind(tenant.to_string())
                     .execute(&mut *tx)
                     .await

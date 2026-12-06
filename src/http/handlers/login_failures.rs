@@ -21,6 +21,7 @@ pub struct FailureByTenant {
     /// Account diversi presi di mira.
     pub accounts: i64,
     pub ips: i64,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub last_at: chrono::DateTime<chrono::Utc>,
     /// Oltre la soglia dell'ente.
     pub alert: bool,
@@ -32,6 +33,7 @@ pub struct FailureByIp {
     pub failures: i64,
     pub tenants: i64,
     pub accounts: i64,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub last_at: chrono::DateTime<chrono::Utc>,
     /// Lo stesso indirizzo prova su più enti: probabile attacco con credenziali rubate.
     pub alert: bool,

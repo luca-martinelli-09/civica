@@ -51,6 +51,7 @@ pub struct PersonPayment {
     pub status: String,
     pub payer_name: Option<String>,
     pub note: Option<String>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
     pub receipt_id: Option<Uuid>,
     pub receipt_number: Option<String>,

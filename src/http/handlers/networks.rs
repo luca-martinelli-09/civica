@@ -111,7 +111,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Option<Networ
     };
     // SQL: gli aggregati concessi sono un `text[]`, con date chrono del contratto
     let rows: Vec<MemberRow> = crate::sql::query(
-        "select t.id, t.name, t.slug, m.status, m.shares, m.joined_at
+        "select t.id, t.name, t.slug, m.status, m.shares, m.joined_at at time zone 'UTC'
          from platform.network_member m join platform.tenant t on t.id = m.tenant_id
          where m.network_id = $1 order by m.status, t.name",
     )

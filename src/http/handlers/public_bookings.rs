@@ -227,8 +227,8 @@ async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError
     // SQL: pagato e posto libero da sottoquery su quote, incassi e periodi `tstzrange`
     let (code, space_name, space, starts_at, ends_at, status, hold_expires_at, amount_cents, paid, reason, free): Row =
         crate::sql::query_built(&format!(
-            "select b.code, coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it'), b.space_id, b.starts_at, b.ends_at,
-                    b.status, b.hold_expires_at, coalesce((b.rate_applied ->> 'total_cents')::bigint, 0),
+            "select b.code, coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it'), b.space_id, b.starts_at at time zone 'UTC',
+                    b.ends_at at time zone 'UTC', b.status, b.hold_expires_at at time zone 'UTC', coalesce((b.rate_applied ->> 'total_cents')::bigint, 0),
                     b.charge_id is not null and not exists (select 1 from charge c where c.id in {charges} and not {paid}),
                     b.cancel_reason,
                     not exists (select 1 from space_occupation o where o.space_id = b.space_id

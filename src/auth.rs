@@ -155,7 +155,7 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for CurrentAccount {
                 db::raw!("a.totp_enabled_at is not null").alias("two_factor_enabled"),
                 db::raw!(
                     "exists (select 1 from role_assignment ra where ra.account_id = a.id
-                             and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to))"
+                             and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to))"
                 )
                 .alias("has_roles"),
             ))

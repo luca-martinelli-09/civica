@@ -19,7 +19,7 @@ pub(crate) async fn apply(offer: Option<Uuid>) -> Result<u64, AppError> {
          from holiday h, offer f left join offer_type t on t.tenant_id = f.tenant_id and t.id = f.offer_type_id
          where f.tenant_id = o.tenant_id and f.id = o.offer_id and ($2::uuid is null or o.offer_id = $2)
            and o.state is null and o.recorded_at is null and o.active and o.origin <> 'extra'
-           and (o.starts_at at time zone 'Europe/Rome')::date between h.starts_on and h.ends_on
+           and ((o.starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date between h.starts_on and h.ends_on
            and (t.occurrence_states is null or t.occurrence_states @> jsonb_build_array(jsonb_build_object('code', $1::text)))",
     )
     .bind(HOLIDAY)

@@ -29,9 +29,9 @@ create table charge (
     season_id              uuid,
     fiscal_year            smallint,
     list_amount_cents      bigint not null check (list_amount_cents >= 0),
-    created_at             timestamptz not null default now(),
+    created_at             timestamp not null default (now() at time zone 'utc'),
     created_by_account_id  uuid,
-    cancelled_at           timestamptz,
+    cancelled_at           timestamp,
     cancel_reason          text,
     revenue_category_id    uuid,  -- l'addebito porta la voce d'entrata (o la natura) e la voce di listino da cui nasce
     revenue_nature_code    text references platform.revenue_nature (code),
@@ -64,7 +64,7 @@ create table charge_adjustment (
     kind                  text not null check (kind in ('discount', 'surcharge', 'write_off', 'withdrawal', 'modification', 'transfer', 'suspension', 'late_fee', 'cancellation')),
     amount_cents          bigint not null check (amount_cents <> 0),  -- negativo = riduzione
     reason                text not null,
-    created_at            timestamptz not null default now(),
+    created_at            timestamp not null default (now() at time zone 'utc'),
     created_by_account_id uuid,
     primary key (tenant_id, id),
     foreign key (tenant_id, charge_id) references charge (tenant_id, id),
@@ -102,7 +102,7 @@ create table installment (
     seq                         smallint not null check (seq > 0),
     due_date                    date not null,
     amount_cents                bigint not null check (amount_cents > 0),
-    cancelled_at                timestamptz,
+    cancelled_at                timestamp,
     cancel_reason               text,
     -- con una rata in più dovuta subito; la rata ricorda di quale rata è la mora, così non riceve
     -- promemoria né altra mora.
@@ -129,10 +129,10 @@ create table payment (
     provider_ref           text,
     recorded_by_account_id uuid,
     note                   text,
-    created_at             timestamptz not null default now(),
+    created_at             timestamp not null default (now() at time zone 'utc'),
     cash_closing_id        uuid,
     void_reason            text,  -- passa ad annullato con motivo, autore e data (permesso `payment.void`).
-    voided_at              timestamptz,
+    voided_at              timestamp,
     voided_by_account_id   uuid,
     -- borse di studio): l'incasso `voucher` ha come pagante un'organizzazione, non la famiglia, e non
     -- dà ricevuta alla famiglia, così il riepilogo per il 730 conta solo quanto lei ha pagato.
@@ -178,7 +178,7 @@ create table refund (
     provider_ref           text,
     reason                 text not null,
     created_by_account_id  uuid,
-    created_at             timestamptz not null default now(),
+    created_at             timestamp not null default (now() at time zone 'utc'),
     method                 text not null default 'bank_transfer' check (method in ('provider', 'bank_transfer', 'cash', 'credit')),
     approved_by_account_id uuid,
     -- un rimborso in contanti esce dalla cassa di chi lo fa: entra nella sua chiusura, una volta
@@ -217,7 +217,7 @@ create table fiscal_document (
     lines                jsonb not null,
     total_cents          bigint not null,
     pdf_key              text,
-    created_at           timestamptz not null default now(),
+    created_at           timestamp not null default (now() at time zone 'utc'),
     document_template_id uuid,
     data                 jsonb,
     verification_code    text,
@@ -240,7 +240,7 @@ create table dunning_log (
     installment_id uuid not null,
     kind           text not null check (kind in ('reminder', 'notice', 'escalation', 'late_fee')),
     days           integer not null,
-    sent_at        timestamptz not null default now(),
+    sent_at        timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, id),
     unique (tenant_id, installment_id, kind, days),
     foreign key (tenant_id, installment_id) references installment (tenant_id, id)
@@ -270,7 +270,7 @@ create table prepaid_entry (
     payment_id            uuid,
     refund_id             uuid,
     note                  text,
-    at                    timestamptz not null default now(),
+    at                    timestamp not null default (now() at time zone 'utc'),
     created_by_account_id uuid default app_setting_uuid('app.account_id'),
     expires_on            date,
     primary key (tenant_id, id),
@@ -290,8 +290,8 @@ create table bank_transaction (
     counterparty     text,
     fingerprint      text not null,
     payment_id       uuid,
-    matched_at       timestamptz,
-    imported_at      timestamptz not null default now(),
+    matched_at       timestamp,
+    imported_at      timestamp not null default (now() at time zone 'utc'),
     cash_account_id  uuid not null,
     expense_id       uuid,
     cash_entry_id    uuid,
@@ -313,7 +313,7 @@ create table cash_closing (
     counted_cents   bigint not null check (counted_cents >= 0),
     payments        integer not null,
     note            text,
-    closed_at       timestamptz not null default now(),
+    closed_at       timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, id),
     foreign key (tenant_id, legal_entity_id) references legal_entity (tenant_id, id),
     foreign key (tenant_id, account_id) references account (tenant_id, id)
@@ -432,7 +432,7 @@ create table tag (
     name        text not null check (length(trim(both from name)) > 0),
     color       text,
     report_line text,  -- voce del rendiconto per cassa (modello D degli ETS) proposta nell'esportazione [S]
-    archived_at timestamptz,
+    archived_at timestamp,
     primary key (tenant_id, id)
 );
 create unique index tag_name on tag (tenant_id, lower(name)) where (archived_at is null);
@@ -466,7 +466,7 @@ create table estimate (
     status                text not null default 'open' check (status in ('open', 'accepted', 'rejected', 'invoiced')),
     invoice_id            uuid,
     created_by_account_id uuid,
-    created_at            timestamptz not null default now(),
+    created_at            timestamp not null default (now() at time zone 'utc'),
     check ((valid_until is null) or (valid_until >= issued_on)),
     constraint estimate_check1 check ((status = 'invoiced') = (invoice_id is not null)),
     primary key (tenant_id, id),
@@ -549,7 +549,7 @@ create function prepaid_entry_expiry() returns trigger
     as $$
 begin
     if new.amount_cents > 0 and new.expires_on is null then
-        select (new.at at time zone 'Europe/Rome')::date + make_interval(months => e.credit_validity_months)
+        select ((new.at at time zone 'UTC') at time zone 'Europe/Rome')::date + make_interval(months => e.credit_validity_months)
           into new.expires_on
           from prepaid_account a join legal_entity e on e.tenant_id = a.tenant_id and e.id = a.legal_entity_id
          where a.tenant_id = new.tenant_id and a.id = new.prepaid_account_id;

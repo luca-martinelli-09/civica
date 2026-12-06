@@ -26,6 +26,7 @@ pub struct LoanRequest {
     /// `open`, `fulfilled`, `rejected`.
     pub status: String,
     pub decision_note: Option<String>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
 }
 

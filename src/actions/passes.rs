@@ -44,7 +44,7 @@ pub(crate) async fn issue(enrollment: Uuid) -> Result<(), AppError> {
     // SQL: `space_ids` è un uuid[], che il query builder non lega; una volta sola (`on conflict`)
     crate::sql::query(
         "insert into pass (enrollment_id, person_id, units_total, valid_from, valid_to, space_ids)
-         values ($1, $2, $3, current_date, current_date + $4, $5) on conflict do nothing",
+         values ($1, $2, $3, (now() at time zone 'Europe/Rome')::date, (now() at time zone 'Europe/Rome')::date + $4, $5) on conflict do nothing",
     )
     .bind(enrollment)
     .bind(person)

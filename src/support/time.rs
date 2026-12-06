@@ -46,6 +46,45 @@ pub fn to_utc(at: Timestamp) -> DateTime<Utc> {
         .expect("un istante valido resta valido")
 }
 
+/// Un istante letto con sqlx da una colonna `timestamp`, che tiene l'ora UTC come la scrive
+/// Laravel: sqlx decodifica `DateTime<Utc>` solo da `timestamptz`. Sui campi delle righe,
+/// `#[sqlx(try_from = "crate::support::time::Instant")]` lascia il campo in `DateTime<Utc>` (o
+/// `Option`), e il contratto dell'API resta in UTC con la `Z`. Legge anche un `timestamptz`
+/// calcolato (`now() + …`), che nel formato binario è lo stesso numero.
+pub struct Instant(Option<DateTime<Utc>>);
+
+impl sqlx::Type<sqlx::Postgres> for Instant {
+    fn type_info() -> sqlx::postgres::PgTypeInfo {
+        <NaiveDateTime as sqlx::Type<sqlx::Postgres>>::type_info()
+    }
+
+    fn compatible(ty: &sqlx::postgres::PgTypeInfo) -> bool {
+        <NaiveDateTime as sqlx::Type<sqlx::Postgres>>::compatible(ty)
+            || <DateTime<Utc> as sqlx::Type<sqlx::Postgres>>::compatible(ty)
+    }
+}
+
+impl<'r> sqlx::Decode<'r, sqlx::Postgres> for Instant {
+    fn decode(value: sqlx::postgres::PgValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
+        let at = <Option<NaiveDateTime> as sqlx::Decode<sqlx::Postgres>>::decode(value)?;
+        Ok(Self(at.map(|at| at.and_utc())))
+    }
+}
+
+impl TryFrom<Instant> for DateTime<Utc> {
+    type Error = sqlx::error::UnexpectedNullError;
+
+    fn try_from(at: Instant) -> Result<Self, Self::Error> {
+        at.0.ok_or(sqlx::error::UnexpectedNullError)
+    }
+}
+
+impl From<Instant> for Option<DateTime<Utc>> {
+    fn from(at: Instant) -> Self {
+        at.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

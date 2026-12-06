@@ -41,9 +41,9 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Body>>> 
         "select b.id, b.code, coalesce(b.name_i18n ->> $1, b.name_i18n ->> 'it') as name, t.code as body_type,
                 b.legal_entity_id, b.published,
                 coalesce((select jsonb_agg(to_jsonb(x) order by x.starts_on) from ({OFFICES}
-                          where o.body_id = b.id and (o.ended_on is null or o.ended_on > current_date)) x), '[]') as offices,
+                          where o.body_id = b.id and (o.ended_on is null or o.ended_on > (now() at time zone 'Europe/Rome')::date)) x), '[]') as offices,
                 coalesce((select jsonb_agg(to_jsonb(x) order by x.ended_on desc, x.starts_on desc) from ({OFFICES}
-                          where o.body_id = b.id and o.ended_on <= current_date) x), '[]') as past_offices
+                          where o.body_id = b.id and o.ended_on <= (now() at time zone 'Europe/Rome')::date) x), '[]') as past_offices
          from body b join body_type t on t.tenant_id = b.tenant_id and t.id = b.body_type_id
          order by t.code, name"
     ))

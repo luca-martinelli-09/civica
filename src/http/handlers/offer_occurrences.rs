@@ -154,9 +154,9 @@ pub async fn store(
     // SQL: inizio e fine dall'ora locale con `at time zone` del database, anche la notte del cambio d'ora
     let (id, start, end): (Uuid, DateTime<Utc>, DateTime<Utc>) = crate::sql::query(
         "insert into occurrence (offer_id, origin, starts_at, ends_at, staff_person_id, space_id, enrollment_id)
-         values ($1, 'extra', $2::timestamp at time zone 'Europe/Rome',
-                 ($2::timestamp + make_interval(mins => $3)) at time zone 'Europe/Rome', $4, $5, $6)
-         returning id, starts_at, ends_at",
+         values ($1, 'extra', ($2::timestamp at time zone 'Europe/Rome') at time zone 'UTC',
+                 (($2::timestamp + make_interval(mins => $3)) at time zone 'Europe/Rome') at time zone 'UTC', $4, $5, $6)
+         returning id, starts_at at time zone 'UTC', ends_at at time zone 'UTC'",
     )
     .bind(offer)
     .bind(to_naive_datetime(x.starts_at))

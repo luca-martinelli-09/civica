@@ -41,12 +41,12 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<GovernanceWar
          join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id and r.is_system and r.key = 'admin'
          join account a on a.tenant_id = ra.tenant_id and a.id = ra.account_id and a.status = 'active'
          where num_nonnulls(ra.legal_entity_id, ra.section_id, ra.offer_id) = 0
-           and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)",
+           and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)",
     ).scalar_one()
     .await?;
     // SQL: `OFFICES`, vedi sopra
     let terms_ending = crate::sql::query_built(&format!(
-        "{OFFICES} where o.ended_on is null and o.term_ends_on between current_date and current_date + 60 order by o.term_ends_on"
+        "{OFFICES} where o.ended_on is null and o.term_ends_on between (now() at time zone 'Europe/Rome')::date and (now() at time zone 'Europe/Rome')::date + 60 order by o.term_ends_on"
     ))
     .bind(&current.tenant.default_locale).all()
     .await?;

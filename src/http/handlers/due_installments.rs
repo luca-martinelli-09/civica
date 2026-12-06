@@ -46,7 +46,7 @@ pub async fn index(
     current.authorize(PaymentPolicy::view_any, ()).await?;
     // SQL: come le rate aperte dei solleciti, entro un intervallo di giorni
     let open: Vec<Open> = crate::sql::query_built(&format!(
-        "{OPEN} and i.due_date <= current_date + make_interval(days => $1) order by i.due_date, person_name"
+        "{OPEN} and i.due_date <= (now() at time zone 'Europe/Rome')::date + make_interval(days => $1) order by i.due_date, person_name"
     ))
     .bind(
         // al più dieci anni: un numero enorme non deve riavvolgersi nel cast a `int`

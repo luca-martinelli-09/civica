@@ -114,11 +114,10 @@ pub async fn store(
         .await?;
         let tenant = tenant.ok_or(AppError::SlugTaken)?;
         // SQL: `set_config` del gancio della RLS sull'ente appena creato
-        crate::sql::query(
-        "select set_config('app.tenant_id', $1, true), set_config('timezone', 'Europe/Rome', true)",
-    )
-    .bind(tenant.to_string()).exec()
-    .await?;
+        crate::sql::query("select set_config('app.tenant_id', $1, true)")
+            .bind(tenant.to_string())
+            .exec()
+            .await?;
         let person = create!(models::Person {
             first_name: s.first_name.trim(),
             last_name: s.last_name.trim(),

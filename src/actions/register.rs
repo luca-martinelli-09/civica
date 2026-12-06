@@ -124,7 +124,9 @@ pub struct OccurrenceRow {
     pub offer_id: Uuid,
     pub offer_name: String,
     pub origin: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub starts_at: DateTime<Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub ends_at: DateTime<Utc>,
     pub staff_person_id: Option<Uuid>,
     pub staff_name: Option<String>,
@@ -180,7 +182,7 @@ pub(crate) async fn today_for(locale: &str, person: Uuid) -> laravel::Result<Vec
     // SQL: le righe del registro (`ROWS`) con sottoquery e nomi, e il contratto in chrono
     let rows = crate::sql::query_built(&format!(
         "{ROWS} where o.staff_person_id = $2 and o.active
-                  and (o.starts_at at time zone 'Europe/Rome')::date = (now() at time zone 'Europe/Rome')::date
+                  and ((o.starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date = (now() at time zone 'Europe/Rome')::date
          order by o.starts_at"
     ))
     .bind(locale)
@@ -233,7 +235,7 @@ pub(crate) async fn states_of(
 /// Chi partecipa all'occorrenza, con l'iscrizione: gli iscritti vivi quel giorno (in ora locale:
 /// chi si ritira dal 10 non c'è il 10) e non sospesi; per un recupero, chi ne usa il diritto.
 /// `$1` è l'occorrenza, `$2` gli stati di chi frequenta (`Enrollment::ATTENDING`).
-pub(crate) const ENROLLED: &str = "with o as (select offer_id, origin, assignment_id, enrollment_id, (starts_at at time zone 'Europe/Rome')::date as day
+pub(crate) const ENROLLED: &str = "with o as (select offer_id, origin, assignment_id, enrollment_id, ((starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date as day
                     from occurrence where id = $1),
      enrolled as (
        select e.person_id, e.id as enrollment_id from enrollment e, o
@@ -250,7 +252,7 @@ pub(crate) const ENROLLED: &str = "with o as (select offer_id, origin, assignmen
          and not exists (select 1 from enrollment_suspension s
                          where s.enrollment_id = e.id and s.starts_on <= o.day
                            and (s.ends_on is null or s.ends_on >= o.day)
-                           and (s.resumed_at is null or (s.resumed_at at time zone 'Europe/Rome')::date > o.day))
+                           and (s.resumed_at is null or ((s.resumed_at at time zone 'UTC') at time zone 'Europe/Rome')::date > o.day))
        union
        select e.person_id, e.id from recovery_credit r join enrollment e on e.tenant_id = r.tenant_id and e.id = r.enrollment_id
        where r.used_by_occurrence_id = $1)";

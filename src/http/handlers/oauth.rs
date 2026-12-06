@@ -171,7 +171,7 @@ pub(crate) async fn register(
     let client_id = format!("gmc_{}", new_token());
     // SQL: `redirect_uris` è un `text[]`, che il query builder non lega
     let issued: DateTime<Utc> = crate::sql::query(
-        "insert into oauth_client (client_id, client_name, redirect_uris) values ($1, $2, $3) returning created_at",
+        "insert into oauth_client (client_id, client_name, redirect_uris) values ($1, $2, $3) returning created_at at time zone 'UTC'",
     )
     .bind(&client_id)
     .bind(&name)

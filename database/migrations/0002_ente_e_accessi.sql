@@ -12,7 +12,7 @@ create table legal_entity (
     vat_number              text check (vat_number ~ '^[0-9]{11}$'),
     address                 text,
     fiscal_year_start_month smallint not null default 1 check ((fiscal_year_start_month >= 1) and (fiscal_year_start_month <= 12)),
-    created_at              timestamptz not null default now(),
+    created_at              timestamp not null default (now() at time zone 'utc'),
     -- ── Entità giuridiche: codice stabile e forma dal catalogo ──
     code                    text not null constraint legal_entity_code_format check (code ~ '^[a-z0-9][a-z0-9_-]*$'),
     legal_form              text not null references platform.legal_form (code),
@@ -94,16 +94,16 @@ create table account (
     totp_secret_enc       bytea,
     locale                text,
     status                text not null default 'invited' check (status in ('invited', 'active', 'disabled')),
-    email_verified_at     timestamptz,
-    created_at            timestamptz not null default now(),
-    last_login_at         timestamptz,
-    totp_enabled_at       timestamptz,
+    email_verified_at     timestamp,
+    created_at            timestamp not null default (now() at time zone 'utc'),
+    last_login_at         timestamp,
+    totp_enabled_at       timestamp,
     totp_last_step        bigint,  -- ultimo intervallo di 30 secondi usato: lo stesso codice non vale due volte
     -- predefinito per il suo ruolo (lezioni per chi insegna, da fare per la segreteria).
     home_widgets          text[],
     -- Centro notifiche: le comunicazioni ricevute si rileggono nell'app; il segno dice fin dove le
     -- ha già viste chi accede.
-    notifications_seen_at timestamptz,
+    notifications_seen_at timestamp,
     -- "ricordami" della guardia di sessione di Laravel (non usato: le sessioni durano già 30 giorni)
     remember_token        text,
     primary key (tenant_id, id),
@@ -119,9 +119,9 @@ create table auth_token (
     account_id uuid not null,
     purpose    text not null check (purpose in ('password_reset', 'magic_link', 'invite', 'login_2fa', 'handoff')),
     token_hash bytea not null unique,
-    created_at timestamptz not null default now(),
-    expires_at timestamptz not null,
-    used_at    timestamptz,
+    created_at timestamp not null default (now() at time zone 'utc'),
+    expires_at timestamp not null,
+    used_at    timestamp,
     primary key (tenant_id, id),
     foreign key (tenant_id, account_id) references account (tenant_id, id) on delete cascade
 );
@@ -131,7 +131,7 @@ create index auth_token_account on auth_token (tenant_id, account_id, purpose) w
 create table login_attempt (
     tenant_id uuid not null default app_tenant() references platform.tenant (id),
     email     text not null,  -- minuscolo
-    at        timestamptz not null default now(),
+    at        timestamp not null default (now() at time zone 'utc'),
     ip        inet default app_ip()
 );
 create index login_attempt_email on login_attempt (tenant_id, email, at);
@@ -141,7 +141,7 @@ create table recovery_code (
     id         uuid not null default uuidv7(),
     account_id uuid not null,
     code_hash  bytea not null,
-    used_at    timestamptz,
+    used_at    timestamp,
     primary key (tenant_id, id),
     foreign key (tenant_id, account_id) references account (tenant_id, id) on delete cascade
 );
@@ -156,8 +156,8 @@ create table account_passkey (
     credential_id bytea not null,
     credential    jsonb not null,
     name          text not null check ((length(name) >= 1) and (length(name) <= 60)),
-    created_at    timestamptz not null default now(),
-    last_used_at  timestamptz,
+    created_at    timestamp not null default (now() at time zone 'utc'),
+    last_used_at  timestamp,
     primary key (tenant_id, id),
     unique (tenant_id, credential_id),
     foreign key (tenant_id, account_id) references account (tenant_id, id) on delete cascade
@@ -172,7 +172,7 @@ create table webauthn_challenge (
     account_id uuid,
     purpose    text not null check (purpose in ('register', 'login')),
     state      jsonb not null,
-    expires_at timestamptz not null default (now() + '00:05:00'::interval),
+    expires_at timestamp not null default ((now() at time zone 'utc') + '00:05:00'::interval),
     primary key (tenant_id, id),
     foreign key (tenant_id, account_id) references account (tenant_id, id) on delete cascade
 );
@@ -185,7 +185,7 @@ create table account_identity (
     provider   text not null check (provider in ('google', 'microsoft', 'dev')),
     subject    text not null,
     email      text,
-    linked_at  timestamptz not null default now(),
+    linked_at  timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, id),
     unique (tenant_id, provider, subject),
     foreign key (tenant_id, account_id) references account (tenant_id, id) on delete cascade
@@ -221,7 +221,7 @@ create table role_assignment (
     legal_entity_id   uuid,
     section_id        uuid,
     offer_id          uuid,
-    valid_from        date not null default current_date,
+    valid_from        date not null default ((now() at time zone 'Europe/Rome')::date),
     valid_to          date,
     note              text,  -- Perché c'è l'assegnazione, per esempio "sostituisce il tesoriere durante le ferie".
     office_id         uuid,
@@ -245,11 +245,11 @@ create table api_key (
     token_hash            bytea not null unique,
     scopes                text[] not null check ((cardinality(scopes) > 0) and (scopes <@ array['enrollments.read', 'offers.read'])),
     created_by_account_id uuid,
-    created_at            timestamptz not null default now(),
-    last_used_at          timestamptz,
-    revoked_at            timestamptz,
+    created_at            timestamp not null default (now() at time zone 'utc'),
+    last_used_at          timestamp,
+    revoked_at            timestamp,
     -- F14): una finestra di un minuto per chiave, contata nello stesso aggiornamento dell'ultimo uso.
-    window_started_at     timestamptz,
+    window_started_at     timestamp,
     window_count          integer not null default 0,
     primary key (tenant_id, id),
     foreign key (tenant_id, created_by_account_id) references account (tenant_id, id)
@@ -264,7 +264,7 @@ create table oauth_client (
     client_id     text not null unique,
     client_name   text not null check (length(trim(both from client_name)) > 0),
     redirect_uris text[] not null check ((cardinality(redirect_uris) >= 1) and (cardinality(redirect_uris) <= 10)),
-    created_at    timestamptz not null default now(),
+    created_at    timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, id)
 );
 
@@ -274,9 +274,9 @@ create table oauth_grant (
     client_id    uuid not null,
     account_id   uuid not null,
     scope        text not null check (scope in ('read', 'write')),
-    created_at   timestamptz not null default now(),
-    last_used_at timestamptz,
-    revoked_at   timestamptz,
+    created_at   timestamp not null default (now() at time zone 'utc'),
+    last_used_at timestamp,
+    revoked_at   timestamp,
     primary key (tenant_id, id),
     foreign key (tenant_id, client_id) references oauth_client (tenant_id, id) on delete cascade,
     foreign key (tenant_id, account_id) references account (tenant_id, id) on delete cascade
@@ -290,8 +290,8 @@ create table oauth_token (
     kind           text not null check (kind in ('code', 'access', 'refresh')),
     code_challenge text,
     redirect_uri   text,
-    expires_at     timestamptz not null,
-    used_at        timestamptz,
+    expires_at     timestamp not null,
+    used_at        timestamp,
     check ((kind = 'code') = ((code_challenge is not null) and (redirect_uri is not null))),
     primary key (tenant_id, token_hash),
     foreign key (tenant_id, grant_id) references oauth_grant (tenant_id, id) on delete cascade
@@ -305,7 +305,7 @@ create table branding (
     logo_sha256                text,
     primary_color              text not null default '#1f1d1a' check (primary_color ~ '^#[0-9a-f]{6}$'),
     secondary_color            text not null default '#6b655c' check (secondary_color ~ '^#[0-9a-f]{6}$'),
-    updated_at                 timestamptz not null default now(),
+    updated_at                 timestamp not null default (now() at time zone 'utc'),
     president_signature_sha256 text,
     secretary_signature_sha256 text,
     primary key (tenant_id, legal_entity_id),
@@ -320,7 +320,7 @@ create table brand_asset (
     sha256        text not null check (sha256 ~ '^[0-9a-f]{64}$'),
     content_type  text not null check (content_type in ('image/png', 'image/jpeg', 'image/svg+xml', 'image/webp')),
     path          text not null,  -- file cifrato sul disco di Laravel (files.rs), al massimo 512 KB
-    created_at    timestamptz not null default now(),
+    created_at    timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, sha256)
 );
 alter table branding add constraint branding_tenant_id_logo_sha256_fkey foreign key (tenant_id, logo_sha256) references brand_asset (tenant_id, sha256);
@@ -331,7 +331,7 @@ create table tenant_profile (
     tenant_id       uuid not null default app_tenant() references platform.tenant (id),
     profile_code    text not null,
     profile_version integer not null,
-    applied_at      timestamptz not null default now(),
+    applied_at      timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, profile_code)
 );
 
@@ -361,7 +361,7 @@ create table config_snapshot (
     profile_version integer,
     operation_id    uuid,
     account_id      uuid default app_setting_uuid('app.account_id'),
-    created_at      timestamptz not null default now(),
+    created_at      timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, id)
 );
 
@@ -374,7 +374,7 @@ create table holiday (
     starts_on  date not null,
     ends_on    date not null,
     name       text not null check ((length(trim(both from name)) >= 1) and (length(trim(both from name)) <= 120)),
-    created_at timestamptz not null default now(),
+    created_at timestamp not null default (now() at time zone 'utc'),
     check (ends_on >= starts_on),
     primary key (tenant_id, id)
 );
@@ -391,7 +391,7 @@ create table widget (
     kind       text not null check (kind in ('activities', 'spaces')),
     target     text,  -- il codice dell'evento o dello spazio da mostrare da solo; null = tutti
     style      jsonb not null default '{}'::jsonb check (jsonb_typeof(style) = 'object'),
-    created_at timestamptz not null default now(),
+    created_at timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, id),
     unique (tenant_id, code)
 );
@@ -407,7 +407,7 @@ create table widget_origin (
 create table audit_log (
     tenant_id    uuid not null default app_tenant() references platform.tenant (id),  -- solo inserimenti
     id           bigint generated always as identity not null,
-    at           timestamptz not null default now(),
+    at           timestamp not null default (now() at time zone 'utc'),
     account_id   uuid,
     operator_id  uuid,  -- operatore di piattaforma in impersonazione
     action       text not null check (action in ('create', 'update', 'delete', 'read', 'login', 'export', 'impersonate', 'restore', 'purge', 'merge', 'undo', 'mcp')),
@@ -431,7 +431,7 @@ create table domain_event (
     type          text not null check (type ~ '^[a-z_]+(\.[a-z_]+)+$'),
     subject_table text not null,
     subject_id    uuid,
-    occurred_at   timestamptz not null default now(),
+    occurred_at   timestamp not null default (now() at time zone 'utc'),
     account_id    uuid default app_setting_uuid('app.account_id'),
     operation_id  uuid default app_setting_uuid('app.operation_id'),
     payload       jsonb not null default '{}'::jsonb,

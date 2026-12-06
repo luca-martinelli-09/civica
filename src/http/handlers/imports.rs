@@ -963,10 +963,14 @@ pub struct ImportRunSummary {
     pub file_name: String,
     /// `ready`, `done`, `undone`.
     pub status: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub imported_at: Option<DateTime<Utc>>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub undone_at: Option<DateTime<Utc>>,
     /// Fino a quando si annulla.
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub undo_until: Option<DateTime<Utc>>,
     #[schema(value_type = Option<GuidedImportReport>)]
     pub report: Option<Value>,

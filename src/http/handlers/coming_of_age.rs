@@ -42,7 +42,7 @@ pub async fn index(
          join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id
          where m.ended_on is null and ($1::uuid is null or m.legal_entity_id = $1)
            and t.adult_category is not null and m.category = any(t.minor_categories)
-           and p.birth_date <= current_date - interval '18 years'
+           and p.birth_date <= (now() at time zone 'Europe/Rome')::date - interval '18 years'
          order by p.birth_date",
     )
     .bind(q.legal_entity_id).all()

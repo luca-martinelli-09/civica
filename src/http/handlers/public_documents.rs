@@ -36,7 +36,7 @@ pub async fn show(
                 coalesce(d.issuer ->> 'name', ''), d.total_cents
          from fiscal_document d where d.verification_code = $1
          union all
-         select 'document', t.name, (d.issued_at at time zone 'Europe/Rome')::date,
+         select 'document', t.name, ((d.issued_at at time zone 'UTC') at time zone 'Europe/Rome')::date,
                 coalesce(d.data -> 'org' ->> 'name', ''), null
          from issued_document d join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id
          where d.verification_code = $1",

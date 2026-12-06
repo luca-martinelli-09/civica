@@ -22,7 +22,9 @@ use crate::support::time::to_utc;
 pub struct PasskeyInfo {
     pub id: Uuid,
     pub name: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: chrono::DateTime<chrono::Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub last_used_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 

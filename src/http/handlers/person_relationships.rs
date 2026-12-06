@@ -55,7 +55,7 @@ pub async fn index(
                 (select {NAME} from section s where s.tenant_id = r.tenant_id and s.id = r.section_id) as section_name,
                 r.valid_from, r.valid_to,
                 (select g.first_name || ' ' || g.last_name from person g where g.tenant_id = r.tenant_id and g.id = r.guardian_consent_person_id) as guardian_consent_name,
-                r.note, (r.valid_to is null or r.valid_to >= current_date) as active, r.custom
+                r.note, (r.valid_to is null or r.valid_to >= (now() at time zone 'Europe/Rome')::date) as active, r.custom
          from person_relationship r where r.person_id = $2
          order by 8 desc, r.valid_from desc"
     ))

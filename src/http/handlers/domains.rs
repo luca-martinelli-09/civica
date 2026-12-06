@@ -30,7 +30,9 @@ pub struct Domain {
     pub verification_token: String,
     pub is_primary: bool,
     pub allow_backoffice: bool,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub verified_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub last_checked_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 

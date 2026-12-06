@@ -28,6 +28,7 @@ pub struct IssuedDocument {
     pub template_name: String,
     pub template_version: i32,
     pub verification_code: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub issued_at: DateTime<Utc>,
     #[serde(skip)]
     pub person_id: Option<Uuid>,
@@ -51,7 +52,7 @@ pub struct IssueRequest {
 
 const ISSUED_COLUMNS: &str = "d.id, t.name as template_name, t.version as template_version, d.verification_code, d.issued_at,
     d.person_id, case when (select p.birth_date from person p where p.tenant_id = d.tenant_id and p.id = d.person_id)
-                           > current_date - interval '18 years' then t.guardian_signature_rule end as signature_rule";
+                           > (now() at time zone 'Europe/Rome')::date - interval '18 years' then t.guardian_signature_rule end as signature_rule";
 
 /// Documenti emessi a una persona. Permesso `person.read`.
 #[utoipa::path(get, path = "/persons/{person}/issued-documents", tag = "documents", params(("person" = Uuid, Path)),

@@ -18,7 +18,7 @@ use crate::models::Engagement as Assigned;
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Engagement>>> {
     // SQL: `ENGAGEMENTS`, vedi sopra
     let rows = crate::sql::query_built(&format!(
-        "{ENGAGEMENTS} where g.person_id = $2 and (g.valid_to is null or g.valid_to >= current_date) order by g.valid_from"
+        "{ENGAGEMENTS} where g.person_id = $2 and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date) order by g.valid_from"
     ))
     .bind(&current.tenant.default_locale)
     .bind(current.person_id).all()

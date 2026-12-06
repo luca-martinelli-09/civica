@@ -315,7 +315,7 @@ async fn scoped(code: &str, p: &ListParams) -> Result<Table, AppError> {
             format!(
                 "select {PERSON}, coalesce(f.name_i18n ->> 'it', f.code) as offer,
                         coalesce(s.name_i18n ->> 'it', s.code) as section, se.code as season, en.status,
-                        (en.created_at at time zone 'Europe/Rome')::date as enrolled_on
+                        ((en.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date as enrolled_on
                  from enrollment en
                  join person p on p.tenant_id = en.tenant_id and p.id = en.person_id
                  join offer f on f.tenant_id = en.tenant_id and f.id = en.offer_id

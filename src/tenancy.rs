@@ -260,8 +260,7 @@ async fn settings(
     let ip = ip.map(|ip| ip.to_string()).unwrap_or_default();
     laravel::db::query!(
         tx,
-        "select set_config('app.tenant_id', {tenant}, true), set_config('app.ip', {ip}, true),
-                set_config('timezone', 'Europe/Rome', true)"
+        "select set_config('app.tenant_id', {tenant}, true), set_config('app.ip', {ip}, true)"
     )
     .select()
     .await?;
@@ -343,8 +342,7 @@ pub async fn begin_by(
     let mut tx = pool.begin().await?;
     sqlx::query(
         "select set_config('app.tenant_id', $1, true), set_config('app.account_id', coalesce($2, ''), true),
-                set_config('app.ip', coalesce($3, ''), true), set_config('app.operator_id', coalesce($4, ''), true),
-                set_config('timezone', 'Europe/Rome', true)",
+                set_config('app.ip', coalesce($3, ''), true), set_config('app.operator_id', coalesce($4, ''), true)",
     )
     .bind(tenant_id.to_string())
     .bind(account_id.map(|id| id.to_string()))

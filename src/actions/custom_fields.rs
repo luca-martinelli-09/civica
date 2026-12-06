@@ -196,7 +196,7 @@ pub(crate) async fn readable(
         )
         .filter(col("ra.account_id").eq(current.id))
         .filter(db::raw!(
-            "current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)"
+            "(now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)"
         ))
         .distinct()
         .pluck("r.key")

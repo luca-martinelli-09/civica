@@ -65,8 +65,8 @@ pub(crate) async fn latest_code(entity: Uuid) -> laravel::Result<Option<ConductC
 pub(crate) const REQUIRED: &str = "select x.person_id, array_agg(distinct x.reason order by x.reason) as reasons
      from (select g.person_id, 'staff' as reason from engagement g
            join section u on u.tenant_id = g.tenant_id and u.id = g.section_id
-           where u.legal_entity_id = $1 and g.valid_from <= current_date
-             and (g.valid_to is null or g.valid_to >= current_date)
+           where u.legal_entity_id = $1 and g.valid_from <= (now() at time zone 'Europe/Rome')::date
+             and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date)
            union all
            select m.person_id, 'member' from membership m where m.legal_entity_id = $1 and m.ended_on is null) x
      group by x.person_id";

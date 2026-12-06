@@ -155,8 +155,9 @@ pub async fn store(
     let info: (Uuid, DateTime<Utc>, DateTime<Utc>) = crate::sql::query(
         "insert into person_merge (kept_person_id, merged_person_id, resolution, operation_id,
                                    merged_by_account_id, undo_until)
-         values ($1, $2, $3, $4, $5, now() + make_interval(days => $6))
-         returning id, merged_at, undo_until",
+         values ($1, $2, $3, $4, $5,
+                 (((now() at time zone 'Europe/Rome') + make_interval(days => $6)) at time zone 'Europe/Rome') at time zone 'UTC')
+         returning id, merged_at at time zone 'UTC', undo_until at time zone 'UTC'",
     )
     .bind(req.kept_id)
     .bind(req.merged_id)

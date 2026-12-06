@@ -30,7 +30,7 @@ pub(crate) const DETAIL: &str =
 
 /// La prenotazione entra oggi: confermata o in attesa, e del giorno.
 pub(crate) const VALID: &str = "b.status in ('pending', 'confirmed')
-    and (b.starts_at at time zone 'Europe/Rome')::date = (now() at time zone 'Europe/Rome')::date";
+    and ((b.starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date = (now() at time zone 'Europe/Rome')::date";
 
 /// Il codice dal QR o scritto a mano: può essere anche il link della prenotazione, e conta
 /// l'ultimo pezzo del percorso.
@@ -91,7 +91,7 @@ pub(crate) async fn find(list: Uuid, code: &str) -> Result<Option<Found>, AppErr
              limit 1
          )
          select b.id, x.id, b.status,
-                (b.starts_at at time zone 'Europe/Rome')::date = (now() at time zone 'Europe/Rome')::date,
+                ((b.starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date = (now() at time zone 'Europe/Rome')::date,
                 coalesce(x.holder, {HOLDER}), case when x.id is null then b.party_size else 1 end, {DETAIL},
                 b.space_id = l.space_id
          from hit h join booking b on b.id = h.booking

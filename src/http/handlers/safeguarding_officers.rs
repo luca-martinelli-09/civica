@@ -55,7 +55,9 @@ pub async fn update(
         .await?;
     } else {
         current_one
-            .update_values(values! { valid_to: db::raw!("current_date") })
+            .update_values(
+                values! { valid_to: db::raw!("(now() at time zone 'Europe/Rome')::date") },
+            )
             .await?;
         create!(Appointed {
             legal_entity_id: entity,

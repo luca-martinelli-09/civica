@@ -35,9 +35,9 @@ create table platform.tenant (
     status            text not null default 'active' check (status in ('active', 'inactive')),
     default_locale    text not null default 'it',
     locales           text[] not null default '{it}'::text[],
-    created_at        timestamptz not null default now(),
+    created_at        timestamp not null default (now() at time zone 'utc'),
     require_staff_2fa boolean not null default true,
-    dpa_accepted_at   timestamptz,
+    dpa_accepted_at   timestamp,
     dpa_version       text,
     family_signup     boolean not null default false,
     hidden_modules    text[] not null default '{}'::text[],
@@ -50,15 +50,15 @@ create table platform.stripe_account (
     tenant_id       uuid not null,
     legal_entity_id uuid not null,
     charges_enabled boolean not null default false,
-    updated_at      timestamptz not null default now(),
+    updated_at      timestamp not null default (now() at time zone 'utc'),
     unique (tenant_id, legal_entity_id)
 );
 
 create table platform.webhook_event (
     provider     text not null,
     event_id     text not null,
-    received_at  timestamptz not null default now(),
-    processed_at timestamptz,
+    received_at  timestamp not null default (now() at time zone 'utc'),
+    processed_at timestamp,
     primary key (provider, event_id)
 );
 
@@ -69,7 +69,7 @@ create table platform.tenant_key (
     version     integer not null,
     wrapped_key bytea not null,
     active      boolean not null default true,
-    created_at  timestamptz not null default now(),
+    created_at  timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, version)
 );
 create unique index tenant_key_active on platform.tenant_key (tenant_id) where active;
@@ -82,13 +82,13 @@ create table platform.tenant_domain (
     kind               text not null default 'custom' check (kind in ('platform', 'custom')),
     status             text not null default 'pending' check (status in ('pending', 'active', 'failed', 'disabled')),
     verification_token text not null,
-    verified_at        timestamptz,
-    last_checked_at    timestamptz,
+    verified_at        timestamp,
+    last_checked_at    timestamp,
     is_primary         boolean not null default false,
     landing            jsonb,
     allow_backoffice   boolean not null default false,
     default_locale     text,
-    created_at         timestamptz not null default now()
+    created_at         timestamp not null default (now() at time zone 'utc')
 );
 create index tenant_domain_tenant on platform.tenant_domain (tenant_id);
 create unique index tenant_domain_primary on platform.tenant_domain (tenant_id) where is_primary;
@@ -113,7 +113,7 @@ create table platform.sso_state (
     code_verifier text not null,
     return_origin text not null,
     next_path     text not null default '/',
-    expires_at    timestamptz not null default (now() + '00:10:00'::interval)
+    expires_at    timestamp not null default ((now() at time zone 'utc') + '00:10:00'::interval)
 );
 
 create table platform.revenue_nature (
@@ -144,7 +144,7 @@ create table platform.email_suppression (
     reason     text,
     soft_count integer not null default 0,
     suppressed boolean not null default false,
-    updated_at timestamptz not null default now()
+    updated_at timestamp not null default (now() at time zone 'utc')
 );
 
 create table platform.operator (
@@ -153,15 +153,15 @@ create table platform.operator (
     name          text not null,
     password_hash text not null,
     active        boolean not null default true,
-    created_at    timestamptz not null default now()
+    created_at    timestamp not null default (now() at time zone 'utc')
 );
 
 create table platform.operator_session (
     id          uuid primary key default uuidv7(),
     operator_id uuid not null references platform.operator (id),
     token_hash  bytea not null unique,
-    expires_at  timestamptz not null,
-    created_at  timestamptz not null default now()
+    expires_at  timestamp not null,
+    created_at  timestamp not null default (now() at time zone 'utc')
 );
 
 create table platform.support_access (
@@ -171,9 +171,9 @@ create table platform.support_access (
     account_id   uuid not null,
     reason       text not null check (length(trim(both from reason)) >= 10),
     handoff_hash bytea unique,
-    started_at   timestamptz not null default now(),
-    ends_at      timestamptz not null,
-    claimed_at   timestamptz
+    started_at   timestamp not null default (now() at time zone 'utc'),
+    ends_at      timestamp not null,
+    claimed_at   timestamp
 );
 create index support_access_tenant on platform.support_access (tenant_id, started_at desc);
 
@@ -188,12 +188,12 @@ create table platform.access_recovery (
     new_admin_first_name     text not null,
     new_admin_last_name      text not null,
     new_admin_email          text not null check (new_admin_email = lower(new_admin_email)),
-    opened_at                timestamptz not null default now(),
-    wait_until               timestamptz not null,
+    opened_at                timestamp not null default (now() at time zone 'utc'),
+    wait_until               timestamp not null,
     notified                 integer not null default 0,
     objection_hash           bytea not null unique,
-    objected_at              timestamptz,
-    completed_at             timestamptz,
+    objected_at              timestamp,
+    completed_at             timestamp,
     completed_by_operator_id uuid references platform.operator (id)
 );
 create index access_recovery_tenant on platform.access_recovery (tenant_id, opened_at desc);
@@ -202,7 +202,7 @@ create table platform.network (
     id              uuid primary key default uuidv7(),
     owner_tenant_id uuid not null unique references platform.tenant (id),
     name            text not null check (length(trim(both from name)) > 0),
-    created_at      timestamptz not null default now()
+    created_at      timestamp not null default (now() at time zone 'utc')
 );
 
 create table platform.network_member (
@@ -210,9 +210,9 @@ create table platform.network_member (
     tenant_id  uuid not null references platform.tenant (id),
     status     text not null default 'invited' check (status in ('invited', 'active', 'left')),
     shares     text[] not null default '{}'::text[] check (shares <@ array['members', 'enrollments', 'revenue']),
-    invited_at timestamptz not null default now(),
-    joined_at  timestamptz,
-    changed_at timestamptz not null default now(),
+    invited_at timestamp not null default (now() at time zone 'utc'),
+    joined_at  timestamp,
+    changed_at timestamp not null default (now() at time zone 'utc'),
     primary key (network_id, tenant_id)
 );
 
@@ -220,7 +220,7 @@ create table platform.network_member (
 -- fra le istanze dell'API. Il worker toglie i contatori vecchi.
 create table platform.rate_limit (
     key               text primary key,
-    window_started_at timestamptz not null,
+    window_started_at timestamp not null,
     hits              integer not null
 );
 
@@ -229,7 +229,7 @@ create table platform.rate_limit (
 -- la console vede gli attacchi che attraversano gli enti. I tentativi dell'ente si cancellano dopo
 -- un accesso riuscito; queste righe restano 30 giorni (le toglie il worker).
 create table platform.login_failure (
-    at         timestamptz not null default now(),
+    at         timestamp not null default (now() at time zone 'utc'),
     tenant_id  uuid not null references platform.tenant (id),
     email_hash text not null,
     ip         inet

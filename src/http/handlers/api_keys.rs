@@ -21,8 +21,11 @@ pub struct ApiKey {
     /// L'inizio della chiave, per riconoscerla.
     pub prefix: String,
     pub scopes: Vec<String>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub last_used_at: Option<DateTime<Utc>>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub revoked_at: Option<DateTime<Utc>>,
 }
 

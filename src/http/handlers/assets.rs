@@ -100,7 +100,7 @@ pub async fn index(
                     and ($3::text is null or a.location = $3) and ($4::text is null or c.code = $4)
                     and ($5::text is null or a.status = $5)
                     and (not $6 or (a.disposed_on is null
-                         and (select m.next_due from asset_maintenance m where m.asset_id = a.id order by m.done_on desc, m.id desc limit 1) <= current_date + 30))
+                         and (select m.next_due from asset_maintenance m where m.asset_id = a.id order by m.done_on desc, m.id desc limit 1) <= (now() at time zone 'Europe/Rome')::date + 30))
          order by a.code"
     ))
     .bind(&current.tenant.default_locale)

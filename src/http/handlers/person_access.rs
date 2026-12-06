@@ -66,7 +66,7 @@ pub async fn show(
             "select ra.id, ra.role_id,
                     (select {NAME} from role r where r.tenant_id = ra.tenant_id and r.id = ra.role_id) as role_name,
                     {SCOPE_NAME} as scope_name, ra.valid_from, ra.valid_to, ra.note,
-                    current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to) as active
+                    (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to) as active
              from role_assignment ra where ra.account_id = $2
              order by 8 desc, ra.valid_from desc"
         ))

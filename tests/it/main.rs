@@ -30,6 +30,7 @@ mod esportazioni;
 mod famiglie;
 mod firme;
 mod fusione;
+mod fuso;
 mod gdpr_persona;
 mod gruppi;
 mod home;

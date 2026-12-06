@@ -93,7 +93,7 @@ pub async fn recompute(
     let sql = format!(
         "with ctx as (
              select m.id, m.legal_entity_id, m.membership_type_id, m.status_code, m.admitted_on,
-                    a.submitted_at::date as application_on, p.starts_on as period_start, p.ends_on as period_end
+                    ((a.submitted_at at time zone 'UTC') at time zone 'Europe/Rome')::date as application_on, p.starts_on as period_start, p.ends_on as period_end
              from membership m
              left join membership_application a on a.tenant_id = m.tenant_id and a.id = m.application_id
              left join lateral (select starts_on, ends_on from membership_period p

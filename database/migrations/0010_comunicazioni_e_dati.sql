@@ -14,8 +14,8 @@ create table message (
     subject      text,
     payload      jsonb not null default '{}'::jsonb,
     status       text not null default 'queued' check (status in ('queued', 'sent', 'failed', 'bounced')),
-    queued_at    timestamptz not null default now(),
-    sent_at      timestamptz,
+    queued_at    timestamp not null default (now() at time zone 'utc'),
+    sent_at      timestamp,
     provider_ref text,
     error        text,
     channel      text not null default 'email' check (channel in ('email', 'sms', 'push', 'telegram', 'post')),
@@ -35,11 +35,11 @@ create table notice (
     locale                  text not null,
     title                   text not null,
     body                    text not null,
-    published_at            timestamptz,
-    retired_at              timestamptz,
+    published_at            timestamp,
+    retired_at              timestamp,
     self_consent_age        smallint check ((self_consent_age >= 0) and (self_consent_age <= 18)),
     guardian_signature_rule text not null default 'one' check (guardian_signature_rule in ('one', 'one_with_declaration', 'both')),
-    created_at              timestamptz not null default now(),
+    created_at              timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, id),
     unique (tenant_id, legal_entity_id, kind, version, locale),
     foreign key (tenant_id, legal_entity_id) references legal_entity (tenant_id, id)
@@ -52,7 +52,7 @@ create table notification_preference (
     person_id  uuid not null,
     category   text not null check (category = 'digest'),
     enabled    boolean not null,
-    updated_at timestamptz not null default now(),
+    updated_at timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, person_id, category),
     foreign key (tenant_id, person_id) references person (tenant_id, id)
 );
@@ -61,7 +61,7 @@ create table notification_preference (
 create table notification_digest (
     tenant_id  uuid not null default app_tenant() references platform.tenant (id),
     kind       text not null,
-    sent_until timestamptz not null,
+    sent_until timestamp not null,
     sent_on    date not null,
     primary key (tenant_id, kind)
 );
@@ -72,7 +72,7 @@ create table unsubscribe_token (
     token_hash bytea primary key,
     person_id  uuid not null,
     category   text not null,
-    created_at timestamptz not null default now(),
+    created_at timestamp not null default (now() at time zone 'utc'),
     foreign key (tenant_id, person_id) references person (tenant_id, id)
 );
 
@@ -92,7 +92,7 @@ create table webhook_subscription (
     max_delay_minutes     integer not null default 60 check (max_delay_minutes > 0),
     active                boolean not null default true,
     created_by_account_id uuid,
-    created_at            timestamptz not null default now(),
+    created_at            timestamp not null default (now() at time zone 'utc'),
     check ((event_type = 'booking.time') = (anchor is not null)),
     primary key (tenant_id, id),
     foreign key (tenant_id, created_by_account_id) references account (tenant_id, id)
@@ -104,16 +104,16 @@ create table webhook_delivery (
     subscription_id uuid not null,
     event_key       text not null,  -- l'evento di dominio, o la prenotazione per gli eventi a tempo
     event_type      text not null,
-    scheduled_at    timestamptz not null,
+    scheduled_at    timestamp not null,
     status          text not null default 'pending' check (status in ('pending', 'sent', 'failed', 'cancelled', 'skipped')),
     payload         jsonb not null,
     attempts        integer not null default 0,
     response_code   integer,
     duration_ms     integer,
     error           text,
-    delivered_at    timestamptz,
+    delivered_at    timestamp,
     -- accodata come job di Laravel (webhooks::dispatch_due); torna vuota se si riprogramma
-    queued_at       timestamptz,
+    queued_at       timestamp,
     primary key (tenant_id, id),
     unique (tenant_id, subscription_id, event_key),
     foreign key (tenant_id, subscription_id) references webhook_subscription (tenant_id, id) on delete cascade
@@ -160,9 +160,9 @@ create table export_run (
     content_type          text,
     path                  text,  -- file cifrato sul disco di Laravel (files.rs)
     token_hash            bytea unique,  -- link dell'email: solo l'hash, scade
-    expires_at            timestamptz,
+    expires_at            timestamp,
     error                 text,
-    created_at            timestamptz not null default now(),
+    created_at            timestamp not null default (now() at time zone 'utc'),
     created_by_account_id uuid,
     primary key (tenant_id, id),
     foreign key (tenant_id, export_template_id) references export_template (tenant_id, id) on delete cascade,
@@ -175,7 +175,7 @@ create table import_mapping (
     kind       text not null check (kind in ('members', 'installments', 'loans')),
     name       text not null check (length(trim(both from name)) > 0),
     mapping    jsonb not null check (jsonb_typeof(mapping) = 'object'),  -- intestazione del file → campo
-    created_at timestamptz not null default now(),
+    created_at timestamp not null default (now() at time zone 'utc'),
     primary key (tenant_id, id),
     unique (tenant_id, kind, name)
 );
@@ -189,10 +189,10 @@ create table import_run (
     status                text not null default 'ready' check (status in ('ready', 'done', 'undone')),
     mapping               jsonb,
     report                jsonb,  -- report di quadratura dell'ultima prova o dell'import
-    created_at            timestamptz not null default now(),
+    created_at            timestamp not null default (now() at time zone 'utc'),
     created_by_account_id uuid,
-    imported_at           timestamptz,
-    undone_at             timestamptz,
+    imported_at           timestamp,
+    undone_at             timestamp,
     primary key (tenant_id, id),
     foreign key (tenant_id, created_by_account_id) references account (tenant_id, id)
 );
@@ -241,14 +241,15 @@ create function webhook_on_booking() returns trigger
     language plpgsql
     as $$
 declare
-    payload jsonb := jsonb_build_object('id', new.id, 'space_id', new.space_id, 'starts_at', new.starts_at,
-                                        'ends_at', new.ends_at, 'status', new.status, 'tags', to_jsonb(new.tags))
+    -- gli istanti col fuso (UTC), per chi riceve il webhook
+    payload jsonb := jsonb_build_object('id', new.id, 'space_id', new.space_id, 'starts_at', new.starts_at at time zone 'UTC',
+                                        'ends_at', new.ends_at at time zone 'UTC', 'status', new.status, 'tags', to_jsonb(new.tags))
                      || coalesce((select jsonb_build_object('space_code', s.code, 'space_kind', s.kind,
                                                             'space_tags', to_jsonb(s.tags))
                                   from space s where s.tenant_id = new.tenant_id and s.id = new.space_id), '{}');
     s webhook_subscription;
     d webhook_delivery;
-    due timestamptz;
+    due timestamp;
 begin
     if tg_op = 'INSERT' then
         insert into domain_event (tenant_id, type, subject_table, subject_id, payload)

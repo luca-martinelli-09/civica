@@ -80,14 +80,14 @@ create function app_reach() returns text
         select r.reach, ra.section_id, ra.standing_group_id
         from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
         where ra.account_id = (select id from me)
-          and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)),
+          and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)),
     sections as (select section_id from live where reach = 'section'),
     own_offers as (
         select offer_id from offer_staff where person_id = (select person_id from me)
         union select offer_id from offer_teacher where person_id = (select person_id from me)),
     own_groups as (
         select standing_group_id from standing_group_membership
-        where person_id = (select person_id from me) and (valid_to is null or valid_to >= current_date)),
+        where person_id = (select person_id from me) and (valid_to is null or valid_to >= (now() at time zone 'Europe/Rome')::date)),
     reached as (
         select e.person_id from enrollment e join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
         where o.section_id in (select section_id from sections)

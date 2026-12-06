@@ -284,7 +284,7 @@ pub(crate) async fn document_pdf(state: &AppState, id: Uuid) -> Result<Response,
         "select coalesce(t.html, case d.kind when 'donation_receipt' then $3 else $2 end),
                 case when t.id is null then 'a4' else t.paper end,
                 case when t.id is null then $4 else t.parent_code end,
-                d.data, d.year, d.number, d.created_at from fiscal_document d
+                d.data, d.year, d.number, d.created_at at time zone 'UTC' from fiscal_document d
          left join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id
          where d.id = $1",
     )

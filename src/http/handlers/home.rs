@@ -129,7 +129,7 @@ async fn todos(current: &CurrentAccount) -> Result<Vec<Todo>, AppError> {
     if has(current.id, PERSON_READ).await? {
         // SQL: le rate aperte col residuo (`actions::dunning::OPEN`)
         let overdue: i64 = crate::sql::query_built(&format!(
-            "select count(*) from ({} and i.due_date < current_date) x where x.left_cents > 0",
+            "select count(*) from ({} and i.due_date < (now() at time zone 'Europe/Rome')::date) x where x.left_cents > 0",
             crate::actions::dunning::OPEN
         ))
         .scalar_one()
@@ -163,7 +163,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Home>> {
         || Engagement::query()
             .filter(Engagement::person_id.eq(me))
             .filter(db::raw!(
-                "valid_from <= current_date and (valid_to is null or valid_to >= current_date)"
+                "valid_from <= (now() at time zone 'Europe/Rome')::date and (valid_to is null or valid_to >= (now() at time zone 'Europe/Rome')::date)"
             ))
             .exists()
             .await?;
@@ -197,7 +197,9 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Home>> {
     let payments_today = if records_payments {
         let today = Payment::query()
             .filter(Payment::status.eq("succeeded") & Payment::method.ne("credit"))
-            .filter(db::raw!("received_on = current_date"));
+            .filter(db::raw!(
+                "received_on = (now() at time zone 'Europe/Rome')::date"
+            ));
         Some(PaymentsToday {
             count: today.count().await? as i64,
             total_cents: today.sum(Payment::amount_cents).await?.unwrap_or(0),

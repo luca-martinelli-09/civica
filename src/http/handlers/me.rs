@@ -55,8 +55,8 @@ pub async fn show(account: CurrentAccount) -> laravel::Result<Json<Me>> {
                           from role_assignment ra
                           join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
                           join platform.tenant t on t.id = ra.tenant_id
-                          where ra.account_id = a.id and current_date >= ra.valid_from
-                            and (ra.valid_to is null or current_date <= ra.valid_to)), '[]') as roles
+                          where ra.account_id = a.id and (now() at time zone 'Europe/Rome')::date >= ra.valid_from
+                            and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)), '[]') as roles
          from account a join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
          where a.id = $1",
     )

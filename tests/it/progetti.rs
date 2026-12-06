@@ -1144,11 +1144,13 @@ async fn progetto_archiviato_e_stati_sbagliati(app: laravel::Application) {
 /// Chi ha chiuso la cosa da fare (`closed_by_person_id`), letto dal database.
 async fn closed_by(ctx: &Ctx, task: &str) -> (Option<Uuid>, Option<chrono::DateTime<chrono::Utc>>) {
     let mut tx = begin(&ctx.pool, tenant(ctx).await).await.unwrap();
-    let row = sqlx::query_as("select closed_by_person_id, closed_at from task where id = $1")
-        .bind(Uuid::parse_str(task).unwrap())
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
+    let row = sqlx::query_as(
+        "select closed_by_person_id, closed_at at time zone 'UTC' from task where id = $1",
+    )
+    .bind(Uuid::parse_str(task).unwrap())
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
     tx.rollback().await.unwrap();
     row
 }

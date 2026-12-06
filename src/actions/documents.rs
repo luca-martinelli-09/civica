@@ -19,8 +19,8 @@ use crate::sql::Fetch as _;
 /// Semaforo di un documento: scaduto, in scadenza entro il più lungo dei giorni di avviso (o 30),
 /// altrimenti a posto. `d` è il documento, `t` il suo tipo.
 pub(crate) const LIGHT: &str = "case when d.expires_on is null then 'ok'
-         when d.expires_on < current_date then 'expired'
-         when d.expires_on <= current_date + coalesce((select max(x) from unnest(t.reminder_days) x), 30) then 'expiring'
+         when d.expires_on < (now() at time zone 'Europe/Rome')::date then 'expired'
+         when d.expires_on <= (now() at time zone 'Europe/Rome')::date + coalesce((select max(x) from unnest(t.reminder_days) x), 30) then 'expiring'
          else 'ok' end";
 
 /// Il semaforo dei documenti di una persona (la colonna `person`): il peggiore fra l'ultimo
@@ -178,20 +178,20 @@ pub async fn send_reminders() -> Result<usize, AppError> {
             // solo l'ultimo documento di ogni tipo: un certificato già rinnovato non va ricordato
             // SQL: scadenza fra i giorni d'avviso del tipo (`= any(reminder_days)`) e `not exists` correlati
             let due: Vec<Due> = crate::sql::query(
-                "select d.id as document_id, (d.expires_on - current_date) as days, p.id as person_id,
+                "select d.id as document_id, (d.expires_on - (now() at time zone 'Europe/Rome')::date) as days, p.id as person_id,
                         p.first_name || ' ' || p.last_name as person_name,
                         coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name, d.expires_on
                  from person_document d
                  join document_type t on t.tenant_id = d.tenant_id and t.id = d.document_type_id
                  join person p on p.tenant_id = d.tenant_id and p.id = d.person_id
                  where t.active and d.expires_on is not null
-                   and (d.expires_on - current_date) = any(t.reminder_days)
+                   and (d.expires_on - (now() at time zone 'Europe/Rome')::date) = any(t.reminder_days)
                    and p.deleted_at is null and p.merged_into_person_id is null and p.deceased_on is null
                    and not exists (select 1 from person_document n where n.tenant_id = d.tenant_id
                                    and n.person_id = d.person_id and n.document_type_id = d.document_type_id
                                    and n.expires_on > d.expires_on)
                    and not exists (select 1 from document_reminder r where r.person_document_id = d.id
-                                   and r.days_before = d.expires_on - current_date)",
+                                   and r.days_before = d.expires_on - (now() at time zone 'Europe/Rome')::date)",
             )
             .bind(&locale).all()
             .await?;

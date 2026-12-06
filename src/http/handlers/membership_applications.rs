@@ -33,6 +33,7 @@ pub struct Application {
     /// `board_resolution`, `on_payment_with_ratification`, `delegated`.
     pub admission_mode: Option<String>,
     pub category: Option<String>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub submitted_at: DateTime<Utc>,
     /// `pending`, `approved`, `rejected`, `withdrawn`.
     pub status: String,

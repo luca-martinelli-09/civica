@@ -27,7 +27,9 @@ pub struct WindowQuery {
 pub struct Occupation {
     pub source: String,
     pub source_id: Uuid,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub starts_at: DateTime<Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub ends_at: DateTime<Utc>,
     /// Lo spazio richiesto: diverso da questo se l'occupazione viene da uno spazio che lo contiene.
     pub origin_space_id: Uuid,

@@ -25,6 +25,7 @@ pub struct PayeeAccount {
     pub iban_last4: String,
     pub holder_name: String,
     pub valid_from: NaiveDate,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub verified_at: Option<DateTime<Utc>>,
     /// Inserito da chi accede: lui non può verificarlo.
     pub entered_by_me: bool,
@@ -80,7 +81,7 @@ pub async fn store(
     current.authorize(StaffPolicy::edit_person, &person).await?;
     PayeeBankAccount::query()
         .filter(PayeeBankAccount::person_id.eq(person) & PayeeBankAccount::valid_to.is_null())
-        .update_values(values! { valid_to: db::raw!("current_date") })
+        .update_values(values! { valid_to: db::raw!("(now() at time zone 'Europe/Rome')::date") })
         .await?;
     let enc = crypto::encrypt(
         &state.master_key,

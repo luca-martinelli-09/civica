@@ -381,8 +381,10 @@ pub(crate) async fn context_for(
     let entity = models::LegalEntity::query()
         .with(models::LegalEntity::branding)
         .with(models::LegalEntity::registrations.query(|r| {
-            r.filter(db::raw!("until is null or until >= current_date"))
-                .order_by(models::LegalEntityRegistration::registry)
+            r.filter(db::raw!(
+                "until is null or until >= (now() at time zone 'Europe/Rome')::date"
+            ))
+            .order_by(models::LegalEntityRegistration::registry)
         }))
         .when_some(entity, |q, id| q.filter(models::LegalEntity::id.eq(id)))
         .order_by(models::LegalEntity::created_at)

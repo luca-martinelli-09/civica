@@ -84,12 +84,12 @@ pub(crate) async fn send(current: &CurrentAccount, enrollment: Uuid) -> Result<(
          from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
          join person p on p.tenant_id = t.tenant_id and p.id = t.ward_id
          where t.ward_id = $1 and t.can_pay and g.email is not null and g.deleted_at is null
-           and t.valid_from <= current_date and (t.valid_to is null or t.valid_to >= current_date)
-           and p.birth_date > current_date - interval '18 years'
+           and t.valid_from <= (now() at time zone 'Europe/Rome')::date and (t.valid_to is null or t.valid_to >= (now() at time zone 'Europe/Rome')::date)
+           and p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years'
          union
          select p.id, p.email, p.first_name from person p
          where p.id = $1 and p.email is not null and p.deleted_at is null
-           and (p.birth_date is null or p.birth_date <= current_date - interval '18 years')",
+           and (p.birth_date is null or p.birth_date <= (now() at time zone 'Europe/Rome')::date - interval '18 years')",
     )
     .bind(person)
     .all()

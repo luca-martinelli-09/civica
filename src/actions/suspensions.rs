@@ -12,7 +12,7 @@ use crate::support::time::from_naive;
 pub(crate) async fn resume_in(enrollment: Uuid) -> Result<bool, AppError> {
     // SQL: `update … returning` dello stato di prima, in una sola istruzione (una ripresa sola)
     let previous: Option<String> = crate::sql::query(
-        "update enrollment_suspension set resumed_at = now(), ends_on = coalesce(ends_on, current_date)
+        "update enrollment_suspension set resumed_at = now(), ends_on = coalesce(ends_on, (now() at time zone 'Europe/Rome')::date)
          where enrollment_id = $1 and resumed_at is null returning previous_status",
     )
     .bind(enrollment)
