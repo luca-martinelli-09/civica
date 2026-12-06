@@ -2,7 +2,8 @@
 //! modello, lo cambia, lo vede in anteprima, e le email partono con quello.
 
 use crate::common::{Ctx, login, send, setup};
-use app::tenancy::begin;
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -158,17 +159,15 @@ async fn modello_di_una_notifica(app: laravel::Application) {
         Some(json!({"email": "anna@example.org"})),
     )
     .await;
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
     // il job accodato, eseguito qui
     crate::common::send_queued(&ctx, tenant).await;
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let status: String = sqlx::query_scalar("select status from message where recipient = 'anna@example.org' order by queued_at desc limit 1")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    assert_eq!(status, "sent");
+    tenancy::run(tenant, async || {
+        let status: String = sql::query("select status from message where recipient = 'anna@example.org' order by queued_at desc limit 1")
+            .scalar_one().await?;
+        assert_eq!(status, "sent");
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
 }

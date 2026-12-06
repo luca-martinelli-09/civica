@@ -2,7 +2,9 @@
 //! autorizzati con health_data.read, cifrata e con ogni lettura registrata.
 
 use crate::common::{Ctx, login, send, setup};
-use app::tenancy::begin;
+use app::models::Person;
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -146,31 +148,28 @@ async fn campi_personalizzati_e_dati_particolari(app: laravel::Application) {
     assert_eq!(values.body["hidden"], json!(["nota_segreteria"]));
 
     // nel database e nel registro il dato sanitario non c'è in chiaro; la lettura è registrata
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let person = Uuid::parse_str(&p).unwrap();
+    let (custom, enc, leaked, reads): (Value, Option<Vec<u8>>, i64, i64) =
+        tenancy::run(tenant, async || {
+            let (custom, enc) = Person::find_or_fail(person)
+                .await
+                .map(|p| (p.custom, p.custom_special_enc))?;
+            let leaked = sql::query("select count(*) from audit_log where after::text like '%Arachidi%' or before::text like '%Arachidi%'")
+                .scalar_one().await?;
+            let reads = sql::query(
+                "select count(*) from audit_log where action = 'read' and entity_id = $1",
+            )
+            .bind(person)
+            .scalar_one()
+            .await?;
+            Ok::<_, laravel::Error>((custom, enc, leaked, reads))
+        })
         .await
         .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let (custom, enc): (Value, Option<Vec<u8>>) =
-        sqlx::query_as("select custom, custom_special_enc from person where id = $1")
-            .bind(Uuid::parse_str(&p).unwrap())
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
     assert!(custom.get("allergie").is_none() && enc.is_some());
-    let leaked: i64 = sqlx::query_scalar("select count(*) from audit_log where after::text like '%Arachidi%' or before::text like '%Arachidi%'")
-        .fetch_one(&mut *tx).await.unwrap();
     assert_eq!(leaked, 0);
-    let reads: i64 = sqlx::query_scalar(
-        "select count(*) from audit_log where action = 'read' and entity_id = $1",
-    )
-    .bind(Uuid::parse_str(&p).unwrap())
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
     assert_eq!(reads, 1);
-    drop(tx);
 
     // la segreteria (senza health_data.read) non vede la scheda sanitaria, ma scrive la sua nota
     let role = id(&call(
@@ -210,14 +209,12 @@ async fn campi_personalizzati_e_dati_particolari(app: laravel::Application) {
         Some(json!({"account_id": account, "role_id": role})),
     )
     .await;
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
-        .bind(Uuid::parse_str(&account).unwrap())
-        .bind(app::auth::hash_password("password-di-carla").await.unwrap())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    crate::common::activate(
+        tenant,
+        Uuid::parse_str(&account).unwrap(),
+        "password-di-carla",
+    )
+    .await;
     let c = login(&ctx.app, &ctx.a, "carla@example.org", "password-di-carla")
         .await
         .session_cookie

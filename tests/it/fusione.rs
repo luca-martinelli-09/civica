@@ -1,6 +1,8 @@
 //! Doppioni, fusione campo per campo con annullamento, decesso annullabile.
 
 use crate::common::{Ctx, login, send, setup};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
@@ -89,22 +91,19 @@ async fn fusione_annullabile(app: laravel::Application) {
     assert!(!has(&a, &other), "nome diverso e date diverse");
 
     // tutte e due le schede hanno la stessa preferenza: prima la fusione falliva sul doppione
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        sql::query(
+            "insert into notification_preference (person_id, category, enabled)
+             values ($1::uuid, 'digest', true), ($2::uuid, 'digest', false)",
+        )
+        .bind(&a)
+        .bind(&b)
+        .exec()
         .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query(
-        "insert into notification_preference (person_id, category, enabled)
-         values ($1::uuid, 'digest', true), ($2::uuid, 'digest', false)",
-    )
-    .bind(&a)
-    .bind(&b)
-    .execute(&mut *tx)
+    })
     .await
     .unwrap();
-    tx.commit().await.unwrap();
 
     let merged = call(
         &ctx,

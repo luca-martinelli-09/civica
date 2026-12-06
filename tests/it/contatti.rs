@@ -1,56 +1,45 @@
 //! Contatti: schema dei punti di contatto, delle relazioni fra organizzazioni e dello storico.
 
 use crate::common::setup;
-use app::tenancy::begin;
+use app::models::{ContactPoint, Person};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
+use laravel::model::create;
 use uuid::Uuid;
 
 #[laravel::test]
 async fn schema_dei_contatti_isolato(app: laravel::Application) {
     let ctx = setup(&app).await;
-    let tenant = |slug: String| {
-        let owner = ctx.owner.clone();
-        async move {
-            sqlx::query_scalar::<_, Uuid>("select id from platform.tenant where slug = $1")
-                .bind(slug)
-                .fetch_one(&owner)
-                .await
-                .unwrap()
-        }
-    };
-    let (a, b) = (tenant(ctx.a.clone()).await, tenant(ctx.b.clone()).await);
+    let (a, b) = (ctx.tenant(&ctx.a).await, ctx.tenant(&ctx.b).await);
 
-    let mut tx = begin(&ctx.pool, a).await.unwrap();
-    let person: Uuid = sqlx::query_scalar(
-        "insert into person (first_name, last_name) values ('Ada', 'Neri') returning id",
-    )
-    .fetch_one(&mut *tx)
+    tenancy::run(a, async || {
+        let ada = create!(Person::factory() { first_name: "Ada", last_name: "Neri" }).await?;
+        create!(ContactPoint::factory() { person_id: ada.id, value: "ada@example.org" }).await?;
+        let count: i64 = sql::query("select count(*) from contact_point")
+            .scalar_one()
+            .await?;
+        assert_eq!(count, 1);
+        Ok::<_, laravel::Error>(())
+    })
     .await
     .unwrap();
-    sqlx::query("insert into contact_point (person_id, kind, value) values ($1, 'email', 'ada@example.org')")
-        .bind(person)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    let count: i64 = sqlx::query_scalar("select count(*) from contact_point")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    assert_eq!(count, 1);
-    tx.commit().await.unwrap();
 
-    let mut tx = begin(&ctx.pool, b).await.unwrap();
-    let count: i64 = sqlx::query_scalar("select count(*) from contact_point")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
+    // l'altro ente non vede il contatto
+    let count: i64 = tenancy::run(b, async || {
+        sql::query("select count(*) from contact_point")
+            .scalar_one()
+            .await
+    })
+    .await
+    .unwrap();
     assert_eq!(count, 0);
-    tx.rollback().await.unwrap();
 
-    let mut tx = begin(&ctx.pool, a).await.unwrap();
-    let senza_titolare =
-        sqlx::query("insert into contact_point (kind, value) values ('email', 'x@example.org')")
-            .execute(&mut *tx)
-            .await;
+    let senza_titolare = tenancy::run(a, async || {
+        sql::query("insert into contact_point (kind, value) values ('email', 'x@example.org')")
+            .exec()
+            .await
+    })
+    .await;
     assert!(senza_titolare.is_err(), "un contatto senza titolare passa");
 }
 
@@ -219,19 +208,13 @@ async fn punti_di_contatto(app: laravel::Application) {
     )
     .await;
     let account = inv.body["account_id"].as_str().unwrap().to_owned();
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
-        .bind(Uuid::parse_str(&account).unwrap())
-        .bind(app::auth::hash_password("password-di-carla").await.unwrap())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    crate::common::activate(
+        tenant,
+        Uuid::parse_str(&account).unwrap(),
+        "password-di-carla",
+    )
+    .await;
     let a = call(
         &ctx,
         &c,
@@ -446,14 +429,12 @@ async fn storico_dei_contatti_con_portata_limitata(app: laravel::Application) {
     )
     .await;
     let account = account.body["account_id"].as_str().unwrap().to_owned();
-    let mut tx = begin(&ctx.pool, ctx.tenant(&ctx.a).await).await.unwrap();
-    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
-        .bind(Uuid::parse_str(&account).unwrap())
-        .bind(app::auth::hash_password("password-di-carla").await.unwrap())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    crate::common::activate(
+        ctx.tenant(&ctx.a).await,
+        Uuid::parse_str(&account).unwrap(),
+        "password-di-carla",
+    )
+    .await;
     let role = id(call(
         &ctx,
         &a,

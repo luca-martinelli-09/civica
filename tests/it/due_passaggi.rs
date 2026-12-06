@@ -1,6 +1,8 @@
 //! Verifica in due passaggi: obbligo per chi ha un ruolo, attivazione, secondo passaggio
 //! dell'accesso, codici di recupero, codici non riusabili, segreto cifrato per ente.
 
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::common::{Ctx, login, send, setup};
@@ -76,19 +78,17 @@ async fn obbligo_attivazione_e_accesso_in_due_passaggi(app: laravel::Application
     assert!(setup.body["qr_svg"].as_str().unwrap().contains("<svg"));
 
     // il segreto nel database è cifrato con la chiave dell'ente
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let stored: Vec<u8> = sqlx::query_scalar(
-        "select totp_secret_enc from account where lower(email) = 'anna@example.org'",
-    )
-    .fetch_one(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let stored = tenancy::run(tenant, async || {
+        let stored: Vec<u8> = sql::query(
+            "select totp_secret_enc from account where lower(email) = 'anna@example.org'",
+        )
+        .scalar_one()
+        .await?;
+        Ok::<_, laravel::Error>(stored)
+    })
     .await
     .unwrap();
-    tx.commit().await.unwrap();
     let keys: i64 =
         sqlx::query_scalar("select count(*) from platform.tenant_key where tenant_id = $1")
             .bind(tenant)

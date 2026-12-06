@@ -2,7 +2,8 @@
 //! nei documenti; un documento emesso conserva il logo con cui è nato senza ricopiarlo.
 
 use crate::common::{Ctx, login, send, setup};
-use app::tenancy::begin;
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
@@ -145,18 +146,16 @@ async fn colori_logo_e_carta_intestata(app: laravel::Application) {
     )
     .await;
     assert_eq!(doc.status, StatusCode::CREATED);
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let data: Value = sqlx::query_scalar("select data from issued_document where id = $1::uuid")
-        .bind(doc.body["id"].as_str().unwrap())
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    drop(tx);
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let data = tenancy::run(tenant, async || {
+        let data: Value = sql::query("select data from issued_document where id = $1::uuid")
+            .bind(doc.body["id"].as_str().unwrap())
+            .scalar_one()
+            .await?;
+        Ok::<_, laravel::Error>(data)
+    })
+    .await
+    .unwrap();
     assert_eq!(data["org"]["logo_sha256"].as_str().unwrap().len(), 64);
     assert!(
         !data.to_string().contains("base64"),
@@ -294,20 +293,17 @@ async fn firme_nei_documenti(app: laravel::Application) {
         .status,
         StatusCode::NO_CONTENT
     );
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let kept: Option<String> = sqlx::query_scalar(
-        "select data -> 'org' ->> 'president_signature_sha256' from issued_document where id = $1",
-    )
-    .bind(uuid::Uuid::parse_str(doc.body["id"].as_str().unwrap()).unwrap())
-    .fetch_one(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let kept = tenancy::run(tenant, async || {
+        let kept: Option<String> = sql::query(
+            "select data -> 'org' ->> 'president_signature_sha256' from issued_document where id = $1",
+        )
+        .bind(uuid::Uuid::parse_str(doc.body["id"].as_str().unwrap()).unwrap())
+        .scalar_one().await?;
+        Ok::<_, laravel::Error>(kept)
+    })
     .await
     .unwrap();
-    drop(tx);
     assert!(
         kept.is_some_and(|s| s.len() == 64),
         "il documento nomina la firma per impronta"

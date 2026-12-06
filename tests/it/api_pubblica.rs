@@ -3,6 +3,8 @@
 
 use crate::common::{login, setup};
 use crate::offerte::{call, ok, person, structure};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use serde_json::{Value, json};
 
 async fn get(
@@ -232,17 +234,14 @@ async fn oltre_il_limite_al_minuto_la_chiave_aspetta(app: laravel::Application) 
         200
     );
     // passato il minuto si riparte
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update api_key set window_started_at = now() - interval '2 minutes'")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        sql::query("update api_key set window_started_at = now() - interval '2 minutes'")
+            .exec()
+            .await
+    })
+    .await
+    .unwrap();
     assert_eq!(
         get(&ctx, &ctx.a, "/api/v1/offers", Some(&token))
             .await

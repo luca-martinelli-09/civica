@@ -5,24 +5,27 @@
 
 use crate::common::{Ctx, login, send, setup};
 use crate::offerte::{call, ok};
+use app::models::Guardianship;
+use app::sql::{self, Fetch as _};
+use app::tenancy;
+use laravel::db::values;
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 /// L'ultimo link segreto mandato a questa email, se c'è.
 async fn last_link(ctx: &Ctx, email: &str) -> Option<String> {
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let payload: Option<Value> = sqlx::query_scalar(
-        "select payload from message where recipient = $1 order by queued_at desc limit 1",
-    )
-    .bind(email)
-    .fetch_optional(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let payload = tenancy::run(tenant, async || {
+        let payload: Option<Value> = sql::query(
+            "select payload from message where recipient = $1 order by queued_at desc limit 1",
+        )
+        .bind(email)
+        .scalar_optional()
+        .await?;
+        Ok::<_, laravel::Error>(payload)
+    })
     .await
     .unwrap();
-    tx.rollback().await.unwrap();
     payload.and_then(|p| p["secret_link"].as_str().map(str::to_owned))
 }
 
@@ -232,19 +235,19 @@ async fn la_famiglia_si_registra_da_sola(app: laravel::Application) {
     assert_eq!(r.status, 404, "solo i propri figli");
 
     // con una tutela limitata (la segreteria toglie la firma) non si creano tutori con tutti i permessi
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update guardianship set can_sign = false where guardian_id = $1::uuid and ward_id = $2::uuid")
-        .bind(&me_paolo)
-        .bind(&leo)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        Guardianship::query()
+            .filter(
+                Guardianship::guardian_id.eq(me_paolo.parse::<Uuid>().unwrap())
+                    & Guardianship::ward_id.eq(leo.parse::<Uuid>().unwrap()),
+            )
+            .update_values(values! { can_sign: false })
+            .await?;
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
     let r = call(
         &ctx,
         &paolo,

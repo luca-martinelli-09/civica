@@ -18,11 +18,12 @@
 //! diventano rapporti chiusi, e il confronto controlla che non contino come soci. Le domande
 //! ("Richiesta") restano domande e non si confrontano.
 
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::common::{login, send, setup};
 use app::membership::recompute;
-use app::tenancy::begin;
 use chrono::{Datelike, Duration, NaiveDate};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -140,11 +141,7 @@ async fn confronto_civicrm(app: laravel::Application) {
     )
     .await;
 
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
     // tessera CiviCRM → (rapporto qui, stato CiviCRM, cessato)
     let mut compared: Vec<(Uuid, String, bool, i64)> = vec![];
     let mut alive: Vec<(Uuid, i64, NaiveDate, NaiveDate, NaiveDate)> = vec![];
@@ -187,27 +184,26 @@ async fn confronto_civicrm(app: laravel::Application) {
             .unwrap();
         // cessato in CiviCRM: tessera forzata a "Expired" con la data di cessazione
         let ended = status == "Expired" && m["is_override"] == true;
-        let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-        sqlx::query(
-            "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, source)
-             values ($1, $2::uuid, $3, $4, 'import')",
-        )
-        .bind(membership)
-        .bind(&socio)
-        .bind(start)
-        .bind(if ended { end.max(start) } else { end })
-        .execute(&mut *tx)
+        tenancy::run(tenant, async || {
+            sql::query(
+                "insert into membership_period (membership_id, membership_type_id, starts_on, ends_on, source)
+                 values ($1, $2::uuid, $3, $4, 'import')",
+            )
+            .bind(membership)
+            .bind(&socio)
+            .bind(start)
+            .bind(if ended { end.max(start) } else { end })
+            .exec().await?;
+            if ended {
+                sql::query("update membership set ended_on = greatest($2, admitted_on), end_reason = 'withdrawal' where id = $1")
+                    .bind(membership)
+                    .bind(end)
+                    .exec().await?;
+            }
+            Ok::<_, laravel::Error>(())
+        })
         .await
         .unwrap();
-        if ended {
-            sqlx::query("update membership set ended_on = greatest($2, admitted_on), end_reason = 'withdrawal' where id = $1")
-                .bind(membership)
-                .bind(end)
-                .execute(&mut *tx)
-                .await
-                .unwrap();
-        }
-        tx.commit().await.unwrap();
         if !ended {
             alive.push((membership, civi_id, join, start, end));
         }

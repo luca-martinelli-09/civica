@@ -119,11 +119,7 @@ async fn avviso_poi_blocco_solo_dove_serve(app: laravel::Application) {
         .collect();
     assert_eq!(names, ["Leo"]);
 
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
     let warned = app::tenancy::run(tenant, async || {
         checks::enforce("it", leo, "attendance").await
     })

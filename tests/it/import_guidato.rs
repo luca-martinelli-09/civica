@@ -4,21 +4,21 @@
 
 use crate::common::{Ctx, login, send_raw, setup};
 use crate::offerte::{call, ok, structure};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 async fn counts(ctx: &Ctx) -> Vec<i64> {
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let row: (i64, i64, i64, i64, i64) = sqlx::query_as(
-        "select (select count(*) from person), (select count(*) from membership), (select count(*) from charge),
-                (select count(*) from installment), (select count(*) from asset_loan)",
-    )
-    .fetch_one(&mut *tx)
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let row: (i64, i64, i64, i64, i64) = tenancy::run(tenant, async || {
+        let row: (i64, i64, i64, i64, i64) = sql::query(
+            "select (select count(*) from person), (select count(*) from membership), (select count(*) from charge),
+                    (select count(*) from installment), (select count(*) from asset_loan)",
+        )
+        .one().await?;
+        Ok::<_, laravel::Error>(row)
+    })
     .await
     .unwrap();
     vec![row.0, row.1, row.2, row.3, row.4]
@@ -66,17 +66,15 @@ async fn soci_rate_e_consegne_tornano_col_file_e_si_annullano(app: laravel::Appl
         .session_cookie
         .unwrap();
     let (unit, _) = structure(&ctx, &c).await;
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let entity: Uuid = sqlx::query_scalar("select id from legal_entity where code = 'parrocchia'")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    tx.rollback().await.unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let entity = tenancy::run(tenant, async || {
+        let entity: Uuid = sql::query("select id from legal_entity where code = 'parrocchia'")
+            .scalar_one()
+            .await?;
+        Ok::<_, laravel::Error>(entity)
+    })
+    .await
+    .unwrap();
     ok(call(&ctx, &c, "POST", "/api/membership-types", Some(json!({"legal_entity_id": entity, "code": "socio",
         "name": "Socio", "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "rollover_day": "10-01",
         "categories": [{"code": "ordinario", "name": "Ordinario"}, {"code": "allievo", "name": "Allievo"}], "admission_mode": "board_resolution"}))).await);

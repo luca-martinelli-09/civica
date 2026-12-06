@@ -5,9 +5,12 @@
 use crate::common::{login, send, setup};
 use app::backup::{dump, fingerprint, restore};
 use app::examples::{EXAMPLES, build};
+use app::models::{Membership, MembershipPeriod, MembershipStatusChange, Person, Role};
+use app::tenancy;
+use laravel::db::values;
+use laravel::model::create;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
-use uuid::Uuid;
 
 /// Il backup come se fosse di prima di una migrazione: senza la colonna `column` in `file`.
 fn without_column(bytes: &[u8], file: &str, column: &str) -> Vec<u8> {
@@ -83,18 +86,8 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
     .await
     .unwrap()
     .unwrap();
-    let id = |s: String| {
-        let owner = ctx.owner.clone();
-        async move {
-            sqlx::query_scalar::<_, Uuid>("select id from platform.tenant where slug = $1")
-                .bind(s)
-                .fetch_one(&owner)
-                .await
-                .unwrap()
-        }
-    };
-    let tenant = id(slug.clone()).await;
-    let other = id(ctx.a.clone()).await;
+    let tenant = ctx.tenant(&slug).await;
+    let other = ctx.tenant(&ctx.a).await;
     let before = fingerprint(tenant).await.unwrap();
     let other_before = fingerprint(other).await.unwrap();
     assert!(
@@ -114,28 +107,19 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
     laravel::storage::delete(&file).await.unwrap();
 
     // l'ente cambia: una persona nuova, una scheda modificata, il libro soci svuotato
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("insert into person (first_name, last_name) values ('Dopo', 'Il backup')")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    sqlx::query("update person set city = 'Altrove' where first_name = 'Luca'")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    sqlx::query("delete from membership_status_change")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    sqlx::query("delete from membership_period")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    sqlx::query("delete from membership")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    tenancy::run(tenant, async || {
+        create!(Person::factory() { first_name: "Dopo", last_name: "Il backup" }).await?;
+        Person::query()
+            .filter(Person::first_name.eq("Luca"))
+            .update_values(values! { city: "Altrove" })
+            .await?;
+        MembershipStatusChange::query().delete().await?;
+        MembershipPeriod::query().delete().await?;
+        Membership::query().delete().await?;
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
     assert_ne!(fingerprint(tenant).await.unwrap(), before);
 
     let started = std::time::Instant::now();
@@ -177,13 +161,12 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
     )
     .await;
     assert_eq!(r.status, 201);
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let members: i64 = sqlx::query_scalar("select count(*) from membership")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    assert_eq!(members, 2);
-    drop(tx);
+    tenancy::run(tenant, async || {
+        assert_eq!(Membership::query().count().await?, 2);
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
 
     // un backup di formato vecchio si rifiuta prima di scrivere: l'ente resta com'è
     let now = fingerprint(tenant).await.unwrap();
@@ -197,13 +180,14 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
     // un backup di prima di una migrazione che ha aggiunto una colonna `not null default`
     let older = without_column(&bytes, "public.role.jsonl", "reach");
     restore(&older).await.unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let roles: i64 = sqlx::query_scalar("select count(*) from role")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    assert_eq!(
-        roles as usize, counts["public.role"],
-        "i ruoli tornano col valore predefinito"
-    );
+    tenancy::run(tenant, async || {
+        let roles = Role::query().count().await?;
+        assert_eq!(
+            roles as usize, counts["public.role"],
+            "i ruoli tornano col valore predefinito"
+        );
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
 }

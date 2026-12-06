@@ -2,7 +2,8 @@
 //! `read` non scrive, il token non dà permessi che l'account non ha e vale solo su `/api/mcp`.
 
 use crate::common::{Ctx, login, send, setup};
-use app::tenancy::begin;
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use base64::Engine;
@@ -477,25 +478,23 @@ async fn mcp_con_oauth(app: laravel::Application) {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     // ogni chiamata a un tool è nel registro; la persona creata ha Anna come autrice
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let calls: i64 = sqlx::query_scalar("select count(*) from audit_log where action = 'mcp'")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    assert!(calls >= 8, "{calls}");
-    let author: Option<Uuid> = sqlx::query_scalar(
-        "select account_id from audit_log where action = 'create' and entity = 'person'
-           and after ->> 'last_name' = 'Rossi'",
-    )
-    .fetch_one(&mut *tx)
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        let calls: i64 = sql::query("select count(*) from audit_log where action = 'mcp'")
+            .scalar_one()
+            .await?;
+        assert!(calls >= 8, "{calls}");
+        let author: Option<Uuid> = sql::query(
+            "select account_id from audit_log where action = 'create' and entity = 'person'
+               and after ->> 'last_name' = 'Rossi'",
+        )
+        .scalar_one()
+        .await?;
+        assert!(author.is_some());
+        Ok::<_, laravel::Error>(())
+    })
     .await
     .unwrap();
-    assert!(author.is_some());
 }
 
 /// Carla, con un ruolo che legge solo le persone; restituisce il suo cookie.
@@ -521,19 +520,8 @@ async fn carla(ctx: &Ctx, admin: &str) -> String {
     )
     .await;
     let account = Uuid::parse_str(account["account_id"].as_str().unwrap()).unwrap();
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
-        .bind(account)
-        .bind(app::auth::hash_password("password-di-carla").await.unwrap())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    crate::common::activate(tenant, account, "password-di-carla").await;
     post(
         "/api/role-assignments",
         json!({ "account_id": account, "role_id": role["id"] }),

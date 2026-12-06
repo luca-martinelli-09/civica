@@ -280,16 +280,32 @@ pub async fn fake_stripe() -> String {
     format!("http://{address}")
 }
 
+/// Porta un account invitato allo stato attivo con la password data, al posto del link dell'email.
+pub async fn activate(tenant: uuid::Uuid, account: uuid::Uuid, password: &str) {
+    let hash = app::auth::hash_password(password).await.unwrap();
+    app::tenancy::run(tenant, async || {
+        app::models::Account::query()
+            .filter(app::models::Account::id.eq(account))
+            .update_values(laravel::db::values! { password_hash: hash.as_str(), status: "active" })
+            .await
+    })
+    .await
+    .unwrap();
+}
+
 /// Invia i messaggi in coda di un ente, come il job `SendMessage` (i job dei test restano nella
 /// tabella `jobs`, condivisa coi test in parallelo: qui solo quelli dell'ente).
-pub async fn send_queued(ctx: &Ctx, tenant: uuid::Uuid) {
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let queued: Vec<uuid::Uuid> =
-        sqlx::query_scalar("select id from message where status = 'queued' order by queued_at")
-            .fetch_all(&mut *tx)
+pub async fn send_queued(_ctx: &Ctx, tenant: uuid::Uuid) {
+    let queued: Vec<uuid::Uuid> = app::tenancy::run(tenant, async || {
+        app::models::Message::query()
+            .filter(app::models::Message::status.eq("queued"))
+            .order_by(app::models::Message::queued_at)
+            .get()
             .await
-            .unwrap();
-    drop(tx);
+            .map(|m| m.into_iter().map(|m| m.id).collect())
+    })
+    .await
+    .unwrap();
     for id in queued {
         app::delivery::send_message(tenant, id).await.unwrap();
     }
