@@ -732,3 +732,11 @@ Branch `feat/contatti-e-progetti` (da 6eb3897); spec in
   relazione che parte da un'organizzazione non si usa fra persone; gli stati di un progetto
   archiviato non si cambiano (`project.archived`); oggetto vuoto del contatto:
   `contact.subject_required`.
+- **Portata dei contatti** (6/12/2026): `contact_log` ha la sua policy `reach`
+  (`contact_log_reachable(id)` in `0011`): un ruolo limitato vede, modifica e cancella un
+  contatto solo se tutte le persone fra le parti sono alla sua portata; prima ne leggeva oggetto
+  ed esito e con `DELETE` cancellava in cascata anche le parti che non vedeva. La funzione non
+  può essere `security definer` (la RLS forzata vale anche per `app_owner`) né avere
+  `set app.reach` (un parametro non registrato lo imposta solo il superutente): svuota
+  `app.reach` con `set_config` per leggere le parti e lo rimette. Test:
+  `contatti::storico_dei_contatti_con_portata_limitata`.

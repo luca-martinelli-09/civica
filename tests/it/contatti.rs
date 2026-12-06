@@ -420,3 +420,127 @@ async fn storico_dei_contatti(app: laravel::Application) {
     .await;
     assert_eq!(l.body.as_array().unwrap().len(), 0);
 }
+
+#[laravel::test]
+async fn storico_dei_contatti_con_portata_limitata(app: laravel::Application) {
+    use serde_json::json;
+    let ctx = setup(&app).await;
+    let a = crate::common::login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |r: crate::common::Resp| {
+        assert!(r.status.is_success(), "{} {}", r.status, r.body);
+        r.body["id"].as_str().unwrap().to_owned()
+    };
+    let persona = |first: &str| json!({"first_name": first, "last_name": "Prova", "email": format!("{}@example.org", first.to_lowercase())});
+
+    // Carla: ruolo sulle sole persone che inserisce lei
+    let carla = id(call(&ctx, &a, "POST", "/api/persons", Some(persona("Carla"))).await);
+    let account = call(
+        &ctx,
+        &a,
+        "POST",
+        "/api/accounts/invitations",
+        Some(json!({"person_id": carla})),
+    )
+    .await;
+    let account = account.body["account_id"].as_str().unwrap().to_owned();
+    let mut tx = begin(&ctx.pool, ctx.tenant(&ctx.a).await).await.unwrap();
+    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
+        .bind(Uuid::parse_str(&account).unwrap())
+        .bind(app::auth::hash_password("password-di-carla").await.unwrap())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let role = id(call(
+        &ctx,
+        &a,
+        "POST",
+        "/api/roles",
+        Some(json!({"key": "propri", "name": "Propri",
+        "reach": "own", "permissions": ["person.read", "person.write"]})),
+    )
+    .await);
+    id(call(
+        &ctx,
+        &a,
+        "POST",
+        "/api/role-assignments",
+        Some(json!({"account_id": account, "role_id": role})),
+    )
+    .await);
+    let c = crate::common::login(&ctx.app, &ctx.a, "carla@example.org", "password-di-carla")
+        .await
+        .session_cookie
+        .unwrap();
+
+    let dino = id(call(&ctx, &c, "POST", "/api/persons", Some(persona("Dino"))).await);
+    let eva = id(call(&ctx, &a, "POST", "/api/persons", Some(persona("Eva"))).await);
+    let log = |subject: &str, persons: Vec<&str>| json!({"channel": "phone", "subject": subject, "persons": persons, "organizations": []});
+    // il contatto con sole persone alla sua portata lo scrive lei
+    id(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/contact-logs",
+        Some(log("Solo Dino", vec![&dino])),
+    )
+    .await);
+    let misto = id(call(
+        &ctx,
+        &a,
+        "POST",
+        "/api/contact-logs",
+        Some(log("Dino ed Eva", vec![&dino, &eva])),
+    )
+    .await);
+
+    // Carla vede il contatto con sole persone alla sua portata, non quello che coinvolge Eva
+    let l = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/contact-logs?person_id={dino}"),
+        None,
+    )
+    .await;
+    assert_eq!(l.status, 200, "{}", l.body);
+    let l = l.body.as_array().unwrap();
+    assert_eq!(l.len(), 1, "{l:?}");
+    assert_eq!(l[0]["subject"], "Solo Dino");
+
+    let put = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/contact-logs/{misto}"),
+        Some(log("Riscritto", vec![&dino])),
+    )
+    .await;
+    assert_eq!(put.status, 404, "{}", put.body);
+    let del = call(
+        &ctx,
+        &c,
+        "DELETE",
+        &format!("/api/contact-logs/{misto}"),
+        None,
+    )
+    .await;
+    assert_eq!(del.status, 404, "{}", del.body);
+
+    // per chi vede tutti il contatto resta intatto, con entrambe le parti
+    let l = call(
+        &ctx,
+        &a,
+        "GET",
+        &format!("/api/contact-logs?person_id={eva}"),
+        None,
+    )
+    .await;
+    let l = l.body.as_array().unwrap();
+    assert_eq!(l.len(), 1, "{l:?}");
+    assert_eq!(l[0]["subject"], "Dino ed Eva");
+    assert_eq!(l[0]["parties"].as_array().unwrap().len(), 2, "{}", l[0]);
+}

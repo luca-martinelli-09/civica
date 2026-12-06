@@ -228,6 +228,29 @@ begin
     end loop;
 end $$;
 
+-- Un contatto si vede e si tocca solo se tutte le persone coinvolte sono alla portata. Le parti
+-- fuori portata le nasconde la loro policy reach, anche al proprietario (RLS forzata): si leggono
+-- con app.reach vuoto e lo si rimette subito (un errore annulla comunque la transazione).
+create function contact_log_reachable(log uuid) returns boolean
+    language plpgsql
+    as $$
+declare
+    reach text := current_setting('app.reach', true);
+    people uuid[];
+begin
+    if coalesce(reach, '') = '' then
+        return true;
+    end if;
+    perform set_config('app.reach', '', true);
+    select array_agg(person_id) into people from contact_log_party
+    where contact_log_id = log and person_id is not null;
+    perform set_config('app.reach', reach, true);
+    return people is null or people <@ reach::uuid[];
+end $$;
+
+create policy reach on contact_log as restrictive
+    using (contact_log_reachable(id)) with check (contact_log_reachable(id));
+
 create trigger reach_new_person
     before insert
     on person
