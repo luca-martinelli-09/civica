@@ -56,10 +56,10 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
     let owner = PgPool::connect(&env("OWNER_DATABASE_URL")).await.unwrap();
     let suffix = format!("{:012x}", rand::random::<u64>() >> 16);
     let (a, b) = (format!("test-a-{suffix}"), format!("test-b-{suffix}"));
-    seed::tenant_with_account(&owner, &a, "anna@example.org", "password-di-a")
+    seed::tenant_with_account(&a, "anna@example.org", "password-di-a")
         .await
         .unwrap();
-    seed::tenant_with_account(&owner, &b, "bruno@example.org", "password-di-b")
+    seed::tenant_with_account(&b, "bruno@example.org", "password-di-b")
         .await
         .unwrap();
     // la verifica in due passaggi obbligatoria ha i suoi test (due_passaggi.rs): qui è spenta

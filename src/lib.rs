@@ -34,6 +34,8 @@ pub mod permissions;
 pub mod routes;
 mod schedule;
 pub mod seed;
+#[path = "../database/seeders/mod.rs"]
+pub mod seeders;
 pub mod smtp;
 pub mod space_periods;
 pub mod space_rates;

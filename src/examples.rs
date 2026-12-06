@@ -1,7 +1,7 @@
 //! Enti d'esempio dei quattro profili (piano F14). Ognuno nasce come un ente vero: attivazione dal
 //! sito con il suo profilo, poi l'API usata come la userebbe la segreteria (unità, persone, tipo di
 //! tessera e soci, un'offerta con listino, un'iscrizione pagata in contanti con la ricevuta). Lo
-//! usano il comando `seed-examples`, per provare i profili nel browser, e i test d'integrazione,
+//! usano il seeder `examples`, per provare i profili nel browser, e i test d'integrazione,
 //! che lo fanno girare per tutti i profili: una modifica che rompe un profilo rompe il test.
 //! Nomi e codici fiscali sono inventati.
 

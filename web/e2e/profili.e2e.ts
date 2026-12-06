@@ -2,7 +2,7 @@
  * Profili completi (F14): ognuno dei quattro enti d'esempio si apre dal browser con la segreteria,
  * mostra le persone, il libro soci e (se il profilo ha corsi) l'offerta con l'iscrizione pagata.
  *
- * Richiede l'API in esecuzione e gli enti d'esempio creati con `cargo run -- seed-examples`,
+ * Richiede l'API in esecuzione e gli enti d'esempio creati con `ops/cargo.sh run -- db:seed examples`,
  * con `DEV_SEED_EMAIL` e `DEV_SEED_PASSWORD` dall'`.env` del progetto.
  */
 import { expect, test } from '@playwright/test';

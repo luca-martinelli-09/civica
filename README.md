@@ -18,7 +18,7 @@ lì dentro, in rete con l'host), Node 24.
 cp .env.example .env   # poi cambiare DEV_SEED_PASSWORD; .env.testing uguale ma con gestionale_test e MAIL_MAILER=log
 docker compose up -d --wait
 ops/cargo.sh run -- key:generate
-ops/cargo.sh run -- migrate --force --database owner && ops/cargo.sh run -- seed-dev
+ops/cargo.sh run -- migrate --force --database owner && ops/cargo.sh run -- db:seed dev --database owner
 (cd web && npm install)
 ```
 
@@ -28,7 +28,7 @@ Poi, dalla radice, API e pagine insieme (Ctrl-C le ferma tutte e due):
 npm run dev
 ```
 
-Per i quattro enti d'esempio (polisportiva, banda, APS, oratorio): `ops/cargo.sh run -- seed-examples`,
+Per i quattro enti d'esempio (polisportiva, banda, APS, oratorio): `ops/cargo.sh run -- db:seed examples`,
 poi con l'API accesa `npm run demo`. Si entra con `DEV_SEED_EMAIL` / `DEV_SEED_PASSWORD` su
 <http://esempio-sport.localhost:5180>, `esempio-banda`, `esempio-aps` ed `esempio-oratorio`.
 

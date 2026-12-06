@@ -4,17 +4,13 @@
 use app::sql::Fetch as _;
 use app::{events, seed, sql, tenancy};
 use serde_json::json;
-use sqlx::PgPool;
 use uuid::Uuid;
 
 #[laravel::test]
 async fn modifica_ed_evento_con_autore_nella_stessa_transazione(app: laravel::Application) {
     crate::common::migrate(&app).await;
-    let owner = PgPool::connect(&crate::common::env("OWNER_DATABASE_URL"))
-        .await
-        .unwrap();
     let slug = format!("test-audit-{:012x}", rand::random::<u64>() >> 16);
-    let tenant = seed::tenant_with_account(&owner, &slug, "anna@example.org", "password")
+    let tenant = seed::tenant_with_account(&slug, "anna@example.org", "password")
         .await
         .unwrap();
     let (account, person): (Uuid, Uuid) = tenancy::run(tenant, async || {

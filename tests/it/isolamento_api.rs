@@ -93,7 +93,7 @@ async fn credenziali_valgono_solo_nel_proprio_ente(app: laravel::Application) {
 #[laravel::test]
 async fn stessa_email_in_due_enti_sono_due_account(app: laravel::Application) {
     let ctx = setup(&app).await;
-    seed::tenant_with_account(&ctx.owner, &ctx.b, "anna@example.org", "altra-password")
+    seed::tenant_with_account(&ctx.b, "anna@example.org", "altra-password")
         .await
         .unwrap();
 

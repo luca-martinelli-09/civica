@@ -95,8 +95,8 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
     };
     let tenant = id(slug.clone()).await;
     let other = id(ctx.a.clone()).await;
-    let before = fingerprint(&ctx.owner, tenant).await.unwrap();
-    let other_before = fingerprint(&ctx.owner, other).await.unwrap();
+    let before = fingerprint(tenant).await.unwrap();
+    let other_before = fingerprint(other).await.unwrap();
     assert!(
         before["public.person"].0 >= 5 && before.contains_key("public.fiscal_document"),
         "{before:?}"
@@ -108,7 +108,7 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
         .unwrap();
 
     let started = std::time::Instant::now();
-    let (bytes, counts) = dump(&ctx.owner, tenant).await.unwrap();
+    let (bytes, counts) = dump(tenant).await.unwrap();
     let dumped = started.elapsed();
     assert_eq!(counts["public.person"] as i64, before["public.person"].0);
     laravel::storage::delete(&file).await.unwrap();
@@ -136,10 +136,10 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    assert_ne!(fingerprint(&ctx.owner, tenant).await.unwrap(), before);
+    assert_ne!(fingerprint(tenant).await.unwrap(), before);
 
     let started = std::time::Instant::now();
-    let restored = restore(&ctx.owner, &bytes).await.unwrap();
+    let restored = restore(&bytes).await.unwrap();
     let restored_in = started.elapsed();
     eprintln!(
         "ente {slug}: backup di {} righe in {dumped:?}, ripristino di {} righe in {restored_in:?}",
@@ -147,7 +147,7 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
         restored.values().sum::<usize>()
     );
     assert_eq!(
-        fingerprint(&ctx.owner, tenant).await.unwrap(),
+        fingerprint(tenant).await.unwrap(),
         before,
         "l'ente torna identico"
     );
@@ -157,7 +157,7 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
         "anche i file"
     );
     assert_eq!(
-        fingerprint(&ctx.owner, other).await.unwrap(),
+        fingerprint(other).await.unwrap(),
         other_before,
         "gli altri non si toccano"
     );
@@ -186,17 +186,17 @@ async fn un_ente_torna_com_era_e_gli_altri_non_si_toccano(app: laravel::Applicat
     drop(tx);
 
     // un backup di formato vecchio si rifiuta prima di scrivere: l'ente resta com'è
-    let now = fingerprint(&ctx.owner, tenant).await.unwrap();
-    let err = restore(&ctx.owner, &old_format(&bytes)).await.unwrap_err();
+    let now = fingerprint(tenant).await.unwrap();
+    let err = restore(&old_format(&bytes)).await.unwrap_err();
     let err = err
         .downcast_ref::<app::error::AppError>()
         .expect("errore di dominio");
     assert_eq!(err.code(), "backup.format_obsolete");
-    assert_eq!(fingerprint(&ctx.owner, tenant).await.unwrap(), now);
+    assert_eq!(fingerprint(tenant).await.unwrap(), now);
 
     // un backup di prima di una migrazione che ha aggiunto una colonna `not null default`
     let older = without_column(&bytes, "public.role.jsonl", "reach");
-    restore(&ctx.owner, &older).await.unwrap();
+    restore(&older).await.unwrap();
     let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
     let roles: i64 = sqlx::query_scalar("select count(*) from role")
         .fetch_one(&mut *tx)

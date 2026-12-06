@@ -27,6 +27,13 @@ pub fn query_outside(sql: impl sqlx::SqlSafeStr) -> Query {
         .query(sql)
 }
 
+/// La connessione `owner` di Laravel (`app_owner`), fuori da ogni transazione aperta: per le righe
+/// della piattaforma che `app_user` non può scrivere, e per backup e ripristino. Mai per i dati di
+/// un ente.
+pub fn owner() -> laravel::Result<laravel::db::Connection<Postgres>> {
+    Ok(laravel::db::connection_for::<Postgres>("owner")?.outside_transaction())
+}
+
 /// Una query il cui testo si compone a runtime da parti fisse del codice (colonne, filtri,
 /// ordinamenti da un elenco chiuso): mai testo dell'utente, che va sempre legato con `bind`.
 pub fn query_built(sql: &str) -> Query {
