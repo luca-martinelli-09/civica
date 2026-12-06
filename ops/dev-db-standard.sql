@@ -271,6 +271,8 @@ end $$;
 
 -- 7. IP come testo; `app_ip()` cambia tipo, quindi si ricrea (è il default di login_attempt.ip).
 alter table login_attempt alter column ip drop default;
+-- anche la vecchia `public.session` (non più usata, solo nel database di sviluppo) l'ha per default
+alter table if exists public.session alter column ip drop default;
 do $$ declare r record; begin
     for r in
         select a.attrelid::regclass as rel, a.attname
