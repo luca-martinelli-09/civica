@@ -43,7 +43,7 @@ In sviluppo le email arrivano in Mailpit (<http://localhost:8025>).
 ## Test
 
 ```bash
-db/test.sh                                          # schema e isolamento SQL in un Postgres usa-e-getta
+ops/schema-dump.sh > /tmp/schema.sql                # schema delle migrazioni (gestionale_schema), per confrontarlo
 ENV_FILE=.env.testing ops/cargo.sh test             # unitari e d'integrazione (#[laravel::test]) su gestionale_test
 (cd web && npm run build && npm run lint && npm run check && npm run check:i18n)
 ```

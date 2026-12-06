@@ -4,7 +4,7 @@
 > §1–§3: migrazione già scritta, [db/migrations/0001_nucleo.sql](../db/migrations/0001_nucleo.sql); in caso di differenze vale l'SQL. Usano i nomi della migrazione: nella `0002` la tabella `activity` diventa `offer` (e `activity_*` → `offer_*`, `activity_id` → `offer_id`) e `person.given_name`/`family_name` diventano `first_name`/`last_name`; il §5 usa già i nomi nuovi.
 > §4: riepilogo delle estensioni per area, con rimando al §5; indice di copertura al §4.7.
 > §5: **dizionario dei dati** completo (tabelle, campi, tipi, stato) del modello generalizzato. Esempi di configurazione: [esempi-configurazione.md](esempi-configurazione.md).
-> Test: [db/tests/nucleo_test.sql](../db/tests/nucleo_test.sql), eseguiti con `db/test.sh` su PostgreSQL 18 in Docker.
+> Test: `tests/it/schema.rs` (isolamento, audit, nucleo), con `ENV_FILE=.env.testing ops/cargo.sh test --test it schema::`.
 
 ## 1. Convenzioni
 
@@ -1812,7 +1812,7 @@ Rinominate nella migrazione `0002`: `activity` → `offer`, `activity_schedule` 
 ## 6. Test
 
 ```bash
-db/test.sh
+ENV_FILE=.env.testing ops/cargo.sh test --test it schema::
 ```
 
 Avvia un PostgreSQL 18 temporaneo in Docker, applica le migrazioni come `app_owner`, crea due enti ed esegue i test come `app_user`. I test coprono:

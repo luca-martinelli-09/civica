@@ -65,6 +65,7 @@ mod richieste;
 mod ruoli;
 mod ruoli_limitati;
 mod safeguarding;
+mod schema;
 mod soci;
 mod spazi;
 mod sso;

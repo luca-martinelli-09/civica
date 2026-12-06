@@ -78,8 +78,8 @@ Da fare:
 - web: `check:i18n` (3120 chiavi, nessuna mancante), `check` (0 errori, 0 avvisi) e `build` passano
   (3/12/2026);
 - la CI (`.github/workflows/ci.yml`) è aggiornata ma mai eseguita;
-- i test SQL (`db/test.sh`) passano (3/12/2026; salta i permessi sulle tabelle di Laravel, che
-  crea `migrate`).
+- i test SQL sono passati in Rust (`tests/it/schema.rs`, 6/12/2026), sullo schema vero di `migrate`;
+  `ops/schema-dump.sh` scarica lo schema per confrontarlo.
 
 ## Seconda fase: il backend nello stile di Laravel (dal 2/12/2026)
 

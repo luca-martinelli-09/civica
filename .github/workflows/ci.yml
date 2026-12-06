@@ -5,13 +5,6 @@ on:
   pull_request:
 
 jobs:
-  db:
-    name: Schema e isolamento SQL
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: db/test.sh
-
   backend:
     name: Backend Rust
     runs-on: ubuntu-latest
