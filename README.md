@@ -15,7 +15,7 @@ Requisiti: Docker (Rust 1.99 sta nell'immagine `gestionale-rust-tools`: `ops/car
 lì dentro, in rete con l'host), Node 24.
 
 ```bash
-cp .env.example .env   # poi cambiare DEV_SEED_PASSWORD; .env.testing uguale ma con gestionale_test e MAIL_MAILER=log
+cp .env.example .env   # poi cambiare DEV_SEED_PASSWORD; .env.testing uguale ma con gestionale_test, MAIL_MAILER=log e TRUST_PROXY=127.0.0.1
 docker compose up -d --wait
 ops/cargo.sh run -- key:generate
 ops/cargo.sh run -- migrate --force --database owner && ops/cargo.sh run -- db:seed dev --database owner

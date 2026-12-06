@@ -47,19 +47,18 @@ pub async fn examples() -> laravel::Result<()> {
         )
         .await
         .map_err(laravel::Error::msg)?;
-        let Some(built) = built else {
+        // in sviluppo si entra con la sola password, come negli enti di sviluppo. Prima i dati
+        // dell'ente (passano dalla RLS), poi il flag della piattaforma, che solo il proprietario
+        // scrive: se il secondo passo fallisce il flag resta acceso e una nuova esecuzione ripara
+        let (tenant, require_2fa): (uuid::Uuid, bool) = crate::sql::owner()?
+            .query("select id, require_staff_2fa from platform.tenant where slug = $1")
+            .bind(slug)
+            .one()
+            .await?;
+        if built.is_none() && !require_2fa {
             tracing::info!(slug, "ente d'esempio già presente");
             continue;
-        };
-        // in sviluppo si entra con la sola password, come negli enti di sviluppo: la colonna
-        // dell'ente la scrive solo il proprietario, i dati dell'ente passano dalla RLS
-        let tenant: uuid::Uuid = crate::sql::owner()?
-            .query(
-                "update platform.tenant set require_staff_2fa = false where slug = $1 returning id",
-            )
-            .bind(slug)
-            .scalar_one()
-            .await?;
+        }
         seed::in_tenant(tenant, async || {
             crate::sql::query("update account set totp_secret_enc = null, totp_enabled_at = null")
                 .exec()
@@ -70,6 +69,11 @@ pub async fn examples() -> laravel::Result<()> {
             Ok(())
         })
         .await?;
+        crate::sql::owner()?
+            .query("update platform.tenant set require_staff_2fa = false where id = $1")
+            .bind(tenant)
+            .exec()
+            .await?;
         tracing::info!(slug, ?built, "ente d'esempio creato");
     }
     Ok(())

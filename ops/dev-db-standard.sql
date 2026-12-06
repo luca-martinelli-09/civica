@@ -446,22 +446,6 @@ begin
 end $_$;
 
 
-ALTER FUNCTION public.merge_person_refs(kept uuid, merged uuid) OWNER TO app_owner;
-
---
--- Name: next_document_number(uuid, text, text, smallint); Type: FUNCTION; Schema: public; Owner: app_owner
---
-
-create or replace function public.next_document_number(p_legal_entity uuid, p_kind text, p_series text, p_year smallint) RETURNS integer
-    LANGUAGE sql
-    AS $$
-insert into document_counter (legal_entity_id, kind, series, year, last_number)
-values (p_legal_entity, p_kind, p_series, p_year, 1)
-on conflict (tenant_id, legal_entity_id, kind, series, year)
-    do update set last_number = document_counter.last_number + 1
-returning last_number
-$$;
-
 create or replace function public.prepaid_entry_expiry() RETURNS trigger
     LANGUAGE plpgsql
     AS $$

@@ -56,6 +56,9 @@ prima di toccare un'area, e tenerlo aggiornato.
 - **IP del client**: `tenancy::client_ip` è `request.ip()` di Laravel, per limiti, audit e sessioni;
   i proxy fidati sono gli indirizzi di `TRUST_PROXY` (`app.rs`), mai `*`.
 - **Date**: i modelli usano `laravel::time` (jiff), il contratto chrono; si converte con `support::time`.
+  Il giorno italiano non è mai `col::date`, `current_date` né `col at time zone 'Europe/Rome'` su un `timestamp`:
+  è `tenancy::today()` o `(now() at time zone 'Europe/Rome')::date`, per una colonna `((col at time zone 'UTC') at time zone 'Europe/Rome')`.
+  I default degli istanti sono `(now() at time zone 'utc')`.
 
 ## Comandi
 

@@ -394,7 +394,7 @@ async fn place(booking: Uuid) -> Result<(), AppError> {
             .filter(Booking::space_id.eq(space) & Booking::id.ne(booking))
             .filter(Booking::status.is_in(Booking::ACTIVE))
             .filter(db::raw!(
-                "tstzrange(starts_at, ends_at) && tstzrange({lower}, {upper})"
+                "tsrange(starts_at, ends_at) && tsrange({lower}::timestamptz at time zone 'UTC', {upper}::timestamptz at time zone 'UTC')"
             ))
             .sum(Booking::party_size)
             .await?
@@ -597,7 +597,7 @@ pub(crate) async fn close(booking: Uuid, reason: &str, to: &str) -> Result<(), A
         let waiting = Booking::query()
             .filter(Booking::space_id.eq(space) & Booking::status.eq("waitlist"))
             .filter(db::raw!(
-                "tstzrange(starts_at, ends_at) && tstzrange({lower}, {upper})"
+                "tsrange(starts_at, ends_at) && tsrange({lower}::timestamptz at time zone 'UTC', {upper}::timestamptz at time zone 'UTC')"
             ))
             .order_by(Booking::created_at)
             .pluck(Booking::id)

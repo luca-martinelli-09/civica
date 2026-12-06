@@ -52,7 +52,7 @@ pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
         "tenant": current.tenant.name,
         "person": person,
         "related": related,
-        "note": "Righe che nominano la persona, per tabella e colonna; esclusi segreti e dati cifrati."
+        "note": "Righe che nominano la persona, per tabella e colonna; esclusi segreti e dati cifrati. Gli orari sono istanti UTC in ISO 8601 senza offset."
     }))
     .map_err(|e| AppError::Internal(e.to_string()))?;
     Ok((

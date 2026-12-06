@@ -97,7 +97,14 @@ fn schedule(schedule: &mut Schedule) {
         && !dir.trim().is_empty()
     {
         let mut args = vec![dir];
-        args.extend(std::env::var("BACKUP_KEEP_DAYS").ok());
+        // vuoto vale non impostato; un valore non numerico ferma l'avvio, non il backup notturno
+        let keep = std::env::var("BACKUP_KEEP_DAYS").unwrap_or_default();
+        if !keep.trim().is_empty() {
+            if keep.trim().parse::<i64>().is_err() {
+                panic!("BACKUP_KEEP_DAYS: `{keep}` non è un numero di giorni");
+            }
+            args.push(keep.trim().to_owned());
+        }
         schedule
             .command("backup-all")
             .args(args)

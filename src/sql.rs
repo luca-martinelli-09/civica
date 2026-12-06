@@ -31,7 +31,12 @@ pub fn query_outside(sql: impl sqlx::SqlSafeStr) -> Query {
 /// della piattaforma che `app_user` non può scrivere, e per backup e ripristino. Mai per i dati di
 /// un ente.
 pub fn owner() -> laravel::Result<laravel::db::Connection<Postgres>> {
-    Ok(laravel::db::connection_for::<Postgres>("owner")?.outside_transaction())
+    if std::env::var("OWNER_DATABASE_URL").is_ok_and(|v| !v.trim().is_empty()) {
+        return Ok(laravel::db::connection_for::<Postgres>("owner")?.outside_transaction());
+    }
+    Err(laravel::Error::msg(
+        "variabile d'ambiente OWNER_DATABASE_URL mancante o vuota",
+    ))
 }
 
 /// Una query il cui testo si compone a runtime da parti fisse del codice (colonne, filtri,
