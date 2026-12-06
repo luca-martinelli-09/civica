@@ -34,7 +34,7 @@ begin
             app_setting_uuid('app.account_id'),
             app_setting_uuid('app.operator_id'),
             app_setting_uuid('app.operation_id'),
-            nullif(current_setting('app.ip', true), '')::inet,
+            nullif(current_setting('app.ip', true), ''),
             case tg_op when 'INSERT' then 'create' when 'UPDATE' then 'update' else 'delete' end,
             tg_table_name,
             (full_row ->> 'id')::uuid,

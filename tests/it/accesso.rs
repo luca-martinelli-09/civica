@@ -431,7 +431,7 @@ async fn ip_del_client_dal_proxy_fidato(app: laravel::Application) {
     let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
         .await
         .unwrap();
-    let ip: String = sqlx::query_scalar("select host(ip) from login_attempt")
+    let ip: String = sqlx::query_scalar("select ip from login_attempt")
         .fetch_one(&mut *tx)
         .await
         .unwrap();
@@ -450,7 +450,7 @@ async fn ip_del_client_dal_proxy_fidato(app: laravel::Application) {
         .unwrap();
     // l'IP del client nella riga di audit dell'accesso
     let ip: String = sqlx::query_scalar(
-        "select host(ip) from audit_log where action = 'login' order by at desc limit 1",
+        "select ip from audit_log where action = 'login' order by at desc limit 1",
     )
     .fetch_one(&mut *tx)
     .await

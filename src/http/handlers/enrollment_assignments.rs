@@ -43,11 +43,11 @@ pub async fn index(
     Params(enrollment): Params<Uuid>,
 ) -> laravel::Result<Json<Vec<StaffAssignment>>> {
     current.authorize(EnrollmentPolicy::view_any, ()).await?;
-    // SQL: la durata è un `interval` e l'orario un `timestamp` del contratto (chrono)
+    // SQL: join con persona e spazio, nome dal jsonb della lingua e orario `timestamp` del contratto (chrono)
     let rows = crate::sql::query(
         "select a.id, a.staff_person_id, concat_ws(' ', p.first_name, p.last_name) as staff_name, a.space_id,
                 coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it') as space_name, a.dtstart,
-                (extract(epoch from a.duration) / 60)::int as duration_minutes, a.rrule, a.valid_from, a.valid_to
+                a.duration_minutes, a.rrule, a.valid_from, a.valid_to
          from assignment a
          join person p on p.tenant_id = a.tenant_id and p.id = a.staff_person_id
          left join space s on s.tenant_id = a.tenant_id and s.id = a.space_id
@@ -157,11 +157,11 @@ pub async fn store(
         .delete()
         .await?;
 
-    // SQL: la durata è un `interval`, che i modelli e il query builder non scrivono
+    // SQL: insert con `returning id`
     let id: Uuid = crate::sql::query(
-        "insert into assignment (enrollment_id, staff_person_id, space_id, dtstart, duration, rrule, valid_from,
+        "insert into assignment (enrollment_id, staff_person_id, space_id, dtstart, duration_minutes, rrule, valid_from,
                                  created_by_account_id)
-         values ($1, $2, $3, $4, make_interval(mins => $5), $6, $7, $8) returning id",
+         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id",
     )
     .bind(enrollment)
     .bind(a.staff_person_id)

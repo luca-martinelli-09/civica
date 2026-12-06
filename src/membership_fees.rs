@@ -63,11 +63,10 @@ pub(crate) async fn confirm_paid(payment: Uuid) -> Result<(), AppError> {
                 .await?
             }
         };
-        // SQL: durata del tipo di tessera da un `interval`
+        // SQL: durata del tipo di tessera, con i giorni a 0
         let (kind, months, days, fixed_start, rollover): (String, i32, i32, Option<String>, Option<String>) =
             crate::sql::query(
-                "select t.period_kind, (extract(year from t.duration) * 12 + extract(month from t.duration))::int,
-                        extract(day from t.duration)::int, t.fixed_start, t.rollover_day
+                "select t.period_kind, t.duration_months, 0, t.fixed_start, t.rollover_day
                  from membership m join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id
                  where m.id = $1",
             )

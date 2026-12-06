@@ -10,7 +10,7 @@ use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
 
 /// Spazio (aula, campo, sala, la palestra e le sue metà), con le impostazioni di prenotazione.
 // `tags` (jsonb) non c'è: si legge e si scrive in SQL.
-// `space_closure` e `space_occupation` hanno il periodo in un `tstzrange`: restano senza modello.
+// `space_closure` e `space_occupation` restano senza modello (l'occupazione ha il vincolo di esclusione).
 #[model(table = "space")]
 pub struct Space {
     #[default]

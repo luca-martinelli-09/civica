@@ -54,7 +54,9 @@ create table space_closure (
     tenant_id             uuid not null default app_tenant() references platform.tenant (id),
     id                    uuid not null default uuidv7(),
     space_id              uuid not null,
-    period                tstzrange not null check (not isempty(period)),
+    starts_at             timestamp not null,
+    ends_at               timestamp not null,
+    constraint space_closure_period_check check (starts_at < ends_at),
     reason                text not null check (length(trim(both from reason)) > 0),
     created_by_account_id uuid,
     created_at            timestamp not null default (now() at time zone 'utc'),
@@ -67,12 +69,14 @@ create table space_occupation (
     tenant_id       uuid not null default app_tenant() references platform.tenant (id),
     id              uuid not null default uuidv7(),
     space_id        uuid not null,
-    period          tstzrange not null check (not isempty(period)),
+    starts_at       timestamp not null,
+    ends_at         timestamp not null,
+    constraint space_occupation_period_check check (starts_at < ends_at),
     source          text not null check (source in ('occurrence', 'booking', 'event', 'closure', 'shared')),
     source_id       uuid not null,
     origin_space_id uuid not null,  -- lo spazio richiesto: le righe dei sottospazi lo ripetono
     primary key (tenant_id, id),
-    exclude using gist (tenant_id with =, space_id with =, period with &&),
+    constraint space_occupation_tenant_id_space_id_period_excl exclude using gist (tenant_id with =, space_id with =, tsrange(starts_at, ends_at) with &&),
     foreign key (tenant_id, space_id) references space (tenant_id, id),
     foreign key (tenant_id, origin_space_id) references space (tenant_id, id)
 );

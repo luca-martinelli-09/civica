@@ -75,7 +75,7 @@ pub struct Category {
 
 const TYPE_COLUMNS: &str = "id, legal_entity_id, code,
     coalesce(name_i18n ->> $1, name_i18n ->> 'it', (select value from jsonb_each_text(name_i18n) limit 1)) as name,
-    period_kind, (extract(year from duration) * 12 + extract(month from duration))::int as duration_months,
+    period_kind, duration_months,
     fixed_start, rollover_day,
     (select coalesce(jsonb_agg(jsonb_build_object('code', c, 'name', coalesce(category_names ->> c, c)) order by o), '[]')
        from jsonb_array_elements_text(categories) with ordinality u(c, o)) as categories, minor_categories, adult_category, admission_mode, active, fee_cents";
@@ -137,23 +137,23 @@ async fn save_type(
     let (code, codes, names) = check_type(t)?;
     let sql = match id {
         None => {
-            "insert into membership_type (legal_entity_id, code, name_i18n, period_kind, duration, fixed_start,
+            "insert into membership_type (legal_entity_id, code, name_i18n, period_kind, duration_months, fixed_start,
                     rollover_day, categories, admission_mode, active, minor_categories, adult_category, fee_cents,
                     category_names)
-             values ($2, $3, jsonb_build_object($4::text, $5::text), $6, make_interval(months => $7), $8, $9, $10, $11, $12,
+             values ($2, $3, jsonb_build_object($4::text, $5::text), $6, $7, $8, $9, $10, $11, $12,
                      $13, $14, $15, $16)
              returning id"
         }
         Some(_) => {
             "update membership_type set legal_entity_id = $2, code = $3,
                     name_i18n = name_i18n || jsonb_build_object($4::text, $5::text), period_kind = $6,
-                    duration = make_interval(months => $7), fixed_start = $8, rollover_day = $9,
+                    duration_months = $7, fixed_start = $8, rollover_day = $9,
                     categories = $10, admission_mode = $11, active = $12, minor_categories = $13, adult_category = $14,
                     fee_cents = $15, category_names = $16
              where id = $1 returning id"
         }
     };
-    // SQL: `make_interval`, colonne jsonb e nome che si fonde nel jsonb della lingua
+    // SQL: colonne jsonb e nome che si fonde nel jsonb della lingua
     crate::sql::query_built(sql)
         .bind(id)
         .bind(t.legal_entity_id)

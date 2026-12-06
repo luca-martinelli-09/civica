@@ -132,7 +132,7 @@ create table login_attempt (
     tenant_id uuid not null default app_tenant() references platform.tenant (id),
     email     text not null,  -- minuscolo
     at        timestamp not null default (now() at time zone 'utc'),
-    ip        inet default app_ip()
+    ip        text default app_ip()
 );
 create index login_attempt_email on login_attempt (tenant_id, email, at);
 
@@ -415,7 +415,7 @@ create table audit_log (
     entity_id    uuid,
     before       jsonb,
     after        jsonb,
-    ip           inet,
+    ip           text,
     -- Raggruppa le scritture di un'operazione (fusione, decesso, import, eliminazione) per poterla annullare.
     operation_id uuid,
     primary key (tenant_id, id)

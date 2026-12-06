@@ -273,6 +273,39 @@ async fn le_funzioni_del_nucleo_esistono(app: laravel::Application) {
     }
 }
 
+/// Intervalli e range: durate in interi, periodi in due colonne, IP come testo; i vincoli tengono
+/// il nome di prima, e l'esclusione delle occupazioni lavora su `tsrange(starts_at, ends_at)`.
+#[laravel::test]
+async fn intervalli_range_e_ip_senza_tipi_speciali(app: laravel::Application) {
+    crate::common::migrate(&app).await;
+    let pool = pool().await;
+    let special = names(
+        &pool,
+        "select c.relname || '.' || a.attname || ' ' || format_type(a.atttypid, a.atttypmod)
+         from pg_attribute a join pg_class c on c.oid = a.attrelid
+         where c.relnamespace in ('public'::regnamespace, 'platform'::regnamespace) and c.relkind = 'r' and a.attnum > 0
+           and not a.attisdropped and (format_type(a.atttypid, null) in ('interval', 'inet', 'tstzrange', 'tsrange')
+                                       or a.atttypid::regtype::text like '%range')",
+    )
+    .await;
+    assert!(special.is_empty(), "colonne con tipi speciali: {special:?}");
+    let constraints = names(
+        &pool,
+        "select conname::text from pg_constraint where conname in ('membership_type_duration_check',
+            'activity_schedule_duration_check', 'assignment_duration_check', 'space_closure_period_check',
+            'space_occupation_period_check', 'space_occupation_tenant_id_space_id_period_excl') order by 1",
+    )
+    .await;
+    assert_eq!(constraints.len(), 6, "{constraints:?}");
+    let excl: String = sqlx::query_scalar(
+        "select pg_get_constraintdef(oid) from pg_constraint where conname = 'space_occupation_tenant_id_space_id_period_excl'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(excl.contains("tsrange(starts_at, ends_at)"), "{excl}");
+}
+
 // ── Comportamento: transazione di app_user, annullata alla fine ──
 
 struct Tx(Transaction<'static, Postgres>);

@@ -52,7 +52,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Teaching>> {
     let pupils = crate::sql::query(
         "select e.id as enrollment_id, o.id as offer_id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it', o.code) as offer_name,
                 concat_ws(' ', p.first_name, p.last_name) as person_name, a.dtstart,
-                (extract(epoch from a.duration) / 60)::int as duration_minutes, a.rrule
+                a.duration_minutes, a.rrule
          from assignment a
          join enrollment e on e.tenant_id = a.tenant_id and e.id = a.enrollment_id
          join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id

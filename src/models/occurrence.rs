@@ -62,7 +62,6 @@ pub struct RecoveryCredit {
 }
 
 /// Assegnazione di un'iscrizione a lezione individuale: insegnante, aula e orario da una data.
-// `duration` (interval) non c'è: i modelli non hanno gli intervalli, si scrive e si legge in SQL.
 #[model(table = "assignment")]
 pub struct Assignment {
     #[default]

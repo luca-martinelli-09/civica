@@ -232,7 +232,7 @@ create table platform.login_failure (
     at         timestamp not null default (now() at time zone 'utc'),
     tenant_id  uuid not null references platform.tenant (id),
     email_hash text not null,
-    ip         inet
+    ip         text
 );
 create index login_failure_at on platform.login_failure (at);
 
@@ -240,9 +240,9 @@ create function app_setting_uuid(name text) returns uuid
     language sql stable
     as $$ select nullif(current_setting(name, true), '')::uuid $$;
 
-create function app_ip() returns inet
+create function app_ip() returns text
     language sql stable
-    as $$ select nullif(current_setting('app.ip', true), '')::inet $$;
+    as $$ select nullif(current_setting('app.ip', true), '') $$;
 
 create function login_failure_copy() returns trigger
     language plpgsql

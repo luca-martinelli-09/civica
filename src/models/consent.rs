@@ -1,5 +1,3 @@
-use std::net::IpAddr;
-
 use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::str::Uuid;
@@ -23,7 +21,7 @@ pub struct Consent {
     pub given_by_account_id: Option<Uuid>,
     /// `online`, `desk`, `paper_import`.
     pub channel: String,
-    pub ip: Option<IpAddr>,
+    pub ip: Option<String>,
     pub user_agent: Option<String>,
     /// Il tutore; vuoto = l'interessato.
     pub given_by_person_id: Option<Uuid>,

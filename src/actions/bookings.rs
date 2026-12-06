@@ -208,7 +208,7 @@ pub(crate) async fn day_slots(
             caps.push(band.capacity);
         }
     }
-    // SQL: CTE ricorsiva sui sottospazi, turni da array (`unnest`), ora locale e periodi `tstzrange`
+    // SQL: CTE ricorsiva sui sottospazi, turni da array (`unnest`), ora locale e intervalli `tsrange`
     Ok(crate::sql::query(
         "with recursive parts(id) as (select $1::uuid union select x.id from space x join parts on x.parent_space_id = parts.id),
               -- la durata si somma all'istante, non all'ora locale: nella notte del cambio d'ora
@@ -218,12 +218,13 @@ pub(crate) async fn day_slots(
                     from unnest($2::timestamp[], $3::int[], $4::int[]) as u(local_start, mins, cap))
          select t.local_start, t.starts_at, t.ends_at,
                 not exists (select 1 from space_occupation o
-                            where o.space_id in (select id from parts) and o.period && tstzrange(t.starts_at, t.ends_at)
+                            where o.space_id in (select id from parts)
+                              and tsrange(o.starts_at, o.ends_at) && tsrange(t.starts_at at time zone 'UTC', t.ends_at at time zone 'UTC')
                               and not (t.cap is not null and o.source = 'shared' and o.source_id = $1)),
                 case when t.cap is not null then
                   t.cap - coalesce((select sum(b.party_size) from booking b
                                     where b.space_id = $1 and b.status in ('held', 'pending', 'confirmed')
-                                      and tstzrange(b.starts_at, b.ends_at) && tstzrange(t.starts_at, t.ends_at)), 0)::int
+                                      and tsrange(b.starts_at, b.ends_at) && tsrange(t.starts_at at time zone 'UTC', t.ends_at at time zone 'UTC')), 0)::int
                 end
          from t
          -- le ore che a marzo non esistono (dalle 2 alle 3) non sono turni

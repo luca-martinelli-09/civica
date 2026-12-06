@@ -55,13 +55,13 @@ pub async fn generate(
     let from = midnight(o.starts_on.map_or(today, to_naive));
     let to = midnight(g.until.map_or(last, |until| last.min(to_naive(until))) + Days::new(1));
     // SQL: la durata è un `interval`
-    let plans: Vec<Plan> =
-        crate::sql::query(
-            "select id, dtstart, (extract(epoch from duration) / 60)::int, rrule, space_id, staff_person_id
+    let plans: Vec<Plan> = crate::sql::query(
+        "select id, dtstart, duration_minutes, rrule, space_id, staff_person_id
              from offer_schedule where offer_id = $1",
-        )
-        .bind(offer).all()
-        .await?;
+    )
+    .bind(offer)
+    .all()
+    .await?;
     let mut out = Generated {
         created: 0,
         skipped: vec![],

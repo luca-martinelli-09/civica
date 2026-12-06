@@ -233,7 +233,7 @@ async fn record(
         db::table("audit_log")
             .insert(values! {
                 account_id: grant.account_id,
-                ip: db::raw!("nullif(current_setting('app.ip', true), '')::inet"),
+                ip: db::raw!("nullif(current_setting('app.ip', true), '')"),
                 action: "mcp",
                 entity: "oauth_grant",
                 entity_id: grant.id,

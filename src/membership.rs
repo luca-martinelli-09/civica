@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 
-/// Durata di un tipo di tessera in mesi e giorni (gli intervalli di PostgreSQL senza le ore).
+/// Durata in mesi e giorni (i tipi di tessera hanno solo i mesi: i giorni sono 0).
 #[derive(Clone, Copy, Debug)]
 pub struct Duration {
     pub months: i32,
@@ -105,8 +105,8 @@ pub async fn recompute(
                  select r.code from membership_status_rule r
                  where r.legal_entity_id = ctx.legal_entity_id and not r.is_manual
                    and (r.membership_type_id is null or r.membership_type_id = ctx.membership_type_id)
-                   and ({start}) + r.start_offset <= $2
-                   and (r.end_anchor is null or $2 <= ({end}) + r.end_offset)
+                   and ({start}) + make_interval(months => r.start_offset_months, days => r.start_offset_days) <= $2
+                   and (r.end_anchor is null or $2 <= ({end}) + make_interval(months => r.end_offset_months, days => r.end_offset_days))
                  order by r.membership_type_id is null, r.sort, r.code limit 1) as new
              from ctx
          ), changed as (

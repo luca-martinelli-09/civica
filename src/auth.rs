@@ -203,7 +203,7 @@ pub(crate) async fn log_in(
     db::table("audit_log")
         .insert(values! {
             account_id: account_id,
-            ip: db::raw!("nullif(current_setting('app.ip', true), '')::inet"),
+            ip: db::raw!("nullif(current_setting('app.ip', true), '')"),
             action: "login",
             entity: "account",
             entity_id: account_id,

@@ -85,7 +85,7 @@ create table assignment (
     staff_person_id       uuid not null,
     space_id              uuid,
     dtstart               timestamp,  -- ora locale Europe/Rome
-    duration              interval check (duration > '00:00:00'::interval),
+    duration_minutes      integer constraint assignment_duration_check check (duration_minutes > 0),
     rrule                 text,
     valid_from            date not null,
     valid_to              date,
@@ -97,7 +97,7 @@ create table assignment (
     foreign key (tenant_id, staff_person_id) references person (tenant_id, id),
     foreign key (tenant_id, space_id) references space (tenant_id, id),
     foreign key (tenant_id, created_by_account_id) references account (tenant_id, id),
-    constraint assignment_check1 check ((dtstart is null) = (duration is null))
+    constraint assignment_check1 check ((dtstart is null) = (duration_minutes is null))
 );
 create index assignment_tenant_id_enrollment_id_valid_from_idx on assignment (tenant_id, enrollment_id, valid_from);
 alter table occurrence add constraint occurrence_tenant_id_assignment_id_fkey foreign key (tenant_id, assignment_id) references assignment (tenant_id, id) on delete set null (assignment_id);

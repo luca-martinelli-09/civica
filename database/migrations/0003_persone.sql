@@ -494,7 +494,7 @@ create table consent (
     recorded_at         timestamp not null default (now() at time zone 'utc'),
     given_by_account_id uuid,  -- il tutore, per i minori
     channel             text not null check (channel in ('online', 'desk', 'paper_import')),
-    ip                  inet,
+    ip                  text,
     user_agent          text,
     given_by_person_id  uuid,
     declaration         boolean not null default false,

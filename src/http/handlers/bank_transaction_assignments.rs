@@ -337,11 +337,10 @@ async fn renew(row: &Row, membership: Uuid) -> Result<Uuid, AppError> {
         Option<String>,
         bool,
     );
-    // SQL: la durata del tipo di tessera è un `interval` (`extract`), che i modelli non hanno
+    // SQL: durata del tipo di tessera, con i giorni a 0
     let found: Option<Found> = crate::sql::query(
         "select m.person_id, t.id, t.period_kind,
-                (extract(year from t.duration) * 12 + extract(month from t.duration))::int,
-                extract(day from t.duration)::int, t.fixed_start, t.rollover_day,
+                t.duration_months, 0, t.fixed_start, t.rollover_day,
                 exists (select 1 from membership_period p where p.membership_id = m.id
                           and $2 between p.starts_on and p.ends_on)
          from membership m join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id

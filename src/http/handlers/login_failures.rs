@@ -81,9 +81,9 @@ pub async fn index(
     .bind(TENANT_FAILURES)
     .all()
     .await?;
-    // SQL: conteggi distinti per indirizzo (`host(ip)`) e soglia d'allarme
+    // SQL: conteggi distinti per indirizzo e soglia d'allarme
     let by_ip = crate::sql::query(
-        "select host(f.ip) as ip, count(*) as failures, count(distinct f.tenant_id) as tenants,
+        "select f.ip, count(*) as failures, count(distinct f.tenant_id) as tenants,
                 count(distinct f.email_hash) as accounts, max(f.at) as last_at,
                 count(distinct f.tenant_id) >= $2 as alert
          from platform.login_failure f
