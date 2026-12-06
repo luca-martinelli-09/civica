@@ -83,7 +83,7 @@
 
   Each check must say *which* table fails.
 - [ ] **Step 2:** Make one check go red on purpose: temporarily remove a table from the 0011 loop and see the test fail with its name. Restore it.
-- [ ] **Step 3:** Write `ops/schema-dump.sh`, then save `ops/schema-dump.sh > .superpowers/schema/baseline-0.sql` (git-ignored).
+- [ ] **Step 3:** Write `ops/schema-dump.sh`, then save `ops/schema-dump.sh > .superpowers/sdd/schema/baseline-0.sql` (git-ignored).
 - [ ] **Step 4:** Remove `db/test.sh`, `db/tests/`, and the CI `db` job. Run the global checks.
 - [ ] **Step 5: commit** `test: controlli dello schema in Rust e confronto dello schema`
 
@@ -159,7 +159,7 @@
 
 - [ ] **Step 1: test first.** Restoring an old-format backup (a `timestamptz` timestamp with an offset, no `format`) and importing an old config give 400 with the code above, and change nothing. Run it red.
 - [ ] **Step 2:** Implement. Run the global checks. Regenerate the contract if the field shows up there.
-- [ ] **Step 3:** `ops/schema-dump.sh > .superpowers/schema/baseline-A.sql`. This is the schema Phase B must reproduce.
+- [ ] **Step 3:** `ops/schema-dump.sh > .superpowers/sdd/schema/baseline-A.sql`. This is the schema Phase B must reproduce.
 - [ ] **Step 4: commit** `feat: versione del formato nei backup e nelle esportazioni, rifiuto dei file vecchi`
 
 ### Task 6: Builder — 0001 piattaforma e 0002 ente e accessi
@@ -179,7 +179,7 @@
 - [ ] **Step 1:** Write `tests/it/vincoli.rs` and run it green on the current schema.
 - [ ] **Step 2:** Confirm that the builder creates `platform.*` tables with the schema in the name. The inventory says it works but is undocumented. If it doesn't, stop and report.
 - [ ] **Step 3:** Rewrite 0001 and 0002.
-- [ ] **Step 4:** `diff <(ops/schema-dump.sh) .superpowers/schema/baseline-A.sql`. Expect no differences except column order inside a table, and write down any other difference with its reason. Run the global checks.
+- [ ] **Step 4:** `diff <(ops/schema-dump.sh) .superpowers/sdd/schema/baseline-A.sql`. Expect no differences except column order inside a table, and write down any other difference with its reason. Run the global checks.
 - [ ] **Step 5: commit** `refactor: migrazioni 0001 e 0002 con lo schema builder`
 
 ### Task 7: Builder — 0003 persone
