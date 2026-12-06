@@ -42,10 +42,10 @@ pub async fn store(
     }
     current.authorize(SpacePolicy::manage, ()).await?;
     let (starts_at, ends_at) = (to_utc(c.starts_at), to_utc(c.ends_at));
-    // SQL: il periodo è un `tstzrange`, che i modelli non hanno
+    // SQL: gli istanti sono `timestamp` in UTC, da un parametro con fuso
     let id: Uuid = crate::sql::query(
-        "insert into space_closure (space_id, period, reason, created_by_account_id)
-         values ($1, tstzrange($2, $3), $4, $5) returning id",
+        "insert into space_closure (space_id, starts_at, ends_at, reason, created_by_account_id)
+         values ($1, $2::timestamptz at time zone 'UTC', $3::timestamptz at time zone 'UTC', $4, $5) returning id",
     )
     .bind(space)
     .bind(starts_at)

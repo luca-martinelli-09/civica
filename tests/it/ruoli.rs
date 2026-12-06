@@ -2,7 +2,8 @@
 //! delega scaduta non dà più accesso, l'ultimo amministratore non si toglie.
 
 use crate::common::{login, send, setup};
-use app::tenancy::begin;
+use app::models::Account;
+use app::tenancy;
 use axum::http::StatusCode;
 use chrono::Duration;
 use serde_json::{Value, json};
@@ -54,19 +55,13 @@ async fn ruoli_e_deleghe(app: laravel::Application) {
         .to_owned();
     let account = post("/api/accounts/invitations", json!({"person_id": carla})).await;
     let account = account.body["account_id"].as_str().unwrap().to_owned();
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
-        .bind(Uuid::parse_str(&account).unwrap())
-        .bind(app::auth::hash_password("password-di-carla").await.unwrap())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    crate::common::activate(
+        tenant,
+        Uuid::parse_str(&account).unwrap(),
+        "password-di-carla",
+    )
+    .await;
 
     let today = app::tenancy::today_offline();
     let expired = post(
@@ -159,14 +154,12 @@ async fn ruoli_e_deleghe(app: laravel::Application) {
 
     // l'ultimo amministratore resta
     let me = send(&ctx.app, "GET", &ctx.a, "/api/me", c, None).await;
-    let anna = sqlx::query_scalar::<_, Uuid>("select person_id from account where id = $1");
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let anna = anna
-        .bind(Uuid::parse_str(me.body["account_id"].as_str().unwrap()).unwrap())
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    drop(tx);
+    let anna = tenancy::run(tenant, async || {
+        let account = Uuid::parse_str(me.body["account_id"].as_str().unwrap()).unwrap();
+        Ok::<_, laravel::Error>(Account::find_or_fail(account).await?.person_id)
+    })
+    .await
+    .unwrap();
     let access = send(
         &ctx.app,
         "GET",

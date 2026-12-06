@@ -56,10 +56,10 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
     let owner = PgPool::connect(&env("OWNER_DATABASE_URL")).await.unwrap();
     let suffix = format!("{:012x}", rand::random::<u64>() >> 16);
     let (a, b) = (format!("test-a-{suffix}"), format!("test-b-{suffix}"));
-    seed::tenant_with_account(&owner, &a, "anna@example.org", "password-di-a")
+    seed::tenant_with_account(&a, "anna@example.org", "password-di-a")
         .await
         .unwrap();
-    seed::tenant_with_account(&owner, &b, "bruno@example.org", "password-di-b")
+    seed::tenant_with_account(&b, "bruno@example.org", "password-di-b")
         .await
         .unwrap();
     // la verifica in due passaggi obbligatoria ha i suoi test (due_passaggi.rs): qui è spenta
@@ -85,7 +85,6 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
             callback_base: Some("http://accesso.localhost".into()),
             exchange: Arc::new(app::actions::sso::HttpExchange::default()),
         }),
-        trust_proxy: true,
         fake_payments: true,
         stripe: Some(Arc::new(app::actions::stripe::StripeConfig {
             secret_key: "sk_test_finta".into(),
@@ -96,14 +95,22 @@ pub async fn setup_with(app: &Application, secure: bool) -> Ctx {
     // lo stato dell'API di questo test al posto di quello dell'ambiente
     app.swap(state);
     Ctx {
-        // la connessione arriva da 127.0.0.1, come col client di test di Laravel: senza,
-        // Laravel toglie X-Forwarded-For anche dai proxy fidati
+        // con X-Forwarded-For la richiesta arriva dal proxy fidato dei test (127.0.0.1,
+        // TRUST_PROXY): senza connessione Laravel toglierebbe l'intestazione. Le altre non hanno
+        // un IP, come le richieste costruite a mano, e non contano nei limiti per indirizzo
         app: app
             .clone()
             .into_router()
-            .layer(axum::Extension(axum::extract::ConnectInfo(
-                std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
-            ))),
+            .layer(tower::util::MapRequestLayer::new(
+                |mut req: axum::extract::Request| {
+                    if req.headers().contains_key("x-forwarded-for") {
+                        req.extensions_mut().insert(axum::extract::ConnectInfo(
+                            std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
+                        ));
+                    }
+                    req
+                },
+            )),
         dns,
         owner,
         pool,
@@ -215,6 +222,12 @@ impl Ctx {
 pub async fn session(app: &Application, slug: &str, email: &str, password: &str) -> String {
     app.post("/api/auth/login")
         .header("host", host(slug))
+        // il client di test arriva da 127.0.0.1, il proxy dei test: un client a caso dietro di
+        // lui, così gli accessi di tutta la suite non si sommano nel limite per indirizzo
+        .header(
+            "x-forwarded-for",
+            format!("198.18.{}.{}", rand::random::<u8>(), rand::random::<u8>()),
+        )
         .json(json!({ "email": email, "password": password }))
         .await
         .assert_no_content()
@@ -280,16 +293,32 @@ pub async fn fake_stripe() -> String {
     format!("http://{address}")
 }
 
+/// Porta un account invitato allo stato attivo con la password data, al posto del link dell'email.
+pub async fn activate(tenant: uuid::Uuid, account: uuid::Uuid, password: &str) {
+    let hash = app::auth::hash_password(password).await.unwrap();
+    app::tenancy::run(tenant, async || {
+        app::models::Account::query()
+            .filter(app::models::Account::id.eq(account))
+            .update_values(laravel::db::values! { password_hash: hash.as_str(), status: "active" })
+            .await
+    })
+    .await
+    .unwrap();
+}
+
 /// Invia i messaggi in coda di un ente, come il job `SendMessage` (i job dei test restano nella
 /// tabella `jobs`, condivisa coi test in parallelo: qui solo quelli dell'ente).
-pub async fn send_queued(ctx: &Ctx, tenant: uuid::Uuid) {
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let queued: Vec<uuid::Uuid> =
-        sqlx::query_scalar("select id from message where status = 'queued' order by queued_at")
-            .fetch_all(&mut *tx)
+pub async fn send_queued(tenant: uuid::Uuid) {
+    let queued: Vec<uuid::Uuid> = app::tenancy::run(tenant, async || {
+        app::models::Message::query()
+            .filter(app::models::Message::status.eq("queued"))
+            .order_by(app::models::Message::queued_at)
+            .get()
             .await
-            .unwrap();
-    drop(tx);
+            .map(|m| m.into_iter().map(|m| m.id).collect())
+    })
+    .await
+    .unwrap();
     for id in queued {
         app::delivery::send_message(tenant, id).await.unwrap();
     }
@@ -300,4 +329,18 @@ pub async fn send_queued(ctx: &Ctx, tenant: uuid::Uuid) {
 pub async fn assert_guest(ctx: &Ctx, slug: &str, cookie: Option<&str>) {
     let me = send(&ctx.app, "GET", slug, "/api/me", cookie, None).await;
     assert_eq!(me.status, StatusCode::UNAUTHORIZED, "{}", me.body);
+}
+
+/// L'entità giuridica a cui appartiene una sezione.
+pub async fn section_entity(tenant: uuid::Uuid, section: &str) -> uuid::Uuid {
+    let section = section.parse::<uuid::Uuid>().unwrap();
+    app::tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(
+            app::models::Section::find_or_fail(section)
+                .await?
+                .legal_entity_id,
+        )
+    })
+    .await
+    .unwrap()
 }

@@ -20,6 +20,7 @@ pub struct ApiEnrollment {
     /// `pending_payment`, `pending_approval`, `waitlisted`, `active`, `trial`, `suspended`,
     /// `withdrawn`, `transferred`, `rejected`…
     pub status: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
     pub person_id: Uuid,
     pub first_name: String,

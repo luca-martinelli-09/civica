@@ -3,6 +3,15 @@
 //! concorrenza sugli ultimi posti: 50 iscrizioni contemporanee su 5 posti.
 
 use crate::common::{Ctx, login, send, setup};
+use app::models::{
+    Account, Charge, Enrollment, EnrollmentSuspension, FiscalDocument, Installment, IssuedDocument,
+    LegalEntity, LegalEntityRegistration, Message, Offer, Payment, PrepaidEntry, Refund,
+};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
+use laravel::db::{self, values};
+use laravel::model::create;
+use laravel::time::ToSpan;
 use serde_json::{Value, json};
 
 pub(crate) async fn call(
@@ -525,18 +534,15 @@ async fn posto_liberato_offerto_a_tempo(app: laravel::Application) {
     assert_eq!(taken.body["error"]["code"], "offer.full");
 
     // Bea non conferma in tempo: il posto passa a Cio
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update enrollment set place_offered_until = now() - interval '1 minute' where id = $1::uuid")
-        .bind(&ids[1])
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        Enrollment::query()
+            .filter(Enrollment::id.eq(ids[1].parse::<uuid::Uuid>().unwrap()))
+            .update_values(values! { place_offered_until: db::raw!("now() - interval '1 minute'") })
+            .await
+    })
+    .await
+    .unwrap();
     assert!(app::actions::waitlist::expire_offers().await.unwrap() >= 1);
     let all = list().await;
     assert_eq!(
@@ -553,11 +559,18 @@ async fn posto_liberato_offerto_a_tempo(app: laravel::Application) {
     .await);
     assert_eq!(accepted["status"], "active");
 
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let emails: Vec<String> = sqlx::query_scalar(
-        "select recipient from message where template = 'place-offered' order by queued_at",
-    )
-    .fetch_all(&mut *tx)
+    let emails: Vec<String> = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(
+            Message::query()
+                .filter(Message::template.eq("place-offered"))
+                .order_by(Message::queued_at)
+                .get()
+                .await?
+                .into_iter()
+                .map(|m| m.recipient)
+                .collect(),
+        )
+    })
     .await
     .unwrap();
     assert_eq!(emails, ["bea@example.org", "cio@example.org"]);
@@ -897,18 +910,16 @@ async fn addebiti_e_rate_dall_iscrizione(app: laravel::Application) {
     assert_eq!(promoted.as_array().unwrap().len(), 2);
 
     // invariante: somma delle rate = listino + rettifiche, per ogni addebito
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let broken: i64 = tenancy::run(tenant, async || {
+        sql::query(
+            "select count(*) from charge c
+             where c.list_amount_cents + (select coalesce(sum(amount_cents), 0) from charge_adjustment a where a.charge_id = c.id)
+                   <> (select coalesce(sum(amount_cents), 0) from installment i where i.charge_id = c.id and i.cancelled_at is null)",
+        )
+        .scalar_one()
         .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let broken: i64 = sqlx::query_scalar(
-        "select count(*) from charge c
-         where c.list_amount_cents + (select coalesce(sum(amount_cents), 0) from charge_adjustment a where a.charge_id = c.id)
-               <> (select coalesce(sum(amount_cents), 0) from installment i where i.charge_id = c.id and i.cancelled_at is null)",
-    )
-    .fetch_one(&mut *tx)
+    })
     .await
     .unwrap();
     assert_eq!(broken, 0);
@@ -1009,20 +1020,15 @@ async fn incassi_ripartiti_sulle_rate(app: laravel::Application) {
     .await);
     assert_eq!(receipt["number"], "2026/0002", "numerazione senza buchi");
     // dopo la ricevuta la natura dell'entrata non cambia più
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let locked = sqlx::query(
-        "update charge set revenue_nature_code = 'donation' where person_id = $1::uuid",
-    )
-    .bind(&ada)
-    .execute(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let locked = tenancy::run(tenant, async || {
+        Charge::query()
+            .filter(Charge::person_id.eq(ada.parse::<uuid::Uuid>().unwrap()))
+            .update_values(values! { revenue_nature_code: "donation" })
+            .await
+    })
     .await;
     assert!(locked.is_err());
-    tx.rollback().await.unwrap();
     let paid: i64 = charges().await[0]["installments"]
         .as_array()
         .unwrap()
@@ -1123,24 +1129,18 @@ async fn promemoria_solleciti_e_scadenze(app: laravel::Application) {
     )
     .await);
 
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let emails = |tenant: uuid::Uuid| {
-        let pool = ctx.pool.clone();
-        async move {
-            let mut tx = app::tenancy::begin(&pool, tenant).await.unwrap();
-            let rows: Vec<String> = sqlx::query_scalar(
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let emails = |tenant: uuid::Uuid| async move {
+        tenancy::run(tenant, async || {
+            sql::query(
                 "select template from message where recipient = 'ada.coro@example.org'
-                 and template <> 'enrollment-summary' order by queued_at",
+                     and template <> 'enrollment-summary' order by queued_at",
             )
-            .fetch_all(&mut *tx)
+            .scalar_all::<String>()
             .await
-            .unwrap();
-            rows
-        }
+        })
+        .await
+        .unwrap()
     };
     // la rata scade oggi: promemoria, una volta sola
     app::actions::dunning::send_notices().await.unwrap();
@@ -1148,12 +1148,15 @@ async fn promemoria_solleciti_e_scadenze(app: laravel::Application) {
     assert_eq!(emails(tenant).await, ["installment-due"]);
 
     // dieci giorni dopo: sollecito, e la rata è da segnalare al responsabile
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update installment set due_date = (now() at time zone 'Europe/Rome')::date - 10")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    tenancy::run(tenant, async || {
+        Installment::query()
+            .update_values(values! {
+                due_date: db::raw!("(now() at time zone 'Europe/Rome')::date - 10")
+            })
+            .await
+    })
+    .await
+    .unwrap();
     app::actions::dunning::send_notices().await.unwrap();
     app::actions::dunning::send_notices().await.unwrap();
     assert_eq!(
@@ -1161,14 +1164,15 @@ async fn promemoria_solleciti_e_scadenze(app: laravel::Application) {
         ["installment-due", "installment-overdue"]
     );
     // il responsabile riceve l'elenco una volta; la mora nasce una volta, e non ne genera altra
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let escalations: Vec<String> = sqlx::query_scalar(
-        "select payload ->> 'list' from message where template = 'dunning-escalation' and recipient = 'anna@example.org'",
-    )
-    .fetch_all(&mut *tx)
+    let escalations: Vec<String> = tenancy::run(tenant, async || {
+        sql::query(
+            "select payload ->> 'list' from message where template = 'dunning-escalation' and recipient = 'anna@example.org'",
+        )
+        .scalar_all()
+        .await
+    })
     .await
     .unwrap();
-    tx.rollback().await.unwrap();
     assert_eq!(escalations.len(), 1);
     assert!(escalations[0].contains("Ada Coro"), "{}", escalations[0]);
     let charges = ok(call(
@@ -1296,21 +1300,19 @@ async fn ritiro_rimborso_e_credito(app: laravel::Application) {
         "senza le date dell'offerta niente pro-rata"
     );
     // goduti 10 giorni su 90: si tiene un nono di 90 €, il resto del pagato si propone di rimborsarlo
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query(
-        "update offer set starts_on = $2::date - 10, ends_on = $2::date + 80 where id = $1::uuid",
-    )
-    .bind(&offers[0])
-    .bind(effective)
-    .execute(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        let effective: laravel::time::civil::Date = effective.parse().unwrap();
+        Offer::query()
+            .filter(Offer::id.eq(offers[0].parse::<uuid::Uuid>().unwrap()))
+            .update_values(values! {
+                starts_on: effective - 10_i32.days(),
+                ends_on: effective + 80_i32.days(),
+            })
+            .await
+    })
     .await
     .unwrap();
-    tx.commit().await.unwrap();
     let preview = ok(call(&ctx, &c, "GET", &preview_path, None).await);
     assert_eq!(preview["pro_rata_cents"], 2000);
     let withdrawn = ok(call(
@@ -1339,12 +1341,13 @@ async fn ritiro_rimborso_e_credito(app: laravel::Application) {
     );
 
     // il credito dell'entità vale 12 mesi
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update legal_entity set credit_validity_months = 12")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    tenancy::run(tenant, async || {
+        LegalEntity::query()
+            .update_values(values! { credit_validity_months: 12_i16 })
+            .await
+    })
+    .await
+    .unwrap();
 
     // l'importo libero va a credito; più del libero non si rimborsa
     let refund = format!("/api/payments/{}/refund", paid["id"].as_str().unwrap());
@@ -1410,21 +1413,23 @@ async fn ritiro_rimborso_e_credito(app: laravel::Application) {
     assert_eq!(too_much.body["error"]["code"], "payment.invalid");
 
     // il carico scadeva tra un anno: se è passato, i 500 rimasti decadono una volta sola
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let expires: Option<chrono::NaiveDate> =
-        sqlx::query_scalar("select expires_on from prepaid_entry where origin = 'refund'")
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
+    let (expires, rome): (Option<chrono::NaiveDate>, chrono::NaiveDate) =
+        tenancy::run(tenant, async || {
+            let entry = PrepaidEntry::query()
+                .filter(PrepaidEntry::origin.eq("refund"))
+                .first_or_fail()
+                .await?;
+            let rome = sql::query("select (now() at time zone 'Europe/Rome')::date")
+                .scalar_one()
+                .await?;
+            Ok::<_, laravel::Error>((entry.expires_on.map(app::support::time::to_naive), rome))
+        })
+        .await
+        .unwrap();
     // la scadenza parte dal giorno italiano del carico, anche dopo la mezzanotte UTC
-    let rome: chrono::NaiveDate =
-        sqlx::query_scalar("select (now() at time zone 'Europe/Rome')::date")
-            .fetch_one(&ctx.owner)
-            .await
-            .unwrap();
     assert_eq!(expires, Some(rome + chrono::Months::new(12)));
-    tx.commit().await.unwrap();
     // i movimenti non si modificano: si sposta la data come proprietario del database
+    // (un solo punto resta sulla connessione owner: `run` usa sempre app_user)
     let mut owner = app::tenancy::begin(&ctx.owner, tenant).await.unwrap();
     sqlx::query("update prepaid_entry set expires_on = (now() at time zone 'Europe/Rome')::date - 1 where origin = 'refund'")
         .execute(&mut *owner)
@@ -1725,26 +1730,23 @@ async fn trasferimento_a_meta_anno(app: laravel::Application) {
     );
 
     // storico: la vecchia è trasferita, la nuova la richiama
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let (status, link): (String, Option<uuid::Uuid>) = sqlx::query_as(
-        "select o.status, n.transferred_from_enrollment_id from enrollment o, enrollment n
-         where o.id = $1::uuid and n.id = $2::uuid",
-    )
-    .bind(&first)
-    .bind(moved["id"].as_str().unwrap())
-    .fetch_one(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let (old, new) = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>((
+            Enrollment::find_or_fail(first.parse::<uuid::Uuid>().unwrap()).await?,
+            Enrollment::find_or_fail(moved["id"].as_str().unwrap().parse::<uuid::Uuid>().unwrap())
+                .await?,
+        ))
+    })
     .await
     .unwrap();
     assert_eq!(
-        (status.as_str(), link.map(|l| l.to_string())),
+        (
+            old.status.as_str(),
+            new.transferred_from_enrollment_id.map(|l| l.to_string())
+        ),
         ("transferred", Some(first.clone()))
     );
-    tx.rollback().await.unwrap();
 
     // tutto pagato e verso un'offerta che costa meno: la differenza riduce le rate pagate più
     // lontane e torna libera sull'incasso
@@ -1980,15 +1982,17 @@ async fn sospensione_sposta_le_rate_e_riprende(app: laravel::Application) {
     );
 
     // alla fine riprende da sola
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update enrollment_suspension set ends_on = (now() at time zone 'Europe/Rome')::date - 1, starts_on = (now() at time zone 'Europe/Rome')::date - 30")
-        .execute(&mut *tx).await.unwrap();
-    tx.commit().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        EnrollmentSuspension::query()
+            .update_values(values! {
+                ends_on: db::raw!("(now() at time zone 'Europe/Rome')::date - 1"),
+                starts_on: db::raw!("(now() at time zone 'Europe/Rome')::date - 30"),
+            })
+            .await
+    })
+    .await
+    .unwrap();
     assert_eq!(app::actions::suspensions::resume_due().await.unwrap(), 2);
     let list = ok(call(
         &ctx,
@@ -2116,20 +2120,21 @@ async fn detrazione_sport_e_verifica_pubblica(app: laravel::Application) {
         .await);
         receipts.push(paid["receipt"]["id"].as_str().unwrap().to_owned());
     }
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let data: Vec<Value> = sqlx::query_scalar(
-        "select data from fiscal_document where id = any($1::uuid[]) order by array_position($1::uuid[], id)",
-    )
-    .bind(&receipts)
-    .fetch_all(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let data: Vec<Value> = tenancy::run(tenant, async || {
+        let mut data = vec![];
+        for receipt in &receipts {
+            data.push(
+                FiscalDocument::find_or_fail(receipt.parse::<uuid::Uuid>().unwrap())
+                    .await?
+                    .data
+                    .expect("la ricevuta ha i dati"),
+            );
+        }
+        Ok::<_, laravel::Error>(data)
+    })
     .await
     .unwrap();
-    tx.rollback().await.unwrap();
     let wording = data[0]["deductions"][0]["wording"]
         .as_str()
         .unwrap_or_default();
@@ -2430,23 +2435,23 @@ async fn detrazione_per_voce_e_ricevuta_riemessa(app: laravel::Application) {
         ),
         (1, json!(15000), json!([new["number"].clone()]))
     );
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let (data, notes): (Value, i64) = sqlx::query_as(
-        "select d.data, (select count(*) from fiscal_document n where n.related_document_id = $2
-                         and n.kind = 'credit_note')
-         from fiscal_document d where d.id = $1::uuid",
-    )
-    .bind(new["id"].as_str().unwrap())
-    .bind(uuid::Uuid::parse_str(&old).unwrap())
-    .fetch_one(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let (data, notes): (Value, u64) = tenancy::run(tenant, async || {
+        let data = FiscalDocument::find_or_fail(
+            new["id"].as_str().unwrap().parse::<uuid::Uuid>().unwrap(),
+        )
+        .await?
+        .data
+        .expect("la ricevuta ha i dati");
+        let notes = FiscalDocument::query()
+            .filter(FiscalDocument::related_document_id.eq(uuid::Uuid::parse_str(&old).unwrap()))
+            .filter(FiscalDocument::kind.eq("credit_note"))
+            .count()
+            .await?;
+        Ok::<_, laravel::Error>((data, notes))
+    })
     .await
     .unwrap();
-    tx.rollback().await.unwrap();
     assert_eq!(notes, 1, "la vecchia ricevuta è stornata per intero");
     assert_eq!(data["receipt"]["replaces"], json!(old_number));
     assert_eq!(
@@ -2499,14 +2504,14 @@ async fn detrazione_per_voce_e_ricevuta_riemessa(app: laravel::Application) {
         empty.body["error"]["code"], "request.invalid",
         "niente da riepilogare"
     );
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let tax: Value =
-        sqlx::query_scalar("select data -> 'tax' from issued_document where id = $1::uuid")
-            .bind(issued.as_str().unwrap())
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    tx.rollback().await.unwrap();
+    let tax: Value = tenancy::run(tenant, async || {
+        let issued =
+            IssuedDocument::find_or_fail(issued.as_str().unwrap().parse::<uuid::Uuid>().unwrap())
+                .await?;
+        Ok::<_, laravel::Error>(issued.data["tax"].clone())
+    })
+    .await
+    .unwrap();
     assert_eq!(
         (tax["total"].clone(), tax["rows"][0]["beneficiary"].clone()),
         (json!(15000), json!("Teo Grest"))
@@ -2693,21 +2698,22 @@ async fn riepilogo_dell_iscrizione_e_addebito_a_mano(app: laravel::Application) 
         Some(json!({"person_id": kid})),
     )
     .await);
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
     let summaries = || async {
-        let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-        let rows: Vec<(String, Value)> = sqlx::query_as(
-            "select recipient, payload from message where template = 'enrollment-summary' order by queued_at",
-        )
-        .fetch_all(&mut *tx)
+        tenancy::run(tenant, async || {
+            Ok::<_, laravel::Error>(
+                Message::query()
+                    .filter(Message::template.eq("enrollment-summary"))
+                    .order_by(Message::queued_at)
+                    .get()
+                    .await?
+                    .into_iter()
+                    .map(|m| (m.recipient, m.payload))
+                    .collect::<Vec<(String, Value)>>(),
+            )
+        })
         .await
-        .unwrap();
-        tx.rollback().await.unwrap();
-        rows
+        .unwrap()
     };
     let sent = summaries().await;
     assert_eq!(sent.len(), 1, "{sent:?} {first}");
@@ -2908,17 +2914,18 @@ async fn pagamento_online_webhook_ripetuti_e_fuori_ordine(app: laravel::Applicat
         .collect();
     assert_eq!(done.len(), 1, "un solo incasso");
     assert!(done[0]["receipt_number"].is_string(), "con la sua ricevuta");
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let fee: i64 = sqlx::query_scalar("select fee_cents from payment where status = 'succeeded'")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    tx.rollback().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let fee = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(
+            Payment::query()
+                .filter(Payment::status.eq("succeeded"))
+                .first_or_fail()
+                .await?
+                .fee_cents,
+        )
+    })
+    .await
+    .unwrap();
     assert_eq!(fee, 180, "commissioni registrate a parte");
     let paid =
         ok(call(&ctx, &c, "GET", &charges_path, None).await)[0]["installments"][0]["paid_cents"]
@@ -2964,15 +2971,14 @@ async fn pagamento_online_webhook_ripetuti_e_fuori_ordine(app: laravel::Applicat
 
     // una sessione mai conclusa scade e la rata torna pagabile; l'esito tardivo (SEPA, webhook
     // fermo) registra l'incasso, senza la rata che intanto un altro pagamento tiene
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query(
-        "update payment set created_at = now() - interval '26 hours' where provider_ref = $1",
-    )
-    .bind(stale["provider_ref"].as_str().unwrap())
-    .execute(&mut *tx)
+    tenancy::run(tenant, async || {
+        Payment::query()
+            .filter(Payment::provider_ref.eq(stale["provider_ref"].as_str().unwrap()))
+            .update_values(values! { created_at: db::raw!("now() - interval '26 hours'") })
+            .await
+    })
     .await
     .unwrap();
-    tx.commit().await.unwrap();
     assert!(app::actions::providers::expire_sessions().await.unwrap() >= 1);
     // `auto` sceglie Stripe solo con un account attivo dell'entità; qui resta il provider finto
     let again = ok(call(
@@ -2995,16 +3001,17 @@ async fn pagamento_online_webhook_ripetuti_e_fuori_ordine(app: laravel::Applicat
         .body["result"],
         "applied"
     );
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let (status, allocated): (String, i64) = sqlx::query_as(
-        "select p.status, (select count(*) from payment_allocation a where a.payment_id = p.id)
-         from payment p where p.provider_ref = $1",
-    )
-    .bind(stale["provider_ref"].as_str().unwrap())
-    .fetch_one(&mut *tx)
+    let (status, allocated): (String, i64) = tenancy::run(tenant, async || {
+        sql::query(
+            "select p.status, (select count(*) from payment_allocation a where a.payment_id = p.id)
+             from payment p where p.provider_ref = $1",
+        )
+        .bind(stale["provider_ref"].as_str().unwrap())
+        .one()
+        .await
+    })
     .await
     .unwrap();
-    tx.rollback().await.unwrap();
     assert_eq!((status.as_str(), allocated), ("succeeded", 0));
 }
 
@@ -3072,19 +3079,8 @@ async fn estratto_conto_abbinato_agli_incassi(app: laravel::Application) {
     let manual = ok(call(&ctx, &c, "POST", "/api/payments", Some(json!({"payer_person_id": people[0].0,
         "method": "bank_transfer", "amount_cents": 4500, "received_on": "2026-11-02", "installment_ids": [people[0].1]}))).await);
 
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let entity: uuid::Uuid =
-        sqlx::query_scalar("select legal_entity_id from section where id = $1::uuid")
-            .bind(&unit)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    tx.rollback().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let entity = crate::common::section_entity(tenant, &unit).await;
     let bank_account = |name: &'static str| {
         let (ctx, c) = (&ctx, &c);
         async move {
@@ -3288,19 +3284,8 @@ async fn chiusura_di_cassa_per_operatore(app: laravel::Application) {
         )
         .await);
     }
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let entity: uuid::Uuid =
-        sqlx::query_scalar("select legal_entity_id from section where id = $1::uuid")
-            .bind(&unit)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    tx.rollback().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let entity = crate::common::section_entity(tenant, &unit).await;
 
     let open = ok(call(
         &ctx,
@@ -3381,22 +3366,29 @@ async fn chiusura_di_cassa_per_operatore(app: laravel::Application) {
         "amount_cents": 3000, "received_on": "2026-11-03", "installment_ids": [rate]})),
     )
     .await);
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    // la rata annullata lascia libero l'incasso, che si rimborsa in parte dalla cassa
-    sqlx::query("delete from payment_allocation where payment_id = $1::uuid")
-        .bind(paid["id"].as_str().unwrap())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    sqlx::query(
-        "insert into refund (payment_id, amount_cents, refunded_on, reason, method, created_by_account_id)
-         select $1::uuid, 1000, current_date, 'Ritiro', 'cash', id from account where email = 'anna@example.org'",
-    )
-    .bind(paid["id"].as_str().unwrap())
-    .execute(&mut *tx)
+    tenancy::run(tenant, async || {
+        // la rata annullata lascia libero l'incasso, che si rimborsa in parte dalla cassa
+        sql::query("delete from payment_allocation where payment_id = $1::uuid")
+            .bind(paid["id"].as_str().unwrap())
+            .exec()
+            .await?;
+        let anna = Account::query()
+            .filter(Account::email.eq("anna@example.org"))
+            .first_or_fail()
+            .await?;
+        create!(Refund {
+            payment_id: paid["id"].as_str().unwrap().parse::<uuid::Uuid>().unwrap(),
+            amount_cents: 1000,
+            refunded_on: app::support::time::from_naive(chrono::Utc::now().date_naive()),
+            reason: "Ritiro",
+            method: "cash",
+            created_by_account_id: anna.id,
+        })
+        .await?;
+        Ok::<_, laravel::Error>(())
+    })
     .await
     .unwrap();
-    tx.commit().await.unwrap();
     let open = ok(call(
         &ctx,
         &c,
@@ -3462,22 +3454,19 @@ async fn bollo_sulle_ricevute_oltre_la_soglia(app: laravel::Application) {
     assert_eq!(virtual_without_text.status, 400);
 
     let (unit, kind) = structure(&ctx, &c).await;
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query(
-        "update legal_entity set stamp_duty = 'virtual',
-                stamp_duty_text = 'Imposta di bollo assolta in modo virtuale, aut. n. 1 del 2026'
-         where id = (select legal_entity_id from section where id = $1::uuid)",
-    )
-    .bind(&unit)
-    .execute(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let entity = crate::common::section_entity(tenant, &unit).await;
+    tenancy::run(tenant, async || {
+        LegalEntity::query()
+            .filter(LegalEntity::id.eq(entity))
+            .update_values(values! {
+                stamp_duty: "virtual",
+                stamp_duty_text: "Imposta di bollo assolta in modo virtuale, aut. n. 1 del 2026",
+            })
+            .await
+    })
     .await
     .unwrap();
-    tx.commit().await.unwrap();
     let offer = ok(call(
         &ctx,
         &c,
@@ -3524,16 +3513,22 @@ async fn bollo_sulle_ricevute_oltre_la_soglia(app: laravel::Application) {
     // sotto la soglia niente bollo, sopra la dicitura dell'entità
     let small = ok(call(&ctx, &c, "POST", "/api/payments", Some(pay(7747))).await);
     let large = ok(call(&ctx, &c, "POST", "/api/payments", Some(pay(10000))).await);
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
     let stamp = |payment: &Value| {
-        sqlx::query_scalar::<_, Value>(
-            "select data -> 'stamp_duty' from fiscal_document where payment_id = $1::uuid",
-        )
-        .bind(payment["id"].as_str().unwrap().to_owned())
+        let payment = payment["id"]
+            .as_str()
+            .unwrap()
+            .parse::<uuid::Uuid>()
+            .unwrap();
+        tenancy::run(tenant, async move || {
+            let document = FiscalDocument::query()
+                .filter(FiscalDocument::payment_id.eq(payment))
+                .first_or_fail()
+                .await?;
+            Ok::<_, laravel::Error>(document.data.unwrap_or_default()["stamp_duty"].clone())
+        })
     };
-    let none: Value = stamp(&small).fetch_one(&mut *tx).await.unwrap();
-    let due: Value = stamp(&large).fetch_one(&mut *tx).await.unwrap();
-    tx.rollback().await.unwrap();
+    let none: Value = stamp(&small).await.unwrap();
+    let due: Value = stamp(&large).await.unwrap();
     assert_eq!(none, Value::Null);
     assert_eq!(
         (due["mode"].clone(), due["amount"].clone()),
@@ -3596,39 +3591,32 @@ async fn webhook_stripe_firmato_e_idempotente(app: laravel::Application) {
         .as_str()
         .unwrap()
         .to_owned();
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
     let run = uuid::Uuid::new_v4().simple().to_string();
     let account = format!("acct_{run}");
     let session = format!("cs_{run}");
     // la sessione come la crea il checkout: incasso in attesa già ripartito sulla rata
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let entity: uuid::Uuid =
-        sqlx::query_scalar("select legal_entity_id from section where id = $1::uuid")
-            .bind(&unit)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    let payment: uuid::Uuid = sqlx::query_scalar(
-        "insert into payment (legal_entity_id, payer_person_id, method, amount_cents, status, provider, provider_ref)
-         values ($1, $2::uuid, 'card', 6000, 'pending', 'stripe', $3) returning id",
-    )
-    .bind(entity)
-    .bind(&ada)
-    .bind(&session)
-    .fetch_one(&mut *tx)
+    let entity = crate::common::section_entity(tenant, &unit).await;
+    tenancy::run(tenant, async || {
+        let payment = create!(Payment {
+            legal_entity_id: entity,
+            payer_person_id: ada.parse::<uuid::Uuid>().unwrap(),
+            method: "card",
+            amount_cents: 6000,
+            status: "pending",
+            provider: "stripe",
+            provider_ref: session.as_str(),
+        })
+        .await?;
+        sql::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2::uuid, 6000)")
+            .bind(payment.id)
+            .bind(&rate)
+            .exec()
+            .await?;
+        Ok::<_, laravel::Error>(())
+    })
     .await
     .unwrap();
-    sqlx::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2::uuid, 6000)")
-        .bind(payment)
-        .bind(&rate)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
     sqlx::query("insert into platform.stripe_account (account_id, tenant_id, legal_entity_id) values ($1, $2, $3)")
         .bind(&account)
         .bind(tenant)
@@ -3700,16 +3688,18 @@ async fn webhook_stripe_firmato_e_idempotente(app: laravel::Application) {
         "con la sua ricevuta"
     );
     // la commissione viene dalla transazione di saldo dell'account collegato
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let fee: i64 = sqlx::query_scalar("select fee_cents from payment where provider = 'stripe'")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let fee = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(
+            Payment::query()
+                .filter(Payment::provider.eq("stripe"))
+                .first_or_fail()
+                .await?
+                .fee_cents,
+        )
+    })
+    .await
+    .unwrap();
     assert_eq!(fee, 87);
 }
 
@@ -3762,20 +3752,10 @@ async fn incasso_stripe_senza_webhook(app: laravel::Application) {
         .as_str()
         .unwrap()
         .to_owned();
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
     let run = uuid::Uuid::new_v4().simple().to_string();
     let account = format!("acct_{run}");
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let entity: uuid::Uuid =
-        sqlx::query_scalar("select legal_entity_id from section where id = $1::uuid")
-            .bind(&unit)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
+    let entity = crate::common::section_entity(tenant, &unit).await;
     // la rata in quattro sessioni: tre in attesa da cinque minuti, una appena aperta; i webhook
     // non sono arrivati
     let sessions = [
@@ -3784,27 +3764,29 @@ async fn incasso_stripe_senza_webhook(app: laravel::Application) {
         (format!("cs_open_{run}"), 5),
         (format!("cs_paid_new_{run}"), 0),
     ];
-    for (session, minutes) in &sessions {
-        let payment: uuid::Uuid = sqlx::query_scalar(
-            "insert into payment (legal_entity_id, payer_person_id, method, amount_cents, status, provider, provider_ref,
-                                  created_at)
-             values ($1, $2::uuid, 'card', 1500, 'pending', 'stripe', $3, now() - make_interval(mins => $4)) returning id",
-        )
-        .bind(entity)
-        .bind(&ada)
-        .bind(session)
-        .bind(minutes)
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-        sqlx::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2::uuid, 1500)")
-            .bind(payment)
-            .bind(&rate)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-    }
-    tx.commit().await.unwrap();
+    tenancy::run(tenant, async || {
+        for (session, minutes) in &sessions {
+            let payment = create!(Payment {
+                legal_entity_id: entity,
+                payer_person_id: ada.parse::<uuid::Uuid>().unwrap(),
+                method: "card",
+                amount_cents: 1500,
+                status: "pending",
+                provider: "stripe",
+                provider_ref: session.as_str(),
+                created_at: laravel::time::Timestamp::now() - (*minutes).minutes(),
+            })
+            .await?;
+            sql::query("insert into payment_allocation (payment_id, installment_id, amount_cents) values ($1, $2::uuid, 1500)")
+                .bind(payment.id)
+                .bind(&rate)
+                .exec()
+                .await?;
+        }
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
     sqlx::query("insert into platform.stripe_account (account_id, tenant_id, legal_entity_id, charges_enabled) values ($1, $2, $3, true)")
         .bind(&account)
         .bind(tenant)
@@ -3824,14 +3806,20 @@ async fn incasso_stripe_senza_webhook(app: laravel::Application) {
         ))];
     let poll = || app::actions::providers::poll_pending(&providers, "localhost", false);
     assert!(poll().await.unwrap() >= 2, "la pagata e la scaduta");
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let mut states: Vec<(String, String, i64)> = sqlx::query_as(
-        "select provider_ref, status, fee_cents::bigint from payment where provider = 'stripe' order by provider_ref",
-    )
-    .fetch_all(&mut *tx)
+    let mut states: Vec<(String, String, i64)> = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(
+            Payment::query()
+                .filter(Payment::provider.eq("stripe"))
+                .order_by(Payment::provider_ref)
+                .get()
+                .await?
+                .into_iter()
+                .map(|p| (p.provider_ref.unwrap_or_default(), p.status, p.fee_cents))
+                .collect(),
+        )
+    })
     .await
     .unwrap();
-    tx.commit().await.unwrap();
     states
         .iter_mut()
         .for_each(|s| s.0 = s.0.replace(&format!("_{run}"), ""));
@@ -3861,22 +3849,18 @@ async fn incasso_stripe_senza_webhook(app: laravel::Application) {
     assert_eq!(paid["provider"], "stripe", "si sa con quale piattaforma");
     assert!(paid["receipt_number"].is_string(), "con la sua ricevuta");
     // un secondo giro non rifà niente di questo ente
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let receipts: i64 =
-        sqlx::query_scalar("select count(*) from fiscal_document where kind = 'receipt'")
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    tx.commit().await.unwrap();
+    let receipts = || {
+        tenancy::run(tenant, async || {
+            FiscalDocument::query()
+                .filter(FiscalDocument::kind.eq("receipt"))
+                .count()
+                .await
+        })
+    };
+    let before = receipts().await.unwrap();
     poll().await.unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let again: i64 =
-        sqlx::query_scalar("select count(*) from fiscal_document where kind = 'receipt'")
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    tx.commit().await.unwrap();
-    assert_eq!(again, receipts);
+    let again = receipts().await.unwrap();
+    assert_eq!(again, before);
 }
 
 #[laravel::test]
@@ -4090,24 +4074,18 @@ async fn erogazione_liberale_con_ricevuta(app: laravel::Application) {
         .session_cookie
         .unwrap();
     let (unit, _) = structure(&ctx, &c).await;
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let entity = crate::common::section_entity(tenant, &unit).await;
+    tenancy::run(tenant, async || {
+        create!(LegalEntityRegistration {
+            legal_entity_id: entity,
+            registry: "runts",
+            number: "123",
+        })
         .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let entity: uuid::Uuid =
-        sqlx::query_scalar("select legal_entity_id from section where id = $1::uuid")
-            .bind(&unit)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    sqlx::query("insert into legal_entity_registration (legal_entity_id, registry, number) values ($1, 'runts', '123')")
-        .bind(entity)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    })
+    .await
+    .unwrap();
     let ada = person(&ctx, &c, "Ada", "1980-01-01").await;
     let give = |method: &str, cents: i64| {
         json!({"legal_entity_id": entity, "donor_person_id": ada, "amount_cents": cents, "method": method,

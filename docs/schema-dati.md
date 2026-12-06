@@ -1,10 +1,10 @@
 # Schema dati
 
 > Versione 0.4 — 01/11/2026
-> §1–§3: migrazione già scritta, [db/migrations/0001_nucleo.sql](../db/migrations/0001_nucleo.sql); in caso di differenze vale l'SQL. Usano i nomi della migrazione: nella `0002` la tabella `activity` diventa `offer` (e `activity_*` → `offer_*`, `activity_id` → `offer_id`) e `person.given_name`/`family_name` diventano `first_name`/`last_name`; il §5 usa già i nomi nuovi.
+> §1–§3: migrazioni già scritte, in [database/migrations](../database/migrations) (schema con `ops/schema-dump.sh`); in caso di differenze valgono le migrazioni. Dal 6/12/2026 i tipi seguono lo standard di Laravel (vedi «Tipi usati» al §5): dove una tabella qui sotto dice ancora `text[]`, `interval`, `tstzrange` o `inet`, la colonna è `jsonb`, un intero con l'unità nel nome, due colonne `starts_at`/`ends_at` o testo. Usano i nomi della migrazione: nella `0002` la tabella `activity` diventa `offer` (e `activity_*` → `offer_*`, `activity_id` → `offer_id`) e `person.given_name`/`family_name` diventano `first_name`/`last_name`; il §5 usa già i nomi nuovi.
 > §4: riepilogo delle estensioni per area, con rimando al §5; indice di copertura al §4.7.
 > §5: **dizionario dei dati** completo (tabelle, campi, tipi, stato) del modello generalizzato. Esempi di configurazione: [esempi-configurazione.md](esempi-configurazione.md).
-> Test: [db/tests/nucleo_test.sql](../db/tests/nucleo_test.sql), eseguiti con `db/test.sh` su PostgreSQL 18 in Docker.
+> Test: `tests/it/schema.rs` (isolamento, audit, nucleo), con `ENV_FILE=.env.testing ops/cargo.sh test --test it schema::`.
 
 ## 1. Convenzioni
 
@@ -22,7 +22,7 @@
 | Ogni **tabella di configurazione** ha `code text` stabile, unico per ente (o per il genitore, §5) | Riferimenti per codice nell'export YAML, negli esempi e nelle condizioni, mai per UUID |
 | Le colonne JSON di **condizione** si chiamano `condition` (o `scope` quando dicono a cosa si applica una regola) e usano la grammatica unica del §1.1 | Un solo linguaggio per requisiti, prezzi, controlli, tariffe, filtri e segmenti, validato da un JSON Schema |
 | Le impostazioni si ereditano fra livelli (§1.2): vince il più specifico, vuoto = eredita | Un ente piccolo non tocca nulla; uno grande cambia solo dove serve |
-| Date di calendario `date`, istanti `timestamptz`; ricorrenze in ora locale (`timestamp`) + Europe/Rome | Le lezioni delle 18:00 restano alle 18:00 dopo il cambio d'ora |
+| Date di calendario `date`, istanti `timestamp` in UTC (come Laravel); ricorrenze in ora locale (`timestamp`) + Europe/Rome | Le lezioni delle 18:00 restano alle 18:00 dopo il cambio d'ora |
 | Nessuno stato economico memorizzato: si calcola (vista `installment_status`) | Nessuna deriva fra "pagato" registrato e pagamenti reali |
 
 Nell'API, ogni richiesta: `BEGIN` → `select set_config('app.tenant_id', $tenant, true)` → query → `COMMIT`. Il tenant viene dal sottodominio, risolto prima dell'autenticazione (§13.3 dell'analisi).
@@ -300,9 +300,9 @@ Elenco completo delle tabelle del modello generalizzato (analisi §17.8), con ca
 |---|---|---|
 | `tenant_id` | `uuid` | Ente proprietario; parte della chiave primaria; default `app_tenant()`; filtrato dalla RLS. Assente solo nelle tabelle `platform.*` |
 | `id` | `uuid` | Identificativo, default `uuidv7()`; chiave primaria `(tenant_id, id)` |
-| `created_at` | `timestamptz` | Momento di creazione |
+| `created_at` | `timestamp` | Momento di creazione |
 
-Tipi usati: `uuid`; `text`; `jsonb`; `bigint` per gli importi in centesimi (suffisso `_cents`); `integer`; `smallint`; `boolean`; `date`; `timestamptz` (istanti); `timestamp` (ora locale Europe/Rome per le ricorrenze); `interval`; `numeric` (quantità non monetarie, es. ore); `daterange` e `tstzrange` (periodi, con i vincoli `EXCLUDE`); `inet`; `bytea` (dati cifrati); `text[]`, `integer[]`, `uuid[]`, `timestamp[]`. I campi `*_i18n` sono `jsonb` `{"it": "…", "en": "…"}`. I riferimenti `*_id` sono FK composite `(tenant_id, *_id)` verso la tabella indicata.
+Tipi usati: `uuid`; `text`; `jsonb`; `bigint` per gli importi in centesimi (suffisso `_cents`); `integer`; `smallint`; `boolean`; `date`; `timestamp` (istanti in UTC, e ora locale Europe/Rome per le ricorrenze); `numeric` (quantità non monetarie, es. ore); `bytea` (dati cifrati); durate in interi con l'unità nel nome (`duration_minutes`, `…_months`); periodi in due colonne `starts_at`/`ends_at` (i vincoli `EXCLUDE` usano `tsrange(starts_at, ends_at)`); IP come testo; elenchi come array `jsonb`. I campi `*_i18n` sono `jsonb` `{"it": "…", "en": "…"}`. I riferimenti `*_id` sono FK composite `(tenant_id, *_id)` verso la tabella indicata.
 
 **Colonne delle tabelle di configurazione** (A4 del controllo del 01/11/2026), sulle tabelle elencate nella sezione YAML di `config_snapshot` (§5.2); dove una tabella le ha già, sono nella sua definizione.
 
@@ -315,7 +315,7 @@ Tipi usati: `uuid`; `text`; `jsonb`; `bigint` per gli importi in centesimi (suff
 
 | Campo | Tipo | Descrizione |
 |---|---|---|
-| `deleted_at` | `timestamptz` | Nel cestino da questo momento; null = riga attiva |
+| `deleted_at` | `timestamp` | Nel cestino da questo momento; null = riga attiva |
 | `deleted_by_account_id` | `uuid` | Chi l'ha eliminata |
 
 Regole del cestino:
@@ -339,7 +339,7 @@ Regole del cestino:
 | `locales` | `text[]` | Lingue attive |
 | `plan` | `text` | Piano di abbonamento (✱ diventerà riferimento a `platform.plan`) |
 | `settings` ✱ | `jsonb` | Impostazioni generali: giorni di conservazione del cestino (30), giorni per annullare una fusione o un import (30 e 14), soglia dell'avviso "un solo amministratore" (2), **altre lingue dei documenti legali** (`legal_extra_locales`, elenco ordinato, es. `[de, lld]`: ricevute, informative e modelli plurilingui, con l'italiano sempre presente e per primo). I tempi di conservazione stanno dentro i limiti di `platform.retention_limit`; i valori predefiniti vengono dal profilo |
-| `created_at` | `timestamptz` | |
+| `created_at` | `timestamp` | |
 
 **`platform.tenant_domain`** · `0005` — Domini dell'ente (analisi §13.13). Il record TXT di verifica è `_verifica.<host>` con valore `gestionale-verifica=<codice>`; un dominio attivo di un altro ente non si può aggiungere, uno non attivo sì con un nuovo codice. Solo i domini propri: i sottodomini della piattaforma vengono dallo slug. Il token di passaggio fra domini sta in `auth_token` con `purpose = 'handoff'` (60 secondi).
 
@@ -350,7 +350,7 @@ Regole del cestino:
 | `kind` | `text` | `platform` (sottodominio) o `custom` |
 | `status` | `text` | `pending`, `active`, `failed`, `disabled` |
 | `verification_token` | `text` | Codice da pubblicare nel record TXT |
-| `verified_at` | `timestamptz` | Verifica riuscita |
+| `verified_at` | `timestamp` | Verifica riuscita |
 | `is_primary` | `boolean` | Dominio principale per link ed email |
 | `landing` | `jsonb` | Pagina d'arrivo (es. prenotazioni di un'unità) |
 | `allow_backoffice` | `boolean` | Back-office raggiungibile da questo dominio |
@@ -362,7 +362,7 @@ Regole del cestino:
 |---|---|---|
 | `tenant_id` | `uuid` | Ente |
 | `origin` | `text` | Origine autorizzata (`https://www.esempio.it`) |
-| `created_at` | `timestamptz` | |
+| `created_at` | `timestamp` | |
 
 **`platform.legal_form`** · migrazione 0009 — Catalogo delle forme giuridiche con le loro capacità.
 
@@ -384,7 +384,7 @@ Regole del cestino:
 | `name_i18n` | `jsonb` | Nome |
 | `config` | `jsonb` | Pacchetto nelle stesse sezioni dell'export YAML (`config_snapshot`): tipi di unità, vocabolario, elenchi, campi, tipi di offerta, regole, documenti, controlli (esempi nel documento [esempi-configurazione](esempi-configurazione.md)). Un profilo distribuito da una Rete non contiene webhook |
 | `owner_tenant_id` | `uuid` | Null = profilo della piattaforma; altrimenti **profilo privato** dell'ente, salvato dalla sua configurazione e visibile solo a lui |
-| `published_at` | `timestamptz` | Pubblicazione |
+| `published_at` | `timestamp` | Pubblicazione |
 
 **`platform.tax_rule`** · `nuova` — Catalogo delle regole fiscali (§8.5).
 
@@ -428,7 +428,7 @@ Regole del cestino:
 | `operator.id`, `email`, `password_hash`, `totp_secret_enc` | `uuid`, `text`, `text`, `bytea` | Operatore con 2FA obbligatoria |
 | `impersonation.operator_id`, `tenant_id` | `uuid` | Chi accede a quale ente |
 | `impersonation.reason`, `requested_by` | `text` | Motivo e richiesta dell'ente |
-| `impersonation.started_at`, `ended_at` | `timestamptz` | Durata |
+| `impersonation.started_at`, `ended_at` | `timestamp` | Durata |
 
 **`platform.access_recovery_request`** · `nuova` — Richiesta di recupero dell'accesso di un ente rimasto senza amministratori. Fuori dalla RLS perché chi la presenta non può entrare nell'ente.
 
@@ -438,13 +438,13 @@ Regole del cestino:
 | `requester_name`, `requester_email`, `requester_tax_code` | `text` | Chi chiede (di norma il nuovo legale rappresentante) |
 | `minutes_file_key`, `identity_file_key` | `text` | Verbale del nuovo direttivo e documento d'identità, in un archivio privato della piattaforma |
 | `status` | `text` | `submitted`, `verifying`, `approved`, `waiting`, `activated`, `rejected` |
-| `verified_by_operator_id`, `verified_at`, `verification_note` | `uuid`, `timestamptz`, `text` | Verifica dell'operatore di piattaforma (anche nell'`audit_log` dell'ente) |
-| `old_admins_notified_at` | `timestamptz` | Avviso ai vecchi amministratori |
-| `activate_after` | `timestamptz` | Fine dell'attesa (es. 7 giorni dopo l'avviso); un vecchio amministratore può opporsi entro questa data |
+| `verified_by_operator_id`, `verified_at`, `verification_note` | `uuid`, `timestamp`, `text` | Verifica dell'operatore di piattaforma (anche nell'`audit_log` dell'ente) |
+| `old_admins_notified_at` | `timestamp` | Avviso ai vecchi amministratori |
+| `activate_after` | `timestamp` | Fine dell'attesa (es. 7 giorni dopo l'avviso); un vecchio amministratore può opporsi entro questa data |
 | `urgency_reason` | `text` | Urgenza documentata che salta l'attesa |
-| `activated_at`, `new_admin_account_id` | `timestamptz`, `uuid` | Attivazione: invito con ruolo di amministratore al nuovo account |
+| `activated_at`, `new_admin_account_id` | `timestamp`, `uuid` | Attivazione: invito con ruolo di amministratore al nuovo account |
 
-**`platform.sms_credit_entry`** · `nuova` — Credito SMS a consumo dell'ente: `tenant_id uuid`, `amount_cents bigint` (positivo ricarica, negativo consumo), `sms_count integer`, `message_batch_ref text` (invio massivo), `at timestamptz`, `note text`. Saldo calcolato; prima di un invio massivo l'interfaccia mostra numero di SMS e costo, e lo blocca se il credito non basta.
+**`platform.sms_credit_entry`** · `nuova` — Credito SMS a consumo dell'ente: `tenant_id uuid`, `amount_cents bigint` (positivo ricarica, negativo consumo), `sms_count integer`, `message_batch_ref text` (invio massivo), `at timestamp`, `note text`. Saldo calcolato; prima di un invio massivo l'interfaccia mostra numero di SMS e costo, e lo blocca se il credito non basta.
 
 **`platform.tenant_key`** · `0004` — Chiavi di cifratura per ente (AES-256-GCM). La chiave dell'ente è cifrata con la chiave della piattaforma (`MASTER_KEY`, solo nell'ambiente dell'applicazione); ogni testo cifrato porta la versione della chiave ed è legato a ente e uso (dati associati, es. `account.totp`), quindi non si decifra se copiato in un altro ente o in un'altra colonna.
 
@@ -467,9 +467,9 @@ Regole del cestino:
 | `account_id` | `text` | Id dell'account esterno; chiave primaria con `provider` |
 | `tenant_id`, `legal_entity_id` | `uuid` | Ente ed entità giuridica |
 | `charges_enabled` | `boolean` | Può incassare |
-| `updated_at` | `timestamptz` | |
+| `updated_at` | `timestamp` | |
 
-**`platform.webhook_event`** · `0001` — Notifiche ricevute dai provider (idempotenza): `provider text`, `event_id text` (chiave con `provider`), `received_at`, `processed_at timestamptz`.
+**`platform.webhook_event`** · `0001` — Notifiche ricevute dai provider (idempotenza): `provider text`, `event_id text` (chiave con `provider`), `received_at`, `processed_at timestamp`.
 
 **`platform.integration_default`** · `nuova` — Impostazioni globali delle integrazioni (analisi §10.5).
 
@@ -489,11 +489,11 @@ Regole del cestino:
 | `tenant_id` | `uuid` | Ente del lavoro (null = piattaforma) |
 | `kind` | `text` | Tipo di lavoro |
 | `payload` | `jsonb` | Dati |
-| `run_at` | `timestamptz` | Quando eseguirlo |
+| `run_at` | `timestamp` | Quando eseguirlo |
 | `attempts`, `max_attempts` | `integer` | Tentativi |
-| `locked_until` | `timestamptz` | Blocco del worker |
+| `locked_until` | `timestamp` | Blocco del worker |
 | `last_error` | `text` | Ultimo errore |
-| `done_at` | `timestamptz` | Completato |
+| `done_at` | `timestamp` | Completato |
 
 ### 5.2 Struttura e configurazione dell'ente
 
@@ -614,7 +614,7 @@ Elenchi con significato per il codice, portati dai profili e modificabili nelle 
 | `webhook_secret_enc` | `bytea` | Segreto delle notifiche del provider per questa configurazione |
 | `active` | `boolean` | In uso. Un'integrazione importata da YAML o da un profilo nasce **sempre** con `active = false` e segreti da compilare |
 | `status` | `text` | `pending`, `verified`, `error` |
-| `last_verified_at` | `timestamptz` | Ultima prova riuscita |
+| `last_verified_at` | `timestamp` | Ultima prova riuscita |
 | `last_error` | `text` | Ultimo errore della prova |
 
 **`branding`** · `0022` — Identità visiva (analisi §20.3). Nella `0022`: una riga per `legal_entity_id`, `logo_sha256` (immagine in `brand_asset`, per impronta e immutabile: finché non c'è `attachment` i byte stanno lì), `primary_color` (contrasto ≥ 3:1 sul bianco) e `secondary_color`; `header` non si ricopia, viene da `legal_entity` e dai suoi registri. Varianti del logo, carattere e variazione per unità arrivano dopo.
@@ -653,7 +653,7 @@ Elenchi con significato per il codice, portati dai profili e modificabili nelle 
 
 Esempio portato dai profili ETS: **"Movimenti per il commercialista"**, su `cash_entry`, filtrabile per periodo, tag, centro di costo, sezione e natura dell'entrata, con colonne vicine al rendiconto per cassa degli ETS (modello D): data, conto di cassa o banca, entrata/uscita, importo, natura, tag, centro di costo, descrizione, documento. È un'esportazione, non un rendiconto generato: il rendiconto lo prepara il commercialista con il suo software.
 
-**`export_run`** · `nuova` — Esecuzioni: `export_template_id`, `requested_by_account_id uuid`, `params jsonb` (valori chiesti), `status text`, `row_count integer`, `file_key text`, `expires_at timestamptz`.
+**`export_run`** · `nuova` — Esecuzioni: `export_template_id`, `requested_by_account_id uuid`, `params jsonb` (valori chiesti), `status text`, `row_count integer`, `file_key text`, `expires_at timestamp`.
 
 **`export_schedule`** · `nuova` — Esportazioni programmate.
 
@@ -662,7 +662,7 @@ Esempio portato dai profili ETS: **"Movimenti per il commercialista"**, su `cash
 | `code` | `text` | Codice |
 | `export_template_id` | `uuid` | Modello |
 | `params` | `jsonb` | Valori fissi dei parametri del modello |
-| `rrule`, `next_run_at` | `text`, `timestamptz` | Ricorrenza |
+| `rrule`, `next_run_at` | `text`, `timestamp` | Ricorrenza |
 | `recipient_account_ids` | `uuid[]` | Destinatari: **solo account dell'ente** con il permesso di vedere quei dati, verificato a ogni esecuzione (un destinatario che lo perde viene saltato, con avviso all'autore). Niente indirizzi liberi |
 | `link_expires_after` | `interval` | Si invia un **link privato a scadenza** (accesso con l'account), mai il file allegato |
 | `active` | `boolean` | |
@@ -671,7 +671,7 @@ Un modello con colonne `special` o `restricted` non si può programmare.
 
 **`tenant_tax_setting`** · `nuova` — Impostazioni fiscali dell'entità (§8.5): `legal_entity_id uuid`, `regime text` (codice di `platform.tax_rule` con `kind = regime`: `l398`, `ets_flat`, `ordinary`…), `enabled_rules text[]`, `texts jsonb` (diciture), `valid_from`, `valid_to date`.
 
-**`tenant_profile`** · `nuova` — Profili applicati all'ente: `profile_code text`, `profile_version integer`, `applied_at timestamptz`, `last_proposal_snapshot_id uuid` (ultima proposta di differenze da una versione nuova del profilo, `config_snapshot`). Applicare un profilo copia la configurazione (§1.2).
+**`tenant_profile`** · `nuova` — Profili applicati all'ente: `profile_code text`, `profile_version integer`, `applied_at timestamp`, `last_proposal_snapshot_id uuid` (ultima proposta di differenze da una versione nuova del profilo, `config_snapshot`). Applicare un profilo copia la configurazione (§1.2).
 
 **`config_snapshot`** · `0025` — Esportazioni e importazioni della configurazione in YAML (permessi `config.export`, `config.import`, solo amministratori).
 
@@ -767,18 +767,18 @@ I profili portano i controlli tipici, tutti a `warn`: certificato scaduto (`enfo
 | `preferred_locale` | `text` | Lingua delle comunicazioni |
 | `custom` ✱ | `jsonb` | Valori dei campi personalizzati |
 | `email_status` ✱ | `text` | `ok`, `soft_bounce` (rimbalzi temporanei, nuovi tentativi), `invalid` (rimbalzo permanente: escluso dagli invii, avviso alla segreteria), `complained` (segnalato come spam: vale come disiscrizione dai messaggi facoltativi) |
-| `email_status_at`, `email_status_detail` ✱ | `timestamptz`, `text` | Ultimo cambio e risposta del server di posta |
+| `email_status_at`, `email_status_detail` ✱ | `timestamp`, `text` | Ultimo cambio e risposta del server di posta |
 | `deceased_on` ✱ | `date` | Data del decesso, impostata a mano con conferma (permesso `person.set_deceased`) |
 | `merged_into_person_id` ✱ | `uuid` | Scheda in cui è stata fusa (`person_merge`); la riga resta per l'annullamento e per i riferimenti storici |
-| `archived_at` | `timestamptz` | Archiviazione |
-| `deleted_at`, `deleted_by_account_id` ✱ | `timestamptz`, `uuid` | Cestino |
+| `archived_at` | `timestamp` | Archiviazione |
+| `deleted_at`, `deleted_by_account_id` ✱ | `timestamp`, `uuid` | Cestino |
 | ~~`notes`~~ ✱ | | Sostituito da `person_note`; il testo esistente diventa la prima nota |
 
 Ricerca globale: nessuna tabella propria. Indici trigram (`pg_trgm`) su nome e cognome, indici su CF, email, telefono; la stessa barra cerca anche `membership.member_number`, `card.card_number` e il numero di `fiscal_document`. I risultati passano dalla RLS e dagli ambiti dei ruoli. La **cronologia** della persona è una vista che unisce `person_note`, iscrizioni, pagamenti, messaggi, `membership_status_change`, documenti e presenze in sintesi.
 
 **Decesso** (`person.deceased_on`): nella stessa operazione si chiudono il rapporto di socio (`end_reason = death`, stato manuale `deceased`), le tutele in cui la persona è tutore (`guardianship.end_reason = death`, con avviso per indicare un altro tutore dei figli minori), le deleghe (`person_relation.valid_to`), l'account (`status = disabled`); si fermano comunicazioni e solleciti; si segnalano beni in consegna e addebiti aperti, mai sollecitati. Il rimborso agli eredi è un'operazione manuale. Annullabile: le scritture dell'operazione hanno lo stesso `audit_log.operation_id` e si ripristinano dai valori `before`.
 
-**`person_note`** · migrazioni 0011 e 0016 (`role`: solo chi ha il ruolo oggi, scelto fra i ruoli dell'autore) — Note datate della cronologia: `person_id uuid`, `author_account_id uuid`, `body text`, `visibility text` (`staff` tutti gli operatori che vedono la persona, `role` solo un ruolo, `author` solo l'autore), `role_id uuid` (per `role`), `pinned boolean`, `updated_at timestamptz`.
+**`person_note`** · migrazioni 0011 e 0016 (`role`: solo chi ha il ruolo oggi, scelto fra i ruoli dell'autore) — Note datate della cronologia: `person_id uuid`, `author_account_id uuid`, `body text`, `visibility text` (`staff` tutti gli operatori che vedono la persona, `role` solo un ruolo, `author` solo l'autore), `role_id uuid` (per `role`), `pinned boolean`, `updated_at timestamp`.
 
 **`person_merge`** · `nuova` — Fusione di due schede doppie (permesso `person.merge`).
 
@@ -787,9 +787,9 @@ Ricerca globale: nessuna tabella propria. Indici trigram (`pg_trgm`) su nome e c
 | `kept_person_id`, `merged_person_id` | `uuid` | Scheda principale e scheda fusa |
 | `resolution` | `jsonb` | Scelte campo per campo, anche dei campi personalizzati, con i valori di entrambe le schede |
 | `operation_id` | `uuid` | Operazione nell'`audit_log`: elenca le righe spostate (account, tutele, iscrizioni, pagamenti, consensi, documenti, presenze, beni) con i valori precedenti |
-| `merged_by_account_id`, `merged_at` | `uuid`, `timestamptz` | Chi e quando |
-| `undo_until` | `timestamptz` | Annullabile fino a questa data (`platform.tenant.settings`) |
-| `undone_at`, `undone_by_account_id` | `timestamptz`, `uuid` | Annullamento |
+| `merged_by_account_id`, `merged_at` | `uuid`, `timestamp` | Chi e quando |
+| `undo_until` | `timestamp` | Annullabile fino a questa data (`platform.tenant.settings`) |
+| `undone_at`, `undone_by_account_id` | `timestamp`, `uuid` | Annullamento |
 
 Lo spostamento avviene in una funzione `SECURITY DEFINER` (le tabelle in sola aggiunta come `consent` non sono modificabili dall'API). Con due rapporti di socio aperti resta il numero più vecchio; l'altro si chiude con `end_reason = merge` e nota. I documenti fiscali non si toccano: conservano la loro copia dei dati. L'audit resta sull'id originale.
 
@@ -816,21 +816,21 @@ Lo spostamento avviene in una funzione `SECURITY DEFINER` (le tabelle in sola ag
 | `totp_secret_enc` | `bytea` | Segreto 2FA cifrato |
 | `locale` | `text` | Lingua dell'interfaccia |
 | `status` | `text` | `invited`, `active`, `disabled` |
-| `email_verified_at`, `last_login_at` | `timestamptz` | |
+| `email_verified_at`, `last_login_at` | `timestamp` | |
 
-**`session`** · `0001` — Sessioni di accesso: `account_id uuid`, `token_hash bytea` (unico), `expires_at`, `last_seen_at timestamptz`, `ip inet`, `user_agent text`.
+**`session`** · `0001` — Sessioni di accesso: `account_id uuid`, `token_hash bytea` (unico), `expires_at`, `last_seen_at timestamp`, `ip inet`, `user_agent text`.
 
-**`auth_token`** · `0003` — Token monouso legati a un account: `account_id uuid`, `purpose text` (`password_reset` 1 ora, `magic_link` 15 minuti, `invite` 7 giorni), `token_hash bytea` (unico, solo hash), `expires_at`, `used_at timestamptz`. Un nuovo token dello stesso tipo invalida i precedenti; oltre 3 richieste in 15 minuti per account non partono altre email. Il link con il token sta nel `payload` del messaggio (chiave `secret_link`) solo finché il worker non lo invia.
+**`auth_token`** · `0003` — Token monouso legati a un account: `account_id uuid`, `purpose text` (`password_reset` 1 ora, `magic_link` 15 minuti, `invite` 7 giorni), `token_hash bytea` (unico, solo hash), `expires_at`, `used_at timestamp`. Un nuovo token dello stesso tipo invalida i precedenti; oltre 3 richieste in 15 minuti per account non partono altre email. Il link con il token sta nel `payload` del messaggio (chiave `secret_link`) solo finché il worker non lo invia.
 
 **`login_attempt`** · `0003` — Accessi falliti per email (minuscolo), `at`, `ip`: dopo 5 in 15 minuti l'accesso con quell'email si sospende (`auth.too_many_attempts`); un accesso riuscito o una nuova password li azzerano.
 
 **`recovery_code`** · `0004` — Codici di recupero della verifica in due passaggi: `account_id`, `code_hash bytea` (SHA-256 del codice normalizzato), `used_at`. Dieci per account, mostrati una sola volta; rigenerarli invalida i precedenti.
 
-Colonne `0004` su `account`: `totp_enabled_at timestamptz` (verifica attiva), `totp_last_step bigint` (ultimo intervallo di 30 secondi usato: un codice non vale due volte); `totp_secret_enc` è cifrato con la chiave dell'ente. Su `platform.tenant`: `require_staff_2fa boolean` (predefinito `true`): chi ha un ruolo deve attivare la verifica e, finché non lo fa, l'API risponde solo a `/me`, `/auth/logout` e `/auth/2fa/*`.
+Colonne `0004` su `account`: `totp_enabled_at timestamp` (verifica attiva), `totp_last_step bigint` (ultimo intervallo di 30 secondi usato: un codice non vale due volte); `totp_secret_enc` è cifrato con la chiave dell'ente. Su `platform.tenant`: `require_staff_2fa boolean` (predefinito `true`): chi ha un ruolo deve attivare la verifica e, finché non lo fa, l'API risponde solo a `/me`, `/auth/logout` e `/auth/2fa/*`.
 
-**`account_passkey`** · migrazione 0007 — Passkey WebAuthn di un account: `account_id uuid`, `credential_id bytea` (unico per ente), `credential jsonb` (la credenziale di webauthn-rs: chiave pubblica e contatore, nessun segreto), `name text` (es. "Telefono"), `created_at`, `last_used_at timestamptz`. La passkey è legata al dominio su cui è stata creata. Le cerimonie in corso stanno in **`webauthn_challenge`** (`account_id` facoltativo, `purpose` `register`/`login`, `state jsonb`, `expires_at` a 5 minuti), cancellate all'uso.
+**`account_passkey`** · migrazione 0007 — Passkey WebAuthn di un account: `account_id uuid`, `credential_id bytea` (unico per ente), `credential jsonb` (la credenziale di webauthn-rs: chiave pubblica e contatore, nessun segreto), `name text` (es. "Telefono"), `created_at`, `last_used_at timestamp`. La passkey è legata al dominio su cui è stata creata. Le cerimonie in corso stanno in **`webauthn_challenge`** (`account_id` facoltativo, `purpose` `register`/`login`, `state jsonb`, `expires_at` a 5 minuti), cancellate all'uso.
 
-**`account_identity`** · migrazione 0018 (con `platform.sso_state`: stato monouso di 10 minuti con nonce e PKCE, fuori dalla RLS perché il ritorno arriva sull'indirizzo unico della piattaforma) — Identità SSO esterne collegate a un account: `account_id uuid`, `provider text` (`google`, `microsoft`), `subject text` (unico per provider nell'ente), `email text`, `linked_at timestamptz`.
+**`account_identity`** · migrazione 0018 (con `platform.sso_state`: stato monouso di 10 minuti con nonce e PKCE, fuori dalla RLS perché il ritorno arriva sull'indirizzo unico della piattaforma) — Identità SSO esterne collegate a un account: `account_id uuid`, `provider text` (`google`, `microsoft`), `subject text` (unico per provider nell'ente), `email text`, `linked_at timestamp`.
 
 **`guardianship`** · `0001*` — Tutela fra persone, con permessi.
 
@@ -850,7 +850,7 @@ Colonne `0004` su `account`: `totp_enabled_at timestamptz` (verifica attiva), `t
 |---|---|---|
 | `ward_person_id`, `guardian_person_id` | `uuid` | Minore e tutore (con `guardianship.can_sign`) |
 | `subject_table`, `subject_id` | `text`, `uuid` | Cosa si firma: `enrollment`, `issued_document`, `notice` (per l'informativa il consenso nasce in `consent` quando la regola è soddisfatta) |
-| `signed_by_account_id`, `signed_at` | `uuid`, `timestamptz` | Account del tutore, oppure della segreteria per un modulo cartaceo |
+| `signed_by_account_id`, `signed_at` | `uuid`, `timestamp` | Account del tutore, oppure della segreteria per un modulo cartaceo |
 | `method` | `text` | `portal`, `otp`, `paper`, `desk` |
 | `declares_other_agrees` | `boolean` | Con la regola `one_with_declaration`: dichiarazione che l'altro tutore è d'accordo |
 | `ip`, `user_agent` | `inet`, `text` | Prova dell'accettazione online |
@@ -914,7 +914,7 @@ Documento scaduto o mancante: requisito sull'offerta (`person.has_valid_document
 | `status` | `text` | `uploaded`, `verified`, `rejected` |
 | `rejection_reason` | `text` | |
 | `uploaded_by_account_id`, `verified_by_account_id` | `uuid` | Chi ha caricato e verificato |
-| `verified_at` | `timestamptz` | |
+| `verified_at` | `timestamp` | |
 
 ### 5.4 Ruoli e permessi
 
@@ -941,7 +941,7 @@ Quali ruoli concede una carica lo dice l'elenco di opzioni delle cariche (`optio
 | Campo | Tipo | Descrizione |
 |---|---|---|
 | `legal_entity_id`, `person_id` | `uuid` | Entità e richiedente |
-| `submitted_at` | `timestamptz` | |
+| `submitted_at` | `timestamp` | |
 | `submitted_by_account_id` | `uuid` | Chi l'ha inviata (anche il tutore) |
 | `status` | `text` | `pending`, `approved`, `rejected`, `withdrawn` |
 | `decided_on` | `date` | Data della decisione |
@@ -1011,7 +1011,7 @@ La morosità è uno strumento, non una regola: la piattaforma propone l'elenco d
 
 Modificare le regole richiede l'**anteprima** di chi cambia stato (quanti e chi, con lo stato prima e dopo); i cambi conseguenti si registrano con motivo "modifica della regola" e, se c'è un'assemblea convocata, la piattaforma avvisa che l'elenco degli aventi diritto al voto può cambiare.
 
-**`membership_status_change`** · `0027` — Storico degli stati: `membership_id uuid`, `from_code`, `to_code text`, `changed_at timestamptz`, `by_account_id uuid` (null = calcolo automatico), `reason text`, `ref text` (delibera).
+**`membership_status_change`** · `0027` — Storico degli stati: `membership_id uuid`, `from_code`, `to_code text`, `changed_at timestamp`, `by_account_id uuid` (null = calcolo automatico), `reason text`, `ref text` (delibera).
 
 **`affiliation_body`** · `0001` — Ente di affiliazione: `code`, `name text`, `kind text` (`fsn`, `dsa`, `eps`, `national_network`, `other`).
 
@@ -1072,7 +1072,7 @@ Le colonne di regola (`refund_policy`, `suspension_policy`, `guardian_signature_
 | `status` | `text` | `draft`, `published`, `closed`, `archived` |
 | `custom` ✱ | `jsonb` | Campi personalizzati dell'offerta |
 | `refund_policy`, `suspension_policy`, `guardian_signature_rule`, `occurrence_states`, `occurrence_policy`, `attendance_states`, `dunning_policy` ✱ | `jsonb` (`text` la firma) | Sostituiscono quelle del tipo di offerta per questa offerta (null = eredita, §1.2) |
-| `deleted_at`, `deleted_by_account_id` ✱ | `timestamptz`, `uuid` | Cestino |
+| `deleted_at`, `deleted_by_account_id` ✱ | `timestamp`, `uuid` | Cestino |
 | ~~`kind`, `min_birth_year`, `max_birth_year`, `requires_membership`, `required_medical`, `enrollment_opens_at`, `enrollment_closes_at`~~ ✱ | | Sostituiti da `offer_type`, `requirement_rule`, `enrollment_windows` |
 
 **`requirement_rule`** · `0029` — Requisiti componibili di un tipo di offerta, di un'offerta o di un tipo di rapporto.
@@ -1116,16 +1116,16 @@ Le colonne di regola (`refund_policy`, `suspension_policy`, `guardian_signature_
 | `participant_category` ✱ | `text` | Categoria dall'elenco `participant_categories` (es. animatore, ragazzo), scelta o calcolata (§5.2); distinta dalla categoria di socio |
 | `parent_enrollment_id` ✱ | `uuid` | Biglietto o iscrizione principale di un add-on (`offer_addon`) |
 | `enrolled_by_account_id` | `uuid` | Chi ha iscritto |
-| `expires_at` ✱ | `timestamptz` | Scadenza se non pagata  |
+| `expires_at` ✱ | `timestamp` | Scadenza se non pagata  |
 | `custom` ✱ | `jsonb` | Risposte del modulo (campi personalizzati dell'iscrizione) |
-| `waitlisted_at`, `activated_at`, `withdrawn_at` | `timestamptz` | |
+| `waitlisted_at`, `activated_at`, `withdrawn_at` | `timestamp` | |
 | `withdrawal_reason` | `text` | |
 | `ended_on` ✱ | `date` | Data di efficacia del ritiro o del trasferimento: le rate non pagate che scadono dopo si annullano |
 | `transferred_from_enrollment_id` ✱ | `uuid` | Iscrizione d'origine di un trasferimento (cambio di gruppo, corso o sezione) |
 | `suspended_from`, `suspended_until`, `suspension_reason` ✱ | `date`, `date`, `text` | Sospensione in corso (fine facoltativa; motivo da elenco); lo storico è in `enrollment_change` |
-| `deleted_at`, `deleted_by_account_id` ✱ | `timestamptz`, `uuid` | Cestino |
+| `deleted_at`, `deleted_by_account_id` ✱ | `timestamp`, `uuid` | Cestino |
 
-**`enrollment_option`** · `0029` — Scelte dell'iscrizione: `enrollment_id`, `offer_option_choice_id uuid`, `quantity smallint`, `removed_at timestamptz` e `enrollment_change_id uuid` (scelta tolta o aggiunta da una modifica: lo storico resta).
+**`enrollment_option`** · `0029` — Scelte dell'iscrizione: `enrollment_id`, `offer_option_choice_id uuid`, `quantity smallint`, `removed_at timestamp` e `enrollment_change_id uuid` (scelta tolta o aggiunta da una modifica: lo storico resta).
 
 **`enrollment_change`** · `nuova` — Ritiro, modifica, trasferimento, sospensione o ripresa di un'iscrizione, dalla segreteria o richiesta dal portale (richiesta → approvazione).
 
@@ -1144,7 +1144,7 @@ Le colonne di regola (`refund_policy`, `suspension_policy`, `guardian_signature_
 | `override_reason` | `text` | Obbligatorio se il definitivo diverso dal proposto |
 | `settlement` | `text` | Esito della differenza: `charge`, `credit`, `bank_transfer`, `provider`, `none` |
 | `charge_id`, `refund_id`, `prepaid_entry_id` | `uuid` | Addebito, rimborso o credito generati |
-| `decided_by_account_id`, `decided_at` | `uuid`, `timestamptz` | Approvazione (`enrollment.withdraw`; `refund.approve` se esce denaro) |
+| `decided_by_account_id`, `decided_at` | `uuid`, `timestamp` | Approvazione (`enrollment.withdraw`; `refund.approve` se esce denaro) |
 
 Come si applica: le rate interessate non si modificano, si annullano (`installment.cancelled_at`) e se ne creano di nuove, solo al posto di quelle non pagate; le allocazioni dei pagamenti passano alle rate nuove; una rettifica (`charge_adjustment.kind` `withdrawal`, `modification`, `transfer`, `suspension`) porta il dovuto al nuovo importo. Se l'incassato supera il nuovo dovuto, l'eccedenza diventa `refund` (anche verso il credito) con un documento di storno collegato alla ricevuta. Il **trasferimento** chiude l'iscrizione (`transferred`, `ended_on`) e apre la nuova con `transferred_from_enrollment_id`; le assegnazioni e le occorrenze future passano alla nuova offerta, quelle passate restano; i requisiti della nuova offerta danno avvisi; la tessera federale della nuova sezione resta un promemoria. Il trascinamento fra gruppi apre la stessa operazione. La **sospensione** esclude dal registro, dalle convocazioni e dalle comunicazioni del gruppo nel periodo, secondo `offer_type.suspension_policy`.
 
@@ -1152,11 +1152,11 @@ Come si applica: le rate interessate non si modificano, si annullano (`installme
 
 **`quota`**, **`quota_member`** · `nuova` — Contingenti condivisi: `code`, `name text`, `capacity integer`; membri `quota_id`, `offer_id` o `offer_option_choice_id uuid`.
 
-**`voucher`** · `nuova` — Codici: `code text`, `effect jsonb` (sconto, sblocco, riserva), `max_uses integer`, `used integer`, `valid_from`, `valid_to timestamptz`, `scope jsonb` (condizione, grammatica §1.1, nel contesto dell'iscrizione o della prenotazione).
+**`voucher`** · `nuova` — Codici: `code text`, `effect jsonb` (sconto, sblocco, riserva), `max_uses integer`, `used integer`, `valid_from`, `valid_to timestamp`, `scope jsonb` (condizione, grammatica §1.1, nel contesto dell'iscrizione o della prenotazione).
 
-**`cart_hold`** · `nuova` — Posti trattenuti nel checkout: `offer_id`, `offer_option_choice_id uuid`, `quantity integer`, `token text`, `expires_at timestamptz` (ora + `offer.hold_minutes`, o `booking_rule.params.hold_minutes` per le prenotazioni).
+**`cart_hold`** · `nuova` — Posti trattenuti nel checkout: `offer_id`, `offer_option_choice_id uuid`, `quantity integer`, `token text`, `expires_at timestamp` (ora + `offer.hold_minutes`, o `booking_rule.params.hold_minutes` per le prenotazioni).
 
-**`pass`**, **`pass_use`** · `nuova` — Carnet, pacchetti e abbonamenti (analisi M9, §18.1), venduti come iscrizione a un'offerta: `enrollment_id`, `person_id uuid`, `units_total integer` (ingressi; null = abbonamento a tempo), `valid_from`, `valid_to date`, `scope jsonb` (condizione, grammatica §1.1: spazi, offerte, fasce su cui vale); usi `pass_id`, `booking_id` o `occurrence_id` o `checkin_id uuid`, `units smallint`, `used_at timestamptz`. Ingressi residui calcolati, non memorizzati.
+**`pass`**, **`pass_use`** · `nuova` — Carnet, pacchetti e abbonamenti (analisi M9, §18.1), venduti come iscrizione a un'offerta: `enrollment_id`, `person_id uuid`, `units_total integer` (ingressi; null = abbonamento a tempo), `valid_from`, `valid_to date`, `scope jsonb` (condizione, grammatica §1.1: spazi, offerte, fasce su cui vale); usi `pass_id`, `booking_id` o `occurrence_id` o `checkin_id uuid`, `units smallint`, `used_at timestamp`. Ingressi residui calcolati, non memorizzati.
 
 ### 5.7 Prezzi, addebiti, pagamenti, documenti fiscali
 
@@ -1221,11 +1221,11 @@ Come si applica: le rate interessate non si modificano, si annullano (`installme
 | `applied_rules` ✱ | `jsonb` | Regole di prezzo applicate |
 | `enrollment_change_id` ✱ | `uuid` | Differenza nata da una modifica o da un trasferimento |
 | `created_by_account_id` | `uuid` | |
-| `cancelled_at`, `cancel_reason` | `timestamptz`, `text` | Annullo |
+| `cancelled_at`, `cancel_reason` | `timestamp`, `text` | Annullo |
 
 **`charge_adjustment`** · `0001*` — Rettifica: `charge_id uuid`, `kind text` (`discount`, `surcharge`, `write_off`, ✱ `withdrawal`, `modification`, `transfer`, `suspension`, `late_fee` per la mora della `dunning_policy`), `amount_cents bigint` (negativo = riduzione), `reason text`, `created_by_account_id uuid`, ✱ `enrollment_change_id uuid`.
 
-**`installment`** · `0001*` — Rata: `charge_id uuid`, `seq smallint`, `due_date date`, `amount_cents bigint`, ✱ `cancelled_at timestamptz`, `cancel_reason text`, `enrollment_change_id uuid` (rata annullata da ritiro, modifica, trasferimento o sospensione; le rate si annullano e si ricreano, mai si modificano). Stato calcolato dalla vista `installment_status`. La regola dell'API diventa: somma delle rate non annullate = listino + rettifiche.
+**`installment`** · `0001*` — Rata: `charge_id uuid`, `seq smallint`, `due_date date`, `amount_cents bigint`, ✱ `cancelled_at timestamp`, `cancel_reason text`, `enrollment_change_id uuid` (rata annullata da ritiro, modifica, trasferimento o sospensione; le rate si annullano e si ricreano, mai si modificano). Stato calcolato dalla vista `installment_status`. La regola dell'API diventa: somma delle rate non annullate = listino + rettifiche.
 
 **`payment_method_setting`** · `nuova` — Metodi di pagamento offerti per entità (§10.4): `legal_entity_id uuid`, `provider text`, `methods text[]`, `is_default boolean`. Credenziali e account stanno in `integration_setting`.
 
@@ -1255,7 +1255,7 @@ Come si applica: le rate interessate non si modificano, si annullano (`installme
 | `prepaid_entry.origin` | `text` | `prepaid` (ricarica), `refund` (rimborso in credito), `transfer`, `modification`, `manual`, `import`, `use`, `expiry` |
 | `prepaid_entry.payment_id`, `refund_id`, `enrollment_change_id` | `uuid` | Incasso della ricarica o pagamento con metodo `credit`; rimborso o modifica che l'ha generato |
 | `prepaid_entry.expires_on` | `date` | Scadenza facoltativa dei movimenti positivi; alla scadenza un movimento `expiry` azzera il residuo |
-| `prepaid_entry.at`, `note`, `created_by_account_id` | `timestamptz`, `text`, `uuid` | |
+| `prepaid_entry.at`, `note`, `created_by_account_id` | `timestamp`, `text`, `uuid` | |
 
 Saldo calcolato dai movimenti, mai negativo (l'API blocca la riga del conto nella transazione dell'uso). Il credito si usa come metodo di pagamento (`payment.method = credit`) su addebiti futuri; uso e rimborso in credito non muovono denaro e non generano `cash_entry`.
 
@@ -1317,13 +1317,13 @@ Saldo calcolato dai movimenti, mai negativo (l'API blocca la riga del conto nell
 | `origin` | `text` | `schedule` (generata dal calendario), `recovery` (recupero), `extra` (lezione aggiuntiva creata dal maestro, analisi §15.4.1), `appointment` (creata da una prenotazione su appuntamento) |
 | `booking_id` | `uuid` | Prenotazione su appuntamento che l'ha creata: entra nel calendario dello staff, nel registro e nel riepilogo dei compensi |
 | `created_by_person_id` | `uuid` | Chi ha creato una lezione `recovery` o `extra` |
-| `starts_at`, `ends_at` | `timestamptz` | Orario |
+| `starts_at`, `ends_at` | `timestamp` | Orario |
 | `staff_person_id`, `space_id` | `uuid` | Chi e dove |
 | `state` | `text` | Stato configurato nel tipo di offerta (`occurrence_states`); il recupero si indica con `origin`, non con uno stato |
 | `recovers_occurrence_id` | `uuid` | Occorrenza che recupera |
 | `content` | `jsonb` | Argomento, compiti, nota per la famiglia (campi attivabili) |
 | `private_note` | `text` | Nota visibile solo allo staff e al responsabile |
-| `locked_at` | `timestamptz` | Chiusura delle modifiche (il "registro chiuso dopo N giorni" è un `consistency_check` con `enforce_on: [register]`) |
+| `locked_at` | `timestamp` | Chiusura delle modifiche (il "registro chiuso dopo N giorni" è un `consistency_check` con `enforce_on: [register]`) |
 | `custom` | `jsonb` | Campi personalizzati dell'occorrenza (es. brani provati, km della trasferta) |
 
 Vincoli `EXCLUDE` su `(staff_person_id, intervallo)` e, tramite `space_occupation`, sullo spazio.
@@ -1339,8 +1339,8 @@ Vincoli `EXCLUDE` su `(staff_person_id, intervallo)` e, tramite `space_occupatio
 | `proposed_slots` | `jsonb` | Uno o più orari proposti, con aula |
 | `approval` | `text` | `office` (segreteria) o `family` (la famiglia sceglie un orario) |
 | `status` | `text` | `pending`, `approved`, `rejected`, `expired` |
-| `chosen_slot`, `decided_by_person_id`, `decided_at` | `jsonb`, `uuid`, `timestamptz` | Esito |
-| `expires_at` | `timestamptz` | Senza risposta entro la scadenza la lezione resta all'orario originale |
+| `chosen_slot`, `decided_by_person_id`, `decided_at` | `jsonb`, `uuid`, `timestamp` | Esito |
+| `expires_at` | `timestamp` | Senza risposta entro la scadenza la lezione resta all'orario originale |
 
 **`recovery_credit`** · `nuova` — Diritto al recupero di un allievo: alimenta il contatore dei recuperi.
 
@@ -1364,15 +1364,15 @@ Vincoli `EXCLUDE` su `(staff_person_id, intervallo)` e, tramite `space_occupatio
 |---|---|---|
 | `space_id` | `uuid` | Spazio principale; vuoto per un appuntamento senza spazio |
 | `offer_id` | `uuid` | Servizio su appuntamento (`offer_type.delivery = appointment`); null = prenotazione di uno spazio |
-| `starts_at`, `ends_at` | `timestamptz` | Orario |
+| `starts_at`, `ends_at` | `timestamp` | Orario |
 | `person_id` | `uuid` | Prenotante (anche esterno senza account) |
 | `party_size` | `integer` | Numero di persone dichiarato, fra `party_min` e `party_max` dello spazio |
-| `participants_due_at` | `timestamptz` | Termine per completare l'elenco dei partecipanti (`booking_participant`), calcolato dalle regole dello spazio |
+| `participants_due_at` | `timestamp` | Termine per completare l'elenco dei partecipanti (`booking_participant`), calcolato dalle regole dello spazio |
 | `custom` | `jsonb` | Campi personalizzati della prenotazione |
 | `rate_applied` | `jsonb` | Tariffa e versione applicate, variabili usate e descrizione del calcolo |
 | `status` | `text` | `held`, `confirmed`, `cancelled`, `no_show` |
 | `charge_id` | `uuid` | Addebito |
-| `deleted_at`, `deleted_by_account_id` | `timestamptz`, `uuid` | Cestino |
+| `deleted_at`, `deleted_by_account_id` | `timestamp`, `uuid` | Cestino |
 
 Scelta: `booking.space_id` **resta** come spazio principale (compatibile con le prenotazioni di un solo spazio, il caso più frequente); `booking_resource` contiene le altre risorse.
 
@@ -1405,7 +1405,7 @@ Scelta: `booking.space_id` **resta** come spazio principale (compatibile con le 
 | `contact` | `jsonb` | Dati facoltativi attivati dallo spazio: data di nascita, email, telefono, codice fiscale |
 | `custom` | `jsonb` | Campi personalizzati del partecipante |
 | `share_charge_id` | `uuid` | Addebito della sua parte, con la quota divisa |
-| `checked_in_at` | `timestamptz` | Presenza all'ingresso |
+| `checked_in_at` | `timestamp` | Presenza all'ingresso |
 | `purge_after` | `date` | Data di cancellazione dei dati per i non soci; resta la sola riga anonima per il conteggio |
 
 Il numero di righe non supera `booking.party_size`; aggiungere una riga oltre il numero aggiorna `party_size` e il prezzo, se ancora entro il termine e il massimo dello spazio.
@@ -1423,17 +1423,17 @@ Il numero di righe non supera `booking.party_size`; aggiungere una riga oltre il
 | `status` | `text` | `draft`, `published`, `done`, `cancelled` |
 | `custom` | `jsonb` | Campi personalizzati |
 
-**`event_date`** · `nuova` — Date: `event_id uuid`, `starts_at`, `ends_at timestamptz`, `space_id uuid`, `address text`.
+**`event_date`** · `nuova` — Date: `event_id uuid`, `starts_at`, `ends_at timestamp`, `space_id uuid`, `address text`.
 
 **`event_partner`** · `nuova` — Partner: `event_id`, `organization_id uuid`, `tasks text`.
 
-**`checkin_list`**, **`checkin`** · `nuova` — Liste di accesso (`code`, `event_id`, `name`, `offer_ids uuid[]`, `allow_offline boolean`) e passaggi (`checkin_list_id`, `enrollment_id uuid`, `at timestamptz`, `direction text`, `by_account_id uuid`, `checkin_access_id uuid`, ✱ `device_id uuid`, `synced_at timestamptz`: null per i passaggi registrati online; `conflict text`: `duplicate` se lo stesso biglietto è passato da due dispositivi offline, segnalato e non annullato).
+**`checkin_list`**, **`checkin`** · `nuova` — Liste di accesso (`code`, `event_id`, `name`, `offer_ids uuid[]`, `allow_offline boolean`) e passaggi (`checkin_list_id`, `enrollment_id uuid`, `at timestamp`, `direction text`, `by_account_id uuid`, `checkin_access_id uuid`, ✱ `device_id uuid`, `synced_at timestamp`: null per i passaggi registrati online; `conflict text`: `duplicate` se lo stesso biglietto è passato da due dispositivi offline, segnalato e non annullato).
 
-**`checkin_device`** · `nuova` — Check-in offline (analisi §18.1): dispositivo che scarica la lista per lavorare senza rete. `checkin_list_id`, `checkin_access_id uuid`, `label text`, `snapshot_at timestamptz` (copia della lista con i codici dei biglietti firmati, senza altri dati personali), `last_sync_at timestamptz`, `revoked_at timestamptz`. I passaggi offline si caricano alla riconnessione con l'istante originale.
+**`checkin_device`** · `nuova` — Check-in offline (analisi §18.1): dispositivo che scarica la lista per lavorare senza rete. `checkin_list_id`, `checkin_access_id uuid`, `label text`, `snapshot_at timestamp` (copia della lista con i codici dei biglietti firmati, senza altri dati personali), `last_sync_at timestamp`, `revoked_at timestamp`. I passaggi offline si caricano alla riconnessione con l'istante originale.
 
-**`checkin_access`** · `nuova` — Accesso temporaneo dello staff degli eventi, solo check-in, senza account: `checkin_list_id uuid`, `label text` (es. "Cassa ingresso nord"), `code_hash bytea` (link o codice salvato solo come hash), `valid_from`, `valid_until timestamptz`, `created_by_account_id uuid`, `revoked_at timestamptz`.
+**`checkin_access`** · `nuova` — Accesso temporaneo dello staff degli eventi, solo check-in, senza account: `checkin_list_id uuid`, `label text` (es. "Cassa ingresso nord"), `code_hash bytea` (link o codice salvato solo come hash), `valid_from`, `valid_until timestamp`, `created_by_account_id uuid`, `revoked_at timestamp`.
 
-**`competition_result`** · `nuova` · tolte le gare il 5/11/2026 (migrazione `0160_via_le_gare.sql`): si gestiscono a mano — Risultati delle gare (analisi M10): `offer_id uuid` (squadra), `event_id uuid` (facoltativo), `competition text`, `played_at timestamptz`, `opponent text`, `home boolean`, `score_for`, `score_against integer`, `note text`, `published boolean`. La classifica minima si calcola dai risultati della stessa competizione.
+**`competition_result`** · `nuova` · tolte le gare il 5/11/2026 (migrazione `0160_via_le_gare.sql`): si gestiscono a mano — Risultati delle gare (analisi M10): `offer_id uuid` (squadra), `event_id uuid` (facoltativo), `competition text`, `played_at timestamp`, `opponent text`, `home boolean`, `score_for`, `score_against integer`, `note text`, `published boolean`. La classifica minima si calcola dai risultati della stessa competizione.
 
 **`availability_request`** · `nuova` — Richiesta a un gruppo di persone.
 
@@ -1443,10 +1443,10 @@ Il numero di righe non supera `booking.party_size`; aggiungere una riga oltre il
 | `title_i18n`, `body_i18n` | `jsonb` | Testo |
 | `segment_id`, `condition` | `uuid`, `jsonb` | Destinatari: un segmento salvato oppure una condizione (grammatica §1.1, contesto persona: gruppo stabile, posizione, rapporto, iscritti a un'offerta, tutori degli iscritti) |
 | `event_id`, `occurrence_id` | `uuid` | Collegamento |
-| `closes_at` | `timestamptz` | Scadenza |
+| `closes_at` | `timestamp` | Scadenza |
 | `one_answer_per_person` | `boolean` | |
 
-**`availability_slot`** · `nuova` — Fasce o opzioni: `request_id uuid`, `label_i18n jsonb`, `starts_at`, `ends_at timestamptz`, `role text`, `seats integer`.
+**`availability_slot`** · `nuova` — Fasce o opzioni: `request_id uuid`, `label_i18n jsonb`, `starts_at`, `ends_at timestamp`, `role text`, `seats integer`.
 
 **`availability_response`** · `nuova` — Risposte: `request_id`, `slot_id`, `person_id uuid`, `answer text` (`yes`, `no`, `maybe`, scelta), `note text`.
 
@@ -1523,11 +1523,11 @@ Formato di `quorum_rule` (parametri, non condizioni):
 
 Una carica può concedere ruoli che scadono con il mandato (`role_assignment.office_id`, §5.4).
 
-**`meeting`** · `nuova` — Adunanza: `body_id uuid`, `convened_at`, `held_at timestamptz`, `place text`, `mode text` (`in_person`, `remote`, `mixed`), `video_url text` (collegamento esterno), `convocation jsonb` (modalità usate: email, affissione con data e luogo, posta; le lettere sono `message` con canale `post`), `quorum_reached boolean`, `minutes_document_id uuid`. Il verbale riporta modalità e presenti.
+**`meeting`** · `nuova` — Adunanza: `body_id uuid`, `convened_at`, `held_at timestamp`, `place text`, `mode text` (`in_person`, `remote`, `mixed`), `video_url text` (collegamento esterno), `convocation jsonb` (modalità usate: email, affissione con data e luogo, posta; le lettere sono `message` con canale `post`), `quorum_reached boolean`, `minutes_document_id uuid`. Il verbale riporta modalità e presenti.
 
 **`agenda_item`** · `nuova` — Punto all'ordine del giorno: `meeting_id uuid`, `seq smallint`, `title text`, `rapporteur_person_id uuid`, `quorum_rule jsonb` (maggioranza speciale, facoltativa), `outcome text`, `postponed_to_meeting_id uuid`.
 
-**`meeting_attendance`**, **`proxy`** · `nuova` — Presenze (`meeting_id`, `person_id`, `status text`: presente, assente giustificato, assente; `mode text`: `in_person`, `remote`; `joined_at timestamptz` per le presenze da remoto) e deleghe (`meeting_id`, `delegator_person_id`, `delegate_person_id`, `as_guardian boolean`).
+**`meeting_attendance`**, **`proxy`** · `nuova` — Presenze (`meeting_id`, `person_id`, `status text`: presente, assente giustificato, assente; `mode text`: `in_person`, `remote`; `joined_at timestamp` per le presenze da remoto) e deleghe (`meeting_id`, `delegator_person_id`, `delegate_person_id`, `as_guardian boolean`).
 
 **`resolution`** · `nuova` — Delibera.
 
@@ -1550,24 +1550,24 @@ Una carica può concedere ruoli che scadono con il mandato (`role_assignment.off
 | `mode` | `text` | `online`, `in_person`, `mixed` |
 | `min_choices`, `max_choices` | `smallint` | Scelta multipla fino a N candidati |
 | `allow_blank` | `boolean` | Scheda bianca ammessa |
-| `opens_at`, `closes_at` | `timestamptz` | Apertura e chiusura |
+| `opens_at`, `closes_at` | `timestamp` | Apertura e chiusura |
 | `status` | `text` | `draft`, `open`, `closed`, `published` |
 | `paper_tally` | `jsonb` | Voto in presenza: solo i totali dello spoglio (per scelta, bianche, nulle, schede), con chi li ha registrati |
 | `results` | `jsonb` | Risultati calcolati alla chiusura (online + spoglio); prima della chiusura l'API non li restituisce |
 
-**`ballot_voter`** · `nuova` — **Chi ha votato**: `ballot_id`, `person_id uuid`, `proxy_for_person_id uuid` (delega, entro `body.max_proxies_per_person`), `channel text` (`online`, `in_person`), `voted_at timestamptz`; unico per votazione e persona rappresentata.
+**`ballot_voter`** · `nuova` — **Chi ha votato**: `ballot_id`, `person_id uuid`, `proxy_for_person_id uuid` (delega, entro `body.max_proxies_per_person`), `channel text` (`online`, `in_person`), `voted_at timestamp`; unico per votazione e persona rappresentata.
 
-**`ballot_token`** · `nuova` — Token monouso del voto segreto: `ballot_id uuid`, `token_hash bytea` (unico), `used_at timestamptz`. Nessun riferimento alla persona.
+**`ballot_token`** · `nuova` — Token monouso del voto segreto: `ballot_id uuid`, `token_hash bytea` (unico), `used_at timestamp`. Nessun riferimento alla persona.
 
 **`vote`** · `nuova` — **Cosa si è votato**: `ballot_id uuid`, `choices text[]` (fino a `max_choices`), `kind text` (`valid`, `blank`, `null`), `person_id uuid` solo se il voto non è segreto.
 
 Voto segreto: in una transazione l'API registra il votante in `ballot_voter` e gli consegna un token; il voto arriva con il token, che si marca usato, e si scrive in `vote` senza persona, senza token e senza istante. Per i voti segreti `vote.id` è `gen_random_uuid()` e non `uuidv7()` (che conterrebbe l'ora) e la tabella non ha `created_at`; l'audit registra che la persona ha votato, mai la scelta. Rischio residuo dichiarato: chi amministra il database e ne legge i log di basso livello potrebbe correlare l'ordine di scrittura.
 
-**`project`** · `0008` — Progetto dell'ente: `name text`, `description text`, `archived_at timestamptz` (archiviato: le sue cose da fare si leggono soltanto), `created_by_account_id uuid`. Alla creazione copia gli stati predefiniti dell'ente.
+**`project`** · `0008` — Progetto dell'ente: `name text`, `description text`, `archived_at timestamp` (archiviato: le sue cose da fare si leggono soltanto), `created_by_account_id uuid`. Alla creazione copia gli stati predefiniti dell'ente.
 
 **`task_status`** · `0008` — Stato delle cose da fare: `project_id uuid` (vuoto: gli stati predefiniti dell'ente, per le cose senza progetto), `name text` (unico nel progetto senza distinzione di maiuscole), `category text` (`open`, `waiting`, `closed`), `position integer`.
 
-**`task`** · `0008` — Cosa da fare, di un progetto o della lista dell'ente: `project_id uuid`, `title text`, `description text`, `status_id uuid` (uno stato del suo progetto), `due_on date`, `position integer` (ordine nella colonna), `closed_at timestamptz` e `closed_by_person_id uuid` (impostati entrando in uno stato `closed`, conservati restandoci, tolti uscendone), `created_by_account_id uuid`.
+**`task`** · `0008` — Cosa da fare, di un progetto o della lista dell'ente: `project_id uuid`, `title text`, `description text`, `status_id uuid` (uno stato del suo progetto), `due_on date`, `position integer` (ordine nella colonna), `closed_at timestamp` e `closed_by_person_id uuid` (impostati entrando in uno stato `closed`, conservati restandoci, tolti uscendone), `created_by_account_id uuid`.
 
 **`task_assignee`**, **`task_contact`**, **`task_file`** · `0008` — Chi se ne occupa (`task_id`, `person_id`, unici per cosa da fare), i contatti citati con il `@` (`task_id`, `person_id` oppure `organization_id`) e gli allegati (cifrati sul disco come quelli dei beni: `file_name`, `content_type`, `size_bytes`, `path`, `uploaded_by_account_id`). Chi è assegnato vede e modifica la cosa da fare, con i recapiti dei contatti citati, anche senza `project.read` né `person.read`.
 
@@ -1599,19 +1599,19 @@ Voto segreto: in una transazione l'API registra il votante in `ballot_voter` e g
 | `holder_name` | `text` | Intestatario |
 | `valid_from`, `valid_to` | `date` | Un solo conto valido per volta |
 | `entered_by_account_id` | `uuid` | Chi l'ha inserito |
-| `verified_by_account_id`, `verified_at` | `uuid`, `timestamptz` | Verifica del tesoriere |
+| `verified_by_account_id`, `verified_at` | `uuid`, `timestamp` | Verifica del tesoriere |
 
 **`expense_claim`** · `nuova` — Rimborso spese: `person_id uuid`, `kind text` (`documented`, `self_certified`), `amount_cents bigint`, `incurred_on date`, `status text`, `approved_by_account_id uuid`.
 
 **`insurance_policy`** · `nuova` — Polizza: `legal_entity_id uuid`, `insurer text`, `number text`, `covers text[]` (volontari, soci, attività), `valid_from`, `valid_to date`, `attachment_id uuid`.
 
-**`safeguarding_report`** · `nuova` — Segnalazioni riservate di safeguarding (analisi M11): `legal_entity_id uuid`, `submitted_at timestamptz`, `reporter_person_id uuid` (null = anonima), `body_enc bytea` (testo cifrato), `status text` (`received`, `in_progress`, `closed`), `handled_by_person_id uuid`. Leggibile solo dal responsabile della protezione (permesso `safeguarding_report.read`, assegnabile solo a lui): esclusa da ricerche, esportazioni e impersonazione; ogni lettura nell'audit.
+**`safeguarding_report`** · `nuova` — Segnalazioni riservate di safeguarding (analisi M11): `legal_entity_id uuid`, `submitted_at timestamp`, `reporter_person_id uuid` (null = anonima), `body_enc bytea` (testo cifrato), `status text` (`received`, `in_progress`, `closed`), `handled_by_person_id uuid`. Leggibile solo dal responsabile della protezione (permesso `safeguarding_report.read`, assegnabile solo a lui): esclusa da ricerche, esportazioni e impersonazione; ogni lettura nell'audit.
 
 ### 5.13 Contabilità e pratiche
 
 Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, niente rendiconti generati, niente calcolo dell'IVA. L'ente classifica i movimenti con **tag** e centri di costo (`cost_center`, §5.7), tiene i saldi dei conti di cassa e banca e consegna al commercialista un'esportazione Excel (modello d'esempio nel §5.2, `export_template`).
 
-**`tag`** · `nuova` — Etichette create dall'ente (es. "Sagra 2027", "5×1000", "Scuola di musica"): `code`, `legal_entity_id uuid` (null = tutto l'ente), `name text`, `color text`, `applies_to text[]` (`payment`, `refund`, `expense`, `expense_claim`, `compensation`, `cash_entry`), `archived_at timestamptz`. Gestite con il permesso `tag.manage`.
+**`tag`** · `nuova` — Etichette create dall'ente (es. "Sagra 2027", "5×1000", "Scuola di musica"): `code`, `legal_entity_id uuid` (null = tutto l'ente), `name text`, `color text`, `applies_to text[]` (`payment`, `refund`, `expense`, `expense_claim`, `compensation`, `cash_entry`), `archived_at timestamp`. Gestite con il permesso `tag.manage`.
 
 **`tag_link`** · `nuova` — Tag assegnati, anche in blocco dagli elenchi: `tag_id uuid`, `entity text` (fra quelle di `tag.applies_to`), `entity_id uuid`; unico su (`tag_id`, `entity`, `entity_id`).
 
@@ -1662,9 +1662,9 @@ Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, ni
 | `self_consent_min_age` ✱ | `smallint` | Età da cui il minore accetta da sé (14 per i consensi digitali); null = sempre il tutore |
 | `version`, `locale` | `text` | Versione e lingua |
 | `title`, `body` | `text` | Testo |
-| `published_at`, `retired_at` | `timestamptz` | Validità |
+| `published_at`, `retired_at` | `timestamp` | Validità |
 
-**`consent`** · `0001` — Consenso, solo inserimenti: `person_id`, `notice_id uuid`, `granted boolean`, `recorded_at timestamptz`, `given_by_account_id uuid`, `channel text`, `ip inet`, `user_agent text`.
+**`consent`** · `0001` — Consenso, solo inserimenti: `person_id`, `notice_id uuid`, `granted boolean`, `recorded_at timestamp`, `given_by_account_id uuid`, `channel text`, `ip inet`, `user_agent text`.
 
 **`document_template`** · `0021` — Modelli di documento (analisi §20.4). Nella `0021`: `code`, `kind` (per ora `receipt`, `membership_card`, `ticket`, `letter`), `version`, `locale`, `name`, `paper`, `html` (con il suo `<style>`: niente colonna `css` separata), `created_by_account_id`; ogni riga è una versione e non si modifica (trigger `frozen`). Le altre colonne arrivano con carta intestata ed editor visivo.
 
@@ -1694,10 +1694,10 @@ Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, ni
 | `person_id` | `uuid` | Destinatario |
 | `pdf_key` | `text` | File |
 | `status` | `text` | `issued`, `sent`, `signed_received` |
-| `signed_received_at` | `timestamptz` | Copia firmata ricevuta |
+| `signed_received_at` | `timestamp` | Copia firmata ricevuta |
 | `verification_code` | `text` | Verifica pubblica con QR  |
 
-**`document_ack`** · `nuova` — Presa visione: `issued_document_id` o `notice_id uuid`, `person_id uuid`, `acknowledged_at timestamptz`, `method text`.
+**`document_ack`** · `nuova` — Presa visione: `issued_document_id` o `notice_id uuid`, `person_id uuid`, `acknowledged_at timestamp`, `method text`.
 
 **`request_type`**, **`request`** · `nuova` — Richieste dal portale (attestati, strumenti, giustificazioni).
 
@@ -1727,15 +1727,15 @@ Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, ni
 | `subject` | `text` | Oggetto (solo email) |
 | `payload` | `jsonb` | Dati usati |
 | `status` | `text` | Stato dell'invio |
-| `queued_at`, `sent_at` | `timestamptz` | |
+| `queued_at`, `sent_at` | `timestamp` | |
 | `provider_ref`, `error` | `text` | Riferimento del provider ed errore |
-| `bounce_kind`, `bounced_at` ✱ | `text`, `timestamptz` | Rimbalzo `soft` (nuovo tentativo) o `hard` (aggiorna `person.email_status`) |
-| `complained_at` ✱ | `timestamptz` | Segnalazione di spam: disiscrizione dai messaggi `newsletter` |
+| `bounce_kind`, `bounced_at` ✱ | `text`, `timestamp` | Rimbalzo `soft` (nuovo tentativo) o `hard` (aggiorna `person.email_status`) |
+| `complained_at` ✱ | `timestamp` | Segnalazione di spam: disiscrizione dai messaggi `newsletter` |
 | `cost_cents` ✱ | `bigint` | Costo dell'SMS, scalato da `platform.sms_credit_entry` |
 
-**`push_subscription`** · `nuova` — Iscrizioni alle notifiche push (PWA): `account_id uuid`, `endpoint text` (unico), `keys jsonb` (`p256dh`, `auth`), `user_agent text`, `last_success_at`, `disabled_at timestamptz`.
+**`push_subscription`** · `nuova` — Iscrizioni alle notifiche push (PWA): `account_id uuid`, `endpoint text` (unico), `keys jsonb` (`p256dh`, `auth`), `user_agent text`, `last_success_at`, `disabled_at timestamp`.
 
-**`messaging_link`** · `nuova` — Collegamento di un account a un canale di messaggistica: `account_id uuid`, `channel text` (`telegram`), `address text` (id della chat), `linked_at`, `disabled_at timestamptz`.
+**`messaging_link`** · `nuova` — Collegamento di un account a un canale di messaggistica: `account_id uuid`, `channel text` (`telegram`), `address text` (id della chat), `linked_at`, `disabled_at timestamp`.
 
 **`notification_setting`** · `nuova` — Valori predefiniti dell'ente per i tipi di avviso. Il catalogo dei tipi è nel codice, come i permessi (`receipt.issued`, `installment.reminder`, `occurrence.cancelled`, `occurrence.moved`, `meeting.convened`, `document.expiring`, `enrollment.to_approve`…), ognuno **di servizio** (non disattivabile: ricevute, solleciti, variazioni di lezioni) o **facoltativo**, con il flag `can_be_mandatory` (l'ente può renderlo di servizio; mai per la categoria `newsletter`).
 
@@ -1749,13 +1749,13 @@ Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, ni
 | `delivery` | `text` | `immediate` o `daily_digest` (riepilogo giornaliero, tipico per segreteria e responsabili) |
 | `digest_hour` | `smallint` | Ora del riepilogo |
 
-**`notification_preference`** · `nuova` — Preferenze di una persona, dal portale o dal link di disiscrizione: `person_id uuid`, `type_code text` (null = tutti i facoltativi; `newsletter` = messaggi di categoria `newsletter`), `channel text` (null = tutti), `enabled boolean`, `delivery text`, `source text` (`portal`, `unsubscribe_link`, `spam_complaint`, `desk`), `updated_at timestamptz`. Non si applicano ai tipi di servizio. È anche il registro delle disiscrizioni: il link nei messaggi è firmato e non richiede l'accesso.
+**`notification_preference`** · `nuova` — Preferenze di una persona, dal portale o dal link di disiscrizione: `person_id uuid`, `type_code text` (null = tutti i facoltativi; `newsletter` = messaggi di categoria `newsletter`), `channel text` (null = tutti), `enabled boolean`, `delivery text`, `source text` (`portal`, `unsubscribe_link`, `spam_complaint`, `desk`), `updated_at timestamp`. Non si applicano ai tipi di servizio. È anche il registro delle disiscrizioni: il link nei messaggi è firmato e non richiede l'accesso.
 
-**`notification`** · `nuova` — Centro notifiche del portale e del back-office: `person_id uuid` (destinatario), `type_code text`, `title`, `body text` (già nella lingua del destinatario), `link text`, `subject_table text`, `subject_id uuid`, `read_at`, `archived_at timestamptz`, `digest_message_id uuid` (riepilogo che l'ha incluso).
+**`notification`** · `nuova` — Centro notifiche del portale e del back-office: `person_id uuid` (destinatario), `type_code text`, `title`, `body text` (già nella lingua del destinatario), `link text`, `subject_table text`, `subject_id uuid`, `read_at`, `archived_at timestamp`, `digest_message_id uuid` (riepilogo che l'ha incluso).
 
 **`segment`** · `nuova` — Destinatari salvati: `code`, `name text`, `condition jsonb` (grammatica §1.1, contesto persona; era `filter`).
 
-**`announcement`** · `nuova` — Avvisi nel portale: `title_i18n`, `body_i18n jsonb`, `segment_id uuid`, `visible_from`, `visible_to timestamptz`.
+**`announcement`** · `nuova` — Avvisi nel portale: `title_i18n`, `body_i18n jsonb`, `segment_id uuid`, `visible_from`, `visible_to timestamp`.
 
 ### 5.15 Integrazioni, automazioni, audit
 
@@ -1772,16 +1772,16 @@ Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, ni
 | `status` | `text` | `running`, `done`, `failed`, `undone` |
 | `cursor` | `jsonb` | Ripresa |
 | `report` | `jsonb` | Errori riga per riga e **quadratura**: conteggi e totali importati contro quelli del file |
-| `started_by_account_id`, `started_at`, `finished_at` | `uuid`, `timestamptz`, `timestamptz` | |
-| `undo_until`, `undone_at`, `undone_by_account_id` | `timestamptz`, `timestamptz`, `uuid` | Annullamento dell'intero import |
+| `started_by_account_id`, `started_at`, `finished_at` | `uuid`, `timestamp`, `timestamp` | |
+| `undo_until`, `undone_at`, `undone_by_account_id` | `timestamp`, `timestamp`, `uuid` | Annullamento dell'intero import |
 
 Annullamento: possibile entro `undo_until` se nessuno ha lavorato sopra quei dati (nessuna scrittura nell'`audit_log` sulle righe dell'import fuori dall'import stesso). Le righe create (`external_ref.first_import_run_id`) si cancellano, quelle aggiornate tornano ai valori `before` dell'audit; l'id dell'import è l'`operation_id` delle sue scritture.
 
 **`import_mapping`** · `nuova` — Mappature salvate e riusabili: `code`, `name text`, `source text`, `data_kind text`, `columns jsonb` (colonna del file → campo, trasformazioni, valori tradotti, colonna chiave per `external_ref`), `header_signature text` (intestazioni del file: la mappatura si propone per file simili), `created_by_account_id uuid`.
 
-**`trash_item`** · `nuova` — Voci del cestino: `entity text`, `entity_id uuid`, `label text` (descrizione mostrata nell'elenco), `operation_id uuid` (righe figlie eliminate insieme, dall'audit), `deleted_at timestamptz`, `deleted_by_account_id uuid`, `purge_after date`, `restored_at timestamptz`, `restored_by_account_id uuid`.
+**`trash_item`** · `nuova` — Voci del cestino: `entity text`, `entity_id uuid`, `label text` (descrizione mostrata nell'elenco), `operation_id uuid` (righe figlie eliminate insieme, dall'audit), `deleted_at timestamp`, `deleted_by_account_id uuid`, `purge_after date`, `restored_at timestamp`, `restored_by_account_id uuid`.
 
-**`domain_event`** · `nuova` — Registro degli eventi ("succede qualcosa"): `type text`, `subject_table text`, `subject_id uuid`, `occurred_at timestamptz`, `payload jsonb`.
+**`domain_event`** · `nuova` — Registro degli eventi ("succede qualcosa"): `type text`, `subject_table text`, `subject_id uuid`, `occurred_at timestamp`, `payload jsonb`.
 
 **`webhook_subscription`** · `nuova` — Webhook dell'ente.
 
@@ -1797,9 +1797,9 @@ Annullamento: possibile entro `undo_until` se nessuno ha lavorato sopra quei dat
 | `max_delay` | `interval` | Oltre questo ritardo non si invia |
 | `active` | `boolean` | Un webhook importato da YAML o da un profilo nasce sempre disattivato |
 
-**`webhook_delivery`** · `nuova` — Consegna: `subscription_id`, `domain_event_id uuid`, `scheduled_at timestamptz`, `attempts integer`, `status text`, `response_code integer`, `duration_ms integer`, `error text`, `delivered_at timestamptz`.
+**`webhook_delivery`** · `nuova` — Consegna: `subscription_id`, `domain_event_id uuid`, `scheduled_at timestamp`, `attempts integer`, `status text`, `response_code integer`, `duration_ms integer`, `error text`, `delivered_at timestamp`.
 
-**`audit_log`** · `0001*` — Registro delle attività, solo inserimenti: `id bigint`, `at timestamptz`, `account_id`, `operator_id uuid`, `action text` (`create`, `update`, `delete`, `read`, `login`, `export`, `impersonate`, ✱ `restore`, `purge`, `merge`, `undo`), `entity text`, `entity_id uuid`, `before`, `after jsonb`, `ip inet`, ✱ `operation_id uuid` (raggruppa le scritture di una stessa operazione: fusione, decesso, import, eliminazione, così da poterla annullare dai valori `before`).
+**`audit_log`** · `0001*` — Registro delle attività, solo inserimenti: `id bigint`, `at timestamp`, `account_id`, `operator_id uuid`, `action text` (`create`, `update`, `delete`, `read`, `login`, `export`, `impersonate`, ✱ `restore`, `purge`, `merge`, `undo`), `entity text`, `entity_id uuid`, `before`, `after jsonb`, `ip inet`, ✱ `operation_id uuid` (raggruppa le scritture di una stessa operazione: fusione, decesso, import, eliminazione, così da poterla annullare dai valori `before`).
 
 ### 5.16 Tabelle eliminate o rinominate dalla revisione
 
@@ -1812,7 +1812,7 @@ Rinominate nella migrazione `0002`: `activity` → `offer`, `activity_schedule` 
 ## 6. Test
 
 ```bash
-db/test.sh
+ENV_FILE=.env.testing ops/cargo.sh test --test it schema::
 ```
 
 Avvia un PostgreSQL 18 temporaneo in Docker, applica le migrazioni come `app_owner`, crea due enti ed esegue i test come `app_user`. I test coprono:

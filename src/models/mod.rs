@@ -104,7 +104,7 @@ pub use card::{Card, CardPolicy};
 pub use charge::{Charge, ChargeAdjustment, Installment, InstallmentPlan};
 pub use consent::{Consent, ConsentPolicy};
 pub use contact_log::{ContactLog, ContactLogParty};
-pub use contact_point::{ContactPoint, ContactPolicy};
+pub use contact_point::{ContactPoint, ContactPointFactory, ContactPolicy};
 pub use custom_field_group::{CustomFieldGroup, CustomFieldGroupPolicy};
 pub use document_request::{DocumentRequest, DocumentRequestPolicy, RequestKind, RequestStatus};
 pub use document_template::{DocumentTemplate, DocumentTemplatePolicy};

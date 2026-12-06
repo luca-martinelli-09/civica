@@ -20,6 +20,7 @@ pub struct InsurancePolicy {
     pub legal_entity_id: Uuid,
     pub insurer: String,
     pub number: String,
+    #[sqlx(json)]
     pub covers: Vec<String>,
     pub valid_from: NaiveDate,
     pub valid_to: NaiveDate,
@@ -33,10 +34,10 @@ pub struct InsurancePolicy {
     responses((status = 200, body = Vec<InsurancePolicy>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<InsurancePolicy>>> {
     current.authorize(StaffPolicy::view_any, ()).await?;
-    // SQL: `covers` è un `text[]`, che i modelli non hanno
+    // SQL: `covers` è un jsonb, che i modelli non hanno
     let rows = crate::sql::query(
         "select id, legal_entity_id, insurer, number, covers, valid_from, valid_to, note,
-                valid_to < current_date + 30 as expiring
+                valid_to < (now() at time zone 'Europe/Rome')::date + 30 as expiring
          from insurance_policy order by valid_to desc",
     )
     .all()
@@ -68,7 +69,7 @@ pub async fn store(
     Valid(p): Valid<InsurancePolicyInput>,
 ) -> laravel::Result<Created<Saved>> {
     current.authorize(StaffPolicy::manage, ()).await?;
-    // SQL: `covers` è un `text[]`, che i modelli e il query builder non scrivono
+    // SQL: `covers` è un jsonb, che i modelli e il query builder non scrivono
     let id: Uuid = crate::sql::query(
         "insert into insurance_policy (legal_entity_id, insurer, number, covers, valid_from, valid_to, note)
          values ($1, $2, $3, $4, $5, $6, $7) returning id",
@@ -76,7 +77,7 @@ pub async fn store(
     .bind(p.legal_entity_id)
     .bind(p.insurer.trim())
     .bind(p.number.trim())
-    .bind(&p.covers)
+    .bind(serde_json::json!(p.covers))
     .bind(to_naive(p.valid_from))
     .bind(to_naive(p.valid_to))
     .bind(p.note.as_deref().map(str::trim).filter(|n| !n.is_empty())).scalar_one()

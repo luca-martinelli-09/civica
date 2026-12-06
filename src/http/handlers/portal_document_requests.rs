@@ -153,7 +153,7 @@ pub async fn store(
     })
     .await
     // l'indice `document_request_pending`: una sola richiesta uguale in attesa
-    .map_err(|e| match crate::sql::is_unique_violation(&e) {
+    .map_err(|e| match laravel::db::is_unique_violation(&e) {
         true => invalid("c'è già una richiesta uguale in attesa"),
         false => e.into(),
     })?

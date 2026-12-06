@@ -1,9 +1,9 @@
 //! Risoluzione dell'ente dal sottodominio e transazioni con l'ente impostato per la RLS.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 
 use crate::State;
-use axum::extract::{ConnectInfo, FromRequestParts, Request};
+use axum::extract::{FromRequestParts, Request};
 use axum::http::header;
 use axum::http::request::Parts;
 use axum::middleware::Next;
@@ -88,23 +88,14 @@ tokio::task_local! {
     static CLIENT_IP: Option<IpAddr>;
 }
 
-/// Dietro il proxy fidato (`TRUST_PROXY=true`) l'ultimo indirizzo di `X-Forwarded-For`, aggiunto
-/// dal proxy stesso; altrimenti l'indirizzo della connessione. I valori prima dell'ultimo li scrive
-/// il client e non valgono nulla.
-pub fn client_ip(req: &Request, trust_proxy: bool) -> Option<IpAddr> {
-    if trust_proxy {
-        return req
-            .headers()
-            .get_all("x-forwarded-for")
-            .iter()
-            .filter_map(|v| v.to_str().ok())
-            .flat_map(|v| v.split(','))
-            .next_back()
-            .and_then(|ip| ip.trim().parse().ok());
-    }
-    req.extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|ConnectInfo(addr)| addr.ip())
+/// L'IP del client, lo stesso di Laravel (`request.ip()`): dietro i proxy fidati (`TRUST_PROXY`,
+/// in `app.rs`) l'ultimo indirizzo di `X-Forwarded-For` che non è un proxy fidato, altrimenti
+/// l'indirizzo della connessione. Senza connessione (richieste costruite a mano) nessuno.
+pub fn client_ip(req: &mut Request) -> Option<IpAddr> {
+    let request = laravel::http::Request::from_http(std::mem::take(req));
+    let ip = request.ip();
+    *req = request.into_http();
+    (!ip.is_unspecified()).then_some(ip)
 }
 
 /// Middleware: ogni richiesta sotto /api appartiene a un ente, risolto prima dell'autenticazione.
@@ -145,7 +136,7 @@ pub async fn resolve_tenant(
     }
     let tenant_id = tenant.id;
     req.extensions_mut().insert(tenant);
-    let ip = client_ip(&req, state.trust_proxy);
+    let ip = client_ip(&mut req);
     CLIENT_IP
         .scope(ip, Box::pin(in_request(tenant_id, ip, next.run(req))))
         .await
@@ -260,8 +251,7 @@ async fn settings(
     let ip = ip.map(|ip| ip.to_string()).unwrap_or_default();
     laravel::db::query!(
         tx,
-        "select set_config('app.tenant_id', {tenant}, true), set_config('app.ip', {ip}, true),
-                set_config('timezone', 'Europe/Rome', true)"
+        "select set_config('app.tenant_id', {tenant}, true), set_config('app.ip', {ip}, true)"
     )
     .select()
     .await?;
@@ -343,8 +333,7 @@ pub async fn begin_by(
     let mut tx = pool.begin().await?;
     sqlx::query(
         "select set_config('app.tenant_id', $1, true), set_config('app.account_id', coalesce($2, ''), true),
-                set_config('app.ip', coalesce($3, ''), true), set_config('app.operator_id', coalesce($4, ''), true),
-                set_config('timezone', 'Europe/Rome', true)",
+                set_config('app.ip', coalesce($3, ''), true), set_config('app.operator_id', coalesce($4, ''), true)",
     )
     .bind(tenant_id.to_string())
     .bind(account_id.map(|id| id.to_string()))

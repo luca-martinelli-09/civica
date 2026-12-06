@@ -8,7 +8,7 @@ use crate::auth::CurrentAccount;
 use crate::permissions::{PAYMENT_RECORD, WEBHOOK_MANAGE};
 
 /// Prenotazione di uno spazio.
-// `tags` (text[]) non c'è: i modelli non hanno le colonne array, si scrive in SQL.
+// `tags` (jsonb) non c'è: si scrive in SQL.
 #[model(table = "booking")]
 pub struct Booking {
     #[default]
@@ -83,7 +83,7 @@ pub struct BookingPass {
 }
 
 /// Ingressi di un titolo (carnet o abbonamento) usati da una prenotazione.
-// `pass` resta senza modello: `space_ids` è un uuid[], e si legge e si scrive solo in SQL.
+// `pass` resta senza modello: `space_ids` è un jsonb, e si legge e si scrive solo in SQL.
 #[model(table = "pass_use")]
 pub struct PassUse {
     #[default]

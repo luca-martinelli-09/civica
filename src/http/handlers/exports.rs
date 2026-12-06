@@ -18,6 +18,7 @@ pub struct ExportTemplate {
     /// Codice dell'elenco del catalogo (`lists`).
     pub dataset: String,
     /// Intestazioni delle colonne, in ordine.
+    #[sqlx(json)]
     pub columns: Vec<String>,
     #[schema(value_type = Object)]
     pub filters: Value,
@@ -25,6 +26,7 @@ pub struct ExportTemplate {
     pub format: String,
     /// Giorno del mese dell'invio, se programmato.
     pub schedule_day: Option<i16>,
+    #[sqlx(json)]
     pub recipients: Vec<String>,
     pub last_sent_on: Option<NaiveDate>,
 }
@@ -47,6 +49,7 @@ pub struct ExportRun {
     pub rows: Option<i32>,
     pub file_name: Option<String>,
     pub error: Option<String>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
@@ -55,7 +58,7 @@ pub struct ExportRun {
     responses((status = 200, body = Exports)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Exports>> {
     current.authorize(ExportPolicy::manage, ()).await?;
-    // SQL: colonne e destinatari sono array di testo, che il query builder non legge
+    // SQL: colonne e destinatari sono array jsonb, che il query builder non legge in un `Vec`
     let templates = crate::sql::query(
         "select id, name, dataset, columns, filters, format, schedule_day, recipients, last_sent_on
          from export_template order by lower(name)",

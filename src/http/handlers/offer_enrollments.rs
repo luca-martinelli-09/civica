@@ -39,9 +39,12 @@ pub struct Enrollment {
     pub status: String,
     pub channel: String,
     pub participant_category: Option<String>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub waitlisted_at: Option<DateTime<Utc>>,
     /// Scadenza del posto offerto dalla lista d'attesa.
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub place_offered_until: Option<DateTime<Utc>>,
     /// Add-on vivi di questa iscrizione (nomi delle offerte).
     pub addons: Vec<String>,

@@ -4,8 +4,13 @@
 
 use crate::common::{login, send, setup};
 use crate::offerte::{call, ok, structure};
+use app::models::Enrollment;
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use chrono::Datelike;
+use laravel::db::values;
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 #[laravel::test]
 async fn elenco_per_l_assicurazione_ogni_mese(app: laravel::Application) {
@@ -54,21 +59,18 @@ async fn elenco_per_l_assicurazione_ogni_mese(app: laravel::Application) {
         enrollments.push(e["id"].as_str().unwrap().to_owned());
     }
     // due col posto, uno ritirato
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    for (e, status) in enrollments.iter().zip(["active", "trial", "withdrawn"]) {
-        sqlx::query("update enrollment set status = $2 where id = $1::uuid")
-            .bind(e)
-            .bind(status)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-    }
-    tx.commit().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        for (e, status) in enrollments.iter().zip(["active", "trial", "withdrawn"]) {
+            Enrollment::query()
+                .filter(Enrollment::id.eq(e.parse::<Uuid>().unwrap()))
+                .update_values(values! { status: status })
+                .await?;
+        }
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
 
     let today = app::tenancy::today_offline();
     // il giorno dell'invio va da 1 a 28: negli ultimi giorni del mese si prova senza l'invio
@@ -172,14 +174,15 @@ async fn elenco_per_l_assicurazione_ogni_mese(app: laravel::Application) {
     // l'invio del giorno: un'email con il link, una volta sola
     assert_eq!(app::actions::exports::send_scheduled().await.unwrap(), 1);
     assert_eq!(app::actions::exports::send_scheduled().await.unwrap(), 0);
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let payload: Value = sqlx::query_scalar(
-        "select payload from message where template = 'export-ready' and recipient = 'polizze@assicurazione.example'",
-    )
-    .fetch_one(&mut *tx)
+    let payload = tenancy::run(tenant, async || {
+        let payload: Value = sql::query(
+            "select payload from message where template = 'export-ready' and recipient = 'polizze@assicurazione.example'",
+        )
+        .scalar_one().await?;
+        Ok::<_, laravel::Error>(payload)
+    })
     .await
     .unwrap();
-    tx.rollback().await.unwrap();
     assert_eq!(payload["rows"], "2");
     let link = payload["secret_link"]
         .as_str()

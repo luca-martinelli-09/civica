@@ -17,7 +17,17 @@ prima di toccare un'area, e tenerlo aggiornato.
 - `src/<modulo>.rs` — i moduli che non sono handler: auth, tenancy, job, consegna, crypto, sql, permessi…
 - `src/tenancy.rs` — l'ente della richiesta e il gancio della RLS (vedi sotto).
 - `src/support/` — valori condivisi (conversioni di date fra modelli e contratto).
-- `database/migrations/` — le migrazioni: ogni `.rs` esegue il suo `.sql`. In sviluppo si correggono sul posto, niente migrazioni di rimozione.
+- `database/migrations/` — le migrazioni, solo `.rs` con lo schema builder (`tx.schema()`), nomi di
+  vincoli e indici sempre espliciti. Restano SQL, come `tx.query(..).statement()` nello stesso `.rs`
+  con un commento: RLS, policy, audit, `grant`/`revoke`, funzioni e trigger, indici parziali, su
+  espressione o con `desc`, `nulls not distinct`, vincoli di esclusione, constraint trigger, la
+  vista `installment_status`, le FK con `on delete set null (colonna)`. Tipi dello standard:
+  istanti `timestamp` in UTC (ora locale solo per `dtstart`), array come `jsonb`, IP come testo,
+  durate in interi con l'unità nel nome, periodi in due colonne. In sviluppo si correggono sul
+  posto, niente migrazioni di rimozione; il database di sviluppo si allinea a mano (es.
+  `ops/dev-db-standard.sql`), con un backup e l'ok dell'utente.
+- `database/seeders/` — i seeder di sviluppo: `dev` (enti `ente-a`/`ente-b`) ed `examples` (enti
+  `esempio-*`).
 - `tests/it/` — test d'integrazione (`#[laravel::test]`), uno per area.
 - `web/` — le pagine (SvelteKit + shadcn-svelte); i tipi dell'API vengono da `web/src/lib/api/openapi.json`.
 
@@ -43,7 +53,12 @@ prima di toccare un'area, e tenerlo aggiornato.
   campi facoltativi scarta i valori non validi e allarga la risposta senza dirlo.
 - **Limiti per IP** (`guard.rs`): il percorso si confronta senza barre finali, che il router di
   Laravel ignora.
+- **IP del client**: `tenancy::client_ip` è `request.ip()` di Laravel, per limiti, audit e sessioni;
+  i proxy fidati sono gli indirizzi di `TRUST_PROXY` (`app.rs`), mai `*`.
 - **Date**: i modelli usano `laravel::time` (jiff), il contratto chrono; si converte con `support::time`.
+  Il giorno italiano non è mai `col::date`, `current_date` né `col at time zone 'Europe/Rome'` su un `timestamp`:
+  è `tenancy::today()` o `(now() at time zone 'Europe/Rome')::date`, per una colonna `((col at time zone 'UTC') at time zone 'Europe/Rome')`.
+  I default degli istanti sono `(now() at time zone 'utc')`.
 
 ## Comandi
 
@@ -51,6 +66,8 @@ Rust 1.99 è solo nel container: `ops/cargo.sh <comando cargo>`.
 
 - Test: `ENV_FILE=.env.testing ops/cargo.sh test` (database `gestionale_test`)
 - Migrazioni: `ops/cargo.sh run -- migrate --force --database owner`
+- Dati di sviluppo: `ops/cargo.sh run -- db:seed dev --database owner`, `ops/cargo.sh run -- db:seed examples`
+- Schema delle migrazioni da confrontare: `ops/schema-dump.sh` (database `gestionale_schema`)
 - Lint e formato: `ops/cargo.sh clippy --all-targets -- -D warnings`, `ops/cargo.sh fmt`
 - Sviluppo (API 3110 e pagine 5180): `ops/dev.sh`
 - Web: `npm --prefix web run check`, `npm --prefix web run gen:api`

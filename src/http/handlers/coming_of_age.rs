@@ -33,7 +33,7 @@ pub async fn index(
     Query(q): Query<EntityFilter>,
 ) -> laravel::Result<Json<Vec<ComingOfAge>>> {
     current.authorize(MembershipPolicy::view_any, ()).await?;
-    // SQL: categoria dentro un `text[]` del tipo e maggiore età con un `interval`
+    // SQL: categoria dentro un array jsonb del tipo e maggiore età con un `interval`
     let rows = crate::sql::query(
         "select m.id as membership_id, m.member_number, p.first_name, p.last_name, p.birth_date, m.category,
                 t.adult_category as proposed_category
@@ -41,8 +41,8 @@ pub async fn index(
          join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
          join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id
          where m.ended_on is null and ($1::uuid is null or m.legal_entity_id = $1)
-           and t.adult_category is not null and m.category = any(t.minor_categories)
-           and p.birth_date <= current_date - interval '18 years'
+           and t.adult_category is not null and t.minor_categories @> jsonb_build_array(m.category)
+           and p.birth_date <= (now() at time zone 'Europe/Rome')::date - interval '18 years'
          order by p.birth_date",
     )
     .bind(q.legal_entity_id).all()

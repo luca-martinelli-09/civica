@@ -755,6 +755,8 @@
 	"config_applied": "Konfiguration angewendet.",
 	"config_valid": "Die Datei ist gültig. Hier sind die Unterschiede.",
 	"error_config_invalid": "Die Konfigurationsdatei enthält einen Fehler und es wurde nichts angewendet.",
+	"error_backup_format_obsolete": "Das Backup hat ein altes Format und kann nicht wiederhergestellt werden.",
+	"error_config_format_obsolete": "Die Konfigurationsdatei hat ein altes Format und es wurde nichts angewendet. Exportiere die Konfiguration erneut.",
 	"profiles_title": "Profile",
 	"profiles_description": "Vorgefertigte Konfigurationen nach Art der Körperschaft. Das Anwenden eines Profils kopiert dessen Konfiguration: Danach kann sie frei geändert werden, und neue Versionen kommen als Unterschiede zur Auswahl.",
 	"profiles_try": "{name} testen",

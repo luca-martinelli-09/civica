@@ -25,6 +25,7 @@ pub struct TimelineContact {
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct TimelineItem {
     pub id: Uuid,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub at: DateTime<Utc>,
     /// Nome di chi ha scritto la nota o compiuto l'azione.
     pub author: Option<String>,
@@ -72,7 +73,7 @@ pub async fn index(
                and (n.visibility = 'staff' or n.author_account_id = $2
                     or (n.visibility = 'role' and exists (
                         select 1 from role_assignment ra where ra.account_id = $2 and ra.role_id = n.role_id
-                          and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to))))
+                          and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to))))
              union all
              select e.id, e.occurred_at, {}, e.type, null, null, null, false, false, null
              from domain_event e
@@ -81,7 +82,7 @@ pub async fn index(
                     and $1::text in (e.payload ->> 'guardian_id', e.payload ->> 'ward_id'))
                 or (e.subject_table = 'person_relationship' and e.payload ->> 'person_id' = $1::text)
              union all
-             select l.id, case when l.contacted_on = current_date then l.created_at else l.contacted_on::timestamptz end,
+             select l.id, case when l.contacted_on = (now() at time zone 'Europe/Rome')::date then l.created_at else (l.contacted_on::timestamp at time zone 'Europe/Rome') at time zone 'UTC' end,
                     -- chi ha fatto il contatto; chi l'ha scritto solo se manca (anonimizzato)
                     coalesce((select p.first_name || ' ' || p.last_name from person p
                               where p.tenant_id = l.tenant_id and p.id = l.by_person_id), {}),

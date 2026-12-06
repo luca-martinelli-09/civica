@@ -235,7 +235,7 @@ pub(crate) async fn ensure_for_enrollment(
         Option<Uuid>,
         i16,
     ) = crate::sql::query(
-        "select e.person_id, e.offer_id, e.participant_category, (e.created_at at time zone 'Europe/Rome')::date,
+        "select e.person_id, e.offer_id, e.participant_category, ((e.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date,
                 s.legal_entity_id, s.id, o.season_id, l.fiscal_year_start_month
          from enrollment e
          join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
@@ -429,6 +429,7 @@ pub struct Charge {
     pub list_amount_cents: i64,
     /// Somma delle rettifiche (negativa = riduzione).
     pub adjustments_cents: i64,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
     pub cancelled: bool,
     #[sqlx(skip)]

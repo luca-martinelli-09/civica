@@ -3,6 +3,8 @@
 
 use crate::common::{login, setup};
 use crate::offerte::{call, ok, structure};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use serde_json::json;
 
 #[laravel::test]
@@ -779,18 +781,15 @@ async fn revisione_in_arrivo_ricordata_una_volta(app: laravel::Application) {
         .collect();
     assert_eq!(names, ["Tuba Besson"]);
 
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
     let mails = || async {
-        let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-        let rows: Vec<serde_json::Value> = sqlx::query_scalar(
-            "select payload from message where template = 'asset-maintenance-due' and recipient = 'anna@example.org'")
-            .fetch_all(&mut *tx).await.unwrap();
-        tx.rollback().await.unwrap();
-        rows
+        tenancy::run(tenant, async || {
+            sql::query(
+                "select payload from message where template = 'asset-maintenance-due' and recipient = 'anna@example.org'")
+                .scalar_all::<serde_json::Value>().await
+        })
+        .await
+        .unwrap()
     };
     app::actions::inventory::send_maintenance_reminders()
         .await

@@ -48,7 +48,7 @@ pub async fn show(
         .as_object()
         .map(|m| {
             m.keys()
-                .filter(|k| !k.ends_with("_at") && *k != "format_version")
+                .filter(|k| !k.ends_with("_at") && *k != "format_version" && *k != "format")
                 .cloned()
                 .collect()
         })

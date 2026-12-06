@@ -4,6 +4,10 @@
 
 use crate::common::{login, send_raw, setup};
 use crate::offerte::{call, ok, structure};
+use app::models::Task;
+use app::sql::{self, Fetch as _};
+use app::tenancy;
+use laravel::db::values;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -147,35 +151,30 @@ async fn esportazione_e_anonimizzazione_di_una_persona(app: laravel::Application
             "{kept} conservato: {report}"
         );
     }
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let row: (String, Option<String>, Option<String>, Option<String>, Option<String>) = sqlx::query_as(
-        "select first_name || ' ' || last_name, tax_code, email, phone, street from person where id = $1::uuid")
-        .bind(&mamma).fetch_one(&mut *tx).await.unwrap();
-    assert!(row.0.starts_with("Persona anonima "), "{}", row.0);
-    assert_eq!((row.1, row.2, row.3, row.4), (None, None, None, None));
-    let receipts: i64 = sqlx::query_scalar("select count(*) from fiscal_document")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    assert_eq!(
-        receipts, 1,
-        "la ricevuta resta per l'obbligo di conservazione"
-    );
-    let traces: i64 = sqlx::query_scalar(
-        // la ricevuta resta per legge con i dati dentro, e con lei la sua riga di audit
-        "select count(*) from audit_log where concat(before::text, after::text) ilike '%BNCLRA12P45L781R%'
-           and entity <> 'fiscal_document'",
-    )
-    .fetch_one(&mut *tx)
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        let row: (String, Option<String>, Option<String>, Option<String>, Option<String>) = sql::query(
+            "select first_name || ' ' || last_name, tax_code, email, phone, street from person where id = $1::uuid")
+            .bind(&mamma).one().await?;
+        assert!(row.0.starts_with("Persona anonima "), "{}", row.0);
+        assert_eq!((row.1, row.2, row.3, row.4), (None, None, None, None));
+        let receipts: i64 = sql::query("select count(*) from fiscal_document")
+            .scalar_one().await?;
+        assert_eq!(
+            receipts, 1,
+            "la ricevuta resta per l'obbligo di conservazione"
+        );
+        let traces: i64 = sql::query(
+            // la ricevuta resta per legge con i dati dentro, e con lei la sua riga di audit
+            "select count(*) from audit_log where concat(before::text, after::text) ilike '%BNCLRA12P45L781R%'
+               and entity <> 'fiscal_document'",
+        )
+        .scalar_one().await?;
+        assert_eq!(traces, 0, "l'audit non tiene più i dati della persona");
+        Ok::<_, laravel::Error>(())
+    })
     .await
     .unwrap();
-    assert_eq!(traces, 0, "l'audit non tiene più i dati della persona");
-    tx.rollback().await.unwrap();
     // il figlio non si tocca
     let leo = ok(call(&ctx, &c, "GET", &format!("/api/persons/{figlio}"), None).await);
     assert_eq!(leo["first_name"], "Leo");
@@ -243,19 +242,16 @@ async fn anonimizzazione_dei_contatti(app: laravel::Application) {
         ),
     )
     .await));
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update task set closed_by_person_id = $1::uuid where id = $2::uuid")
-        .bind(&bea)
-        .bind(&task)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        Task::query()
+            .filter(Task::id.eq(task.parse::<Uuid>().unwrap()))
+            .update_values(values! { closed_by_person_id: bea.parse::<Uuid>().unwrap() })
+            .await?;
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
 
     ok(call(
         &ctx,
@@ -266,67 +262,58 @@ async fn anonimizzazione_dei_contatti(app: laravel::Application) {
     )
     .await);
 
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let c0: i64 =
-        sqlx::query_scalar("select count(*) from contact_point where person_id = $1::uuid")
-            .bind(&bea)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    assert_eq!(c0, 0);
-    let c1: i64 = sqlx::query_scalar("select count(*) from contact_log where id = $1::uuid")
-        .bind(&solo)
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    assert_eq!(c1, 0, "il contatto solo con lei sparisce");
-    let parties: Vec<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
-        "select person_id, organization_id from contact_log_party where contact_log_id = $1::uuid",
-    )
-    .bind(&con_comune)
-    .fetch_all(&mut *tx)
+    tenancy::run(tenant, async || {
+        let c0: i64 =
+            sql::query("select count(*) from contact_point where person_id = $1::uuid")
+                .bind(&bea)
+                .scalar_one().await?;
+        assert_eq!(c0, 0);
+        let c1: i64 = sql::query("select count(*) from contact_log where id = $1::uuid")
+            .bind(&solo)
+            .scalar_one().await?;
+        assert_eq!(c1, 0, "il contatto solo con lei sparisce");
+        let parties: Vec<(Option<Uuid>, Option<Uuid>)> = sql::query(
+            "select person_id, organization_id from contact_log_party where contact_log_id = $1::uuid",
+        )
+        .bind(&con_comune)
+        .all().await?;
+        assert_eq!(parties.len(), 1, "resta il solo Comune: {parties:?}");
+        assert_eq!(parties[0].1.map(|u| u.to_string()), Some(comune.clone()));
+        let by: Option<Uuid> =
+            sql::query("select by_person_id from contact_log where id = $1::uuid")
+                .bind(&registrato)
+                .scalar_one().await?;
+        assert_eq!(by, None);
+        let (title, description, closed_by): (String, Option<String>, Option<Uuid>) = sql::query(
+            "select title, description, closed_by_person_id from task where id = $1::uuid",
+        )
+        .bind(&task)
+        .one().await?;
+        let short = &bea.replace('-', "")[..8];
+        assert_eq!(title, format!("Contattare @Persona anonima {short}"));
+        assert_eq!(
+            description.as_deref(),
+            Some(format!("Chiedere a @Persona anonima {short}").as_str())
+        );
+        assert_eq!(closed_by, None);
+        let traces: i64 = sql::query(
+            "select count(*) from audit_log
+             where entity in ('contact_point', 'contact_log_party', 'task_assignee', 'task_contact', 'task', 'contact_log')
+               and concat(before::text, after::text) like '%' || $1 || '%'")
+            .bind(&bea).scalar_one().await?;
+        assert_eq!(traces, 0, "l'audit non tiene più il suo id");
+        let names: i64 = sql::query(
+            "select count(*) from audit_log where entity in ('task', 'contact_log', 'contact_point')
+               and (before::text like '%Bea Conti%' or after::text like '%Bea Conti%'
+                 or before::text like '%Solo lei%' or after::text like '%Solo lei%')",
+        )
+        .scalar_one().await?;
+        assert_eq!(
+            names, 0,
+            "l'audit non tiene più il suo nome né i contatti cancellati"
+        );
+        Ok::<_, laravel::Error>(())
+    })
     .await
     .unwrap();
-    assert_eq!(parties.len(), 1, "resta il solo Comune: {parties:?}");
-    assert_eq!(parties[0].1.map(|u| u.to_string()), Some(comune.clone()));
-    let by: Option<Uuid> =
-        sqlx::query_scalar("select by_person_id from contact_log where id = $1::uuid")
-            .bind(&registrato)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    assert_eq!(by, None);
-    let (title, description, closed_by): (String, Option<String>, Option<Uuid>) = sqlx::query_as(
-        "select title, description, closed_by_person_id from task where id = $1::uuid",
-    )
-    .bind(&task)
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
-    let short = &bea.replace('-', "")[..8];
-    assert_eq!(title, format!("Contattare @Persona anonima {short}"));
-    assert_eq!(
-        description.as_deref(),
-        Some(format!("Chiedere a @Persona anonima {short}").as_str())
-    );
-    assert_eq!(closed_by, None);
-    let traces: i64 = sqlx::query_scalar(
-        "select count(*) from audit_log
-         where entity in ('contact_point', 'contact_log_party', 'task_assignee', 'task_contact', 'task', 'contact_log')
-           and concat(before::text, after::text) like '%' || $1 || '%'")
-        .bind(&bea).fetch_one(&mut *tx).await.unwrap();
-    assert_eq!(traces, 0, "l'audit non tiene più il suo id");
-    let names: i64 = sqlx::query_scalar(
-        "select count(*) from audit_log where entity in ('task', 'contact_log', 'contact_point')
-           and (before::text like '%Bea Conti%' or after::text like '%Bea Conti%'
-             or before::text like '%Solo lei%' or after::text like '%Solo lei%')",
-    )
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
-    assert_eq!(
-        names, 0,
-        "l'audit non tiene più il suo nome né i contatti cancellati"
-    );
-    tx.rollback().await.unwrap();
 }

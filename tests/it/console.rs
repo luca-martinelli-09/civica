@@ -122,11 +122,7 @@ async fn ente_disattivato_in_sola_lettura_e_riattivato(app: laravel::Application
         .await
         .unwrap();
     let jar = operator_cookie(&ctx, &email, "password-dell-operatore").await;
-    let id: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let id: uuid::Uuid = ctx.tenant(&ctx.a).await;
     let set = |status: &'static str| {
         let (ctx, jar) = (&ctx, jar.clone());
         async move {
@@ -224,7 +220,7 @@ async fn failed_login(ctx: &crate::common::Ctx, slug: &str, email: &str, ip: &st
 async fn accessi_falliti_sulla_piattaforma(app: laravel::Application) {
     let ctx = setup(&app).await;
     let third = format!("test-c-{:08x}", rand::random::<u32>());
-    app::seed::tenant_with_account(&ctx.owner, &third, "carla@example.org", "password-di-c")
+    app::seed::tenant_with_account(&third, "carla@example.org", "password-di-c")
         .await
         .unwrap();
     // un indirizzo prova le stesse credenziali su tre enti; un altro sbaglia la sua password

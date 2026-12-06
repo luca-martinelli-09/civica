@@ -121,7 +121,7 @@ pub async fn send_maintenance_reminders() -> Result<usize, AppError> {
             let due: Vec<(Uuid, Uuid, String, NaiveDate)> = crate::sql::query(
                 "select m.id, a.section_id, a.code || ' · ' || a.name, m.next_due
                  from asset_maintenance m join asset a on a.tenant_id = m.tenant_id and a.id = m.asset_id
-                 where m.reminded_on is null and m.next_due <= current_date + 14 and a.disposed_on is null
+                 where m.reminded_on is null and m.next_due <= (now() at time zone 'Europe/Rome')::date + 14 and a.disposed_on is null
                    and m.id = (select x.id from asset_maintenance x where x.asset_id = a.id
                                order by x.done_on desc, x.id desc limit 1)
                  order by m.next_due",
@@ -137,7 +137,7 @@ pub async fn send_maintenance_reminders() -> Result<usize, AppError> {
                          from role_assignment ra
                          join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
                          join account a on a.tenant_id = ra.tenant_id and a.id = ra.account_id
-                         where current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)
+                         where (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)
                            and a.status = 'active'
                            and ((r.is_system and r.key = 'admin')
                                 or exists (select 1 from role_permission rp where rp.tenant_id = r.tenant_id
@@ -169,7 +169,7 @@ pub async fn send_maintenance_reminders() -> Result<usize, AppError> {
             let ids: Vec<Uuid> = due.iter().map(|d| d.0).collect();
             models::AssetMaintenance::query()
                 .filter(models::AssetMaintenance::id.is_in(ids))
-                .update_values(values! { reminded_on: db::raw!("current_date") })
+                .update_values(values! { reminded_on: db::raw!("(now() at time zone 'Europe/Rome')::date") })
                 .await?;
             Ok::<_, AppError>(())
         })

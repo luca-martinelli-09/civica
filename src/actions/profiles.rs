@@ -83,10 +83,10 @@ pub(crate) async fn install(
         Some((p.code, p.version)),
     )
     .await?;
-    // SQL: platform.tenant non ha un modello, e `hidden_modules` è un array `text[]`
+    // SQL: platform.tenant non ha un modello
     crate::sql::query("update platform.tenant set hidden_modules = $2 where id = $1")
         .bind(current.tenant.id)
-        .bind(p.hidden_modules)
+        .bind(serde_json::json!(p.hidden_modules))
         .exec()
         .await?;
     Ok(report)
@@ -102,9 +102,10 @@ mod tests {
         for p in &PROFILES {
             let doc: serde_json::Value = serde_norway::from_str(p.yaml).unwrap();
             assert_eq!(doc["format_version"], "1", "{}", p.code);
+            assert_eq!(doc["format"], crate::support::EXPORT_FORMAT, "{}", p.code);
             for key in doc.as_object().unwrap().keys() {
                 assert!(
-                    key == "format_version" || sections.contains(&key.as_str()),
+                    key == "format_version" || key == "format" || sections.contains(&key.as_str()),
                     "{}: {key}",
                     p.code
                 );

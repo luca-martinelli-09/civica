@@ -450,8 +450,8 @@ async fn member(
     person: Uuid,
 ) -> Result<(&'static str, Uuid, i64), AppError> {
     let kind = row.required("membership_type")?;
-    // SQL: le categorie del tipo di tessera sono un array di testo
-    let (type_id, legal_entity, categories): (Uuid, Uuid, Vec<String>) = crate::sql::query(
+    // SQL: le categorie del tipo di tessera sono un array jsonb
+    let (type_id, legal_entity, categories): (Uuid, Uuid, crate::sql::Jsonb<Vec<String>>) = crate::sql::query(
         "select id, legal_entity_id, categories from membership_type
          where code = lower($1) or lower(name_i18n ->> 'it') = lower($1) or lower(name_i18n ->> 'en') = lower($1)
          order by active desc limit 1",
@@ -459,6 +459,7 @@ async fn member(
     .bind(&kind).optional()
     .await?
     .ok_or_else(|| invalid(format!("tipo di tessera sconosciuto: {kind}")))?;
+    let categories = categories.0;
     let category = row
         .text("category")
         .or_else(|| categories.first().cloned())
@@ -963,10 +964,14 @@ pub struct ImportRunSummary {
     pub file_name: String,
     /// `ready`, `done`, `undone`.
     pub status: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub imported_at: Option<DateTime<Utc>>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub undone_at: Option<DateTime<Utc>>,
     /// Fino a quando si annulla.
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub undo_until: Option<DateTime<Utc>>,
     #[schema(value_type = Option<GuidedImportReport>)]
     pub report: Option<Value>,

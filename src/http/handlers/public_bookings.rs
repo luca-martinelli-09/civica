@@ -224,20 +224,20 @@ async fn managed(booking: Uuid, locale: &str) -> Result<ManagedBooking, AppError
         Option<String>,
         bool,
     );
-    // SQL: pagato e posto libero da sottoquery su quote, incassi e periodi `tstzrange`
+    // SQL: pagato e posto libero da sottoquery su quote, incassi e intervalli `tsrange`
     let (code, space_name, space, starts_at, ends_at, status, hold_expires_at, amount_cents, paid, reason, free): Row =
         crate::sql::query_built(&format!(
-            "select b.code, coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it'), b.space_id, b.starts_at, b.ends_at,
-                    b.status, b.hold_expires_at, coalesce((b.rate_applied ->> 'total_cents')::bigint, 0),
+            "select b.code, coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it'), b.space_id, b.starts_at at time zone 'UTC',
+                    b.ends_at at time zone 'UTC', b.status, b.hold_expires_at at time zone 'UTC', coalesce((b.rate_applied ->> 'total_cents')::bigint, 0),
                     b.charge_id is not null and not exists (select 1 from charge c where c.id in {charges} and not {paid}),
                     b.cancel_reason,
                     not exists (select 1 from space_occupation o where o.space_id = b.space_id
-                                  and o.period && tstzrange(b.starts_at, b.ends_at)
+                                  and tsrange(o.starts_at, o.ends_at) && tsrange(b.starts_at, b.ends_at)
                                   and not (s.shared_capacity is not null and o.source = 'shared'))
                     and (s.shared_capacity is null
                          or s.shared_capacity >= b.party_size + coalesce((select sum(x.party_size) from booking x
                               where x.space_id = b.space_id and x.status in {active}
-                                and tstzrange(x.starts_at, x.ends_at) && tstzrange(b.starts_at, b.ends_at)), 0))
+                                and tsrange(x.starts_at, x.ends_at) && tsrange(b.starts_at, b.ends_at)), 0))
              from booking b join space s on s.tenant_id = b.tenant_id and s.id = b.space_id
              where b.id = $1",
             charges = crate::booking_shares::CHARGES_OF,

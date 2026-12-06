@@ -5,6 +5,7 @@
 use crate::common::{login, send, setup};
 use crate::offerte::{call, ok, person, structure};
 use crate::portale::account_for;
+use app::sql::{self, Fetch as _};
 use serde_json::{Value, json};
 
 #[laravel::test]
@@ -659,19 +660,16 @@ async fn assenza_avvisata_dal_portale_e_recupero(app: laravel::Application) {
     assert_eq!(reasons, ["absence_with_notice", "granted"]);
 
     // passata la scadenza, il worker lo fa decadere
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    app::tenancy::run(tenant, async || {
+        sql::query(
+            "update recovery_credit set expires_on = '2026-01-01' where reason = 'absence_with_notice'",
+        )
+        .exec()
         .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query(
-        "update recovery_credit set expires_on = '2026-01-01' where reason = 'absence_with_notice'",
-    )
-    .execute(&mut *tx)
+    })
     .await
     .unwrap();
-    tx.commit().await.unwrap();
     app::actions::recoveries::expire().await.unwrap();
     assert_eq!(
         open(pia).await.as_array().unwrap().len(),

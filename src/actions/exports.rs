@@ -44,15 +44,20 @@ pub(crate) fn file(name: String, kind: String, data: Vec<u8>) -> Response {
 
 /// Genera il file del modello: nome, tipo, byte e righe.
 pub(crate) async fn build(id: Uuid) -> Result<(String, String, Vec<u8>, i32), AppError> {
-    // SQL: le colonne sono un array di testo
-    let (name, code, columns, filters, format): (String, String, Vec<String>, Value, String) =
-        crate::sql::query(
-            "select name, dataset, columns, filters, format from export_template where id = $1",
-        )
-        .bind(id)
-        .optional()
-        .await?
-        .ok_or(AppError::NotFound)?;
+    // SQL: le colonne sono un array jsonb
+    let (name, code, columns, filters, format): (
+        String,
+        String,
+        crate::sql::Jsonb<Vec<String>>,
+        Value,
+        String,
+    ) = crate::sql::query(
+        "select name, dataset, columns, filters, format from export_template where id = $1",
+    )
+    .bind(id)
+    .optional()
+    .await?
+    .ok_or(AppError::NotFound)?;
     let today = crate::tenancy::today().await?;
     let slug: String = name
         .to_lowercase()
@@ -65,7 +70,7 @@ pub(crate) async fn build(id: Uuid) -> Result<(String, String, Vec<u8>, i32), Ap
         .await?
         .ok_or_else(|| AppError::Internal("ente".into()))?;
     let params = ListParams {
-        columns: Some(columns.join("|")),
+        columns: Some(columns.0.join("|")),
         ..serde_json::from_value(filters).map_err(|_| invalid("filtri"))?
     };
     let t = crate::actions::lists::shape(
@@ -163,8 +168,8 @@ pub async fn send_scheduled() -> Result<usize, AppError> {
     let mut sent = 0;
     for (tenant, tenant_name, locale) in tenants {
         let one = crate::tenancy::run(tenant, async || {
-            // SQL: i destinatari sono un array di testo; `for update skip locked`
-            let due: Vec<(Uuid, String, Vec<String>, String)> = crate::sql::query(
+            // SQL: i destinatari sono un array jsonb; `for update skip locked`
+            let due: Vec<(Uuid, String, crate::sql::Jsonb<Vec<String>>, String)> = crate::sql::query(
                 "select id, name, recipients, origin from export_template
                  where schedule_day = $1 and (last_sent_on is null or last_sent_on < $2)
                  for update skip locked",
@@ -188,7 +193,7 @@ pub async fn send_scheduled() -> Result<usize, AppError> {
                     expires_at: laravel::now().plus(7.days()),
                 })
                 .await?;
-                for to in &recipients {
+                for to in &recipients.0 {
                     enqueue_email(
                         NewEmail {
                             person_id: None,

@@ -19,6 +19,7 @@ pub struct PendingConduct {
     /// `member` e/o `staff`.
     pub reasons: Vec<String>,
     /// L'ultima accettazione, di una versione precedente o scaduta.
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub last_accepted_at: Option<DateTime<Utc>>,
 }
 

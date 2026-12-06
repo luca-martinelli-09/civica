@@ -107,6 +107,7 @@ pub struct FieldDef {
     pub required: bool,
     pub privacy_class: PrivacyClass,
     /// Codici dei ruoli che vedono e modificano il campo (`restricted`, `special`).
+    #[sqlx(json)]
     pub read_roles: Vec<String>,
     pub active: bool,
 }
@@ -118,7 +119,7 @@ pub(crate) async fn defs(locale: &str) -> Result<Vec<FieldDef>, AppError> {
 
 /// I campi di un'entità: `person`, `relationship` (i rapporti con l'ente) o `asset` (i beni).
 pub(crate) async fn defs_of(locale: &str, entity: &str) -> Result<Vec<FieldDef>, AppError> {
-    // SQL: `read_roles` è un array di testo, che il query builder non legge
+    // SQL: il query builder non legge il jsonb in un `Vec`
     Ok(crate::sql::query_built(&format!(
         "select d.id, d.group_id, d.key, {LABEL} as label,
                 coalesce(d.help_i18n ->> $1, d.help_i18n ->> 'it') as help, d.type, d.option_list_id, d.required,
@@ -196,7 +197,7 @@ pub(crate) async fn readable(
         )
         .filter(col("ra.account_id").eq(current.id))
         .filter(db::raw!(
-            "current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)"
+            "(now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)"
         ))
         .distinct()
         .pluck("r.key")

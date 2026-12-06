@@ -56,7 +56,7 @@ type AccountRow = (
     Uuid,
     String,
     String,
-    Vec<String>,
+    crate::sql::Jsonb<Vec<String>>,
     bool,
     Option<NaiveDate>,
     Option<i64>,
@@ -82,7 +82,7 @@ pub async fn index(
         q.on.map(to_naive)
             .unwrap_or_else(crate::tenancy::today_offline);
     current.authorize(LedgerPolicy::manage, ()).await?;
-    // SQL: colonna `methods text[]` e apertura in vigore con un `lateral`
+    // SQL: colonna `methods` jsonb e apertura in vigore con un `lateral`
     let rows: Vec<AccountRow> =
         crate::sql::query(
             "select a.id, a.legal_entity_id, a.kind, a.name, a.methods, a.active, o.opening_on, o.opening_cents
@@ -119,7 +119,7 @@ pub async fn index(
                     legal_entity_id,
                     kind,
                     name,
-                    methods,
+                    methods: methods.0,
                     active,
                     opening_on,
                     opening_cents: opening.unwrap_or(0),
@@ -171,14 +171,14 @@ pub async fn store(
 ) -> laravel::Result<Created<crate::http::handlers::structure::Saved>> {
     check_account(&a)?;
     current.authorize(LedgerPolicy::manage, ()).await?;
-    // SQL: colonna `methods text[]`, che il query builder non lega
+    // SQL: colonna `methods` jsonb, che il query builder non lega
     let id = crate::sql::query(
         "insert into cash_account (legal_entity_id, kind, name, methods, active) values ($1, $2, $3, $4, $5) returning id",
     )
     .bind(a.legal_entity_id)
     .bind(&a.kind)
     .bind(a.name.trim())
-    .bind(&a.methods)
+    .bind(serde_json::json!(a.methods))
     .bind(a.active).scalar_one()
     .await?;
     Ok(Created(crate::http::handlers::structure::Saved { id }))
@@ -202,7 +202,7 @@ pub async fn update(
     .bind(id)
     .bind(&a.kind)
     .bind(a.name.trim())
-    .bind(&a.methods)
+    .bind(serde_json::json!(a.methods))
     .bind(a.active)
     .exec()
     .await?;

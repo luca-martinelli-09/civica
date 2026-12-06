@@ -107,6 +107,7 @@ pub struct CashClosing {
     pub difference_cents: i64,
     pub payments: i32,
     pub note: Option<String>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub closed_at: DateTime<Utc>,
 }
 

@@ -8,11 +8,7 @@ use uuid::Uuid;
 use crate::common;
 
 async fn tenant_id(ctx: &common::Ctx, slug: &str) -> Uuid {
-    sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(slug)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap()
+    ctx.tenant(slug).await
 }
 
 #[laravel::test]

@@ -140,7 +140,7 @@ pub async fn update(
 }
 
 fn code_taken(e: laravel::Error) -> AppError {
-    match crate::sql::is_unique_violation(&e) {
+    match laravel::db::is_unique_violation(&e) {
         true => AppError::CodeTaken,
         false => e.into(),
     }

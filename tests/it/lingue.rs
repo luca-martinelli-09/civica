@@ -2,6 +2,8 @@
 //! un'altra lingua riceve le sue in quella.
 
 use crate::common::{Ctx, login, send, setup};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -18,20 +20,18 @@ async fn reset_mail(ctx: &Ctx) -> (String, String, String) {
     )
     .await;
     assert_eq!(r.status, 204);
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let (template, locale, payload): (String, String, Value) = sqlx::query_as(
-        "select template, locale, payload from message where recipient = 'anna@example.org' order by queued_at desc limit 1",
-    )
-    .fetch_one(&mut *tx)
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let (locale, subject, italian) = tenancy::run(tenant, async || {
+        let (template, locale, payload): (String, String, Value) = sql::query(
+            "select template, locale, payload from message where recipient = 'anna@example.org' order by queued_at desc limit 1",
+        )
+        .one().await?;
+        let subject = app::messages::render(&template, &locale, &payload).0;
+        let italian = app::messages::render(&template, "it", &payload).0;
+        Ok::<_, laravel::Error>((locale, subject, italian))
+    })
     .await
     .unwrap();
-    let subject = app::messages::render(&template, &locale, &payload).0;
-    let italian = app::messages::render(&template, "it", &payload).0;
     (locale, subject, italian)
 }
 

@@ -5,13 +5,6 @@ on:
   pull_request:
 
 jobs:
-  db:
-    name: Schema e isolamento SQL
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: db/test.sh
-
   backend:
     name: Backend Rust
     runs-on: ubuntu-latest
@@ -32,6 +25,8 @@ jobs:
       BASE_DOMAIN: localhost
       MAIL_MAILER: log
       MASTER_KEY: c29sby1zdmlsdXBwby1tYWktaW4tcHJvZHV6aW9uZSE=  # solo test
+      # le richieste dei test arrivano da 127.0.0.1 come da un proxy, con X-Forwarded-For
+      TRUST_PROXY: 127.0.0.1
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.99

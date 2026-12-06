@@ -3,6 +3,9 @@
 
 use crate::common::{login, setup};
 use crate::offerte::{call, ok, structure};
+use app::models::{Message, SafeguardingReport};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use serde_json::{Value, json};
 
 #[laravel::test]
@@ -200,28 +203,29 @@ async fn segnalazione_letta_solo_dal_responsabile(app: laravel::Application) {
 
     // nel database: testo cifrato, anonima senza persona, nessuna traccia di chi l'ha scritta
     // nell'audit, la lettura del responsabile sì; l'email al responsabile non ha il testo
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let (reporter, enc): (Option<uuid::Uuid>, Vec<u8>) = sqlx::query_as(
-        "select reporter_person_id, body_enc from safeguarding_report where id = $1::uuid",
-    )
-    .bind(id)
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
-    assert!(reporter.is_none());
-    assert!(!String::from_utf8_lossy(&enc).contains("telefono"));
-    let audits: Vec<(String, Option<uuid::Uuid>)> = sqlx::query_as(
-        "select action, entity_id from audit_log where entity = 'safeguarding_report' order by id",
-    )
-    .fetch_all(&mut *tx)
-    .await
-    .unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
     let report_id: uuid::Uuid = id.parse().unwrap();
+    let (report, audits, mails) = tenancy::run(tenant, async || {
+        let report = SafeguardingReport::find_or_fail(report_id).await?;
+        let audits: Vec<(String, Option<uuid::Uuid>)> = sql::query(
+            "select action, entity_id from audit_log where entity = 'safeguarding_report' order by id",
+        )
+        .all()
+        .await?;
+        let mails: Vec<Value> = Message::query()
+            .filter(Message::template.eq("safeguarding-report"))
+            .filter(Message::recipient.eq("giulia.tutela@example.org"))
+            .get()
+            .await?
+            .into_iter()
+            .map(|m| m.payload)
+            .collect();
+        Ok::<_, laravel::Error>((report, audits, mails))
+    })
+    .await
+    .unwrap();
+    assert!(report.reporter_person_id.is_none());
+    assert!(!String::from_utf8_lossy(&report.body_enc).contains("telefono"));
     assert_eq!(
         audits,
         [
@@ -229,19 +233,12 @@ async fn segnalazione_letta_solo_dal_responsabile(app: laravel::Application) {
             ("update".to_owned(), Some(report_id))
         ]
     );
-    let mails: Vec<Value> = sqlx::query_scalar(
-        "select payload from message where template = 'safeguarding-report' and recipient = 'giulia.tutela@example.org'",
-    )
-    .fetch_all(&mut *tx)
-    .await
-    .unwrap();
     assert_eq!(mails.len(), 2);
     assert!(
         mails
             .iter()
             .all(|p| !p.to_string().contains("telefono") && !p.to_string().contains("urla"))
     );
-    tx.rollback().await.unwrap();
 
     // cambia il responsabile: Giulia non legge più, Sara sì
     ok(call(

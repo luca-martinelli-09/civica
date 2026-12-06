@@ -44,14 +44,14 @@ const DEFAULTS: &[(&str, &str, &str, &[&str], bool)] = &[
 
 async fn ensure_types() -> laravel::Result<()> {
     for (code, it, en, states, grant) in DEFAULTS {
-        // SQL: gli stati sono un `text[]`, che il query builder non lega
+        // SQL: gli stati sono un jsonb, che il query builder non lega
         crate::sql::query(
             "insert into practice_type (code, name_i18n, states, public_grant) values ($1, $2, $3, $4)
              on conflict (tenant_id, code) do nothing",
         )
         .bind(code)
         .bind(json!({"it": it, "en": en}))
-        .bind(states)
+        .bind(json!(states))
         .bind(grant).exec()
         .await?;
     }
@@ -63,6 +63,7 @@ pub struct PracticeType {
     pub id: Uuid,
     pub code: String,
     pub name: String,
+    #[sqlx(json)]
     pub states: Vec<String>,
     pub public_grant: bool,
 }
@@ -73,7 +74,7 @@ pub struct PracticeType {
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<PracticeType>>> {
     current.authorize(PracticePolicy::manage, ()).await?;
     ensure_types().await?;
-    // SQL: gli stati sono un `text[]`
+    // SQL: gli stati sono un jsonb, che il query builder non legge in un `Vec`
     let rows = crate::sql::query(
         "select id, code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, states, public_grant
          from practice_type order by public_grant, code",

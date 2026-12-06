@@ -3,6 +3,8 @@
 
 use crate::common::{login, send, setup};
 use crate::offerte::{call, ok, person, structure};
+use app::models::{Consent, Enrollment};
+use app::tenancy;
 use serde_json::{Value, json};
 
 /// Invita la persona, accetta l'invito dall'email e restituisce il cookie della sua sessione.
@@ -20,20 +22,9 @@ pub(crate) async fn account_for(
         Some(json!({"person_id": person})),
     )
     .await);
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
+    let (_, payload) = crate::accesso::last_message(ctx, &ctx.a, email)
         .await
         .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let payload: Value = sqlx::query_scalar(
-        "select payload from message where recipient = $1 order by queued_at desc limit 1",
-    )
-    .bind(email)
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
-    tx.rollback().await.unwrap();
     let token = payload["secret_link"]
         .as_str()
         .unwrap()
@@ -128,11 +119,7 @@ async fn la_famiglia_nel_portale(app: laravel::Application) {
 
     // la mamma accetta l'invito ed entra
     let marta = account_for(&ctx, &c, &mom, "marta.bassi@example.org").await;
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
     let get = |path: String| {
         let (ctx, marta) = (&ctx, marta.clone());
         async move { send(&ctx.app, "GET", &ctx.a, &path, Some(&marta), None).await }
@@ -258,14 +245,7 @@ async fn la_famiglia_nel_portale(app: laravel::Application) {
             .any(|o| o["name"] == "Coro")
     );
     // l'informativa privacy dell'entità va accettata per iscriversi
-    let entity: uuid::Uuid = {
-        let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-        sqlx::query_scalar("select legal_entity_id from section where id = $1::uuid")
-            .bind(&unit)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap()
-    };
+    let entity = crate::common::section_entity(tenant, &unit).await;
     let privacy = ok(call(&ctx, &c, "POST", "/api/notices", Some(json!({"legal_entity_id": entity, "kind": "privacy",
         "version": "2026", "locale": "it", "title": "Informativa privacy", "body": "Trattiamo i dati per le iscrizioni.",
         "guardian_signature_rule": "one"}))).await)["id"].as_str().unwrap().to_owned();
@@ -321,24 +301,24 @@ async fn la_famiglia_nel_portale(app: laravel::Application) {
         409,
         "già iscritto"
     );
-    let channel: String = {
-        let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-        sqlx::query_scalar("select channel from enrollment where id = $1::uuid")
-            .bind(teo.body["id"].as_str().unwrap())
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap()
-    };
-    assert_eq!(channel, "online");
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let (by, via): (Option<uuid::Uuid>, String) = sqlx::query_as(
-        "select given_by_person_id, channel from consent where person_id = $1::uuid",
-    )
-    .bind(&kid)
-    .fetch_one(&mut *tx)
+    let enrollment = teo.body["id"]
+        .as_str()
+        .unwrap()
+        .parse::<uuid::Uuid>()
+        .unwrap();
+    let kid_id = kid.parse::<uuid::Uuid>().unwrap();
+    let (channel, consent) = tenancy::run(tenant, async || {
+        let channel = Enrollment::find_or_fail(enrollment).await?.channel;
+        let consent = Consent::query()
+            .filter(Consent::person_id.eq(kid_id))
+            .first_or_fail()
+            .await?;
+        Ok::<_, laravel::Error>((channel, consent))
+    })
     .await
     .unwrap();
-    tx.rollback().await.unwrap();
+    assert_eq!(channel, "online");
+    let (by, via) = (consent.given_by_person_id, consent.channel);
     assert_eq!(
         (by.map(|b| b.to_string()), via.as_str()),
         (Some(mom.clone()), "online"),
@@ -354,19 +334,8 @@ async fn tessera_digitale_con_verifica(app: laravel::Application) {
         .session_cookie
         .unwrap();
     let (unit, _) = structure(&ctx, &c).await;
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let entity: uuid::Uuid =
-        sqlx::query_scalar("select legal_entity_id from section where id = $1::uuid")
-            .bind(&unit)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    tx.rollback().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let entity = crate::common::section_entity(tenant, &unit).await;
     let kind = ok(call(&ctx, &c, "POST", "/api/membership-types", Some(json!({"legal_entity_id": entity, "code": "socio",
         "name": "Socio", "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "rollover_day": "10-01",
         "categories": [{"code": "ordinario", "name": "Ordinario"}], "admission_mode": "board_resolution"}))).await)["id"].clone();
@@ -404,14 +373,9 @@ async fn tessera_digitale_con_verifica(app: laravel::Application) {
         Some(json!({"person_id": marta})),
     )
     .await);
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let payload: Value = sqlx::query_scalar(
-        "select payload from message where recipient = 'marta.socia@example.org' order by queued_at desc limit 1",
-    )
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
-    tx.rollback().await.unwrap();
+    let (_, payload) = crate::accesso::last_message(&ctx, &ctx.a, "marta.socia@example.org")
+        .await
+        .unwrap();
     let token = payload["secret_link"]
         .as_str()
         .unwrap()

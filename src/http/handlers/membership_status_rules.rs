@@ -96,14 +96,14 @@ pub async fn index(
     Query(q): Query<EntityQuery>,
 ) -> laravel::Result<Json<Vec<StatusRule>>> {
     current.authorize(MembershipPolicy::view_any, ()).await?;
-    // SQL: scarti da `interval` a mesi e giorni
+    // SQL: etichetta dal jsonb della lingua, con ripiego sulla prima
     let rows: Vec<RuleRow> = crate::sql::query(
         "select membership_type_id, code,
                 coalesce(label_i18n ->> $2, label_i18n ->> 'it', (select value from jsonb_each_text(label_i18n) limit 1)) as label,
-                start_anchor, (extract(year from start_offset) * 12 + extract(month from start_offset))::int as start_months,
-                extract(day from start_offset)::int as start_days, end_anchor,
-                (extract(year from end_offset) * 12 + extract(month from end_offset))::int as end_months,
-                extract(day from end_offset)::int as end_days, is_manual, ends_membership, end_reason_code,
+                start_anchor, start_offset_months as start_months,
+                start_offset_days as start_days, end_anchor,
+                end_offset_months as end_months,
+                end_offset_days as end_days, is_manual, ends_membership, end_reason_code,
                 counts_as_member, can_vote, portal_access, card_valid, renewal_reminders, sort
          from membership_status_rule where legal_entity_id = $1
          order by is_manual, membership_type_id is null, sort, code",
@@ -215,13 +215,14 @@ pub async fn update(
             .delete()
             .await?;
         for r in &input.rules {
-            // SQL: scarti come `interval` (`make_interval`) e nome nel jsonb della lingua
+            // SQL: nome nel jsonb della lingua
             crate::sql::query(
                 "insert into membership_status_rule (legal_entity_id, membership_type_id, code, label_i18n,
-                        start_anchor, start_offset, end_anchor, end_offset, is_manual, ends_membership, end_reason_code,
+                        start_anchor, start_offset_months, start_offset_days, end_anchor, end_offset_months,
+                        end_offset_days, is_manual, ends_membership, end_reason_code,
                         counts_as_member, can_vote, portal_access, card_valid, renewal_reminders, sort)
-                 values ($1, $2, $3, jsonb_build_object($4::text, $5::text), $6, make_interval(months => $7, days => $8),
-                         $9, make_interval(months => $10, days => $11), $12, $13, $14, $15, $16, $17, $18, $19, $20)",
+                 values ($1, $2, $3, jsonb_build_object($4::text, $5::text), $6, $7, $8,
+                         $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)",
             )
             .bind(entity)
             .bind(r.membership_type_id)

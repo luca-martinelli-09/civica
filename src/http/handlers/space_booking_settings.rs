@@ -108,6 +108,7 @@ struct SettingsRow {
     kind: String,
     description: Option<String>,
     location: Option<String>,
+    #[sqlx(json)]
     tags: Vec<String>,
     party_min: Option<i32>,
     party_max: Option<i32>,
@@ -130,7 +131,7 @@ pub async fn show(
     Params(space): Params<Uuid>,
 ) -> laravel::Result<Json<BookingSettings>> {
     current.authorize(SpacePolicy::manage, ()).await?;
-    // SQL: `tags` è un text[], che i modelli non hanno
+    // SQL: `tags` è un jsonb, che i modelli non hanno
     let s: SettingsRow = crate::sql::query(
         "select booking_status, kind, description, location, tags, party_min, party_max, opening_hours, booking_rules, booking_form, booking_access,
                 booking_condition, shared_capacity, (select l.code from price_list l where l.id = space.price_list_id) as price_list,
@@ -243,7 +244,7 @@ pub async fn update(
         ),
         None => None,
     };
-    // SQL: `tags` è un text[], che il query builder non lega
+    // SQL: `tags` è un jsonb, che il query builder non lega
     let done = crate::sql::query(
         "update space set booking_status = $2, party_min = $3, party_max = $4, opening_hours = $5, booking_rules = $6,
                           booking_form = $7, booking_access = $8, booking_condition = $9, shared_capacity = $10,
@@ -266,7 +267,7 @@ pub async fn update(
     .bind(&s.kind)
     .bind(s.description.as_deref().map(str::trim).filter(|d| !d.is_empty()))
     .bind(s.location.as_deref().map(str::trim).filter(|d| !d.is_empty()))
-    .bind(clean_tags(&s.tags))
+    .bind(serde_json::json!(clean_tags(&s.tags)))
     .bind(s.codes_per_person).exec()
     .await
     .map_err(|e| match crate::sql::db_error(&e) {

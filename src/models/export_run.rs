@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use crate::auth::CurrentAccount;
 use crate::permissions::EXPORT_MANAGE;
 
-// `export_template` ha `columns` e `recipients` text[], che i modelli non hanno: resta senza modello.
+// `export_template` ha `columns` e `recipients` jsonb, che i modelli non hanno: resta senza modello.
 
 /// Un file di un modello di esportazione, preparato a mano o nell'invio mensile.
 #[model(table = "export_run")]

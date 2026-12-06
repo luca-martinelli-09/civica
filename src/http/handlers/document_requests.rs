@@ -43,6 +43,7 @@ pub struct DocumentRequest {
     pub status: String,
     pub rejection_reason: Option<String>,
     pub issued_document_id: Option<Uuid>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
 }
 
@@ -129,7 +130,7 @@ pub async fn decide(
     // SQL: `for update of r` su una join a sinistra con iscrizione, offerta e sezione
     let (person, purpose, offer, section, since, requester, kind, year): Open = crate::sql::query(
         "select r.person_id, r.purpose, coalesce(f.name_i18n ->> 'it', f.code), coalesce(s.name_i18n ->> 'it', s.code),
-                (e.created_at at time zone 'Europe/Rome')::date, r.requested_by_account_id, r.kind, r.year
+                ((e.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date, r.requested_by_account_id, r.kind, r.year
          from document_request r
          left join enrollment e on e.tenant_id = r.tenant_id and e.id = r.enrollment_id
          left join offer f on f.tenant_id = e.tenant_id and f.id = e.offer_id

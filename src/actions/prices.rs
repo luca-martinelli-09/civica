@@ -165,8 +165,8 @@ pub(crate) async fn save_prices(
         // il tipo di tessera dell'entità dell'offerta, e una sua categoria
         let membership_type: Option<Uuid> = match &p.membership_type {
             Some(code) => {
-                // SQL: categorie in un `text[]` del tipo di tessera
-                let (id, categories): (Uuid, Vec<String>) = crate::sql::query(
+                // SQL: categorie in un jsonb del tipo di tessera
+                let (id, categories): (Uuid, crate::sql::Jsonb<Vec<String>>) = crate::sql::query(
                     "select t.id, t.categories from membership_type t
                      join offer o on o.id = $2 join section s on s.tenant_id = o.tenant_id and s.id = o.section_id
                      where t.code = $1 and t.legal_entity_id = s.legal_entity_id",
@@ -177,7 +177,7 @@ pub(crate) async fn save_prices(
                 .ok_or_else(|| AppError::PriceInvalid(format!("tipo di tessera sconosciuto: {code}")))?;
                 if p.membership_category
                     .as_ref()
-                    .is_some_and(|c| !categories.contains(c))
+                    .is_some_and(|c| !categories.0.contains(c))
                 {
                     return Err(AppError::PriceInvalid(format!(
                         "{}: categoria del socio",

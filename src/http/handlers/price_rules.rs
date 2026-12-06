@@ -157,7 +157,7 @@ pub async fn preview(
     // SQL: righe di listino e scelte a pagamento come array (`array` di una `union all`)
     let rows: Vec<(Uuid, String, String, NaiveDate, Vec<i64>)> = crate::sql::query(
         "select e.id, p.first_name || ' ' || p.last_name, coalesce(o.name_i18n ->> $1, o.name_i18n ->> 'it'),
-                e.created_at::date,
+                ((e.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date,
                 array(select op.amount_cents from offer_price op
                       where op.tenant_id = e.tenant_id and op.offer_id = e.offer_id and op.mandatory and op.discountable
                         and (op.participant_category is null or op.participant_category = e.participant_category)

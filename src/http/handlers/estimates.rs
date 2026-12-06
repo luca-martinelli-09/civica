@@ -140,7 +140,7 @@ pub async fn store(
     })
     .await
     .map_err(|err| {
-        if crate::sql::is_foreign_key_violation(&err) {
+        if laravel::db::is_foreign_key_violation(&err) {
             AppError::NotFound
         } else {
             err.into()

@@ -55,9 +55,11 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     check(&l.default_locale)?;
     current.authorize(LegalEntityPolicy::manage, ()).await?;
-    // SQL: platform.tenant non ha un modello, e `locales` è un array `text[]`
+    // SQL: platform.tenant non ha un modello; `locales` è un array jsonb a cui si aggiunge la lingua
     crate::sql::query(
-        "update platform.tenant set locales = array(select distinct unnest(locales || $2::text)), default_locale = $2
+        "update platform.tenant set locales = case when locales @> jsonb_build_array($2::text) then locales
+                                                   else locales || jsonb_build_array($2::text) end,
+                default_locale = $2
          where id = $1",
     )
     .bind(current.tenant.id)

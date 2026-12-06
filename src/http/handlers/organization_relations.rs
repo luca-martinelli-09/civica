@@ -66,7 +66,7 @@ pub async fn index(
          select l.id, (select coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it', (select value from jsonb_each_text(t.name_i18n) limit 1))
                        from relation_type t where t.id = l.relation_type_id) as type_name,
                 l.direction, l.other_person_id, l.other_organization_id, l.other_name, l.role,
-                l.valid_from, l.valid_to, l.note, (l.valid_to is null or l.valid_to >= current_date) as active
+                l.valid_from, l.valid_to, l.note, (l.valid_to is null or l.valid_to >= (now() at time zone 'Europe/Rome')::date) as active
          from links l order by 11 desc, l.valid_from desc",
     )
     .bind(&current.tenant.default_locale)
@@ -126,7 +126,7 @@ pub async fn store(
         note: trim(r.note),
     })
     .await
-    .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+    .map_err(|e| match laravel::db::is_foreign_key_violation(&e) {
         true => AppError::NotFound,
         false => e.into(),
     })?

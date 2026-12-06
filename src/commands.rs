@@ -1,11 +1,9 @@
 //! I comandi della console oltre a quelli di Laravel (`migrate`, `route:list`…).
 
-use laravel::Application;
 use laravel::console::{Console, command};
-use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
 
-use crate::{auth, backup, examples, seed, tenancy};
+use crate::sql::Fetch as _;
+use crate::{auth, backup, tenancy};
 
 fn env(name: &str) -> laravel::Result<String> {
     std::env::var(name)
@@ -16,77 +14,10 @@ fn fail(e: impl std::fmt::Display) -> laravel::Error {
     laravel::Error::msg(e.to_string())
 }
 
-/// Il pool come `app_owner` (`OWNER_DATABASE_URL`, la connessione `owner` di Laravel): fuori dalla RLS di un ente.
-async fn owner_pool() -> laravel::Result<PgPool> {
-    PgPoolOptions::new()
-        .max_connections(2)
-        .connect(&env("OWNER_DATABASE_URL")?)
-        .await
-        .map_err(fail)
-}
-
 /// Stampa il contratto OpenAPI (web/src/lib/api/openapi.json).
 #[command("openapi")]
 pub async fn openapi(console: &mut Console) -> laravel::Result<()> {
     console.line(crate::openapi().to_pretty_json().map_err(fail)?);
-    Ok(())
-}
-
-/// Gli enti di sviluppo ente-a ed ente-b con l'account di DEV_SEED_EMAIL / DEV_SEED_PASSWORD.
-#[command("seed-dev")]
-pub async fn seed_dev(console: &mut Console) -> laravel::Result<()> {
-    let owner = owner_pool().await?;
-    let (email, password) = (env("DEV_SEED_EMAIL")?, env("DEV_SEED_PASSWORD")?);
-    for slug in ["ente-a", "ente-b"] {
-        seed::tenant_with_account(&owner, slug, &email, &password)
-            .await
-            .map_err(fail)?;
-        console.info(format!("ente di sviluppo {slug} pronto"));
-    }
-    Ok(())
-}
-
-/// Enti d'esempio dei quattro profili, con l'account di sviluppo come segreteria. Mai in produzione.
-#[command("seed-examples")]
-pub async fn seed_examples(console: &mut Console, app: &Application) -> laravel::Result<()> {
-    let app = app.clone().into_router();
-    let (email, password) = (env("DEV_SEED_EMAIL")?, env("DEV_SEED_PASSWORD")?);
-    let domain = env("BASE_DOMAIN")?;
-    let owner = owner_pool().await?;
-    for example in examples::EXAMPLES {
-        match examples::build(&app, &domain, example, &email, &password)
-            .await
-            .map_err(fail)?
-        {
-            Some(built) => {
-                // in sviluppo si entra con la sola password, come negli enti di sviluppo
-                let mut tx = owner.begin().await.map_err(fail)?;
-                let tenant: uuid::Uuid = sqlx::query_scalar(
-                    "update platform.tenant set require_staff_2fa = false where slug = $1 returning id",
-                )
-                .bind(example.0)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(fail)?;
-                sqlx::query("select set_config('app.tenant_id', $1, true), set_config('timezone', 'Europe/Rome', true)")
-                    .bind(tenant.to_string())
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(fail)?;
-                sqlx::query("update account set totp_secret_enc = null, totp_enabled_at = null")
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(fail)?;
-                sqlx::query("delete from recovery_code")
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(fail)?;
-                tx.commit().await.map_err(fail)?;
-                console.info(format!("ente d'esempio creato: {built:?}"));
-            }
-            None => console.info(format!("ente d'esempio {} già presente", example.0)),
-        }
-    }
     Ok(())
 }
 
@@ -101,16 +32,17 @@ pub async fn operator_add(
     if password.chars().count() < 12 {
         return Err(fail("la password dell'operatore vuole almeno 12 caratteri"));
     }
-    sqlx::query(
-        "insert into platform.operator (email, name, password_hash) values (lower($1), $2, $3)
-         on conflict (email) do update set name = excluded.name, password_hash = excluded.password_hash, active = true",
-    )
-    .bind(email.trim())
-    .bind(name.trim())
-    .bind(auth::hash_password(&password).await?)
-    .execute(&owner_pool().await?)
-    .await
-    .map_err(fail)?;
+    // gli operatori li scrive solo il proprietario
+    crate::sql::owner()?
+        .query(
+            "insert into platform.operator (email, name, password_hash) values (lower($1), $2, $3)
+             on conflict (email) do update set name = excluded.name, password_hash = excluded.password_hash, active = true",
+        )
+        .bind(email.trim())
+        .bind(name.trim())
+        .bind(auth::hash_password(&password).await?)
+        .exec()
+        .await?;
     console.info("operatore pronto");
     Ok(())
 }
@@ -122,15 +54,14 @@ pub async fn tenant_backup(
     file: String,
     console: &mut Console,
 ) -> laravel::Result<()> {
-    let owner = owner_pool().await?;
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
+    let tenant: uuid::Uuid = crate::sql::owner()?
+        .query("select id from platform.tenant where slug = $1")
         .bind(&slug)
-        .fetch_optional(&owner)
-        .await
-        .map_err(fail)?
+        .scalar_optional()
+        .await?
         .ok_or_else(|| fail("ente sconosciuto"))?;
     let started = std::time::Instant::now();
-    let (bytes, counts) = backup::dump(&owner, tenant).await.map_err(fail)?;
+    let (bytes, counts) = backup::dump(tenant).await.map_err(fail)?;
     std::fs::write(&file, &bytes).map_err(fail)?;
     console.info(format!(
         "backup di {slug} in {file}: {} tabelle, {} righe, {} byte, {:.1} secondi",
@@ -143,8 +74,9 @@ pub async fn tenant_backup(
 }
 
 /// Un archivio per ogni ente (o per quelli il cui indirizzo comincia col prefisso),
-/// `<ente>-<data>.zip`, e via gli archivi più vecchi dei giorni da tenere. Si lancia ogni notte; la
-/// cartella va copiata fuori sede (montata in rete o sincronizzata dopo il comando).
+/// `<ente>-<data>.zip`, e via gli archivi più vecchi dei giorni da tenere. Lo lancia lo scheduler
+/// ogni notte se c'è `BACKUP_DIR` (schedule.rs); la cartella va copiata fuori sede (montata in rete
+/// o sincronizzata dopo il comando).
 #[command("backup-all")]
 pub async fn backup_all(
     dir: String,
@@ -153,19 +85,16 @@ pub async fn backup_all(
     console: &mut Console,
 ) -> laravel::Result<u8> {
     std::fs::create_dir_all(&dir).map_err(fail)?;
-    let owner = owner_pool().await?;
-    let tenants: Vec<(uuid::Uuid, String)> = sqlx::query_as(
-        "select id, slug from platform.tenant where starts_with(slug, $1) order by slug",
-    )
-    .bind(&prefix)
-    .fetch_all(&owner)
-    .await
-    .map_err(fail)?;
+    let tenants: Vec<(uuid::Uuid, String)> = crate::sql::owner()?
+        .query("select id, slug from platform.tenant where starts_with(slug, $1) order by slug")
+        .bind(&prefix)
+        .all()
+        .await?;
     let today = tenancy::today_offline();
     let started = std::time::Instant::now();
     let mut failed = 0;
     for (id, slug) in &tenants {
-        match backup::dump(&owner, *id).await {
+        match backup::dump(*id).await {
             Ok((bytes, _)) => {
                 std::fs::write(format!("{dir}/{slug}-{today}.zip"), bytes).map_err(fail)?
             }
@@ -204,10 +133,9 @@ pub async fn backup_all(
 /// Riporta l'ente del backup a quel momento, senza toccare gli altri.
 #[command("tenant-restore")]
 pub async fn tenant_restore(file: String, console: &mut Console) -> laravel::Result<()> {
-    let owner = owner_pool().await?;
     let bytes = std::fs::read(&file).map_err(fail)?;
     let started = std::time::Instant::now();
-    let counts = backup::restore(&owner, &bytes).await.map_err(fail)?;
+    let counts = backup::restore(&bytes).await.map_err(fail)?;
     console.info(format!(
         "ripristino da {file}: {} tabelle, {} righe, {:.1} secondi",
         counts.len(),
@@ -222,7 +150,6 @@ pub async fn tenant_restore(file: String, console: &mut Console) -> laravel::Res
 /// toglie nulla: le vecchie colonne restano finché non le si leva a mano.
 #[command("files:from-database")]
 pub async fn files_from_database(console: &mut Console) -> laravel::Result<()> {
-    use crate::sql::Fetch as _;
     use laravel::db::{self, col};
     // tabella, chiave, vecchia colonna, tipo di file
     const OLD: &[(&str, &str, &str, &str)] = &[

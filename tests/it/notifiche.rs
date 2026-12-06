@@ -4,6 +4,8 @@
 
 use crate::common::{login, send, setup};
 use crate::offerte::{call, ok, person, structure};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use serde_json::{Value, json};
 
 #[laravel::test]
@@ -58,25 +60,18 @@ async fn preferenze_disiscrizione_rimbalzi_e_riepilogo(app: laravel::Application
         Some(json!({"person_id": kid})),
     )
     .await);
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let messages = |template: &'static str| {
-        let ctx = &ctx;
-        async move {
-            let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-            let rows: Vec<(String, Value)> = sqlx::query_as(
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let messages = |template: &'static str| async move {
+        tenancy::run(tenant, async || {
+            sql::query(
                 "select recipient, payload from message where template = $1 order by recipient, queued_at",
             )
             .bind(template)
-            .fetch_all(&mut *tx)
+            .all::<(String, Value)>()
             .await
-            .unwrap();
-            tx.rollback().await.unwrap();
-            rows
-        }
+        })
+        .await
+        .unwrap()
     };
     let prefs = |cookie: String| {
         let ctx = &ctx;
@@ -162,13 +157,15 @@ async fn preferenze_disiscrizione_rimbalzi_e_riepilogo(app: laravel::Application
     assert_eq!(digests[0].0, "anna@example.org");
     assert!(digests[0].1["list"].as_str().unwrap().contains("Lalla"));
     // il link per disiscriversi: il suo token (il link nel payload lo toglie il worker dopo l'invio)
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let tokens: i64 =
-        sqlx::query_scalar("select count(*) from unsubscribe_token where category = 'digest'")
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    drop(tx);
+    let tokens = tenancy::run(tenant, async || {
+        let tokens: i64 =
+            sql::query("select count(*) from unsubscribe_token where category = 'digest'")
+                .scalar_one()
+                .await?;
+        Ok::<_, laravel::Error>(tokens)
+    })
+    .await
+    .unwrap();
     assert_eq!(tokens, 1, "il riepilogo porta il link per disiscriversi");
 
     // la segreteria spegne il riepilogo dal portale
@@ -234,35 +231,32 @@ async fn centro_notifiche_senza_i_link_di_accesso(app: laravel::Application) {
         Some(json!({"first_name": "Ada", "last_name": "Campana", "email": "ada.campana@example.org"}))).await)["id"]
         .as_str().unwrap().to_owned();
     let a = crate::portale::account_for(&ctx, &c, &ada, "ada.campana@example.org").await;
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    for (template, payload) in [
-        (
-            "enrollments-digest",
-            json!({"name": "Ada", "count": "1", "list": "- Niente prove · Pallavolo", "tenant": "Prove sospese",
-            "secret_unsubscribe": "https://x/disiscrizione/abc"}),
-        ),
-        (
-            "auth-magic-link",
-            json!({"name": "Ada", "tenant": "Ente", "secret_link": "https://x/accesso?token=abc"}),
-        ),
-    ] {
-        sqlx::query(
-            "insert into message (person_id, channel, recipient, template, locale, payload, status)
-                     values ($1::uuid, 'email', 'ada.campana@example.org', $2, 'it', $3, 'sent')",
-        )
-        .bind(&ada)
-        .bind(template)
-        .bind(payload)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    }
-    tx.commit().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        for (template, payload) in [
+            (
+                "enrollments-digest",
+                json!({"name": "Ada", "count": "1", "list": "- Niente prove · Pallavolo", "tenant": "Prove sospese",
+                "secret_unsubscribe": "https://x/disiscrizione/abc"}),
+            ),
+            (
+                "auth-magic-link",
+                json!({"name": "Ada", "tenant": "Ente", "secret_link": "https://x/accesso?token=abc"}),
+            ),
+        ] {
+            sql::query(
+                "insert into message (person_id, channel, recipient, template, locale, payload, status)
+                         values ($1::uuid, 'email', 'ada.campana@example.org', $2, 'it', $3, 'sent')",
+            )
+            .bind(&ada)
+            .bind(template)
+            .bind(payload)
+            .exec().await?;
+        }
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
 
     let center = ok(call(&ctx, &a, "GET", "/api/notifications", None).await);
     assert_eq!(center["unread"], 1, "{center}");

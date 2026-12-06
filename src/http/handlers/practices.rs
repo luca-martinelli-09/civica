@@ -108,12 +108,13 @@ async fn checked(p: &PracticeInput) -> Result<String, AppError> {
     if p.amount_cents.is_some_and(|a| a < 0) || p.received_cents.is_some_and(|a| a < 0) {
         return Err(invalid("importo"));
     }
-    // SQL: gli stati sono un `text[]`
+    // SQL: gli stati sono un jsonb, che il query builder non legge in un `Vec`
     let states: Vec<String> = crate::sql::query("select states from practice_type where id = $1")
         .bind(p.practice_type_id)
-        .scalar_optional()
+        .scalar_optional::<crate::sql::Jsonb<Vec<String>>>()
         .await?
-        .ok_or_else(|| invalid("tipo"))?;
+        .ok_or_else(|| invalid("tipo"))?
+        .0;
     match &p.state {
         None => Ok(states[0].clone()),
         Some(s) if states.contains(s) => Ok(s.clone()),

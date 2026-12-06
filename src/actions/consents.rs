@@ -39,7 +39,9 @@ pub struct Notice {
     /// `one`, `one_with_declaration`, `both`: quanti tutori servono finché decide il tutore.
     pub guardian_signature_rule: String,
     /// Assente finché è in bozza.
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub published_at: Option<DateTime<Utc>>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub retired_at: Option<DateTime<Utc>>,
 }
 
@@ -191,7 +193,10 @@ pub(crate) fn decides(age: Option<i32>, self_consent_age: Option<i16>) -> bool {
 
 pub(crate) async fn age_of(person: Uuid) -> Result<Option<i32>, AppError> {
     let age: Option<Option<i32>> = db::table("person")
-        .select([db::raw!("extract(year from age(current_date, birth_date))::int").alias("age")])
+        .select([db::raw!(
+            "extract(year from age((now() at time zone 'Europe/Rome')::date, birth_date))::int"
+        )
+        .alias("age")])
         .filter(col("id").eq(person))
         .first()
         .await?;

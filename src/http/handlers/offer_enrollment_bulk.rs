@@ -50,7 +50,7 @@ pub async fn store(
         }
         "withdraw" if !b.reason.trim().is_empty() => {
             "update enrollment set status = 'withdrawn', withdrawn_at = now(), withdrawal_reason = $3,
-                    ended_on = current_date
+                    ended_on = (now() at time zone 'Europe/Rome')::date
              where offer_id = $1 and id = any($2) and status not in ('withdrawn', 'rejected', 'transferred')
              returning id"
         }

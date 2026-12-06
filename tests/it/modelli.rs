@@ -3,7 +3,8 @@
 //! modello passa a una nuova versione.
 
 use crate::common::{Ctx, login, send, setup};
-use app::tenancy::begin;
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -178,19 +179,14 @@ async fn versioni_anteprima_ed_emissione(app: laravel::Application) {
     assert_eq!(issued.body[0]["template_version"], 1);
 
     // una versione salvata non si riscrive, neanche dal database
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let err = sqlx::query(
-        "update document_template set html = 'x' where code = 'lettera' and version = 1",
-    )
-    .execute(&mut *tx)
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let err = tenancy::run(tenant, async || {
+        sql::query("update document_template set html = 'x' where code = 'lettera' and version = 1")
+            .exec()
+            .await
+    })
     .await;
     assert!(err.is_err());
-    drop(tx);
 
     if std::env::var("PDF_SERVICE_URL").is_ok() {
         let id = doc.body["id"].as_str().unwrap();
@@ -258,19 +254,13 @@ async fn testi_modificabili_e_campi_obbligatori(app: laravel::Application) {
         Some(json!({"account_id": account, "role_id": role.body["id"]})),
     )
     .await;
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
-        .bind(Uuid::parse_str(&account).unwrap())
-        .bind(app::auth::hash_password("password-di-rita").await.unwrap())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    crate::common::activate(
+        tenant,
+        Uuid::parse_str(&account).unwrap(),
+        "password-di-rita",
+    )
+    .await;
     let rita = login(
         &ctx.app,
         &ctx.a,
@@ -506,18 +496,16 @@ async fn campi_da_scrivere_all_emissione(app: laravel::Application) {
         issue(json!({"scuola": " Liceo Galilei ", "classe": "3ª B", "dal": "2025-09-15"})).await;
     assert_eq!(doc.status, StatusCode::CREATED, "{}", doc.body);
 
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let data: Value = sqlx::query_scalar("select data from issued_document where id = $1")
-        .bind(Uuid::parse_str(doc.body["id"].as_str().unwrap()).unwrap())
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    drop(tx);
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let data = tenancy::run(tenant, async || {
+        let data: Value = sql::query("select data from issued_document where id = $1")
+            .bind(Uuid::parse_str(doc.body["id"].as_str().unwrap()).unwrap())
+            .scalar_one()
+            .await?;
+        Ok::<_, laravel::Error>(data)
+    })
+    .await
+    .unwrap();
     assert_eq!(
         data["fields"],
         json!({"scuola": "Liceo Galilei", "classe": "3ª B", "dal": "2025-09-15"})

@@ -106,13 +106,13 @@ pub async fn store(
     let rule: Option<(String, String)> = if d.method == "cash" {
         None
     } else {
-        // SQL: registrazioni dell'entità fra quelle richieste dalla regola (`any` su un array)
+        // SQL: registrazioni dell'entità fra quelle richieste dalla regola (contenimento nell'array jsonb)
         crate::sql::query(
             "select r.code, r.wording from platform.tax_rule r
              where r.code in ('donation_ets', 'donation_asd')
                and r.valid_from <= $2 and (r.valid_to is null or r.valid_to >= $2)
                and exists (select 1 from legal_entity_registration g
-                           where g.legal_entity_id = $1 and g.registry = any(r.requires_registration)
+                           where g.legal_entity_id = $1 and r.requires_registration @> jsonb_build_array(g.registry)
                              and (g.since is null or g.since <= $2) and (g.until is null or g.until >= $2))
              order by r.code = 'donation_ets' desc limit 1",
         )

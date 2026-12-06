@@ -35,11 +35,11 @@ pub(crate) async fn occupy(
         return Err(AppError::SpaceInvalid("la fine viene dopo l'inizio".into()));
     }
     let spaces = within(space).await?;
-    // SQL: una riga per sottospazio da un array (`unnest`) col periodo `tstzrange`, in una sola
-    // istruzione che il vincolo di esclusione ferma
+    // SQL: una riga per sottospazio da un array (`unnest`), in una sola istruzione che il vincolo di
+    // esclusione ferma
     crate::sql::query(
-        "insert into space_occupation (space_id, period, source, source_id, origin_space_id)
-         select unnest($1::uuid[]), tstzrange($2, $3), $4, $5, $6",
+        "insert into space_occupation (space_id, starts_at, ends_at, source, source_id, origin_space_id)
+         select unnest($1::uuid[]), $2::timestamptz at time zone 'UTC', $3::timestamptz at time zone 'UTC', $4, $5, $6",
     )
     .bind(&spaces)
     .bind(from)
@@ -67,10 +67,10 @@ pub(crate) async fn share(
 ) -> Result<(), AppError> {
     let spaces = within(space).await?;
     // il vincolo di esclusione con `do nothing` salta le righe già presenti, nostre o di altri
-    // SQL: `unnest` di un array e `tstzrange`, con `on conflict do nothing` sul vincolo di esclusione
+    // SQL: `unnest` di un array, con `on conflict do nothing` sul vincolo di esclusione
     crate::sql::query(
-        "insert into space_occupation (space_id, period, source, source_id, origin_space_id)
-         select unnest($1::uuid[]), tstzrange($2, $3), 'shared', $4, $4
+        "insert into space_occupation (space_id, starts_at, ends_at, source, source_id, origin_space_id)
+         select unnest($1::uuid[]), $2::timestamptz at time zone 'UTC', $3::timestamptz at time zone 'UTC', 'shared', $4, $4
          on conflict do nothing",
     )
     .bind(&spaces)
@@ -83,7 +83,9 @@ pub(crate) async fn share(
     let ours = db::table("space_occupation")
         .filter(col("space_id").is_in(&spaces))
         .filter(col("source").eq("shared") & col("source_id").eq(space))
-        .filter(db::raw!("period = tstzrange({from}, {to})"))
+        .filter(db::raw!(
+            "starts_at = {from}::timestamptz at time zone 'UTC' and ends_at = {to}::timestamptz at time zone 'UTC'"
+        ))
         .count()
         .await?;
     if ours < spaces.len() as u64 {
@@ -105,12 +107,13 @@ pub(crate) async fn unshare(
         .lock_for_update()
         .first()
         .await?;
-    // SQL: sovrapposizione di periodi `tstzrange` con le prenotazioni attive
+    // SQL: sovrapposizione di intervalli (`tsrange`) con le prenotazioni attive
     crate::sql::query(
         "delete from space_occupation o
-         where o.source = 'shared' and o.source_id = $1 and o.period && tstzrange($2, $3)
+         where o.source = 'shared' and o.source_id = $1
+           and tsrange(o.starts_at, o.ends_at) && tsrange($2::timestamptz at time zone 'UTC', $3::timestamptz at time zone 'UTC')
            and not exists (select 1 from booking b where b.space_id = $1 and b.status in ('held', 'pending', 'confirmed')
-                                                      and tstzrange(b.starts_at, b.ends_at) && o.period)",
+                                                      and tsrange(b.starts_at, b.ends_at) && tsrange(o.starts_at, o.ends_at))",
     )
     .bind(space)
     .bind(from)

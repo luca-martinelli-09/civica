@@ -33,14 +33,14 @@ pub(crate) async fn record(
     diff: Option<Value>,
     operation: Option<Uuid>,
 ) -> Result<(), AppError> {
-    // SQL: `config_snapshot` resta senza modello: `sections` è un array `text[]`
+    // SQL: `config_snapshot` resta senza modello
     crate::sql::query(
         "insert into config_snapshot (direction, format_version, sections, sha256, mode, status, diff, operation_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(direction)
     .bind(FORMAT_VERSION)
-    .bind(sections)
+    .bind(serde_json::json!(sections))
     .bind(sha(text))
     .bind(mode)
     .bind(status)

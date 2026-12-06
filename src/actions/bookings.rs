@@ -208,7 +208,7 @@ pub(crate) async fn day_slots(
             caps.push(band.capacity);
         }
     }
-    // SQL: CTE ricorsiva sui sottospazi, turni da array (`unnest`), ora locale e periodi `tstzrange`
+    // SQL: CTE ricorsiva sui sottospazi, turni da array (`unnest`), ora locale e intervalli `tsrange`
     Ok(crate::sql::query(
         "with recursive parts(id) as (select $1::uuid union select x.id from space x join parts on x.parent_space_id = parts.id),
               -- la durata si somma all'istante, non all'ora locale: nella notte del cambio d'ora
@@ -218,12 +218,13 @@ pub(crate) async fn day_slots(
                     from unnest($2::timestamp[], $3::int[], $4::int[]) as u(local_start, mins, cap))
          select t.local_start, t.starts_at, t.ends_at,
                 not exists (select 1 from space_occupation o
-                            where o.space_id in (select id from parts) and o.period && tstzrange(t.starts_at, t.ends_at)
+                            where o.space_id in (select id from parts)
+                              and tsrange(o.starts_at, o.ends_at) && tsrange(t.starts_at at time zone 'UTC', t.ends_at at time zone 'UTC')
                               and not (t.cap is not null and o.source = 'shared' and o.source_id = $1)),
                 case when t.cap is not null then
                   t.cap - coalesce((select sum(b.party_size) from booking b
                                     where b.space_id = $1 and b.status in ('held', 'pending', 'confirmed')
-                                      and tstzrange(b.starts_at, b.ends_at) && tstzrange(t.starts_at, t.ends_at)), 0)::int
+                                      and tsrange(b.starts_at, b.ends_at) && tsrange(t.starts_at at time zone 'UTC', t.ends_at at time zone 'UTC')), 0)::int
                 end
          from t
          -- le ore che a marzo non esistono (dalle 2 alle 3) non sono turni
@@ -351,6 +352,7 @@ pub struct BookableSpace {
     pub kind: String,
     pub description: Option<String>,
     pub location: Option<String>,
+    #[sqlx(json)]
     pub tags: Vec<String>,
     /// Turni di fila che si possono prendere.
     #[sqlx(default)]
@@ -374,7 +376,7 @@ pub(crate) async fn bookable_spaces(
     only: Option<&str>,
     all: bool,
 ) -> Result<Vec<BookableSpace>, AppError> {
-    // SQL: `tags` è un text[], che il query builder non legge
+    // SQL: `tags` è un jsonb, che il query builder non legge in un `Vec`
     let mut rows: Vec<BookableSpace> = crate::sql::query(
         "select id, code, coalesce(name_i18n ->> $1, name_i18n ->> 'it') as name, party_min, party_max,
                 booking_form as form, booking_access as access, shared_capacity, kind, description, location, tags
@@ -451,11 +453,14 @@ pub struct Booking {
     pub space_name: String,
     pub person_id: Uuid,
     pub person_name: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub starts_at: DateTime<Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub ends_at: DateTime<Utc>,
     pub party_size: i32,
     /// `held`, `confirmed`, `cancelled`, `no_show`.
     pub status: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub hold_expires_at: Option<DateTime<Utc>>,
     pub amount_cents: i64,
     /// La rata da pagare, per il pagamento online.
@@ -476,12 +481,15 @@ pub struct Booking {
     #[sqlx(json)]
     pub tickets: Vec<crate::actions::price_lists::TicketLine>,
     /// Quando è entrata col codice.
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub checked_in_at: Option<DateTime<Utc>>,
     /// Il codice per l'ingresso e il link (le prenotazioni di prima non ce l'hanno).
     pub code: Option<String>,
+    #[sqlx(json)]
     pub tags: Vec<String>,
     /// Tipologia e tag dello spazio, per filtrare.
     pub space_kind: String,
+    #[sqlx(json)]
     pub space_tags: Vec<String>,
 }
 

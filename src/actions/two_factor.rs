@@ -144,7 +144,7 @@ pub async fn is_mandatory(current: &CurrentAccount) -> Result<bool, AppError> {
         .filter(
             crate::models::RoleAssignment::account_id.eq(current.id)
                 & db::raw!(
-                    "current_date >= valid_from and (valid_to is null or current_date <= valid_to)"
+                    "(now() at time zone 'Europe/Rome')::date >= valid_from and (valid_to is null or (now() at time zone 'Europe/Rome')::date <= valid_to)"
                 ),
         )
         .exists()

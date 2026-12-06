@@ -81,7 +81,7 @@ pub async fn index(
         "select p.id, p.name, p.description, p.archived_at is not null as archived,
                 count(*) filter (where s.category = 'open') as open_count,
                 count(*) filter (where s.category = 'waiting') as waiting_count,
-                count(*) filter (where s.category <> 'closed' and t.due_on < current_date) as overdue_count
+                count(*) filter (where s.category <> 'closed' and t.due_on < (now() at time zone 'Europe/Rome')::date) as overdue_count
          from project p
          left join task t on t.project_id = p.id
          left join task_status s on s.id = t.status_id

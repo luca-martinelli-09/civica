@@ -84,7 +84,7 @@ pub async fn store(
     let minors = Person::query()
         .filter(Person::id.is_in(&wards))
         .filter(db::raw!(
-            "birth_date is null or birth_date > current_date - interval '18 years'"
+            "birth_date is null or birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years'"
         ))
         .pluck(Person::id)
         .await?;
@@ -106,8 +106,8 @@ pub async fn store(
         .filter(col("person_id").eq(person));
     db::table("role_assignment")
         .filter(col("account_id").is_in(accounts.clone()))
-        .filter(db::raw!("valid_to is null or valid_to >= current_date"))
-        .update(values! { valid_to: db::raw!("greatest(current_date - 1, valid_from)") })
+        .filter(db::raw!("valid_to is null or valid_to >= (now() at time zone 'Europe/Rome')::date"))
+        .update(values! { valid_to: db::raw!("greatest((now() at time zone 'Europe/Rome')::date - 1, valid_from)") })
         .await?;
     db::table("sessions")
         .filter(col("user_id").is_in(accounts))

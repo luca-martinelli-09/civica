@@ -20,6 +20,7 @@ pub struct PlatformTenant {
     pub name: String,
     /// `active` o `inactive` (sola lettura).
     pub status: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
     pub support_accesses: i64,
 }

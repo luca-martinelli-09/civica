@@ -181,10 +181,12 @@ pub struct Person {
     pub province: Option<String>,
     pub country: String,
     pub preferred_locale: Option<String>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
     /// Stato dell'account di accesso, se la persona ne ha uno (`invited`, `active`, `disabled`).
     pub account_status: Option<String>,
     /// Nel cestino da questo momento: ripristinabile per 30 giorni.
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub deleted_at: Option<DateTime<Utc>>,
     /// `valid` o `to_verify` (codice importato che non supera il controllo, da sistemare).
     pub tax_code_status: String,

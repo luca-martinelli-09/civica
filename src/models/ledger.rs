@@ -7,7 +7,7 @@ use laravel::time::civil::Date;
 use crate::auth::CurrentAccount;
 use crate::permissions::LEDGER_MANAGE;
 
-// `cash_account` ha `methods text[]`, che i modelli non hanno: resta senza modello.
+// `cash_account` ha `methods` jsonb, che i modelli non hanno: resta senza modello.
 
 /// Movimento inserito a mano su un conto (interessi, spese bancarie, entrate senza ricevuta).
 #[model(table = "cash_entry")]

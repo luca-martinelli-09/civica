@@ -108,7 +108,7 @@ pub async fn send_digests(
                                                     and rp.permission = $1
                      where a.status = 'active' and p.email is not null
                        and num_nonnulls(ra.legal_entity_id, ra.section_id, ra.offer_id) = 0
-                       and current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)
+                       and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)
                        and ((r.is_system and r.key = 'admin') or rp.permission is not null)",
                 )
                 .bind(ENROLLMENT_WRITE).all()

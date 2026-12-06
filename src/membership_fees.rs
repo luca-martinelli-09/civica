@@ -19,7 +19,7 @@ pub(crate) async fn confirm_paid(payment: Uuid) -> Result<(), AppError> {
         Uuid,
         Uuid,
         Option<String>,
-        Vec<String>,
+        crate::sql::Jsonb<Vec<String>>,
         chrono::NaiveDate,
     );
     // le quote che questo incasso ha finito di pagare e che non hanno ancora dato il loro anno
@@ -48,7 +48,7 @@ pub(crate) async fn confirm_paid(payment: Uuid) -> Result<(), AppError> {
             Some(m) => m,
             None => {
                 let category = category
-                    .or_else(|| categories.first().cloned())
+                    .or_else(|| categories.0.first().cloned())
                     .ok_or(AppError::MembershipInvalid)?;
                 insert_membership(&NewMembership {
                     legal_entity_id: entity,
@@ -63,11 +63,10 @@ pub(crate) async fn confirm_paid(payment: Uuid) -> Result<(), AppError> {
                 .await?
             }
         };
-        // SQL: durata del tipo di tessera da un `interval`
+        // SQL: durata del tipo di tessera, con i giorni a 0
         let (kind, months, days, fixed_start, rollover): (String, i32, i32, Option<String>, Option<String>) =
             crate::sql::query(
-                "select t.period_kind, (extract(year from t.duration) * 12 + extract(month from t.duration))::int,
-                        extract(day from t.duration)::int, t.fixed_start, t.rollover_day
+                "select t.period_kind, t.duration_months, 0, t.fixed_start, t.rollover_day
                  from membership m join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id
                  where m.id = $1",
             )

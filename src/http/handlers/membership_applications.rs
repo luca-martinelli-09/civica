@@ -33,6 +33,7 @@ pub struct Application {
     /// `board_resolution`, `on_payment_with_ratification`, `delegated`.
     pub admission_mode: Option<String>,
     pub category: Option<String>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub submitted_at: DateTime<Utc>,
     /// `pending`, `approved`, `rejected`, `withdrawn`.
     pub status: String,
@@ -256,10 +257,9 @@ pub async fn pay(
         application_id: Some(id),
     })
     .await?;
-    // SQL: durata del tipo di tessera da un `interval`
+    // SQL: durata del tipo di tessera, con i giorni a 0
     let (kind, months, days, fixed_start, rollover): (String, i32, i32, Option<String>, Option<String>) = crate::sql::query(
-        "select period_kind, (extract(year from duration) * 12 + extract(month from duration))::int,
-                extract(day from duration)::int, fixed_start, rollover_day from membership_type where id = $1",
+        "select period_kind, duration_months, 0, fixed_start, rollover_day from membership_type where id = $1",
     )
     .bind(type_id).one()
     .await?;

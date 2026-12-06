@@ -33,7 +33,7 @@ pub async fn store(
     // la prenotazione si blocca: il worker non la fa scadere mentre il pagamento parte
     // SQL: join con addebito e rata, `for update of b` e la scadenza sull'ora del database
     let (installment, payer, hold): (Uuid, Uuid, DateTime<Utc>) = crate::sql::query(
-        "select i.id, c.person_id, b.hold_expires_at from booking b
+        "select i.id, c.person_id, b.hold_expires_at at time zone 'UTC' from booking b
          join charge c on c.tenant_id = b.tenant_id and c.id = b.charge_id
          join installment i on i.tenant_id = c.tenant_id and i.charge_id = c.id and i.cancelled_at is null
          where b.code = $1 and b.status = 'held' and b.hold_expires_at > now()

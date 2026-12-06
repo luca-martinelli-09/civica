@@ -36,7 +36,7 @@ pub async fn family(me: Uuid) -> Result<Vec<PortalPerson>, AppError> {
          select w.id, w.first_name, w.last_name, 'ward', g.can_pay, g.can_enroll
          from guardianship g join person w on w.tenant_id = g.tenant_id and w.id = g.ward_id
          where g.guardian_id = $1 and g.can_view and w.deleted_at is null
-           and g.valid_from <= current_date and (g.valid_to is null or g.valid_to >= current_date)",
+           and g.valid_from <= (now() at time zone 'Europe/Rome')::date and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date)",
     )
     .bind(me).all()
     .await?)

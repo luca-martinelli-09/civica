@@ -79,7 +79,7 @@ async fn deductions(payment: Uuid, day: NaiveDate) -> Result<Vec<Value>, AppErro
          where pa.payment_id = $1
            and exists (select 1 from legal_entity_registration g
                        where g.tenant_id = c.tenant_id and g.legal_entity_id = c.legal_entity_id
-                         and g.registry = any(r.requires_registration)
+                         and r.requires_registration @> jsonb_build_array(g.registry)
                          and (g.since is null or g.since <= $2) and (g.until is null or g.until >= $2))
          group by r.code, r.wording, r.min_age, r.max_age, p.id, p.first_name, p.last_name, p.birth_date",
     )
@@ -284,7 +284,7 @@ pub(crate) async fn document_pdf(state: &AppState, id: Uuid) -> Result<Response,
         "select coalesce(t.html, case d.kind when 'donation_receipt' then $3 else $2 end),
                 case when t.id is null then 'a4' else t.paper end,
                 case when t.id is null then $4 else t.parent_code end,
-                d.data, d.year, d.number, d.created_at from fiscal_document d
+                d.data, d.year, d.number, d.created_at at time zone 'UTC' from fiscal_document d
          left join document_template t on t.tenant_id = d.tenant_id and t.id = d.document_template_id
          where d.id = $1",
     )

@@ -32,6 +32,7 @@ pub struct ConsentAct {
     pub given_by_name: Option<String>,
     pub declaration: bool,
     pub channel: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub recorded_at: DateTime<Utc>,
 }
 
@@ -153,7 +154,7 @@ pub async fn index(
         .add_select([db::raw!("g.first_name || ' ' || g.last_name").alias("name")])
         .filter(col("t.ward_id").eq(id) & col("t.can_sign").eq(true))
         .filter(db::raw!(
-            "t.valid_from <= current_date and (t.valid_to is null or t.valid_to >= current_date)"
+            "t.valid_from <= (now() at time zone 'Europe/Rome')::date and (t.valid_to is null or t.valid_to >= (now() at time zone 'Europe/Rome')::date)"
         ))
         .order_by("g.last_name")
         .order_by("g.first_name")

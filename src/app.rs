@@ -36,11 +36,22 @@ pub fn configure() -> ApplicationBuilder {
                 .remove::<ConvertEmptyStringsToNull>()
                 // esportazioni e backup possono durare più dei 30 secondi predefiniti
                 .append(Timeout::none())
-                // X-Forwarded-For arriva intatto: quale indirizzo vale lo decide `client_ip`
-                // (tenancy.rs) con TRUST_PROXY, come prima; Laravel non lo usa per nulla
-                .trust_proxies(["*"])
                 .append(layer(axum::middleware::from_fn(crate::guard::headers)))
                 .append(layer(axum::middleware::from_fn(crate::guard::limit)));
+            // TRUST_PROXY: indirizzi o reti dei proxy davanti all'API (es. `172.18.0.0/16`),
+            // separati da virgole; `false` o vuoto, nessuno. Solo da questi Laravel accetta
+            // X-Forwarded-For, e `request.ip()` è anche l'IP di limiti e audit (`client_ip`)
+            let proxies = std::env::var("TRUST_PROXY").unwrap_or_default();
+            // un valore sbagliato ferma l'avvio: senza, ogni client avrebbe l'IP del proxy
+            match trusted_proxies(&proxies) {
+                Ok(Some(list)) => {
+                    if let Err(e) = middleware.try_trust_proxies(list.iter().map(String::as_str)) {
+                        panic!("TRUST_PROXY: {e}");
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => panic!("TRUST_PROXY: {e}"),
+            }
         })
         .with_errors(|errors, _| {
             errors.respond(crate::error::laravel_response);
@@ -66,4 +77,48 @@ pub fn configure() -> ApplicationBuilder {
                 .mail
                 .add_mailer("smtp", laravel::config::mail::MailerConfig::custom("smtp"));
         })
+}
+
+/// I proxy fidati da `TRUST_PROXY`: `None` se vuoto o `false`. Si rifiutano i valori che fidano
+/// di tutti (`*`, `true`, `0.0.0.0/0`, `::/0`): Laravel prenderebbe il primo indirizzo di
+/// X-Forwarded-For, che sceglie il client.
+fn trusted_proxies(value: &str) -> Result<Option<Vec<String>>, String> {
+    if matches!(value.trim(), "" | "false") {
+        return Ok(None);
+    }
+    let list: Vec<String> = value.split(',').map(|p| p.trim().to_owned()).collect();
+    if let Some(all) = list
+        .iter()
+        .find(|p| matches!(p.as_str(), "*" | "true" | "0.0.0.0/0" | "::/0"))
+    {
+        return Err(format!(
+            "`{all}` fida di tutti, servono gli indirizzi dei proxy"
+        ));
+    }
+    Ok(Some(list))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::trusted_proxies;
+
+    #[test]
+    fn trust_proxy_valori() {
+        assert_eq!(trusted_proxies(""), Ok(None));
+        assert_eq!(trusted_proxies(" false "), Ok(None));
+        for all in ["*", "true", "0.0.0.0/0", "::/0", "10.0.0.1, ::/0"] {
+            assert!(trusted_proxies(all).is_err(), "{all}");
+        }
+        assert_eq!(
+            trusted_proxies("127.0.0.1"),
+            Ok(Some(vec!["127.0.0.1".to_owned()]))
+        );
+        assert_eq!(
+            trusted_proxies("10.0.0.0/8, 192.168.1.1"),
+            Ok(Some(vec![
+                "10.0.0.0/8".to_owned(),
+                "192.168.1.1".to_owned()
+            ]))
+        );
+    }
 }

@@ -21,6 +21,7 @@ pub struct FailureByTenant {
     /// Account diversi presi di mira.
     pub accounts: i64,
     pub ips: i64,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub last_at: chrono::DateTime<chrono::Utc>,
     /// Oltre la soglia dell'ente.
     pub alert: bool,
@@ -32,6 +33,7 @@ pub struct FailureByIp {
     pub failures: i64,
     pub tenants: i64,
     pub accounts: i64,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub last_at: chrono::DateTime<chrono::Utc>,
     /// Lo stesso indirizzo prova su più enti: probabile attacco con credenziali rubate.
     pub alert: bool,
@@ -79,9 +81,9 @@ pub async fn index(
     .bind(TENANT_FAILURES)
     .all()
     .await?;
-    // SQL: conteggi distinti per indirizzo (`host(ip)`) e soglia d'allarme
+    // SQL: conteggi distinti per indirizzo e soglia d'allarme
     let by_ip = crate::sql::query(
-        "select host(f.ip) as ip, count(*) as failures, count(distinct f.tenant_id) as tenants,
+        "select f.ip, count(*) as failures, count(distinct f.tenant_id) as tenants,
                 count(distinct f.email_hash) as accounts, max(f.at) as last_at,
                 count(distinct f.tenant_id) >= $2 as alert
          from platform.login_failure f

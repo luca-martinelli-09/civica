@@ -27,10 +27,10 @@ pub async fn update(
             .filter(|w| CATALOG.contains(&w.as_str()))
             .collect()
     });
-    // SQL: `home_widgets` è un `text[]`, che il query builder non lega
+    // SQL: `home_widgets` è un array jsonb, che il query builder non lega
     crate::sql::query("update account set home_widgets = $2 where id = $1")
         .bind(current.id)
-        .bind(widgets)
+        .bind(widgets.map(|w| serde_json::json!(w)))
         .exec()
         .await?;
     Ok(NoContent)

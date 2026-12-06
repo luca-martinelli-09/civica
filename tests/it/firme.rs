@@ -3,7 +3,8 @@
 //! anni compare fra le proposte di cambio categoria.
 
 use crate::common::{Ctx, login, send, setup};
-use app::tenancy::begin;
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use chrono::Duration;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -136,18 +137,16 @@ async fn campo_con_pernottamento_firmato_da_entrambi(app: laravel::Application) 
     let enrollment = enrolled["id"].as_str().unwrap();
 
     // il papà riceve il promemoria, la mamma che ha già firmato no
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let reminded: Vec<String> =
-        sqlx::query_scalar("select recipient from message where template = 'signature-needed'")
-            .fetch_all(&mut *tx)
-            .await
-            .unwrap();
-    drop(tx);
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let reminded = tenancy::run(tenant, async || {
+        let reminded: Vec<String> =
+            sql::query("select recipient from message where template = 'signature-needed'")
+                .scalar_all()
+                .await?;
+        Ok::<_, laravel::Error>(reminded)
+    })
+    .await
+    .unwrap();
     assert_eq!(reminded, ["ugo@example.org"]);
 
     let signed = ok(call(

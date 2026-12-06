@@ -54,7 +54,7 @@ fn yes() -> bool {
     responses((status = 200, body = Vec<Space>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Space>>> {
     current.authorize(SpacePolicy::view_any, ()).await?;
-    // i tag (text[]) arrivano come jsonb, che il query builder legge
+    // i tag (jsonb) arrivano come array, che il query builder legge
     let rows = db::table("space")
         .select(["id", "section_id", "parent_space_id", "code"])
         .add_select([models::name_in(&current.tenant.default_locale).alias("name")])

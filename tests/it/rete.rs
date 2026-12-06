@@ -3,6 +3,10 @@
 
 use crate::common::{login, setup};
 use crate::offerte::{call, ok};
+use app::models::{LegalEntity, Membership, Person};
+use app::tenancy;
+use laravel::model::create;
+use laravel::time::civil::date;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -17,40 +21,35 @@ async fn la_rete_vede_solo_gli_aggregati_concessi(app: laravel::Application) {
         .await
         .session_cookie
         .unwrap();
-    let tenant_b: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.b)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant_b: Uuid = ctx.tenant(&ctx.b).await;
     // due soci in corso e uno uscito nell'ente B
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant_b).await.unwrap();
-    let entity: Uuid = sqlx::query_scalar(
-        "insert into legal_entity (code, name, legal_form, tax_code) values ('banda', 'Banda', 'aps', '01234567897') returning id",
-    )
-    .fetch_one(&mut *tx)
+    tenancy::run(tenant_b, async || {
+        let entity = create!(LegalEntity {
+            code: "banda",
+            name: "Banda",
+            legal_form: "aps",
+            tax_code: "01234567897",
+        })
+        .await?;
+        for (n, ended) in [(1, false), (2, false), (3, true)] {
+            let person =
+                create!(Person::factory() { first_name: "Socio", last_name: format!("N{n}") })
+                    .await?;
+            create!(Membership {
+                legal_entity_id: entity.id,
+                person_id: person.id,
+                member_number: n,
+                category: "ordinario",
+                admitted_on: date(2020, 1, 1),
+                ended_on: ended.then(|| date(2024, 12, 31)),
+                end_reason: ended.then_some("withdrawal"),
+            })
+            .await?;
+        }
+        Ok::<_, laravel::Error>(())
+    })
     .await
     .unwrap();
-    for (n, ended) in [(1, false), (2, false), (3, true)] {
-        let person: Uuid = sqlx::query_scalar(
-            "insert into person (first_name, last_name) values ('Socio', $1) returning id",
-        )
-        .bind(format!("N{n}"))
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-        sqlx::query(
-            "insert into membership (legal_entity_id, person_id, member_number, category, admitted_on, ended_on, end_reason)
-             values ($1, $2, $3, 'ordinario', '2020-01-01', case when $4 then date '2024-12-31' end, case when $4 then 'withdrawal' end)",
-        )
-        .bind(entity)
-        .bind(person)
-        .bind(n)
-        .bind(ended)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    }
-    tx.commit().await.unwrap();
 
     let get = |cookie: &str, slug: &str, path: &str| {
         let (ctx, cookie, slug, path) = (&ctx, cookie.to_owned(), slug.to_owned(), path.to_owned());

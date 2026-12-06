@@ -2,27 +2,31 @@
 //! delle email dal worker.
 
 use crate::common::{Ctx, login, send, setup};
-use app::tenancy::begin;
+use app::models::{Account, AccountPasskey, Message, Person};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use axum::http::StatusCode;
+use laravel::db::values;
+use laravel::model::create;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 async fn tenant_id(ctx: &Ctx, slug: &str) -> Uuid {
-    sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(slug)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap()
+    ctx.tenant(slug).await
 }
 
 /// Ultimo messaggio accodato all'indirizzo, con il token del link (prima che il worker lo tolga).
 pub(crate) async fn last_message(ctx: &Ctx, slug: &str, to: &str) -> Option<(String, Value)> {
-    let mut tx = begin(&ctx.pool, tenant_id(ctx, slug).await).await.unwrap();
-    sqlx::query_as("select template, payload from message where recipient = $1 order by queued_at desc limit 1")
-        .bind(to)
-        .fetch_optional(&mut *tx)
-        .await
-        .unwrap()
+    tenancy::run(tenant_id(ctx, slug).await, async || {
+        let last = Message::query()
+            .filter(Message::recipient.eq(to))
+            .order_by(Message::queued_at.desc())
+            .first()
+            .await?;
+        Ok::<_, laravel::Error>(last.map(|m| (m.template, m.payload)))
+    })
+    .await
+    .unwrap()
 }
 
 pub(crate) fn token(payload: &Value) -> String {
@@ -109,22 +113,24 @@ async fn reimpostazione_della_password(app: laravel::Application) {
     assert_eq!(res.body["error"]["code"], "auth.password_too_short");
 
     // una passkey aggiunta da chi aveva rubato la sessione
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
     let passkeys = "select count(*) from account_passkey k join account a on a.id = k.account_id
                     where a.email = 'anna@example.org'";
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query(
-        "insert into account_passkey (account_id, credential_id, credential, name)
-         select id, '\\x01', '{}', 'Intruso' from account where email = 'anna@example.org'",
-    )
-    .execute(&mut *tx)
+    tenancy::run(tenant, async || {
+        let anna = Account::query()
+            .filter(Account::email.eq("anna@example.org"))
+            .first_or_fail()
+            .await?;
+        create!(AccountPasskey {
+            account_id: anna.id,
+            credential_id: vec![1u8],
+            credential: json!({}),
+            name: "Intruso",
+        })
+        .await
+    })
     .await
     .unwrap();
-    tx.commit().await.unwrap();
 
     let res = post(
         &ctx,
@@ -135,13 +141,10 @@ async fn reimpostazione_della_password(app: laravel::Application) {
     )
     .await;
     assert_eq!(res.status, StatusCode::NO_CONTENT);
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let left: i64 = sqlx::query_scalar(passkeys)
-        .fetch_one(&mut *tx)
+    let left: i64 = tenancy::run(tenant, async || sql::query(passkeys).scalar_one().await)
         .await
         .unwrap();
     assert_eq!(left, 0, "la nuova password chiude anche le passkey");
-    drop(tx);
 
     // le sessioni aperte si chiudono, la vecchia password non vale, il token non si riusa
     let me = send(&ctx.app, "GET", &ctx.a, "/api/me", Some(&old), None).await;
@@ -224,14 +227,14 @@ async fn troppe_richieste_di_email_non_mandano_altre_email(app: laravel::Applica
         )
         .await;
     }
-    let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
-        .await
-        .unwrap();
-    let sent: i64 =
-        sqlx::query_scalar("select count(*) from message where recipient = 'anna@example.org'")
-            .fetch_one(&mut *tx)
+    let sent = tenancy::run(tenant_id(&ctx, &ctx.a).await, async || {
+        Message::query()
+            .filter(Message::recipient.eq("anna@example.org"))
+            .count()
             .await
-            .unwrap();
+    })
+    .await
+    .unwrap();
     assert_eq!(sent, 3);
 }
 
@@ -242,20 +245,20 @@ async fn invito_e_attivazione(app: laravel::Application) {
         .await
         .session_cookie
         .unwrap();
-    let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
+    let (person, no_email): (Uuid, Uuid) =
+        tenancy::run(tenant_id(&ctx, &ctx.a).await, async || {
+            let carla = create!(Person::factory() {
+                first_name: "Carla",
+                last_name: "Verdi",
+                email: "carla@example.org",
+            })
+            .await?;
+            let dario =
+                create!(Person::factory() { first_name: "Dario", last_name: "Neri" }).await?;
+            Ok::<_, laravel::Error>((carla.id, dario.id))
+        })
         .await
         .unwrap();
-    let person: Uuid = sqlx::query_scalar("insert into person (first_name, last_name, email) values ('Carla', 'Verdi', 'carla@example.org') returning id")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    let no_email: Uuid = sqlx::query_scalar(
-        "insert into person (first_name, last_name) values ('Dario', 'Neri') returning id",
-    )
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
 
     let res = post(
         &ctx,
@@ -338,13 +341,13 @@ async fn invito_e_attivazione(app: laravel::Application) {
     .await;
     assert_eq!(res.body["error"]["code"], "account.already_active");
 
-    let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
+    let events: Vec<String> = tenancy::run(tenant_id(&ctx, &ctx.a).await, async || {
+        sql::query(
+            "select type from domain_event where subject_table = 'account' order by occurred_at",
+        )
+        .scalar_all()
         .await
-        .unwrap();
-    let events: Vec<String> = sqlx::query_scalar(
-        "select type from domain_event where subject_table = 'account' order by occurred_at",
-    )
-    .fetch_all(&mut *tx)
+    })
     .await
     .unwrap();
     assert_eq!(events, ["account.invited", "account.activated"]);
@@ -391,15 +394,16 @@ async fn il_worker_invia_e_toglie_il_link_dal_database(app: laravel::Application
     .await;
     // il job accodato, eseguito qui
     let tenant = tenant_id(&ctx, &ctx.a).await;
-    crate::common::send_queued(&ctx, tenant).await;
-    let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
-        .await
-        .unwrap();
-    let (status, payload): (String, Value) =
-        sqlx::query_as("select status, payload from message where recipient = 'anna@example.org'")
-            .fetch_one(&mut *tx)
+    crate::common::send_queued(tenant).await;
+    let sent = tenancy::run(tenant_id(&ctx, &ctx.a).await, async || {
+        Message::query()
+            .filter(Message::recipient.eq("anna@example.org"))
+            .first_or_fail()
             .await
-            .unwrap();
+    })
+    .await
+    .unwrap();
+    let (status, payload) = (sent.status, sent.payload);
     assert_eq!(status, "sent");
     assert_eq!(payload["name"], "Admin");
     assert!(
@@ -428,15 +432,14 @@ async fn ip_del_client_dal_proxy_fidato(app: laravel::Application) {
     };
     let res = ctx.app.clone().oneshot(attempt("sbagliata")).await.unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
-    let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
-        .await
-        .unwrap();
-    let ip: String = sqlx::query_scalar("select host(ip) from login_attempt")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
+    let ip: String = tenancy::run(tenant_id(&ctx, &ctx.a).await, async || {
+        sql::query("select ip from login_attempt")
+            .scalar_one()
+            .await
+    })
+    .await
+    .unwrap();
     assert_eq!(ip, "198.51.100.7");
-    drop(tx);
 
     let res = ctx
         .app
@@ -445,14 +448,12 @@ async fn ip_del_client_dal_proxy_fidato(app: laravel::Application) {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::NO_CONTENT);
-    let mut tx = begin(&ctx.pool, tenant_id(&ctx, &ctx.a).await)
-        .await
-        .unwrap();
     // l'IP del client nella riga di audit dell'accesso
-    let ip: String = sqlx::query_scalar(
-        "select host(ip) from audit_log where action = 'login' order by at desc limit 1",
-    )
-    .fetch_one(&mut *tx)
+    let ip: String = tenancy::run(tenant_id(&ctx, &ctx.a).await, async || {
+        sql::query("select ip from audit_log where action = 'login' order by at desc limit 1")
+            .scalar_one()
+            .await
+    })
     .await
     .unwrap();
     assert_eq!(ip, "198.51.100.7");
@@ -468,23 +469,24 @@ async fn una_password_di_prima_vale_e_diventa_bcrypt(app: laravel::Application) 
         argon2::PasswordHasher::hash_password(&argon2::Argon2::default(), b"password-di-a", &salt)
             .unwrap()
             .to_string();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update account set password_hash = $1 where email = 'anna@example.org'")
-        .bind(&old)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    tenancy::run(tenant, async || {
+        Account::query()
+            .filter(Account::email.eq("anna@example.org"))
+            .update_values(values! { password_hash: old.as_str() })
+            .await
+    })
+    .await
+    .unwrap();
 
     let res = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a").await;
     assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let now: String =
-        sqlx::query_scalar("select password_hash from account where email = 'anna@example.org'")
-            .fetch_one(&mut *tx)
+    let now: String = tenancy::run(tenant, async || {
+        sql::query("select password_hash from account where email = 'anna@example.org'")
+            .scalar_one()
             .await
-            .unwrap();
-    drop(tx);
+    })
+    .await
+    .unwrap();
     assert!(now.starts_with("$2"), "rifatto in bcrypt: {now}");
     // e la password vale ancora, ora col nuovo hash
     let again = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a").await;

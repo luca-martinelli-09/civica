@@ -63,6 +63,7 @@ pub struct Engagement {
     #[schema(value_type = Option<Object>)]
     pub rate: Option<Value>,
     pub letter_document_id: Option<Uuid>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub letter_acknowledged_at: Option<DateTime<Utc>>,
     pub note: Option<String>,
 }
@@ -101,7 +102,7 @@ pub(crate) async fn preview_of(
          from engagement g
          left join offer f on f.tenant_id = g.tenant_id and f.section_id = g.section_id
          left join occurrence o on o.tenant_id = f.tenant_id and o.offer_id = f.id and o.staff_person_id = g.person_id
-              and (o.starts_at at time zone 'Europe/Rome')::date between greatest($2, g.valid_from) and least($3, coalesce(g.valid_to, $3))
+              and ((o.starts_at at time zone 'UTC') at time zone 'Europe/Rome')::date between greatest($2, g.valid_from) and least($3, coalesce(g.valid_to, $3))
          where g.id = $1
          group by g.rate",
     )

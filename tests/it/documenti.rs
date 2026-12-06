@@ -2,7 +2,8 @@
 //! un certificato rinnovato toglie l'avviso.
 
 use crate::common::{Ctx, login, send, setup};
-use app::tenancy::begin;
+use app::models::{Message, PersonDocumentFile};
+use app::tenancy;
 use axum::http::StatusCode;
 use chrono::Duration;
 use serde_json::{Value, json};
@@ -82,29 +83,26 @@ async fn certificato_in_scadenza(app: laravel::Application) {
         (Some("expiring"), Some(true))
     );
 
-    let messages = |ctx: &Ctx| {
-        let pool = ctx.pool.clone();
-        let slug = ctx.a.clone();
-        let owner = ctx.owner.clone();
-        async move {
-            let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-                .bind(&slug)
-                .fetch_one(&owner)
+    let tenant = ctx.tenant(&ctx.a).await;
+    let messages = || async move {
+        tenancy::run(tenant, async || {
+            Message::query()
+                .filter(Message::template.eq("document-expiring"))
+                .filter(Message::recipient.eq("ada.sole@example.org"))
+                .count()
                 .await
-                .unwrap();
-            let mut tx = begin(&pool, tenant).await.unwrap();
-            sqlx::query_scalar::<_, i64>("select count(*) from message where template = 'document-expiring' and recipient = 'ada.sole@example.org'")
-                .fetch_one(&mut *tx).await.unwrap()
-        }
+        })
+        .await
+        .unwrap()
     };
     app::actions::documents::send_reminders().await.unwrap();
     assert_eq!(
-        messages(&ctx).await,
+        messages().await,
         1,
         "avviso alla mamma, che riceve le comunicazioni"
     );
     app::actions::documents::send_reminders().await.unwrap();
-    assert_eq!(messages(&ctx).await, 1, "una volta sola");
+    assert_eq!(messages().await, 1, "una volta sola");
 
     // rinnovato: il semaforo torna verde
     id(&call(
@@ -249,18 +247,13 @@ async fn certificato_caricato_cifrato_e_letto(app: laravel::Application) {
     assert_eq!(list.body[0]["file_name"], "certificato Leo.pdf");
 
     // il file sta sul disco di Laravel, cifrato: nel database solo il percorso
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let (encrypted, path): (bool, String) =
-        sqlx::query_as("select encrypted, path from person_document_file")
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    tx.rollback().await.unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let file_row = tenancy::run(tenant, async || {
+        PersonDocumentFile::query().first_or_fail().await
+    })
+    .await
+    .unwrap();
+    let (encrypted, path) = (file_row.encrypted, file_row.path);
     assert!(
         path.starts_with(&format!("enti/{tenant}/documenti/")),
         "{path}"

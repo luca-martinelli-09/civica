@@ -43,6 +43,7 @@ pub struct TemplateSummary {
     pub description: Option<String>,
     /// Versione in uso, la più recente.
     pub version: i32,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
     /// Si può emettere a una persona dalla sua scheda.
     pub issuable: bool,

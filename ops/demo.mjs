@@ -1,4 +1,4 @@
-// Dati dimostrativi per i quattro enti d'esempio (dopo `ops/cargo.sh run -- seed-examples`): li riempie
+// Dati dimostrativi per i quattro enti d'esempio (dopo `ops/cargo.sh run -- db:seed examples`): li riempie
 // con l'API, come farebbe la segreteria, così valgono tutte le regole (posti, listini, ricevute).
 // Nomi, indirizzi ed email sono inventati. Uso, dalla radice con l'API accesa: npm run demo
 import fs from "node:fs";
@@ -120,7 +120,7 @@ async function session(slug) {
   const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
   if (!login.ok || !cookie)
     throw new Error(
-      `accesso a ${slug}: ${login.status} (c'è l'ente? lo crea ops/cargo.sh run -- seed-examples)`,
+      `accesso a ${slug}: ${login.status} (c'è l'ente? lo crea ops/cargo.sh run -- db:seed examples)`,
     );
   return async (method, path, body) => {
     const res = await fetch(base + path, {

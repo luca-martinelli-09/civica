@@ -662,7 +662,7 @@ async fn export_section(section: &Section) -> Result<Vec<Value>, AppError> {
                             'number', r.number, 'since', r.since, 'until', r.until) order by r.registry, r.number), '[]')
                             from legal_entity_registration r where r.legal_entity_id = e.id),
                         'membership_types', (select coalesce(jsonb_agg(jsonb_build_object('code', t.code,
-                            'name', t.name_i18n, 'period_kind', t.period_kind, 'duration', t.duration,
+                            'name', t.name_i18n, 'period_kind', t.period_kind, 'duration', make_interval(months => t.duration_months),
                             'fixed_start', t.fixed_start, 'rollover_day', t.rollover_day, 'categories', t.categories,
                             'category_names', t.category_names, 'minor_categories', t.minor_categories, 'adult_category', t.adult_category,
                             'admission_mode', t.admission_mode, 'active', t.active, 'fee_cents', t.fee_cents) order by t.code), '[]')
@@ -670,7 +670,9 @@ async fn export_section(section: &Section) -> Result<Vec<Value>, AppError> {
                         'membership_status_rules', (select coalesce(jsonb_agg(jsonb_build_object(
                             'membership_type', (select x.code from membership_type x where x.id = r.membership_type_id),
                             'code', r.code, 'label', r.label_i18n, 'start_anchor', r.start_anchor,
-                            'start_offset', r.start_offset, 'end_anchor', r.end_anchor, 'end_offset', r.end_offset,
+                            'start_offset', make_interval(months => r.start_offset_months, days => r.start_offset_days),
+                            'end_anchor', r.end_anchor,
+                            'end_offset', make_interval(months => r.end_offset_months, days => r.end_offset_days),
                             'is_manual', r.is_manual, 'ends_membership', r.ends_membership,
                             'end_reason_code', r.end_reason_code, 'counts_as_member', r.counts_as_member,
                             'can_vote', r.can_vote, 'portal_access', r.portal_access, 'card_valid', r.card_valid,
@@ -785,6 +787,7 @@ async fn export_section(section: &Section) -> Result<Vec<Value>, AppError> {
 pub async fn export(only: &[String]) -> Result<Value, AppError> {
     let mut doc = Map::new();
     doc.insert("format_version".into(), json!(FORMAT_VERSION));
+    doc.insert("format".into(), json!(crate::support::EXPORT_FORMAT));
     for section in SECTIONS {
         if only.is_empty() || only.iter().any(|s| s == section.name) {
             doc.insert(
@@ -1002,6 +1005,36 @@ async fn upsert(
         })
 }
 
+/// Un intervallo del file (`"1 year 6 mons"`, `"5 mons 10 days"`) nelle colonne intere della
+/// tabella: anni e mesi diventano mesi, i giorni restano giorni (ore e minuti non servono).
+/// Un campo assente resta assente, così l'upsert lascia la colonna com'è.
+async fn with_interval(
+    section: &str,
+    row: &Value,
+    field: &str,
+    months: &str,
+    days: Option<&str>,
+) -> Result<Value, AppError> {
+    let Some(text) = row.get(field).and_then(Value::as_str) else {
+        return Ok(row.clone());
+    };
+    // SQL: l'intervallo si legge con le regole di PostgreSQL (`extract` su `interval`)
+    let (m, d): (i32, i32) = crate::sql::query_built(
+        "select (extract(year from $1::interval) * 12 + extract(month from $1::interval))::int,
+                extract(day from $1::interval)::int",
+    )
+    .bind(text)
+    .one()
+    .await
+    .map_err(|e| invalid(section, field, e))?;
+    let mut row = row.clone();
+    row[months] = json!(m);
+    if let Some(days) = days {
+        row[days] = json!(d);
+    }
+    Ok(row)
+}
+
 fn list<'a>(row: &'a Value, field: &str) -> &'a [Value] {
     row.get(field)
         .and_then(Value::as_array)
@@ -1109,6 +1142,8 @@ async fn import_rows(
                 let locale = &current.tenant.default_locale;
                 let entity = json!(id);
                 for t in list(row, "membership_types") {
+                    // nel file la durata resta un intervallo ("1 year"), in tabella sono i mesi
+                    let t = &with_interval(name, t, "duration", "duration_months", None).await?;
                     upsert(
                         locale,
                         name,
@@ -1118,7 +1153,7 @@ async fn import_rows(
                         &[
                             "name_i18n",
                             "period_kind",
-                            "duration",
+                            "duration_months",
                             "fixed_start",
                             "rollover_day",
                             "categories",
@@ -1151,6 +1186,22 @@ async fn import_rows(
                         }
                         None => Value::Null,
                     };
+                    let r = &with_interval(
+                        name,
+                        r,
+                        "start_offset",
+                        "start_offset_months",
+                        Some("start_offset_days"),
+                    )
+                    .await?;
+                    let r = &with_interval(
+                        name,
+                        r,
+                        "end_offset",
+                        "end_offset_months",
+                        Some("end_offset_days"),
+                    )
+                    .await?;
                     upsert(
                         locale,
                         name,
@@ -1160,9 +1211,11 @@ async fn import_rows(
                         &[
                             "label_i18n",
                             "start_anchor",
-                            "start_offset",
+                            "start_offset_months",
+                            "start_offset_days",
                             "end_anchor",
-                            "end_offset",
+                            "end_offset_months",
+                            "end_offset_days",
                             "is_manual",
                             "ends_membership",
                             "end_reason_code",
@@ -1661,6 +1714,10 @@ pub async fn import(
             "il file non è una mappa di sezioni".into(),
         ));
     };
+    // prima di leggere o scrivere altro: i file vecchi non si leggono
+    if doc.get("format") != Some(&json!(crate::support::EXPORT_FORMAT)) {
+        return Err(AppError::ConfigFormatObsolete);
+    }
     if doc
         .get("format_version")
         .map(|v| v.to_string().trim_matches('"').to_owned())
@@ -1674,7 +1731,7 @@ pub async fn import(
     let mut ignored = vec![];
     for key in doc.keys() {
         match key.as_str() {
-            "format_version" | "exported_at" => {}
+            "format_version" | "format" | "exported_at" => {}
             "examples" => ignored.push(key.clone()),
             k if SECTIONS.iter().any(|s| s.name == k) => {}
             k => return Err(AppError::ConfigInvalid(format!("sezione sconosciuta: {k}"))),
@@ -1715,6 +1772,10 @@ pub async fn import(
 pub fn json_schema() -> Value {
     let mut props = Map::new();
     props.insert("format_version".into(), json!({"const": FORMAT_VERSION}));
+    props.insert(
+        "format".into(),
+        json!({"const": crate::support::EXPORT_FORMAT}),
+    );
     props.insert("exported_at".into(), json!({"type": "string"}));
     props.insert(
         "examples".into(),
@@ -1741,7 +1802,7 @@ pub fn json_schema() -> Value {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "Configurazione dell'ente",
         "type": "object",
-        "required": ["format_version"],
+        "required": ["format_version", "format"],
         "additionalProperties": false,
         "properties": props,
     })

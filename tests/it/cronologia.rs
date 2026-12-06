@@ -1,8 +1,11 @@
 //! Note e cronologia della persona, ricerca globale, cestino.
 
 use crate::common::{Ctx, login, send, setup};
-use app::tenancy::begin;
+use app::models::Person;
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use axum::http::StatusCode;
+use laravel::db::{self, values};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -46,19 +49,13 @@ async fn second_operator(ctx: &Ctx, admin: &str) -> String {
         Some(json!({"account_id": account, "role_id": role.body["id"]})),
     )
     .await;
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
-        .bind(Uuid::parse_str(&account).unwrap())
-        .bind(app::auth::hash_password("password-di-carla").await.unwrap())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    crate::common::activate(
+        tenant,
+        Uuid::parse_str(&account).unwrap(),
+        "password-di-carla",
+    )
+    .await;
     login(&ctx.app, &ctx.a, "carla@example.org", "password-di-carla")
         .await
         .session_cookie
@@ -260,30 +257,28 @@ async fn note_ricerca_e_cestino(app: laravel::Application) {
     )
     .await;
     assert_eq!(res.status, StatusCode::NO_CONTENT);
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update person set deleted_at = now() - interval '31 days' where id = $1::uuid")
-        .bind(&giulia)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        Person::query()
+            .filter(Person::id.eq(giulia.parse::<Uuid>().unwrap()))
+            .update_values(values! { deleted_at: db::raw!("now() - interval '31 days'") })
+            .await
+    })
+    .await
+    .unwrap();
     app::actions::trash::purge().await.unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let (first, notes): (String, i64) = sqlx::query_as(
-        "select p.first_name, (select count(*) from person_note n where n.person_id = p.id)
-         from person p where p.id = $1::uuid",
-    )
-    .bind(&giulia)
-    .fetch_one(&mut *tx)
+    let (first, notes): (String, i64) = tenancy::run(tenant, async || {
+        sql::query(
+            "select p.first_name, (select count(*) from person_note n where n.person_id = p.id)
+             from person p where p.id = $1::uuid",
+        )
+        .bind(&giulia)
+        .one()
+        .await
+    })
     .await
     .unwrap();
     assert_eq!((first.as_str(), notes), ("Persona", 0));
-    drop(tx);
 
     // chi ha un account attivo non va nel cestino
     let me = call(&ctx, &admin, "GET", "/api/search?q=carla%20neri", None).await;

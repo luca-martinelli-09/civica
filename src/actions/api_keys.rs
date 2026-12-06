@@ -26,8 +26,8 @@ pub async fn authorize(headers: &HeaderMap, scope: &str) -> Result<(), AppError>
         .and_then(|h| h.strip_prefix("Bearer "))
         .ok_or(AppError::Unauthenticated)?;
     // la finestra si conta solo per le richieste accettate: oltre il limite la transazione si annulla
-    // SQL: `update … returning` della finestra di un minuto, con gli `scopes` (`text[]`)
-    let row: Option<(Vec<String>, i32)> = crate::sql::query(
+    // SQL: `update … returning` della finestra di un minuto, con gli `scopes` (jsonb)
+    let row: Option<(crate::sql::Jsonb<Vec<String>>, i32)> = crate::sql::query(
         "update api_key set last_used_at = now(),
                 window_count = case when window_started_at > now() - interval '1 minute' then window_count + 1 else 1 end,
                 window_started_at = case when window_started_at > now() - interval '1 minute' then window_started_at else now() end
@@ -37,7 +37,7 @@ pub async fn authorize(headers: &HeaderMap, scope: &str) -> Result<(), AppError>
     .await?;
     let scopes = match row {
         Some((_, count)) if count > RATE_PER_MINUTE => return Err(AppError::RateLimited),
-        other => other.map(|(s, _)| s),
+        other => other.map(|(s, _)| s.0),
     };
     match scopes {
         None => Err(AppError::Unauthenticated),

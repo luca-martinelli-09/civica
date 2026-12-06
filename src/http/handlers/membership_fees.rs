@@ -90,8 +90,7 @@ pub async fn store(
     // SQL: durata del tipo di tessera da un `interval`
     let (person, entity, type_id, kind, months, days, fixed_start, rollover, ended): Found = crate::sql::query(
         "select m.person_id, m.legal_entity_id, t.id, t.period_kind,
-                (extract(year from t.duration) * 12 + extract(month from t.duration))::int,
-                extract(day from t.duration)::int, t.fixed_start, t.rollover_day, m.ended_on
+                t.duration_months, 0, t.fixed_start, t.rollover_day, m.ended_on
          from membership m join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id
          where m.id = $1",
     )

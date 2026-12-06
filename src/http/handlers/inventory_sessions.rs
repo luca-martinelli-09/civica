@@ -29,7 +29,9 @@ use crate::tabular::{Cell, FileFormat, Table};
 pub struct Session {
     pub id: Uuid,
     pub location: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub started_at: DateTime<Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub closed_at: Option<DateTime<Utc>>,
     pub note: Option<String>,
     pub checked: i64,

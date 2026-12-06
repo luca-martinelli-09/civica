@@ -119,7 +119,7 @@ pub async fn dispatch_due() -> laravel::Result<usize> {
             let due: Vec<(Uuid, DateTime<Utc>)> = crate::sql::query(
                 "update webhook_delivery set queued_at = now()
                  where status = 'pending' and queued_at is null and scheduled_at <= now() + interval '1 minute'
-                 returning id, scheduled_at",
+                 returning id, scheduled_at at time zone 'UTC'",
             )
             .all()
             .await?;
@@ -172,7 +172,7 @@ pub async fn deliver(
     let due = crate::tenancy::run(tenant, async || -> laravel::Result<Option<Row>> {
         // SQL: la consegna col suo webhook attivo, date chrono confrontate con quelle del job
         let row: Option<Row> = crate::sql::query(
-            "select d.status, d.scheduled_at, d.payload, d.event_type, s.url, s.secret, s.max_delay_minutes, d.event_key
+            "select d.status, d.scheduled_at at time zone 'UTC', d.payload, d.event_type, s.url, s.secret, s.max_delay_minutes, d.event_key
              from webhook_delivery d join webhook_subscription s on s.tenant_id = d.tenant_id and s.id = d.subscription_id
              where d.id = $1 and s.active",
         )

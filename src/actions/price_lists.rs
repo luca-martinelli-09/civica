@@ -156,7 +156,7 @@ pub(crate) async fn taken(
     let rows: Vec<(String, i64)> = crate::sql::query_built(&format!(
         "select l ->> 'code', sum((l ->> 'quantity')::int)::bigint
          from booking b, jsonb_array_elements(coalesce(b.rate_applied -> 'lines', '[]')) l
-         where b.space_id = $1 and b.status in {} and tstzrange(b.starts_at, b.ends_at) && tstzrange($2, $3)
+         where b.space_id = $1 and b.status in {} and tsrange(b.starts_at, b.ends_at) && tsrange($2::timestamptz at time zone 'UTC', $3::timestamptz at time zone 'UTC')
            and ($4::uuid is null or b.id <> $4)
          group by 1",
         crate::booking_flow::ACTIVE

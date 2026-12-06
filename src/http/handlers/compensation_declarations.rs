@@ -41,7 +41,7 @@ pub async fn update(
             ["tenant_id", "person_id", "year"],
             values! {
                 other_entities_cents: db::excluded("other_entities_cents"),
-                declared_on: db::raw!("current_date"),
+                declared_on: db::raw!("(now() at time zone 'Europe/Rome')::date"),
             },
         )
         .await?;

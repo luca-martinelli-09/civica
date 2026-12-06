@@ -303,6 +303,10 @@ pub enum AppError {
     MemberNumberTaken,
     #[error("configurazione non valida: {0}")]
     ConfigInvalid(String),
+    #[error("il backup è di un formato vecchio e non si ripristina")]
+    BackupFormatObsolete,
+    #[error("il file di configurazione è di un formato vecchio e non si importa")]
+    ConfigFormatObsolete,
     #[error("tipo di offerta non valido: modalità o stati")]
     OfferTypeInvalid,
     #[error("questa configurazione non si imposta a questo livello")]
@@ -472,6 +476,8 @@ impl AppError {
             Self::LevelNotAllowed => "level.not_allowed",
             Self::OfferTypeInvalid => "offer_type.invalid",
             Self::ConfigInvalid(_) => "config.invalid",
+            Self::BackupFormatObsolete => "backup.format_obsolete",
+            Self::ConfigFormatObsolete => "config.format_obsolete",
             Self::MembershipInvalid => "membership.invalid",
             Self::AlreadyMember => "membership.already_member",
             Self::MemberNumberTaken => "membership.number_taken",
@@ -640,6 +646,8 @@ impl AppError {
             | Self::LevelNotAllowed
             | Self::OfferTypeInvalid
             | Self::ConfigInvalid(_)
+            | Self::BackupFormatObsolete
+            | Self::ConfigFormatObsolete
             | Self::MembershipInvalid
             | Self::ResolutionRequired
             | Self::OfferInvalid(_)

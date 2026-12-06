@@ -16,6 +16,7 @@ pub struct PortalEnrollment {
     pub id: Uuid,
     pub offer_name: String,
     pub status: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub created_at: DateTime<Utc>,
     pub choices: Vec<String>,
 }

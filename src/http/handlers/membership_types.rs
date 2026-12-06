@@ -32,6 +32,7 @@ pub struct MembershipType {
     #[schema(value_type = Vec<Category>)]
     pub categories: Value,
     /// Codici delle categorie dei soci minorenni: al compimento dei 18 anni si propone `adult_category`.
+    #[sqlx(json)]
     pub minor_categories: Vec<String>,
     pub adult_category: Option<String>,
     /// `board_resolution`, `on_payment_with_ratification`, `delegated`.
@@ -74,17 +75,17 @@ pub struct Category {
 
 const TYPE_COLUMNS: &str = "id, legal_entity_id, code,
     coalesce(name_i18n ->> $1, name_i18n ->> 'it', (select value from jsonb_each_text(name_i18n) limit 1)) as name,
-    period_kind, (extract(year from duration) * 12 + extract(month from duration))::int as duration_months,
+    period_kind, duration_months,
     fixed_start, rollover_day,
     (select coalesce(jsonb_agg(jsonb_build_object('code', c, 'name', coalesce(category_names ->> c, c)) order by o), '[]')
-       from unnest(categories) with ordinality u(c, o)) as categories, minor_categories, adult_category, admission_mode, active, fee_cents";
+       from jsonb_array_elements_text(categories) with ordinality u(c, o)) as categories, minor_categories, adult_category, admission_mode, active, fee_cents";
 
 /// Tipi di tessera di tutte le entità. Permesso `person.read`.
 #[utoipa::path(get, path = "/membership-types", tag = "members", security(("session" = [])),
     responses((status = 200, body = Vec<MembershipType>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<MembershipType>>> {
     current.authorize(MembershipPolicy::view_any, ()).await?;
-    // SQL: durata da un `interval`, categorie da un `text[]` con `unnest … with ordinality`
+    // SQL: durata da un `interval`, categorie da un jsonb con `jsonb_array_elements_text … with ordinality`
     let rows = crate::sql::query_built(&format!(
         "select {TYPE_COLUMNS} from membership_type order by not active, name"
     ))
@@ -136,23 +137,23 @@ async fn save_type(
     let (code, codes, names) = check_type(t)?;
     let sql = match id {
         None => {
-            "insert into membership_type (legal_entity_id, code, name_i18n, period_kind, duration, fixed_start,
+            "insert into membership_type (legal_entity_id, code, name_i18n, period_kind, duration_months, fixed_start,
                     rollover_day, categories, admission_mode, active, minor_categories, adult_category, fee_cents,
                     category_names)
-             values ($2, $3, jsonb_build_object($4::text, $5::text), $6, make_interval(months => $7), $8, $9, $10, $11, $12,
+             values ($2, $3, jsonb_build_object($4::text, $5::text), $6, $7, $8, $9, $10, $11, $12,
                      $13, $14, $15, $16)
              returning id"
         }
         Some(_) => {
             "update membership_type set legal_entity_id = $2, code = $3,
                     name_i18n = name_i18n || jsonb_build_object($4::text, $5::text), period_kind = $6,
-                    duration = make_interval(months => $7), fixed_start = $8, rollover_day = $9,
+                    duration_months = $7, fixed_start = $8, rollover_day = $9,
                     categories = $10, admission_mode = $11, active = $12, minor_categories = $13, adult_category = $14,
                     fee_cents = $15, category_names = $16
              where id = $1 returning id"
         }
     };
-    // SQL: `make_interval`, colonne `text[]` e nome che si fonde nel jsonb della lingua
+    // SQL: colonne jsonb e nome che si fonde nel jsonb della lingua
     crate::sql::query_built(sql)
         .bind(id)
         .bind(t.legal_entity_id)
@@ -163,10 +164,10 @@ async fn save_type(
         .bind(t.duration_months)
         .bind(t.fixed_start.as_deref().filter(|s| !s.is_empty()))
         .bind(t.rollover_day.as_deref().filter(|s| !s.is_empty()))
-        .bind(&codes)
+        .bind(serde_json::json!(codes))
         .bind(&t.admission_mode)
         .bind(t.active)
-        .bind(&t.minor_categories)
+        .bind(serde_json::json!(t.minor_categories))
         .bind(t.adult_category.as_deref().filter(|c| !c.is_empty()))
         .bind(t.fee_cents)
         .bind(names)

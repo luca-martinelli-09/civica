@@ -2,8 +2,9 @@
 //! vere, riga di registro per ogni esportazione.
 
 use crate::common::{login, send, setup};
+use app::sql::{self, Fetch as _};
 use app::tabular::{Cell, read};
-use app::tenancy::begin;
+use app::tenancy;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
@@ -183,17 +184,16 @@ async fn import_con_anteprima_ed_esportazione(app: laravel::Application) {
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     }
 
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    let exports: i64 = sqlx::query_scalar("select count(*) from audit_log where action = 'export'")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    assert_eq!(exports, 3);
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        let exports: i64 = sql::query("select count(*) from audit_log where action = 'export'")
+            .scalar_one()
+            .await?;
+        assert_eq!(exports, 3);
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
 }
 
 #[laravel::test]

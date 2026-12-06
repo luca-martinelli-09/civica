@@ -71,7 +71,7 @@ pub async fn store(
     // SQL: `insert … returning` della fine col tempo del database, data chrono del contratto
     let ends_at: DateTime<Utc> = crate::sql::query(
         "insert into platform.support_access (tenant_id, operator_id, account_id, reason, handoff_hash, ends_at)
-         values ($1, $2, $3, $4, $5, now() + make_interval(mins => $6)) returning ends_at",
+         values ($1, $2, $3, $4, $5, now() + make_interval(mins => $6)) returning ends_at at time zone 'UTC'",
     )
     .bind(id)
     .bind(operator.id)
@@ -128,7 +128,7 @@ pub async fn claim(
     let claimed: Option<(Uuid, Uuid, DateTime<Utc>)> = crate::sql::query(
         "update platform.support_access set claimed_at = now()
          where tenant_id = $1 and handoff_hash = $2 and claimed_at is null and ends_at > now()
-         returning account_id, operator_id, ends_at",
+         returning account_id, operator_id, ends_at at time zone 'UTC'",
     )
     .bind(tenant.id)
     .bind(token_hash(&q.h))
@@ -153,8 +153,11 @@ pub struct SupportAccess {
     pub operator_name: String,
     pub account_email: String,
     pub reason: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub started_at: DateTime<Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub ends_at: DateTime<Utc>,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub claimed_at: Option<DateTime<Utc>>,
     /// Scritture fatte durante l'accesso, dall'audit.
     pub changes: i64,

@@ -3,6 +3,11 @@
 
 use crate::common::{login, setup};
 use crate::offerte::{call, ok, structure};
+use app::models::{LegalEntity, Occurrence};
+use app::tenancy;
+use laravel::db::values;
+use laravel::model::create;
+use laravel::time::{Timestamp, ToSpan};
 use serde_json::json;
 
 #[laravel::test]
@@ -14,17 +19,14 @@ async fn iban_non_verificato_fuori_dalla_distinta(app: laravel::Application) {
         .unwrap();
     let id = |v: serde_json::Value| v["id"].as_str().unwrap().to_owned();
     let (unit, kind) = structure(&ctx, &c).await;
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update legal_entity set sepa_iban = 'IT60X0542811101000000123456'")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        LegalEntity::query()
+            .update_values(values! { sepa_iban: "IT60X0542811101000000123456" })
+            .await
+    })
+    .await
+    .unwrap();
     let entity: String = ok(call(&ctx, &c, "GET", "/api/structure", None).await)["legal_entities"]
         [0]["id"]
         .as_str()
@@ -101,28 +103,30 @@ async fn iban_non_verificato_fuori_dalla_distinta(app: laravel::Application) {
         "offer_type_id": kind, "section_id": unit, "status": "published"})),
     )
     .await));
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    for (who, day, minutes, active) in [
-        (&marco, 5, 60, true),
-        (&marco, 12, 60, true),
-        (&marco, 19, 60, false),
-        (&sara, 6, 45, true),
-        (&sara, 13, 45, true),
-    ] {
-        let starts: chrono::DateTime<chrono::Utc> =
-            format!("2026-10-{day:02}T15:00:00Z").parse().unwrap();
-        sqlx::query("insert into occurrence (offer_id, origin, starts_at, ends_at, staff_person_id, state, active)
-                     values ($1, 'extra', $2, $3, $4, 'held', $5)")
-            .bind(offer.parse::<uuid::Uuid>().unwrap())
-            .bind(starts)
-            .bind(starts + chrono::Duration::minutes(minutes))
-            .bind(who.parse::<uuid::Uuid>().unwrap())
-            .bind(active)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-    }
-    tx.commit().await.unwrap();
+    tenancy::run(tenant, async || {
+        for (who, day, minutes, active) in [
+            (&marco, 5, 60, true),
+            (&marco, 12, 60, true),
+            (&marco, 19, 60, false),
+            (&sara, 6, 45, true),
+            (&sara, 13, 45, true),
+        ] {
+            let starts: Timestamp = format!("2026-10-{day:02}T15:00:00Z").parse().unwrap();
+            create!(Occurrence {
+                offer_id: offer.parse::<uuid::Uuid>().unwrap(),
+                origin: "extra",
+                starts_at: starts,
+                ends_at: starts + minutes.minutes(),
+                staff_person_id: who.parse::<uuid::Uuid>().unwrap(),
+                state: "held",
+                active: active,
+            })
+            .await?;
+        }
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
 
     // lettera d'incarico e presa visione dal portale
     let m = crate::portale::account_for(&ctx, &c, &marco, "marco.staff@example.org").await;
@@ -345,17 +349,14 @@ async fn soglie_registro_dei_volontari_e_rimborsi(app: laravel::Application) {
         .unwrap();
     let id = |v: serde_json::Value| v["id"].as_str().unwrap().to_owned();
     let (unit, _) = structure(&ctx, &c).await;
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update legal_entity set sepa_iban = 'IT60X0542811101000000123456'")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        LegalEntity::query()
+            .update_values(values! { sepa_iban: "IT60X0542811101000000123456" })
+            .await
+    })
+    .await
+    .unwrap();
     let entity: String = ok(call(&ctx, &c, "GET", "/api/structure", None).await)["legal_entities"]
         [0]["id"]
         .as_str()

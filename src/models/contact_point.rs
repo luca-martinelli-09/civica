@@ -1,5 +1,5 @@
 use laravel::auth::{Access, policy};
-use laravel::model::model;
+use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::str::Uuid;
 
 use crate::auth::CurrentAccount;
@@ -30,5 +30,17 @@ impl ContactPolicy {
 
     pub async fn write(account: &CurrentAccount) -> laravel::Result<Access> {
         account.permits(PERSON_WRITE).await
+    }
+}
+
+#[factory(ContactPoint)]
+pub struct ContactPointFactory;
+
+impl ContactPointFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<ContactPoint> {
+        create!(ContactPoint {
+            kind: "email",
+            value: fake.unique().email(),
+        })
     }
 }

@@ -225,12 +225,12 @@ pub async fn send_notices() -> Result<usize, AppError> {
                      from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
                      join person p on p.tenant_id = t.tenant_id and p.id = t.ward_id
                      where t.ward_id = $1 and t.can_pay and g.email is not null
-                       and t.valid_from <= current_date and (t.valid_to is null or t.valid_to >= current_date)
-                       and p.birth_date > current_date - interval '18 years'
+                       and t.valid_from <= (now() at time zone 'Europe/Rome')::date and (t.valid_to is null or t.valid_to >= (now() at time zone 'Europe/Rome')::date)
+                       and p.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years'
                      union
                      select p.id, p.email, p.first_name from person p
                      where p.id = $1 and p.email is not null
-                       and (p.birth_date is null or p.birth_date <= current_date - interval '18 years')",
+                       and (p.birth_date is null or p.birth_date <= (now() at time zone 'Europe/Rome')::date - interval '18 years')",
                 )
                 .bind(o.person_id).all()
                 .await?;
@@ -286,7 +286,7 @@ async fn charge_late_fee(o: &Open, after: i64, amount: i64) -> Result<(), AppErr
     // SQL: `insert … select` col numero di rata successivo, in una sola istruzione
     crate::sql::query(
         "insert into installment (charge_id, seq, due_date, amount_cents, late_fee_for_installment_id)
-         select $1, (coalesce(max(seq), 0) + 1)::smallint, current_date, $2, $3 from installment where charge_id = $1",
+         select $1, (coalesce(max(seq), 0) + 1)::smallint, (now() at time zone 'Europe/Rome')::date, $2, $3 from installment where charge_id = $1",
     )
     .bind(o.charge_id)
     .bind(amount)
@@ -312,7 +312,7 @@ async fn send_escalations(
                  from role_assignment ra
                  join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
                  join account a on a.tenant_id = ra.tenant_id and a.id = ra.account_id
-                 where current_date >= ra.valid_from and (ra.valid_to is null or current_date <= ra.valid_to)
+                 where (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)
                    and ((r.is_system and r.key = 'admin')
                         or exists (select 1 from role_permission rp where rp.tenant_id = r.tenant_id
                                    and rp.role_id = r.id and rp.permission = 'payment.record'))

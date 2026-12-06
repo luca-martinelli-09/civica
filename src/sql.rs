@@ -8,6 +8,9 @@ use laravel::db::sqlx::{self, Decode, FromRow, Postgres, Row, Type};
 
 pub type Query = laravel::db::Query<'static, Postgres>;
 
+/// Una colonna `jsonb` letta in un tipo Rust (array di testi, di interi…) dove non basta `#[sqlx(json)]`.
+pub use laravel::db::sqlx::types::Json as Jsonb;
+
 /// Una query dal testo fisso (i valori si legano con `bind`).
 pub fn query(sql: impl sqlx::SqlSafeStr) -> Query {
     laravel::db::default_connection_for::<Postgres>()
@@ -22,6 +25,18 @@ pub fn query_outside(sql: impl sqlx::SqlSafeStr) -> Query {
         .expect("la connessione predefinita è PostgreSQL")
         .outside_transaction()
         .query(sql)
+}
+
+/// La connessione `owner` di Laravel (`app_owner`), fuori da ogni transazione aperta: per le righe
+/// della piattaforma che `app_user` non può scrivere, e per backup e ripristino. Mai per i dati di
+/// un ente.
+pub fn owner() -> laravel::Result<laravel::db::Connection<Postgres>> {
+    if std::env::var("OWNER_DATABASE_URL").is_ok_and(|v| !v.trim().is_empty()) {
+        return Ok(laravel::db::connection_for::<Postgres>("owner")?.outside_transaction());
+    }
+    Err(laravel::Error::msg(
+        "variabile d'ambiente OWNER_DATABASE_URL mancante o vuota",
+    ))
 }
 
 /// Una query il cui testo si compone a runtime da parti fisse del codice (colonne, filtri,
@@ -124,22 +139,6 @@ pub fn constraint(error: &laravel::Error) -> Option<&str> {
         .downcast_ref::<sqlx::Error>()
         .and_then(|e| e.as_database_error())
         .and_then(|e| e.constraint())
-}
-
-/// L'errore è una chiave esterna che punta a una riga che non c'è (o non è visibile all'ente).
-pub fn is_foreign_key_violation(error: &laravel::Error) -> bool {
-    error
-        .downcast_ref::<sqlx::Error>()
-        .and_then(|e| e.as_database_error())
-        .is_some_and(|e| e.is_foreign_key_violation())
-}
-
-/// L'errore è un valore doppio su un indice unico.
-pub fn is_unique_violation(error: &laravel::Error) -> bool {
-    error
-        .downcast_ref::<sqlx::Error>()
-        .and_then(|e| e.as_database_error())
-        .is_some_and(|e| e.is_unique_violation())
 }
 
 /// L'errore è "nessuna riga" (`one`, `scalar_one`).

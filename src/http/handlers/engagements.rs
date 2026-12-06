@@ -35,7 +35,7 @@ pub async fn index(
     // SQL: `ENGAGEMENTS`, vedi sopra
     let rows = crate::sql::query_built(&format!(
         "{ENGAGEMENTS} where $2::uuid is null or g.person_id = $2
-         order by g.valid_to is not null and g.valid_to < current_date, p.last_name, p.first_name"
+         order by g.valid_to is not null and g.valid_to < (now() at time zone 'Europe/Rome')::date, p.last_name, p.first_name"
     ))
     .bind(&current.tenant.default_locale)
     .bind(q.person_id)

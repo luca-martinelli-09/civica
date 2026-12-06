@@ -32,8 +32,8 @@ pub async fn index(
          join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
          join role_assignment ra on ra.tenant_id = a.tenant_id and ra.account_id = a.id
          join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
-         where a.status = 'active' and current_date >= ra.valid_from
-           and (ra.valid_to is null or current_date <= ra.valid_to)
+         where a.status = 'active' and (now() at time zone 'Europe/Rome')::date >= ra.valid_from
+           and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to)
          group by a.id, a.email, p.first_name, p.last_name order by name",
         )
         .all()

@@ -82,9 +82,11 @@ pub async fn give_back(
     let note = r.note.as_deref().map(str::trim).filter(|n| !n.is_empty());
     let done = AssetLoan::query()
         .filter(AssetLoan::id.eq(id) & AssetLoan::returned_on.is_null())
-        .filter(db::raw!("coalesce({returned}, current_date) >= starts_on"))
+        .filter(db::raw!(
+            "coalesce({returned}, (now() at time zone 'Europe/Rome')::date) >= starts_on"
+        ))
         .update_values(values! {
-            returned_on: db::raw!("coalesce({returned}, current_date)"),
+            returned_on: db::raw!("coalesce({returned}, (now() at time zone 'Europe/Rome')::date)"),
             condition_in: &r.condition_in,
             note: db::raw!("coalesce(note || E'\\n', '') || coalesce({note}, '')"),
             accessories_missing: json!(r.missing_accessories),
@@ -310,7 +312,9 @@ pub async fn mark_signed(
     current.authorize(InventoryPolicy::lend, ()).await?;
     let done = AssetLoan::query()
         .filter(AssetLoan::id.eq(id) & AssetLoan::signed_received_on.is_null())
-        .update_values(values! { signed_received_on: db::raw!("current_date") })
+        .update_values(
+            values! { signed_received_on: db::raw!("(now() at time zone 'Europe/Rome')::date") },
+        )
         .await?;
     if done == 0 {
         return Err(AppError::NotFound.into());
@@ -370,22 +374,22 @@ pub(crate) const LOANS: &str = "select l.id, l.asset_id, l.asset_stock_id,
                   where it.charge_id = ch.id), 0) >= coalesce(ch.list_amount_cents, 1) as deposit_paid,
         l.signed_received_on, l.note,
         to_jsonb(array_remove(array[
-            case when l.returned_on is null and l.due_on < current_date then 'overdue' end,
+            case when l.returned_on is null and l.due_on < (now() at time zone 'Europe/Rome')::date then 'overdue' end,
             case when l.returned_on is null and l.person_id is not null and (
                      exists (select 1 from enrollment e where e.id = l.enrollment_id
-                             and (e.status in ('withdrawn', 'transferred') or e.ended_on <= current_date))
+                             and (e.status in ('withdrawn', 'transferred') or e.ended_on <= (now() at time zone 'Europe/Rome')::date))
                   or (l.enrollment_id is null
                       and exists (select 1 from enrollment e where e.person_id = l.person_id
                                   and (e.status = 'withdrawn' or e.ended_on is not null)
-                                  and coalesce(e.ended_on, e.withdrawn_at::date) >= l.starts_on)
+                                  and coalesce(e.ended_on, ((e.withdrawn_at at time zone 'UTC') at time zone 'Europe/Rome')::date) >= l.starts_on)
                       and not exists (select 1 from enrollment e where e.person_id = l.person_id
                                       and e.status = any($2)
-                                      and (e.ended_on is null or e.ended_on > current_date))))
+                                      and (e.ended_on is null or e.ended_on > (now() at time zone 'Europe/Rome')::date))))
                  then 'left_course' end,
             case when l.returned_on is null and l.person_id is not null
                   and exists (select 1 from membership m where m.person_id = l.person_id and m.ended_on >= l.starts_on)
                   and not exists (select 1 from membership m where m.person_id = l.person_id
-                                  and (m.ended_on is null or m.ended_on > current_date))
+                                  and (m.ended_on is null or m.ended_on > (now() at time zone 'Europe/Rome')::date))
                  then 'not_member' end,
             case when jsonb_array_length(l.accessories_missing) > 0 then 'missing_accessories' end], null)) as alerts
      from asset_loan l
@@ -491,7 +495,7 @@ pub async fn pdf(
         .select([db::raw!("g.first_name || ' ' || g.last_name").alias("name")])
         .filter(col("w.id").eq(loan.person_id))
         .filter(db::raw!(
-            "w.birth_date > current_date - interval '18 years'"
+            "w.birth_date > (now() at time zone 'Europe/Rome')::date - interval '18 years'"
         ))
         .order_by(col("gs.can_sign").desc())
         .first()

@@ -57,14 +57,15 @@ pub struct AuthorizePreview {
 /// l'id interno del client, il nome e lo scope.
 async fn check(p: &AuthorizeParams, iss: &str) -> Result<(Uuid, String, &'static str), AppError> {
     let invalid = |d: &str| AppError::RequestInvalid(d.to_owned());
-    // SQL: legge il `text[]` degli indirizzi di ritorno
-    let client: Option<(Uuid, String, Vec<String>)> = crate::sql::query(
+    // SQL: legge il jsonb degli indirizzi di ritorno
+    let client: Option<(Uuid, String, crate::sql::Jsonb<Vec<String>>)> = crate::sql::query(
         "select id, client_name, redirect_uris from oauth_client where client_id = $1",
     )
     .bind(&p.client_id)
     .optional()
     .await?;
     let (id, name, uris) = client.ok_or_else(|| invalid("client_id"))?;
+    let uris = uris.0;
     if !uris.contains(&p.redirect_uri) {
         return Err(invalid("redirect_uri"));
     }

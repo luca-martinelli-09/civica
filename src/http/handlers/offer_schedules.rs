@@ -43,7 +43,7 @@ pub struct ScheduleInput {
     pub staff_person_id: Option<Uuid>,
 }
 
-const SCHEDULES: &str = "select c.id, c.dtstart, (extract(epoch from c.duration) / 60)::int as duration_minutes, c.rrule,
+const SCHEDULES: &str = "select c.id, c.dtstart, c.duration_minutes, c.rrule,
             c.space_id, coalesce(s.name_i18n ->> $2, s.name_i18n ->> 'it') as space_name,
             c.staff_person_id, nullif(concat_ws(' ', p.first_name, p.last_name), '') as staff_name
      from offer_schedule c
@@ -86,10 +86,10 @@ pub async fn store(
     // la regola si prova subito, così un errore non arriva alla generazione
     starts(dtstart, c.rrule.as_deref(), Utc::now(), Utc::now())?;
     crate::actions::register::require_course(&current, offer, c.staff_person_id).await?;
-    // SQL: la durata è un `interval`, che i modelli e il query builder non scrivono
+    // SQL: insert con `returning id`
     let id: Uuid = crate::sql::query(
-        "insert into offer_schedule (offer_id, dtstart, duration, rrule, space_id, staff_person_id)
-         values ($1, $2, make_interval(mins => $3), $4, $5, $6) returning id",
+        "insert into offer_schedule (offer_id, dtstart, duration_minutes, rrule, space_id, staff_person_id)
+         values ($1, $2, $3, $4, $5, $6) returning id",
     )
     .bind(offer)
     .bind(dtstart)

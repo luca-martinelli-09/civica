@@ -28,7 +28,7 @@ pub(crate) async fn offer_place(
          where e.id = $1 and p.tenant_id = e.tenant_id and p.id = e.person_id
            and o.tenant_id = e.tenant_id and o.id = e.offer_id
          returning p.id, p.first_name, coalesce(o.name_i18n ->> $3, o.name_i18n ->> 'it'),
-                   to_char(e.place_offered_until at time zone 'Europe/Rome', 'DD/MM/YYYY HH24:MI')",
+                   to_char((e.place_offered_until at time zone 'UTC') at time zone 'Europe/Rome', 'DD/MM/YYYY HH24:MI')",
         )
         .bind(id)
         .bind(hours)
@@ -43,7 +43,7 @@ pub(crate) async fn offer_place(
          select g.id, g.email, g.first_name
          from guardianship t join person g on g.tenant_id = t.tenant_id and g.id = t.guardian_id
          where t.ward_id = $1 and t.receives_communications and g.email is not null
-           and t.valid_from <= current_date and (t.valid_to is null or t.valid_to >= current_date)",
+           and t.valid_from <= (now() at time zone 'Europe/Rome')::date and (t.valid_to is null or t.valid_to >= (now() at time zone 'Europe/Rome')::date)",
     )
     .bind(person)
     .all()
@@ -75,7 +75,7 @@ pub async fn expire_offers() -> Result<usize, AppError> {
         let one = crate::tenancy::run(tenant, async || {
             // SQL: `update … returning` delle offerte toccate, in una sola istruzione
             let offers: Vec<Uuid> = crate::sql::query(
-                "update enrollment set status = 'withdrawn', withdrawn_at = now(), ended_on = current_date,
+                "update enrollment set status = 'withdrawn', withdrawn_at = now(), ended_on = (now() at time zone 'Europe/Rome')::date,
                         withdrawal_reason = 'Posto offerto non confermato entro la scadenza'
                  where status = 'place_offered' and place_offered_until <= now() returning offer_id",
             ).scalar_all()

@@ -15,7 +15,7 @@ SvelteKit (`web/`) è lo stesso: parla con l'API JSON sotto `/api`, niente Inert
 | Stato | `State<AppState>` di axum | `crate::State<AppState>`: lo stesso estrattore, che prende lo stato dal container di Laravel (`with_services` → singleton; nei test `app.swap(state)`) |
 | Ente e RLS | middleware `resolve_tenant` + `tenancy::begin` | uguale: `resolve_tenant` è un layer sul gruppo delle rotte dell'ente; ogni query passa da `tenancy::begin*`, che apre la transazione con `app.tenant_id`, `app.reach`… |
 | Database | sqlx 0.8, pool `app_user` | uguale (`RLS_DATABASE_URL`). Laravel ha la sua connessione (`DATABASE_URL`, `app_owner`) solo per le migrazioni e i comandi |
-| Migrazioni | `sqlx::migrate!("../db/migrations")` | migrazioni di Laravel in `database/migrations`: ogni `.rs` esegue il suo `.sql` così com'è (`unprepared`) |
+| Migrazioni | `sqlx::migrate!("../db/migrations")` | migrazioni di Laravel in `database/migrations`, dal 6/12/2026 solo `.rs` con lo schema builder e l'SQL della sicurezza in `tx.query(..).statement()` (prima ogni `.rs` eseguiva il suo `.sql`) |
 | Worker | `tokio::spawn` di tre cicli | tick di Laravel nel processo che serve l'API: `lavori` (2 s), `prenotazioni-trattenute` (1 min), `posti-offerti` (5 min), `scadenze-e-avvisi` (1 h), `incassi-online` (2 min) |
 | Email | `lettre` diretto | `laravel::mail` con un trasporto SMTP nostro (`src/smtp.rs`, su lettre), `MAIL_MAILER=smtp`; `log` nei test |
 | Test | `#[tokio::test]` + `app(state).oneshot` | `#[laravel::test]` con l'`Application` del test; le richieste passano da `Application::into_router()` (kernel, middleware e rotte veri) |
@@ -48,8 +48,8 @@ SvelteKit (`web/`) è lo stesso: parla con l'API JSON sotto `/api`, niente Inert
 - **Middleware di Laravel tolti** perché cambiavano l'API: `SecurityHeaders` (le nostre
   intestazioni sono in `guard.rs`), `TrustHosts` (i domini propri degli enti), `TrimStrings` e
   `ConvertEmptyStringsToNull` (il JSON arriva com'è), `HandleCors` (prima non c'era).
-  `Timeout::none()` come prima; `X-Forwarded-For` passa sempre (l'IP lo sceglie `client_ip` con
-  `TRUST_PROXY`, come prima).
+  `Timeout::none()` come prima. `X-Forwarded-For` vale solo dai proxy di `TRUST_PROXY` (dal
+  6/12/2026 indirizzi o reti, prima `true`/`false`), e `client_ip` è `request.ip()` di Laravel.
 - **Percorsi**: dentro gli handler il percorso ora ha `/api` davanti; i due controlli che lo
   leggono (2FA obbligatoria, ente in sola lettura) lo tolgono.
 - **Salute**: `GET /health` è la rotta di salute di Laravel.
@@ -59,7 +59,7 @@ SvelteKit (`web/`) è lo stesso: parla con l'API JSON sotto `/api`, niente Inert
 ## Stato (2/12/2026)
 
 Tutto il codice del backend è portato: 450 rotte documentate più OAuth, MCP, SSO di sviluppo,
-documentazione e contratto; i comandi (`migrate`, `seed-dev`, `seed-examples`, `openapi`,
+documentazione e contratto; i comandi (`migrate`, `seed-dev`, `seed-examples` — dal 6/12/2026 i seeder `db:seed dev` ed `examples` —, `openapi`,
 `operator-add`, `tenant-backup`, `tenant-restore`, `backup-all`); il worker (job, email, webhook,
 esportazioni, promemoria, solleciti, credito scaduto, recuperi, sessioni di pagamento, cestino,
 incassi online) come tick.
@@ -78,8 +78,8 @@ Da fare:
 - web: `check:i18n` (3120 chiavi, nessuna mancante), `check` (0 errori, 0 avvisi) e `build` passano
   (3/12/2026);
 - la CI (`.github/workflows/ci.yml`) è aggiornata ma mai eseguita;
-- i test SQL (`db/test.sh`) passano (3/12/2026; salta i permessi sulle tabelle di Laravel, che
-  crea `migrate`).
+- i test SQL sono passati in Rust (`tests/it/schema.rs`, 6/12/2026), sullo schema vero di `migrate`;
+  `ops/schema-dump.sh` scarica lo schema per confrontarlo.
 
 ## Seconda fase: il backend nello stile di Laravel (dal 2/12/2026)
 
@@ -98,7 +98,7 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
 - **Gancio della RLS**: Laravel non ha un aggancio "a ogni transazione"; ha però le transazioni a
   cui si uniscono tutte le query del contesto (modelli, `db::query!`, regole `exists`/`unique`). Il
   middleware dell'ente (`tenancy::resolve_tenant`) apre una transazione di Laravel per tutta la
-  richiesta con `app.tenant_id`, `app.ip` e il fuso, e la conferma solo se la risposta non è un
+  richiesta con `app.tenant_id` e `app.ip` (il fuso resta UTC, vedi «Date in UTC»), e la conferma solo se la risposta non è un
   errore (come il `?` sulle transazioni a mano di prima). `CurrentAccount` aggiunge `app.account_id`,
   `app.operator_id` e `app.reach` (`tenancy::act_as`). Fuori da lì una query non vede né scrive
   nulla: lo verificano i test `isolamento_orm`. Job, task e comandi: `tenancy::run(ente, …)`.
@@ -127,8 +127,9 @@ code e scheduler, filesystem, mailable, test con factory e fake. Si procede per 
     anche se la richiesta fallisce (tentativi d'accesso, token OAuth revocati, codici 2FA consumati,
     registro delle chiamate MCP, traccia di un import non valido);
   - `sql::query_outside` per i contatori dei limiti di frequenza.
-  Restano su sqlx diretto solo i comandi della piattaforma con la connessione `owner` (seed, esempi,
-  backup) e alcuni test che preparano i dati.
+  Restavano su sqlx diretto i comandi della piattaforma con la connessione `owner` (seed, esempi,
+  backup) e alcuni test che preparano i dati; dal 6/12/2026 usano la connessione `owner` di Laravel
+  (`sql::owner()`), i seeder e le factory.
 - **Stack dei test**: una richiesta in memoria sta tutta sullo stack del thread del test; con le
   query di Laravel il test MCP superava i 2 MB: `RUST_MIN_STACK=8388608` in `.env.testing` e nella CI.
   In produzione ogni connessione è un task sull'heap.
@@ -253,9 +254,10 @@ famiglie, fusione e import finché non si convertono.
 - Un file sostituito o tolto esce dal disco a transazione confermata (`files::forget`, con
   `db::after_commit`); l'anonimizzazione di una persona (anche dal cestino) toglie i file dei suoi
   documenti. Shortcut: i file di un bene cancellato (cascata) restano sul disco.
-- **Backup di un ente** (formato `gestionale-tenant-backup/2`): lo zip ha anche `files/…`, i file
+- **Backup di un ente** (`"format": 2` nel manifesto: istanti in UTC senza fuso): lo zip ha anche `files/…`, i file
   così come sono sul disco (cifrati con la chiave dell'ente, che è nel backup); il ripristino li
-  riscrive. I backup `/1` di prima si ripristinano ancora.
+  riscrive. I backup senza `format: 2` si rifiutano (`backup.format_obsolete`, 400, prima di scrivere):
+  niente convertitore. Stesso campo, e stesso rifiuto (`config.format_obsolete`), nella configurazione.
 - Database che avevano file nelle colonne `bytea`: `ops/cargo.sh run -- files:from-database` li
   copia sul disco e scrive il percorso, senza togliere le vecchie colonne. Quello di sviluppo non
   ne aveva: ha le colonne `path` nuove e le vecchie, vuote.
@@ -271,22 +273,22 @@ famiglie, fusione e import finché non si convertono.
    `Access::deny_as_not_found()` dove prima una condizione nella `where` dava 404.
 3. Handler: `create!`/`update!`/`find_or_fail`/`Model::query().filter(…)` al posto delle query di
    una tabella sola; le letture con join, CTE o `jsonb` restano `sql::query` (modulo `sql`). Gli
-   errori di vincolo con `sql::constraint(&e)` / `sql::is_foreign_key_violation(&e)`.
+   errori di vincolo con `sql::constraint(&e)` / `laravel::db::is_foreign_key_violation(&e)`.
 4. Input: `#[laravel::input] #[validate(anyone)] #[derive(utoipa::ToSchema)]` e `Valid<T>`, con
    `required.message("codice.errore")` dove una regola basta; date con jiff e
    `#[schema(value_type = …)]`. I commenti `///` dei tipi del contratto non si toccano.
 5. Verifica: test dell'area, `openapi` identico, clippy, browser sull'area.
 
 Note delle aree convertite il 2/12/2026:
-- le colonne array (`read_roles text[]`, `reminder_days integer[]`, `hidden_modules text[]`) non
-  hanno un tipo nei modelli né nei valori del query builder: `custom_field_def` e `document_type`
+- le colonne array (`read_roles text[]`, `reminder_days integer[]`, `hidden_modules text[]`; dal
+  6/12/2026 `jsonb`) non hanno un tipo nei modelli né nei valori del query builder: `custom_field_def` e `document_type`
   restano tabelle senza modello, scritte in SQL;
 - il nome nella lingua dell'ente: `models::name_in(locale)` (per `select`/`order_by` del builder)
   e `models::localized(&json, locale)` (in Rust, stesso risultato: i jsonb arrivano con le chiavi
   nel loro ordine);
 - in `db::raw!` gli interi si legano come `bigint`: `make_interval(days => {days}::int)`;
-- le date "oggi" e gli intervalli in giorni di calendario restano del database (`current_date`,
-  `make_interval`), che ha il fuso dell'ente; il query builder non legge i tipi chrono del
+- le date "oggi" restano del database, col giorno italiano esplicito
+  (`(now() at time zone 'Europe/Rome')::date`); il query builder non legge i tipi chrono del
   contratto, quindi le strutture con `DateTime<Utc>` si riempiono dai modelli (`support::time`).
 
 Note delle aree della configurazione (2/12/2026):
@@ -297,7 +299,7 @@ Note delle aree della configurazione (2/12/2026):
   dall'import): le colonne del conflitto comprendono `tenant_id`, che prende il predefinito;
   restano in SQL quelli che fondono jsonb (`term_label` dalla pagina) o con una `where`
   (`tenant_domain`);
-- restano senza modello le tabelle con colonne `text[]`: `consistency_check` (`enforce_on`),
+- restano senza modello le tabelle con colonne `text[]` (dal 6/12/2026 `jsonb`): `consistency_check` (`enforce_on`),
   `config_snapshot` (`sections`), `platform.tenant` (`locales`, `hidden_modules`); le letture senza
   array passano dal query builder;
 - l'import/export della configurazione resta SQL generico per tabella (`jsonb_populate_record`,
@@ -311,7 +313,7 @@ Note delle aree della configurazione (2/12/2026):
 
 Note delle aree di soci, offerte e iscrizioni (2/12/2026):
 - `membership_type` e `membership_status_rule` restano senza modello: colonne `text[]` (categorie) e
-  `interval` (durata, scarti delle regole), che i modelli non hanno; si leggono col query builder
+  `interval` (durata, scarti delle regole; dal 6/12/2026 `jsonb` e interi in mesi e giorni), che i modelli non hanno; si leggono col query builder
   dove non servono quelle colonne, in SQL dove servono (`make_interval`, `extract`);
 - le tabelle dell'economia (`charge`, `installment`, `payment`, `payment_allocation`,
   `charge_adjustment`) sono di un'altra area: qui col query builder (`db::table`), e in SQL dove
@@ -344,7 +346,8 @@ Note delle aree dell'economia (2/12/2026):
   righe importate (`on conflict do nothing returning id`), la rata della mora (`insert … select`
   col numero successivo), i tag sul nome in minuscolo (indice parziale), le operazioni da array
   (`unnest`); le letture con lucchetto su una riga sola passano dal modello con `lock_for_update`;
-- `cash_account` (`methods text[]`) e `platform.tax_rule` (`requires_registration text[]`) restano
+- `cash_account` (`methods text[]`) e `platform.tax_rule` (`requires_registration text[]`; dal
+  6/12/2026 `jsonb`) restano
   senza modello: si leggono col query builder dove non servono gli array;
 - la rettifica fatta da un ritiro o da un annullo prende l'account della richiesta dal database
   (`db::raw!("nullif(current_setting('app.account_id', true), '')::uuid")`), come prima;
@@ -353,10 +356,11 @@ Note delle aree dell'economia (2/12/2026):
   transazione.
 
 Note delle aree delle prenotazioni (2/12/2026):
-- `space.tags` e `booking.tags` (text[]) non sono nei modelli (il modello legge `*` e ignora le
+- `space.tags` e `booking.tags` (text[], dal 6/12/2026 `jsonb`) non sono nei modelli (il modello legge `*` e ignora le
   colonne in più): si scrivono in SQL; l'elenco degli spazi li legge col query builder come
   `to_jsonb(tags)` in un campo `#[db(json)]`. `pass` (`space_ids uuid[]`), `space_rate` (`days
-  text[]`), `space_closure` e `space_occupation` (`period tstzrange`) restano senza modello;
+  text[]`), `space_closure` e `space_occupation` (`period tstzrange`, dal 6/12/2026 `starts_at`/`ends_at`)
+  restano senza modello;
 - le scritture concorrenti restano com'erano: le occupazioni (vincolo di esclusione, `unnest`,
   `on conflict do nothing`) in SQL; i posti contati sotto il lucchetto dello spazio
   (`lock_for_update` del modello, poi la somma dei posti col query builder); i passaggi d'ingresso
@@ -373,7 +377,7 @@ Note delle aree delle prenotazioni (2/12/2026):
   tenuti uguali; `Booking::total_cents()` legge `rate_applied.total_cents`.
 
 Note delle aree del registro e dello staff (2/12/2026):
-- restano senza modello le tabelle con colonne `interval` o array: `offer_schedule` (`duration`,
+- restano senza modello le tabelle con colonne `interval` o array (dal 6/12/2026 interi e `jsonb`): `offer_schedule` (`duration`,
   `exdates timestamp[]`), `insurance_policy` (`covers text[]`), `practice_type` (`states text[]`),
   `account.home_widgets`; `assignment` ha il modello senza `duration`, che si scrive in SQL
   (`make_interval`); `offer_teacher`, `attendance`, `absence_notice`, `enrollment_option`,
@@ -400,7 +404,7 @@ Note delle aree del registro e dello staff (2/12/2026):
   rifiuta la chiave esterna e la risposta resta `not_found` (prima un `insert … where exists`).
 
 Note delle aree dell'inventario, delle comunicazioni e dei dati (2/12/2026):
-- restano senza modello le tabelle con colonne array: `export_template` (`columns`, `recipients`
+- restano senza modello le tabelle con colonne array (dal 6/12/2026 `jsonb`): `export_template` (`columns`, `recipients`
   text[]), `membership_type` (letta dall'import); `import_row`, `import_mapping`,
   `notification_preference`, `notification_digest`, `unsubscribe_token`, `audit_log` e
   `platform.email_suppression` passano dal query builder. La chiave di `import_row` la dà il
@@ -448,7 +452,8 @@ Note delle aree dell'accesso, della piattaforma e del gancio dell'ente (2/12/202
   `sql::query_outside`, i tentativi falliti con `tenancy::run`. Il secondo passaggio scriveva il
   codice sbagliato dentro la richiesta, che lo annullava: ora anche lui con `tenancy::run` (fix
   con test), così dopo 5 codici sbagliati risponde `auth.too_many_attempts`;
-- restano senza modello, o in SQL dove servono, le colonne `text[]`: `oauth_client.redirect_uris`,
+- restano senza modello, o in SQL dove servono, le colonne `text[]` (dal 6/12/2026 `jsonb`):
+  `oauth_client.redirect_uris`,
   `api_key.scopes`, `platform.network_member.shares`, `platform.tenant` (`hidden_modules`);
 - `now()` del database resta in tutte le scadenze e finestre (token, sessioni degli operatori,
   sfide, tentativi, `used_at`/`revoked_at`/`last_login_at` scritti con `db::raw!("now()")`).
@@ -701,11 +706,11 @@ Branch `feat/contatti-e-progetti` (da 6eb3897); spec in
 - **Contatti**: punti di contatto di persone e organizzazioni (`contact_point`), relazioni fra
   organizzazioni (`organization_relation`) e `role` sulle relazioni fra persone
   (`person_relation.role`, più `relation_type.source`), storico dei contatti (`contact_log` con le
-  parti in `contact_log_party`) anche nella cronologia della persona. Tutte in `0003_persone.sql`.
+  parti in `contact_log_party`) anche nella cronologia della persona. Tutte in `0003_persone` (allora `.sql`).
   Nel web: scheda dell'organizzazione con punti di contatto e storico.
 - **Progetti**: `project` con stati propri (`task_status`, copiati da quelli dell'ente alla
   creazione), colonne e ordine nelle colonne. `task` rifatta per i progetti, con `task_assignee`,
-  `task_contact` (contatti citati) e `task_file` (allegati). Tutte in `0008_organi_e_staff.sql`.
+  `task_contact` (contatti citati) e `task_file` (allegati). Tutte in `0008_organi_e_staff` (allora `.sql`).
   Nel web: progetti, colonne e "Le mie cose da fare" per scadenza e progetto.
 - **Permessi**: `project.read` e `project.manage`, modulo `projects`. Codici d'errore con prefisso
   `contact.*`, `project.*`, `task.*`.
@@ -740,3 +745,63 @@ Branch `feat/contatti-e-progetti` (da 6eb3897); spec in
   `set app.reach` (un parametro non registrato lo imposta solo il superutente): svuota
   `app.reach` con `set_config` per leggere le parti e lo rimette. Test:
   `contatti::storico_dei_contatti_con_portata_limitata`.
+
+## Date in UTC (6/12/2026)
+
+- Gli istanti sono `timestamp` con l'ora UTC, come li scrive Laravel (`laravel::time::Timestamp`
+  li legge così); i default sono `(now() at time zone 'utc')`. `dtstart` ed `exdates` restano
+  `timestamp` in ora locale Europe/Rome.
+- La transazione dell'ente non imposta più `timezone = 'Europe/Rome'`: la sessione resta in UTC
+  (sqlx la apre così). Il giorno italiano è sempre esplicito: `tenancy::today()` o
+  `(now() at time zone 'Europe/Rome')::date`; l'ora italiana di una colonna è
+  `(col at time zone 'UTC') at time zone 'Europe/Rome'`, mai `col at time zone 'Europe/Rome'`
+  (che su `timestamp` fa la conversione opposta) né `col::date`.
+- sqlx legge `DateTime<Utc>` solo da `timestamptz`: i campi delle righe `FromRow` hanno
+  `#[sqlx(try_from = "crate::support::time::Instant")]`; tuple e scalari leggono
+  `col at time zone 'UTC'`. Il JSON dell'API resta in UTC con la `Z`.
+- Gli intervalli in giorni sommati a `now()` contano giorni UTC (24 ore): attorno al cambio d'ora
+  una scadenza può spostarsi di un'ora. Solo `undo_until` delle fusioni resta a giorni di
+  calendario italiani, come dice il suo commento.
+
+## Tutto allo standard di Laravel Rust (6/12/2026)
+
+Branch `feat/standard-laravel-rust` (da main f67ed36). Spec in
+`docs/superpowers/specs/2026-12-06-standard-laravel-rust-design.md`, inventario di partenza in
+`docs/audit-standard-laravel-rust.md` (con lo stato a fine lavoro).
+
+- **Schema**: ogni migrazione è un `.rs` con lo schema builder, nessun `.sql`. Resta SQL, dentro lo
+  stesso `.rs` come `tx.query(..).statement()` con un commento, solo ciò che il builder non sa fare
+  senza cambiare lo schema: RLS, policy, audit, `grant`/`revoke`, funzioni e trigger, indici
+  parziali, su espressione o con `desc`, `nulls not distinct`, i due vincoli di esclusione, i
+  constraint trigger, la vista `installment_status`, le FK `on delete set null (colonna)`. Nomi di
+  vincoli e indici invariati; le 4 chiavi primarie `activity*_pkey` delle tabelle `offer*` hanno ora
+  il nome predefinito. `ops/schema-dump.sh` scarica lo schema delle migrazioni per confrontarlo.
+- **Tipi**: istanti `timestamp` in UTC (vedi «Date in UTC»), `dtstart` in ora locale; array come
+  `jsonb` (con il controllo `jsonb_typeof(…) = 'array'`); durate in interi con l'unità nel nome
+  (`duration_minutes`, `duration_months`, `…_offset_months`/`…_days`); periodi in due colonne
+  `starts_at`/`ends_at` (esclusioni su `tsrange`); IP come testo. Il JSON dell'API non cambia.
+- **Formato dei file**: backup e esportazioni dichiarano `"format": 2`; quelli di prima si
+  rifiutano con un errore chiaro, senza convertitore (decisione dell'utente).
+- **Test**: i test SQL di `db/tests/` sono in `tests/it/schema.rs`, sullo schema vero di `migrate`;
+  `db/test.sh` e il job `db` della CI non ci sono più. I test preparano i dati con factory e
+  `tenancy::run`.
+- **Dati di sviluppo**: seeder `dev` (`db:seed dev --database owner`) ed `examples`
+  (`db:seed examples`) in `database/seeders/`, al posto di `seed-dev`/`seed-examples`. Comandi e
+  backup usano la connessione `owner` di Laravel (`sql::owner()`).
+- **Pulizia**: via `src/mail.rs` (non compilato) e i doppioni di `laravel::db::is_unique_violation`
+  / `is_foreign_key_violation` in `sql.rs` (resta `sql::constraint`).
+- **Backup notturno nello scheduler**: `backup-all` gira alle 01:00 UTC se c'è `BACKUP_DIR`, con
+  `BACKUP_KEEP_DAYS` giorni (altrimenti i 14 del comando); senza cartella il compito non c'è e lo
+  scheduler va avanti. Niente cron esterno; la cartella va ancora copiata fuori sede.
+- **IP del client**: `TRUST_PROXY` non è più `true`/`false` ma l'elenco degli indirizzi o delle reti
+  dei proxy (es. `172.18.0.0/16`; `false` o vuoto = nessuno; `*` e valori non validi fermano
+  l'avvio). Laravel accetta `X-Forwarded-For` solo da quei proxy e prende l'ultimo indirizzo che non
+  è un proxy; `tenancy::client_ip` è `request.ip()` di Laravel, quindi limiti, audit e
+  `sessions.ip_address` coincidono. I test e la CI hanno `TRUST_PROXY=127.0.0.1`.
+- **Database di sviluppo**: `gestionale` ha ancora lo schema di prima. `ops/dev-db-standard.sql` lo
+  converte tenendo i dati (in una transazione, come `app_owner`, rilanciabile); provato su un
+  database costruito dal codice di f67ed36 con `seed-dev`/`seed-examples` e righe aggiunte per ogni
+  tipo: schema uguale a quello delle migrazioni salvo la posizione delle 8 colonne nuove (in fondo alla tabella), valori uguali
+  (istanti UTC, elementi degli array, mesi e giorni, estremi dei periodi, IP, `dtstart`), `migrate`
+  senza nulla da fare. Si applica a `gestionale` solo con l'ok dell'utente, dopo un backup e una
+  prova sulla copia del backup.

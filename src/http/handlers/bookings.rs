@@ -212,10 +212,10 @@ pub async fn update(
     };
     crate::booking_flow::change(booking, &change).await?;
     if let Some(tags) = &c.tags {
-        // SQL: `tags` è un text[], che il query builder non lega
+        // SQL: `tags` è un jsonb, che il query builder non lega
         crate::sql::query("update booking set tags = $2 where id = $1")
             .bind(booking)
-            .bind(clean_tags(tags))
+            .bind(serde_json::json!(clean_tags(tags)))
             .exec()
             .await?;
     }
@@ -284,12 +284,12 @@ pub async fn index(
         let person = q.person_id.ok_or(AppError::Forbidden(PAYMENT_RECORD))?;
         may_book(&current, person).await?;
     }
-    // SQL: la query delle prenotazioni, coi tag (text[]) di prenotazione e spazio
+    // SQL: la query delle prenotazioni, coi tag (jsonb) di prenotazione e spazio
     let rows = crate::sql::query_built(&format!(
         "{} where b.starts_at < $3 and b.ends_at > $2 and ($4::uuid is null or b.space_id = $4)
                       and ($5::uuid is null or b.person_id = $5) and ($6 or b.status not in ('cancelled', 'rejected'))
                       and ($7::text is null or s.kind = $7)
-                      and ($8::text is null or $8 = any(b.tags) or $8 = any(s.tags))
+                      and ($8::text is null or b.tags @> jsonb_build_array($8::text) or s.tags @> jsonb_build_array($8::text))
          order by b.starts_at",
         bookings_sql()
     ))

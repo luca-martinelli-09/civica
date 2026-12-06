@@ -3,6 +3,8 @@
 
 use crate::common::{login, setup};
 use crate::offerte::{call, ok, structure};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use serde_json::json;
 
 #[laravel::test]
@@ -33,28 +35,26 @@ async fn il_maestro_vede_le_lezioni_e_la_segreteria_i_da_fare(app: laravel::Appl
         .to_owned();
 
     // una lezione oggi, una ieri da registrare e una domani
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    for offset in ["23 hours 10 minutes", "-1 day", "1 day"] {
-        sqlx::query(
-            "insert into occurrence (offer_id, origin, starts_at, ends_at, staff_person_id)
-             select $1::uuid, 'extra', d, d + interval '45 minutes', $2::uuid
-             from (select date_trunc('day', now() at time zone 'Europe/Rome') at time zone 'Europe/Rome'
-                          + interval '1 minute' + $3::interval as d) x",
-        )
-        .bind(&offer)
-        .bind(&paolo)
-        .bind(offset)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    }
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        for offset in ["23 hours 10 minutes", "-1 day", "1 day"] {
+            sql::query(
+                "insert into occurrence (offer_id, origin, starts_at, ends_at, staff_person_id)
+                 select $1::uuid, 'extra', d, d + interval '45 minutes', $2::uuid
+                 from (select date_trunc('day', now() at time zone 'Europe/Rome') at time zone 'Europe/Rome'
+                              + interval '1 minute' + $3::interval as d) x",
+            )
+            .bind(&offer)
+            .bind(&paolo)
+            .bind(offset)
+            .exec()
+            .await?;
+        }
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
     // un rimborso da approvare per la segreteria
-    tx.commit().await.unwrap();
     let entity = ok(call(&ctx, &c, "GET", "/api/structure", None).await)["legal_entities"][0]["id"]
         .as_str()
         .unwrap()

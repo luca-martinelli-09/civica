@@ -6,14 +6,14 @@
 //! con `session_replication_role = replica`, che solo in quella sessione spegne trigger e chiavi
 //! esterne: niente audit, eventi o webhook (il ripristino non è un'attività dell'ente), nessun ordine
 //! fra le tabelle e nessun blocco sulle tabelle degli altri enti. Si esegue con l'utente
-//! proprietario del database, che ha il permesso su quel parametro (`db/init/00-ruoli.sql`);
-//! comandi `tenant-backup` e `tenant-restore`.
+//! proprietario del database (connessione `owner` di Laravel), che ha il permesso su quel parametro
+//! (`db/init/00-ruoli.sql`); comandi `tenant-backup` e `tenant-restore`.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 
 use serde_json::{Value, json};
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 /// Righe di passaggio che non si ripristinano: webhook da accodare, stati dei login esterni.
@@ -66,21 +66,17 @@ async fn catalog(conn: &mut PgConnection) -> Result<Vec<Table>, Error> {
 }
 
 async fn as_tenant(conn: &mut PgConnection, tenant: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "select set_config('app.tenant_id', $1, true), set_config('timezone', 'Europe/Rome', true)",
-    )
-    .bind(tenant.to_string())
-    .execute(conn)
-    .await?;
+    sqlx::query("select set_config('app.tenant_id', $1, true)")
+        .bind(tenant.to_string())
+        .execute(conn)
+        .await?;
     Ok(())
 }
 
 /// Il backup dell'ente: lo ZIP e il numero di righe per tabella.
-pub async fn dump(
-    owner: &PgPool,
-    tenant: Uuid,
-) -> Result<(Vec<u8>, BTreeMap<String, usize>), Error> {
-    let mut tx = owner.begin().await?;
+pub async fn dump(tenant: Uuid) -> Result<(Vec<u8>, BTreeMap<String, usize>), Error> {
+    let mut owner = crate::sql::owner()?.begin().await?;
+    let mut tx = owner.native().await?;
     // una fotografia coerente di tutte le tabelle
     sqlx::query("set transaction isolation level repeatable read, read only")
         .execute(&mut *tx)
@@ -130,16 +126,17 @@ pub async fn dump(
     zip.start_file("manifest.json", options)?;
     serde_json::to_writer_pretty(
         &mut zip,
-        &json!({"format": "gestionale-tenant-backup/2", "tenant": tenant, "slug": slug,
+        &json!({"format": crate::support::EXPORT_FORMAT, "tenant": tenant, "slug": slug,
                 "taken_at": chrono::Utc::now(), "tenant_row": tenant_row, "rows": counts,
                 "files": files.len()}),
     )?;
-    tx.commit().await?;
+    drop(tx);
+    owner.commit().await?;
     Ok((zip.finish()?.into_inner(), counts))
 }
 
 /// Ripristina l'ente dal backup; restituisce le righe reinserite per tabella.
-pub async fn restore(owner: &PgPool, bytes: &[u8]) -> Result<BTreeMap<String, usize>, Error> {
+pub async fn restore(bytes: &[u8]) -> Result<BTreeMap<String, usize>, Error> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
     let mut read = |name: &str| -> Result<Option<String>, Error> {
         match archive.by_name(name) {
@@ -154,14 +151,13 @@ pub async fn restore(owner: &PgPool, bytes: &[u8]) -> Result<BTreeMap<String, us
     };
     let manifest: Value =
         serde_json::from_str(&read("manifest.json")?.ok_or("manca manifest.json")?)?;
-    // la versione 1 non aveva i file: i loro contenuti stavano nelle righe
-    if !["gestionale-tenant-backup/1", "gestionale-tenant-backup/2"]
-        .contains(&manifest["format"].as_str().unwrap_or_default())
-    {
-        return Err("non è un backup di un ente".into());
+    // prima di scrivere qualsiasi cosa: i file vecchi (istanti con fuso, intervalli) non si leggono
+    if manifest["format"] != crate::support::EXPORT_FORMAT {
+        return Err(crate::error::AppError::BackupFormatObsolete.into());
     }
     let tenant: Uuid = serde_json::from_value(manifest["tenant"].clone())?;
-    let mut tx = owner.begin().await?;
+    let mut owner = crate::sql::owner()?.begin().await?;
+    let mut tx = owner.native().await?;
     as_tenant(&mut tx, tenant).await?;
     // solo questa sessione: trigger e chiavi esterne spenti, nessun blocco sulle tabelle
     sqlx::query("set local session_replication_role = replica")
@@ -248,7 +244,8 @@ pub async fn restore(owner: &PgPool, bytes: &[u8]) -> Result<BTreeMap<String, us
             .await
             .map_err(|e| e.to_string())?;
     }
-    tx.commit().await?;
+    drop(tx);
+    owner.commit().await?;
     Ok(counts)
 }
 
@@ -268,11 +265,9 @@ async fn tenant_files(tenant: Uuid) -> Result<Vec<String>, Error> {
 }
 
 /// Impronta del contenuto dell'ente: righe e md5 per tabella, per confrontare due momenti.
-pub async fn fingerprint(
-    owner: &PgPool,
-    tenant: Uuid,
-) -> Result<BTreeMap<String, (i64, String)>, Error> {
-    let mut tx = owner.begin().await?;
+pub async fn fingerprint(tenant: Uuid) -> Result<BTreeMap<String, (i64, String)>, Error> {
+    let mut owner = crate::sql::owner()?.begin().await?;
+    let mut tx = owner.native().await?;
     as_tenant(&mut tx, tenant).await?;
     let tables = catalog(&mut tx).await?;
     let mut out = BTreeMap::new();
@@ -289,6 +284,7 @@ pub async fn fingerprint(
             out.insert(t.name.clone(), (n, md5.unwrap_or_default()));
         }
     }
-    tx.rollback().await?;
+    drop(tx);
+    owner.rollback().await?;
     Ok(out)
 }

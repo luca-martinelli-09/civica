@@ -38,11 +38,11 @@ struct Active {
 }
 
 async fn active(locale: &str, operation: Option<&str>) -> Result<Vec<Active>, AppError> {
-    // SQL: `any(enforce_on)` sull'array e ordine per livello con `array_position`
+    // SQL: `enforce_on @> …` sull'array jsonb e ordine per livello con `array_position`
     let rows: Vec<(Uuid, String, Value, Value, String, String)> =
         crate::sql::query_built(&format!(
             "select id, {NAME}, condition, params, severity, {MESSAGE} from consistency_check
-         where active and entity = 'person' and ($2::text is null or $2 = any(enforce_on))
+         where active and entity = 'person' and ($2::text is null or enforce_on @> jsonb_build_array($2::text))
          order by array_position(array['block', 'approval', 'warn', 'info'], severity), 2"
         ))
         .bind(locale)

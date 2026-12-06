@@ -146,7 +146,7 @@ pub async fn store(
     special_only_on_people(f.group_id, f.privacy_class).await?;
     let locale = &current.tenant.default_locale;
     let help = f.help.as_deref().map(str::trim).filter(|h| !h.is_empty());
-    // SQL: `read_roles` è un array di testo; l'ordine è il successivo del gruppo
+    // SQL: l'ordine è il successivo del gruppo
     let id = crate::sql::query(
         "insert into custom_field_def (group_id, key, label_i18n, help_i18n, type, option_list_id, required,
                                        privacy_class, read_roles, active,
@@ -166,7 +166,7 @@ pub async fn store(
     .bind(f.option_list_id)
     .bind(f.required)
     .bind(f.privacy_class)
-    .bind(&f.read_roles)
+    .bind(serde_json::json!(f.read_roles))
     .bind(f.active).scalar_one()
     .await
     .map_err(db_error)?;
@@ -193,7 +193,7 @@ pub async fn update(
     special_only_on_people(group, f.privacy_class).await?;
     let locale = &current.tenant.default_locale;
     let help = f.help.as_deref().map(str::trim).filter(|h| !h.is_empty());
-    // SQL: `read_roles` è un array di testo; etichetta e aiuto si fondono nei jsonb
+    // SQL: etichetta e aiuto si fondono nei jsonb
     let updated = crate::sql::query(
         "update custom_field_def set label_i18n = label_i18n || jsonb_build_object($2::text, $3::text),
                 help_i18n = case when $4::text is null then help_i18n - $2
@@ -207,7 +207,7 @@ pub async fn update(
     .bind(help)
     .bind(f.required)
     .bind(f.privacy_class)
-    .bind(&f.read_roles)
+    .bind(serde_json::json!(f.read_roles))
     .bind(f.active)
     .bind(f.option_list_id).exec()
     .await

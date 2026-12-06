@@ -18,6 +18,7 @@ pub struct Notification {
     pub subject: String,
     /// Il testo, accorciato.
     pub excerpt: String,
+    #[sqlx(try_from = "crate::support::time::Instant")]
     pub queued_at: DateTime<Utc>,
     pub unread: bool,
 }
@@ -44,7 +45,7 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Notification
     // SQL: le chiavi del payload (`jsonb_object_keys`) e la lettura dell'account, date del contratto
     let rows: Vec<(Uuid, String, String, serde_json::Value, DateTime<Utc>, bool)> =
         crate::sql::query_built(&format!(
-            "select m.id, m.template, m.locale, m.payload, m.queued_at,
+            "select m.id, m.template, m.locale, m.payload, m.queued_at at time zone 'UTC',
                     m.queued_at > coalesce((select notifications_seen_at from account where id = $2), '-infinity')
              from message m where {filter} order by m.queued_at desc limit 30"
         ))

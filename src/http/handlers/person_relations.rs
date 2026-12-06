@@ -63,7 +63,7 @@ pub async fn index(
                 coalesce((select o.name from organization o where o.tenant_id = r.tenant_id and o.id = r.related_organization_id and r.person_id = $2),
                          (select p.first_name || ' ' || p.last_name from person p where p.tenant_id = r.tenant_id
                             and p.id = case when r.person_id = $2 then r.related_person_id else r.person_id end)) as other_name,
-                r.role, r.valid_from, r.valid_to, r.note, (r.valid_to is null or r.valid_to >= current_date) as active
+                r.role, r.valid_from, r.valid_to, r.note, (r.valid_to is null or r.valid_to >= (now() at time zone 'Europe/Rome')::date) as active
          from person_relation r where r.person_id = $2 or r.related_person_id = $2
          order by 11 desc, r.valid_from desc",
     )
@@ -138,7 +138,7 @@ pub async fn store(
         note: note.map(str::to_owned),
     })
     .await
-    .map_err(|e| match crate::sql::is_foreign_key_violation(&e) {
+    .map_err(|e| match laravel::db::is_foreign_key_violation(&e) {
         true => AppError::NotFound,
         false => e.into(),
     })?

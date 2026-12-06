@@ -148,7 +148,7 @@ async fn insert(
         valid_from: from_naive(from),
     })
     .await
-    .map_err(|e| match crate::sql::is_unique_violation(&e) {
+    .map_err(|e| match laravel::db::is_unique_violation(&e) {
         true => AppError::AlreadyInGroup,
         false => db_error(e),
     })?
