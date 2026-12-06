@@ -33,6 +33,14 @@ pub async fn index(
     Params(list): Params<Uuid>,
 ) -> laravel::Result<Json<Vec<CheckinAccess>>> {
     current.authorize(SpacePolicy::manage, ()).await?;
+    // la lista non ha un modello da legare alla rotta: se non c'è, 404 come le altre
+    if !laravel::db::table("checkin_list")
+        .filter(laravel::db::col("id").eq(list))
+        .exists()
+        .await?
+    {
+        return Err(AppError::NotFound.into());
+    }
     let rows = models::CheckinAccess::query()
         .filter(models::CheckinAccess::checkin_list_id.eq(list))
         .order_by(models::CheckinAccess::valid_from.desc())

@@ -2,8 +2,7 @@
 
 use crate::sql::Fetch as _;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params};
-use uuid::Uuid;
+use laravel::prelude::Authorizable as _;
 
 use crate::auth::CurrentAccount;
 use crate::http::handlers::estimates::{ESTIMATES, Estimate};
@@ -14,8 +13,9 @@ use crate::models::PaymentPolicy;
     security(("session" = [])), responses((status = 200, body = Vec<Estimate>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(organization): Params<Uuid>,
+    organization: crate::models::Organization,
 ) -> laravel::Result<Json<Vec<Estimate>>> {
+    let organization = organization.id;
     current.authorize(PaymentPolicy::view_any, ()).await?;
     // SQL: come sopra, per organizzazione
     let rows = crate::sql::query_built(&format!(

@@ -6,7 +6,7 @@ use chrono::{Datelike, NaiveDate};
 use laravel::db;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Params, Request};
+use laravel::prelude::{Authorizable as _, Request};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -43,8 +43,9 @@ pub struct PersonRelationship {
     responses((status = 200, body = Vec<PersonRelationship>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<PersonRelationship>>> {
+    let person = person.id;
     current
         .authorize(PersonRelationshipPolicy::view_any, ())
         .await?;

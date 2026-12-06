@@ -805,6 +805,14 @@ fn laravel_body(error: &laravel::Error) -> Response {
         );
     }
     let status = error.status();
+    // un metodo che la rotta non ha è come una rotta che non c'è
+    if status == StatusCode::METHOD_NOT_ALLOWED {
+        return body(
+            StatusCode::NOT_FOUND,
+            AppError::NotFound.code().to_owned(),
+            None,
+        );
+    }
     let message = error.to_string();
     let code = if is_code(&message) && !status.is_server_error() {
         message

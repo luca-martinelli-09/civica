@@ -5,7 +5,7 @@ use crate::http::Valid;
 use chrono::NaiveDate;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Params};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
@@ -47,8 +47,9 @@ pub struct PersonRelation {
     security(("session" = [])), responses((status = 200, body = Vec<PersonRelation>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<PersonRelation>>> {
+    let person = person.id;
     use crate::sql::Fetch as _;
     current
         .authorize(PersonRelationPolicy::view_any, ())

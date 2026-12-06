@@ -81,8 +81,9 @@ pub struct KitPending {
     security(("session" = [])), responses((status = 200, body = Vec<KitPending>)))]
 pub async fn pending(
     current: CurrentAccount,
-    Params(offer): Params<Uuid>,
+    offer: crate::models::Offer,
 ) -> laravel::Result<Json<Vec<KitPending>>> {
+    let offer = offer.id;
     current.authorize(OfferPolicy::view_any, ()).await?;
     // SQL: le categorie del kit (operatore jsonb `?`) raccolte in un array per iscrizione
     let rows = crate::sql::query(

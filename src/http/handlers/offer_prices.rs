@@ -14,8 +14,9 @@ use crate::models::PricePolicy;
     security(("session" = [])), responses((status = 200, body = Vec<OfferPrice>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(offer): Params<Uuid>,
+    offer: crate::models::Offer,
 ) -> laravel::Result<Json<Vec<OfferPrice>>> {
+    let offer = offer.id;
     current.authorize(PricePolicy::view_any, ()).await?;
     let rows = prices_of(&current.tenant.default_locale, offer).await?;
     Ok(Json(rows))

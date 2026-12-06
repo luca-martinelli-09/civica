@@ -2,8 +2,7 @@
 
 use crate::sql::Fetch as _;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params};
-use uuid::Uuid;
+use laravel::prelude::Authorizable as _;
 
 use crate::auth::CurrentAccount;
 use crate::http::handlers::cards::{CARD_SELECT, Card};
@@ -14,8 +13,9 @@ use crate::models::CardPolicy;
     security(("session" = [])), responses((status = 200, body = Vec<Card>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<Card>>> {
+    let person = person.id;
     current.authorize(CardPolicy::view_any, ()).await?;
     // SQL: come sopra
     let rows = crate::sql::query_built(&format!(

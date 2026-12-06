@@ -63,7 +63,8 @@ async fn prepare(
     code: &str,
     p: &ListParams,
 ) -> Result<(Table, Vec<String>), AppError> {
-    let list = info(code)?;
+    // un elenco che non è nel catalogo è una rotta che non c'è
+    let list = info(code).map_err(|_| AppError::NotFound)?;
     current.require(list.permission).await?;
     let locale = current.tenant.default_locale.clone();
     let table = build(Some(current), &locale, code, p).await?;

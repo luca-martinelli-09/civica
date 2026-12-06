@@ -36,8 +36,9 @@ pub struct PayeeAccount {
     security(("session" = [])), responses((status = 200, body = Option<PayeeAccount>)))]
 pub async fn show(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Option<PayeeAccount>>> {
+    let person = person.id;
     current.authorize(StaffPolicy::edit_person, &person).await?;
     let row = PayeeBankAccount::query()
         .filter(PayeeBankAccount::person_id.eq(person) & PayeeBankAccount::valid_to.is_null())

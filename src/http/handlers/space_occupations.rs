@@ -4,7 +4,7 @@ use crate::http::Query;
 use crate::sql::Fetch as _;
 use chrono::{DateTime, Utc};
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -44,9 +44,10 @@ pub struct Occupation {
     security(("session" = [])), responses((status = 200, body = Vec<Occupation>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(space): Params<Uuid>,
+    space: crate::models::Space,
     Query(q): Query<WindowQuery>,
 ) -> laravel::Result<Json<Vec<Occupation>>> {
+    let space = space.id;
     current.authorize(SpacePolicy::view_any, ()).await?;
     let spaces = within(space).await?;
     // una sola riga per occupazione: quella della palestra intera c'è su ognuna delle sue metà

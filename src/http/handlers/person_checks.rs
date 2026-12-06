@@ -1,8 +1,6 @@
 //! I controlli di coerenza che scattano oggi su una persona.
 
 use laravel::http::Json;
-use laravel::prelude::Params;
-use uuid::Uuid;
 
 use crate::actions::checks::{Finding, person_findings};
 use crate::auth::CurrentAccount;
@@ -13,8 +11,9 @@ use crate::permissions::PERSON_READ;
     security(("session" = [])), responses((status = 200, body = Vec<Finding>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<Finding>>> {
+    let person = person.id;
     current.require(PERSON_READ).await?;
     let findings = person_findings(&current.tenant.default_locale, person, None).await?;
     Ok(Json(findings))

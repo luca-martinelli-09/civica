@@ -1,8 +1,7 @@
 //! Incassi che riguardano la persona.
 
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params};
-use uuid::Uuid;
+use laravel::prelude::Authorizable as _;
 
 use crate::actions::payments::{PersonPayment, list};
 use crate::auth::CurrentAccount;
@@ -13,8 +12,9 @@ use crate::models::PaymentPolicy;
     security(("session" = [])), responses((status = 200, body = Vec<PersonPayment>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<PersonPayment>>> {
+    let person = person.id;
     current.authorize(PaymentPolicy::view_any, ()).await?;
     let rows = list(person).await?;
     Ok(Json(rows))

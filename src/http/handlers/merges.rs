@@ -194,8 +194,9 @@ pub async fn store(
     responses((status = 200, body = Vec<MergeInfo>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<MergeInfo>>> {
+    let person = person.id;
     if !crate::permissions::has(current.id, PERSON_MERGE).await? {
         return Ok(Json(vec![]));
     }

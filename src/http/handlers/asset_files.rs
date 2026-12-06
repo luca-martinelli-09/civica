@@ -38,8 +38,9 @@ pub struct AssetFile {
     security(("session" = [])), responses((status = 200, body = Vec<AssetFile>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(asset): Params<Uuid>,
+    asset: crate::models::Asset,
 ) -> laravel::Result<Json<Vec<AssetFile>>> {
+    let asset = asset.id;
     current.authorize(InventoryPolicy::view_any, ()).await?;
     let rows = models::AssetFile::query()
         .filter(models::AssetFile::asset_id.eq(asset))

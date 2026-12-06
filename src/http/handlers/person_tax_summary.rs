@@ -31,9 +31,10 @@ pub struct SummaryQuery {
     security(("session" = [])), responses((status = 200, body = Vec<DeductionSummary>)))]
 pub async fn show(
     current: CurrentAccount,
-    Params(payer): Params<Uuid>,
+    payer: crate::models::Person,
     Query(q): Query<SummaryQuery>,
 ) -> laravel::Result<Json<Vec<DeductionSummary>>> {
+    let payer = payer.id;
     current.authorize(PaymentPolicy::view_any, ()).await?;
     let rows = summary(
         "p.payer_person_id = $1",

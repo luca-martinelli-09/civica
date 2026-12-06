@@ -2,7 +2,7 @@
 
 use crate::sql::Fetch as _;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -21,8 +21,9 @@ pub struct Credit {
     security(("session" = [])), responses((status = 200, body = Vec<Credit>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<Credit>>> {
+    let person = person.id;
     current.authorize(PaymentPolicy::view_any, ()).await?;
     // SQL: join con l'entità e il saldo di ogni conto in una sola lettura
     let rows = crate::sql::query(

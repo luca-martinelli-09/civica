@@ -5,7 +5,7 @@ use crate::http::Valid;
 use chrono::NaiveDate;
 use laravel::http::{self, Json, NoContent};
 use laravel::model::{create, update};
-use laravel::prelude::{Authorizable as _, Params, Request};
+use laravel::prelude::{Authorizable as _, Request};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -80,8 +80,9 @@ const LINK_COLUMNS: &str = "g.id, p.id as person_id, p.first_name, p.last_name, 
     responses((status = 200, body = Family), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Family>> {
+    let person = person.id;
     current.authorize(GuardianshipPolicy::view_any, ()).await?;
     // SQL: join con la persona, `nulls last` e date chrono del contratto
     let links = |other: &str, this: &str| {

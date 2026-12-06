@@ -58,9 +58,10 @@ pub struct MembersQuery {
     security(("session" = [])), responses((status = 200, body = Vec<GroupMember>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(id): Params<Uuid>,
+    id: crate::models::StandingGroup,
     Query(q): Query<MembersQuery>,
 ) -> laravel::Result<Json<Vec<GroupMember>>> {
+    let id = id.id;
     current
         .authorize(StandingGroupMembershipPolicy::view_any, ())
         .await?;

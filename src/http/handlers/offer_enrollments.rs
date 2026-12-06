@@ -60,8 +60,9 @@ pub struct Enrollment {
     security(("session" = [])), responses((status = 200, body = Vec<Enrollment>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(offer): Params<Uuid>,
+    offer: crate::models::Offer,
 ) -> laravel::Result<Json<Vec<Enrollment>>> {
+    let offer = offer.id;
     current.authorize(EnrollmentPolicy::view_any, ()).await?;
     // SQL: add-on e scelte come array (`array`, `array_agg`) di sottoquery correlate
     let rows = crate::sql::query(

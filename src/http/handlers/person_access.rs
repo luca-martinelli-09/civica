@@ -2,7 +2,7 @@
 
 use chrono::NaiveDate;
 use laravel::http::Json;
-use laravel::prelude::{Authorizable as _, Params};
+use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -46,8 +46,9 @@ pub struct Access {
     responses((status = 200, body = Access), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn show(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Access>> {
+    let person = person.id;
     current
         .authorize(models::PersonPolicy::view_any, ())
         .await?;

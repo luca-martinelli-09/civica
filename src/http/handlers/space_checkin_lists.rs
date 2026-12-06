@@ -30,8 +30,9 @@ fn yes() -> bool {
     security(("session" = [])), responses((status = 200, body = Vec<CheckinList>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(space): Params<Uuid>,
+    space: crate::models::Space,
 ) -> laravel::Result<Json<Vec<CheckinList>>> {
+    let space = space.id;
     current.authorize(SpacePolicy::view_any, ()).await?;
     // SQL: passati e attesi di oggi, col giorno nell'ora locale (`at time zone`)
     let rows = crate::sql::query_built(&format!(

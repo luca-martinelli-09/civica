@@ -108,8 +108,9 @@ pub async fn store(
     security(("session" = [])), responses((status = 200, body = Vec<Charge>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<Charge>>> {
+    let person = person.id;
     current.authorize(PaymentPolicy::view_any, ()).await?;
     let rows = list(person, &current.tenant.default_locale).await?;
     Ok(Json(rows))

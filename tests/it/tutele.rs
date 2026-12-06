@@ -198,5 +198,6 @@ async fn tutele_di_una_famiglia(app: laravel::Application) {
         None,
     )
     .await;
-    assert_eq!(res.body["guardians"].as_array().unwrap().len(), 0);
+    // la persona dell'altro ente per B non c'è
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
 }

@@ -1,8 +1,6 @@
 //! Le informative da leggere per iscriversi a un'offerta dal portale.
 
 use laravel::http::Json;
-use laravel::prelude::Params;
-use uuid::Uuid;
 
 use crate::actions::portal::offer_notices;
 use crate::auth::CurrentAccount;
@@ -13,8 +11,9 @@ use crate::auth::CurrentAccount;
     security(("session" = [])), responses((status = 200, body = Vec<crate::actions::consents::Notice>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(offer): Params<Uuid>,
+    offer: crate::models::Offer,
 ) -> laravel::Result<Json<Vec<crate::actions::consents::Notice>>> {
+    let offer = offer.id;
     let rows = offer_notices(offer, &current.tenant.default_locale).await?;
     Ok(Json(rows))
 }

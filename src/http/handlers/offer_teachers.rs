@@ -22,8 +22,9 @@ pub struct Teacher {
     security(("session" = [])), responses((status = 200, body = Vec<Teacher>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(offer): Params<Uuid>,
+    offer: crate::models::Offer,
 ) -> laravel::Result<Json<Vec<Teacher>>> {
+    let offer = offer.id;
     current.authorize(OfferPolicy::view_any, ()).await?;
     let rows = db::table("offer_teacher as t")
         .join("person as p", col("p.id").eq(col("t.person_id")))

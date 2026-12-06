@@ -547,6 +547,33 @@ async fn l_accesso_vuole_il_json(app: laravel::Application) {
     assert_eq!(me.status, StatusCode::UNAUTHORIZED);
 }
 
+/// Ciò che non c'è risponde 404 `not_found`: un metodo che la rotta non ha, le righe di una
+/// persona, offerta o lista che non esiste (non una lista vuota), un elenco fuori catalogo.
+#[laravel::test]
+async fn cio_che_non_c_e_e_un_404(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let cookie = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = uuid::Uuid::new_v4();
+    // `/api/spaces/{space}` ha solo PUT, `/api/me` non ha DELETE
+    let cases = [
+        ("GET", format!("/api/spaces/{id}")),
+        ("DELETE", "/api/me".to_owned()),
+        ("GET", format!("/api/persons/{id}/charges")),
+        ("GET", format!("/api/persons/{id}/timeline")),
+        ("GET", format!("/api/offers/{id}/schedules")),
+        ("GET", format!("/api/checkin-lists/{id}/accesses")),
+        ("GET", "/api/lists/non-esiste/preview".to_owned()),
+    ];
+    for (method, path) in &cases {
+        let res = send(&ctx.app, method, &ctx.a, path, Some(&cookie), None).await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND, "{method} {path}");
+        assert_eq!(res.body["error"]["code"], "not_found", "{method} {path}");
+    }
+}
+
 /// Con la sessione, le scritture vogliono un corpo JSON e il metodo non si cambia con `_method`:
 /// un modulo di un'altra pagina dello stesso sito non crea né cancella nulla.
 #[laravel::test]
@@ -609,7 +636,8 @@ async fn le_scritture_vogliono_il_json_e_niente_method(app: laravel::Application
         ))
         .await
         .unwrap();
-    assert_eq!(spoofed.status(), StatusCode::METHOD_NOT_ALLOWED);
+    // la rotta non ha POST: come una rotta che non c'è
+    assert_eq!(spoofed.status(), StatusCode::NOT_FOUND);
     let still = send(&ctx.app, "GET", &ctx.a, &path, Some(&cookie), None).await;
     assert_eq!(still.status, StatusCode::OK);
 }

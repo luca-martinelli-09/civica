@@ -3,7 +3,6 @@
 
 use chrono::{DateTime, Utc};
 use laravel::http::Json;
-use laravel::prelude::Params;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -50,8 +49,9 @@ pub struct TimelineItem {
     responses((status = 200, body = Vec<TimelineItem>), (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<TimelineItem>>> {
+    let person = person.id;
     current.require(PERSON_READ).await?;
     let author = |account: &str| {
         format!(

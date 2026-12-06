@@ -3,7 +3,6 @@
 use crate::sql::Fetch as _;
 use chrono::NaiveDate;
 use laravel::http::Json;
-use laravel::prelude::Params;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -38,8 +37,9 @@ const PASSES: &str = "select t.id, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 
     security(("session" = [])), responses((status = 200, body = Vec<Pass>), (status = 404, body = ErrorBody)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<Pass>>> {
+    let person = person.id;
     if person != current.person_id && !has(current.id, PAYMENT_RECORD).await? {
         crate::actions::portal::visible(current.person_id, person).await?;
     }

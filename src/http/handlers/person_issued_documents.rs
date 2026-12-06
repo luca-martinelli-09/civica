@@ -59,8 +59,9 @@ const ISSUED_COLUMNS: &str = "d.id, t.name as template_name, t.version as templa
     security(("session" = [])), responses((status = 200, body = Vec<IssuedDocument>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<IssuedDocument>>> {
+    let person = person.id;
     current.authorize(PersonPolicy::view_any, ()).await?;
     // SQL: join col modello, firme dei tutori solo per i minorenni (età dal database)
     let rows = crate::sql::query_built(&format!(

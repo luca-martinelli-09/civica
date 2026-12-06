@@ -2,8 +2,7 @@
 
 use crate::http::Valid;
 use laravel::http::{Created, Json};
-use laravel::prelude::{Authorizable as _, Params};
-use uuid::Uuid;
+use laravel::prelude::Authorizable as _;
 
 use crate::actions::documents::{DocumentInput, DocumentSaved, PersonDocument, insert, list};
 use crate::auth::CurrentAccount;
@@ -15,8 +14,9 @@ use crate::models::{Person, PersonDocumentPolicy};
     security(("session" = [])), responses((status = 200, body = Vec<PersonDocument>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(person): Params<Uuid>,
+    person: crate::models::Person,
 ) -> laravel::Result<Json<Vec<PersonDocument>>> {
+    let person = person.id;
     current
         .authorize(PersonDocumentPolicy::view_any, ())
         .await?;

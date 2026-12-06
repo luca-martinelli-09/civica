@@ -22,8 +22,9 @@ pub struct Addon {
     security(("session" = [])), responses((status = 200, body = Vec<Addon>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(offer): Params<Uuid>,
+    offer: crate::models::Offer,
 ) -> laravel::Result<Json<Vec<Addon>>> {
+    let offer = offer.id;
     current.authorize(OfferPolicy::view_any, ()).await?;
     let locale = &current.tenant.default_locale;
     let addons = OfferAddon::query()

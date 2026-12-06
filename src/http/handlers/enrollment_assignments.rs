@@ -40,8 +40,9 @@ pub struct StaffAssignment {
     security(("session" = [])), responses((status = 200, body = Vec<StaffAssignment>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(enrollment): Params<Uuid>,
+    enrollment: crate::models::Enrollment,
 ) -> laravel::Result<Json<Vec<StaffAssignment>>> {
+    let enrollment = enrollment.id;
     current.authorize(EnrollmentPolicy::view_any, ()).await?;
     // SQL: join con persona e spazio, nome dal jsonb della lingua e orario `timestamp` del contratto (chrono)
     let rows = crate::sql::query(

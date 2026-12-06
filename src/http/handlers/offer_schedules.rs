@@ -55,8 +55,9 @@ const SCHEDULES: &str = "select c.id, c.dtstart, c.duration_minutes, c.rrule,
     security(("session" = [])), responses((status = 200, body = Vec<Schedule>)))]
 pub async fn index(
     current: CurrentAccount,
-    Params(offer): Params<Uuid>,
+    offer: crate::models::Offer,
 ) -> laravel::Result<Json<Vec<Schedule>>> {
+    let offer = offer.id;
     current.authorize(OfferPolicy::view_any, ()).await?;
     // SQL: la durata è un `interval` e l'inizio un `timestamp` del contratto (chrono)
     let rows = crate::sql::query_built(&format!(
