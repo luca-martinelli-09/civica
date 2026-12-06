@@ -24,6 +24,7 @@ Un file esportato comincia così; l'intestazione è quella del file della polisp
 
 ```yaml
 format_version: "1.0"                # validato dal JSON Schema pubblicato
+format: 2                            # istanti in UTC senza fuso: i file senza questo campo si rifiutano
 exported_from: polisportiva-esempio  # slug dell'ente d'origine, solo informativo
 exported_at: "2027-08-20T10:15:00+02:00"
 sections: [integrations, legal_entities, affiliation_bodies, unit_types, units, terms, option_lists, custom_fields,

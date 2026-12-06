@@ -47,6 +47,7 @@ pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
     }
     exported(current.id, "person", id).await?;
     let body = serde_json::to_vec_pretty(&json!({
+        "format": crate::support::EXPORT_FORMAT,
         "exported_at": chrono::Utc::now(),
         "tenant": current.tenant.name,
         "person": person,

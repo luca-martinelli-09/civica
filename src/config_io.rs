@@ -787,6 +787,7 @@ async fn export_section(section: &Section) -> Result<Vec<Value>, AppError> {
 pub async fn export(only: &[String]) -> Result<Value, AppError> {
     let mut doc = Map::new();
     doc.insert("format_version".into(), json!(FORMAT_VERSION));
+    doc.insert("format".into(), json!(crate::support::EXPORT_FORMAT));
     for section in SECTIONS {
         if only.is_empty() || only.iter().any(|s| s == section.name) {
             doc.insert(
@@ -1713,6 +1714,10 @@ pub async fn import(
             "il file non è una mappa di sezioni".into(),
         ));
     };
+    // prima di leggere o scrivere altro: i file vecchi non si leggono
+    if doc.get("format") != Some(&json!(crate::support::EXPORT_FORMAT)) {
+        return Err(AppError::ConfigFormatObsolete);
+    }
     if doc
         .get("format_version")
         .map(|v| v.to_string().trim_matches('"').to_owned())
@@ -1726,7 +1731,7 @@ pub async fn import(
     let mut ignored = vec![];
     for key in doc.keys() {
         match key.as_str() {
-            "format_version" | "exported_at" => {}
+            "format_version" | "format" | "exported_at" => {}
             "examples" => ignored.push(key.clone()),
             k if SECTIONS.iter().any(|s| s.name == k) => {}
             k => return Err(AppError::ConfigInvalid(format!("sezione sconosciuta: {k}"))),
@@ -1767,6 +1772,10 @@ pub async fn import(
 pub fn json_schema() -> Value {
     let mut props = Map::new();
     props.insert("format_version".into(), json!({"const": FORMAT_VERSION}));
+    props.insert(
+        "format".into(),
+        json!({"const": crate::support::EXPORT_FORMAT}),
+    );
     props.insert("exported_at".into(), json!({"type": "string"}));
     props.insert(
         "examples".into(),
@@ -1793,7 +1802,7 @@ pub fn json_schema() -> Value {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "Configurazione dell'ente",
         "type": "object",
-        "required": ["format_version"],
+        "required": ["format_version", "format"],
         "additionalProperties": false,
         "properties": props,
     })

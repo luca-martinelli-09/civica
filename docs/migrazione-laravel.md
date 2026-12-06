@@ -253,9 +253,10 @@ famiglie, fusione e import finché non si convertono.
 - Un file sostituito o tolto esce dal disco a transazione confermata (`files::forget`, con
   `db::after_commit`); l'anonimizzazione di una persona (anche dal cestino) toglie i file dei suoi
   documenti. Shortcut: i file di un bene cancellato (cascata) restano sul disco.
-- **Backup di un ente** (formato `gestionale-tenant-backup/2`): lo zip ha anche `files/…`, i file
+- **Backup di un ente** (`"format": 2` nel manifesto: istanti in UTC senza fuso): lo zip ha anche `files/…`, i file
   così come sono sul disco (cifrati con la chiave dell'ente, che è nel backup); il ripristino li
-  riscrive. I backup `/1` di prima si ripristinano ancora.
+  riscrive. I backup senza `format: 2` si rifiutano (`backup.format_obsolete`, 400, prima di scrivere):
+  niente convertitore. Stesso campo, e stesso rifiuto (`config.format_obsolete`), nella configurazione.
 - Database che avevano file nelle colonne `bytea`: `ops/cargo.sh run -- files:from-database` li
   copia sul disco e scrive il percorso, senza togliere le vecchie colonne. Quello di sviluppo non
   ne aveva: ha le colonne `path` nuove e le vecchie, vuote.

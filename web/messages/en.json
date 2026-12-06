@@ -755,6 +755,8 @@
 	"config_applied": "Configuration applied.",
 	"config_valid": "The file is valid. Here are the differences.",
 	"error_config_invalid": "The configuration file contains an error and nothing was applied.",
+	"error_backup_format_obsolete": "The backup is in an old format and cannot be restored.",
+	"error_config_format_obsolete": "The configuration file is in an old format and nothing was applied. Export the configuration again.",
 	"profiles_title": "Profiles",
 	"profiles_description": "Ready-made configurations by kind of organisation. Applying a profile copies its configuration: you then change it freely, and new versions arrive as differences to choose.",
 	"profiles_try": "Try {name}",

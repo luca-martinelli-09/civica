@@ -247,7 +247,7 @@ async fn consensi_dei_minori_e_versioni(app: laravel::Application) {
         "{}",
         changed.body
     );
-    let v3 = "format_version: '1'\nnotices:\n- legal_entity: banda\n  kind: images\n  version: '3'\n  locale: it\n  title: Immagini\n  body: Nuovo testo.\n  published: true\n";
+    let v3 = "format_version: '1'\nformat: 2\nnotices:\n- legal_entity: banda\n  kind: images\n  version: '3'\n  locale: it\n  title: Immagini\n  body: Nuovo testo.\n  published: true\n";
     let added = dry(v3.into()).await;
     let notices = added.body["sections"]
         .as_array()

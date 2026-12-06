@@ -755,6 +755,8 @@
 	"config_applied": "Configurazione applicata.",
 	"config_valid": "Il file è valido. Ecco le differenze.",
 	"error_config_invalid": "Il file di configurazione contiene un errore e non è stato applicato nulla.",
+	"error_backup_format_obsolete": "Il backup è di un formato vecchio e non si può ripristinare.",
+	"error_config_format_obsolete": "Il file di configurazione è di un formato vecchio: non è stato applicato nulla. Esporta di nuovo la configurazione.",
 	"profiles_title": "Profili",
 	"profiles_description": "Configurazioni pronte per tipo di ente. Applicare un profilo ne copia la configurazione: poi la si modifica liberamente, e le versioni nuove arrivano come differenze da scegliere.",
 	"profiles_try": "Prova {name}",

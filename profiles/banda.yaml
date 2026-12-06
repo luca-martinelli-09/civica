@@ -1,5 +1,6 @@
 # Profilo «banda»: banda musicale APS con scuola di musica.
 format_version: "1"
+format: 2
 unit_types:
   - { code: gruppo-musicale, name: Gruppo musicale, modules: [membership, register, inventory] }
   - { code: scuola-di-musica, name: Scuola di musica, modules: [offers, register, inventory] }

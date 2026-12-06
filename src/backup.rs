@@ -128,7 +128,7 @@ pub async fn dump(
     zip.start_file("manifest.json", options)?;
     serde_json::to_writer_pretty(
         &mut zip,
-        &json!({"format": "gestionale-tenant-backup/2", "tenant": tenant, "slug": slug,
+        &json!({"format": crate::support::EXPORT_FORMAT, "tenant": tenant, "slug": slug,
                 "taken_at": chrono::Utc::now(), "tenant_row": tenant_row, "rows": counts,
                 "files": files.len()}),
     )?;
@@ -152,11 +152,9 @@ pub async fn restore(owner: &PgPool, bytes: &[u8]) -> Result<BTreeMap<String, us
     };
     let manifest: Value =
         serde_json::from_str(&read("manifest.json")?.ok_or("manca manifest.json")?)?;
-    // la versione 1 non aveva i file: i loro contenuti stavano nelle righe
-    if !["gestionale-tenant-backup/1", "gestionale-tenant-backup/2"]
-        .contains(&manifest["format"].as_str().unwrap_or_default())
-    {
-        return Err("non è un backup di un ente".into());
+    // prima di scrivere qualsiasi cosa: i file vecchi (istanti con fuso, intervalli) non si leggono
+    if manifest["format"] != crate::support::EXPORT_FORMAT {
+        return Err(crate::error::AppError::BackupFormatObsolete.into());
     }
     let tenant: Uuid = serde_json::from_value(manifest["tenant"].clone())?;
     let mut tx = owner.begin().await?;

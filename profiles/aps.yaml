@@ -1,5 +1,6 @@
 # Profilo «aps»: associazione di promozione sociale (es. Pro Loco) con volontari ed eventi.
 format_version: "1"
+format: 2
 unit_types:
   - { code: area, name: Area, modules: [membership, bookings] }
 option_lists:

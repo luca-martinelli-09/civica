@@ -1,5 +1,6 @@
 # Profilo «sport»: ASD o SSD con sezioni, certificati medici e allenamenti.
 format_version: "1"
+format: 2
 unit_types:
   - { code: sezione-sportiva, name: Sezione sportiva, modules: [offers, register, documents] }
 terms:

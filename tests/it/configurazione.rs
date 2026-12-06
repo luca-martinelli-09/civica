@@ -356,7 +356,7 @@ async fn esporta_importa_identico(app: laravel::Application) {
             "dry_run",
             None,
             vec![],
-            "format_version: '1'\nwebhooks_segreti: []\n",
+            "format_version: '1'\nformat: 2\nwebhooks_segreti: []\n",
         )),
     )
     .await;
@@ -393,4 +393,47 @@ async fn ogni_tabella_di_configurazione_ha_la_sua_sezione(app: laravel::Applicat
         missing.is_empty(),
         "tabelle senza sezione YAML: {missing:?}"
     );
+}
+
+/// Un file di configurazione senza `format`, o con un altro valore, è di prima dei tipi nuovi
+/// (istanti con fuso, intervalli): si rifiuta, e l'ente resta com'era.
+#[laravel::test]
+async fn un_file_di_formato_vecchio_non_si_importa(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let a = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let exported = call(&ctx, &ctx.a, &a, "GET", "/api/config/export", None).await;
+    let current = String::from_utf8(exported.raw.clone()).unwrap();
+    assert_eq!(sections(current.as_bytes())["format"], json!(2));
+    let before = sections(
+        &call(&ctx, &ctx.a, &a, "GET", "/api/config/export", None)
+            .await
+            .raw,
+    );
+    let mut old: Value = serde_norway::from_str(&current).unwrap();
+    old.as_object_mut().unwrap().remove("format");
+    let without = serde_norway::to_string(&old).unwrap();
+    old["format"] = json!(1);
+    let other = serde_norway::to_string(&old).unwrap();
+    for yaml in [without, other] {
+        let r = call(
+            &ctx,
+            &ctx.a,
+            &a,
+            "POST",
+            "/api/config/import",
+            Some(json!({"yaml": yaml, "mode": "dry_run", "code": null, "confirm": []})),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.body);
+        assert_eq!(r.body["error"]["code"], "config.format_obsolete");
+    }
+    let after = sections(
+        &call(&ctx, &ctx.a, &a, "GET", "/api/config/export", None)
+            .await
+            .raw,
+    );
+    assert_eq!(before, after, "l'ente non cambia");
 }
