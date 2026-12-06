@@ -1,6 +1,6 @@
 # Tutto allo standard di Laravel Rust (tranne la sicurezza del database)
 
-Data: 6/12/2026. Stato: bozza da approvare.
+Data: 6/12/2026. Stato: da approvare (decisioni dell'utente incluse).
 Inventario di partenza: `docs/audit-standard-laravel-rust.md`.
 
 ## Perché
@@ -155,7 +155,7 @@ Tutto il resto di `0011_isolamento_e_audit` resta com'è nel contenuto, spostato
 
 ### 4. Vincoli che il builder non sa fare
 
-**Decisione dell'utente da prendere** (vedi «Domande aperte»). Sono:
+Restano SQL nel `.rs` (decisione dell'utente). Sono:
 - indici unici parziali (`unique … where`) e `nulls not distinct`: 38 indici parziali, 3
   `nulls not distinct`;
 - indici su espressione, per esempio `lower(name)` e i trigrammi;
@@ -216,16 +216,11 @@ Atteso significa: identico a prima, salvo i tipi cambiati apposta e l'ordine del
 - Come dividere i 300 punti dell'SQL con le date.
 - Quali factory servono per prime.
 
-## Domande aperte (per l'utente)
+## Decisioni dell'utente (6/12/2026)
 
-1. I vincoli del punto 4 (unici parziali, esclusioni, constraint trigger, vista, `set null` su una
-   colonna) restano SQL dentro i `.rs` come garanzie del database? In alternativa li togliamo e
-   le regole vanno nel codice, ma con richieste simultanee non sono più garantite.
-2. **File salvati prima del cambio.** I file di backup degli enti (`backup.rs`), le esportazioni
-   dei dati di una persona, dell'ente e della configurazione (`config_io.rs`) contengono date con
-   fuso, intervalli, range e array.
-   - Dopo il cambio dei tipi, un vecchio file ripristinato sposterebbe gli orari di 1-2 ore senza
-     errori, e gli intervalli darebbero errore.
-   - Proposta: taglio netto. I file fatti prima non si importano più nella nuova versione: si usa
-     il dump completo del database per tornare indietro. Non c'è ancora produzione.
-   - In alternativa si scrive un convertitore dei vecchi file, con una versione del formato.
+1. **Vincoli del punto 4.** Unici parziali, `nulls not distinct`, esclusioni, constraint trigger,
+   vista e `set null` su una colonna restano SQL dentro i `.rs`, come garanzie del database.
+2. **Vecchi file: taglio netto.** I backup degli enti e le esportazioni fatti prima del cambio dei
+   tipi non si importano nella nuova versione, e non si scrive un convertitore. Per tornare
+   indietro si usa il dump completo del database. L'importazione rifiuta con un errore chiaro un
+   file nel formato vecchio, invece di spostare gli orari in silenzio.
