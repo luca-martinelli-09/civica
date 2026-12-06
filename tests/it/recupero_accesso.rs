@@ -3,26 +3,29 @@
 
 use crate::common::{Ctx, send, setup};
 use crate::console::operator_cookie;
+use app::models::Message;
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 async fn tenant_id(ctx: &Ctx) -> Uuid {
-    sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap()
+    ctx.tenant(&ctx.a).await
 }
 
 /// Il token dell'ultimo avviso accodato all'indirizzo.
-async fn objection_token(ctx: &Ctx, tenant: Uuid, to: &str) -> String {
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let payload: Value = sqlx::query_scalar(
-        "select payload from message where recipient = $1 and template = 'access-recovery-notice'
-         order by queued_at desc limit 1",
-    )
-    .bind(to)
-    .fetch_one(&mut *tx)
+async fn objection_token(tenant: Uuid, to: &str) -> String {
+    let payload: Value = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(
+            Message::query()
+                .filter(Message::recipient.eq(to))
+                .filter(Message::template.eq("access-recovery-notice"))
+                .order_by(Message::queued_at.desc())
+                .first_or_fail()
+                .await?
+                .payload,
+        )
+    })
     .await
     .unwrap();
     let link = payload["secret_link"].as_str().expect("link nel payload");
@@ -80,7 +83,7 @@ async fn invito_solo_dopo_attesa_e_senza_opposizioni(app: laravel::Application) 
         first.body["notified"].as_i64().unwrap() >= 1,
         "avvisata almeno anna"
     );
-    let token = objection_token(&ctx, tenant, "anna@example.org").await;
+    let token = objection_token(tenant, "anna@example.org").await;
     let info = send(
         &ctx.app,
         "GET",
@@ -159,23 +162,24 @@ async fn invito_solo_dopo_attesa_e_senza_opposizioni(app: laravel::Application) 
         400
     );
 
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let (status, admin): (String, bool) = sqlx::query_as(
-        "select a.status, exists (select 1 from role_assignment ra join role r on r.id = ra.role_id
-                                  where ra.account_id = a.id and r.key = 'admin')
-         from account a where a.email = 'nora@example.org'",
-    )
-    .fetch_one(&mut *tx)
+    let (status, admin, invites): (String, bool, u64) = tenancy::run(tenant, async || {
+        let (status, admin): (String, bool) = sql::query(
+            "select a.status, exists (select 1 from role_assignment ra join role r on r.id = ra.role_id
+                                      where ra.account_id = a.id and r.key = 'admin')
+             from account a where a.email = 'nora@example.org'",
+        )
+        .one()
+        .await?;
+        let invites = Message::query()
+            .filter(Message::recipient.eq("nora@example.org"))
+            .count()
+            .await?;
+        Ok::<_, laravel::Error>((status, admin, invites))
+    })
     .await
     .unwrap();
     assert_eq!((status.as_str(), admin), ("invited", true));
-    let invites: i64 =
-        sqlx::query_scalar("select count(*) from message where recipient = 'nora@example.org'")
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
     assert_eq!(invites, 1, "l'invito è accodato");
-    tx.rollback().await.unwrap();
 
     let list = console("GET", "/api/platform/recoveries".into(), None).await;
     assert!(

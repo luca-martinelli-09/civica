@@ -4,7 +4,12 @@
 
 use crate::common::{login, send, setup};
 use crate::offerte::{call, ok, person, structure};
+use app::models::{Enrollment, IssuedDocument};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
+use laravel::db::values;
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 #[laravel::test]
 async fn attestato_richiesto_dal_portale_e_verificabile(app: laravel::Application) {
@@ -53,18 +58,15 @@ async fn attestato_richiesto_dal_portale_e_verificabile(app: laravel::Applicatio
         .as_str()
         .unwrap()
         .to_owned();
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update enrollment set status = 'active' where id = $1::uuid")
-        .bind(&enrollment)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        Enrollment::query()
+            .filter(Enrollment::id.eq(enrollment.parse::<Uuid>().unwrap()))
+            .update_values(values! { status: "active" })
+            .await
+    })
+    .await
+    .unwrap();
 
     let m = crate::portale::account_for(&ctx, &c, &mom, "lia.rizzi@example.org").await;
     let mine = ok(call(&ctx, &m, "GET", "/api/portal/document-requests", None).await);
@@ -168,20 +170,17 @@ async fn attestato_richiesto_dal_portale_e_verificabile(app: laravel::Applicatio
         .clone();
     assert_eq!(done["status"], "approved");
     let document = done["issued_document_id"].as_str().unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let (code, data): (String, Value) =
-        sqlx::query_as("select verification_code, data from issued_document where id = $1::uuid")
-            .bind(document)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    let mails: Vec<String> = sqlx::query_scalar(
-        "select template from message where recipient = 'lia.rizzi@example.org' and template like 'document-request-%' order by queued_at",
-    )
-    .fetch_all(&mut *tx)
+    let (code, data, mails): (String, Value, Vec<String>) = tenancy::run(tenant, async || {
+        let issued = IssuedDocument::find_or_fail(document.parse::<Uuid>().unwrap()).await?;
+        let mails: Vec<String> = sql::query(
+            "select template from message where recipient = 'lia.rizzi@example.org' and template like 'document-request-%' order by queued_at",
+        )
+        .scalar_all()
+        .await?;
+        Ok::<_, laravel::Error>((issued.verification_code, issued.data, mails))
+    })
     .await
     .unwrap();
-    tx.rollback().await.unwrap();
     assert_eq!(data["enrollment"]["offer"], "Chitarra");
     assert_eq!(data["purpose"], "(per la scuola)");
     assert!(

@@ -4,6 +4,10 @@
 
 use crate::common::{login, setup};
 use crate::offerte::{call, ok, structure};
+use app::models::{Payment, Refund};
+use app::tenancy;
+use laravel::model::create;
+use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
 #[laravel::test]
@@ -48,41 +52,34 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
     }
 
     // incassi e un rimborso registrati come li registra lo sportello
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let pay = |method: &'static str, cents: i64, on: &'static str| {
-        sqlx::query_scalar::<_, uuid::Uuid>(
-            "insert into payment (legal_entity_id, method, amount_cents, status, received_on)
-             values ($1::uuid, $2, $3, 'succeeded', $4::date) returning id",
-        )
-        .bind(entity.clone())
-        .bind(method)
-        .bind(cents)
-        .bind(on)
-    };
-    let contanti = pay("cash", 5000, "2026-02-10")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    pay("bank_transfer", 12000, "2026-02-12")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    // un assegno: nessun conto lo dichiara
-    pay("check", 3000, "2026-02-15")
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    sqlx::query("insert into refund (payment_id, amount_cents, refunded_on, reason, method) values ($1, 1000, '2026-02-20', 'Ritiro', 'cash')")
-        .bind(contanti)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let contanti = tenancy::run(tenant, async || {
+        let pay = async |method: &'static str, cents: i64, on: &'static str| {
+            create!(Payment {
+                legal_entity_id: entity.parse::<uuid::Uuid>().unwrap(),
+                method: method,
+                amount_cents: cents,
+                status: "succeeded",
+                received_on: on.parse::<Date>().unwrap(),
+            })
+            .await
+        };
+        let contanti = pay("cash", 5000, "2026-02-10").await?;
+        pay("bank_transfer", 12000, "2026-02-12").await?;
+        // un assegno: nessun conto lo dichiara
+        pay("check", 3000, "2026-02-15").await?;
+        create!(Refund {
+            payment_id: contanti.id,
+            amount_cents: 1000,
+            refunded_on: "2026-02-20".parse::<Date>().unwrap(),
+            reason: "Ritiro",
+            method: "cash",
+        })
+        .await?;
+        Ok::<_, laravel::Error>(contanti.id)
+    })
+    .await
+    .unwrap();
 
     let tag = |name: &'static str, line: Option<&'static str>| {
         let (ctx, c) = (&ctx, &c);

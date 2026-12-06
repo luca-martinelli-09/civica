@@ -1,8 +1,12 @@
 //! Progetti e stati: gli stati predefiniti dell'ente si copiano nel progetto, che poi li cambia da sé.
 
 use crate::common::{Ctx, Resp, login, send, setup};
-use app::tenancy::begin;
+use app::models::Task;
+use app::sql::{self, Fetch as _};
+use app::tenancy;
 use axum::http::StatusCode;
+use laravel::model::create;
+use laravel::time::Timestamp;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -11,11 +15,7 @@ async fn call(ctx: &Ctx, c: &str, method: &str, path: &str, body: Option<Value>)
 }
 
 async fn tenant(ctx: &Ctx) -> Uuid {
-    sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap()
+    ctx.tenant(&ctx.a).await
 }
 
 fn names(statuses: &Value) -> Vec<&str> {
@@ -108,28 +108,29 @@ async fn progetti_e_stati(app: laravel::Application) {
     let da_fare = status_id(&statuses, "Da fare");
     let attesa = status_id(&statuses, "In attesa di risposta");
     let fatto = status_id(&statuses, "Fatto");
-    let mut tx = begin(&ctx.pool, t).await.unwrap();
     let project = Uuid::parse_str(&p).unwrap();
-    let mut ids = vec![];
-    for (title, status, due) in [
-        ("Locandina", &da_fare, Some("yesterday")),
-        ("Attendi il Comune", &attesa, None),
-        ("Chiusa", &fatto, Some("yesterday")),
-    ] {
-        let id: Uuid = sqlx::query_scalar(
-            "insert into task (project_id, title, status_id, due_on)
-             values ($1, $2, $3, case $4::text when 'yesterday' then current_date - 1 end) returning id",
-        )
-        .bind(project)
-        .bind(title)
-        .bind(Uuid::parse_str(status).unwrap())
-        .bind(due)
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-        ids.push(id);
-    }
-    tx.commit().await.unwrap();
+    // "ieri": una data qualunque nel passato basta a dirle in ritardo
+    let ieri = laravel::time::civil::date(2020, 1, 1);
+    let ids: Vec<Uuid> = tenancy::run(t, async || {
+        let mut ids = vec![];
+        for (title, status, due) in [
+            ("Locandina", &da_fare, Some(ieri)),
+            ("Attendi il Comune", &attesa, None),
+            ("Chiusa", &fatto, Some(ieri)),
+        ] {
+            let task = create!(Task {
+                project_id: project,
+                title: title,
+                status_id: Uuid::parse_str(status).unwrap(),
+                due_on: due,
+            })
+            .await?;
+            ids.push(task.id);
+        }
+        Ok::<_, laravel::Error>(ids)
+    })
+    .await
+    .unwrap();
 
     let counts = call(&ctx, &c, "GET", "/api/projects", None).await;
     assert_eq!(counts.status, StatusCode::OK, "{}", counts.body);
@@ -173,14 +174,12 @@ async fn progetti_e_stati(app: laravel::Application) {
     )
     .await;
     assert_eq!(ok.status, StatusCode::NO_CONTENT, "{}", ok.body);
-    let mut tx = begin(&ctx.pool, t).await.unwrap();
-    let in_stato: Uuid = sqlx::query_scalar("select status_id from task where id = $1")
-        .bind(ids[1])
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
+    let in_stato = tenancy::run(t, async || {
+        Ok::<_, laravel::Error>(Task::find_or_fail(ids[1]).await?.status_id)
+    })
+    .await
+    .unwrap();
     assert_eq!(in_stato.to_string(), da_fare);
-    tx.rollback().await.unwrap();
 
     // senza stati chiusi
     let detail = call(&ctx, &c, "GET", &format!("/api/projects/{p}"), None).await;
@@ -242,18 +241,17 @@ async fn progetti_e_stati(app: laravel::Application) {
     )
     .await;
     assert_eq!(ok.status, StatusCode::NO_CONTENT, "{}", ok.body);
-    let mut tx = begin(&ctx.pool, t).await.unwrap();
-    let chiuse: i64 = sqlx::query_scalar(
-        "select count(*) from task where status_id = $1 and closed_at is not null",
-    )
-    .bind(Uuid::parse_str(&fatto).unwrap())
-    .fetch_one(&mut *tx)
+    let chiuse: i64 = tenancy::run(t, async || {
+        sql::query("select count(*) from task where status_id = $1 and closed_at is not null")
+            .bind(Uuid::parse_str(&fatto).unwrap())
+            .scalar_one()
+            .await
+    })
     .await
     .unwrap();
     // le due arrivate da "Da fare"; "Chiusa", inserita a mano in "Fatto" senza `closed_at`, resta
     // com'è: si riallineano solo gli stati tenuti che cambiano categoria
     assert_eq!(chiuse, 2);
-    tx.rollback().await.unwrap();
 
     // archiviare
     let put = call(
@@ -308,14 +306,7 @@ async fn progetti_solo_lettura(app: laravel::Application) {
     )
     .await;
     let account = Uuid::parse_str(account.body["account_id"].as_str().unwrap()).unwrap();
-    let mut tx = begin(&ctx.pool, tenant(&ctx).await).await.unwrap();
-    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
-        .bind(account)
-        .bind(app::auth::hash_password("password-di-carla").await.unwrap())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    crate::common::activate(tenant(&ctx).await, account, "password-di-carla").await;
     let r = call(
         &ctx,
         &a,
@@ -376,30 +367,24 @@ async fn stati_coerenti_e_nomi_riusabili(app: laravel::Application) {
         status_id(&statuses, "Da fare"),
     );
     let t = tenant(&ctx).await;
-    let mut tx = begin(&ctx.pool, t).await.unwrap();
-    let task = |title: &'static str, status: &str, closed: bool| {
-        let (p, status) = (
-            Uuid::parse_str(&p).unwrap(),
-            Uuid::parse_str(status).unwrap(),
-        );
-        sqlx::query_scalar::<_, Uuid>(
-            "insert into task (project_id, title, status_id, closed_at)
-             values ($1, $2, $3, case when $4 then now() end) returning id",
-        )
-        .bind(p)
-        .bind(title)
-        .bind(status)
-        .bind(closed)
-    };
-    let chiusa = task("Chiusa", &annullato, true)
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    let aperta = task("Aperta", &da_fare, false)
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let (chiusa, aperta) = tenancy::run(t, async || {
+        let task = async |title: &'static str, status: &str, closed: bool| {
+            let task = create!(Task {
+                project_id: Uuid::parse_str(&p).unwrap(),
+                title: title,
+                status_id: Uuid::parse_str(status).unwrap(),
+                closed_at: closed.then(Timestamp::now),
+            })
+            .await?;
+            Ok::<_, laravel::Error>(task.id)
+        };
+        Ok::<_, laravel::Error>((
+            task("Chiusa", &annullato, true).await?,
+            task("Aperta", &da_fare, false).await?,
+        ))
+    })
+    .await
+    .unwrap();
 
     // closed -> open e open -> closed sugli stati che restano
     let mut list = input(&statuses, &[]);
@@ -419,16 +404,14 @@ async fn stati_coerenti_e_nomi_riusabili(app: laravel::Application) {
     )
     .await;
     assert_eq!(ok.status, StatusCode::NO_CONTENT, "{}", ok.body);
-    let mut tx = begin(&ctx.pool, t).await.unwrap();
     for (id, expected) in [(chiusa, false), (aperta, true)] {
-        let got: bool = sqlx::query_scalar("select closed_at is not null from task where id = $1")
-            .bind(id)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
+        let got = tenancy::run(t, async || {
+            Ok::<_, laravel::Error>(Task::find_or_fail(id).await?.closed_at.is_some())
+        })
+        .await
+        .unwrap();
         assert_eq!(got, expected);
     }
-    tx.rollback().await.unwrap();
 
     // un nome liberato da uno stato tolto si riusa nella stessa richiesta
     let detail = call(&ctx, &c, "GET", &format!("/api/projects/{p}"), None).await;
@@ -478,14 +461,7 @@ async fn account(ctx: &Ctx, a: &str, first: &str, perms: &[&str]) -> (String, St
     )
     .await;
     let account = Uuid::parse_str(invite.body["account_id"].as_str().unwrap()).unwrap();
-    let mut tx = begin(&ctx.pool, tenant(ctx).await).await.unwrap();
-    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
-        .bind(account)
-        .bind(app::auth::hash_password("password-di-prova").await.unwrap())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    crate::common::activate(tenant(ctx).await, account, "password-di-prova").await;
     if !perms.is_empty() {
         let reach = if first == "Rita" { "own" } else { "all" };
         let role = call(
@@ -834,13 +810,7 @@ async fn cose_da_fare(app: laravel::Application) {
     let open = call(&ctx, &c, "GET", &format!("/api/tasks/{t1}"), None).await;
     assert_eq!(open.body["category"], "closed");
     assert!(open.body["closed_at"].is_string(), "{}", open.body);
-    let mut tx = begin(&ctx.pool, tenant(&ctx).await).await.unwrap();
-    let by: Option<Uuid> = sqlx::query_scalar("select closed_by_person_id from task where id = $1")
-        .bind(Uuid::parse_str(&t1).unwrap())
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    tx.rollback().await.unwrap();
+    let by = closed_by(&ctx, &t1).await.0;
     assert_eq!(by, Some(Uuid::parse_str(&carla).unwrap()));
     let mine = call(&ctx, &c, "GET", "/api/tasks?mine=true", None).await;
     assert_eq!(
@@ -860,13 +830,7 @@ async fn cose_da_fare(app: laravel::Application) {
     .await;
     let open = call(&ctx, &a, "GET", &format!("/api/tasks/{t1}"), None).await;
     assert!(open.body["closed_at"].is_null(), "{}", open.body);
-    let mut tx = begin(&ctx.pool, tenant(&ctx).await).await.unwrap();
-    let by: Option<Uuid> = sqlx::query_scalar("select closed_by_person_id from task where id = $1")
-        .bind(Uuid::parse_str(&t1).unwrap())
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    tx.rollback().await.unwrap();
+    let by = closed_by(&ctx, &t1).await.0;
     assert_eq!(by, None, "riaperta: nessuno l'ha chiusa");
 
     // tolto dagli assegnati, non la vede più
@@ -1142,17 +1106,14 @@ async fn progetto_archiviato_e_stati_sbagliati(app: laravel::Application) {
 }
 
 /// Chi ha chiuso la cosa da fare (`closed_by_person_id`), letto dal database.
-async fn closed_by(ctx: &Ctx, task: &str) -> (Option<Uuid>, Option<chrono::DateTime<chrono::Utc>>) {
-    let mut tx = begin(&ctx.pool, tenant(ctx).await).await.unwrap();
-    let row = sqlx::query_as(
-        "select closed_by_person_id, closed_at at time zone 'UTC' from task where id = $1",
-    )
-    .bind(Uuid::parse_str(task).unwrap())
-    .fetch_one(&mut *tx)
+async fn closed_by(ctx: &Ctx, task: &str) -> (Option<Uuid>, Option<Timestamp>) {
+    let task = Task::find_or_fail(Uuid::parse_str(task).unwrap());
+    tenancy::run(tenant(ctx).await, async || {
+        let task = task.await?;
+        Ok::<_, laravel::Error>((task.closed_by_person_id, task.closed_at))
+    })
     .await
-    .unwrap();
-    tx.rollback().await.unwrap();
-    row
+    .unwrap()
 }
 
 #[laravel::test]
@@ -1175,13 +1136,14 @@ async fn chi_ha_chiuso_non_cambia(app: laravel::Application) {
     .await;
     assert_eq!(mv.status, StatusCode::NO_CONTENT, "{}", mv.body);
     // come dopo l'anonimizzazione di chi l'aveva chiusa
-    let mut tx = begin(&ctx.pool, tenant(&ctx).await).await.unwrap();
-    sqlx::query("update task set closed_by_person_id = null where id = $1")
-        .bind(Uuid::parse_str(&t).unwrap())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    tenancy::run(tenant(&ctx).await, async || {
+        Task::query()
+            .filter(Task::id.eq(Uuid::parse_str(&t).unwrap()))
+            .update_values(laravel::db::values! { closed_by_person_id: None::<Uuid> })
+            .await
+    })
+    .await
+    .unwrap();
     let (_, closed_at) = closed_by(&ctx, &t).await;
     assert!(closed_at.is_some());
 

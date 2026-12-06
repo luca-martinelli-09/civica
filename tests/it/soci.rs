@@ -155,11 +155,7 @@ async fn regole_della_banda(app: laravel::Application) {
     );
 
     // stato nel tempo, con lo stesso calcolo della notte (annullato alla fine)
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
     let ada_id: Uuid = ada_m.parse().unwrap();
     for (day, expected) in [
         ("2027-06-01", "current"),

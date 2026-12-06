@@ -4,6 +4,10 @@
 
 use crate::common::{login, send, setup};
 use crate::offerte::{call, ok, person, structure};
+use app::models::{Booking, Payment};
+use app::sql::{self, Fetch as _};
+use app::tenancy;
+use laravel::db::{self, values};
 use serde_json::{Value, json};
 
 #[laravel::test]
@@ -191,20 +195,15 @@ async fn stesso_orario_nello_stesso_momento_una_sola_conferma(app: laravel::Appl
         "starts_at": morning, "party_size": 2})),
     )
     .await);
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query(
-        "update booking set hold_expires_at = now() - interval '1 minute' where id = $1::uuid",
-    )
-    .bind(held["id"].as_str().unwrap())
-    .execute(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        Booking::query()
+            .filter(Booking::id.eq(held["id"].as_str().unwrap().parse::<uuid::Uuid>().unwrap()))
+            .update_values(values! { hold_expires_at: db::raw!("now() - interval '1 minute'") })
+            .await
+    })
     .await
     .unwrap();
-    tx.commit().await.unwrap();
     // il giro vale per tutti gli enti e altri test lo chiamano insieme: conta l'orario libero
     app::actions::bookings::expire_holds().await.unwrap();
     let slots = ok(call(
@@ -673,24 +672,20 @@ async fn tariffa_ai_soci_formula_per_i_gruppi_e_versioni(app: laravel::Applicati
         204
     );
     assert_eq!(book(&ada, 3, 6).await["amount_cents"], 2500);
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let versions: Vec<i32> = sqlx::query_scalar(
-        "select (rate_applied ->> 'version')::int from booking order by starts_at",
-    )
-    .fetch_all(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let (versions, retired): (Vec<i32>, i64) = tenancy::run(tenant, async || {
+        let versions =
+            sql::query("select (rate_applied ->> 'version')::int from booking order by starts_at")
+                .scalar_all()
+                .await?;
+        let retired = sql::query("select count(*) from space_rate where retired_at is not null")
+            .scalar_one()
+            .await?;
+        Ok::<_, laravel::Error>((versions, retired))
+    })
     .await
     .unwrap();
     assert_eq!(versions, [1, 1, 1, 2]);
-    let retired: i64 =
-        sqlx::query_scalar("select count(*) from space_rate where retired_at is not null")
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
     assert_eq!(retired, 2, "la versione 1 resta per lo storico");
 }
 
@@ -1268,52 +1263,58 @@ async fn turni_di_fila_e_prenotazione_senza_accesso(app: laravel::Application) {
     );
 
     // pagina di pagamento aperta e abbandonata: il posto torna libero, non dopo un giorno
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update booking set hold_expires_at = now() - interval '1 minute' where code = $1")
-        .bind(&code)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    sqlx::query(
-        "update payment set created_at = now() - interval '40 minutes' where provider_ref = $1",
-    )
-    .bind(checkout.body["provider_ref"].as_str().unwrap())
-    .execute(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        Booking::query()
+            .filter(Booking::code.eq(code.as_str()))
+            .update_values(values! { hold_expires_at: db::raw!("now() - interval '1 minute'") })
+            .await?;
+        Payment::query()
+            .filter(Payment::provider_ref.eq(checkout.body["provider_ref"].as_str().unwrap()))
+            .update_values(values! { created_at: db::raw!("now() - interval '40 minutes'") })
+            .await
+    })
     .await
     .unwrap();
-    tx.commit().await.unwrap();
     app::actions::bookings::expire_holds().await.unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let status: String = sqlx::query_scalar("select status from booking where code = $1")
-        .bind(&code)
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
+    let status = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(
+            Booking::query()
+                .filter(Booking::code.eq(code.as_str()))
+                .first_or_fail()
+                .await?
+                .status,
+        )
+    })
+    .await
+    .unwrap();
     assert_eq!(status, "cancelled");
 }
 
 /// Le email della prenotazione di una persona, dalla più vecchia: modello, stato e link firmato.
 async fn mails(ctx: &crate::common::Ctx, email: &str) -> Vec<(String, Value)> {
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        sql::query(
+            "select template, payload from message where recipient = $1 and template like 'booking%' order by queued_at, id",
+        )
+        .bind(email)
+        .all()
         .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let rows: Vec<(String, Value)> = sqlx::query_as(
-        "select template, payload from message where recipient = $1 and template like 'booking%' order by queued_at, id",
-    )
-    .bind(email)
-    .fetch_all(&mut *tx)
+    })
     .await
-    .unwrap();
-    drop(tx);
-    rows
+    .unwrap()
+}
+
+/// Il codice di una prenotazione, come lo legge il lettore all'ingresso.
+async fn booking_code(tenant: uuid::Uuid, id: &str) -> String {
+    let id = id.parse::<uuid::Uuid>().unwrap();
+    tenancy::run(tenant, async || {
+        let booking = Booking::find_or_fail(id).await?;
+        Ok::<_, laravel::Error>(booking.code.expect("la prenotazione ha il codice"))
+    })
+    .await
+    .unwrap()
 }
 
 /// Il percorso dopo `/prenotazione/` del link firmato: `CODICE?f=FIRMA`.
@@ -2354,11 +2355,7 @@ async fn liste_d_ingresso_volontari_e_senza_rete(app: laravel::Application) {
         return;
     };
     let at = later["starts_at"].clone();
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
     let book = |space: String, first: &'static str, party: i32| {
         let (ctx, c, at) = (&ctx, c.clone(), at.clone());
         async move {
@@ -2369,13 +2366,7 @@ async fn liste_d_ingresso_volontari_e_senza_rete(app: laravel::Application) {
                 .as_str()
                 .unwrap()
                 .to_owned();
-            let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-            let code: String = sqlx::query_scalar("select code from booking where id = $1::uuid")
-                .bind(&id)
-                .fetch_one(&mut *tx)
-                .await
-                .unwrap();
-            tx.commit().await.unwrap();
+            let code = booking_code(tenant, &id).await;
             (id, code)
         }
     };
@@ -2668,18 +2659,8 @@ async fn lettore_all_ingresso_col_webhook_in_entrata(app: laravel::Application) 
         .as_str()
         .unwrap()
         .to_owned();
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let code: String = sqlx::query_scalar("select code from booking where id = $1::uuid")
-        .bind(&id)
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let code = booking_code(tenant, &id).await;
 
     // il lettore chiama il link col codice letto: lo stato HTTP dice tutto
     let get = |q: String| {

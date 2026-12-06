@@ -5,6 +5,12 @@ use std::sync::{Arc, Mutex};
 
 use crate::common::{login, setup};
 use crate::offerte::{call, ok, person, structure};
+use app::models::{Booking, WebhookDelivery};
+use app::support::time::to_utc;
+use app::tenancy;
+use laravel::db::values;
+use laravel::model::create;
+use laravel::time::{Timestamp, ToSpan};
 use serde_json::{Value, json};
 
 type Received = Arc<Mutex<Vec<(String, Vec<u8>)>>>;
@@ -88,28 +94,24 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
     )
     .await);
 
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
     let book = |minutes: i64| {
-        let (ctx, space, who) = (&ctx, space.clone(), who.clone());
+        let (space, who) = (space.clone(), who.clone());
         async move {
-            let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-            let id: uuid::Uuid = sqlx::query_scalar(
-                "insert into booking (space_id, person_id, starts_at, ends_at, status)
-                 values ($1::uuid, $2::uuid, now() + make_interval(mins => $3), now() + make_interval(mins => $3 + 60), 'confirmed')
-                 returning id",
-            )
-            .bind(space)
-            .bind(who)
-            .bind(minutes as i32)
-            .fetch_one(&mut *tx)
+            let starts = Timestamp::now() + minutes.minutes();
+            tenancy::run(tenant, async || {
+                let booking = create!(Booking {
+                    space_id: space.parse::<uuid::Uuid>().unwrap(),
+                    person_id: who.parse::<uuid::Uuid>().unwrap(),
+                    starts_at: starts,
+                    ends_at: starts + 60.minutes(),
+                    status: "confirmed",
+                })
+                .await?;
+                Ok::<_, laravel::Error>(booking.id)
+            })
             .await
-            .unwrap();
-            tx.commit().await.unwrap();
-            id
+            .unwrap()
         }
     };
     let soon = book(3).await; // 5 minuti prima è già passato da 2: parte subito
@@ -117,16 +119,18 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
     // il task che accoda le consegne in scadenza, poi i job accodati eseguiti qui
     let drain = || async {
         app::actions::webhooks::dispatch_due().await.unwrap();
-        let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-        let queued: Vec<(uuid::Uuid, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
-            "select id, scheduled_at at time zone 'UTC' from webhook_delivery where status = 'pending' and queued_at is not null",
-        )
-        .fetch_all(&mut *tx)
+        let queued = tenancy::run(tenant, async || {
+            WebhookDelivery::query()
+                .filter(WebhookDelivery::status.eq("pending"))
+                .filter(WebhookDelivery::queued_at.is_not_null())
+                .get()
+                .await
+        })
         .await
         .unwrap();
-        drop(tx);
-        for (delivery, planned) in queued {
-            let _ = app::actions::webhooks::deliver(tenant, delivery, planned, 1, 5).await;
+        for delivery in queued {
+            let planned = to_utc(delivery.scheduled_at);
+            let _ = app::actions::webhooks::deliver(tenant, delivery.id, planned, 1, 5).await;
         }
     };
     drain().await;
@@ -148,24 +152,29 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
     ));
 
     // la prenotazione di più tardi si sposta fra 4 minuti: consegna riprogrammata, parte subito
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update booking set starts_at = now() + interval '4 minutes', ends_at = now() + interval '64 minutes' where id = $1")
-        .bind(later)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    tenancy::run(tenant, async || {
+        let starts = Timestamp::now() + 4.minutes();
+        Booking::query()
+            .filter(Booking::id.eq(later))
+            .update_values(values! { starts_at: starts, ends_at: starts + 60.minutes() })
+            .await
+    })
+    .await
+    .unwrap();
     drain().await;
     assert_eq!(received.lock().unwrap().len(), 2);
     // il job dell'orario vecchio, anche se arrivasse ora, non manda nulla
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let delivery: uuid::Uuid =
-        sqlx::query_scalar("select id from webhook_delivery where event_key = $1")
-            .bind(later.to_string())
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-    drop(tx);
+    let delivery = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(
+            WebhookDelivery::query()
+                .filter(WebhookDelivery::event_key.eq(later.to_string()))
+                .first_or_fail()
+                .await?
+                .id,
+        )
+    })
+    .await
+    .unwrap();
     let old = chrono::Utc::now() + chrono::Duration::minutes(115);
     app::actions::webhooks::deliver(tenant, delivery, old, 1, 5)
         .await
@@ -174,13 +183,14 @@ async fn luci_cinque_minuti_prima_e_riprogrammate(app: laravel::Application) {
 
     // una prenotazione cancellata: niente luci, ma l'avviso istantaneo della cancellazione
     let gone = book(90).await;
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update booking set status = 'cancelled' where id = $1")
-        .bind(gone)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    tenancy::run(tenant, async || {
+        Booking::query()
+            .filter(Booking::id.eq(gone))
+            .update_values(values! { status: "cancelled" })
+            .await
+    })
+    .await
+    .unwrap();
     drain().await;
     let all: Vec<Value> = received
         .lock()
@@ -309,19 +319,19 @@ async fn tag_e_tipologia_nelle_prenotazioni_e_nei_webhook(app: laravel::Applicat
         Some(json!({"party_size": 1, "tags": ["Scuola", "scuola"]})),
     )
     .await);
-    let tenant: uuid::Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = app::tenancy::begin(&ctx.pool, tenant).await.unwrap();
-    let payload: Value = sqlx::query_scalar(
-        "select payload from webhook_delivery where event_type = 'booking.created' order by scheduled_at limit 1",
-    )
-    .fetch_one(&mut *tx)
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let payload: Value = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(
+            WebhookDelivery::query()
+                .filter(WebhookDelivery::event_type.eq("booking.created"))
+                .order_by(WebhookDelivery::scheduled_at)
+                .first_or_fail()
+                .await?
+                .payload,
+        )
+    })
     .await
     .unwrap();
-    tx.commit().await.unwrap();
     assert_eq!(
         (
             payload["space_kind"].as_str(),

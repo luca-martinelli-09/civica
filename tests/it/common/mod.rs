@@ -295,7 +295,7 @@ pub async fn activate(tenant: uuid::Uuid, account: uuid::Uuid, password: &str) {
 
 /// Invia i messaggi in coda di un ente, come il job `SendMessage` (i job dei test restano nella
 /// tabella `jobs`, condivisa coi test in parallelo: qui solo quelli dell'ente).
-pub async fn send_queued(_ctx: &Ctx, tenant: uuid::Uuid) {
+pub async fn send_queued(tenant: uuid::Uuid) {
     let queued: Vec<uuid::Uuid> = app::tenancy::run(tenant, async || {
         app::models::Message::query()
             .filter(app::models::Message::status.eq("queued"))
@@ -316,4 +316,18 @@ pub async fn send_queued(_ctx: &Ctx, tenant: uuid::Uuid) {
 pub async fn assert_guest(ctx: &Ctx, slug: &str, cookie: Option<&str>) {
     let me = send(&ctx.app, "GET", slug, "/api/me", cookie, None).await;
     assert_eq!(me.status, StatusCode::UNAUTHORIZED, "{}", me.body);
+}
+
+/// L'entità giuridica a cui appartiene una sezione.
+pub async fn section_entity(tenant: uuid::Uuid, section: &str) -> uuid::Uuid {
+    let section = section.parse::<uuid::Uuid>().unwrap();
+    app::tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(
+            app::models::Section::find_or_fail(section)
+                .await?
+                .legal_entity_id,
+        )
+    })
+    .await
+    .unwrap()
 }

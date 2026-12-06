@@ -394,7 +394,7 @@ async fn il_worker_invia_e_toglie_il_link_dal_database(app: laravel::Application
     .await;
     // il job accodato, eseguito qui
     let tenant = tenant_id(&ctx, &ctx.a).await;
-    crate::common::send_queued(&ctx, tenant).await;
+    crate::common::send_queued(tenant).await;
     let sent = tenancy::run(tenant_id(&ctx, &ctx.a).await, async || {
         Message::query()
             .filter(Message::recipient.eq("anna@example.org"))

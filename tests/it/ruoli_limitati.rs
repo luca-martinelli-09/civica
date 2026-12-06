@@ -3,7 +3,6 @@
 //! non riguardano le persone.
 
 use crate::common::{Ctx, login, send, setup};
-use app::tenancy::begin;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -88,19 +87,13 @@ async fn segreteria_di_sezione_e_gruppo(app: laravel::Application) {
     .await;
     let account = post("/api/accounts/invitations", json!({"person_id": carla})).await;
     let account = account.body["account_id"].as_str().unwrap().to_owned();
-    let tenant: Uuid = sqlx::query_scalar("select id from platform.tenant where slug = $1")
-        .bind(&ctx.a)
-        .fetch_one(&ctx.owner)
-        .await
-        .unwrap();
-    let mut tx = begin(&ctx.pool, tenant).await.unwrap();
-    sqlx::query("update account set password_hash = $2, status = 'active' where id = $1")
-        .bind(Uuid::parse_str(&account).unwrap())
-        .bind(app::auth::hash_password("password-di-carla").await.unwrap())
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    crate::common::activate(
+        tenant,
+        Uuid::parse_str(&account).unwrap(),
+        "password-di-carla",
+    )
+    .await;
 
     let assign = |body: Value| post("/api/role-assignments", body);
     let missing = assign(json!({"account_id": account, "role_id": role})).await;

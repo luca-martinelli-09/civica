@@ -161,7 +161,7 @@ async fn modello_di_una_notifica(app: laravel::Application) {
     .await;
     let tenant: Uuid = ctx.tenant(&ctx.a).await;
     // il job accodato, eseguito qui
-    crate::common::send_queued(&ctx, tenant).await;
+    crate::common::send_queued(tenant).await;
     tenancy::run(tenant, async || {
         let status: String = sql::query("select status from message where recipient = 'anna@example.org' order by queued_at desc limit 1")
             .scalar_one().await?;
