@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
+	import ProjectAvatar from '#lib/components/app/project-avatar.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -59,6 +60,7 @@
 					class="h-full transition-colors focus-within:ring-[3px] focus-within:ring-ring/50 hover:bg-muted/50"
 				>
 					<Card.Header>
+						<ProjectAvatar project={p} class="mb-2" />
 						<Card.Title>
 							<a
 								class="outline-none after:absolute after:inset-0"

@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import IconPicker from '#lib/components/app/icon-picker.svelte';
+	import ProjectAvatar from '#lib/components/app/project-avatar.svelte';
+	import SquareImageInput from '#lib/components/app/square-image-input.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -18,14 +21,18 @@
 	let name = $state('');
 	let description = $state('');
 	let archived = $state(false);
+	let color = $state<string | null>(null);
+	let icon = $state<string | null>(null);
 	let error = $state<string | null>(null);
 
 	$effect(() => {
 		if (!open) return;
-		[name, description, archived, error] = [
+		[name, description, archived, color, icon, error] = [
 			project.name,
 			project.description ?? '',
 			project.archived,
+			project.color ?? null,
+			project.icon ?? null,
 			null
 		];
 	});
@@ -39,7 +46,10 @@
 				body: {
 					name,
 					description: description || null,
-					archived
+					archived,
+					// il PUT sostituisce tutto: senza colore e icona li azzererebbe
+					color,
+					icon
 				} satisfies Schemas['ProjectUpdateInput']
 			});
 			await invalidateAll();
@@ -47,6 +57,16 @@
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
+
+	const imagePath = () => `/projects/${project.id}/image`;
+	const sendImage = async (blob: Blob) => {
+		await api(imagePath(), { method: 'PUT', body: blob });
+		await invalidateAll();
+	};
+	const removeImage = async () => {
+		await api(imagePath(), { method: 'DELETE' });
+		await invalidateAll();
+	};
 </script>
 
 <Sheet.Root bind:open>
@@ -66,6 +86,27 @@
 						<Field.FieldLabel for="project-description">{m.tasks_description()}</Field.FieldLabel>
 						<Textarea id="project-description" rows={3} bind:value={description} />
 					</Field.Field>
+					<Field.Field>
+						<Field.FieldLabel for="project-color">{m.projects_color()}</Field.FieldLabel>
+						<div class="flex items-center gap-2">
+							<input
+								id="project-color"
+								type="color"
+								class="h-9 w-14 cursor-pointer rounded-md border bg-transparent p-1"
+								value={color ?? '#2563eb'}
+								oninput={(e) => (color = e.currentTarget.value.toLowerCase())}
+							/>
+							{#if color}
+								<Button type="button" variant="ghost" onclick={() => (color = null)}>
+									{m.projects_color_auto()}
+								</Button>
+							{/if}
+						</div>
+					</Field.Field>
+					<Field.Field>
+						<Field.FieldLabel>{m.projects_icon()}</Field.FieldLabel>
+						<IconPicker bind:value={icon} />
+					</Field.Field>
 					<Field.Field orientation="horizontal">
 						<Switch id="project-archived" bind:checked={archived} />
 						<Field.FieldLabel for="project-archived">{m.projects_archived()}</Field.FieldLabel>
@@ -73,6 +114,15 @@
 				</Field.FieldGroup>
 				<Button type="submit" class="w-fit">{m.save()}</Button>
 			</form>
+			<section class="flex flex-col gap-3" aria-labelledby="project-image">
+				<h3 id="project-image" class="text-sm font-medium">{m.projects_image()}</h3>
+				<ProjectAvatar {project} size={64} />
+				<SquareImageInput
+					hasImage={!!project.image_url}
+					onchange={sendImage}
+					onremove={removeImage}
+				/>
+			</section>
 			<section class="flex flex-col gap-3" aria-labelledby="project-statuses">
 				<h3 id="project-statuses" class="text-sm font-medium">{m.projects_statuses()}</h3>
 				<p class="text-sm text-muted-foreground">{m.projects_statuses_hint()}</p>

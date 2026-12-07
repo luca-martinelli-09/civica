@@ -3,6 +3,7 @@
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
+	import ProjectAvatar from '#lib/components/app/project-avatar.svelte';
 	import TaskSheet, { type TaskTarget } from '#lib/components/tasks/task-sheet.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -27,6 +28,7 @@
 		{m.nav_projects()}
 	</Button>
 	<div class="flex flex-wrap items-center gap-3">
+		<ProjectAvatar project={p} size={44} />
 		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{p.name}</h1>
 		{#if p.archived}<Badge variant="secondary">{m.projects_archived_badge()}</Badge>{/if}
 		<div class="ml-auto flex flex-wrap gap-2">

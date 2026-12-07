@@ -1,0 +1,99 @@
+<script lang="ts">
+	import { ApiError } from '#lib/api.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { m } from '#lib/paraglide/messages.js';
+
+	const SIDE = 512;
+	const MAX_BYTES = 512 * 1024;
+
+	/** Sceglie un file, ne ritaglia il quadrato centrale a 512×512 e lo passa a `onchange`. */
+	let {
+		hasImage,
+		onchange,
+		onremove,
+		label = m.projects_image_choose(),
+		removeLabel = m.projects_image_remove()
+	}: {
+		hasImage: boolean;
+		onchange: (blob: Blob) => Promise<void>;
+		onremove: () => Promise<void>;
+		label?: string;
+		removeLabel?: string;
+	} = $props();
+
+	let busy = $state(false);
+	let error = $state<string | null>(null);
+
+	const toBlob = (canvas: HTMLCanvasElement, type: string, quality: number) =>
+		new Promise<Blob | null>((done) => canvas.toBlob(done, type, quality));
+
+	async function shrink(file: File): Promise<Blob> {
+		const bitmap = await createImageBitmap(file);
+		const side = Math.min(bitmap.width, bitmap.height);
+		const canvas = Object.assign(document.createElement('canvas'), { width: SIDE, height: SIDE });
+		canvas
+			.getContext('2d')!
+			.drawImage(
+				bitmap,
+				(bitmap.width - side) / 2,
+				(bitmap.height - side) / 2,
+				side,
+				side,
+				0,
+				0,
+				SIDE,
+				SIDE
+			);
+		bitmap.close();
+		// WebP se il browser lo sa scrivere, altrimenti JPEG; la qualità scende finché sta nel limite
+		let type = 'image/webp';
+		for (let quality = 0.85; quality > 0.2; quality -= 0.15) {
+			let blob = await toBlob(canvas, type, quality);
+			if (blob?.type !== type) {
+				type = 'image/jpeg';
+				blob = await toBlob(canvas, type, quality);
+			}
+			if (blob && blob.size <= MAX_BYTES) return blob;
+		}
+		throw new ApiError(400, 'image.invalid');
+	}
+
+	async function run(action: () => Promise<void>) {
+		busy = true;
+		error = null;
+		try {
+			await action();
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : m.error_image_invalid();
+		} finally {
+			busy = false;
+		}
+	}
+
+	function pick(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (file) run(async () => onchange(await shrink(file)));
+	}
+</script>
+
+<div class="flex flex-col gap-2">
+	<div class="flex flex-wrap gap-2">
+		<Button variant="outline" disabled={busy} class="relative">
+			{label}
+			<input
+				type="file"
+				accept="image/*"
+				class="absolute inset-0 cursor-pointer opacity-0"
+				aria-label={label}
+				disabled={busy}
+				onchange={pick}
+			/>
+		</Button>
+		{#if hasImage}
+			<Button variant="ghost" disabled={busy} onclick={() => run(onremove)}>{removeLabel}</Button>
+		{/if}
+	</div>
+	{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+</div>
