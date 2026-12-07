@@ -5,7 +5,7 @@
 //! I file di una riga tolta (o di un proprietario tolto, lo fanno i trigger) restano sul disco fino
 //! al lavoro notturno `sweep`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
 use axum::http::header;
@@ -217,6 +217,22 @@ pub async fn first(c: Collection, owner: Uuid) -> laravel::Result<Option<Media>>
         .order_by(Media::created_at.desc())
         .first()
         .await
+}
+
+/// L'id dell'ultimo file della collezione di ciascun proprietario, in una sola query (per gli elenchi).
+pub async fn latest_ids(c: Collection, owners: &[Uuid]) -> laravel::Result<HashMap<Uuid, Uuid>> {
+    // SQL: `distinct on` prende il più recente per proprietario
+    let rows: Vec<(Uuid, Uuid)> = crate::sql::query(
+        "select distinct on (model_id) model_id, id from media
+         where model_type = $1 and collection = $2 and model_id = any($3)
+         order by model_id, created_at desc",
+    )
+    .bind(c.model_type())
+    .bind(c.name())
+    .bind(owners.to_vec())
+    .all()
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 /// I file della collezione, dal più recente.

@@ -525,3 +525,71 @@ async fn storico_dei_contatti_con_portata_limitata(app: laravel::Application) {
     assert_eq!(l[0]["subject"], "Dino ed Eva");
     assert_eq!(l[0]["parties"].as_array().unwrap().len(), 2, "{}", l[0]);
 }
+
+#[laravel::test]
+async fn foto_dell_organizzazione(app: laravel::Application) {
+    use crate::progetti::{PNG, account, image_call, media_rows};
+    use axum::http::StatusCode;
+    use serde_json::json;
+    let ctx = setup(&app).await;
+    let c = crate::common::login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let t = ctx.tenant(&ctx.a).await;
+    let o = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/organizations",
+        Some(json!({"name": "Comune di Sona"})),
+    )
+    .await;
+    let o = o.body["id"].as_str().unwrap().to_owned();
+    let path = format!("/api/organizations/{o}/photo");
+    let scheda = call(&ctx, &c, "GET", &format!("/api/organizations/{o}"), None).await;
+    assert!(scheda.body["photo_url"].is_null());
+    assert_eq!(
+        image_call(&ctx, &c, "PUT", &path, b"<svg></svg>").await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        image_call(&ctx, &c, "PUT", &path, PNG).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let scheda = call(&ctx, &c, "GET", &format!("/api/organizations/{o}"), None).await;
+    let url = scheda.body["photo_url"].as_str().unwrap().to_owned();
+    assert!(url.starts_with(&format!("{path}?v=")), "{url}");
+    let list = call(&ctx, &c, "GET", "/api/organizations", None).await;
+    assert_eq!(list.body[0]["photo_url"], url.as_str());
+    let (st, _, body) = image_call(&ctx, &c, "GET", &path, b"").await;
+    assert_eq!((st, body.as_slice()), (StatusCode::OK, PNG));
+    image_call(&ctx, &c, "PUT", &path, PNG).await;
+    assert_eq!(media_rows(t, &o).await, 1);
+
+    let (_, lia) = account(&ctx, &c, "Lia", &["person.read"]).await;
+    assert_eq!(
+        image_call(&ctx, &lia, "GET", &path, b"").await.0,
+        StatusCode::OK
+    );
+    for m in ["PUT", "DELETE"] {
+        assert_eq!(
+            image_call(&ctx, &lia, m, &path, PNG).await.0,
+            StatusCode::FORBIDDEN,
+            "{m}"
+        );
+    }
+    assert_eq!(
+        image_call(&ctx, &c, "DELETE", &path, b"").await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(media_rows(t, &o).await, 0);
+    let missing = format!("/api/organizations/{}/photo", Uuid::new_v4());
+    for m in ["GET", "PUT", "DELETE"] {
+        assert_eq!(
+            image_call(&ctx, &c, m, &missing, PNG).await.0,
+            StatusCode::NOT_FOUND,
+            "{m}"
+        );
+    }
+}

@@ -258,3 +258,105 @@ async fn calcolo_del_codice_fiscale(app: Application) {
             .any(|p| p == "Castro (LE)")
     );
 }
+
+#[laravel::test]
+async fn foto_della_persona(app: Application) {
+    use crate::common::{login, send};
+    use crate::progetti::{PNG, account, image_call, media_rows};
+    use axum::http::StatusCode;
+    use serde_json::json;
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let t = ctx.tenant(&ctx.a).await;
+    let get = |path: String| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move { send(&ctx.app, "GET", &ctx.a, &path, Some(&c), None).await }
+    };
+    let p = send(
+        &ctx.app,
+        "POST",
+        &ctx.a,
+        "/api/persons",
+        Some(&c),
+        Some(json!({"first_name": "Gea", "last_name": "Neri"})),
+    )
+    .await;
+    let p = p.body["id"].as_str().unwrap().to_owned();
+    let path = format!("/api/persons/{p}/photo");
+    assert!(get(format!("/api/persons/{p}")).await.body["photo_url"].is_null());
+    assert_eq!(
+        image_call(&ctx, &c, "GET", &path, b"").await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (st, _, _) = image_call(&ctx, &c, "PUT", &path, b"<svg></svg>").await;
+    assert_eq!((st, media_rows(t, &p).await), (StatusCode::BAD_REQUEST, 0));
+    assert_eq!(
+        image_call(&ctx, &c, "PUT", &path, PNG).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let first = get(format!("/api/persons/{p}")).await.body["photo_url"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(first.starts_with(&format!("{path}?v=")), "{first}");
+    let list = get("/api/persons".into()).await.body;
+    let row = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == p.as_str())
+        .unwrap();
+    assert_eq!(row["photo_url"], first.as_str());
+    let (st, cache, body) = image_call(&ctx, &c, "GET", &path, b"").await;
+    assert_eq!((st, body.as_slice()), (StatusCode::OK, PNG));
+    assert_eq!(
+        cache.as_deref(),
+        Some("private, max-age=31536000, immutable")
+    );
+    image_call(&ctx, &c, "PUT", &path, PNG).await;
+    assert_ne!(
+        get(format!("/api/persons/{p}")).await.body["photo_url"],
+        first.as_str()
+    );
+    assert_eq!(media_rows(t, &p).await, 1);
+
+    // chi legge soltanto vede, non cambia
+    let (_, lia) = account(&ctx, &c, "Lia", &["person.read"]).await;
+    assert_eq!(
+        image_call(&ctx, &lia, "GET", &path, b"").await.0,
+        StatusCode::OK
+    );
+    for m in ["PUT", "DELETE"] {
+        assert_eq!(
+            image_call(&ctx, &lia, m, &path, PNG).await.0,
+            StatusCode::FORBIDDEN,
+            "{m}"
+        );
+    }
+
+    assert_eq!(
+        image_call(&ctx, &c, "DELETE", &path, b"").await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert!(get(format!("/api/persons/{p}")).await.body["photo_url"].is_null());
+    assert_eq!(media_rows(t, &p).await, 0);
+
+    // una persona dell'altro ente non esiste
+    let other = tenancy::run(ctx.tenant(&ctx.b).await, async || {
+        create!(Person::factory() { first_name: "Bruno" }).await
+    })
+    .await
+    .unwrap()
+    .id;
+    let other = format!("/api/persons/{other}/photo");
+    for m in ["GET", "PUT", "DELETE"] {
+        assert_eq!(
+            image_call(&ctx, &c, m, &other, PNG).await.0,
+            StatusCode::NOT_FOUND,
+            "{m}"
+        );
+    }
+}

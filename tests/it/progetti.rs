@@ -441,7 +441,7 @@ async fn stati_coerenti_e_nomi_riusabili(app: laravel::Application) {
 
 /// Una persona con un account attivo e, se `perms` non è vuoto, un ruolo con quei permessi.
 /// Restituisce l'id della persona e il cookie di sessione.
-async fn account(ctx: &Ctx, a: &str, first: &str, perms: &[&str]) -> (String, String) {
+pub(crate) async fn account(ctx: &Ctx, a: &str, first: &str, perms: &[&str]) -> (String, String) {
     let email = format!("{}@example.org", first.to_lowercase());
     let person = call(
         ctx,
@@ -1466,10 +1466,10 @@ async fn assegnata_fuori_portata_senza_recapiti(app: laravel::Application) {
     );
 }
 
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0avatar";
+pub(crate) const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0avatar";
 
 /// Corpo grezzo; stato, intestazione `Cache-Control` e byte della risposta.
-async fn image_call(
+pub(crate) async fn image_call(
     ctx: &Ctx,
     cookie: &str,
     method: &str,
@@ -1498,7 +1498,7 @@ async fn image_call(
     (status, cache, bytes)
 }
 
-async fn media_rows(tenant: Uuid, project: &str) -> i64 {
+pub(crate) async fn media_rows(tenant: Uuid, project: &str) -> i64 {
     let id = Uuid::parse_str(project).unwrap();
     tenancy::run(tenant, async || {
         sql::query("select count(*) from media where model_id = $1")

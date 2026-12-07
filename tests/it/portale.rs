@@ -171,6 +171,58 @@ async fn la_famiglia_nel_portale(app: laravel::Application) {
         200
     );
 
+    // le foto: la mamma carica quella del figlio e la propria, la segreteria le vede
+    {
+        use crate::progetti::{PNG, image_call};
+        let kid_photo = format!("/api/portal/people/{kid}/photo");
+        let own_photo = format!("/api/portal/people/{mom}/photo");
+        let alien = format!("/api/portal/people/{stranger}/photo");
+        assert_eq!(
+            image_call(&ctx, &marta, "GET", &kid_photo, b"").await.0,
+            404
+        );
+        for p in [&kid_photo, &own_photo] {
+            assert_eq!(image_call(&ctx, &marta, "PUT", p, PNG).await.0, 204);
+        }
+        for m in ["PUT", "GET", "DELETE"] {
+            assert_eq!(image_call(&ctx, &marta, m, &alien, PNG).await.0, 404, "{m}");
+        }
+        let (st, _, body) = image_call(&ctx, &marta, "GET", &kid_photo, b"").await;
+        assert_eq!((st, body.as_slice()), (axum::http::StatusCode::OK, PNG));
+        let family = get("/api/portal/family".into()).await.body;
+        for p in family.as_array().unwrap() {
+            let url = p["photo_url"].as_str().unwrap();
+            let id = p["id"].as_str().unwrap();
+            assert!(
+                url.starts_with(&format!("/api/portal/people/{id}/photo?v=")),
+                "{url}"
+            );
+        }
+        let detail = get(format!("/api/portal/people/{kid}")).await.body;
+        assert!(detail["person"]["photo_url"].is_string(), "{detail}");
+        let office = call(&ctx, &c, "GET", &format!("/api/persons/{kid}"), None).await;
+        assert!(
+            office.body["photo_url"]
+                .as_str()
+                .unwrap()
+                .starts_with(&format!("/api/persons/{kid}/photo?v="))
+        );
+        assert_eq!(
+            image_call(&ctx, &c, "GET", &format!("/api/persons/{kid}/photo"), b"")
+                .await
+                .0,
+            200
+        );
+        assert_eq!(
+            image_call(&ctx, &marta, "DELETE", &kid_photo, b"").await.0,
+            204
+        );
+        assert_eq!(
+            image_call(&ctx, &marta, "GET", &kid_photo, b"").await.0,
+            404
+        );
+    }
+
     let pay = |installment: Value| {
         let (ctx, marta) = (&ctx, marta.clone());
         async move {

@@ -15,6 +15,7 @@ use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::actions::media::{self, Collection};
 use crate::actions::persons::{PersonInput, store as insert, tax_code_taken, validate};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -39,6 +40,8 @@ pub struct PersonRow {
     pub email: Option<String>,
     pub phone: Option<String>,
     pub city: Option<String>,
+    /// Indirizzo della foto; cambia a ogni nuova foto.
+    pub photo_url: Option<String>,
 }
 
 #[laravel::query]
@@ -82,10 +85,16 @@ pub async fn index(
         .get()
         .await?;
     let lights = document_lights(&people).await?;
+    let ids: Vec<Uuid> = people.iter().map(|p| p.id).collect();
+    let photos = media::latest_ids(Collection::PersonPhoto, &ids).await?;
     let items = people
         .into_iter()
         .map(|p| PersonRow {
             document_light: lights.get(&p.id).cloned(),
+            photo_url: media::versioned(
+                &format!("/api/persons/{}/photo", p.id),
+                photos.get(&p.id).copied(),
+            ),
             ..PersonRow::from(p)
         })
         .collect();
@@ -158,6 +167,7 @@ impl From<models::Person> for PersonRow {
             email: p.email,
             phone: p.phone,
             city: p.city,
+            photo_url: None,
         }
     }
 }
@@ -195,6 +205,8 @@ pub struct Person {
     pub deceased_on: Option<NaiveDate>,
     /// L'email rimbalza o è stata segnalata come spam: non riceve nulla finché non cambia.
     pub email_suppressed: bool,
+    /// Indirizzo della foto; cambia a ogni nuova foto.
+    pub photo_url: Option<String>,
 }
 
 /// La scheda: i dati della persona, lo stato del suo account e se la sua email è bloccata.
@@ -212,7 +224,9 @@ async fn card(p: models::Person) -> laravel::Result<Person> {
         }
         None => false,
     };
+    let photo = media::first(Collection::PersonPhoto, p.id).await?;
     Ok(Person {
+        photo_url: media::url(&format!("/api/persons/{}/photo", p.id), photo.as_ref()),
         id: p.id,
         first_name: p.first_name,
         last_name: p.last_name,

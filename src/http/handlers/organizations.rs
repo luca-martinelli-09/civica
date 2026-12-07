@@ -8,6 +8,7 @@ use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::media::{self, Collection};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::http::handlers::person_relations::{RelationSaved, trim};
@@ -31,6 +32,9 @@ pub struct Organization {
     pub email: Option<String>,
     pub phone: Option<String>,
     pub address: Option<String>,
+    /// Indirizzo della foto; cambia a ogni nuova foto. Solo in lettura.
+    #[serde(default)]
+    pub photo_url: Option<String>,
 }
 
 #[laravel::query]
@@ -61,7 +65,19 @@ pub async fn index(
         .limit(200)
         .get()
         .await?;
-    Ok(Json(rows.into_iter().map(Organization::from).collect()))
+    let ids: Vec<Uuid> = rows.iter().map(|o| o.id).collect();
+    let photos = media::latest_ids(Collection::OrganizationPhoto, &ids).await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|o| Organization {
+                photo_url: media::versioned(
+                    &format!("/api/organizations/{}/photo", o.id),
+                    photos.get(&o.id).copied(),
+                ),
+                ..Organization::from(o)
+            })
+            .collect(),
+    ))
 }
 
 /// Scheda di un'organizzazione. Permesso `person.read`.
@@ -73,7 +89,14 @@ pub async fn show(
     organization: models::Organization,
 ) -> laravel::Result<Json<Organization>> {
     current.authorize(OrganizationPolicy::view_any, ()).await?;
-    Ok(Json(organization.into()))
+    let photo = media::first(Collection::OrganizationPhoto, organization.id).await?;
+    Ok(Json(Organization {
+        photo_url: media::url(
+            &format!("/api/organizations/{}/photo", organization.id),
+            photo.as_ref(),
+        ),
+        ..organization.into()
+    }))
 }
 
 impl From<models::Organization> for Organization {
@@ -89,6 +112,7 @@ impl From<models::Organization> for Organization {
             email: o.email,
             phone: o.phone,
             address: o.address,
+            photo_url: None,
         }
     }
 }

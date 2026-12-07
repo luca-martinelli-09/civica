@@ -4916,6 +4916,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{organization}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** La foto di un'organizzazione. Permesso `person.read`. */
+        get: operations["organization_photos.show"];
+        /** La foto di un'organizzazione (il file nel corpo); sostituisce la precedente. Permesso `person.write`. */
+        put: operations["organization_photos.update"];
+        post?: never;
+        /** Toglie la foto di un'organizzazione. Permesso `person.write`. */
+        delete: operations["organization_photos.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{organization}/relations": {
         parameters: {
             query?: never;
@@ -5770,6 +5789,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/persons/{person}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** La foto di una persona. Permesso `person.read`. */
+        get: operations["person_photos.show"];
+        /** La foto di una persona (il file nel corpo); sostituisce la precedente. Permesso `person.write`. */
+        put: operations["person_photos.update"];
+        post?: never;
+        /** Toglie la foto di una persona. Permesso `person.write`. */
+        delete: operations["person_photos.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/persons/{person}/relations": {
         parameters: {
             query?: never;
@@ -6549,6 +6587,25 @@ export interface paths {
          */
         post: operations["co_guardians.store"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/people/{person}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dal portale: la foto propria o di un figlio. */
+        get: operations["portal_person_photos.show"];
+        /** Dal portale: la foto propria o di un figlio (il file nel corpo); sostituisce la precedente. */
+        put: operations["portal_person_photos.update"];
+        post?: never;
+        /** Dal portale: toglie la foto propria o di un figlio. */
+        delete: operations["portal_person_photos.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -12807,6 +12864,8 @@ export interface components {
             name: string;
             pec?: string | null;
             phone?: string | null;
+            /** @description Indirizzo della foto; cambia a ogni nuova foto. Solo in lettura. */
+            photo_url?: string | null;
             /** @description Codice destinatario per la fattura elettronica. */
             sdi_code?: string | null;
             tax_code?: string | null;
@@ -12854,6 +12913,8 @@ export interface components {
                 id: string;
                 last_name: string;
                 phone?: string | null;
+                /** @description Indirizzo della foto; cambia a ogni nuova foto. */
+                photo_url?: string | null;
                 tax_code?: string | null;
             }[];
             /** Format: int32 */
@@ -13100,6 +13161,8 @@ export interface components {
              */
             merged_into_person_id?: string | null;
             phone?: string | null;
+            /** @description Indirizzo della foto; cambia a ogni nuova foto. */
+            photo_url?: string | null;
             postal_code?: string | null;
             preferred_locale?: string | null;
             province?: string | null;
@@ -13278,6 +13341,8 @@ export interface components {
             id: string;
             last_name: string;
             phone?: string | null;
+            /** @description Indirizzo della foto; cambia a ogni nuova foto. */
+            photo_url?: string | null;
             tax_code?: string | null;
         };
         /** @enum {string} */
@@ -13415,6 +13480,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             last_name: string;
+            /** @description Indirizzo della foto dal portale; cambia a ogni nuova foto. */
+            photo_url?: string | null;
             /** @description `self` (chi accede) o `ward` (un minore di cui è tutore). */
             relation: string;
         };
@@ -25790,6 +25857,131 @@ export interface operations {
             };
         };
     };
+    "organization_photos.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": number[];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "organization_photos.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `image.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "organization_photos.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tolta */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "organization_relations.index": {
         parameters: {
             query?: never;
@@ -27646,6 +27838,131 @@ export interface operations {
             };
         };
     };
+    "person_photos.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": number[];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "person_photos.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `image.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "person_photos.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tolta */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "person_relations.index": {
         parameters: {
             query?: never;
@@ -29045,6 +29362,104 @@ export interface operations {
             };
             /** @description `guardianship.exists` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_person_photos.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": number[];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_person_photos.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `image.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "portal_person_photos.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tolta */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
