@@ -67,6 +67,8 @@ pub enum AppError {
     WidgetInvalid(String),
     #[error("file non valido")]
     FileInvalid(String),
+    #[error("immagine non valida: PNG, JPEG o WebP fino a 512 KB")]
+    ImageInvalid,
     #[error("codice non valido: lettere minuscole, cifre, - e _")]
     CodeInvalid,
     #[error("codice già usato")]
@@ -416,6 +418,7 @@ impl AppError {
             Self::SpaceNotAllowed(_) => "space.not_allowed",
             Self::WidgetInvalid(_) => "widget.invalid",
             Self::FileInvalid(_) => "document.file_invalid",
+            Self::ImageInvalid => "image.invalid",
             Self::CodeInvalid => "structure.code_invalid",
             Self::CodeTaken => "structure.code_taken",
             Self::NameRequired => "structure.name_required",
@@ -582,6 +585,7 @@ impl AppError {
             | Self::GuardianshipSelf
             | Self::FamilyNotMinor
             | Self::FileInvalid(_)
+            | Self::ImageInvalid
             | Self::CodeInvalid
             | Self::NameRequired
             | Self::EntityTaxCodeInvalid

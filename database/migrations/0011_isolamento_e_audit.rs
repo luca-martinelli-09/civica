@@ -325,7 +325,7 @@ begin
                and c.relname <> all (array[
                    'asset_file', 'audit_log', 'auth_token', 'brand_asset',
                    'config_snapshot', 'document_reminder', 'domain_event', 'expense_attachment', 'export_run',
-                   'import_row', 'import_run', 'login_attempt', 'membership_status_change', 'message',
+                   'import_row', 'import_run', 'login_attempt', 'media', 'membership_status_change', 'message',
                    'notification_digest', 'oauth_client', 'oauth_token', 'person_document_file', 'person_merge',
                    'person_not_duplicate', 'recovery_code', 'safeguarding_report', 'tenant_profile',
                    'unsubscribe_token', 'webauthn_challenge', 'webhook_delivery', 'account_passkey',

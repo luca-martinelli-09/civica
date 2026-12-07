@@ -3,6 +3,7 @@
 //! Le tabelle sono del builder, con i nomi di vincoli e indici di sempre (il codice li riconosce per
 //! nome); restano SQL gli indici parziali o con colonne `desc`, le funzioni e i trigger dei webhook.
 use laravel::db::schema::Blueprint;
+use laravel::db::sqlx::AssertSqlSafe;
 use laravel::db::{self, AnyTransaction, Raw};
 
 /// Adesso in UTC: il default degli istanti, `timestamp` senza fuso come in Laravel.
@@ -592,5 +593,76 @@ end $$;"#,
     )
     .statement()
     .await?;
+    // Allegati e immagini di ogni modello (documenti, beni, spese, cose da fare, progetti, persone,
+    // organizzazioni): una riga per file, i byte cifrati sul disco di Laravel (files.rs). Il
+    // proprietario è polimorfico, quindi senza chiave esterna: lo tolgono i trigger qui sotto. Fuori
+    // dall'audit per non copiarne i byte.
+    tx.schema()
+        .create("media", |table| {
+            ente(table, "media");
+            table.uuid("id").default(db::raw!("uuidv7()"));
+            // `text`, non i `string` di `uuid_morphs`, e un solo indice (quello con la collezione)
+            table.text("model_type");
+            table.uuid("model_id");
+            table.text("collection");
+            table.text("file_name");
+            table.text("content_type");
+            // nulli solo nei giustificativi delle spese caricati prima che li avessero
+            table.integer("size_bytes").nullable();
+            table.text("sha256").nullable();
+            // i byte sono cifrati anche con la chiave del documento particolare (art. 9)
+            table.boolean("encrypted").default(false);
+            table.jsonb("custom_properties").default("{}");
+            table.text("path");
+            table.uuid("uploaded_by_account_id").nullable();
+            table.timestamp("created_at").default(adesso());
+            table.primary(["tenant_id", "id"]);
+            rif(table, "media", "uploaded_by_account_id", "account", false);
+            table
+                .index(["tenant_id", "model_type", "model_id", "collection"])
+                .name("media_tenant_id_model_idx");
+            table.check(
+                "media_collection_check",
+                db::raw!(
+                    "(model_type, collection) in (('person_document', 'file'), ('asset', 'files'), ('expense', 'attachment'), ('task', 'files'), ('project', 'avatar'), ('person', 'photo'), ('organization', 'photo'))"
+                ),
+            );
+            table.check(
+                "media_file_name_check",
+                db::raw!("(length(file_name) >= 1) and (length(file_name) <= 200)"),
+            );
+            table.check(
+                "media_size_bytes_check",
+                db::raw!("(size_bytes is null) or (size_bytes > 0)"),
+            );
+            table.check(
+                "media_custom_properties_check",
+                db::raw!("jsonb_typeof(custom_properties) = 'object'"),
+            );
+        })
+        .await?;
+    // le collezioni da un file solo (tutte tranne `files`): una riga per proprietario
+    tx.query("create unique index media_single_key on media (tenant_id, model_type, model_id, collection) where (collection <> 'files')")
+        .statement()
+        .await?;
+    // un proprietario tolto porta con sé i suoi media (anche a cascata: il trigger scatta sulle
+    // righe cancellate dalle chiavi esterne); il file sul disco lo toglie il lavoro `media-orfani`
+    tx.query(
+        r#"create function media_owner_deleted() returns trigger
+    language plpgsql as $$
+begin
+    delete from media where model_type = tg_argv[0] and model_id = old.id;
+    return old;
+end $$;"#,
+    )
+    .statement()
+    .await?;
+    for tabella in ["person_document", "asset", "expense", "task", "project", "person", "organization"] {
+        tx.query(AssertSqlSafe(format!(
+            "create trigger media_owner_deleted after delete on {tabella} for each row execute function media_owner_deleted('{tabella}')"
+        )))
+        .statement()
+        .await?;
+    }
     Ok(())
 }

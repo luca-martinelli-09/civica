@@ -43,6 +43,7 @@ mod isolamento_orm;
 mod limiti;
 mod lingue;
 mod mcp;
+mod media;
 mod modelli;
 mod notifiche;
 mod offerte;

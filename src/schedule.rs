@@ -66,6 +66,11 @@ fn schedule(schedule: &mut Schedule) {
         .hourly()
         .without_overlapping();
     schedule
+        .call(orphans)
+        .name("media-orfani")
+        .daily_at("02:30")
+        .without_overlapping();
+    schedule
         .call(recoveries)
         .name("recuperi-scaduti")
         .hourly()
@@ -170,6 +175,10 @@ async fn credit() -> laravel::Result<()> {
 
 async fn trash() -> laravel::Result<()> {
     done(crate::actions::trash::purge().await)
+}
+
+async fn orphans() -> laravel::Result<()> {
+    done(crate::actions::media::sweep_all().await)
 }
 
 async fn recoveries() -> laravel::Result<()> {

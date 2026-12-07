@@ -35,6 +35,7 @@ pub mod invoices;
 pub mod ledger;
 pub mod lists;
 pub mod loans;
+pub mod media;
 pub mod memberships;
 pub mod notifications;
 pub mod oauth;

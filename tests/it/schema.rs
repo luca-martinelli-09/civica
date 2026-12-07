@@ -20,6 +20,7 @@ const SENZA_AUDIT: &[&str] = &[
     "import_row",
     "import_run",
     "login_attempt",
+    "media",
     "membership_status_change",
     "message",
     "notification_digest",
