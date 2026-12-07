@@ -6,8 +6,9 @@ use laravel::db::{self, col, values};
 use laravel::model::update;
 use serde_json::json;
 
+use crate::actions::media::{self, Collection};
 use crate::error::AppError;
-use crate::models::{Person, PersonDocument, PersonDocumentFile, PersonMerge, Sex};
+use crate::models::{Person, PersonDocument, PersonMerge, Sex};
 use crate::sql::Fetch as _;
 
 /// Tabelle che non sono dati dell'ente ma meccanismi d'accesso.
@@ -88,15 +89,12 @@ pub(crate) async fn anonymize(
     by: Option<uuid::Uuid>,
 ) -> Result<AnonymizeReport, AppError> {
     // i file dei suoi documenti escono anche dal disco, a transazione confermata
-    let documents = PersonDocument::query()
+    let documents: Vec<uuid::Uuid> = PersonDocument::query()
         .filter(PersonDocument::person_id.eq(id))
-        .select_column(PersonDocument::id);
-    let files = PersonDocumentFile::query()
-        .filter(PersonDocumentFile::person_document_id.is_in(documents))
-        .pluck(PersonDocumentFile::path)
+        .pluck(PersonDocument::id)
         .await?;
-    for path in files {
-        crate::files::forget(path).await?;
+    for document in documents {
+        media::clear(Collection::DocumentFile, document).await?;
     }
     let short = &id.simple().to_string()[..8];
     // le citazioni `@Nome Cognome` nelle cose da fare seguono il nome anonimo (prima che la

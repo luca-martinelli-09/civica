@@ -323,9 +323,8 @@ pub async fn serve_image(m: &Media) -> Result<Response, AppError> {
         .into_response())
 }
 
-/// Toglie dal disco dell'ente i file senza riga in `media` (e senza riga nelle vecchie tabelle,
-/// finché ci sono) più vecchi di un giorno: quelli di una richiesta annullata, di un proprietario
-/// tolto o di una riga sostituita. Restituisce quanti.
+/// Toglie dal disco dell'ente i file senza riga in `media` più vecchi di un giorno: quelli di una
+/// richiesta annullata, di un proprietario tolto o di una riga sostituita. Restituisce quanti.
 pub async fn sweep() -> laravel::Result<usize> {
     sweep_older_than(ORPHAN_AGE).await
 }
@@ -346,17 +345,11 @@ pub async fn sweep_all() -> Result<usize, AppError> {
 
 pub async fn sweep_older_than(age: Duration) -> laravel::Result<usize> {
     let tenant = crate::tenancy::current().await?;
-    // shortcut: le vecchie tabelle dei file sono ancora la fonte di alcuni percorsi, finché non
-    // passano a `media`; poi la query si riduce alla prima
-    let known: HashSet<String> = crate::sql::query(
-        "select path from media union select path from person_document_file
-         union select path from asset_file union select path from expense_attachment
-         union select path from task_file",
-    )
-    .scalar_all::<String>()
-    .await?
-    .into_iter()
-    .collect();
+    let known: HashSet<String> = crate::sql::query("select path from media")
+        .scalar_all::<String>()
+        .await?
+        .into_iter()
+        .collect();
     let limit = SystemTime::now() - age;
     let mut removed = 0;
     for c in Collection::ALL {

@@ -153,9 +153,6 @@ pub async fn files_from_database(console: &mut Console) -> laravel::Result<()> {
     use laravel::db::{self, col};
     // tabella, chiave, vecchia colonna, tipo di file
     const OLD: &[(&str, &str, &str, &str)] = &[
-        ("person_document_file", "id", "data", "documenti"),
-        ("asset_file", "id", "data", "beni"),
-        ("expense_attachment", "expense_id", "data", "spese"),
         ("export_run", "id", "data", "esportazioni"),
         ("import_run", "id", "data", "import"),
         ("brand_asset", "sha256", "content_bytes", "immagini"),

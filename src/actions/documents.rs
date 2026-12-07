@@ -69,7 +69,7 @@ pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<PersonDocumen
                 d.issued_on, d.expires_on, d.status, {LIGHT} as light,
                 row_number() over (partition by d.document_type_id
                                    order by d.expires_on desc nulls last, d.created_at desc) = 1 as current,
-                d.attrs, (select f.file_name from person_document_file f where f.person_document_id = d.id) as file_name
+                d.attrs, (select m.file_name from media m where m.model_type = 'person_document' and m.model_id = d.id and m.collection = 'file' order by m.created_at desc limit 1) as file_name
          from person_document d join document_type t on t.tenant_id = d.tenant_id and t.id = d.document_type_id
          where d.person_id = $2
          order by 8 desc, d.expires_on desc nulls last, d.created_at desc"

@@ -82,22 +82,6 @@ pub struct AssetMaintenance {
     pub reminded_on: Option<Date>,
 }
 
-/// Foto o allegato di un bene: il contenuto è cifrato sul disco (`files`), qui il percorso.
-#[model(table = "asset_file")]
-pub struct AssetFile {
-    #[default]
-    pub tenant_id: Uuid,
-    pub id: Uuid,
-    pub asset_id: Uuid,
-    pub file_name: String,
-    pub content_type: String,
-    pub size_bytes: i32,
-    pub path: String,
-    pub uploaded_by_account_id: Option<Uuid>,
-    #[default]
-    pub created_at: Timestamp,
-}
-
 pub struct InventoryPolicy;
 
 #[policy]

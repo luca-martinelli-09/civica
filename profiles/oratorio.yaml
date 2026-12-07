@@ -1,6 +1,6 @@
 # Profilo «oratorio»: grest, catechismo e campi scuola, con animatori minorenni.
 format_version: "1"
-format: 2
+format: 3
 unit_types:
   - { code: attivita-oratorio, name: Attività dell'oratorio, modules: [offers, register] }
 terms:

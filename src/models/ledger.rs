@@ -52,18 +52,6 @@ pub struct Expense {
     pub created_by_account_id: Option<Uuid>,
 }
 
-/// Giustificativo di una spesa: il file è sul disco (`files.rs`), qui il percorso.
-#[model(table = "expense_attachment")]
-pub struct ExpenseAttachment {
-    #[default]
-    pub tenant_id: Uuid,
-    #[key]
-    pub expense_id: Uuid,
-    pub file_name: String,
-    pub content_type: String,
-    pub path: String,
-}
-
 /// Tag dei movimenti, con la voce del rendiconto proposta.
 #[model(table = "tag")]
 pub struct Tag {

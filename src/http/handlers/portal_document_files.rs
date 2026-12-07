@@ -5,10 +5,9 @@ use crate::http::Query;
 use axum::body::Bytes;
 use axum::response::Response;
 use laravel::http::NoContent;
-use laravel::prelude::{Inject, Params};
+use laravel::prelude::Params;
 use uuid::Uuid;
 
-use crate::AppState;
 use crate::actions::document_files::{document, invalid, load, store};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -35,7 +34,6 @@ async fn family_document(
     responses((status = 204), (status = 400, body = ErrorBody, description = "`document.file_invalid` (con `detail`)"),
               (status = 404, body = ErrorBody)))]
 pub async fn update(
-    state: Inject<AppState>,
     current: CurrentAccount,
     Params((person, id)): Params<(Uuid, Uuid)>,
     Query(q): Query<FileQuery>,
@@ -46,7 +44,7 @@ pub async fn update(
         return Err(invalid("documento già verificato: per cambiarlo registrane uno nuovo").into());
     }
     let (_, class, _) = document(id).await?;
-    store(&state, &current, id, class == "special", &q.name, &body).await?;
+    store(&current, id, class == "special", &q.name, &body).await?;
     Ok(NoContent)
 }
 
@@ -55,11 +53,10 @@ pub async fn update(
     params(("person" = Uuid, Path), ("document" = Uuid, Path)), security(("session" = [])),
     responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn show(
-    state: Inject<AppState>,
     current: CurrentAccount,
     Params((person, id)): Params<(Uuid, Uuid)>,
 ) -> laravel::Result<Response> {
     family_document(&current, person, id).await?;
-    let res = load(&state, &current, id, person).await?;
+    let res = load(&current, id, person).await?;
     Ok(res)
 }

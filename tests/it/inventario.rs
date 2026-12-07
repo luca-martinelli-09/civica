@@ -714,6 +714,16 @@ async fn foto_e_fattura_del_clarinetto(app: laravel::Application) {
     )
     .await;
     assert_eq!(r.status, axum::http::StatusCode::NO_CONTENT);
+    // un file di un bene non è un file di una cosa da fare
+    let other = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/task-files/{}", files[1]["id"].as_str().unwrap()),
+        None,
+    )
+    .await;
+    assert_eq!(other.status, axum::http::StatusCode::NOT_FOUND);
     assert_eq!(
         ok(call(&ctx, &c, "GET", &path, None).await)
             .as_array()

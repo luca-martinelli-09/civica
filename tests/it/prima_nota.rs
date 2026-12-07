@@ -135,6 +135,38 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
     )
     .await;
     assert_eq!(got.raw, pdf);
+    // sostituito: resta un file solo, l'ultimo
+    let second = b"%PDF-1.4 nota".to_vec();
+    let r = crate::common::send_raw(
+        &ctx.app,
+        "PUT",
+        &ctx.a,
+        &format!("/api/expenses/{spesa}/attachment?name=nota.pdf"),
+        Some(&c),
+        second.clone(),
+    )
+    .await;
+    assert_eq!(r.status, 204);
+    let got = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/expenses/{spesa}/attachment"),
+        None,
+    )
+    .await;
+    assert_eq!(got.raw, second);
+    let tenant = ctx.tenant(&ctx.a).await;
+    let rows: i64 = app::tenancy::run(tenant, async || {
+        use app::sql::Fetch as _;
+        app::sql::query("select count(*) from media where model_id = $1::uuid")
+            .bind(&spesa)
+            .scalar_one()
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(rows, 1);
 
     ok(call(
         &ctx,

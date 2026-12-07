@@ -3,26 +3,23 @@
 //! gestisce l'inventario; li vede chi vede le persone.
 
 use crate::http::Query;
-use crate::sql::Fetch as _;
 use axum::body::Bytes;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, Utc};
 use laravel::http::{Created, Json, NoContent};
-use laravel::model::create;
 use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::actions::document_files::{MAX_BYTES, sniff};
+use crate::actions::document_files::safe_name;
+use crate::actions::media::{self, Collection};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::document_files::FileQuery;
 use crate::http::handlers::structure::Saved;
 use crate::models::{self, InventoryPolicy};
 use crate::support::time::to_utc;
-
-const MAX_FILES: u64 = 30;
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct AssetFile {
@@ -40,19 +37,15 @@ pub async fn index(
     current: CurrentAccount,
     asset: crate::models::Asset,
 ) -> laravel::Result<Json<Vec<AssetFile>>> {
-    let asset = asset.id;
     current.authorize(InventoryPolicy::view_any, ()).await?;
-    let rows = models::AssetFile::query()
-        .filter(models::AssetFile::asset_id.eq(asset))
-        .order_by(models::AssetFile::created_at.desc())
-        .get()
+    let rows = media::list(Collection::AssetFiles, asset.id)
         .await?
         .into_iter()
         .map(|f| AssetFile {
             id: f.id,
             file_name: f.file_name,
             content_type: f.content_type,
-            size_bytes: f.size_bytes,
+            size_bytes: f.size_bytes.unwrap_or_default(),
             created_at: to_utc(f.created_at),
         })
         .collect();
@@ -70,15 +63,8 @@ pub async fn store(
     Query(q): Query<FileQuery>,
     body: Bytes,
 ) -> laravel::Result<Created<Saved>> {
-    let invalid = |why: &str| AppError::FileInvalid(why.into());
-    if body.is_empty() || body.len() > MAX_BYTES {
-        return Err(invalid("file vuoto o oltre 10 MB").into());
-    }
-    let kind = sniff(&body).ok_or_else(|| invalid("solo PDF, JPEG, PNG, WebP o HEIC"))?;
-    let name: String = q.name.trim().chars().take(200).collect();
-    if name.is_empty() {
-        return Err(invalid("nome del file").into());
-    }
+    // il file si controlla prima dei permessi, come sempre
+    Collection::AssetFiles.check(&body, None)?;
     current.authorize(InventoryPolicy::manage, ()).await?;
     if !models::Asset::query()
         .filter(models::Asset::id.eq(asset))
@@ -87,24 +73,23 @@ pub async fn store(
     {
         return Err(AppError::NotFound.into());
     }
-    let count = models::AssetFile::query()
-        .filter(models::AssetFile::asset_id.eq(asset))
-        .count()
-        .await?;
-    if count >= MAX_FILES {
-        return Err(invalid("al massimo 30 file per bene").into());
-    }
-    let path = crate::files::put(current.tenant.id, "beni", &body).await?;
-    let file = create!(models::AssetFile {
-        asset_id: asset,
-        file_name: &name,
-        content_type: kind,
-        size_bytes: body.len() as i32,
-        path,
-        uploaded_by_account_id: current.id,
-    })
+    let file = media::add(
+        Collection::AssetFiles,
+        asset,
+        &q.name,
+        &body,
+        None,
+        false,
+        Some(current.id),
+    )
     .await?;
     Ok(Created(Saved { id: file.id }))
+}
+
+/// Il file del bene `asset_file` (un id di un altro modello non è un file del bene).
+async fn find(id: Uuid) -> Result<models::Media, AppError> {
+    let m = models::Media::find(id).await?.ok_or(AppError::NotFound)?;
+    media::find(Collection::AssetFiles, m.model_id, id).await
 }
 
 /// Il file, da vedere nel browser. Permesso `person.read`.
@@ -112,28 +97,12 @@ pub async fn store(
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel::Result<Response> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
-    let models::AssetFile {
-        file_name: name,
-        content_type: kind,
-        path,
-        ..
-    } = models::AssetFile::find(id)
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let data = crate::files::get(current.tenant.id, "beni", &path).await?;
-    let safe: String = name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || " .-_()".contains(c) {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
+    let m = find(id).await?;
+    let data = media::read(&m).await?;
+    let safe = safe_name(&m.file_name);
     Ok((
         [
-            (header::CONTENT_TYPE, kind),
+            (header::CONTENT_TYPE, m.content_type),
             (
                 header::CONTENT_DISPOSITION,
                 format!("inline; filename=\"{safe}\""),
@@ -153,12 +122,6 @@ pub async fn destroy(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     current.authorize(InventoryPolicy::manage, ()).await?;
-    // SQL: `delete … returning path`: il file esce dal disco una volta sola
-    let path: String = crate::sql::query("delete from asset_file where id = $1 returning path")
-        .bind(id)
-        .scalar_optional()
-        .await?
-        .ok_or(AppError::NotFound)?;
-    crate::files::forget(path).await?;
+    media::delete(find(id).await?).await?;
     Ok(NoContent)
 }

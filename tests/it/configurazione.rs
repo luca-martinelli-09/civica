@@ -356,7 +356,7 @@ async fn esporta_importa_identico(app: laravel::Application) {
             "dry_run",
             None,
             vec![],
-            "format_version: '1'\nformat: 2\nwebhooks_segreti: []\n",
+            "format_version: '1'\nformat: 3\nwebhooks_segreti: []\n",
         )),
     )
     .await;
@@ -406,7 +406,7 @@ async fn un_file_di_formato_vecchio_non_si_importa(app: laravel::Application) {
         .unwrap();
     let exported = call(&ctx, &ctx.a, &a, "GET", "/api/config/export", None).await;
     let current = String::from_utf8(exported.raw.clone()).unwrap();
-    assert_eq!(sections(current.as_bytes())["format"], json!(2));
+    assert_eq!(sections(current.as_bytes())["format"], json!(3));
     let before = sections(
         &call(&ctx, &ctx.a, &a, "GET", "/api/config/export", None)
             .await

@@ -56,19 +56,3 @@ pub struct TaskContact {
     pub person_id: Option<Uuid>,
     pub organization_id: Option<Uuid>,
 }
-
-/// Allegato: il contenuto è cifrato sul disco (`files`), qui il percorso.
-#[model(table = "task_file")]
-pub struct TaskFile {
-    #[default]
-    pub tenant_id: Uuid,
-    pub id: Uuid,
-    pub task_id: Uuid,
-    pub file_name: String,
-    pub content_type: String,
-    pub size_bytes: i32,
-    pub path: String,
-    pub uploaded_by_account_id: Option<Uuid>,
-    #[default]
-    pub created_at: Timestamp,
-}

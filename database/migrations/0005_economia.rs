@@ -711,20 +711,6 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         })
         .await?;
 
-    // il giustificativo (fattura, scontrino), fuori dall'audit per non copiarne i byte
-    tx.schema()
-        .create("expense_attachment", |table| {
-            ente(table, "expense_attachment");
-            table.uuid("expense_id");
-            table.text("file_name");
-            table.text("content_type");
-            // file cifrato sul disco di Laravel (files.rs)
-            table.text("path");
-            table.primary(["tenant_id", "expense_id"]);
-            rif(table, "expense_attachment", "expense_id", "expense", true);
-        })
-        .await?;
-
     tx.schema()
         .create("tag", |table| {
             ente(table, "tag");

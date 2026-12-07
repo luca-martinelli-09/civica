@@ -8,12 +8,10 @@ use laravel::http::NoContent;
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
-use laravel::model::row;
-
-use crate::actions::ledger::invalid;
+use crate::actions::media::{self, Collection};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::models::{self, LedgerPolicy};
+use crate::models::{Expense, LedgerPolicy};
 
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
@@ -34,38 +32,25 @@ pub async fn update(
     headers: HeaderMap,
     body: Bytes,
 ) -> laravel::Result<NoContent> {
-    if body.is_empty() {
-        return Err(invalid("file vuoto").into());
-    }
     let kind = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream")
-        .to_owned();
+        .map(str::to_owned);
+    Collection::ExpenseAttachment.check(&body, kind.as_deref())?;
     current.authorize(LedgerPolicy::manage, ()).await?;
-    let path = crate::files::put(current.tenant.id, "spese", &body).await?;
-    let replaced = models::ExpenseAttachment::find(id).await?.map(|a| a.path);
-    models::ExpenseAttachment::upsert(
-        [row!(models::ExpenseAttachment {
-            expense_id: id,
-            file_name: q.name.trim(),
-            content_type: kind,
-            path,
-        })],
-        (
-            models::ExpenseAttachment::tenant_id,
-            models::ExpenseAttachment::expense_id,
-        ),
-        (
-            models::ExpenseAttachment::file_name,
-            models::ExpenseAttachment::content_type,
-            models::ExpenseAttachment::path,
-        ),
+    if !Expense::query().filter(Expense::id.eq(id)).exists().await? {
+        return Err(AppError::NotFound.into());
+    }
+    media::add(
+        Collection::ExpenseAttachment,
+        id,
+        &q.name,
+        &body,
+        kind.as_deref(),
+        false,
+        Some(current.id),
     )
     .await?;
-    if let Some(replaced) = replaced {
-        crate::files::forget(replaced).await?;
-    }
     Ok(NoContent)
 }
 
@@ -74,14 +59,14 @@ pub async fn update(
     security(("session" = [])), responses((status = 200, body = Vec<u8>), (status = 404, body = ErrorBody)))]
 pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> Result<Response, AppError> {
     current.authorize(LedgerPolicy::manage, ()).await?;
-    let file = models::ExpenseAttachment::find(id)
+    let m = media::first(Collection::ExpenseAttachment, id)
         .await?
         .ok_or(AppError::NotFound)?;
-    let data = crate::files::get(current.tenant.id, "spese", &file.path).await?;
-    let name = file.file_name.replace(['"', '\\', '\r', '\n'], "_");
+    let data = media::read(&m).await?;
+    let name = m.file_name.replace(['"', '\\', '\r', '\n'], "_");
     Ok((
         [
-            (header::CONTENT_TYPE, file.content_type),
+            (header::CONTENT_TYPE, m.content_type),
             (
                 header::CONTENT_DISPOSITION,
                 format!("attachment; filename=\"{name}\""),

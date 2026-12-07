@@ -847,6 +847,34 @@ async fn cose_da_fare(app: laravel::Application) {
     }
     let mine = call(&ctx, &c, "GET", "/api/tasks?mine=true", None).await;
     assert_eq!(mine.body.as_array().unwrap().len(), 0);
+
+    // un file di una cosa da fare non è un file di un bene; togliere la cosa toglie i suoi file
+    let r = call(&ctx, &a, "GET", &format!("/api/asset-files/{file}"), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &ctx,
+        &a,
+        "DELETE",
+        &format!("/api/asset-files/{file}"),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let tenant = ctx.tenant(&ctx.a).await;
+    let path = app::tenancy::run(tenant, async || {
+        use app::sql::Fetch as _;
+        app::sql::query("select path from media where id = $1::uuid")
+            .bind(&file)
+            .scalar_one::<String>()
+            .await
+    })
+    .await
+    .unwrap();
+    let del = call(&ctx, &a, "DELETE", &format!("/api/tasks/{t1}"), None).await;
+    assert_eq!(del.status, StatusCode::NO_CONTENT, "{}", del.body);
+    let gone = call(&ctx, &a, "GET", &format!("/api/task-files/{file}"), None).await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+    assert!(!laravel::storage::exists(&path).await.unwrap());
 }
 
 #[laravel::test]

@@ -199,3 +199,17 @@ async fn i_file_orfani_vecchi_se_ne_vanno(app: laravel::Application) {
     .await
     .unwrap();
 }
+
+#[laravel::test]
+async fn il_lavoro_notturno_non_tocca_le_immagini_del_marchio(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let tenant = ctx.tenant(&ctx.a).await;
+    tenancy::run(tenant, async || {
+        let brand = app::files::put(tenant, "immagini", b"logo").await?;
+        assert_eq!(media::sweep_older_than(Duration::ZERO).await?, 0);
+        assert!(laravel::storage::exists(&brand).await?);
+        Ok::<_, app::error::AppError>(())
+    })
+    .await
+    .unwrap();
+}

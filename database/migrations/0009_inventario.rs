@@ -247,32 +247,6 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         })
         .await?;
 
-    // Foto e allegati di un bene dell'inventario (lo strumento, la divisa, la fattura d'acquisto):
-    // più file per bene, PDF e immagini. Niente trigger d'audit: i byte non vanno nel registro.
-    tx.schema()
-        .create("asset_file", |table| {
-            ente(table, "asset_file");
-            table.uuid("id").default(db::raw!("uuidv7()"));
-            table.uuid("asset_id");
-            table.text("file_name");
-            table.text("content_type");
-            table.integer("size_bytes");
-            // file cifrato sul disco di Laravel (files.rs)
-            table.text("path");
-            table.uuid("uploaded_by_account_id").nullable();
-            table.timestamp("created_at").default(adesso());
-            table.primary(["tenant_id", "id"]);
-            rif(table, "asset_file", "asset_id", "asset", true);
-            rif(table, "asset_file", "uploaded_by_account_id", "account", false);
-            table.index(["tenant_id", "asset_id"]).name("asset_file_tenant_id_asset_id_idx");
-            table.check(
-                "asset_file_file_name_check",
-                db::raw!("(length(file_name) >= 1) and (length(file_name) <= 200)"),
-            );
-            table.check("asset_file_size_bytes_check", db::raw!("size_bytes > 0"));
-        })
-        .await?;
-
     // Richieste di un bene dal portale: la famiglia chiede uno strumento (o una divisa) per sé o per un
     // figlio; la segreteria la segna come evasa (con la consegna) o rifiutata, con una nota.
     tx.schema()

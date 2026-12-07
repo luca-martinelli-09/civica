@@ -323,13 +323,13 @@ begin
     for t in select c.relname from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'tenant_id'
              where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
                and c.relname <> all (array[
-                   'asset_file', 'audit_log', 'auth_token', 'brand_asset',
-                   'config_snapshot', 'document_reminder', 'domain_event', 'expense_attachment', 'export_run',
+                   'audit_log', 'auth_token', 'brand_asset',
+                   'config_snapshot', 'document_reminder', 'domain_event', 'export_run',
                    'import_row', 'import_run', 'login_attempt', 'media', 'membership_status_change', 'message',
-                   'notification_digest', 'oauth_client', 'oauth_token', 'person_document_file', 'person_merge',
+                   'notification_digest', 'oauth_client', 'oauth_token', 'person_merge',
                    'person_not_duplicate', 'recovery_code', 'safeguarding_report', 'tenant_profile',
                    'unsubscribe_token', 'webauthn_challenge', 'webhook_delivery', 'account_passkey',
-                   'cash_closing', 'dunning_log', 'guardian_signature', 'oauth_grant', 'widget_origin', 'task_file'])
+                   'cash_closing', 'dunning_log', 'guardian_signature', 'oauth_grant', 'widget_origin'])
     loop
         execute format('create trigger audit after insert or delete or update on %I for each row execute function audit_row()', t);
     end loop;
@@ -445,8 +445,8 @@ end $$;"#,
     // senza modifiche
     tx.query(
         r#"revoke update on
-    absence_notice, asset_file, booking_participant, holiday, offer_teacher, pass_use,
-    space_closure, space_occupation, task_file, widget_origin
+    absence_notice, booking_participant, holiday, offer_teacher, pass_use,
+    space_closure, space_occupation, widget_origin
     from app_user;"#,
     )
     .statement()

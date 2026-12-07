@@ -2,7 +2,7 @@
 //! un certificato rinnovato toglie l'avviso.
 
 use crate::common::{Ctx, login, send, setup};
-use app::models::{Message, PersonDocumentFile};
+use app::models::{Media, Message};
 use app::tenancy;
 use axum::http::StatusCode;
 use chrono::Duration;
@@ -248,11 +248,9 @@ async fn certificato_caricato_cifrato_e_letto(app: laravel::Application) {
 
     // il file sta sul disco di Laravel, cifrato: nel database solo il percorso
     let tenant: Uuid = ctx.tenant(&ctx.a).await;
-    let file_row = tenancy::run(tenant, async || {
-        PersonDocumentFile::query().first_or_fail().await
-    })
-    .await
-    .unwrap();
+    let file_row = tenancy::run(tenant, async || Media::query().first_or_fail().await)
+        .await
+        .unwrap();
     let (encrypted, path) = (file_row.encrypted, file_row.path);
     assert!(
         path.starts_with(&format!("enti/{tenant}/documenti/")),

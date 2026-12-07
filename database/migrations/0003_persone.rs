@@ -764,41 +764,6 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     .statement()
     .await?;
 
-    // Il file di un documento della persona (certificato, documento d'identità, modulo firmato): uno
-    // per documento, caricato dal back-office o dal portale. Per i tipi «particolari» (art. 9) i byte
-    // sono cifrati con la chiave dell'ente. Niente trigger d'audit: i byte non vanno nel registro;
-    // caricamenti e letture lasciano un evento e, per i particolari, una riga di lettura.
-    tx.schema()
-        .create("person_document_file", |table| {
-            ente(table, "person_document_file");
-            table.uuid("id").default(db::raw!("uuidv7()"));
-            table.uuid("person_document_id");
-            table.text("file_name");
-            table.text("content_type");
-            table.integer("size_bytes");
-            table.text("sha256");
-            table.boolean("encrypted");
-            // file cifrato sul disco di Laravel (files.rs)
-            table.text("path");
-            table.uuid("uploaded_by_account_id").nullable();
-            table.timestamp("created_at").default(adesso());
-            table.primary(["tenant_id", "id"]);
-            table
-                .unique(["tenant_id", "person_document_id"])
-                .name("person_document_file_tenant_id_person_document_id_key");
-            rif(table, "person_document_file", "person_document_id", "person_document", true);
-            rif(table, "person_document_file", "uploaded_by_account_id", "account", false);
-            table.check(
-                "person_document_file_file_name_check",
-                db::raw!("(length(file_name) >= 1) and (length(file_name) <= 200)"),
-            );
-            table.check(
-                "person_document_file_size_bytes_check",
-                db::raw!("size_bytes > 0"),
-            );
-        })
-        .await?;
-
     // avvisi già mandati: uno per documento e per giorno di anticipo
     tx.schema()
         .create("document_reminder", |table| {

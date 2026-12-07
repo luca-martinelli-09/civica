@@ -8,14 +8,12 @@ use uuid::Uuid;
 
 /// Tabelle con `tenant_id` senza trigger `audit` generico: deve coincidere con l'elenco di 0011.
 const SENZA_AUDIT: &[&str] = &[
-    "asset_file",
     "audit_log",
     "auth_token",
     "brand_asset",
     "config_snapshot",
     "document_reminder",
     "domain_event",
-    "expense_attachment",
     "export_run",
     "import_row",
     "import_run",
@@ -26,7 +24,6 @@ const SENZA_AUDIT: &[&str] = &[
     "notification_digest",
     "oauth_client",
     "oauth_token",
-    "person_document_file",
     "person_merge",
     "person_not_duplicate",
     "recovery_code",
@@ -41,7 +38,6 @@ const SENZA_AUDIT: &[&str] = &[
     "guardian_signature",
     "oauth_grant",
     "widget_origin",
-    "task_file",
 ];
 
 /// Fra quelle sopra, le tabelle che hanno comunque un trigger `audit` ridotto (0011).

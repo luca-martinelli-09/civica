@@ -226,31 +226,6 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         .statement()
         .await?;
 
-    // Allegati di una cosa da fare: come quelli dei beni, niente trigger d'audit (i byte non vanno nel registro).
-    tx.schema()
-        .create("task_file", |table| {
-            ente(table, "task_file");
-            table.uuid("id").default(db::raw!("uuidv7()"));
-            table.uuid("task_id");
-            table.text("file_name");
-            table.text("content_type");
-            table.integer("size_bytes");
-            // file cifrato sul disco di Laravel (files.rs)
-            table.text("path");
-            table.uuid("uploaded_by_account_id").nullable();
-            table.timestamp("created_at").default(adesso());
-            table.primary(["tenant_id", "id"]);
-            rif(table, "task_file", "task_id", "task", true);
-            rif(table, "task_file", "uploaded_by_account_id", "account", false);
-            table.index(["tenant_id", "task_id"]).name("task_file_tenant_id_task_id_idx");
-            table.check(
-                "task_file_file_name_check",
-                db::raw!("(length(file_name) >= 1) and (length(file_name) <= 200)"),
-            );
-            table.check("task_file_size_bytes_check", db::raw!("size_bytes > 0"));
-        })
-        .await?;
-
     // lo storico dei contatti (0003) può nascere da una cosa da fare
     tx.query("alter table contact_log add foreign key (tenant_id, task_id) references task (tenant_id, id) on delete set null (task_id)")
         .statement()

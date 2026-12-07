@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::types::Json as Sql;
 use uuid::Uuid;
 
+use crate::actions::media::{self, Collection};
 use crate::actions::tasks;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -588,13 +589,8 @@ pub async fn move_to(
 pub async fn destroy(current: CurrentAccount, task: models::Task) -> laravel::Result<NoContent> {
     current.authorize(ProjectPolicy::manage, ()).await?;
     tasks::ensure_writable(task.id).await?;
-    let paths: Vec<String> = crate::sql::query("select path from task_file where task_id = $1")
-        .bind(task.id)
-        .scalar_all()
-        .await?;
+    // le righe di `media` se ne vanno con la cosa da fare (trigger): i file escono dal disco ora
+    media::clear(Collection::TaskFiles, task.id).await?;
     task.delete().await?;
-    for path in paths {
-        crate::files::forget(path).await?;
-    }
     Ok(NoContent)
 }

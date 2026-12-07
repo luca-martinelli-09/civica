@@ -73,13 +73,13 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Expense>
     current.authorize(LedgerPolicy::manage, ()).await?;
     let rows: Vec<(Uuid, bool)> = db::table("expense as e")
         .left_join(
-            "expense_attachment as x",
-            col("x.tenant_id").eq(col("e.tenant_id")) & col("x.expense_id").eq(col("e.id")),
+            "media as x",
+            col("x.tenant_id").eq(col("e.tenant_id"))
+                & col("x.model_type").eq("expense")
+                & col("x.model_id").eq(col("e.id"))
+                & col("x.collection").eq("attachment"),
         )
-        .select((
-            "e.id",
-            db::raw!("x.expense_id is not null").alias("has_attachment"),
-        ))
+        .select(("e.id", db::raw!("x.id is not null").alias("has_attachment")))
         .order_by(col("e.paid_on").desc())
         .get()
         .await?;
