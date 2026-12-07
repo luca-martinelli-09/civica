@@ -358,7 +358,7 @@ async fn la_foto_nell_esportazione_e_via_con_l_anonimizzazione(app: laravel::App
 
     let tenant: Uuid = ctx.tenant(&ctx.a).await;
     let owner: Uuid = id.parse().unwrap();
-    let (media_id, path) = tenancy::run(tenant, async || {
+    let path = tenancy::run(tenant, async || {
         let m = app::actions::media::add(
             app::actions::media::Collection::PersonPhoto,
             owner,
@@ -369,11 +369,10 @@ async fn la_foto_nell_esportazione_e_via_con_l_anonimizzazione(app: laravel::App
             None,
         )
         .await?;
-        Ok::<_, app::error::AppError>((m.id, m.path))
+        Ok::<_, app::error::AppError>(m.path)
     })
     .await
     .unwrap();
-    let _ = media_id;
     let data: Value = serde_json::from_slice(&export(&ctx, &c, &id).await).unwrap();
     let expected = format!(
         "data:image/png;base64,{}",
@@ -395,5 +394,73 @@ async fn la_foto_nell_esportazione_e_via_con_l_anonimizzazione(app: laravel::App
     .await
     .unwrap();
     assert!(rows.is_empty(), "la foto esce con l'anonimizzazione");
-    let _ = path;
+    assert!(
+        !laravel::storage::exists(&path).await.unwrap(),
+        "e il file dal disco"
+    );
+    // una seconda volta non è un errore e non lascia righe
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/persons/{id}/anonymize"),
+        Some(json!({"confirm_name": format!("Persona anonima {}", &id.replace('-', "")[..8])})),
+    )
+    .await);
+    let rows = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(photo_rows(&id).await)
+    })
+    .await
+    .unwrap();
+    assert!(rows.is_empty());
+}
+
+#[laravel::test]
+async fn l_esportazione_regge_a_un_file_mancante(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Ugo", "last_name": "Neri"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let owner: Uuid = id.parse().unwrap();
+    let path = tenancy::run(ctx.tenant(&ctx.a).await, async || {
+        let m = app::actions::media::add(
+            app::actions::media::Collection::PersonPhoto,
+            owner,
+            "a.png",
+            PNG,
+            None,
+            false,
+            None,
+        )
+        .await?;
+        Ok::<_, app::error::AppError>(m.path)
+    })
+    .await
+    .unwrap();
+    laravel::storage::delete(&path).await.unwrap();
+    let res = send_raw(
+        &ctx.app,
+        "GET",
+        &ctx.a,
+        &format!("/api/persons/{id}/data-export"),
+        Some(&c),
+        vec![],
+    )
+    .await;
+    assert_eq!(res.status, 200);
+    let data: Value = serde_json::from_slice(&res.raw).unwrap();
+    assert!(data["person"]["photo"].is_null());
+    assert_eq!(data["person"]["first_name"], "Ugo");
 }

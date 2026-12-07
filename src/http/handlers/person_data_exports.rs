@@ -31,15 +31,19 @@ pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
     .await?
     .ok_or(AppError::NotFound)?;
     // la foto fa parte dei dati: come data URL, perché il file è un solo JSON
+    // un file mancante sul disco non blocca la richiesta d'accesso
     person["photo"] = match media::first(Collection::PersonPhoto, id).await? {
-        Some(m) => {
-            let bytes = media::read(&m).await?;
-            json!(format!(
+        Some(m) => match media::read(&m).await {
+            Ok(bytes) => json!(format!(
                 "data:{};base64,{}",
                 m.content_type,
                 base64::engine::general_purpose::STANDARD.encode(bytes)
-            ))
-        }
+            )),
+            Err(e) => {
+                tracing::warn!(media = %m.id, error = %e, "foto non letta nell'esportazione");
+                Value::Null
+            }
+        },
         None => Value::Null,
     };
     let mut related = serde_json::Map::new();
