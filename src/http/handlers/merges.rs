@@ -12,12 +12,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::actions::media::{self, Collection};
 use crate::actions::persons::PersonInput;
 use crate::actions::persons::validate;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::events;
-use crate::models::{Person, PersonMerge, PersonMergePolicy};
+use crate::models::{Media, Person, PersonMerge, PersonMergePolicy};
 use crate::permissions::PERSON_MERGE;
 use crate::sql::Fetch as _;
 use crate::support::time::to_utc;
@@ -167,6 +168,21 @@ pub async fn store(
     .bind(UNDO_DAYS)
     .one()
     .await?;
+    // la persona tenuta senza foto prende una copia di quella dell'altra; `media` non è nell'audit,
+    // e `undo` la toglie dal `merge_id`
+    if media::first(Collection::PersonPhoto, req.kept_id)
+        .await?
+        .is_none()
+        && let Some(photo) = media::first(Collection::PersonPhoto, req.merged_id).await?
+    {
+        let copy = media::copy(&photo, req.kept_id).await?;
+        // SQL: il segno della fusione nelle proprietà della copia
+        crate::sql::query("update media set custom_properties = jsonb_build_object('merge_id', $2::text) where id = $1")
+            .bind(copy.id)
+            .bind(info.0)
+            .exec()
+            .await?;
+    }
     events::emit(
         "person.merged",
         "person",
@@ -248,6 +264,19 @@ pub async fn undo(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
         .bind(operation)
         .exec()
         .await?;
+    // la copia della foto fatta dalla fusione, che l'audit non vede
+    // SQL: le copie segnate con l'id della fusione
+    let copies: Vec<Uuid> = crate::sql::query(
+        "select id from media where model_type = 'person' and collection = 'photo' and custom_properties->>'merge_id' = $1",
+    )
+    .bind(id.to_string())
+    .scalar_all()
+    .await?;
+    for copy in copies {
+        if let Some(m) = Media::find(copy).await? {
+            media::delete(m).await?;
+        }
+    }
     events::emit(
         "person.merge_undone",
         "person",

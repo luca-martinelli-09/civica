@@ -489,3 +489,118 @@ async fn assignees(ctx: &Ctx, c: &str, task: &str) -> usize {
     let t = call(ctx, c, "GET", &format!("/api/tasks/{task}"), None).await;
     t.body["assignees"].as_array().unwrap().len()
 }
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0";
+
+async fn photo_path(p: &str) -> Option<String> {
+    sql::query("select path from media where model_id = $1::uuid and collection = 'photo'")
+        .bind(p)
+        .scalar_optional()
+        .await
+        .unwrap()
+}
+
+#[laravel::test]
+async fn la_foto_nella_fusione(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let tenant = ctx.tenant(&ctx.a).await;
+    let add = async |p: &str| {
+        let owner: uuid::Uuid = p.parse().unwrap();
+        tenancy::run(tenant, async || {
+            app::actions::media::add(
+                app::actions::media::Collection::PersonPhoto,
+                owner,
+                "f.png",
+                PNG,
+                None,
+                false,
+                None,
+            )
+            .await
+        })
+        .await
+        .unwrap();
+    };
+    // tenuta senza foto, unita con foto: ne prende una copia
+    let a = person(&ctx, &c, json!({"first_name": "Ada", "last_name": "Neri"})).await;
+    let b = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Ada", "last_name": "Neri", "city": "Sona"}),
+    )
+    .await;
+    add(&b).await;
+    let merged = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons/merge",
+        Some(json!({"kept_id": a, "merged_id": b})),
+    )
+    .await;
+    assert_eq!(merged.status, StatusCode::OK, "{}", merged.body);
+    let (pa, pb) = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>((photo_path(&a).await, photo_path(&b).await))
+    })
+    .await
+    .unwrap();
+    let (pa, pb) = (
+        pa.expect("la tenuta ha la copia"),
+        pb.expect("l'unita tiene la sua"),
+    );
+    assert_ne!(pa, pb, "ognuna il suo file");
+    let undo = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/merges/{}/undo", merged.body["id"].as_str().unwrap()),
+        None,
+    )
+    .await;
+    assert_eq!(undo.status, StatusCode::NO_CONTENT, "{}", undo.body);
+    let (pa2, pb2) = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>((photo_path(&a).await, photo_path(&b).await))
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        (pa2, pb2),
+        (None, Some(pb.clone())),
+        "dopo l'annullamento la copia non c'è più"
+    );
+
+    // con la foto già, non cambia niente
+    let x = person(&ctx, &c, json!({"first_name": "Eva", "last_name": "Rossi"})).await;
+    let y = person(
+        &ctx,
+        &c,
+        json!({"first_name": "Eva", "last_name": "Rossi", "city": "Sona"}),
+    )
+    .await;
+    add(&x).await;
+    add(&y).await;
+    let before = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(photo_path(&x).await)
+    })
+    .await
+    .unwrap();
+    let m = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons/merge",
+        Some(json!({"kept_id": x, "merged_id": y})),
+    )
+    .await;
+    assert_eq!(m.status, StatusCode::OK, "{}", m.body);
+    let after = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(photo_path(&x).await)
+    })
+    .await
+    .unwrap();
+    assert_eq!(before, after);
+}

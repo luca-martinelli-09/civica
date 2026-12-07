@@ -317,3 +317,83 @@ async fn anonimizzazione_dei_contatti(app: laravel::Application) {
     .await
     .unwrap();
 }
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0";
+
+async fn export(ctx: &crate::common::Ctx, c: &str, id: &str) -> Vec<u8> {
+    let path = format!("/api/persons/{id}/data-export");
+    send_raw(&ctx.app, "GET", &ctx.a, &path, Some(c), vec![])
+        .await
+        .raw
+}
+
+async fn photo_rows(person: &str) -> Vec<String> {
+    sql::query("select path from media where model_id = $1::uuid")
+        .bind(person)
+        .scalar_all()
+        .await
+        .unwrap()
+}
+
+#[laravel::test]
+async fn la_foto_nell_esportazione_e_via_con_l_anonimizzazione(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Ada", "last_name": "Neri"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let data: Value = serde_json::from_slice(&export(&ctx, &c, &id).await).unwrap();
+    assert!(data["person"]["photo"].is_null(), "{}", data["person"]);
+
+    let tenant: Uuid = ctx.tenant(&ctx.a).await;
+    let owner: Uuid = id.parse().unwrap();
+    let (media_id, path) = tenancy::run(tenant, async || {
+        let m = app::actions::media::add(
+            app::actions::media::Collection::PersonPhoto,
+            owner,
+            "a.png",
+            PNG,
+            None,
+            false,
+            None,
+        )
+        .await?;
+        Ok::<_, app::error::AppError>((m.id, m.path))
+    })
+    .await
+    .unwrap();
+    let _ = media_id;
+    let data: Value = serde_json::from_slice(&export(&ctx, &c, &id).await).unwrap();
+    let expected = format!(
+        "data:image/png;base64,{}",
+        base64::Engine::encode(&base64::engine::general_purpose::STANDARD, PNG)
+    );
+    assert_eq!(data["person"]["photo"], expected);
+
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/persons/{id}/anonymize"),
+        Some(json!({"confirm_name": "Ada Neri"})),
+    )
+    .await);
+    let rows = tenancy::run(tenant, async || {
+        Ok::<_, laravel::Error>(photo_rows(&id).await)
+    })
+    .await
+    .unwrap();
+    assert!(rows.is_empty(), "la foto esce con l'anonimizzazione");
+    let _ = path;
+}

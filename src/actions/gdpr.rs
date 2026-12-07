@@ -96,6 +96,7 @@ pub(crate) async fn anonymize(
     for document in documents {
         media::clear(Collection::DocumentFile, document).await?;
     }
+    media::clear(Collection::PersonPhoto, id).await?;
     let short = &id.simple().to_string()[..8];
     // le citazioni `@Nome Cognome` nelle cose da fare seguono il nome anonimo (prima che la
     // scheda cambi, e prima di togliere i collegamenti che dicono quali cose la citano)

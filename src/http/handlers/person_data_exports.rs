@@ -2,11 +2,13 @@
 
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
+use base64::Engine as _;
 use laravel::prelude::Params;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::actions::gdpr::{SKIP_COLUMNS, SKIP_TABLES, exported, person_links};
+use crate::actions::media::{self, Collection};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::permissions::DATA_EXPORT;
@@ -21,13 +23,25 @@ pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
     current.require(DATA_EXPORT).await?;
     let skip: Vec<String> = SKIP_COLUMNS.iter().map(|c| (*c).to_owned()).collect();
     // SQL: la scheda come jsonb (`to_jsonb`) senza le colonne escluse
-    let person: Value = crate::sql::query(
+    let mut person: Value = crate::sql::query(
         "select to_jsonb(p) - $2::text[] - 'tenant_id' - 'custom_special_enc' from person p where p.id = $1",
     )
     .bind(id)
     .bind(&skip).scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
+    // la foto fa parte dei dati: come data URL, perché il file è un solo JSON
+    person["photo"] = match media::first(Collection::PersonPhoto, id).await? {
+        Some(m) => {
+            let bytes = media::read(&m).await?;
+            json!(format!(
+                "data:{};base64,{}",
+                m.content_type,
+                base64::engine::general_purpose::STANDARD.encode(bytes)
+            ))
+        }
+        None => Value::Null,
+    };
     let mut related = serde_json::Map::new();
     for (table, column) in person_links().await? {
         if SKIP_TABLES.contains(&table.as_str()) {
