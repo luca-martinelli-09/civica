@@ -7942,6 +7942,16 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -22452,7 +22462,7 @@
             }
           },
           "400": {
-            "description": "`structure.name_required`",
+            "description": "`structure.name_required`, `project.color_invalid`, `project.icon_invalid`",
             "content": {
               "application/json": {
                 "schema": {
@@ -22567,7 +22577,7 @@
             "description": "Salvato"
           },
           "400": {
-            "description": "`structure.name_required`",
+            "description": "`structure.name_required`, `project.color_invalid`, `project.icon_invalid`",
             "content": {
               "application/json": {
                 "schema": {
@@ -22575,6 +22585,189 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/projects/{project}/image": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "L'immagine del progetto. Permesso `project.read`.",
+        "operationId": "project_images.show",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "L'immagine del progetto (il file nel corpo); sostituisce la precedente. Permesso `project.manage`.",
+        "operationId": "project_images.update",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvata"
+          },
+          "400": {
+            "description": "`image.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Toglie l'immagine del progetto. Permesso `project.manage`.",
+        "operationId": "project_images.destroy",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Tolta"
           },
           "403": {
             "description": "",
@@ -43298,7 +43491,19 @@
           "archived": {
             "type": "boolean"
           },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
             "type": [
               "string",
               "null"
@@ -43307,6 +43512,12 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "image_url": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "name": {
             "type": "string"
@@ -43325,11 +43536,25 @@
           "name"
         ],
         "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`#rrggbb` con cifre minuscole: `project.color_invalid`."
+          },
           "description": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Un'icona dell'elenco: `project.icon_invalid`."
           },
           "name": {
             "type": "string"
@@ -43350,15 +43575,36 @@
           "archived": {
             "type": "boolean"
           },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`#rrggbb`."
+          },
           "description": {
             "type": [
               "string",
               "null"
             ]
           },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nome di un'icona Lucide (kebab-case)."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "image_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Indirizzo dell'immagine; cambia a ogni nuova immagine."
           },
           "name": {
             "type": "string"
@@ -43390,11 +43636,25 @@
           "archived": {
             "type": "boolean"
           },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Come `description`, la modifica sostituisce tutto: senza colore o con `null` lo toglie."
+          },
           "description": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Come `color`."
           },
           "name": {
             "type": "string"

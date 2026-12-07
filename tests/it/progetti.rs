@@ -1465,3 +1465,196 @@ async fn assegnata_fuori_portata_senza_recapiti(app: laravel::Application) {
         "{contact}"
     );
 }
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0avatar";
+
+/// Corpo grezzo; stato, intestazione `Cache-Control` e byte della risposta.
+async fn image_call(
+    ctx: &Ctx,
+    cookie: &str,
+    method: &str,
+    path: &str,
+    body: &'static [u8],
+) -> (StatusCode, Option<String>, Vec<u8>) {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let req = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::HOST, format!("{}.localhost", ctx.a))
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .body(Body::from(body))
+        .unwrap();
+    let res = ctx.app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let cache = res
+        .headers()
+        .get(header::CACHE_CONTROL)
+        .map(|v| v.to_str().unwrap().to_owned());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+    (status, cache, bytes)
+}
+
+async fn media_rows(tenant: Uuid, project: &str) -> i64 {
+    let id = Uuid::parse_str(project).unwrap();
+    tenancy::run(tenant, async || {
+        sql::query("select count(*) from media where model_id = $1")
+            .bind(id)
+            .scalar_one()
+            .await
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test]
+async fn colore_icona_e_immagine_del_progetto(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let t = tenant(&ctx).await;
+
+    let bad = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/projects",
+        Some(json!({"name": "X", "color": "#FFF"})),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{}", bad.body);
+    assert_eq!(bad.body["error"]["code"], "project.color_invalid");
+    let bad = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/projects",
+        Some(json!({"name": "X", "icon": "nope"})),
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{}", bad.body);
+    assert_eq!(bad.body["error"]["code"], "project.icon_invalid");
+
+    let p = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/projects",
+        Some(json!({"name": "Festa", "color": "#1a2b3c", "icon": "drum"})),
+    )
+    .await;
+    assert_eq!(p.status, StatusCode::CREATED, "{}", p.body);
+    let p = p.body["id"].as_str().unwrap().to_owned();
+    let list = call(&ctx, &c, "GET", "/api/projects", None).await;
+    let row = list
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == p.as_str())
+        .unwrap();
+    assert_eq!(
+        (row["color"].as_str(), row["icon"].as_str()),
+        (Some("#1a2b3c"), Some("drum"))
+    );
+    assert!(row["image_url"].is_null());
+    let detail = call(&ctx, &c, "GET", &format!("/api/projects/{p}"), None).await;
+    assert_eq!(detail.body["color"], "#1a2b3c");
+    assert_eq!(detail.body["icon"], "drum");
+
+    let bad = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/projects/{p}"),
+        Some(json!({"name": "Festa", "archived": false, "color": "red"})),
+    )
+    .await;
+    assert_eq!(bad.body["error"]["code"], "project.color_invalid");
+
+    let path = format!("/api/projects/{p}/image");
+    let (st, _, _) = image_call(&ctx, &c, "GET", &path, b"").await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _, body) = image_call(&ctx, &c, "PUT", &path, b"<svg></svg>").await;
+    assert_eq!(
+        (st, media_rows(t, &p).await),
+        (StatusCode::BAD_REQUEST, 0),
+        "{body:?}"
+    );
+    let (st, _, _) = image_call(&ctx, &c, "PUT", &path, PNG).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let detail = call(&ctx, &c, "GET", &format!("/api/projects/{p}"), None).await;
+    let first = detail.body["image_url"].as_str().unwrap().to_owned();
+    assert!(
+        first.starts_with(&format!("/api/projects/{p}/image?v=")),
+        "{first}"
+    );
+    let list = call(&ctx, &c, "GET", "/api/projects", None).await;
+    let row = list
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == p.as_str())
+        .unwrap();
+    assert_eq!(row["image_url"], first.as_str());
+    let (st, cache, body) = image_call(&ctx, &c, "GET", &path, b"").await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(body, PNG);
+    assert_eq!(
+        cache.as_deref(),
+        Some("private, max-age=31536000, immutable")
+    );
+
+    let (st, _, _) = image_call(&ctx, &c, "PUT", &path, PNG).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let detail = call(&ctx, &c, "GET", &format!("/api/projects/{p}"), None).await;
+    assert_ne!(detail.body["image_url"].as_str().unwrap(), first);
+    assert_eq!(media_rows(t, &p).await, 1);
+
+    // la modifica senza colore e icona li toglie
+    let r = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/projects/{p}"),
+        Some(json!({"name": "Festa", "archived": false})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let detail = call(&ctx, &c, "GET", &format!("/api/projects/{p}"), None).await;
+    assert!(detail.body["color"].is_null() && detail.body["icon"].is_null());
+
+    let (st, _, _) = image_call(&ctx, &c, "DELETE", &path, b"").await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let detail = call(&ctx, &c, "GET", &format!("/api/projects/{p}"), None).await;
+    assert!(detail.body["image_url"].is_null());
+    assert_eq!(media_rows(t, &p).await, 0);
+
+    let missing = format!("/api/projects/{}/image", Uuid::new_v4());
+    for m in ["GET", "PUT", "DELETE"] {
+        let (st, _, _) = image_call(&ctx, &c, m, &missing, PNG).await;
+        assert_eq!(st, StatusCode::NOT_FOUND, "{m}");
+    }
+}
+
+#[laravel::test]
+async fn immagine_del_progetto_senza_permesso(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let a = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (p, _) = new_project(&ctx, &a, "Festa").await;
+    let (_, c) = account(&ctx, &a, "Lia", &["project.read"]).await;
+    let path = format!("/api/projects/{p}/image");
+    for m in ["PUT", "DELETE"] {
+        let (st, _, _) = image_call(&ctx, &c, m, &path, PNG).await;
+        assert_eq!(st, StatusCode::FORBIDDEN, "{m}");
+    }
+}

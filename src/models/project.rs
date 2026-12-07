@@ -14,6 +14,8 @@ pub struct Project {
     pub id: Uuid,
     pub name: String,
     pub description: Option<String>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
     pub archived_at: Option<Timestamp>,
     #[default]
     pub created_at: Timestamp,

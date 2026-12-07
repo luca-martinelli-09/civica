@@ -53,7 +53,7 @@ use crate::http::handlers::{
     portal_fiscal_documents, portal_loan_requests, portal_offer_notices, portal_offers,
     portal_payments, portal_people, portal_person_documents, portal_recoveries, portal_register,
     portal_safeguarding_reports, portal_tax_summary, practice_types, practices, price_lists,
-    price_rules, profiles, project_tasks, projects, public_access_recoveries,
+    price_rules, profiles, project_images, project_tasks, projects, public_access_recoveries,
     public_bookable_spaces, public_booking_payments, public_booking_slots, public_bookings,
     public_cards, public_checkin, public_documents, public_exports, public_offers,
     public_space_slots, public_transparency, public_unsubscribes, public_widget_origins,
@@ -237,6 +237,11 @@ fn project_routes() -> Api {
         .routes(routes!(projects::index, projects::store))
         .routes(routes!(projects::show, projects::update))
         .routes(routes!(projects::update_statuses))
+        .routes(routes!(
+            project_images::show,
+            project_images::update,
+            project_images::destroy
+        ))
         .routes(routes!(task_statuses::index, task_statuses::update))
         .routes(routes!(project_tasks::index, project_tasks::store))
         .routes(routes!(

@@ -228,6 +228,7 @@ pub mod practices;
 pub mod price_lists;
 pub mod price_rules;
 pub mod profiles;
+pub mod project_images;
 pub mod project_tasks;
 pub mod projects;
 pub mod public_access_recoveries;

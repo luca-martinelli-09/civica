@@ -130,12 +130,15 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.uuid("id").default(db::raw!("uuidv7()"));
             table.text("name");
             table.text("description").nullable();
+            table.text("color").nullable();
+            table.text("icon").nullable();
             table.timestamp("archived_at").nullable();
             table.timestamp("created_at").default(adesso());
             table.uuid("created_by_account_id").nullable();
             table.primary(["tenant_id", "id"]);
             rif(table, "project", "created_by_account_id", "account", false);
             table.check("project_name_check", db::raw!("length(trim(both from name)) > 0"));
+            table.check("project_color_check", db::raw!("color ~ '^#[0-9a-f]{{6}}$'"));
         })
         .await?;
 

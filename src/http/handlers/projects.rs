@@ -6,6 +6,8 @@ use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::media::{self, Collection};
+use crate::actions::project_avatar::{check_color, check_icon};
 use crate::actions::tasks;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -23,11 +25,31 @@ pub struct ProjectsQuery {
     pub archived: Option<bool>,
 }
 
-#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(sqlx::FromRow)]
+struct SummaryRow {
+    id: Uuid,
+    name: String,
+    description: Option<String>,
+    color: Option<String>,
+    icon: Option<String>,
+    image_id: Option<Uuid>,
+    archived: bool,
+    open_count: i64,
+    waiting_count: i64,
+    overdue_count: i64,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct ProjectSummary {
     pub id: Uuid,
     pub name: String,
     pub description: Option<String>,
+    /// `#rrggbb`.
+    pub color: Option<String>,
+    /// Nome di un'icona Lucide (kebab-case).
+    pub icon: Option<String>,
+    /// Indirizzo dell'immagine; cambia a ogni nuova immagine.
+    pub image_url: Option<String>,
     pub archived: bool,
     /// Cose da fare in uno stato `open`.
     pub open_count: i64,
@@ -42,6 +64,9 @@ pub struct ProjectDetail {
     pub id: Uuid,
     pub name: String,
     pub description: Option<String>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+    pub image_url: Option<String>,
     pub archived: bool,
     pub statuses: Vec<Status>,
 }
@@ -52,6 +77,10 @@ pub struct ProjectDetail {
 pub struct ProjectInput {
     pub name: String,
     pub description: Option<String>,
+    /// `#rrggbb` con cifre minuscole: `project.color_invalid`.
+    pub color: Option<String>,
+    /// Un'icona dell'elenco: `project.icon_invalid`.
+    pub icon: Option<String>,
 }
 
 #[laravel::input]
@@ -60,11 +89,26 @@ pub struct ProjectInput {
 pub struct ProjectUpdateInput {
     pub name: String,
     pub description: Option<String>,
+    /// Come `description`, la modifica sostituisce tutto: senza colore o con `null` lo toglie.
+    pub color: Option<String>,
+    /// Come `color`.
+    pub icon: Option<String>,
     pub archived: bool,
 }
 
 fn name(raw: &str) -> Result<String, AppError> {
     crate::http::handlers::structure::required(raw)
+}
+
+/// Colore e icona dell'input: tolti gli spazi, vuoti = nessuno, gli altri valori devono essere ammessi.
+fn look(
+    color: Option<String>,
+    icon: Option<String>,
+) -> Result<(Option<String>, Option<String>), AppError> {
+    let (color, icon) = (optional(color), optional(icon));
+    color.as_deref().map(check_color).transpose()?;
+    icon.as_deref().map(check_icon).transpose()?;
+    Ok((color, icon))
 }
 
 /// Elenco dei progetti con i conteggi. Permesso `project.read`.
@@ -78,7 +122,9 @@ pub async fn index(
     current.authorize(ProjectPolicy::view_any, ()).await?;
     // SQL: conteggi per categoria dello stato e scadenze in un solo passaggio
     let rows = crate::sql::query(
-        "select p.id, p.name, p.description, p.archived_at is not null as archived,
+        "select p.id, p.name, p.description, p.color, p.icon, p.archived_at is not null as archived,
+                (select m.id from media m where m.model_type = 'project' and m.model_id = p.id
+                   and m.collection = 'avatar' order by m.created_at desc limit 1) as image_id,
                 count(*) filter (where s.category = 'open') as open_count,
                 count(*) filter (where s.category = 'waiting') as waiting_count,
                 count(*) filter (where s.category <> 'closed' and t.due_on < (now() at time zone 'Europe/Rome')::date) as overdue_count
@@ -89,25 +135,43 @@ pub async fn index(
          group by p.tenant_id, p.id order by lower(p.name), p.id",
     )
     .bind(q.archived.unwrap_or(false))
-    .all()
+    .all::<SummaryRow>()
     .await?;
-    Ok(Json(rows))
+    Ok(Json(
+        rows.into_iter()
+            .map(|r| ProjectSummary {
+                image_url: media::versioned(&format!("/api/projects/{}/image", r.id), r.image_id),
+                id: r.id,
+                name: r.name,
+                description: r.description,
+                color: r.color,
+                icon: r.icon,
+                archived: r.archived,
+                open_count: r.open_count,
+                waiting_count: r.waiting_count,
+                overdue_count: r.overdue_count,
+            })
+            .collect(),
+    ))
 }
 
 /// Nuovo progetto, con gli stati dell'ente copiati. Permesso `project.manage`.
 #[utoipa::path(post, path = "/projects", tag = "projects", request_body = ProjectInput,
     security(("session" = [])),
     responses((status = 201, body = Saved),
-              (status = 400, body = ErrorBody, description = "`structure.name_required`"),
+              (status = 400, body = ErrorBody, description = "`structure.name_required`, `project.color_invalid`, `project.icon_invalid`"),
               (status = 403, body = ErrorBody)))]
 pub async fn store(
     current: CurrentAccount,
     Valid(input): Valid<ProjectInput>,
 ) -> laravel::Result<Created<Saved>> {
     current.authorize(ProjectPolicy::manage, ()).await?;
+    let (color, icon) = look(input.color, input.icon)?;
     let id = create!(models::Project {
         name: name(&input.name)?,
         description: optional(input.description),
+        color: color,
+        icon: icon,
         created_by_account_id: Some(current.id),
     })
     .await?
@@ -126,11 +190,18 @@ pub async fn show(
     project: models::Project,
 ) -> laravel::Result<Json<ProjectDetail>> {
     current.authorize(ProjectPolicy::view_any, ()).await?;
+    let avatar = media::first(Collection::ProjectAvatar, project.id).await?;
     Ok(Json(ProjectDetail {
+        image_url: media::url(
+            &format!("/api/projects/{}/image", project.id),
+            avatar.as_ref(),
+        ),
         statuses: statuses_of(Some(project.id)).await?,
         id: project.id,
         name: project.name,
         description: project.description,
+        color: project.color,
+        icon: project.icon,
         archived: project.archived_at.is_some(),
     }))
 }
@@ -139,7 +210,7 @@ pub async fn show(
 #[utoipa::path(put, path = "/projects/{project}", tag = "projects", params(("project" = Uuid, Path)),
     request_body = ProjectUpdateInput, security(("session" = [])),
     responses((status = 204, description = "Salvato"),
-              (status = 400, body = ErrorBody, description = "`structure.name_required`"),
+              (status = 400, body = ErrorBody, description = "`structure.name_required`, `project.color_invalid`, `project.icon_invalid`"),
               (status = 403, body = ErrorBody),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
@@ -148,6 +219,7 @@ pub async fn update(
     Valid(input): Valid<ProjectUpdateInput>,
 ) -> laravel::Result<NoContent> {
     current.authorize(ProjectPolicy::manage, ()).await?;
+    let (color, icon) = look(input.color, input.icon)?;
     let archived_at = match (input.archived, project.archived_at) {
         (true, None) => Some(laravel::time::Timestamp::now()),
         (true, at) => at,
@@ -156,6 +228,8 @@ pub async fn update(
     update!(project {
         name: name(&input.name)?,
         description: optional(input.description),
+        color: color,
+        icon: icon,
         archived_at: archived_at,
     })
     .await?;

@@ -314,8 +314,8 @@ pub fn url(base: &str, m: Option<&Media>) -> Option<String> {
     versioned(base, m.map(|m| m.id))
 }
 
-// a parte perché il modello non si costruisce a mano (ha un campo interno)
-fn versioned(base: &str, id: Option<Uuid>) -> Option<String> {
+/// Come `url`, dal solo id (per gli elenchi, dove il file è già nella query).
+pub fn versioned(base: &str, id: Option<Uuid>) -> Option<String> {
     id.map(|id| format!("{base}?v={id}"))
 }
 

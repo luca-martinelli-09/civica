@@ -155,6 +155,10 @@ pub enum AppError {
     ContactFilterInvalid,
     #[error("il progetto è archiviato")]
     ProjectArchived,
+    #[error("colore non valido: #rrggbb con cifre minuscole")]
+    ProjectColorInvalid,
+    #[error("icona non valida")]
+    ProjectIconInvalid,
     #[error("lo stato non è del progetto della cosa da fare")]
     TaskStatusInvalid,
     #[error(
@@ -461,6 +465,8 @@ impl AppError {
             Self::ContactSubjectRequired => "contact.subject_required",
             Self::ContactFilterInvalid => "contact.filter_invalid",
             Self::ProjectArchived => "project.archived",
+            Self::ProjectColorInvalid => "project.color_invalid",
+            Self::ProjectIconInvalid => "project.icon_invalid",
             Self::TaskStatusInvalid => "task.status_invalid",
             Self::TaxCodeDataMissing => "tax_code.data_missing",
             Self::PlaceUnknown => "tax_code.place_unknown",
@@ -627,6 +633,8 @@ impl AppError {
             | Self::ContactSubjectRequired
             | Self::ContactFilterInvalid
             | Self::ProjectArchived
+            | Self::ProjectColorInvalid
+            | Self::ProjectIconInvalid
             | Self::TaskStatusInvalid
             | Self::TaxCodeDataMissing
             | Self::PlaceUnknown

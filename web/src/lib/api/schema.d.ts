@@ -6884,6 +6884,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** L'immagine del progetto. Permesso `project.read`. */
+        get: operations["project_images.show"];
+        /** L'immagine del progetto (il file nel corpo); sostituisce la precedente. Permesso `project.manage`. */
+        put: operations["project_images.update"];
+        post?: never;
+        /** Toglie l'immagine del progetto. Permesso `project.manage`. */
+        delete: operations["project_images.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project}/statuses": {
         parameters: {
             query?: never;
@@ -13573,21 +13592,34 @@ export interface components {
         };
         ProjectDetail: {
             archived: boolean;
+            color?: string | null;
             description?: string | null;
+            icon?: string | null;
             /** Format: uuid */
             id: string;
+            image_url?: string | null;
             name: string;
             statuses: components["schemas"]["Status"][];
         };
         ProjectInput: {
+            /** @description `#rrggbb` con cifre minuscole: `project.color_invalid`. */
+            color?: string | null;
             description?: string | null;
+            /** @description Un'icona dell'elenco: `project.icon_invalid`. */
+            icon?: string | null;
             name: string;
         };
         ProjectSummary: {
             archived: boolean;
+            /** @description `#rrggbb`. */
+            color?: string | null;
             description?: string | null;
+            /** @description Nome di un'icona Lucide (kebab-case). */
+            icon?: string | null;
             /** Format: uuid */
             id: string;
+            /** @description Indirizzo dell'immagine; cambia a ogni nuova immagine. */
+            image_url?: string | null;
             name: string;
             /**
              * Format: int64
@@ -13607,7 +13639,11 @@ export interface components {
         };
         ProjectUpdateInput: {
             archived: boolean;
+            /** @description Come `description`, la modifica sostituisce tutto: senza colore o con `null` lo toglie. */
+            color?: string | null;
             description?: string | null;
+            /** @description Come `color`. */
+            icon?: string | null;
             name: string;
         };
         PublicBody: {
@@ -20505,6 +20541,14 @@ export interface operations {
                 content?: never;
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29629,7 +29673,7 @@ export interface operations {
                     "application/json": components["schemas"]["Saved"];
                 };
             };
-            /** @description `structure.name_required` */
+            /** @description `structure.name_required`, `project.color_invalid`, `project.icon_invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29708,7 +29752,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `structure.name_required` */
+            /** @description `structure.name_required`, `project.color_invalid`, `project.icon_invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29716,6 +29760,131 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "project_images.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": number[];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "project_images.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `image.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "project_images.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tolta */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: {
                 headers: {

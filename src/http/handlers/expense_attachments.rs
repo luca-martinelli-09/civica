@@ -24,7 +24,7 @@ pub struct AttachmentQuery {
 /// Permesso `ledger.manage`.
 #[utoipa::path(put, path = "/expenses/{expense}/attachment", tag = "ledger", params(("expense" = Uuid, Path), AttachmentQuery),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
-    responses((status = 204), (status = 400, body = ErrorBody)))]
+    responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn update(
     current: CurrentAccount,
     Params(id): Params<Uuid>,
