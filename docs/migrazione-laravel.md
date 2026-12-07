@@ -826,12 +826,18 @@ Branch `feat/media`; spec in `docs/superpowers/specs/2026-12-07-avatar-e-foto-de
   indice unico parziale `media_single_key` (`where collection <> 'files'`).
 - **Trigger al posto delle chiavi esterne**: il proprietario è polimorfico, quindi
   `media_owner_deleted('<modello>')` dopo la cancellazione su ognuna delle sette tabelle toglie
-  le sue righe, anche a catena (la persona, i suoi documenti, i loro file).
+  le sue righe. Non c'è catena: la chiave esterna `person_document_tenant_id_person_id_fkey` non è a
+  cascata, quindi una persona con documenti non si cancella; la pulizia passa dall'anonimizzazione
+  (lo svuotamento del cestino chiama `gdpr::anonymize`).
 - **Lavoro notturno `media-orfani`** (02:30 UTC, `media::sweep_all`): per ogni ente attivo toglie
   dai dischi delle collezioni (`documenti`, `beni`, `spese`, `cose-da-fare`, `foto`) i file senza
   riga in `media` più vecchi di 24 ore (quelli più giovani possono essere di una richiesta in
   corso). Non guarda `immagini`, `esportazioni`, `import`. Copre anche il vecchio shortcut dei
   file di un bene cancellato rimasti sul disco.
+  **Attenzione**: tutti i database di sviluppo condividono `storage/app/private/enti`, e la pulizia
+  cancella ciò che la `media` del proprio database non elenca. Su una copia di `gestionale` (stessi
+  enti) non lanciare mai `ops/dev.sh` né `schedule:work`, a meno che la copia non abbia una sua
+  cartella dei file: toglierebbe i file caricati nel `gestionale` vero dopo la copia.
 - **Fusione delle persone**: se la persona tenuta non ha foto prende una copia di quella del
   doppione (file suo), con `custom_properties = {"merge_id": …}`; l'annullamento della fusione
   toglie la copia ritrovandola da lì.

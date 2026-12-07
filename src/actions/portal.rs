@@ -10,6 +10,7 @@
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::media::Collection;
 use crate::error::AppError;
 use crate::sql::Fetch as _;
 
@@ -33,18 +34,21 @@ pub async fn family(me: Uuid) -> Result<Vec<PortalPerson>, AppError> {
     // SQL: la persona e i suoi minori in un `union all`, con le tutele valide oggi
     Ok(crate::sql::query(
         "select p.id, p.first_name, p.last_name, 'self' as relation, true as can_pay, true as can_enroll,
-                (select '/api/portal/people/' || p.id || '/photo?v=' || m.id from media m where m.model_type = 'person'
-                  and m.model_id = p.id and m.collection = 'photo' order by m.created_at desc limit 1) as photo_url
+                (select '/api/portal/people/' || p.id || '/photo?v=' || m.id from media m where m.model_type = $2
+                  and m.model_id = p.id and m.collection = $3 order by m.created_at desc limit 1) as photo_url
          from person p where p.id = $1
          union all
          select w.id, w.first_name, w.last_name, 'ward', g.can_pay, g.can_enroll,
-                (select '/api/portal/people/' || w.id || '/photo?v=' || m.id from media m where m.model_type = 'person'
-                  and m.model_id = w.id and m.collection = 'photo' order by m.created_at desc limit 1) as photo_url
+                (select '/api/portal/people/' || w.id || '/photo?v=' || m.id from media m where m.model_type = $2
+                  and m.model_id = w.id and m.collection = $3 order by m.created_at desc limit 1) as photo_url
          from guardianship g join person w on w.tenant_id = g.tenant_id and w.id = g.ward_id
          where g.guardian_id = $1 and g.can_view and w.deleted_at is null
            and g.valid_from <= (now() at time zone 'Europe/Rome')::date and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date)",
     )
-    .bind(me).all()
+    .bind(me)
+    .bind(Collection::PersonPhoto.model_type())
+    .bind(Collection::PersonPhoto.name())
+    .all()
     .await?)
 }
 

@@ -607,7 +607,8 @@ end $$;"#,
             table.text("collection");
             table.text("file_name");
             table.text("content_type");
-            // nulli solo nei giustificativi delle spese caricati prima che li avessero
+            // size_bytes nulla nei giustificativi delle spese caricati prima che la avessero; sha256 nulla anche
+            // nei file di beni e cose da fare copiati dalle tabelle vecchie
             table.integer("size_bytes").nullable();
             table.text("sha256").nullable();
             // i byte sono cifrati anche con la chiave del documento particolare (art. 9)

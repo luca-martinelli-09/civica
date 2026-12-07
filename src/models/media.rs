@@ -28,8 +28,9 @@ pub struct Media {
     pub collection: String,
     pub file_name: String,
     pub content_type: String,
-    /// Nulla solo nei giustificativi delle spese caricati prima che si contasse.
+    /// Nulla nei giustificativi delle spese caricati prima che si contasse.
     pub size_bytes: Option<i32>,
+    /// Nulla anche nei file di beni e cose da fare copiati dalle tabelle vecchie.
     pub sha256: Option<String>,
     /// I byte sono cifrati anche con la chiave del documento particolare (art. 9).
     #[default]

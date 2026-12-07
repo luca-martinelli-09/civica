@@ -385,8 +385,11 @@ pub async fn sweep_older_than(age: Duration) -> laravel::Result<usize> {
         .collect();
     let limit = SystemTime::now() - age;
     let mut removed = 0;
-    for c in Collection::ALL {
-        let dir = format!("enti/{tenant}/{}", c.disk());
+    let mut disks: Vec<&str> = Collection::ALL.iter().map(|c| c.disk()).collect();
+    disks.sort_unstable();
+    disks.dedup();
+    for disk in disks {
+        let dir = format!("enti/{tenant}/{disk}");
         let files: Vec<String> = laravel::storage::all_files(&dir)?.try_collect().await?;
         for path in files {
             if known.contains(&path) {

@@ -2,6 +2,13 @@
 -- schema del branch feat/media, tenendo i dati. Serve al database di sviluppo `gestionale`, che non
 -- si ricostruisce perché ha dati veri.
 --
+-- ATTENZIONE: la pulizia notturna (`media::sweep`, lanciata da `schedule:work`, cioè da
+-- `ops/dev.sh`, dopo le 02:30) cancella ogni file in `storage/app/private/enti/<ente>/<disco>` che
+-- la tabella `media` del SUO database non elenca, e tutti i database di sviluppo condividono quella
+-- cartella. Su una copia di `gestionale` (stessi enti, banda-sona) non lanciare mai `ops/dev.sh` né
+-- `schedule:work`, a meno che la copia non abbia una sua cartella dei file: toglierebbe i file
+-- caricati nel `gestionale` vero dopo la copia.
+--
 -- Come si usa (solo con l'ok dell'utente, dopo un backup e una prova su una copia del backup):
 --   psql postgres://app_owner:…@127.0.0.1:5434/<database> -v ON_ERROR_STOP=1 -f ops/dev-db-media.sql
 -- Gira come `app_owner` (proprietario delle tabelle), in una sola transazione: un errore annulla
@@ -16,7 +23,7 @@
 --   i permessi per `app_user`;
 -- - le righe di `person_document_file`, `asset_file`, `task_file` passano in `media` con lo stesso
 --   `id`, `path`, `size_bytes`, `sha256` (dove c'era), `encrypted`, chi e quando; quelle di
---   `expense_attachment` (senza `id`) con un `id` nuovo, dimensione e impronta nulle e `created_at`
+--   `expense_attachment` (senza `id`) con un `id` nuovo, dimensione e impronta nulle (nulla è anche l'impronta dei file di beni e cose da fare, che le tabelle vecchie non avevano) e `created_at`
 --   di adesso; `custom_properties` è `{}`. Poi le quattro tabelle si tolgono;
 -- - `project.color`, `project.icon` e il vincolo `project_color_check` (0008). Le due colonne
 --   finiscono in fondo alla tabella: è l'unica differenza dallo schema creato da zero (confronto
@@ -154,7 +161,9 @@ do $$ begin
     end if;
     if to_regclass('expense_attachment') is not null then
         insert into media (tenant_id, model_type, model_id, collection, file_name, content_type, path)
-        select tenant_id, 'expense', expense_id, 'attachment', file_name, content_type, path
+        -- il nome vecchio non aveva limiti, `media_file_name_check` vuole 1..200 caratteri
+        select tenant_id, 'expense', expense_id, 'attachment',
+               left(coalesce(nullif(btrim(file_name), ''), 'allegato'), 200), content_type, path
         from expense_attachment;
     end if;
 end $$;

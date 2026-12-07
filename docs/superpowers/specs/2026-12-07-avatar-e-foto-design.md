@@ -74,7 +74,10 @@ sul disco restano validi.
 
 **Quando sparisce il proprietario.** Non c'è una chiave esterna verso un modello qualunque:
 quando si cancella una riga che ha media, un trigger toglie le sue righe di `media` (come faceva
-il `cascade` delle tabelle vecchie, anche a catena: la persona, i suoi documenti, i loro file).
+il `cascade` delle tabelle vecchie). Non c'è una catena dalla persona: la chiave esterna
+`person_document_tenant_id_person_id_fkey` non è a cascata, quindi una persona con documenti non
+si cancella; la pulizia passa dall'anonimizzazione (lo svuotamento del cestino chiama
+`gdpr::anonymize`).
 Il codice che toglie un file lo cancella subito dal disco; i file rimasti senza riga (per una
 cancellazione a catena, o già orfani oggi) li toglie un lavoro notturno, solo se più vecchi di un
 giorno, così non tocca un file appena caricato da una richiesta ancora in corso.

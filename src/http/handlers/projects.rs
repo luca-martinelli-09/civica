@@ -123,8 +123,8 @@ pub async fn index(
     // SQL: conteggi per categoria dello stato e scadenze in un solo passaggio
     let rows = crate::sql::query(
         "select p.id, p.name, p.description, p.color, p.icon, p.archived_at is not null as archived,
-                (select m.id from media m where m.model_type = 'project' and m.model_id = p.id
-                   and m.collection = 'avatar' order by m.created_at desc limit 1) as image_id,
+                (select m.id from media m where m.model_type = $2 and m.model_id = p.id
+                   and m.collection = $3 order by m.created_at desc limit 1) as image_id,
                 count(*) filter (where s.category = 'open') as open_count,
                 count(*) filter (where s.category = 'waiting') as waiting_count,
                 count(*) filter (where s.category <> 'closed' and t.due_on < (now() at time zone 'Europe/Rome')::date) as overdue_count
@@ -135,6 +135,8 @@ pub async fn index(
          group by p.tenant_id, p.id order by lower(p.name), p.id",
     )
     .bind(q.archived.unwrap_or(false))
+    .bind(Collection::ProjectAvatar.model_type())
+    .bind(Collection::ProjectAvatar.name())
     .all::<SummaryRow>()
     .await?;
     Ok(Json(

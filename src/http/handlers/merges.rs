@@ -267,9 +267,11 @@ pub async fn undo(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
     // la copia della foto fatta dalla fusione, che l'audit non vede
     // SQL: le copie segnate con l'id della fusione
     let copies: Vec<Uuid> = crate::sql::query(
-        "select id from media where model_type = 'person' and collection = 'photo' and custom_properties->>'merge_id' = $1",
+        "select id from media where model_type = $2 and collection = $3 and custom_properties->>'merge_id' = $1",
     )
     .bind(id.to_string())
+    .bind(Collection::PersonPhoto.model_type())
+    .bind(Collection::PersonPhoto.name())
     .scalar_all()
     .await?;
     for copy in copies {

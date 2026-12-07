@@ -57,8 +57,9 @@ handler di oggi restano con lo stesso contratto, cambiando solo dove leggono e s
 
 ## Review Focus
 
-1. Cancellazione a catena: togliere una persona con un documento che ha il file → nessuna riga
-   di `media` resta con quel `model_id` (trigger su `person_document`, non solo su `person`).
+1. Cancellazione del proprietario: togliere un documento che ha il file → nessuna riga di `media`
+   resta con quel `model_id` (trigger su `person_document`). Una persona con documenti non si
+   cancella (FK non a cascata): la pulizia passa dall'anonimizzazione.
 2. Collezione da un file sola: due caricamenti di fila sullo stesso documento → una riga, il
    file vecchio tolto dal disco; l'indice unico parziale rifiuta una seconda riga scritta a mano.
 3. Lo stesso `id` di un media usato con un altro proprietario (`/assets/{a}/files/{id di un file

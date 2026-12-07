@@ -10,6 +10,7 @@ use laravel::db::{self, col};
 use laravel::model::create;
 
 use crate::actions::ledger::{classify, invalid};
+use crate::actions::media::Collection;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::models::{self, LedgerPolicy};
@@ -75,9 +76,9 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Expense>
         .left_join(
             "media as x",
             col("x.tenant_id").eq(col("e.tenant_id"))
-                & col("x.model_type").eq("expense")
+                & col("x.model_type").eq(Collection::ExpenseAttachment.model_type())
                 & col("x.model_id").eq(col("e.id"))
-                & col("x.collection").eq("attachment"),
+                & col("x.collection").eq(Collection::ExpenseAttachment.name()),
         )
         .select(("e.id", db::raw!("x.id is not null").alias("has_attachment")))
         .order_by(col("e.paid_on").desc())
