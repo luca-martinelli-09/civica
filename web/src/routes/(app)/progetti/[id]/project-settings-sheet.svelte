@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import IconPicker from '#lib/components/app/icon-picker.svelte';
@@ -25,8 +26,12 @@
 	let icon = $state<string | null>(null);
 	let error = $state<string | null>(null);
 
+	// si semina solo all'apertura: invalidateAll() dopo l'immagine non deve sovrascrivere le modifiche
 	$effect(() => {
 		if (!open) return;
+		untrack(() => seed());
+	});
+	const seed = () => {
 		[name, description, archived, color, icon, error] = [
 			project.name,
 			project.description ?? '',
@@ -35,7 +40,7 @@
 			project.icon ?? null,
 			null
 		];
-	});
+	};
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
@@ -104,8 +109,8 @@
 						</div>
 					</Field.Field>
 					<Field.Field>
-						<Field.FieldLabel>{m.projects_icon()}</Field.FieldLabel>
-						<IconPicker bind:value={icon} />
+						<Field.FieldLabel id="project-icon">{m.projects_icon()}</Field.FieldLabel>
+						<IconPicker labelledby="project-icon" bind:value={icon} />
 					</Field.Field>
 					<Field.Field orientation="horizontal">
 						<Switch id="project-archived" bind:checked={archived} />
@@ -116,7 +121,7 @@
 			</form>
 			<section class="flex flex-col gap-3" aria-labelledby="project-image">
 				<h3 id="project-image" class="text-sm font-medium">{m.projects_image()}</h3>
-				<ProjectAvatar {project} size={64} />
+				<ProjectAvatar {project} size={64} label={project.name} />
 				<SquareImageInput
 					hasImage={!!project.image_url}
 					onchange={sendImage}

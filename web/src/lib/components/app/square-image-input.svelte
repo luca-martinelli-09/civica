@@ -21,6 +21,7 @@
 		removeLabel?: string;
 	} = $props();
 
+	let input = $state<HTMLInputElement>();
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 
@@ -31,19 +32,21 @@
 		const bitmap = await createImageBitmap(file);
 		const side = Math.min(bitmap.width, bitmap.height);
 		const canvas = Object.assign(document.createElement('canvas'), { width: SIDE, height: SIDE });
-		canvas
-			.getContext('2d')!
-			.drawImage(
-				bitmap,
-				(bitmap.width - side) / 2,
-				(bitmap.height - side) / 2,
-				side,
-				side,
-				0,
-				0,
-				SIDE,
-				SIDE
-			);
+		const ctx = canvas.getContext('2d')!;
+		// sfondo bianco: il JPEG non ha trasparenza e un PNG trasparente verrebbe nero
+		ctx.fillStyle = '#fff';
+		ctx.fillRect(0, 0, SIDE, SIDE);
+		ctx.drawImage(
+			bitmap,
+			(bitmap.width - side) / 2,
+			(bitmap.height - side) / 2,
+			side,
+			side,
+			0,
+			0,
+			SIDE,
+			SIDE
+		);
 		bitmap.close();
 		// WebP se il browser lo sa scrivere, altrimenti JPEG; la qualità scende finché sta nel limite
 		let type = 'image/webp';
@@ -80,17 +83,16 @@
 
 <div class="flex flex-col gap-2">
 	<div class="flex flex-wrap gap-2">
-		<Button variant="outline" disabled={busy} class="relative">
-			{label}
-			<input
-				type="file"
-				accept="image/*"
-				class="absolute inset-0 cursor-pointer opacity-0"
-				aria-label={label}
-				disabled={busy}
-				onchange={pick}
-			/>
-		</Button>
+		<Button variant="outline" disabled={busy} onclick={() => input?.click()}>{label}</Button>
+		<input
+			bind:this={input}
+			type="file"
+			accept="image/*"
+			class="hidden"
+			tabindex="-1"
+			aria-hidden="true"
+			onchange={pick}
+		/>
 		{#if hasImage}
 			<Button variant="ghost" disabled={busy} onclick={() => run(onremove)}>{removeLabel}</Button>
 		{/if}

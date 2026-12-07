@@ -11,8 +11,10 @@
 		/** Lato in pixel. */
 		size?: number;
 		class?: string;
+		/** Testo alternativo: solo dove accanto non c'è già il nome. */
+		label?: string;
 	};
-	let { project, size = 40, class: className = '' }: Props = $props();
+	let { project, size = 40, class: className = '', label }: Props = $props();
 
 	// tinte scure: il bianco sopra resta leggibile
 	const PALETTE = [
@@ -35,7 +37,7 @@
 {#if project.image_url}
 	<img
 		src={project.image_url}
-		alt=""
+		alt={label ?? ''}
 		width={size}
 		height={size}
 		class="shrink-0 rounded-lg object-cover {className}"
@@ -44,7 +46,9 @@
 	/>
 {:else}
 	<span
-		aria-hidden="true"
+		role={label ? 'img' : undefined}
+		aria-label={label}
+		aria-hidden={label ? undefined : true}
 		class="inline-flex shrink-0 items-center justify-center rounded-lg font-semibold text-white {className}"
 		style:width="{size}px"
 		style:height="{size}px"
