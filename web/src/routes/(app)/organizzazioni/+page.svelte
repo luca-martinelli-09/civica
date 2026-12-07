@@ -6,6 +6,7 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import InvoicesSheet from './invoices-sheet.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -94,6 +95,7 @@
 			<ul class="flex flex-col divide-y">
 				{#each data.organizations as o (o.id)}
 					<li class="flex items-center gap-3 py-3">
+						<PersonAvatar person={o} />
 						<div class="flex min-w-0 flex-1 flex-col">
 							<a
 								class="font-medium underline-offset-4 hover:underline"

@@ -3223,6 +3223,8 @@
 	"projects_image_choose": "Choose image",
 	"projects_image_remove": "Remove image",
 	"projects_color_auto": "Automatic",
+	"photo_choose": "Choose photo",
+	"photo_remove": "Remove photo",
 	"projects_name": "Name",
 	"projects_archived": "Archived",
 	"projects_statuses": "Statuses",

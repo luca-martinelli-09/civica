@@ -1,3 +1,20 @@
+<script lang="ts" module>
+	// tinte scure: il bianco sopra resta leggibile
+	const PALETTE = [
+		'#2563eb',
+		'#7c3aed',
+		'#be185d',
+		'#b91c1c',
+		'#c2410c',
+		'#15803d',
+		'#0f766e',
+		'#475569'
+	];
+	/** Il colore che il progetto ha finché non ne sceglie uno: dipende dal nome. */
+	export const fallback = (name: string) =>
+		PALETTE[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % PALETTE.length];
+</script>
+
 <script lang="ts">
 	import { PROJECT_ICONS } from '#lib/project-icons.js';
 
@@ -15,20 +32,6 @@
 		label?: string;
 	};
 	let { project, size = 40, class: className = '', label }: Props = $props();
-
-	// tinte scure: il bianco sopra resta leggibile
-	const PALETTE = [
-		'#2563eb',
-		'#7c3aed',
-		'#be185d',
-		'#b91c1c',
-		'#c2410c',
-		'#15803d',
-		'#0f766e',
-		'#475569'
-	];
-	const fallback = (name: string) =>
-		PALETTE[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % PALETTE.length];
 
 	const color = $derived(project.color ?? fallback(project.name));
 	const Icon = $derived(project.icon ? PROJECT_ICONS[project.icon] : undefined);

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import PhotoField from '#lib/components/app/photo-field.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -35,6 +36,8 @@
 	<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{o.name}</h1>
 	{#if o.kind}<div class="text-muted-foreground">{o.kind}</div>{/if}
 </header>
+
+<PhotoField subject={o} path="/organizations/{o.id}/photo" />
 
 <div class="grid max-w-4xl gap-4 md:grid-cols-2">
 	{#if identity.length > 0}

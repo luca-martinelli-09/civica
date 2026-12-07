@@ -9,6 +9,7 @@
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { api, ApiError } from '#lib/api.js';
+	import PhotoField from '#lib/components/app/photo-field.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -140,6 +141,11 @@
 		</div>
 	{/if}
 </header>
+
+<PhotoField
+	subject={p}
+	path={p.deleted_at || p.merged_into_person_id ? undefined : `/persons/${p.id}/photo`}
+/>
 
 {#if data.checks.length > 0}
 	<Alert.Root class="max-w-4xl">

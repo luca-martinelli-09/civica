@@ -1,6 +1,7 @@
 <script lang="ts">
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import PhotoField from '#lib/components/app/photo-field.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -53,6 +54,8 @@
 <svelte:head><title>{d.person.first_name} {d.person.last_name}</title></svelte:head>
 
 <h1 class="text-2xl font-[650] tracking-[-0.02em]">{d.person.first_name} {d.person.last_name}</h1>
+
+<PhotoField subject={d.person} path="/portal/people/{d.person.id}/photo" />
 
 {#each data.cards as card (card.code)}
 	<Card.Root>

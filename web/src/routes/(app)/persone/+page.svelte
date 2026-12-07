@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import ExportLink from '#lib/components/app/export-link.svelte';
+	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import DocumentLight from '#lib/components/person/document-light.svelte';
 	import DataTable, { type Column } from '#lib/components/data-table/data-table.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -62,12 +63,15 @@
 >
 	{#snippet cell(person, column)}
 		{#if column.key === 'name'}
-			<a
-				class="font-medium underline-offset-4 hover:underline"
-				href={resolve('/(app)/persone/[id]', { id: person.id })}
-				>{person.last_name} {person.first_name}</a
-			>
-			<DocumentLight light={person.document_light} />
+			<div class="flex items-center gap-2">
+				<PersonAvatar {person} size={28} />
+				<a
+					class="font-medium underline-offset-4 hover:underline"
+					href={resolve('/(app)/persone/[id]', { id: person.id })}
+					>{person.last_name} {person.first_name}</a
+				>
+				<DocumentLight light={person.document_light} />
+			</div>
 		{:else if column.key === 'birth_date'}
 			{person.birth_date ? date.format(new Date(person.birth_date)) : ''}
 		{:else if column.key === 'tax_code'}

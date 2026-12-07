@@ -5,6 +5,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import ConductCard from './conduct-card.svelte';
 	import EngagementsCard from './engagements-card.svelte';
+	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import FamilyActions from './family-actions.svelte';
 	import LoansCard from './loans-card.svelte';
 	import PreferencesCard from './preferences-card.svelte';
@@ -32,6 +33,7 @@
 					href={resolve('/portale/persona/[id]', { id: p.id })}
 					class="flex min-h-14 items-center gap-3 px-4 py-3 outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
 				>
+					<PersonAvatar person={p} size={40} />
 					<span class="flex-1">
 						<span class="block font-medium">{p.first_name} {p.last_name}</span>
 						<span class="text-sm text-muted-foreground">

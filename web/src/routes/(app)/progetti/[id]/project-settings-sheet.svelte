@@ -3,7 +3,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import IconPicker from '#lib/components/app/icon-picker.svelte';
-	import ProjectAvatar from '#lib/components/app/project-avatar.svelte';
+	import ProjectAvatar, { fallback } from '#lib/components/app/project-avatar.svelte';
 	import SquareImageInput from '#lib/components/app/square-image-input.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -98,7 +98,7 @@
 								id="project-color"
 								type="color"
 								class="h-9 w-14 cursor-pointer rounded-md border bg-transparent p-1"
-								value={color ?? '#2563eb'}
+								value={color ?? fallback(name)}
 								oninput={(e) => (color = e.currentTarget.value.toLowerCase())}
 							/>
 							{#if color}
