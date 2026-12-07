@@ -805,3 +805,53 @@ Branch `feat/standard-laravel-rust` (da main f67ed36). Spec in
   (istanti UTC, elementi degli array, mesi e giorni, estremi dei periodi, IP, `dtstart`), `migrate`
   senza nulla da fare. Si applica a `gestionale` solo con l'ok dell'utente, dopo un backup e una
   prova sulla copia del backup.
+
+## Media: allegati, avatar dei progetti e foto (7/12/2026)
+
+Branch `feat/media`; spec in `docs/superpowers/specs/2026-12-07-avatar-e-foto-design.md`.
+
+- **Una tabella `media`** (in `0010_comunicazioni_e_dati`) per tutti i file legati a una riga, alla
+  maniera di spatie/laravel-medialibrary: `model_type`/`model_id` del proprietario, `collection`,
+  nome, tipo, dimensione, `sha256`, `encrypted` (la seconda cifratura dei documenti particolari),
+  `custom_properties` (oggetto JSON, `{}` se vuoto), `path` sul disco dell'ente, chi e quando.
+  Prende il posto di `person_document_file` (0003), `expense_attachment` (0005), `task_file`
+  (0008) e `asset_file` (0009), tolte dai loro file. Fuori dall'audit, come le quattro di prima
+  (i byte non vanno nel registro); RLS `tenant_isolation` con FORCE come le altre tabelle.
+- **Collezioni dichiarate nel codice** (`Collection` in `src/actions/media.rs`, come
+  `registerMediaCollections`): per ognuna modello, nome, uno o più file, tipi e dimensione ammessi,
+  disco. `person_document`·`file`, `asset`·`files`, `expense`·`attachment`, `task`·`files`
+  (allegati di prima, stessi indirizzi e regole), `project`·`avatar`, `person`·`photo`,
+  `organization`·`photo` (immagini PNG/JPEG/WebP fino a 512 KB, `image.invalid`). Il database
+  tiene le coppie ammesse (`media_collection_check`) e un solo file nelle collezioni da uno:
+  indice unico parziale `media_single_key` (`where collection <> 'files'`).
+- **Trigger al posto delle chiavi esterne**: il proprietario è polimorfico, quindi
+  `media_owner_deleted('<modello>')` dopo la cancellazione su ognuna delle sette tabelle toglie
+  le sue righe, anche a catena (la persona, i suoi documenti, i loro file).
+- **Lavoro notturno `media-orfani`** (02:30 UTC, `media::sweep_all`): per ogni ente attivo toglie
+  dai dischi delle collezioni (`documenti`, `beni`, `spese`, `cose-da-fare`, `foto`) i file senza
+  riga in `media` più vecchi di 24 ore (quelli più giovani possono essere di una richiesta in
+  corso). Non guarda `immagini`, `esportazioni`, `import`. Copre anche il vecchio shortcut dei
+  file di un bene cancellato rimasti sul disco.
+- **Fusione delle persone**: se la persona tenuta non ha foto prende una copia di quella del
+  doppione (file suo), con `custom_properties = {"merge_id": …}`; l'annullamento della fusione
+  toglie la copia ritrovandola da lì.
+- **Formato 3**: `crate::support::EXPORT_FORMAT` passa a 3 (backup dell'ente e configurazione):
+  le tabelle cambiano, i backup in formato 2 si rifiutano (`backup.format_obsolete`), taglio netto
+  senza convertitore come per il formato 2.
+- **Perché non `brand_asset`**: lì i file sono per impronta, condivisi e immutabili (restano per i
+  documenti emessi), mentre una foto tolta deve sparire davvero. `brand_asset`, esportazioni e
+  file da importare restano come sono: non sono file di una riga.
+- **Progetti**: `project.color` (`#rrggbb` minuscolo, `project_color_check`) e `project.icon`
+  (solo i nomi di `ICONS` in `src/actions/project_avatar.rs`), in `0008_organi_e_staff`.
+- **Database di sviluppo**: `ops/dev-db-media.sql` converte un database delle migrazioni di main
+  tenendo i dati (in una transazione, come `app_owner`, rilanciabile): crea `media` come le
+  migrazioni, copia le righe delle quattro tabelle con lo stesso `id` e lo stesso `path` (i
+  giustificativi delle spese, che non avevano `id`, ne prendono uno nuovo, con dimensione e
+  impronta nulle), toglie le quattro tabelle e aggiunge colore e icona dei progetti. Precondizione:
+  nessuna riga con i byte ancora in una colonna `bytea` (`path` nullo): altrimenti lo script si
+  ferma, e va prima lanciato `files:from-database` dal codice di main (su questo branch il comando
+  non conosce più le quattro tabelle). Provato su un database costruito dalle migrazioni di main
+  con righe in tutte e quattro le tabelle: schema uguale a quello delle migrazioni salvo la
+  posizione di `color`/`icon` (in fondo a `project`), righe uguali, RLS, FORCE, trigger e permessi
+  come nel database delle migrazioni, `migrate` senza nulla da fare. Si applica a `gestionale` solo con l'ok
+  dell'utente, dopo un backup e una prova sulla copia del backup.
