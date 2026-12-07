@@ -29,10 +29,44 @@ where
                 .get(header::CONTENT_TYPE)
                 .and_then(|v| v.to_str().ok()),
         )?;
+        // Laravel legge un corpo che non è un oggetto (`"x"`, `[]`) come un input vuoto: con i campi
+        // tutti facoltativi la richiesta passerebbe e azzererebbe i valori
+        let (parts, body) = req.into_parts();
+        let bytes = axum::body::Bytes::from_request(
+            axum::http::Request::from_parts(parts.clone(), body),
+            state,
+        )
+        .await
+        .map_err(|e| laravel::abort_with(e.status(), "request.invalid"))?;
+        if !bytes.is_empty()
+            && !serde_json::from_slice::<serde_json::Value>(&bytes).is_ok_and(|v| v.is_object())
+        {
+            return Err(laravel::abort_with(
+                StatusCode::BAD_REQUEST,
+                "request.invalid",
+            ));
+        }
+        let req = axum::http::Request::from_parts(parts, Body::from(bytes));
         let laravel::prelude::Valid(input) =
             laravel::prelude::Valid::<T>::from_request(req, state).await?;
         Ok(Self(input))
     }
+}
+
+/// Il corpo di una rotta che riceve un elenco: un array JSON, mai un oggetto (che `request.json()`
+/// di Laravel leggerebbe come elenco vuoto, cioè "togli tutto").
+pub fn json_list<T: laravel::validation::FromInput>(
+    request: &laravel::http::Request,
+) -> laravel::Result<Vec<T>> {
+    require_json(request.header("content-type"))?;
+    let raw: serde_json::Value = request.json()?;
+    if !raw.is_array() {
+        return Err(laravel::abort_with(
+            StatusCode::BAD_REQUEST,
+            "request.invalid",
+        ));
+    }
+    request.json()
 }
 
 /// La query validata, come `Query` di Laravel, ma severa come era `Query` di axum: un valore che

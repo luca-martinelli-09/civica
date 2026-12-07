@@ -4,8 +4,7 @@
 use axum::body::Bytes;
 use laravel::http::NoContent;
 use laravel::model::{row, update};
-use laravel::prelude::{Authorizable as _, Params};
-use uuid::Uuid;
+use laravel::prelude::Authorizable as _;
 
 use crate::actions::branding::store_image;
 use crate::auth::CurrentAccount;
@@ -45,8 +44,9 @@ pub async fn update(
     security(("session" = [])), responses((status = 204, description = "Tolto")))]
 pub async fn destroy(
     current: CurrentAccount,
-    Params(id): Params<Uuid>,
+    entity: crate::models::LegalEntity,
 ) -> laravel::Result<NoContent> {
+    let id = entity.id;
     current.authorize(LegalEntityPolicy::manage, ()).await?;
     update!(Saved::query().filter(Saved::legal_entity_id.eq(id)) {
         logo_sha256: None::<String>,

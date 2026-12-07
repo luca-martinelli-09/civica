@@ -3,8 +3,7 @@
 use crate::sql::Fetch as _;
 use laravel::db::{self, col, values};
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Authorizable as _, Params, Request};
-use uuid::Uuid;
+use laravel::prelude::{Authorizable as _, Request};
 
 use crate::actions::checkin::invalid;
 use crate::auth::CurrentAccount;
@@ -53,12 +52,12 @@ pub async fn index(
     responses((status = 204), (status = 400, body = ErrorBody, description = "`space.invalid` (con `detail`)")))]
 pub async fn update(
     current: CurrentAccount,
-    Params(space): Params<Uuid>,
+    space: crate::models::Space,
     request: Request,
 ) -> laravel::Result<NoContent> {
+    let space = space.id;
     // il corpo è un elenco: niente `Valid`
-    crate::http::require_json(request.header("content-type"))?;
-    let input: Vec<CheckinListInput> = request.json()?;
+    let input: Vec<CheckinListInput> = crate::http::json_list(&request)?;
     current.authorize(SpacePolicy::manage, ()).await?;
     let codes: Vec<&str> = input.iter().map(|l| l.code.as_str()).collect();
     let used: Option<String> = db::table("checkin_list as l")

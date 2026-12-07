@@ -1,8 +1,7 @@
 //! Il listino di un'offerta.
 
 use laravel::http::{Json, NoContent};
-use laravel::prelude::{Authorizable as _, Params, Request};
-use uuid::Uuid;
+use laravel::prelude::{Authorizable as _, Request};
 
 use crate::actions::prices::{OfferPrice, prices_of, save_prices};
 use crate::auth::CurrentAccount;
@@ -29,12 +28,12 @@ pub async fn index(
               (status = 409, body = ErrorBody, description = "`price.in_use`: voce già addebitata")))]
 pub async fn update(
     current: CurrentAccount,
-    Params(offer): Params<Uuid>,
+    offer: crate::models::Offer,
     request: Request,
 ) -> laravel::Result<NoContent> {
+    let offer = offer.id;
     // il corpo è un elenco: niente `Valid`
-    crate::http::require_json(request.header("content-type"))?;
-    let prices: Vec<OfferPrice> = request.json()?;
+    let prices: Vec<OfferPrice> = crate::http::json_list(&request)?;
     current.authorize(PricePolicy::manage, ()).await?;
     save_prices(&current.tenant.default_locale, offer, &prices).await?;
     Ok(NoContent)

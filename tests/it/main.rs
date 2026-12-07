@@ -68,6 +68,7 @@ mod ruoli_limitati;
 mod safeguarding;
 mod schema;
 mod soci;
+mod sonda;
 mod spazi;
 mod sso;
 mod struttura;
