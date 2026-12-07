@@ -88,9 +88,8 @@ pub async fn store(
 
 /// Il file e la sua cosa da fare, per chi ci lavora (un id di un altro modello non è un file).
 async fn find(current: &CurrentAccount, id: Uuid) -> Result<(models::Media, Uuid), AppError> {
-    let m = models::Media::find(id).await?.ok_or(AppError::NotFound)?;
+    let m = media::find_by_id(Collection::TaskFiles, id).await?;
     let task = m.model_id;
-    let m = media::find(Collection::TaskFiles, task, id).await?;
     ensure_work(current, task).await?;
     Ok((m, task))
 }

@@ -86,10 +86,9 @@ pub async fn store(
     Ok(Created(Saved { id: file.id }))
 }
 
-/// Il file del bene `asset_file` (un id di un altro modello non è un file del bene).
+/// Il file del bene (un id di un altro modello non è un file del bene).
 async fn find(id: Uuid) -> Result<models::Media, AppError> {
-    let m = models::Media::find(id).await?.ok_or(AppError::NotFound)?;
-    media::find(Collection::AssetFiles, m.model_id, id).await
+    media::find_by_id(Collection::AssetFiles, id).await
 }
 
 /// Il file, da vedere nel browser. Permesso `person.read`.

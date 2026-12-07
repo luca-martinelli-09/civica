@@ -719,7 +719,16 @@ async fn foto_e_fattura_del_clarinetto(app: laravel::Application) {
         &ctx,
         &c,
         "GET",
-        &format!("/api/task-files/{}", files[1]["id"].as_str().unwrap()),
+        &format!("/api/task-files/{}", files[0]["id"].as_str().unwrap()),
+        None,
+    )
+    .await;
+    assert_eq!(other.status, axum::http::StatusCode::NOT_FOUND);
+    let other = call(
+        &ctx,
+        &c,
+        "DELETE",
+        &format!("/api/task-files/{}", files[0]["id"].as_str().unwrap()),
         None,
     )
     .await;

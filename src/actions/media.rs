@@ -237,6 +237,20 @@ pub async fn find(c: Collection, owner: Uuid, id: Uuid) -> Result<Media, AppErro
         .ok_or(AppError::NotFound)
 }
 
+/// Un file della collezione dal solo id, di qualunque proprietario del modello: per gli
+/// indirizzi `/asset-files/{id}`; di un'altra collezione o modello non esiste.
+pub async fn find_by_id(c: Collection, id: Uuid) -> Result<Media, AppError> {
+    Media::query()
+        .filter(
+            col("model_type").eq(c.model_type())
+                & col("collection").eq(c.name())
+                & col("id").eq(id),
+        )
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)
+}
+
 /// I byte del file, decifrati (anche con la chiave del documento, se serve).
 pub async fn read(m: &Media) -> Result<Vec<u8>, AppError> {
     let c = Collection::of(m).ok_or(AppError::NotFound)?;

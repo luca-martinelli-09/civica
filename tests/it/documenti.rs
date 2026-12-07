@@ -258,8 +258,25 @@ async fn certificato_caricato_cifrato_e_letto(app: laravel::Application) {
     );
     let data = laravel::storage::get(&path).await.unwrap();
     assert!(encrypted && !data.windows(4).any(|w| w == b"%PDF"));
+    let reads = || {
+        tenancy::run(tenant, async || {
+            use app::sql::Fetch as _;
+            app::sql::query(
+                "select count(*) from audit_log where action = 'read' and entity_id = $1::uuid",
+            )
+            .bind(&figlio)
+            .scalar_one::<i64>()
+            .await
+        })
+    };
+    let before = reads().await.unwrap();
     let (status, kind, bytes) =
         file(&ctx, &c, "GET", &format!("/api/documents/{doc}/file"), b"").await;
+    assert_eq!(
+        reads().await.unwrap(),
+        before + 1,
+        "la lettura del particolare è nell'audit"
+    );
     assert_eq!(
         (status, kind.as_str(), bytes.as_slice()),
         (StatusCode::OK, "application/pdf", PDF)
