@@ -53,5 +53,8 @@ pub async fn index(
         .limit(8)
         .get()
         .await?;
-    Ok(Json(people.into_iter().map(PersonRow::from).collect()))
+    let rows = people.into_iter().map(PersonRow::from).collect();
+    Ok(Json(
+        crate::http::handlers::persons::with_photos(rows).await?,
+    ))
 }

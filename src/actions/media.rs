@@ -221,6 +221,9 @@ pub async fn first(c: Collection, owner: Uuid) -> laravel::Result<Option<Media>>
 
 /// L'id dell'ultimo file della collezione di ciascun proprietario, in una sola query (per gli elenchi).
 pub async fn latest_ids(c: Collection, owners: &[Uuid]) -> laravel::Result<HashMap<Uuid, Uuid>> {
+    if owners.is_empty() {
+        return Ok(HashMap::new());
+    }
     // SQL: `distinct on` prende il più recente per proprietario
     let rows: Vec<(Uuid, Uuid)> = crate::sql::query(
         "select distinct on (model_id) model_id, id from media

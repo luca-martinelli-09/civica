@@ -155,6 +155,22 @@ async fn document_lights(people: &[models::Person]) -> laravel::Result<HashMap<U
     Ok(lights)
 }
 
+/// Le righe con l'indirizzo della foto, preso con una sola query.
+pub async fn with_photos(rows: Vec<PersonRow>) -> laravel::Result<Vec<PersonRow>> {
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+    let photos = media::latest_ids(Collection::PersonPhoto, &ids).await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| PersonRow {
+            photo_url: media::versioned(
+                &format!("/api/persons/{}/photo", r.id),
+                photos.get(&r.id).copied(),
+            ),
+            ..r
+        })
+        .collect())
+}
+
 impl From<models::Person> for PersonRow {
     fn from(p: models::Person) -> Self {
         Self {

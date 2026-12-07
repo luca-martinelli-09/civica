@@ -310,6 +310,28 @@ async fn foto_della_persona(app: Application) {
         .find(|r| r["id"] == p.as_str())
         .unwrap();
     assert_eq!(row["photo_url"], first.as_str());
+    // ricerca globale ed elenco dei doppioni portano lo stesso indirizzo
+    let found = get("/api/search?q=gea%20neri".into()).await.body;
+    assert_eq!(found[0]["photo_url"], first.as_str(), "{found}");
+    send(
+        &ctx.app,
+        "POST",
+        &ctx.a,
+        "/api/persons",
+        Some(&c),
+        Some(json!({"first_name": "Gea", "last_name": "Neri"})),
+    )
+    .await;
+    let dups = get("/api/persons/duplicates".into()).await.body;
+    let urls: Vec<&serde_json::Value> = dups
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|d| [&d["a"], &d["b"]])
+        .filter(|r| r["id"] == p.as_str())
+        .map(|r| &r["photo_url"])
+        .collect();
+    assert_eq!(urls, [first.as_str()], "{dups}");
     let (st, cache, body) = image_call(&ctx, &c, "GET", &path, b"").await;
     assert_eq!((st, body.as_slice()), (StatusCode::OK, PNG));
     assert_eq!(

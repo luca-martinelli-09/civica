@@ -57,12 +57,17 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Duplicat
     ).all()
     .await?;
     let ids: Vec<Uuid> = pairs.iter().flat_map(|p| [p.a, p.b]).collect();
-    let people: HashMap<Uuid, PersonRow> = Person::query()
+    let rows = Person::query()
         .filter(Person::id.is_in(&ids))
         .get()
         .await?
         .into_iter()
-        .map(|p| (p.id, PersonRow::from(p)))
+        .map(PersonRow::from)
+        .collect();
+    let people: HashMap<Uuid, PersonRow> = crate::http::handlers::persons::with_photos(rows)
+        .await?
+        .into_iter()
+        .map(|p| (p.id, p))
         .collect();
     Ok(Json(
         pairs
