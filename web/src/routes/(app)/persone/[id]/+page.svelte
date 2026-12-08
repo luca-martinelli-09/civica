@@ -306,7 +306,7 @@
 		<IssuedCard personId={p.id} issued={data.issued} />
 		<GroupsCard groups={data.standingGroups} />
 		<CardsCard cards={data.cards} />
-		<ConsentsCard personId={p.id} consents={data.consents} />
+		<ConsentsCard personId={p.id} consents={data.consents} kinds={data.kinds} />
 		<ChargesCard
 			person={p.id}
 			charges={data.charges}

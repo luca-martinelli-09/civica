@@ -3238,5 +3238,15 @@
 	"projects_waiting_count": "{count} in attesa",
 	"projects_overdue_count": "{count} scadute",
 	"home_tasks_summary": "{overdue} scadute, {waiting} in attesa",
-	"home_tasks_open": "Apri"
+	"home_tasks_open": "Apri",
+	"consent_kinds_title": "Tipi di consenso",
+	"consent_kinds_new": "Nuovo tipo",
+	"consent_kinds_name": "Nome",
+	"consent_kinds_name_hint": "Vuoto: il nome standard",
+	"consent_kinds_required": "Obbligatorio per iscriversi",
+	"consent_kinds_archived": "Archiviato",
+	"consent_kinds_archived_hint": "Non si chiede più nel portale; i consensi già dati restano",
+	"consent_kinds_edit": "Modifica {name}",
+	"error_consent_kind_invalid": "Nome o codice del tipo non validi.",
+	"error_consent_kind_code_taken": "Esiste già un tipo con questo nome."
 }

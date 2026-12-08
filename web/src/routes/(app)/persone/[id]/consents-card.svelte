@@ -7,11 +7,16 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { noticeKinds } from '#lib/notices.js';
+	import { kindName } from '#lib/notices.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { personId, consents }: { personId: string; consents: Schemas['PersonConsent'][] } = $props();
+	let {
+		personId,
+		consents,
+		kinds
+	}: { personId: string; consents: Schemas['PersonConsent'][]; kinds: Schemas['ConsentKind'][] } =
+		$props();
 
 	const statuses: Record<string, () => string> = {
 		missing: m.consent_status_missing,
@@ -68,7 +73,7 @@
 					<li class="flex flex-col gap-1">
 						<div class="flex flex-wrap items-center gap-2">
 							<span class="flex-1 font-medium">
-								{noticeKinds[c.kind]?.() ?? c.kind}
+								{kindName(kinds, c.kind)}
 								<span class="font-normal text-muted-foreground">
 									· {m.notices_version({ version: c.version })}
 								</span>

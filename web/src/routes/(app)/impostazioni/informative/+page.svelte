@@ -14,7 +14,8 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { noticeKinds } from '#lib/notices.js';
+	import { kindName } from '#lib/notices.js';
+	import KindsCard from './kinds-card.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -23,8 +24,8 @@
 
 	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 	const byKind = $derived(
-		Object.keys(noticeKinds)
-			.map((kind) => ({ kind, notices: data.notices.filter((n) => n.kind === kind) }))
+		data.kinds
+			.map(({ code }) => ({ kind: code, notices: data.notices.filter((n) => n.kind === code) }))
 			.filter((g) => g.notices.length > 0)
 	);
 
@@ -108,11 +109,12 @@
 		</Field.Field>
 	{/if}
 	{#if error}<ErrorAlert message={error} />{/if}
+	<KindsCard kinds={data.kinds} />
 
 	{#each byKind as g (g.kind)}
 		<Card.Root>
 			<Card.Header>
-				<Card.Title><h2>{noticeKinds[g.kind]()}</h2></Card.Title>
+				<Card.Title><h2>{kindName(data.kinds, g.kind)}</h2></Card.Title>
 			</Card.Header>
 			<Card.Content>
 				<ul class="flex flex-col divide-y rounded-md border">
@@ -172,10 +174,9 @@
 				<Field.FieldLabel for="notice-kind">{m.cards_kind()}</Field.FieldLabel>
 				<Choice
 					id="notice-kind"
-					items={Object.entries(noticeKinds).map(([code, label]) => ({
-						value: code,
-						label: label()
-					}))}
+					items={data.kinds
+						.filter((k) => !k.archived || k.code === form.kind)
+						.map((k) => ({ value: k.code, label: kindName(data.kinds, k.code) }))}
 					bind:value={form.kind}
 				/>
 			</Field.Field>

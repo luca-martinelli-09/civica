@@ -3238,5 +3238,15 @@
 	"projects_waiting_count": "{count} waiting",
 	"projects_overdue_count": "{count} overdue",
 	"home_tasks_summary": "{overdue} overdue, {waiting} waiting",
-	"home_tasks_open": "Open"
+	"home_tasks_open": "Open",
+	"consent_kinds_title": "Consent types",
+	"consent_kinds_new": "New type",
+	"consent_kinds_name": "Name",
+	"consent_kinds_name_hint": "Empty: the standard name",
+	"consent_kinds_required": "Required to sign up",
+	"consent_kinds_archived": "Archived",
+	"consent_kinds_archived_hint": "No longer asked in the portal; consents already given remain",
+	"consent_kinds_edit": "Edit {name}",
+	"error_consent_kind_invalid": "Invalid type name or code.",
+	"error_consent_kind_code_taken": "A type with this name already exists."
 }

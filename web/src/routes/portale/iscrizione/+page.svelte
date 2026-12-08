@@ -24,21 +24,20 @@
 	let declaration = $state(false);
 
 	// informative dell'entità di ogni offerta scelta: privacy e regolamento da accettare
-	const required = ['privacy', 'regulation'];
-	let notices = $state<Record<string, Schemas['Notice'][]>>({});
+	let notices = $state<Record<string, Schemas['OfferNotice'][]>>({});
 	$effect(() => {
 		for (const plan of Object.values(plans)) {
 			const offer = plan.offer;
 			if (!offer || notices[offer]) continue;
 			notices[offer] = [];
-			api<Schemas['Notice'][]>(`/portal/offers/${offer}/notices`).then((n) => (notices[offer] = n));
+			api<Schemas['OfferNotice'][]>(`/portal/offers/${offer}/notices`).then(
+				(n) => (notices[offer] = n)
+			);
 		}
 	});
 	const ready = $derived(
 		Object.values(plans).every((plan) =>
-			(notices[plan.offer] ?? [])
-				.filter((n) => required.includes(n.kind))
-				.every((n) => plan.answers[n.id])
+			(notices[plan.offer] ?? []).filter((n) => n.required).every((n) => plan.answers[n.id])
 		)
 	);
 
@@ -203,7 +202,7 @@
 								checked={!!plan.answers[n.id]}
 								onCheckedChange={(on) => (plan.answers[n.id] = on)}
 							/>
-							{required.includes(n.kind) ? m.portal_notice_accept() : m.portal_notice_consent()}
+							{n.required ? m.portal_notice_accept() : m.portal_notice_consent()}
 						</label>
 					</div>
 				{/each}

@@ -3238,5 +3238,15 @@
 	"projects_waiting_count": "{count} wartend",
 	"projects_overdue_count": "{count} überfällig",
 	"home_tasks_summary": "{overdue} überfällig, {waiting} wartend",
-	"home_tasks_open": "Öffnen"
+	"home_tasks_open": "Öffnen",
+	"consent_kinds_title": "Einwilligungsarten",
+	"consent_kinds_new": "Neue Art",
+	"consent_kinds_name": "Name",
+	"consent_kinds_name_hint": "Leer: der Standardname",
+	"consent_kinds_required": "Für die Anmeldung erforderlich",
+	"consent_kinds_archived": "Archiviert",
+	"consent_kinds_archived_hint": "Wird im Portal nicht mehr abgefragt; bereits erteilte Einwilligungen bleiben bestehen",
+	"consent_kinds_edit": "{name} bearbeiten",
+	"error_consent_kind_invalid": "Name oder Code der Art ungültig.",
+	"error_consent_kind_code_taken": "Es gibt bereits eine Art mit diesem Namen."
 }
