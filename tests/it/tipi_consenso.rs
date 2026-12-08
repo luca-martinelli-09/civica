@@ -252,3 +252,176 @@ async fn audit_dei_tipi(app: laravel::Application) {
     .unwrap();
     assert_eq!(created, 1);
 }
+
+async fn ente(ctx: &Ctx, c: &str) -> Value {
+    ok(call(
+        ctx,
+        c,
+        "POST",
+        "/api/legal-entities",
+        Some(json!({"code": "banda", "name": "Banda",
+        "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1})),
+    )
+    .await)["id"]
+        .clone()
+}
+
+fn informativa(entity: &Value, kind: &str, version: &str) -> Value {
+    json!({"legal_entity_id": entity, "kind": kind, "version": version, "locale": "it",
+        "title": "Giornali", "body": "Foto sui giornali.",
+        "self_consent_age": 14, "guardian_signature_rule": "one"})
+}
+
+async fn archivia_giornali(ctx: &Ctx, c: &str) {
+    ok(call(
+        ctx,
+        c,
+        "PUT",
+        "/api/consent-kinds/giornali",
+        Some(json!({"name": "Foto sui giornali locali", "required": true, "archived": true})),
+    )
+    .await);
+}
+
+#[laravel::test]
+async fn informative_dei_tipi(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = anna(&ctx).await;
+    let entity = ente(&ctx, &c).await;
+    ok(call(&ctx, &c, "POST", "/api/consent-kinds", Some(giornali())).await);
+    let post = |v: Value| call(&ctx, &c, "POST", "/api/notices", Some(v));
+    let pubblicata = ok(post(informativa(&entity, "giornali", "1")).await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/notices/{pubblicata}/publish"),
+            None
+        )
+        .await
+        .status,
+        204
+    );
+    let bozza = ok(post(informativa(&entity, "giornali", "2")).await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let sconosciuto = post(informativa(&entity, "inesistente", "1")).await;
+    assert_eq!(sconosciuto.body["error"]["code"], "notice.invalid");
+
+    archivia_giornali(&ctx, &c).await;
+    let nuova = post(informativa(&entity, "giornali", "3")).await;
+    assert_eq!(nuova.body["error"]["code"], "notice.invalid");
+    let modifica = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/notices/{bozza}"),
+        Some(informativa(&entity, "giornali", "2")),
+    )
+    .await;
+    assert_eq!(modifica.body["error"]["code"], "notice.invalid");
+    let list = ok(call(&ctx, &c, "GET", "/api/notices", None).await);
+    let v1 = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == pubblicata.as_str())
+        .unwrap();
+    assert_eq!(v1["retired_at"], Value::Null);
+    assert!(v1["published_at"].is_string());
+
+    let bruno = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    let ente_b = ok(send(
+        &ctx.app,
+        "POST",
+        &ctx.b,
+        "/api/legal-entities",
+        Some(&bruno),
+        Some(json!({"code": "coro", "name": "Coro",
+            "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1})),
+    )
+    .await)["id"]
+        .clone();
+    let in_b = send(
+        &ctx.app,
+        "POST",
+        &ctx.b,
+        "/api/notices",
+        Some(&bruno),
+        Some(informativa(&ente_b, "giornali", "1")),
+    )
+    .await;
+    assert_eq!(in_b.body["error"]["code"], "notice.invalid");
+}
+
+#[laravel::test]
+async fn scheda_con_tipo_archiviato(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = anna(&ctx).await;
+    let entity = ente(&ctx, &c).await;
+    ok(call(&ctx, &c, "POST", "/api/consent-kinds", Some(giornali())).await);
+    let n = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/notices",
+        Some(informativa(&entity, "giornali", "1")),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(call(&ctx, &c, "POST", &format!("/api/notices/{n}/publish"), None).await);
+    let mut ids = vec![];
+    for nome in ["Eva", "Ugo"] {
+        ids.push(
+            ok(call(
+                &ctx,
+                &c,
+                "POST",
+                "/api/persons",
+                Some(json!({"first_name": nome, "last_name": "Blu"})),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+    }
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/persons/{}/consents", ids[0]),
+        Some(json!({"notice_id": n, "granted": true, "given_by_person_id": null})),
+    )
+    .await);
+    archivia_giornali(&ctx, &c).await;
+    let scheda = |id: String| {
+        let (ctx, c) = (&ctx, &c);
+        async move { ok(call(ctx, c, "GET", &format!("/api/persons/{id}/consents"), None).await) }
+    };
+    let p1 = scheda(ids[0].clone()).await;
+    let voce = p1
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|k| k["kind"] == "giornali")
+        .unwrap();
+    assert_eq!(voce["history"].as_array().unwrap().len(), 1);
+    let p2 = scheda(ids[1].clone()).await;
+    assert!(
+        p2.as_array()
+            .unwrap()
+            .iter()
+            .all(|k| k["kind"] != "giornali")
+    );
+}

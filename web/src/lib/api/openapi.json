@@ -40226,7 +40226,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`privacy`, `images`, `regulation`, `marketing`, `code_of_conduct`."
+            "description": "Codice del tipo di consenso (`GET /consent-kinds`)."
           },
           "legal_entity_id": {
             "type": "string",

@@ -16,19 +16,11 @@ use crate::error::AppError;
 use crate::models;
 use crate::support::time::to_utc;
 
-const KINDS: [&str; 5] = [
-    "privacy",
-    "images",
-    "regulation",
-    "marketing",
-    "code_of_conduct",
-];
-
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Notice {
     pub id: Uuid,
     pub legal_entity_id: Uuid,
-    /// `privacy`, `images`, `regulation`, `marketing`, `code_of_conduct`.
+    /// Codice del tipo di consenso (`GET /consent-kinds`).
     pub kind: String,
     pub version: String,
     pub locale: String,
@@ -77,12 +69,17 @@ pub struct NoticeInput {
     pub guardian_signature_rule: String,
 }
 
-pub(crate) fn check_notice(n: &NoticeInput) -> Result<(), AppError> {
+pub(crate) async fn check_notice(n: &NoticeInput) -> Result<(), AppError> {
+    // la lingua serve solo al nome del tipo, qui conta il codice
+    let kind_ok = crate::actions::consent_kinds::all("it")
+        .await?
+        .iter()
+        .any(|k| k.code == n.kind && !k.archived);
     let blank = [&n.version, &n.locale, &n.title, &n.body]
         .iter()
         .any(|s| s.trim().is_empty());
     if blank
-        || !KINDS.contains(&n.kind.as_str())
+        || !kind_ok
         || !RULES.contains(&n.guardian_signature_rule.as_str())
         || n.self_consent_age.is_some_and(|a| !(0..=18).contains(&a))
     {
@@ -134,7 +131,7 @@ pub(crate) async fn publish(id: Uuid) -> Result<(), AppError> {
 /// Un'informativa dal file di configurazione: nuova, o bozza da aggiornare, ed eventualmente da
 /// pubblicare. Una versione già pubblicata non cambia: per un testo diverso serve una versione nuova.
 pub(crate) async fn import(n: &NoticeInput, published: bool) -> Result<(), String> {
-    check_notice(n).map_err(|e| e.to_string())?;
+    check_notice(n).await.map_err(|e| e.to_string())?;
     let existing = models::Notice::query()
         .filter(same_version(
             n.legal_entity_id,

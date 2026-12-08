@@ -58,7 +58,7 @@ pub async fn store(
     current: CurrentAccount,
     Valid(n): Valid<NoticeInput>,
 ) -> laravel::Result<Json<NoticeSaved>> {
-    check_notice(&n)?;
+    check_notice(&n).await?;
     current.authorize(NoticePolicy::create, ()).await?;
     let id = insert(&n)
         .await
@@ -80,7 +80,7 @@ pub async fn update(
     mut notice: models::Notice,
     Valid(n): Valid<NoticeInput>,
 ) -> laravel::Result<NoContent> {
-    check_notice(&n)?;
+    check_notice(&n).await?;
     let id = notice.id;
     current.authorize(NoticePolicy::update, &notice).await?;
     if notice.published_at.is_some() {

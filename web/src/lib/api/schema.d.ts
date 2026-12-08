@@ -12437,7 +12437,7 @@ export interface components {
             guardian_signature_rule: string;
             /** Format: uuid */
             id: string;
-            /** @description `privacy`, `images`, `regulation`, `marketing`, `code_of_conduct`. */
+            /** @description Codice del tipo di consenso (`GET /consent-kinds`). */
             kind: string;
             /** Format: uuid */
             legal_entity_id: string;

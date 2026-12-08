@@ -11,6 +11,7 @@ use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::actions::consent_kinds::all;
 use crate::actions::consents::{ConsentInput, age_of, decides, record_act};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
@@ -160,6 +161,22 @@ pub async fn index(
         .order_by("g.first_name")
         .get()
         .await?;
+    let archived: Vec<String> = all(&current.tenant.default_locale)
+        .await?
+        .into_iter()
+        .filter(|k| k.archived)
+        .map(|k| k.code)
+        .collect();
+    // un tipo archiviato resta solo dove la persona ha uno storico
+    let current_notices: Vec<CurrentNotice> = current_notices
+        .into_iter()
+        .filter(|n| {
+            !archived.contains(&n.kind)
+                || acts
+                    .iter()
+                    .any(|a| a.legal_entity_id == n.legal_entity_id && a.kind == n.kind)
+        })
+        .collect();
     let mut acts = acts;
     let out = current_notices
         .into_iter()
