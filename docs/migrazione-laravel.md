@@ -861,3 +861,26 @@ Branch `feat/media`; spec in `docs/superpowers/specs/2026-12-07-avatar-e-foto-de
   posizione di `color`/`icon` (in fondo a `project`), righe uguali, RLS, FORCE, trigger e permessi
   come nel database delle migrazioni, `migrate` senza nulla da fare. Si applica a `gestionale` solo con l'ok
   dell'utente, dopo un backup e una prova sulla copia del backup.
+
+## Tipi di consenso dell'ente (8/12/2026)
+
+Spec `docs/superpowers/specs/2026-12-08-tipi-di-consenso-design.md`. Ogni ente può aggiungere
+tipi di consenso oltre ai cinque di sempre, rinominarli, segnarli obbligatori per l'iscrizione dal
+portale e archiviarli.
+
+- **Dati**: tabella `consent_kind` (`0010`, con RLS e audit come le altre). I cinque tipi di sempre
+  (`privacy`, `images`, `regulation`, `marketing`, `code_of_conduct`) restano nel codice: la tabella
+  tiene solo i tipi dell'ente e le modifiche ai cinque (nome, obbligatorio, archiviazione).
+  `notice_kind_check` è tolto da `notice`: il tipo si controlla nell'applicazione.
+- **API**: `GET/POST /consent-kinds`, `PUT /consent-kinds/{code}`. Errori `consent_kind.invalid` e
+  `consent_kind.code_taken`.
+- **Regole**: le informative accettano solo tipi non archiviati dell'elenco; la scheda della persona
+  mostra i tipi archiviati solo a chi ha già risposto; il portale prende le informative obbligatorie
+  dall'elenco.
+- **Web**: card dei tipi in Impostazioni → Informative.
+- **Database di sviluppo**: `ops/dev-db-consent-kinds.sql` (una transazione, come `app_owner`,
+  rilanciabile) crea `consent_kind` con RLS, FORCE, policy, audit e permessi come le migrazioni e
+  toglie `notice_kind_check`. Provato su un database costruito dalle migrazioni di main (applicato
+  due volte): lo schema scaricato è identico a quello delle migrazioni di questo branch, senza
+  differenze nemmeno d'ordine. Si applica a `gestionale` solo con l'ok dell'utente, dopo un backup
+  e una prova sulla copia del backup.
