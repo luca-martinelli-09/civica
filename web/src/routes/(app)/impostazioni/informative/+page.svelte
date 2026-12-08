@@ -42,7 +42,7 @@
 
 	function blank(n?: Schemas['Notice']) {
 		return {
-			kind: n?.kind ?? 'privacy',
+			kind: n?.kind ?? data.kinds.find((k) => !k.archived)?.code ?? 'privacy',
 			version: n?.version ?? String(new Date().getFullYear()),
 			locale: n?.locale ?? 'it',
 			title: n?.title ?? '',
@@ -148,7 +148,7 @@
 									<PencilIcon />
 								</Button>
 								<Button size="sm" onclick={() => publish(n)}>{m.notices_publish()}</Button>
-							{:else if !n.retired_at}
+							{:else if !n.retired_at && !data.kinds.find((k) => k.code === n.kind)?.archived}
 								<Button size="sm" variant="outline" onclick={() => edit(n, true)}>
 									{m.notices_new_version()}
 								</Button>

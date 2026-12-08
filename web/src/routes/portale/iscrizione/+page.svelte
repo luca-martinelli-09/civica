@@ -23,7 +23,7 @@
 	let busy = $state(false);
 	let declaration = $state(false);
 
-	// informative dell'entità di ogni offerta scelta: privacy e regolamento da accettare
+	// informative dell'entità di ogni offerta scelta: le informative obbligatorie dell'ente, da accettare
 	let notices = $state<Record<string, Schemas['OfferNotice'][]>>({});
 	$effect(() => {
 		for (const plan of Object.values(plans)) {

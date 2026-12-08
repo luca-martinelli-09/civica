@@ -58,7 +58,7 @@ pub async fn store(
     current: CurrentAccount,
     Valid(n): Valid<NoticeInput>,
 ) -> laravel::Result<Json<NoticeSaved>> {
-    check_notice(&n).await?;
+    check_notice(&n, false).await?;
     current.authorize(NoticePolicy::create, ()).await?;
     let id = insert(&n)
         .await
@@ -80,7 +80,7 @@ pub async fn update(
     mut notice: models::Notice,
     Valid(n): Valid<NoticeInput>,
 ) -> laravel::Result<NoContent> {
-    check_notice(&n).await?;
+    check_notice(&n, false).await?;
     let id = notice.id;
     current.authorize(NoticePolicy::update, &notice).await?;
     if notice.published_at.is_some() {
@@ -133,6 +133,13 @@ pub async fn publish(
     current.authorize(NoticePolicy::update, &notice).await?;
     if notice.published_at.is_some() {
         return Err(AppError::NoticePublished.into());
+    }
+    let archived = crate::actions::consent_kinds::all("it")
+        .await?
+        .iter()
+        .any(|k| k.code == notice.kind && k.archived);
+    if archived {
+        return Err(AppError::NoticeInvalid.into());
     }
     publish_notice(id).await?;
     Ok(NoContent)

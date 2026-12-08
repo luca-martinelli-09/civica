@@ -69,12 +69,14 @@ pub struct NoticeInput {
     pub guardian_signature_rule: String,
 }
 
-pub(crate) async fn check_notice(n: &NoticeInput) -> Result<(), AppError> {
+/// `allow_archived`: l'importazione accetta anche un tipo archiviato (le informative in vigore restano);
+/// i gestori no, a un tipo archiviato non si aggiungono informative.
+pub(crate) async fn check_notice(n: &NoticeInput, allow_archived: bool) -> Result<(), AppError> {
     // la lingua serve solo al nome del tipo, qui conta il codice
     let kind_ok = crate::actions::consent_kinds::all("it")
         .await?
         .iter()
-        .any(|k| k.code == n.kind && !k.archived);
+        .any(|k| k.code == n.kind && (allow_archived || !k.archived));
     let blank = [&n.version, &n.locale, &n.title, &n.body]
         .iter()
         .any(|s| s.trim().is_empty());
@@ -131,7 +133,7 @@ pub(crate) async fn publish(id: Uuid) -> Result<(), AppError> {
 /// Un'informativa dal file di configurazione: nuova, o bozza da aggiornare, ed eventualmente da
 /// pubblicare. Una versione già pubblicata non cambia: per un testo diverso serve una versione nuova.
 pub(crate) async fn import(n: &NoticeInput, published: bool) -> Result<(), String> {
-    check_notice(n).await.map_err(|e| e.to_string())?;
+    check_notice(n, true).await.map_err(|e| e.to_string())?;
     let existing = models::Notice::query()
         .filter(same_version(
             n.legal_entity_id,

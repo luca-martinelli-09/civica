@@ -876,7 +876,10 @@ portale e archiviarli.
   `consent_kind.code_taken`.
 - **Regole**: le informative accettano solo tipi non archiviati dell'elenco; la scheda della persona
   mostra i tipi archiviati solo a chi ha già risposto; il portale prende le informative obbligatorie
-  dall'elenco.
+  dall'elenco. Le informative in vigore di un tipo archiviato restano e si esportano; l'importazione
+  le accetta, ma non pubblica né modifica quelle di un tipo archiviato dai gestori.
+- **Importazione**: il file non riattiva né rinomina un tipo (come per ogni colonna nulla: `strip`
+  scarta `archived_at` e `name_i18n` vuoti): per riattivarlo o rinominarlo si usa `PUT /consent-kinds/{code}`.
 - **Web**: card dei tipi in Impostazioni → Informative.
 - **Database di sviluppo**: `ops/dev-db-consent-kinds.sql` (una transazione, come `app_owner`,
   rilanciabile) crea `consent_kind` con RLS, FORCE, policy, audit e permessi come le migrazioni e

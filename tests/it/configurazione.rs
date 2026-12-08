@@ -184,6 +184,42 @@ async fn esporta_importa_identico(app: laravel::Application) {
     )
     .await;
     assert_eq!(renamed.status, StatusCode::NO_CONTENT, "{}", renamed.body);
+    // un'informativa in vigore di un tipo poi archiviato: resta nel file
+    let notice = post(
+        "/api/notices",
+        json!({"legal_entity_id": entity, "kind": "giornali", "version": "1", "locale": "it",
+            "title": "Giornali", "body": "Foto sui giornali.",
+            "self_consent_age": 14, "guardian_signature_rule": "one"}),
+    )
+    .await;
+    let published = call(
+        &ctx,
+        &ctx.a,
+        &a,
+        "POST",
+        &format!(
+            "/api/notices/{}/publish",
+            notice.body["id"].as_str().unwrap()
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(
+        published.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        published.body
+    );
+    let archived = call(
+        &ctx,
+        &ctx.a,
+        &a,
+        "PUT",
+        "/api/consent-kinds/giornali",
+        Some(json!({"name": "Foto sui giornali locali", "required": true, "archived": true})),
+    )
+    .await;
+    assert_eq!(archived.status, StatusCode::NO_CONTENT, "{}", archived.body);
 
     let exported = call(&ctx, &ctx.a, &a, "GET", "/api/config/export", None).await;
     assert_eq!(exported.status, StatusCode::OK);
@@ -333,7 +369,32 @@ async fn esporta_importa_identico(app: laravel::Application) {
     };
     assert_eq!(kind("giornali")["name"], "Foto sui giornali locali");
     assert_eq!(kind("giornali")["required"], true);
+    assert_eq!(kind("giornali")["archived"], true);
     assert_eq!(kind("images")["name"], "Foto e video");
+    let notices_b = call(&ctx, &ctx.b, &b, "GET", "/api/notices", None).await;
+    assert!(
+        notices_b
+            .body
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["kind"] == "giornali"
+                && n["published_at"].is_string()
+                && n["retired_at"].is_null()),
+        "{}",
+        notices_b.body
+    );
+    // il file dell'ente A si reimporta nell'ente A stesso
+    let own = call(
+        &ctx,
+        &ctx.a,
+        &a,
+        "POST",
+        "/api/config/import",
+        Some(import("dry_run", None, vec![], &yaml)),
+    )
+    .await;
+    assert_eq!(own.status, StatusCode::OK, "{}", own.body);
 
     let exported_b = call(&ctx, &ctx.b, &b, "GET", "/api/config/export", None).await;
     let (mut left, right) = (sections(&exported.raw), sections(&exported_b.raw));

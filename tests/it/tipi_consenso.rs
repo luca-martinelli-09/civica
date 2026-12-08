@@ -326,6 +326,16 @@ async fn informative_dei_tipi(app: laravel::Application) {
     )
     .await;
     assert_eq!(modifica.body["error"]["code"], "notice.invalid");
+    let pubblica = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/notices/{bozza}/publish"),
+        None,
+    )
+    .await;
+    assert_eq!(pubblica.status, 400);
+    assert_eq!(pubblica.body["error"]["code"], "notice.invalid");
     let list = ok(call(&ctx, &c, "GET", "/api/notices", None).await);
     let v1 = list
         .as_array()
