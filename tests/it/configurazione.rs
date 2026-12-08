@@ -168,6 +168,22 @@ async fn esporta_importa_identico(app: laravel::Application) {
         json!({"first_name": "Mario", "last_name": "Segreto"}),
     )
     .await;
+    // un tipo di consenso dell'ente e uno di sempre rinominato
+    post(
+        "/api/consent-kinds",
+        json!({"code": "giornali", "name": "Foto sui giornali locali", "required": true}),
+    )
+    .await;
+    let renamed = call(
+        &ctx,
+        &ctx.a,
+        &a,
+        "PUT",
+        "/api/consent-kinds/images",
+        Some(json!({"name": "Foto e video", "required": true, "archived": false})),
+    )
+    .await;
+    assert_eq!(renamed.status, StatusCode::NO_CONTENT, "{}", renamed.body);
 
     let exported = call(&ctx, &ctx.a, &a, "GET", "/api/config/export", None).await;
     assert_eq!(exported.status, StatusCode::OK);
@@ -304,6 +320,20 @@ async fn esporta_importa_identico(app: laravel::Application) {
         applied.body["pending_permissions"],
         json!(["segreteria:health_data.read"])
     );
+    let kinds = call(&ctx, &ctx.b, &b, "GET", "/api/consent-kinds", None).await;
+    let kind = |code: &str| {
+        kinds
+            .body
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|k| k["code"] == code)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(kind("giornali")["name"], "Foto sui giornali locali");
+    assert_eq!(kind("giornali")["required"], true);
+    assert_eq!(kind("images")["name"], "Foto e video");
 
     let exported_b = call(&ctx, &ctx.b, &b, "GET", "/api/config/export", None).await;
     let (mut left, right) = (sections(&exported.raw), sections(&exported_b.raw));

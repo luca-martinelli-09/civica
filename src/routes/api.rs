@@ -16,11 +16,11 @@ use crate::http::handlers::{
     cash_closings, cash_entries, cash_transfers, checkin_accesses, checkin_lists, checkin_scans,
     children, co_guardians, coming_of_age, compensation_declarations, compensation_previews,
     compensations, conduct_acceptances, conduct_codes, conduct_pending, config_exports,
-    config_imports, config_schema, consistency_check_people, consistency_checks, contact_logs,
-    contact_points, cost_centers, custom_field_groups, custom_fields, deceased, document_files,
-    document_requests, document_template_versions, document_templates, document_types, documents,
-    domains, donations, due_installments, dunning_policies, duplicates, email_bounces,
-    email_notices, engagement_compensations, engagement_letters, engagements,
+    config_imports, config_schema, consent_kinds, consistency_check_people, consistency_checks,
+    contact_logs, contact_points, cost_centers, custom_field_groups, custom_fields, deceased,
+    document_files, document_requests, document_template_versions, document_templates,
+    document_types, documents, domains, donations, due_installments, dunning_policies, duplicates,
+    email_bounces, email_notices, engagement_compensations, engagement_letters, engagements,
     enrollment_acceptances, enrollment_approvals, enrollment_assignments, enrollment_choices,
     enrollment_signatures, enrollment_suspensions, enrollment_transfers,
     enrollment_withdrawal_previews, enrollment_withdrawals, estimates, expense_attachments,
@@ -463,6 +463,8 @@ fn routes_2() -> Api {
         .routes(routes!(person_cards::index))
         .routes(routes!(cards::set_number))
         .routes(routes!(cards::export))
+        .routes(routes!(consent_kinds::index, consent_kinds::store))
+        .routes(routes!(consent_kinds::update))
         .routes(routes!(notices::index, notices::store))
         .routes(routes!(notices::update))
         .routes(routes!(notices::publish))

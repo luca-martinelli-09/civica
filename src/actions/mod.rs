@@ -12,6 +12,7 @@ pub mod checkin;
 pub mod checks;
 pub mod conditions;
 pub mod config;
+pub mod consent_kinds;
 pub mod consents;
 pub mod contacts;
 pub mod credit;

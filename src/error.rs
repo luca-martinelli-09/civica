@@ -291,6 +291,10 @@ pub enum AppError {
     AddonParentInvalid,
     #[error("esiste già questa versione dell'informativa in questa lingua")]
     NoticeVersionTaken,
+    #[error("tipo di consenso non valido")]
+    ConsentKindInvalid,
+    #[error("esiste già un tipo di consenso con questo codice")]
+    ConsentKindCodeTaken,
     #[error("informativa già pubblicata: se ne fa una nuova versione")]
     NoticePublished,
     #[error("informativa non pubblicata")]
@@ -542,6 +546,8 @@ impl AppError {
             Self::AddonParentRequired => "enrollment.addon_parent_required",
             Self::AddonParentInvalid => "enrollment.addon_invalid",
             Self::NoticeVersionTaken => "notice.version_taken",
+            Self::ConsentKindInvalid => "consent_kind.invalid",
+            Self::ConsentKindCodeTaken => "consent_kind.code_taken",
             Self::NoticePublished => "notice.published",
             Self::NoticeNotPublished => "notice.not_published",
             Self::ConsentGuardianRequired => "consent.guardian_required",
@@ -674,6 +680,7 @@ impl AppError {
             | Self::AlreadyEnrolled
             | Self::AlreadyInGroup
             | Self::NoticeVersionTaken
+            | Self::ConsentKindCodeTaken
             | Self::NoticePublished
             | Self::PriceInUse
             | Self::ReceiptExists
@@ -681,6 +688,7 @@ impl AppError {
             | Self::StaffBusy
             | Self::AssetOnLoan => StatusCode::CONFLICT,
             Self::NoticeInvalid
+            | Self::ConsentKindInvalid
             | Self::BulkInvalid
             | Self::PriceInvalid(_)
             | Self::PaymentInvalid(_)

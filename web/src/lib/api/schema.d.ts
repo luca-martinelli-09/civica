@@ -1457,6 +1457,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/consent-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** L'elenco effettivo dei tipi: i cinque di sempre, poi quelli dell'ente. Permesso `person.read`. */
+        get: operations["consent_kinds.index"];
+        put?: never;
+        /** Nuovo tipo di consenso, col nome nella lingua dell'ente. Permesso `structure.manage`. */
+        post: operations["consent_kinds.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/consent-kinds/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rinomina, rende obbligatorio o facoltativo, archivia o rimette in uso un tipo, anche uno di
+         *     sempre (la sua riga si crea alla prima modifica). Permesso `structure.manage`.
+         */
+        put: operations["consent_kinds.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/consistency-checks": {
         parameters: {
             query?: never;
@@ -10221,6 +10259,29 @@ export interface components {
             /** Format: uuid */
             notice_id: string;
         };
+        /** @description Un tipo di consenso dell'elenco effettivo dell'ente. */
+        ConsentKind: {
+            /** @description Non si chiede più: niente portale né informative nuove. */
+            archived: boolean;
+            /** @description Uno dei cinque tipi di sempre. */
+            builtin: boolean;
+            code: string;
+            /** @description Assente per un tipo di sempre non rinominato: si usa la traduzione. */
+            name?: string | null;
+            /** @description Da accettare per iscriversi dal portale. */
+            required: boolean;
+        };
+        ConsentKindChange: {
+            archived: boolean;
+            /** @description Vuoto o assente: per un tipo di sempre torna la traduzione, per gli altri non è valido. */
+            name?: string | null;
+            required: boolean;
+        };
+        ConsentKindInput: {
+            code: string;
+            name: string;
+            required: boolean;
+        };
         /** @description Un contatto citato con i suoi recapiti (vuoti se la persona è fuori dalla portata dell'account). */
         ContactDetail: {
             contact_points: components["schemas"]["ContactPoint"][];
@@ -18303,6 +18364,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    "consent_kinds.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentKind"][];
+                };
+            };
+        };
+    };
+    "consent_kinds.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentKindInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentKind"];
+                };
+            };
+            /** @description `consent_kind.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `consent_kind.code_taken` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "consent_kinds.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentKindChange"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `consent_kind.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

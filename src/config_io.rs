@@ -103,6 +103,13 @@ const SECTIONS: &[Section] = &[
         kind: Kind::Branding,
     },
     Section {
+        name: "consent_kinds",
+        kind: Kind::Plain(plain(
+            "consent_kind",
+            &["name_i18n", "required", "archived_at"],
+        )),
+    },
+    Section {
         name: "notices",
         kind: Kind::Notices,
     },
@@ -543,6 +550,7 @@ pub const TABLES: &[&str] = &[
     "body_type",
     "body",
     "practice_type",
+    "consent_kind",
     "notice",
     "revenue_category",
     "offer_price",

@@ -4398,6 +4398,148 @@
         }
       }
     },
+    "/consent-kinds": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "L'elenco effettivo dei tipi: i cinque di sempre, poi quelli dell'ente. Permesso `person.read`.",
+        "operationId": "consent_kinds.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConsentKind"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Nuovo tipo di consenso, col nome nella lingua dell'ente. Permesso `structure.manage`.",
+        "operationId": "consent_kinds.store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentKindInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentKind"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`consent_kind.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`consent_kind.code_taken`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/consent-kinds/{code}": {
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Rinomina, rende obbligatorio o facoltativo, archivia o rimette in uso un tipo, anche uno di\nsempre (la sua riga si crea alla prima modifica). Permesso `structure.manage`.",
+        "operationId": "consent_kinds.update",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentKindChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`consent_kind.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/consistency-checks": {
       "get": {
         "tags": [
@@ -33330,6 +33472,81 @@
           "notice_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "ConsentKind": {
+        "type": "object",
+        "description": "Un tipo di consenso dell'elenco effettivo dell'ente.",
+        "required": [
+          "code",
+          "required",
+          "archived",
+          "builtin"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean",
+            "description": "Non si chiede più: niente portale né informative nuove."
+          },
+          "builtin": {
+            "type": "boolean",
+            "description": "Uno dei cinque tipi di sempre."
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Assente per un tipo di sempre non rinominato: si usa la traduzione."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Da accettare per iscriversi dal portale."
+          }
+        }
+      },
+      "ConsentKindChange": {
+        "type": "object",
+        "required": [
+          "required",
+          "archived"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Vuoto o assente: per un tipo di sempre torna la traduzione, per gli altri non è valido."
+          },
+          "required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConsentKindInput": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "required"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
           }
         }
       },

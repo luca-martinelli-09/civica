@@ -75,6 +75,7 @@ mod sso;
 mod struttura;
 mod template;
 mod tessere;
+mod tipi_consenso;
 mod tipi_offerta;
 mod tutele;
 mod vincoli;

@@ -45,6 +45,7 @@ pub mod conduct_pending;
 pub mod config_exports;
 pub mod config_imports;
 pub mod config_schema;
+pub mod consent_kinds;
 pub mod consistency_check_people;
 pub mod consistency_checks;
 pub mod contact_logs;

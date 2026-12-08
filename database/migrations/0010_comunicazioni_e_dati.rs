@@ -69,6 +69,38 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         })
         .await?;
 
+    // tipi di consenso dell'ente: i suoi e le modifiche ai cinque di sempre (che restano nel codice)
+    tx.schema()
+        .create("consent_kind", |table| {
+            ente(table, "consent_kind");
+            table.uuid("id").default(db::raw!("uuidv7()"));
+            table.text("code");
+            table.jsonb("name_i18n").nullable();
+            table.boolean("required");
+            table.timestamp("archived_at").nullable();
+            table.timestamp("created_at").default(adesso());
+            table.primary(["tenant_id", "id"]);
+            table
+                .unique(["tenant_id", "code"])
+                .name("consent_kind_tenant_id_code_key");
+            table.check(
+                "consent_kind_code_check",
+                db::raw!("code ~ '^[a-z0-9][a-z0-9_-]*$'"),
+            );
+            table.check(
+                "consent_kind_name_i18n_check",
+                db::raw!("name_i18n is null or i18n_ok(name_i18n)"),
+            );
+            // un tipo di sempre senza nome usa la traduzione; uno dell'ente il nome lo deve avere
+            table.check(
+                "consent_kind_name_check",
+                db::raw!(
+                    "name_i18n is not null or code in ('privacy', 'images', 'regulation', 'marketing', 'code_of_conduct')"
+                ),
+            );
+        })
+        .await?;
+
     // informative e regolamenti, versionati per lingua (§14.1)
     tx.schema()
         .create("notice", |table| {
@@ -90,10 +122,6 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
                 .unique(["tenant_id", "legal_entity_id", "kind", "version", "locale"])
                 .name("notice_tenant_id_legal_entity_id_kind_version_locale_key");
             rif(table, "notice", "legal_entity_id", "legal_entity", false);
-            table.check(
-                "notice_kind_check",
-                db::raw!("kind in ('privacy', 'images', 'regulation', 'marketing', 'code_of_conduct')"),
-            );
             table.check(
                 "notice_self_consent_age_check",
                 db::raw!("(self_consent_age >= 0) and (self_consent_age <= 18)"),
