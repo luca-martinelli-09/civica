@@ -6461,8 +6461,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Informative da leggere per iscriversi a un'offerta: privacy e regolamento da accettare, le
-         *     altre (immagini, comunicazioni) a scelta. Basta l'accesso.
+         * Informative da leggere per iscriversi a un'offerta: quelle dei tipi obbligatori da accettare, le
+         *     altre a scelta. Basta l'accesso.
          */
         get: operations["portal_offer_notices.index"];
         put?: never;
@@ -12666,6 +12666,10 @@ export interface components {
         };
         OfferList: {
             data: components["schemas"]["ApiOffer"][];
+        };
+        OfferNotice: components["schemas"]["Notice"] & {
+            /** @description Va accettata per iscriversi. */
+            required: boolean;
         };
         OfferOption: {
             choices: components["schemas"]["Choice"][];
@@ -29141,7 +29145,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Notice"][];
+                    "application/json": components["schemas"]["OfferNotice"][];
                 };
             };
         };

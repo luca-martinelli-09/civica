@@ -3,6 +3,7 @@
 //! l'audit.
 
 use crate::common::{Ctx, login, send, setup};
+use crate::offerte::{person, structure};
 use app::sql::{self, Fetch as _};
 use app::tenancy;
 use serde_json::{Value, json};
@@ -424,4 +425,166 @@ async fn scheda_con_tipo_archiviato(app: laravel::Application) {
             .iter()
             .all(|k| k["kind"] != "giornali")
     );
+}
+
+/// Il portale di una famiglia: (cookie della mamma, figlio, offerta, ente dell'offerta).
+async fn famiglia(ctx: &Ctx, c: &str) -> (String, String, Value, Value) {
+    let (unit, kind) = structure(ctx, c).await;
+    let offer = ok(call(
+        ctx,
+        c,
+        "POST",
+        "/api/offers",
+        Some(json!({"code": "coro", "name": "Coro",
+        "offer_type_id": kind, "section_id": unit, "status": "published"})),
+    )
+    .await)["id"]
+        .clone();
+    let mom = ok(call(
+        ctx,
+        c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Marta", "last_name": "Bassi",
+        "birth_date": "1984-05-05", "email": "marta.bassi@example.org"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let kid = person(ctx, c, "Teo", "2016-01-01").await;
+    ok(call(ctx, c, "POST", "/api/guardianships", Some(json!({"guardian_id": mom, "ward_id": kid, "kind": "parent",
+        "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true}))).await);
+    let marta = crate::portale::account_for(ctx, c, &mom, "marta.bassi@example.org").await;
+    let tenant: uuid::Uuid = ctx.tenant(&ctx.a).await;
+    let entity = crate::common::section_entity(tenant, &unit).await;
+    (marta, kid, offer, json!(entity))
+}
+
+/// Crea e pubblica un'informativa del tipo per l'ente; restituisce il suo id.
+async fn pubblica(ctx: &Ctx, c: &str, entity: &Value, kind: &str) -> Value {
+    let id = ok(call(
+        ctx,
+        c,
+        "POST",
+        "/api/notices",
+        Some(informativa(entity, kind, "1")),
+    )
+    .await)["id"]
+        .clone();
+    ok(call(
+        ctx,
+        c,
+        "POST",
+        &format!("/api/notices/{}/publish", id.as_str().unwrap()),
+        None,
+    )
+    .await);
+    id
+}
+
+async fn iscrivi(
+    ctx: &Ctx,
+    marta: &str,
+    kid: &str,
+    offer: &Value,
+    notices: &[&Value],
+) -> crate::common::Resp {
+    let consents: Vec<Value> = notices
+        .iter()
+        .map(|n| json!({"notice_id": n, "granted": true}))
+        .collect();
+    send(
+        &ctx.app,
+        "POST",
+        &ctx.a,
+        "/api/portal/enroll",
+        Some(marta),
+        Some(json!({"person_id": kid, "offer_id": offer, "consents": consents})),
+    )
+    .await
+}
+
+async fn notices_of(ctx: &Ctx, marta: &str, offer: &Value) -> Vec<Value> {
+    let path = format!("/api/portal/offers/{}/notices", offer.as_str().unwrap());
+    send(&ctx.app, "GET", &ctx.a, &path, Some(marta), None)
+        .await
+        .body
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+#[laravel::test]
+async fn portale_con_tipi_dell_ente(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = anna(&ctx).await;
+    let (marta, kid, offer, entity) = famiglia(&ctx, &c).await;
+    ok(call(&ctx, &c, "POST", "/api/consent-kinds", Some(giornali())).await);
+    let privacy = pubblica(&ctx, &c, &entity, "privacy").await;
+    let giornale = pubblica(&ctx, &c, &entity, "giornali").await;
+    let list = notices_of(&ctx, &marta, &offer).await;
+    let kinds: Vec<(&str, bool)> = list
+        .iter()
+        .map(|n| {
+            (
+                n["kind"].as_str().unwrap(),
+                n["required"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(kinds, [("giornali", true), ("privacy", true)]);
+    let solo_privacy = iscrivi(&ctx, &marta, &kid, &offer, &[&privacy]).await;
+    assert_eq!(
+        solo_privacy.body["error"]["code"],
+        "enrollment.choices_invalid"
+    );
+    let tutte = iscrivi(&ctx, &marta, &kid, &offer, &[&privacy, &giornale]).await;
+    assert_eq!(tutte.status, 201, "{}", tutte.body);
+}
+
+#[laravel::test]
+async fn obbligatorio_reso_facoltativo(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = anna(&ctx).await;
+    let (marta, kid, offer, entity) = famiglia(&ctx, &c).await;
+    pubblica(&ctx, &c, &entity, "privacy").await;
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        "/api/consent-kinds/privacy",
+        Some(json!({"required": false, "archived": false})),
+    )
+    .await);
+    assert_eq!(notices_of(&ctx, &marta, &offer).await[0]["required"], false);
+    let r = iscrivi(&ctx, &marta, &kid, &offer, &[]).await;
+    assert_eq!(r.status, 201, "{}", r.body);
+}
+
+#[laravel::test]
+async fn obbligatorio_senza_informativa(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = anna(&ctx).await;
+    let (marta, kid, offer, entity) = famiglia(&ctx, &c).await;
+    ok(call(&ctx, &c, "POST", "/api/consent-kinds", Some(giornali())).await);
+    let privacy = pubblica(&ctx, &c, &entity, "privacy").await;
+    let r = iscrivi(&ctx, &marta, &kid, &offer, &[&privacy]).await;
+    assert_eq!(r.status, 201, "{}", r.body);
+}
+
+#[laravel::test]
+async fn archiviato_fuori_dal_portale(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = anna(&ctx).await;
+    let (marta, kid, offer, entity) = famiglia(&ctx, &c).await;
+    ok(call(&ctx, &c, "POST", "/api/consent-kinds", Some(giornali())).await);
+    let privacy = pubblica(&ctx, &c, &entity, "privacy").await;
+    pubblica(&ctx, &c, &entity, "giornali").await;
+    archivia_giornali(&ctx, &c).await;
+    let list = notices_of(&ctx, &marta, &offer).await;
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0]["kind"], "privacy");
+    let r = iscrivi(&ctx, &marta, &kid, &offer, &[&privacy]).await;
+    assert_eq!(r.status, 201, "{}", r.body);
 }

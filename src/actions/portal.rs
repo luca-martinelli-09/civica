@@ -121,13 +121,19 @@ pub async fn open_offers(locale: &str) -> Result<Vec<PortalOffer>, AppError> {
     Ok(out)
 }
 
-/// Informative pubblicate dell'entità di un'offerta, nella lingua dell'ente.
-pub async fn offer_notices(
-    offer: Uuid,
-    locale: &str,
-) -> Result<Vec<crate::actions::consents::Notice>, AppError> {
+#[derive(serde::Serialize, utoipa::ToSchema)]
+pub struct OfferNotice {
+    #[serde(flatten)]
+    pub notice: crate::actions::consents::Notice,
+    /// Va accettata per iscriversi.
+    pub required: bool,
+}
+
+/// Informative pubblicate dell'entità di un'offerta, nella lingua dell'ente, senza quelle dei
+/// tipi archiviati; `required` viene dal tipo.
+pub async fn offer_notices(offer: Uuid, locale: &str) -> Result<Vec<OfferNotice>, AppError> {
     // SQL: l'entità dell'offerta da una sottoquery, date chrono del contratto
-    Ok(crate::sql::query(
+    let notices: Vec<crate::actions::consents::Notice> = crate::sql::query(
         "select n.id, n.legal_entity_id, n.kind, n.version, n.locale, n.title, n.body, n.self_consent_age,
                 n.guardian_signature_rule, n.published_at, n.retired_at
          from notice n
@@ -138,5 +144,18 @@ pub async fn offer_notices(
     )
     .bind(offer)
     .bind(locale).all()
-    .await?)
+    .await?;
+    let kinds = crate::actions::consent_kinds::all(locale).await?;
+    Ok(notices
+        .into_iter()
+        .filter_map(|notice| {
+            let kind = kinds
+                .iter()
+                .find(|k| k.code == notice.kind && !k.archived)?;
+            Some(OfferNotice {
+                required: kind.required,
+                notice,
+            })
+        })
+        .collect())
 }

@@ -31,9 +31,6 @@ pub struct PortalConsent {
     pub granted: bool,
 }
 
-/// Informative che vanno accettate per iscriversi.
-const REQUIRED_NOTICES: [&str; 2] = ["privacy", "regulation"];
-
 /// Iscrive online sé o un figlio che si può iscrivere; per un figlio firma chi accede. Stessa
 /// logica dello sportello, con le finestre d'iscrizione. Basta l'accesso.
 #[utoipa::path(post, path = "/portal/enroll", tag = "portal", request_body = PortalEnroll, security(("session" = [])),
@@ -50,10 +47,8 @@ pub async fn store(
     }
     let ward = person.relation == "ward";
     let notices = offer_notices(e.offer_id, &current.tenant.default_locale).await?;
-    for n in notices
-        .iter()
-        .filter(|n| REQUIRED_NOTICES.contains(&n.kind.as_str()))
-    {
+    for o in notices.iter().filter(|o| o.required) {
+        let n = &o.notice;
         if !e.consents.iter().any(|c| c.notice_id == n.id && c.granted) {
             return Err(
                 AppError::ChoicesInvalid(format!("serve l'accettazione di «{}»", n.title)).into(),
@@ -85,7 +80,7 @@ pub async fn store(
     .await?;
     // le risposte alle informative, date online da chi accede (il genitore, per un figlio)
     for c in &e.consents {
-        if !notices.iter().any(|n| n.id == c.notice_id) {
+        if !notices.iter().any(|o| o.notice.id == c.notice_id) {
             return Err(AppError::NotFound.into());
         }
         crate::actions::consents::record_act(

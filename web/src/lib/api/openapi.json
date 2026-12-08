@@ -21353,7 +21353,7 @@
         "tags": [
           "portal"
         ],
-        "summary": "Informative da leggere per iscriversi a un'offerta: privacy e regolamento da accettare, le\naltre (immagini, comunicazioni) a scelta. Basta l'accesso.",
+        "summary": "Informative da leggere per iscriversi a un'offerta: quelle dei tipi obbligatori da accettare, le\naltre a scelta. Basta l'accesso.",
         "operationId": "portal_offer_notices.index",
         "parameters": [
           {
@@ -21374,7 +21374,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Notice"
+                    "$ref": "#/components/schemas/OfferNotice"
                   }
                 }
               }
@@ -40898,6 +40898,25 @@
             }
           }
         }
+      },
+      "OfferNotice": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Notice"
+          },
+          {
+            "type": "object",
+            "required": [
+              "required"
+            ],
+            "properties": {
+              "required": {
+                "type": "boolean",
+                "description": "Va accettata per iscriversi."
+              }
+            }
+          }
+        ]
       },
       "OfferOption": {
         "type": "object",
