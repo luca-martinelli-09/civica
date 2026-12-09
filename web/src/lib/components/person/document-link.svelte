@@ -16,7 +16,7 @@
 </script>
 
 <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- link esterno, non una pagina -->
-<Button variant="ghost" size="sm" href={url} target="_blank" rel="noopener noreferrer">
+<Button variant="ghost" size="sm" href={url} title={url} target="_blank" rel="noopener noreferrer">
 	<ExternalLinkIcon data-icon="inline-start" />
 	<span class="max-w-40 truncate">{host}</span>
 </Button>

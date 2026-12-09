@@ -49,23 +49,34 @@
 			hidden: false
 		};
 		file = undefined;
+		created = null;
 		open = true;
 	}
+
+	let created: string | null = null;
 
 	async function save() {
 		const link = form.link.trim();
 		if (link && file?.[0]) throw new UserError(m.docs_file_or_link());
-		const { id } = await api<Schemas['DocumentSaved']>(`/persons/${personId}/documents`, {
-			method: 'POST',
-			body: {
-				document_type_id: form.type,
-				issued_on: form.issued || null,
-				expires_on: form.expires || null,
-				attrs: form.issuer ? { issuer: form.issuer } : {}
-			} satisfies Schemas['DocumentInput']
-		});
-		if (link || form.hidden) await put(id, link, form.hidden);
-		if (file?.[0]) await uploadFile(`/documents/${id}/file`, file[0]);
+		// Il documento creato resta fra un tentativo e l'altro: un nuovo invio non lo duplica.
+		created ??= (
+			await api<Schemas['DocumentSaved']>(`/persons/${personId}/documents`, {
+				method: 'POST',
+				body: {
+					document_type_id: form.type,
+					issued_on: form.issued || null,
+					expires_on: form.expires || null,
+					attrs: form.issuer ? { issuer: form.issuer } : {}
+				} satisfies Schemas['DocumentInput']
+			})
+		).id;
+		try {
+			if (link || form.hidden) await put(created, link, form.hidden);
+			if (file?.[0]) await uploadFile(`/documents/${created}/file`, file[0]);
+		} catch (e) {
+			await invalidateAll(); // il documento esiste già: la lista lo mostra
+			throw e;
+		}
 	}
 
 	async function put(id: string, link: string, hidden: boolean) {
