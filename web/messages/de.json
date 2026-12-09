@@ -1820,7 +1820,7 @@
 	"gov_single_admin_hint": "Wenn diese Person geht oder den Zugang verliert, kann niemand mehr Rollen zuweisen: Geben Sie die Administratorrolle auch einer weiteren Person oder verknüpfen Sie sie mit einem Amt.",
 	"gov_warnings": "Amtszeiten und Einzuladende",
 	"gov_term_ending": "Die Amtszeit von {name} ({role}) läuft am {date} ab.",
-	"gov_ended_on": "beendet am {date}",
+	"gov_ended_on": "Letzter Tag",
 	"gov_to_invite": "Ins System einzuladen",
 	"gov_grants": "Rollen der Ämter",
 	"gov_grants_hint": "Die Systemrolle kommt mit der Ernennung und läuft am Ende der Amtszeit oder mit dem Ende des Amtes von selbst ab.",
@@ -3124,7 +3124,6 @@
 	"gov_appointed_by_line": "Gewählt von: {by}",
 	"gov_history": "Verlauf ({count})",
 	"gov_end_title": "Ende des Amtes: {name}, {role}",
-	"gov_ended_on": "Letzter Tag",
 	"gov_end_reason_hint": "Z. B. Rücktritt, Ende der Amtszeit, Abberufung.",
 	"charge_manual_new": "Neue Forderung",
 	"charge_manual_hint": "Eine Forderung außerhalb der Angebote, z. B. ein Notenbuch oder eine Spesenerstattung: danach wird sie wie die anderen eingezogen und quittiert.",
@@ -3250,5 +3249,11 @@
 	"consent_kinds_archived_hint": "Wird im Portal nicht mehr abgefragt; bereits erteilte Einwilligungen bleiben bestehen",
 	"consent_kinds_edit": "{name} bearbeiten",
 	"error_consent_kind_invalid": "Name oder Code der Art ungültig.",
-	"error_consent_kind_code_taken": "Es gibt bereits eine Art mit diesem Namen."
+	"error_consent_kind_code_taken": "Es gibt bereits eine Art mit diesem Namen.",
+	"docs_link": "Link (z. B. Google Drive)",
+	"docs_link_hint": "Statt einer Datei: eine Adresse, die mit https:// beginnt.",
+	"docs_portal_hidden": "Im Portal ausblenden",
+	"docs_hidden": "Im Portal ausgeblendet",
+	"docs_edit": "{name} bearbeiten",
+	"docs_file_or_link": "Ein Dokument hat entweder eine Datei oder einen Link, nicht beides."
 }

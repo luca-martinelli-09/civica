@@ -1820,7 +1820,7 @@
 	"gov_single_admin_hint": "If this person leaves or loses access, nobody can assign roles any more: give the administrator role to someone else too, or tie it to an office.",
 	"gov_warnings": "Terms and people to invite",
 	"gov_term_ending": "{name}'s term ({role}) ends on {date}.",
-	"gov_ended_on": "ended on {date}",
+	"gov_ended_on": "Last day",
 	"gov_to_invite": "To invite to the system",
 	"gov_grants": "Office roles",
 	"gov_grants_hint": "The system role comes with the appointment and expires by itself at the end of the term or when the office ends.",
@@ -3124,7 +3124,6 @@
 	"gov_appointed_by_line": "Elected by: {by}",
 	"gov_history": "History ({count})",
 	"gov_end_title": "End of office: {name}, {role}",
-	"gov_ended_on": "Last day",
 	"gov_end_reason_hint": "E.g. resignation, end of term, removal.",
 	"charge_manual_new": "New charge",
 	"charge_manual_hint": "A charge outside the offers, for example a music book or an expense refund: then it is collected and receipted like the others.",
@@ -3250,5 +3249,11 @@
 	"consent_kinds_archived_hint": "No longer asked in the portal; consents already given remain",
 	"consent_kinds_edit": "Edit {name}",
 	"error_consent_kind_invalid": "Invalid type name or code.",
-	"error_consent_kind_code_taken": "A type with this name already exists."
+	"error_consent_kind_code_taken": "A type with this name already exists.",
+	"docs_link": "Link (e.g. Google Drive)",
+	"docs_link_hint": "Instead of a file: an address starting with https://.",
+	"docs_portal_hidden": "Hide in the portal",
+	"docs_hidden": "Hidden in the portal",
+	"docs_edit": "Edit {name}",
+	"docs_file_or_link": "A document has either a file or a link, not both."
 }

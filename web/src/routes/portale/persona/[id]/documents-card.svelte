@@ -8,6 +8,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import DocumentLink from '#lib/components/person/document-link.svelte';
 	import DocumentFile from '#lib/components/person/document-file.svelte';
 	import { ACCEPT, uploadFile } from '#lib/document-files.js';
 	import { UserError } from '#lib/api.js';
@@ -81,11 +82,15 @@
 								</span>
 							{/if}
 						</span>
-						<DocumentFile
-							fileName={d.file_name}
-							path="/portal/people/{person}/documents/{d.id}/file"
-							canUpload={d.status !== 'verified'}
-						/>
+						{#if d.link_url}
+							<DocumentLink url={d.link_url} />
+						{:else}
+							<DocumentFile
+								fileName={d.file_name}
+								path="/portal/people/{person}/documents/{d.id}/file"
+								canUpload={d.status !== 'verified'}
+							/>
+						{/if}
 						<span class="flex gap-1">
 							<Badge variant={lights[d.light]?.variant ?? 'outline'}>
 								{lights[d.light]?.label() ?? d.light}

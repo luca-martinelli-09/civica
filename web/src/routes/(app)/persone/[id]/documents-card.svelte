@@ -1,14 +1,17 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import CheckIcon from '@lucide/svelte/icons/check';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import DocumentLink from '#lib/components/person/document-link.svelte';
 	import DocumentFile from '#lib/components/person/document-file.svelte';
 	import DocumentLight from '#lib/components/person/document-light.svelte';
 	import { ACCEPT, uploadFile } from '#lib/document-files.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -24,7 +27,7 @@
 	let open = $state(false);
 	let types = $state<Schemas['DocumentType'][]>([]);
 	let error = $state<string | null>(null);
-	let form = $state({ type: '', issued: '', expires: '', issuer: '' });
+	let form = $state({ type: '', issued: '', expires: '', issuer: '', link: '', hidden: false });
 	let file = $state<FileList | undefined>();
 	const chosen = $derived(types.find((t) => t.id === form.type));
 	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
@@ -37,12 +40,21 @@
 			error = e instanceof ApiError ? e.message : m.error_internal();
 			return;
 		}
-		form = { type: types[0]?.id ?? '', issued: '', expires: '', issuer: '' };
+		form = {
+			type: types[0]?.id ?? '',
+			issued: '',
+			expires: '',
+			issuer: '',
+			link: '',
+			hidden: false
+		};
 		file = undefined;
 		open = true;
 	}
 
 	async function save() {
+		const link = form.link.trim();
+		if (link && file?.[0]) throw new UserError(m.docs_file_or_link());
 		const { id } = await api<Schemas['DocumentSaved']>(`/persons/${personId}/documents`, {
 			method: 'POST',
 			body: {
@@ -52,7 +64,24 @@
 				attrs: form.issuer ? { issuer: form.issuer } : {}
 			} satisfies Schemas['DocumentInput']
 		});
+		if (link || form.hidden) await put(id, link, form.hidden);
 		if (file?.[0]) await uploadFile(`/documents/${id}/file`, file[0]);
+	}
+
+	async function put(id: string, link: string, hidden: boolean) {
+		await api(`/documents/${id}`, {
+			method: 'PUT',
+			body: { link_url: link || null, portal_hidden: hidden } satisfies Schemas['DocumentUpdate']
+		});
+	}
+
+	let editing = $state<Schemas['PersonDocument'] | null>(null);
+	let editOpen = $state(false);
+	let edit = $state({ link: '', hidden: false });
+	function startEdit(d: Schemas['PersonDocument']) {
+		edit = { link: d.link_url ?? '', hidden: d.portal_hidden };
+		editing = d;
+		editOpen = true;
 	}
 
 	async function act(path: string, method: string) {
@@ -83,13 +112,26 @@
 								{#if d.current}<DocumentLight light={d.light} />{/if}
 								{#if d.status === 'verified'}<Badge variant="secondary">{m.docs_verified()}</Badge
 									>{/if}
+								{#if d.portal_hidden}<Badge variant="outline">{m.docs_hidden()}</Badge>{/if}
 								{#if d.expires_on}<span>{m.docs_expires({ date: date(d.expires_on) })}</span>{/if}
 								{#if (d.attrs as Record<string, string>)?.issuer}
 									<span>· {(d.attrs as Record<string, string>).issuer}</span>
 								{/if}
 							</div>
 						</div>
-						<DocumentFile fileName={d.file_name} path="/documents/{d.id}/file" />
+						{#if d.link_url}
+							<DocumentLink url={d.link_url} />
+						{:else}
+							<DocumentFile fileName={d.file_name} path="/documents/{d.id}/file" />
+						{/if}
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label={m.docs_edit({ name: d.type_name })}
+							onclick={() => startEdit(d)}
+						>
+							<PencilIcon />
+						</Button>
 						{#if d.status !== 'verified'}
 							<Button
 								variant="ghost"
@@ -156,6 +198,37 @@
 			<Field.FieldLabel for="doc-file">{m.docs_file()}</Field.FieldLabel>
 			<Input id="doc-file" type="file" accept={ACCEPT} bind:files={file} />
 			<Field.FieldDescription>{m.docs_file_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="doc-link">{m.docs_link()}</Field.FieldLabel>
+			<Input id="doc-link" type="url" placeholder="https://…" bind:value={form.link} />
+			<Field.FieldDescription>{m.docs_link_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<Field.Field orientation="horizontal">
+			<Checkbox id="doc-hidden" bind:checked={form.hidden} />
+			<Field.FieldLabel for="doc-hidden" class="font-normal"
+				>{m.docs_portal_hidden()}</Field.FieldLabel
+			>
+		</Field.Field>
+	</Field.FieldGroup>
+</FormDialog>
+
+<FormDialog
+	bind:open={editOpen}
+	title={editing ? m.docs_edit({ name: editing.type_name }) : ''}
+	onsubmit={() => put(editing!.id, edit.link.trim(), edit.hidden)}
+>
+	<Field.FieldGroup>
+		<Field.Field>
+			<Field.FieldLabel for="doc-link-edit">{m.docs_link()}</Field.FieldLabel>
+			<Input id="doc-link-edit" type="url" placeholder="https://…" bind:value={edit.link} />
+			<Field.FieldDescription>{m.docs_link_hint()}</Field.FieldDescription>
+		</Field.Field>
+		<Field.Field orientation="horizontal">
+			<Checkbox id="doc-hidden-edit" bind:checked={edit.hidden} />
+			<Field.FieldLabel for="doc-hidden-edit" class="font-normal"
+				>{m.docs_portal_hidden()}</Field.FieldLabel
+			>
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>

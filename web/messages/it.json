@@ -1820,7 +1820,7 @@
 	"gov_single_admin_hint": "Se questa persona se ne va o perde l'accesso, nessuno potrà più assegnare i ruoli: dai il ruolo di amministratore anche a un'altra persona, o collegalo a una carica.",
 	"gov_warnings": "Mandati e persone da invitare",
 	"gov_term_ending": "Il mandato di {name} ({role}) scade il {date}.",
-	"gov_ended_on": "terminata il {date}",
+	"gov_ended_on": "Ultimo giorno",
 	"gov_to_invite": "Da invitare nel gestionale",
 	"gov_grants": "Ruoli delle cariche",
 	"gov_grants_hint": "Il ruolo del gestionale arriva con la nomina e scade da solo a fine mandato o quando la carica finisce.",
@@ -3124,7 +3124,6 @@
 	"gov_appointed_by_line": "Eletto da: {by}",
 	"gov_history": "Storico ({count})",
 	"gov_end_title": "Fine della carica: {name}, {role}",
-	"gov_ended_on": "Ultimo giorno",
 	"gov_end_reason_hint": "Es. dimissioni, fine del mandato, decadenza.",
 	"charge_manual_new": "Nuovo addebito",
 	"charge_manual_hint": "Un addebito fuori dalle offerte, per esempio un libro di spartiti o un rimborso spese: poi si incassa e si riceve come gli altri.",
@@ -3250,5 +3249,11 @@
 	"consent_kinds_archived_hint": "Non si chiede più nel portale; i consensi già dati restano",
 	"consent_kinds_edit": "Modifica {name}",
 	"error_consent_kind_invalid": "Nome o codice del tipo non validi.",
-	"error_consent_kind_code_taken": "Esiste già un tipo con questo nome."
+	"error_consent_kind_code_taken": "Esiste già un tipo con questo nome.",
+	"docs_link": "Link (es. Google Drive)",
+	"docs_link_hint": "Al posto del file: un indirizzo che inizia con https://.",
+	"docs_portal_hidden": "Nascondi nel portale",
+	"docs_hidden": "Nascosto nel portale",
+	"docs_edit": "Modifica {name}",
+	"docs_file_or_link": "Un documento ha un file oppure un link, non tutti e due."
 }
