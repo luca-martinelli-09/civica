@@ -544,6 +544,18 @@ async fn documento_come_link(app: laravel::Application) {
     let d = listed(&part).await;
     assert_eq!(d["link_url"], "https://a.it/sanitario");
     assert_eq!(d["portal_hidden"], true);
+
+    // un link nuovo da chi non ha il permesso è un rifiuto, non un 204 che lo ignora
+    let res = call(
+        &ctx,
+        &c2,
+        "PUT",
+        &format!("/api/documents/{part}"),
+        Some(json!({"link_url": "https://a.it/altro", "portal_hidden": true})),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.body);
+    assert_eq!(listed(&part).await["link_url"], "https://a.it/sanitario");
 }
 
 #[laravel::test]
@@ -672,4 +684,67 @@ async fn documento_nascosto_nel_portale(app: laravel::Application) {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(String::from_utf8_lossy(&body).contains("document.file_or_link"));
+}
+
+#[laravel::test]
+async fn nascondere_il_piu_recente_non_rende_corrente_il_vecchio(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let tipo = id(&call(&ctx, &c, "POST", "/api/document-types", Some(json!({"code": "modulo",
+        "name": "Modulo", "has_expiry": true, "privacy_class": "common", "reminder_days": [], "active": true}))).await);
+    let figlio = id(&call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Leo", "last_name": "Sole", "birth_date": "2015-02-01"})),
+    )
+    .await);
+    let mamma = id(&call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Ada", "last_name": "Sole", "email": "ada.sole@example.org"})),
+    )
+    .await);
+    call(&ctx, &c, "POST", "/api/guardianships", Some(json!({"guardian_id": mamma, "ward_id": figlio, "kind": "parent",
+        "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true}))).await;
+    let new_doc = async |scade: &str| {
+        id(&call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/persons/{figlio}/documents"),
+            Some(json!({"document_type_id": tipo, "issued_on": "2020-01-01", "expires_on": scade})),
+        )
+        .await)
+    };
+    let vecchio = new_doc("2030-01-01").await;
+    let nuovo = new_doc("2031-01-01").await;
+    call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/documents/{nuovo}"),
+        Some(json!({"link_url": null, "portal_hidden": true})),
+    )
+    .await;
+    let m = crate::portale::account_for(&ctx, &c, &mamma, "ada.sole@example.org").await;
+    let list = call(
+        &ctx,
+        &m,
+        "GET",
+        &format!("/api/portal/people/{figlio}/documents"),
+        None,
+    )
+    .await;
+    // il nascosto è assente ma conta: il più vecchio non diventa quello corrente
+    let docs = list.body["documents"].as_array().unwrap();
+    assert!(docs.iter().all(|d| d["id"] != nuovo.as_str()));
+    let v = docs.iter().find(|d| d["id"] == vecchio.as_str()).unwrap();
+    assert_eq!(v["current"], false, "{}", list.body);
 }

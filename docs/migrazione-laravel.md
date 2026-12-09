@@ -905,6 +905,12 @@ dal portale.
   quindi il portale non registra link.
 - **Particolari**: senza `health_data.read` il back-office vede `link_url` nullo, e un suo `PUT`
   non tocca il link salvato (cambia solo la spunta). Chi apre il link non resta nell'audit.
+  Se prova a scrivere un link nuovo, riceve il rifiuto del permesso (403) invece di un 204 che lo ignora.
+- **Esportazione GDPR**: l'esportazione della persona include `link_url` anche dei documenti
+  particolari per chi ha `data.export`: è solo un indirizzo, dietro il controllo d'accesso di Drive
+  (art. 15).
+- **`PUT` a corpo intero**: in `PUT /documents/{document}` un `link_url` assente vale nullo e toglie
+  il link; i client mandano sempre il corpo completo, come fa il web.
 - **Portale**: `actions::documents::list` prende `Audience` (staff, con o senza permesso sanitario,
   o portale); il portale non vede i nascosti, e il loro file (lettura e caricamento) è 404. Il
   nascosto conta per il semaforo, le condizioni delle offerte e gli avvisi di scadenza.

@@ -93,6 +93,16 @@ pub async fn update(
     let blind = !crate::permissions::has(current.id, crate::permissions::HEALTH_DATA_READ).await?
         && crate::actions::document_files::document(id).await?.special;
     let link = if blind {
+        // un link nuovo da chi non vede i particolari non si ignora in silenzio: è un rifiuto
+        if input
+            .link_url
+            .as_deref()
+            .is_some_and(|l| !l.trim().is_empty())
+        {
+            current
+                .require(crate::permissions::HEALTH_DATA_READ)
+                .await?;
+        }
         document.link_url.clone()
     } else {
         clean_link(input.link_url.as_deref())?

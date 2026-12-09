@@ -53,7 +53,7 @@
 		open = true;
 	}
 
-	let created: string | null = null;
+	let created = $state<string | null>(null);
 
 	async function save() {
 		const link = form.link.trim();
@@ -181,6 +181,7 @@
 			<Choice
 				id="doc-type"
 				items={types.map((t) => ({ value: t.id, label: t.name }))}
+				disabled={!!created}
 				bind:value={form.type}
 			/>
 			{#if types.length === 0}<Field.FieldDescription>{m.docs_no_types()}</Field.FieldDescription
@@ -189,7 +190,7 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="doc-issued">{m.docs_issued()}</Field.FieldLabel>
-				<Input id="doc-issued" type="date" bind:value={form.issued} />
+				<Input id="doc-issued" type="date" disabled={!!created} bind:value={form.issued} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="doc-expires">{m.docs_expiry()}</Field.FieldLabel>
@@ -197,13 +198,14 @@
 					id="doc-expires"
 					type="date"
 					required={chosen?.has_expiry}
+					disabled={!!created}
 					bind:value={form.expires}
 				/>
 			</Field.Field>
 		</div>
 		<Field.Field>
 			<Field.FieldLabel for="doc-issuer">{m.docs_issuer()}</Field.FieldLabel>
-			<Input id="doc-issuer" bind:value={form.issuer} />
+			<Input id="doc-issuer" disabled={!!created} bind:value={form.issuer} />
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="doc-file">{m.docs_file()}</Field.FieldLabel>

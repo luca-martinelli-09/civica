@@ -83,19 +83,21 @@ pub(crate) async fn list(
         Audience::Staff { health } => (health, false),
         Audience::Portal => (true, true),
     };
-    // SQL: funzione di finestra (`row_number`) per l'ultimo documento di ogni tipo
+    // SQL: funzione di finestra (`row_number`) per l'ultimo documento di ogni tipo, calcolata prima di
+    // togliere i nascosti: un nascosto resta il corrente e il più vecchio non lo diventa
     Ok(crate::sql::query_built(&format!(
-        "select d.id, d.document_type_id,
+        "select * from (select d.id, d.document_type_id,
                 coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
                 d.issued_on, d.expires_on, d.status, {LIGHT} as light,
                 row_number() over (partition by d.document_type_id
                                    order by d.expires_on desc nulls last, d.created_at desc) = 1 as current,
                 d.attrs, (select m.file_name from media m where m.model_type = $3 and m.model_id = d.id and m.collection = $4 order by m.created_at desc limit 1) as file_name,
                 case when t.privacy_class = 'special' and not $5 then null else d.link_url end as link_url,
-                d.portal_hidden
+                d.portal_hidden, d.created_at
          from person_document d join document_type t on t.tenant_id = d.tenant_id and t.id = d.document_type_id
-         where d.person_id = $2 and not ($6 and d.portal_hidden)
-         order by 8 desc, d.expires_on desc nulls last, d.created_at desc"
+         where d.person_id = $2) x
+         where not ($6 and x.portal_hidden)
+         order by x.current desc, x.expires_on desc nulls last, x.created_at desc"
     ))
     .bind(locale)
     .bind(person)
