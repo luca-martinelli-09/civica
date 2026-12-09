@@ -8,7 +8,7 @@ use laravel::http::NoContent;
 use laravel::prelude::Params;
 use uuid::Uuid;
 
-use crate::actions::document_files::{document, invalid, load, store};
+use crate::actions::document_files::{DocumentRef, document, invalid, load, store};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::document_files::FileQuery;
@@ -18,13 +18,13 @@ async fn family_document(
     current: &CurrentAccount,
     person: Uuid,
     id: Uuid,
-) -> Result<String, AppError> {
+) -> Result<DocumentRef, AppError> {
     crate::actions::portal::visible(current.person_id, person).await?;
-    let (owner, _, status) = document(id).await?;
-    if owner != person {
+    let doc = document(id).await?;
+    if doc.person_id != person {
         return Err(AppError::NotFound);
     }
-    Ok(status)
+    Ok(doc)
 }
 
 /// Dal portale: carica il file di un documento proprio o di un figlio, finché non è verificato.
@@ -39,12 +39,14 @@ pub async fn update(
     Query(q): Query<FileQuery>,
     body: Bytes,
 ) -> laravel::Result<NoContent> {
-    let status = family_document(&current, person, id).await?;
-    if status == "verified" {
+    let doc = family_document(&current, person, id).await?;
+    if doc.status == "verified" {
         return Err(invalid("documento già verificato: per cambiarlo registrane uno nuovo").into());
     }
-    let (_, class, _) = document(id).await?;
-    store(&current, id, class == "special", &q.name, &body).await?;
+    if doc.has_link {
+        return Err(AppError::FileOrLink.into());
+    }
+    store(&current, id, doc.special, &q.name, &body).await?;
     Ok(NoContent)
 }
 

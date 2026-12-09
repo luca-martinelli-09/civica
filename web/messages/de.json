@@ -591,6 +591,8 @@
 	"docs_remove": "{name} entfernen",
 	"error_document_type_invalid": "Ungültiger Dokumenttyp: Prüfen Sie die Tage der Erinnerungen.",
 	"error_document_expiry_required": "Für diesen Dokumenttyp ist das Ablaufdatum erforderlich.",
+	"error_document_link_invalid": "Der Link muss mit https:// beginnen.",
+	"error_document_file_or_link": "Ein Dokument hat entweder eine Datei oder einen Link, nicht beides.",
 	"nav_rules": "Regeln",
 	"rules_description": "Die Bedingungen, die für Voraussetzungen, Preise, Kontrollen und Filter verwendet werden: Hier schreiben Sie sie und testen sie an einer Person, bevor Sie sie verwenden.",
 	"rules_try": "Bedingung testen",

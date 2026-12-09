@@ -1899,7 +1899,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Mette o toglie il link di un documento e lo mostra o nasconde nel portale. Un documento ha un
+         *     file oppure un link. Permesso `person.write`.
+         */
+        put: operations["documents.update"];
         post?: never;
         /** Toglie un documento registrato per errore. Permesso `person.write`. */
         delete: operations["documents.destroy"];
@@ -10558,6 +10562,12 @@ export interface components {
             /** @description Giorni di anticipo degli avvisi, fra 0 e 365. */
             reminder_days: number[];
         };
+        DocumentUpdate: {
+            /** @description Indirizzo https al posto del file; vuoto o nullo lo toglie. */
+            link_url?: string | null;
+            /** @description Nascosto alla famiglia nel portale. */
+            portal_hidden: boolean;
+        };
         Domain: {
             allow_backoffice: boolean;
             host: string;
@@ -13279,6 +13289,10 @@ export interface components {
             issued_on?: string | null;
             /** @description `ok`, `expiring`, `expired`. */
             light: string;
+            /** @description Indirizzo https al posto del file; nullo per un documento particolare a chi non ha `health_data.read`. */
+            link_url?: string | null;
+            /** @description Nascosto alla famiglia nel portale. */
+            portal_hidden: boolean;
             /** @description `uploaded`, `verified`, `rejected`. */
             status: string;
             type_name: string;
@@ -19428,6 +19442,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "documents.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `document.link_invalid`, `document.file_or_link` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             /** @description `not_found` */
             404: {

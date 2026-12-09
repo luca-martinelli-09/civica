@@ -39,6 +39,9 @@ pub struct PersonDocument {
     pub created_at: Timestamp,
     #[default]
     pub attrs: serde_json::Value,
+    pub link_url: Option<String>,
+    #[default]
+    pub portal_hidden: bool,
 }
 
 pub struct PersonDocumentPolicy;

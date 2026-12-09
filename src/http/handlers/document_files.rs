@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::actions::document_files::{document, load, store};
 use crate::auth::CurrentAccount;
-use crate::error::ErrorBody;
+use crate::error::{AppError, ErrorBody};
 use crate::models::PersonDocumentPolicy;
 use crate::permissions::{HEALTH_DATA_READ, PERSON_WRITE};
 use laravel::prelude::Authorizable as _;
@@ -36,8 +36,11 @@ pub async fn update(
     body: Bytes,
 ) -> laravel::Result<NoContent> {
     current.require(PERSON_WRITE).await?;
-    let (_, class, _) = document(id).await?;
-    store(&current, id, class == "special", &q.name, &body).await?;
+    let doc = document(id).await?;
+    if doc.has_link {
+        return Err(AppError::FileOrLink.into());
+    }
+    store(&current, id, doc.special, &q.name, &body).await?;
     Ok(NoContent)
 }
 
@@ -49,10 +52,10 @@ pub async fn show(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
     current
         .authorize(PersonDocumentPolicy::view_any, ())
         .await?;
-    let (person, class, _) = document(id).await?;
-    if class == "special" {
+    let doc = document(id).await?;
+    if doc.special {
         current.require(HEALTH_DATA_READ).await?;
     }
-    let res = load(&current, id, person).await?;
+    let res = load(&current, id, doc.person_id).await?;
     Ok(res)
 }

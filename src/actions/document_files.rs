@@ -8,7 +8,7 @@
 
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use laravel::db::{self, col, values};
+use laravel::db::{self, values};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -16,6 +16,7 @@ use crate::actions::media::{self, Collection};
 use crate::auth::CurrentAccount;
 use crate::error::AppError;
 use crate::events;
+use crate::sql::Fetch as _;
 
 /// Dimensione massima di un file.
 pub const MAX_BYTES: usize = 10 << 20;
@@ -79,18 +80,30 @@ pub(crate) fn invalid(why: &str) -> AppError {
     AppError::FileInvalid(why.into())
 }
 
-/// Persona e classe di riservatezza del documento.
-pub(crate) async fn document(id: Uuid) -> Result<(Uuid, String, String), AppError> {
-    db::table("person_document as d")
-        .join(
-            "document_type as t",
-            col("t.tenant_id").eq(col("d.tenant_id")) & col("t.id").eq(col("d.document_type_id")),
-        )
-        .select(["d.person_id", "t.privacy_class", "d.status"])
-        .filter(col("d.id").eq(id))
-        .first()
-        .await?
-        .ok_or(AppError::NotFound)
+/// Il documento com'è registrato: di chi è, di che riservatezza, in che stato, se la famiglia lo vede e se ha un link.
+#[derive(sqlx::FromRow)]
+pub(crate) struct DocumentRef {
+    pub person_id: Uuid,
+    pub special: bool,
+    pub status: String,
+    // lo leggono i file del portale (passo successivo): togliere l'allow allora
+    #[allow(dead_code)]
+    pub portal_hidden: bool,
+    pub has_link: bool,
+}
+
+pub(crate) async fn document(id: Uuid) -> Result<DocumentRef, AppError> {
+    crate::sql::query(
+        "select d.person_id, t.privacy_class = 'special' as special, d.status, d.portal_hidden,
+                d.link_url is not null as has_link
+         from person_document d
+         join document_type t on t.tenant_id = d.tenant_id and t.id = d.document_type_id
+         where d.id = $1",
+    )
+    .bind(id)
+    .optional()
+    .await?
+    .ok_or(AppError::NotFound)
 }
 
 /// Il nome per un'intestazione: solo caratteri sicuri.

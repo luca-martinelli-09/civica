@@ -183,6 +183,10 @@ pub enum AppError {
     DocumentTypeInvalid,
     #[error("per questo tipo di documento serve la scadenza")]
     ExpiryRequired,
+    #[error("il link del documento deve iniziare con https://")]
+    LinkInvalid,
+    #[error("un documento ha un file oppure un link")]
+    FileOrLink,
     #[error("servizio PDF non disponibile")]
     PdfUnavailable,
     #[error("modello non valido: {0}")]
@@ -482,6 +486,8 @@ impl AppError {
             Self::CustomValueInvalid => "custom.value_invalid",
             Self::DocumentTypeInvalid => "document.type_invalid",
             Self::ExpiryRequired => "document.expiry_required",
+            Self::LinkInvalid => "document.link_invalid",
+            Self::FileOrLink => "document.file_or_link",
             Self::PdfUnavailable => "pdf.unavailable",
             Self::TemplateInvalid(_) => "template.invalid",
             Self::TemplateValuesInvalid(_) => "template.values_invalid",
@@ -652,6 +658,8 @@ impl AppError {
             | Self::CustomValueInvalid
             | Self::DocumentTypeInvalid
             | Self::ExpiryRequired
+            | Self::LinkInvalid
+            | Self::FileOrLink
             | Self::TemplateInvalid(_)
             | Self::TemplateValuesInvalid(_)
             | Self::TemplateNotIssuable

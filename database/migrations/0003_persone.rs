@@ -739,6 +739,10 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.timestamp("created_at").default(adesso());
             table.uuid("document_type_id");
             table.jsonb("attrs").default("{}");
+            // al posto del file: un indirizzo https (cartella condivisa, modulo online…)
+            table.text("link_url").nullable();
+            // la famiglia non lo vede nel portale
+            table.boolean("portal_hidden").default(false);
             table.primary(["tenant_id", "id"]);
             rif(table, "person_document", "person_id", "person", false);
             rif(table, "person_document", "uploaded_by_account_id", "account", false);
@@ -751,6 +755,10 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.check(
                 "person_document_check",
                 db::raw!("(expires_on is null) or (issued_on is null) or (expires_on >= issued_on)"),
+            );
+            table.check(
+                "person_document_link_check",
+                db::raw!("link_url is null or (link_url ~ '^https://[^/?#[:space:]]+' and length(link_url) <= 2048)"),
             );
             table
                 .index(["tenant_id", "person_id"])

@@ -4,7 +4,9 @@ use crate::http::Valid;
 use laravel::http::{Created, Json};
 use laravel::prelude::Authorizable as _;
 
-use crate::actions::documents::{DocumentInput, DocumentSaved, PersonDocument, insert, list};
+use crate::actions::documents::{
+    Audience, DocumentInput, DocumentSaved, PersonDocument, insert, list,
+};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::models::{Person, PersonDocumentPolicy};
@@ -20,7 +22,13 @@ pub async fn index(
     current
         .authorize(PersonDocumentPolicy::view_any, ())
         .await?;
-    let rows = list(person, &current.tenant.default_locale).await?;
+    let health = crate::permissions::has(current.id, crate::permissions::HEALTH_DATA_READ).await?;
+    let rows = list(
+        person,
+        &current.tenant.default_locale,
+        Audience::Staff { health },
+    )
+    .await?;
     Ok(Json(rows))
 }
 

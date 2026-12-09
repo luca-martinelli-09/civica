@@ -655,7 +655,7 @@ fn routes_4() -> Api {
         .routes(routes!(document_types::update))
         .routes(routes!(person_documents::index, person_documents::store))
         .routes(routes!(documents::verify))
-        .routes(routes!(documents::destroy))
+        .routes(routes!(documents::update, documents::destroy))
         .routes(routes!(
             document_templates::index,
             document_templates::store

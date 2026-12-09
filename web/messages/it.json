@@ -591,6 +591,8 @@
 	"docs_remove": "Togli {name}",
 	"error_document_type_invalid": "Tipo di documento non valido: controlla i giorni degli avvisi.",
 	"error_document_expiry_required": "Per questo tipo di documento serve la data di scadenza.",
+	"error_document_link_invalid": "Il link deve iniziare con https://.",
+	"error_document_file_or_link": "Un documento ha un file oppure un link, non tutti e due.",
 	"nav_rules": "Regole",
 	"rules_description": "Le condizioni che useranno requisiti, prezzi, controlli e filtri: qui le scrivi e le provi su una persona prima di usarle.",
 	"rules_try": "Prova una condizione",

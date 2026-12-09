@@ -35,7 +35,9 @@ pub async fn index(
 ) -> laravel::Result<Json<PortalDocuments>> {
     let locale = &current.tenant.default_locale;
     visible(current.person_id, id).await?;
-    let documents = crate::actions::documents::list(id, locale).await?;
+    let documents =
+        crate::actions::documents::list(id, locale, crate::actions::documents::Audience::Portal)
+            .await?;
     let types = db::table("document_type")
         .select((
             "id",

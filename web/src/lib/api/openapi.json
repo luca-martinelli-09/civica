@@ -5984,6 +5984,64 @@
       }
     },
     "/documents/{document}": {
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Mette o toglie il link di un documento e lo mostra o nasconde nel portale. Un documento ha un\nfile oppure un link. Permesso `person.write`.",
+        "operationId": "documents.update",
+        "parameters": [
+          {
+            "name": "document",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "`document.link_invalid`, `document.file_or_link`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "delete": {
         "tags": [
           "persons"
@@ -34400,6 +34458,25 @@
           }
         }
       },
+      "DocumentUpdate": {
+        "type": "object",
+        "required": [
+          "portal_hidden"
+        ],
+        "properties": {
+          "link_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Indirizzo https al posto del file; vuoto o nullo lo toglie."
+          },
+          "portal_hidden": {
+            "type": "boolean",
+            "description": "Nascosto alla famiglia nel portale."
+          }
+        }
+      },
       "Domain": {
         "type": "object",
         "required": [
@@ -42785,6 +42862,7 @@
           "status",
           "light",
           "current",
+          "portal_hidden",
           "attrs"
         ],
         "properties": {
@@ -42825,6 +42903,17 @@
           "light": {
             "type": "string",
             "description": "`ok`, `expiring`, `expired`."
+          },
+          "link_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Indirizzo https al posto del file; nullo per un documento particolare a chi non ha `health_data.read`."
+          },
+          "portal_hidden": {
+            "type": "boolean",
+            "description": "Nascosto alla famiglia nel portale."
           },
           "status": {
             "type": "string",

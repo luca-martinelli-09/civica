@@ -591,6 +591,8 @@
 	"docs_remove": "Remove {name}",
 	"error_document_type_invalid": "Invalid document type: check the reminder days.",
 	"error_document_expiry_required": "This document type needs an expiry date.",
+	"error_document_link_invalid": "The link must start with https://.",
+	"error_document_file_or_link": "A document has either a file or a link, not both.",
 	"nav_rules": "Rules",
 	"rules_description": "The conditions that requirements, prices, checks and filters will use: write and try them on a person before using them.",
 	"rules_try": "Try a condition",

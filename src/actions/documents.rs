@@ -57,12 +57,32 @@ pub struct PersonDocument {
     pub current: bool,
     /// Nome del file caricato, se c'è.
     pub file_name: Option<String>,
+    /// Indirizzo https al posto del file; nullo per un documento particolare a chi non ha `health_data.read`.
+    pub link_url: Option<String>,
+    /// Nascosto alla famiglia nel portale.
+    pub portal_hidden: bool,
     #[schema(value_type = serde_json::Value)]
     pub attrs: Value,
 }
 
+/// Chi legge l'elenco: la segreteria (con o senza `health_data.read`) o la famiglia dal portale.
+#[derive(Clone, Copy)]
+pub(crate) enum Audience {
+    Staff { health: bool },
+    Portal,
+}
+
 /// Documenti di una persona col semaforo: dal back-office o dal portale.
-pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<PersonDocument>, AppError> {
+pub(crate) async fn list(
+    person: Uuid,
+    locale: &str,
+    audience: Audience,
+) -> Result<Vec<PersonDocument>, AppError> {
+    // il portale non vede i documenti nascosti e legge i link come chi ha `health_data.read`
+    let (health, portal) = match audience {
+        Audience::Staff { health } => (health, false),
+        Audience::Portal => (true, true),
+    };
     // SQL: funzione di finestra (`row_number`) per l'ultimo documento di ogni tipo
     Ok(crate::sql::query_built(&format!(
         "select d.id, d.document_type_id,
@@ -70,15 +90,19 @@ pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<PersonDocumen
                 d.issued_on, d.expires_on, d.status, {LIGHT} as light,
                 row_number() over (partition by d.document_type_id
                                    order by d.expires_on desc nulls last, d.created_at desc) = 1 as current,
-                d.attrs, (select m.file_name from media m where m.model_type = $3 and m.model_id = d.id and m.collection = $4 order by m.created_at desc limit 1) as file_name
+                d.attrs, (select m.file_name from media m where m.model_type = $3 and m.model_id = d.id and m.collection = $4 order by m.created_at desc limit 1) as file_name,
+                case when t.privacy_class = 'special' and not $5 then null else d.link_url end as link_url,
+                d.portal_hidden
          from person_document d join document_type t on t.tenant_id = d.tenant_id and t.id = d.document_type_id
-         where d.person_id = $2
+         where d.person_id = $2 and not ($6 and d.portal_hidden)
          order by 8 desc, d.expires_on desc nulls last, d.created_at desc"
     ))
     .bind(locale)
     .bind(person)
     .bind(Collection::DocumentFile.model_type())
     .bind(Collection::DocumentFile.name())
+    .bind(health)
+    .bind(portal)
     .all()
     .await?)
 }

@@ -348,3 +348,186 @@ async fn certificato_caricato_cifrato_e_letto(app: laravel::Application) {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[laravel::test]
+async fn documento_come_link(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let tipo = id(&call(&ctx, &c, "POST", "/api/document-types", Some(json!({"code": "modulo-tesseramento",
+        "name": "Modulo tesseramento", "has_expiry": false, "privacy_class": "common", "reminder_days": [], "active": true}))).await);
+    let special = id(&call(&ctx, &c, "POST", "/api/document-types", Some(json!({"code": "certificato",
+        "name": "Certificato medico", "has_expiry": false, "privacy_class": "special", "reminder_days": [], "active": true}))).await);
+    let persona = id(&call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Leo", "last_name": "Sole", "birth_date": "2015-02-01"})),
+    )
+    .await);
+    let new_doc = async |t: &str| {
+        id(&call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/persons/{persona}/documents"),
+            Some(json!({"document_type_id": t})),
+        )
+        .await)
+    };
+    let put = async |doc: &str, link: &str| {
+        call(
+            &ctx,
+            &c,
+            "PUT",
+            &format!("/api/documents/{doc}"),
+            Some(json!({"link_url": link, "portal_hidden": false})),
+        )
+        .await
+    };
+    let listed = async |doc: &str| {
+        let list = call(
+            &ctx,
+            &c,
+            "GET",
+            &format!("/api/persons/{persona}/documents"),
+            None,
+        )
+        .await;
+        list.body
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["id"] == doc)
+            .unwrap()
+            .clone()
+    };
+
+    let doc = new_doc(&tipo).await;
+    let res = put(&doc, "  https://drive.google.com/file/d/abc/view ").await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+    let d = listed(&doc).await;
+    assert_eq!(d["link_url"], "https://drive.google.com/file/d/abc/view");
+    assert_eq!(d["portal_hidden"], false);
+
+    let lungo = format!("https://a.it/{}", "x".repeat(2050));
+    for bad in [
+        "javascript:alert(1)",
+        "http://drive.google.com/x",
+        "https://",
+        &lungo,
+    ] {
+        let res = put(&doc, bad).await;
+        assert_eq!(res.status, StatusCode::BAD_REQUEST, "{bad}");
+        assert_eq!(res.body["error"]["code"], "document.link_invalid", "{bad}");
+    }
+    assert_eq!(
+        put(&doc, "HTTPS://Drive.Google.com/x").await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(listed(&doc).await["link_url"], "https://drive.google.com/x");
+    assert_eq!(put(&doc, "").await.status, StatusCode::NO_CONTENT);
+    assert!(listed(&doc).await["link_url"].is_null());
+
+    // un file e un link non stanno insieme
+    let (status, _, _) = file(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/documents/{doc}/file?name=a.pdf"),
+        PDF,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let res = put(&doc, "https://a.it/x").await;
+    assert_eq!(res.body["error"]["code"], "document.file_or_link");
+    let altro = new_doc(&tipo).await;
+    assert_eq!(
+        put(&altro, "https://a.it/x").await.status,
+        StatusCode::NO_CONTENT
+    );
+    let (status, _, body) = file(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/documents/{altro}/file?name=a.pdf"),
+        PDF,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(String::from_utf8_lossy(&body).contains("document.file_or_link"));
+
+    // il link di un documento particolare si vede solo con health_data.read
+    let part = new_doc(&special).await;
+    assert_eq!(
+        put(&part, "https://a.it/sanitario").await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(listed(&part).await["link_url"], "https://a.it/sanitario");
+    let role = id(&call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/roles",
+        Some(json!({"key": "segreteria", "name": "Segreteria",
+        "permissions": ["person.read", "person.write"]})),
+    )
+    .await);
+    let carla = id(&call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Carla", "last_name": "Neri", "email": "carla@example.org"})),
+    )
+    .await);
+    let account = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/accounts/invitations",
+        Some(json!({"person_id": carla})),
+    )
+    .await
+    .body["account_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/role-assignments",
+        Some(json!({"account_id": account, "role_id": role})),
+    )
+    .await;
+    crate::common::activate(
+        ctx.tenant(&ctx.a).await,
+        Uuid::parse_str(&account).unwrap(),
+        "password-di-carla",
+    )
+    .await;
+    let c2 = login(&ctx.app, &ctx.a, "carla@example.org", "password-di-carla")
+        .await
+        .session_cookie
+        .unwrap();
+    let list = call(
+        &ctx,
+        &c2,
+        "GET",
+        &format!("/api/persons/{persona}/documents"),
+        None,
+    )
+    .await;
+    let d = list
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["id"] == part.as_str())
+        .unwrap();
+    assert!(d["link_url"].is_null());
+}

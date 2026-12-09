@@ -5,8 +5,10 @@ use laravel::model::update;
 use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
+use crate::actions::media::{self, Collection};
 use crate::auth::CurrentAccount;
-use crate::error::ErrorBody;
+use crate::error::{AppError, ErrorBody};
+use crate::http::Valid;
 use crate::models::{DocumentStatus, PersonDocument as Document, PersonDocumentPolicy};
 
 /// Segna un documento come verificato dalla segreteria. Permesso `person.write`.
@@ -44,5 +46,56 @@ pub async fn destroy(
         .authorize(PersonDocumentPolicy::update, &document)
         .await?;
     document.delete().await?;
+    Ok(NoContent)
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct DocumentUpdate {
+    /// Indirizzo https al posto del file; vuoto o nullo lo toglie.
+    pub link_url: Option<String>,
+    /// Nascosto alla famiglia nel portale.
+    pub portal_hidden: bool,
+}
+
+/// Il link normalizzato: https, con un host, al più 2048 caratteri; vuoto vale nessun link.
+fn clean_link(raw: Option<&str>) -> Result<Option<String>, AppError> {
+    let raw = raw.map(str::trim).unwrap_or_default();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    let url = reqwest::Url::parse(raw).map_err(|_| AppError::LinkInvalid)?;
+    if url.scheme() != "https" || url.host_str().is_none() || url.as_str().len() > 2048 {
+        return Err(AppError::LinkInvalid);
+    }
+    Ok(Some(url.as_str().to_owned()))
+}
+
+/// Mette o toglie il link di un documento e lo mostra o nasconde nel portale. Un documento ha un
+/// file oppure un link. Permesso `person.write`.
+#[utoipa::path(put, path = "/documents/{document}", tag = "persons", params(("document" = Uuid, Path)),
+    request_body = DocumentUpdate, security(("session" = [])),
+    responses((status = 204, description = "Salvato"),
+              (status = 400, body = ErrorBody, description = "`document.link_invalid`, `document.file_or_link`"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn update(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+    Valid(input): Valid<DocumentUpdate>,
+) -> laravel::Result<NoContent> {
+    let mut document = Document::find_or_fail(id).await?;
+    current
+        .authorize(PersonDocumentPolicy::update, &document)
+        .await?;
+    let link = clean_link(input.link_url.as_deref())?;
+    if link.is_some() && media::first(Collection::DocumentFile, id).await?.is_some() {
+        return Err(AppError::FileOrLink.into());
+    }
+    update!(document {
+        link_url: link,
+        portal_hidden: input.portal_hidden,
+    })
+    .await?;
     Ok(NoContent)
 }
