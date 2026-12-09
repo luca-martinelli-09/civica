@@ -919,8 +919,10 @@ dal portale.
   già creato se il secondo passo fallisce.
 - **Database di sviluppo**: `ops/dev-db-document-links.sql` (una transazione, come `app_owner`, non
   rilanciabile). Provato su un database costruito dalle migrazioni di main: lo schema scaricato è
-  identico a quello delle migrazioni di questo branch. Si applica a `gestionale` solo con l'ok
-  dell'utente, dopo un backup. `gestionale_test` è già allineato.
+  identico a quello delle migrazioni di questo branch. Applicato a `gestionale` il 9/12/2026 con
+  l'ok dell'utente, dopo un backup (`~/backup-gestionale/2026-12-09-document-links`, `pg_dump -Fc`
+  come `postgres`: `app_owner` non legge le tabelle con FORCE RLS) e una prova su una copia (tolta).
+  `gestionale_test` è già allineato. A `gestionale` manca ancora `ops/dev-db-consent-kinds.sql`.
 - **Attenzione a `target`**: la cartella principale e un worktree montano entrambi il codice in `/w`
   e condividono il volume `gestionale-laravel-target`: cargo può riusare il binario dell'altra
   cartella se i sorgenti di questa sono più vecchi. Dopo aver lavorato in un worktree, un `touch`
