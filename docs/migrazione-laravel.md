@@ -887,3 +887,39 @@ portale e archiviarli.
   due volte): lo schema scaricato è identico a quello delle migrazioni di questo branch, senza
   differenze nemmeno d'ordine. Si applica a `gestionale` solo con l'ok dell'utente, dopo un backup
   e una prova sulla copia del backup.
+
+## Documenti delle persone come link (9/12/2026)
+
+Spec `docs/superpowers/specs/2026-12-09-documenti-link-design.md`, piano
+`docs/superpowers/plans/2026-12-09-documenti-link.md`. Un documento della persona può avere un link
+`https://` (es. il modulo firmato su Google Drive) al posto del file, e lo staff può nasconderlo
+dal portale.
+
+- **Dati**: `person_document.link_url` (nullo, vincolo `person_document_link_check`: `https://` con
+  un host, fino a 2048 caratteri) e `portal_hidden` (falso di partenza), in `0003`.
+- **API**: `PUT /documents/{document}` (`documents.update`, `person.write`) col corpo intero
+  `{link_url, portal_hidden}`; il link si taglia, vuoto lo toglie, si salva normalizzato da
+  `reqwest::Url`. Errori `document.link_invalid` e `document.file_or_link` (un documento ha un file
+  oppure un link: rifiutati sia il link su un documento col file sia il caricamento su uno col link,
+  anche dal portale). `PersonDocument` ha `link_url` e `portal_hidden`; `DocumentInput` non cambia,
+  quindi il portale non registra link.
+- **Particolari**: senza `health_data.read` il back-office vede `link_url` nullo, e un suo `PUT`
+  non tocca il link salvato (cambia solo la spunta). Chi apre il link non resta nell'audit.
+- **Portale**: `actions::documents::list` prende `Audience` (staff, con o senza permesso sanitario,
+  o portale); il portale non vede i nascosti, e il loro file (lettura e caricamento) è 404. Il
+  nascosto conta per il semaforo, le condizioni delle offerte e gli avvisi di scadenza.
+- **Web**: scheda della persona (campo link, spunta, etichetta, matita per i documenti già
+  registrati), portale (il link al posto del file). Il salvataggio a due passi riusa il documento
+  già creato se il secondo passo fallisce.
+- **Database di sviluppo**: `ops/dev-db-document-links.sql` (una transazione, come `app_owner`, non
+  rilanciabile). Provato su un database costruito dalle migrazioni di main: lo schema scaricato è
+  identico a quello delle migrazioni di questo branch. Si applica a `gestionale` solo con l'ok
+  dell'utente, dopo un backup. `gestionale_test` è già allineato.
+- **Attenzione a `target`**: la cartella principale e un worktree montano entrambi il codice in `/w`
+  e condividono il volume `gestionale-laravel-target`: cargo può riusare il binario dell'altra
+  cartella se i sorgenti di questa sono più vecchi. Dopo aver lavorato in un worktree, un `touch`
+  dei `.rs` prima di `ops/cargo.sh` (o `ops/dev.sh`) nella cartella principale.
+- **Prova nel browser**: su un database usa e getta (`gestionale_link`, tolto), ente
+  `esempio-sport`: link non valido rifiutato e nuovo tentativo senza doppioni, link aperto in una
+  scheda nuova con `noopener noreferrer`, documento nascosto assente nel portale della mamma (file
+  404), documento visibile col link e senza caricamento.
