@@ -21,7 +21,7 @@ async fn family_document(
 ) -> Result<DocumentRef, AppError> {
     crate::actions::portal::visible(current.person_id, person).await?;
     let doc = document(id).await?;
-    if doc.person_id != person {
+    if doc.person_id != person || doc.portal_hidden {
         return Err(AppError::NotFound);
     }
     Ok(doc)

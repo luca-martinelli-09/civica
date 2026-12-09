@@ -86,8 +86,6 @@ pub(crate) struct DocumentRef {
     pub person_id: Uuid,
     pub special: bool,
     pub status: String,
-    // lo leggono i file del portale (passo successivo): togliere l'allow allora
-    #[allow(dead_code)]
     pub portal_hidden: bool,
     pub has_link: bool,
 }

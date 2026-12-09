@@ -530,4 +530,146 @@ async fn documento_come_link(app: laravel::Application) {
         .find(|d| d["id"] == part.as_str())
         .unwrap();
     assert!(d["link_url"].is_null());
+
+    // chi non vede il link non lo cancella: da lui cambia solo portal_hidden
+    let res = call(
+        &ctx,
+        &c2,
+        "PUT",
+        &format!("/api/documents/{part}"),
+        Some(json!({"link_url": null, "portal_hidden": true})),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+    let d = listed(&part).await;
+    assert_eq!(d["link_url"], "https://a.it/sanitario");
+    assert_eq!(d["portal_hidden"], true);
+}
+
+#[laravel::test]
+async fn documento_nascosto_nel_portale(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let tipo = id(&call(&ctx, &c, "POST", "/api/document-types", Some(json!({"code": "modulo",
+        "name": "Modulo", "has_expiry": false, "privacy_class": "common", "reminder_days": [], "active": true}))).await);
+    let figlio = id(&call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Leo", "last_name": "Sole", "birth_date": "2015-02-01"})),
+    )
+    .await);
+    let mamma = id(&call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Ada", "last_name": "Sole", "email": "ada.sole@example.org"})),
+    )
+    .await);
+    call(&ctx, &c, "POST", "/api/guardianships", Some(json!({"guardian_id": mamma, "ward_id": figlio, "kind": "parent",
+        "can_view": true, "can_enroll": true, "can_pay": true, "receives_communications": true, "can_sign": true}))).await;
+    let new_doc = async || {
+        id(&call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/persons/{figlio}/documents"),
+            Some(json!({"document_type_id": tipo})),
+        )
+        .await)
+    };
+    let nascosto = new_doc().await;
+    let visibile = new_doc().await;
+    let (status, _, _) = file(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/documents/{nascosto}/file?name=a.pdf"),
+        PDF,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let light = async || {
+        let res = call(&ctx, &c, "GET", "/api/persons?q=Leo", None).await;
+        res.body["items"][0]["document_light"].clone()
+    };
+    let prima = light().await;
+    let res = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/documents/{nascosto}"),
+        Some(json!({"link_url": null, "portal_hidden": true})),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+
+    let m = crate::portale::account_for(&ctx, &c, &mamma, "ada.sole@example.org").await;
+    let list = call(
+        &ctx,
+        &m,
+        "GET",
+        &format!("/api/portal/people/{figlio}/documents"),
+        None,
+    )
+    .await;
+    let ids: Vec<_> = list.body["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["id"].clone())
+        .collect();
+    assert_eq!(ids, [json!(visibile)]);
+    let portal = |d: &str| format!("/api/portal/people/{figlio}/documents/{d}/file");
+    let (status, _, _) = file(&ctx, &m, "GET", &portal(&nascosto), b"").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, _) = file(
+        &ctx,
+        &m,
+        "PUT",
+        &format!("{}?name=x.pdf", portal(&nascosto)),
+        PDF,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // il back-office li vede tutti e due; il nascosto conta nel semaforo
+    let staff = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{figlio}/documents"),
+        None,
+    )
+    .await;
+    let staff = staff.body.as_array().unwrap();
+    assert_eq!(staff.len(), 2);
+    let n = staff.iter().find(|d| d["id"] == nascosto.as_str()).unwrap();
+    assert_eq!(n["portal_hidden"], true);
+    assert_eq!(light().await, prima);
+
+    // dal portale non si carica un file su un documento visibile che ha un link
+    call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/documents/{visibile}"),
+        Some(json!({"link_url": "https://a.it/x", "portal_hidden": false})),
+    )
+    .await;
+    let (status, _, body) = file(
+        &ctx,
+        &m,
+        "PUT",
+        &format!("{}?name=x.pdf", portal(&visibile)),
+        PDF,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(String::from_utf8_lossy(&body).contains("document.file_or_link"));
 }

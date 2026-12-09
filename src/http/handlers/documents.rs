@@ -88,7 +88,15 @@ pub async fn update(
     current
         .authorize(PersonDocumentPolicy::update, &document)
         .await?;
-    let link = clean_link(input.link_url.as_deref())?;
+    // Senza health_data.read il link di un documento particolare arriva nullo: rimandarlo indietro
+    // lo cancellerebbe, quindi si tiene quello salvato e cambia solo portal_hidden.
+    let blind = !crate::permissions::has(current.id, crate::permissions::HEALTH_DATA_READ).await?
+        && crate::actions::document_files::document(id).await?.special;
+    let link = if blind {
+        document.link_url.clone()
+    } else {
+        clean_link(input.link_url.as_deref())?
+    };
     if link.is_some() && media::first(Collection::DocumentFile, id).await?.is_some() {
         return Err(AppError::FileOrLink.into());
     }
