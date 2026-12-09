@@ -885,8 +885,9 @@ portale e archiviarli.
   rilanciabile) crea `consent_kind` con RLS, FORCE, policy, audit e permessi come le migrazioni e
   toglie `notice_kind_check`. Provato su un database costruito dalle migrazioni di main (applicato
   due volte): lo schema scaricato è identico a quello delle migrazioni di questo branch, senza
-  differenze nemmeno d'ordine. Si applica a `gestionale` solo con l'ok dell'utente, dopo un backup
-  e una prova sulla copia del backup.
+  differenze nemmeno d'ordine. Applicato a `gestionale` il 9/12/2026 con l'ok dell'utente, dopo
+  un backup (`~/backup-gestionale/2026-12-09-consent-kinds`) e una prova su una copia (tolta):
+  `consent_kind` e `notice` identiche a quelle delle migrazioni.
 
 ## Documenti delle persone come link (9/12/2026)
 
@@ -922,7 +923,7 @@ dal portale.
   identico a quello delle migrazioni di questo branch. Applicato a `gestionale` il 9/12/2026 con
   l'ok dell'utente, dopo un backup (`~/backup-gestionale/2026-12-09-document-links`, `pg_dump -Fc`
   come `postgres`: `app_owner` non legge le tabelle con FORCE RLS) e una prova su una copia (tolta).
-  `gestionale_test` è già allineato. A `gestionale` manca ancora `ops/dev-db-consent-kinds.sql`.
+  `gestionale_test` è già allineato.
 - **Attenzione a `target`**: la cartella principale e un worktree montano entrambi il codice in `/w`
   e condividono il volume `gestionale-laravel-target`: cargo può riusare il binario dell'altra
   cartella se i sorgenti di questa sono più vecchi. Dopo aver lavorato in un worktree, un `touch`
