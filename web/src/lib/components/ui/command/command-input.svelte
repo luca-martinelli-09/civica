@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { Command as CommandPrimitive } from 'bits-ui';
-	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { cn } from '#lib/utils.js';
 
@@ -12,25 +11,18 @@
 	}: CommandPrimitive.InputProps = $props();
 </script>
 
-<div data-slot="command-input-wrapper" class="p-1 pb-0">
-	<InputGroup.Root
-		class="h-8! rounded-lg! border-input/30 bg-input/30 shadow-none! *:data-[slot=input-group-addon]:pl-2!"
-	>
-		<CommandPrimitive.Input
-			{value}
-			data-slot="command-input"
-			class={cn(
-				'w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50',
-				className
-			)}
-			{...restProps}
-		>
-			{#snippet child({ props })}
-				<InputGroup.Input {...props} bind:value bind:ref />
-			{/snippet}
-		</CommandPrimitive.Input>
-		<InputGroup.Addon>
-			<SearchIcon class="size-4 shrink-0 opacity-50" />
-		</InputGroup.Addon>
-	</InputGroup.Root>
+<!-- a filo del contenitore, senza bordo né fondo propri: solo la riga sotto la separa dall'elenco;
+     px-3 mette la lente sulla colonna del testo delle voci (p-1 del gruppo + px-2 della voce) -->
+<div data-slot="command-input-wrapper" class="flex h-10 items-center gap-2 border-b px-3">
+	<SearchIcon class="size-4 shrink-0 opacity-50" />
+	<CommandPrimitive.Input
+		bind:value
+		bind:ref
+		data-slot="command-input"
+		class={cn(
+			'flex h-10 w-full min-w-0 bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',
+			className
+		)}
+		{...restProps}
+	/>
 </div>

@@ -24,7 +24,7 @@
 
 <button
 	type="button"
-	class="flex w-full flex-col gap-1 rounded-md border bg-card p-3 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring"
+	class="flex w-full flex-col gap-1 rounded-md border border-input bg-card p-3 text-left text-sm outline-none hover:bg-accent focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
 	class:opacity-60={task.category === 'closed'}
 	onclick={onopen}
 >

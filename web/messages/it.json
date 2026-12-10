@@ -3335,5 +3335,10 @@
 	"parties_new": "Nuovo",
 	"parties_new_organization": "Nuova organizzazione",
 	"parties_organization": "Organizzazione",
-	"parties_person": "Persona"
+	"parties_person": "Persona",
+	"tasks_board_empty": "Trascina qui o aggiungi",
+	"search_hint": "Scrivi almeno due lettere per cercare fra le persone.",
+	"search_key_move": "per spostarti",
+	"search_key_open": "per aprire",
+	"search_key_close": "per chiudere"
 }

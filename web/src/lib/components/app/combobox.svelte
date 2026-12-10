@@ -9,7 +9,6 @@
 </script>
 
 <script lang="ts">
-	import CheckIcon from '@lucide/svelte/icons/check';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -120,7 +119,7 @@
 					aria-expanded={open}
 					aria-label={ariaLabel}
 					aria-invalid={ariaInvalid}
-					class="min-w-0 flex-1 justify-between font-normal"
+					class="min-w-0 flex-1 justify-between border-input bg-transparent font-normal hover:bg-transparent aria-expanded:bg-transparent dark:bg-input/30 dark:hover:bg-input/50 dark:aria-expanded:bg-input/30"
 				>
 					<span class={cn('truncate', !value && 'text-muted-foreground')}>
 						{value?.label ?? placeholder}
@@ -148,8 +147,11 @@
 						<Command.Empty>{failed ? m.error_internal() : m.search_empty()}</Command.Empty>
 					{/if}
 					{#each shown as item (item.value)}
-						<Command.Item value={item.value} onSelect={() => pick(item)}>
-							<CheckIcon class={cn(value?.value !== item.value && 'opacity-0')} />
+						<Command.Item
+							value={item.value}
+							data-checked={value?.value === item.value}
+							onSelect={() => pick(item)}
+						>
 							<span class="truncate">{item.label}</span>
 							{#if item.hint}
 								<span class="ml-auto truncate text-xs text-muted-foreground">{item.hint}</span>

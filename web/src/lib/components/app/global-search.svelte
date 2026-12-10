@@ -61,7 +61,20 @@
 >
 	<Command.Input placeholder={m.search_placeholder()} bind:value={query} oninput={search} />
 	<Command.List>
-		{#if query.trim().length >= 2}
+		{#if query.trim().length < 2}
+			<div class="flex flex-col gap-3 px-2 py-6 text-center text-sm text-muted-foreground">
+				<p>{m.search_hint()}</p>
+				<p class="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs pointer-coarse:hidden">
+					<span
+						><kbd class="rounded border px-1 font-sans">↑</kbd>
+						<kbd class="rounded border px-1 font-sans">↓</kbd>
+						{m.search_key_move()}</span
+					>
+					<span><kbd class="rounded border px-1 font-sans">↵</kbd> {m.search_key_open()}</span>
+					<span><kbd class="rounded border px-1 font-sans">Esc</kbd> {m.search_key_close()}</span>
+				</p>
+			</div>
+		{:else}
 			<Command.Empty>{m.search_empty()}</Command.Empty>
 		{/if}
 		{#if results.length > 0}
