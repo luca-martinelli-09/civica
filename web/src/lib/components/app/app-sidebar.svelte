@@ -26,6 +26,9 @@
 	import { chooseLanguage, languageNames } from '#lib/language.js';
 	import { getLocale, locales } from '#lib/paraglide/runtime.js';
 	import LanguagesIcon from '@lucide/svelte/icons/languages';
+	import SunMoonIcon from '@lucide/svelte/icons/sun-moon';
+	import { currentTheme, followSystem, setTheme, type Theme } from '#lib/theme.js';
+	import { onMount } from 'svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import GlobalSearch from './global-search.svelte';
 	import NotificationBell from './notification-bell.svelte';
@@ -106,6 +109,16 @@
 	}
 	// il nome dell'ente, non l'indirizzo tecnico
 	const orgName = $derived(page.data.site?.name || me.tenant_slug);
+	let theme = $state<Theme>('sistema');
+	onMount(() => {
+		theme = currentTheme();
+		return followSystem();
+	});
+	const themes: [Theme, () => string][] = [
+		['chiaro', m.theme_light],
+		['scuro', m.theme_dark],
+		['sistema', m.theme_system]
+	];
 </script>
 
 {#snippet entry(item: Item)}
@@ -231,6 +244,22 @@
 									>
 										{#each locales as l (l)}
 											<DropdownMenu.RadioItem value={l}>{languageNames[l]}</DropdownMenu.RadioItem>
+										{/each}
+									</DropdownMenu.RadioGroup>
+								</DropdownMenu.SubContent>
+							</DropdownMenu.Sub>
+							<DropdownMenu.Sub>
+								<DropdownMenu.SubTrigger>
+									<SunMoonIcon />
+									{m.theme()}
+								</DropdownMenu.SubTrigger>
+								<DropdownMenu.SubContent>
+									<DropdownMenu.RadioGroup
+										value={theme}
+										onValueChange={(t) => setTheme((theme = t as Theme))}
+									>
+										{#each themes as [value, label] (value)}
+											<DropdownMenu.RadioItem {value}>{label()}</DropdownMenu.RadioItem>
 										{/each}
 									</DropdownMenu.RadioGroup>
 								</DropdownMenu.SubContent>

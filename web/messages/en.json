@@ -3295,5 +3295,9 @@
 	"docs_file_or_link": "A document has either a file or a link, not both.",
 	"confirm_irreversible": "This cannot be undone.",
 	"confirm_yes": "Confirm",
-	"photo_change": "Change photo"
+	"photo_change": "Change photo",
+	"theme": "Appearance",
+	"theme_light": "Light",
+	"theme_dark": "Dark",
+	"theme_system": "System"
 }

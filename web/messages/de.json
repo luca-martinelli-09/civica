@@ -3295,5 +3295,9 @@
 	"docs_file_or_link": "Ein Dokument hat entweder eine Datei oder einen Link, nicht beides.",
 	"confirm_irreversible": "Das lässt sich nicht rückgängig machen.",
 	"confirm_yes": "Bestätigen",
-	"photo_change": "Foto ändern"
+	"photo_change": "Foto ändern",
+	"theme": "Darstellung",
+	"theme_light": "Hell",
+	"theme_dark": "Dunkel",
+	"theme_system": "Wie das System"
 }
