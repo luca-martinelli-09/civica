@@ -34,16 +34,16 @@
 	<p class="max-w-3xl text-sm text-muted-foreground">{m.trash_description()}</p>
 </header>
 
-{#if error}<div class="max-w-3xl"><ErrorAlert message={error} /></div>{/if}
+{#if error}<ErrorAlert message={error} />{/if}
 
 {#if data.trash.length === 0}
-	<Empty.Root class="max-w-3xl rounded-2xl border bg-card">
+	<Empty.Root class="rounded-2xl border bg-card">
 		<Empty.Header>
 			<Empty.Title>{m.trash_empty()}</Empty.Title>
 		</Empty.Header>
 	</Empty.Root>
 {:else}
-	<Card.Root class="max-w-3xl">
+	<Card.Root>
 		<Card.Content>
 			<ul class="flex flex-col divide-y">
 				{#each data.trash as person (person.id)}

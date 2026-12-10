@@ -94,9 +94,9 @@
 	<p class="max-w-3xl text-sm text-muted-foreground">{m.merge_description()}</p>
 </header>
 
-{#if error}<div class="max-w-4xl"><ErrorAlert message={error} /></div>{/if}
+{#if error}<ErrorAlert message={error} />{/if}
 
-<Card.Root class="max-w-4xl">
+<Card.Root>
 	<Card.Content class="flex flex-col gap-1 overflow-x-auto">
 		<div class="grid grid-cols-[minmax(7rem,auto)_1fr_1fr] items-center gap-x-4 gap-y-2 text-sm">
 			<span></span>

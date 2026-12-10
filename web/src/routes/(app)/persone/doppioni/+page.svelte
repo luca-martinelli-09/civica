@@ -43,11 +43,11 @@
 </header>
 
 {#if data.pairs.length === 0}
-	<Empty.Root class="max-w-3xl rounded-2xl border bg-card">
+	<Empty.Root class="rounded-2xl border bg-card">
 		<Empty.Header><Empty.Title>{m.dup_empty()}</Empty.Title></Empty.Header>
 	</Empty.Root>
 {:else}
-	<div class="flex max-w-3xl flex-col gap-3">
+	<div class="flex flex-col gap-3">
 		{#each data.pairs as pair (pair.a.id + pair.b.id)}
 			<Card.Root>
 				<Card.Content class="flex flex-col gap-3">

@@ -63,7 +63,7 @@
 	<p class="max-w-3xl text-sm text-muted-foreground">{m.import_description()}</p>
 </header>
 
-<div class="flex max-w-3xl flex-col gap-4">
+<div class="flex flex-col gap-4">
 	<Card.Root>
 		<Card.Content>
 			<Field.Field>

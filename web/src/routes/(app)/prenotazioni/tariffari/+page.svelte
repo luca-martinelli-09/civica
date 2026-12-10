@@ -1,9 +1,8 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, type Schemas } from '#lib/api.js';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -17,25 +16,19 @@
 
 	let open = $state(false);
 	let editing = $state<Schemas['PriceList'] | null>(null);
-	let error = $state<string | null>(null);
 
 	function edit(l: Schemas['PriceList'] | null) {
 		editing = l;
 		open = true;
 	}
-	async function remove(l: Schemas['PriceList']) {
-		if (!confirm(m.price_list_remove_confirm({ name: l.name }))) return;
-		error = null;
-		try {
-			await api(`/price-lists/${l.id}`, { method: 'DELETE' });
-			await invalidateAll();
-		} catch (e) {
-			error =
-				e instanceof ApiError
-					? [e.message, e.detail].filter(Boolean).join(' · ')
-					: m.error_internal();
-		}
+	// conferma nella finestra: l'errore resta lì, la finestra si chiude solo a cosa fatta
+	let removing = $state<Schemas['PriceList'] | null>(null);
+	let removeOpen = $state(false);
+	function remove(x: Schemas['PriceList']) {
+		removing = x;
+		removeOpen = true;
 	}
+	const confirmRemove = () => api(`/price-lists/${removing!.id}`, { method: 'DELETE' });
 	const who = (c: unknown) => {
 		const x = c as { field?: string; value?: unknown } | null;
 		if (!x) return null;
@@ -57,7 +50,6 @@
 	</Button>
 </PageHeader>
 
-{#if error}<ErrorAlert message={error} />{/if}
 {#if data.lists.length === 0}
 	<Card.Root>
 		<Card.Content><p class="text-sm text-muted-foreground">{m.price_list_none()}</p></Card.Content>
@@ -97,3 +89,11 @@
 {/if}
 
 <PriceListDialog bind:open list={editing} groups={data.groups} offers={data.offers} />
+
+<FormDialog
+	bind:open={removeOpen}
+	title={removing ? m.price_list_remove_confirm({ name: removing.name }) : ''}
+	submitLabel={m.widget_remove()}
+	destructive
+	onsubmit={confirmRemove}
+/>

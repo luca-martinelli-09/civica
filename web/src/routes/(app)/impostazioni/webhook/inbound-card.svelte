@@ -61,16 +61,14 @@
 			fail(e);
 		}
 	}
-	async function remove(h: Schemas['InboundHook']) {
-		if (!confirm(m.inbound_remove_confirm({ name: h.name }))) return;
-		error = null;
-		try {
-			await api(`/inbound-hooks/${h.id}`, { method: 'DELETE' });
-			await invalidateAll();
-		} catch (e) {
-			fail(e);
-		}
+	// conferma nella finestra: l'errore resta lì, la finestra si chiude solo a cosa fatta
+	let removing = $state<Schemas['InboundHook'] | null>(null);
+	let removeOpen = $state(false);
+	function remove(x: Schemas['InboundHook']) {
+		removing = x;
+		removeOpen = true;
 	}
+	const confirmRemove = () => api(`/inbound-hooks/${removing!.id}`, { method: 'DELETE' });
 </script>
 
 <Card.Root>
@@ -155,3 +153,11 @@
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
+
+<FormDialog
+	bind:open={removeOpen}
+	title={removing ? m.inbound_remove_confirm({ name: removing.name }) : ''}
+	submitLabel={m.widget_remove()}
+	destructive
+	onsubmit={confirmRemove}
+/>
