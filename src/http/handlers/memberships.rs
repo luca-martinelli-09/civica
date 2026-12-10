@@ -202,10 +202,48 @@ impl From<MembershipStatusChange> for HistoryItem {
     }
 }
 
+/// Un periodo coperto con la sua quota: l'addebito e l'ultimo incasso valido, se ci sono.
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct PaidPeriod {
+    pub id: Uuid,
+    pub starts_on: NaiveDate,
+    pub ends_on: NaiveDate,
+    /// `payment`, `manual`, `import`.
+    pub source: String,
+    pub charge_id: Option<Uuid>,
+    /// Importo dell'addebito; assente senza addebito (quota gratuita, a mano, importata).
+    pub amount_cents: Option<i64>,
+    /// Incassato sull'addebito, esclusi gli incassi annullati.
+    pub paid_cents: i64,
+    pub payment_id: Option<Uuid>,
+    pub paid_on: Option<NaiveDate>,
+    /// `cash`, `bank_transfer`, `pos`, `check`, `other`, … dell'ultimo incasso.
+    pub method: Option<String>,
+}
+
+// SQL: l'incasso più recente dell'addebito con una lateral, il pagato con le ripartizioni valide
+const PAID_PERIODS: &str = "select mp.id, mp.starts_on, mp.ends_on, mp.source, mp.charge_id,
+        c.list_amount_cents as amount_cents,
+        coalesce((select sum(pa.amount_cents) from installment i
+                  join payment_allocation pa on pa.tenant_id = i.tenant_id and pa.installment_id = i.id
+                  join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
+                  where i.charge_id = c.id and p.status not in ('failed', 'cancelled')), 0)::bigint as paid_cents,
+        last.id as payment_id, last.received_on as paid_on, last.method
+     from membership_period mp
+     left join charge c on c.tenant_id = mp.tenant_id and c.id = mp.charge_id
+     left join lateral (
+        select p.id, p.received_on, p.method from installment i
+        join payment_allocation pa on pa.tenant_id = i.tenant_id and pa.installment_id = i.id
+        join payment p on p.tenant_id = pa.tenant_id and p.id = pa.payment_id
+        where i.charge_id = c.id and p.status not in ('failed', 'cancelled')
+        order by p.received_on desc nulls last, p.id desc limit 1) last on true
+     where mp.membership_id = $1
+     order by mp.starts_on desc";
+
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct MemberDetail {
     pub member: Member,
-    pub periods: Vec<Period>,
+    pub periods: Vec<PaidPeriod>,
     pub history: Vec<HistoryItem>,
     /// Può cambiare il numero socio (`structure.manage`).
     pub can_edit_number: bool,
@@ -228,14 +266,7 @@ pub async fn show(
         .optional()
         .await?
         .ok_or(AppError::NotFound)?;
-    let periods = MembershipPeriod::query()
-        .filter(MembershipPeriod::membership_id.eq(id))
-        .order_by(MembershipPeriod::starts_on.desc())
-        .get()
-        .await?
-        .into_iter()
-        .map(Period::from)
-        .collect();
+    let periods = crate::sql::query(PAID_PERIODS).bind(id).all().await?;
     let history = MembershipStatusChange::query()
         .filter(MembershipStatusChange::membership_id.eq(id))
         .order_by(MembershipStatusChange::changed_at.desc())

@@ -197,6 +197,8 @@ pub enum AppError {
     TemplateValuesInvalid(String),
     #[error("dati del socio o del tipo di tessera non validi")]
     MembershipInvalid,
+    #[error("la quota ha un incasso: annullalo prima di eliminarla")]
+    MembershipFeePaid,
     #[error("offerta non valida: {0}")]
     OfferInvalid(String),
     #[error("una scelta tolta è usata da qualche iscrizione")]
@@ -502,6 +504,7 @@ impl AppError {
             Self::BackupFormatObsolete => "backup.format_obsolete",
             Self::ConfigFormatObsolete => "config.format_obsolete",
             Self::MembershipInvalid => "membership.invalid",
+            Self::MembershipFeePaid => "membership.fee_paid",
             Self::AlreadyMember => "membership.already_member",
             Self::MemberNumberTaken => "membership.number_taken",
             Self::ResolutionRequired => "membership.resolution_required",
@@ -680,6 +683,7 @@ impl AppError {
             | Self::BackupFormatObsolete
             | Self::ConfigFormatObsolete
             | Self::MembershipInvalid
+            | Self::MembershipFeePaid
             | Self::ResolutionRequired
             | Self::OfferInvalid(_)
             | Self::EnrollmentWindowClosed

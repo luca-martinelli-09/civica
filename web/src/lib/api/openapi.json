@@ -3544,6 +3544,104 @@
         ]
       }
     },
+    "/cards/{card}": {
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Corregge una tessera: numero, tipo, validità e assicurazione; la validità non può sovrapporsi\na un'altra tessera dello stesso ente. Permesso `person.write`.",
+        "operationId": "cards.update",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvata"
+          },
+          "400": {
+            "description": "`structure.dates_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Elimina una tessera registrata per errore. Permesso `person.write`.",
+        "operationId": "cards.destroy",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminata"
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/cards/{card}/number": {
       "put": {
         "tags": [
@@ -13016,6 +13114,139 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Period"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/memberships/{membership}/periods/{period}": {
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Corregge le date di un periodo coperto; l'incasso della quota non cambia (si annulla e si\nregistra di nuovo). Il periodo non può sovrapporsi a un altro dello stesso socio. Ricalcola lo\nstato. Permesso `membership.admit`.",
+        "operationId": "membership_periods.update",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Period"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`membership.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Elimina un periodo coperto registrato per errore. Con un incasso valido è rifiutato\n(`membership.fee_paid`): l'incasso si annulla prima, con la sua nota di credito; un addebito\nancora da pagare si annulla insieme al periodo. Ricalcola lo stato. Permesso `membership.admit`.",
+        "operationId": "membership_periods.destroy",
+        "parameters": [
+          {
+            "name": "membership",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminato"
+          },
+          "400": {
+            "description": "`membership.fee_paid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -32371,6 +32602,41 @@
           }
         }
       },
+      "CardChange": {
+        "type": "object",
+        "required": [
+          "valid_from",
+          "valid_to"
+        ],
+        "properties": {
+          "card_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "card_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "insurance": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "valid_to": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "CardCheck": {
         "type": "object",
         "required": [
@@ -39651,7 +39917,7 @@
           "periods": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Period"
+              "$ref": "#/components/schemas/PaidPeriod"
             }
           }
         }
@@ -42652,6 +42918,76 @@
           }
         }
       },
+      "PaidPeriod": {
+        "type": "object",
+        "description": "Un periodo coperto con la sua quota: l'addebito e l'ultimo incasso valido, se ci sono.",
+        "required": [
+          "id",
+          "starts_on",
+          "ends_on",
+          "source",
+          "paid_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Importo dell'addebito; assente senza addebito (quota gratuita, a mano, importata)."
+          },
+          "charge_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`cash`, `bank_transfer`, `pos`, `check`, `other`, … dell'ultimo incasso."
+          },
+          "paid_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Incassato sull'addebito, esclusi gli incassi annullati."
+          },
+          "paid_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "payment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "description": "`payment`, `manual`, `import`."
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "Participant": {
         "type": "object",
         "required": [
@@ -43264,6 +43600,23 @@
           "source": {
             "type": "string",
             "description": "`payment`, `manual`, `import`."
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "PeriodChange": {
+        "type": "object",
+        "required": [
+          "starts_on",
+          "ends_on"
+        ],
+        "properties": {
+          "ends_on": {
+            "type": "string",
+            "format": "date"
           },
           "starts_on": {
             "type": "string",

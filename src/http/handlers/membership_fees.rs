@@ -4,7 +4,7 @@ use crate::http::Valid;
 use crate::sql::Fetch as _;
 use chrono::{Datelike, NaiveDate};
 use laravel::http::Created;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::{Authorizable as _, Inject, Params};
 use serde::Serialize;
 use uuid::Uuid;
@@ -169,6 +169,12 @@ pub async fn store(
         .map_err(|_| invalid("chi paga"))?
         .id;
         crate::actions::payments::allocate_to(payment, &[(installment, f.amount_cents)]).await?;
+        if let Some(p) = &saved.period {
+            update!(models::MembershipPeriod::query().filter(models::MembershipPeriod::id.eq(p.id)) {
+                charge_id: charge,
+            })
+            .await?;
+        }
         if f.issue_receipt {
             let origin = crate::tenancy::origin(&headers, state.secure_cookies);
             saved.receipt =

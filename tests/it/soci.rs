@@ -1020,3 +1020,292 @@ async fn categorie_con_nome(app: laravel::Application) {
     assert_eq!(t["minor_categories"], json!(["allievo"]));
     assert_eq!(t["adult_category"], "ordinario");
 }
+
+/// Quote e tessere si correggono e si eliminano: un periodo con un incasso valido no (prima si
+/// annulla l'incasso), il suo addebito si annulla con lui; stato e copertura si ricalcolano. Fuori
+/// dall'ente e senza permesso: 404 e 403; le eliminazioni finiscono nell'audit.
+#[laravel::test]
+async fn quote_e_tessere_correggibili(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    let entity = id(ok(call(&ctx, &c, "POST", "/api/legal-entities", Some(json!({"code": "banda",
+        "name": "Banda APS", "legal_form": "aps", "tax_code": "01234567897", "fiscal_year_start_month": 1}))).await));
+    let socio = id(ok(call(&ctx, &c, "POST", "/api/membership-types", Some(json!({"legal_entity_id": entity, "code": "socio",
+        "name": "Socio", "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "rollover_day": "10-01",
+        "categories": [{"code": "ordinario", "name": "Ordinario"}], "admission_mode": "board_resolution", "fee_cents": 500}))).await));
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/legal-entities/{entity}/membership-status-rules"),
+        Some(json!({"rules": rules(3), "preview": false})),
+    )
+    .await);
+    let leo = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Leo", "last_name": "Sole"})),
+    )
+    .await));
+    let member = id(ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity,
+        "person_id": leo, "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10", "admission_ref": "Delibera 1/2025"}))).await));
+    let fees = format!("/api/memberships/{member}/fees");
+    let paid = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &fees,
+        Some(json!({"paid_on": "2025-11-05", "amount_cents": 500,
+        "method": "cash", "issue_receipt": false})),
+    )
+    .await);
+    let free = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &fees,
+        Some(json!({"paid_on": "2027-02-01", "amount_cents": 0, "method": "cash"})),
+    )
+    .await);
+    let (p1, p2) = (
+        paid["period"]["id"].as_str().unwrap().to_owned(),
+        free["period"]["id"].as_str().unwrap().to_owned(),
+    );
+    let detail_path = format!("/api/memberships/{member}");
+    let detail = || call(&ctx, &c, "GET", &detail_path, None);
+    let d = ok(detail().await);
+    let row = |d: &Value, p: &str| {
+        d["periods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["id"] == p)
+            .cloned()
+    };
+    let r1 = row(&d, &p1).unwrap();
+    assert_eq!(
+        (&r1["amount_cents"], &r1["paid_cents"], &r1["method"]),
+        (&json!(500), &json!(500), &json!("cash")),
+        "{r1}"
+    );
+    assert!(r1["charge_id"].is_string() && r1["paid_on"] == "2025-11-05");
+    assert!(row(&d, &p2).unwrap()["charge_id"].is_null());
+
+    // le date si correggono, senza sovrapporsi; la copertura segue
+    let period = |p: &str| format!("/api/memberships/{member}/periods/{p}");
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &period(&p2),
+        Some(json!({"starts_on": "2027-01-01", "ends_on": "2027-06-30"})),
+    )
+    .await);
+    assert_eq!(ok(detail().await)["member"]["covered_until"], "2027-06-30");
+    let overlap = call(
+        &ctx,
+        &c,
+        "PUT",
+        &period(&p2),
+        Some(json!({"starts_on": "2026-06-01", "ends_on": "2027-06-30"})),
+    )
+    .await;
+    assert_eq!(overlap.body["error"]["code"], "membership.invalid");
+
+    // da un altro ente non si vede; senza permesso si rifiuta
+    let bruno = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    let foreign = send(&ctx.app, "DELETE", &ctx.b, &period(&p2), Some(&bruno), None).await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
+    let reader = limited(&ctx, &c, "lettrice", &["person.read"]).await;
+    assert_eq!(
+        call(&ctx, &reader, "DELETE", &period(&p2), None)
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+
+    // con l'incasso no; annullato l'incasso sì, e l'addebito si annulla
+    let refused = call(&ctx, &c, "DELETE", &period(&p1), None).await;
+    assert_eq!(refused.body["error"]["code"], "membership.fee_paid");
+    let payment = r1["payment_id"].as_str().unwrap();
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/payments/{payment}/void"),
+        Some(json!({"reason": "registrata per errore"})),
+    )
+    .await);
+    assert_eq!(
+        call(&ctx, &c, "DELETE", &period(&p1), None).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let charges = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{leo}/charges"),
+        None,
+    )
+    .await);
+    assert_eq!(
+        charges[0]["installments"][0]["cancelled"], true,
+        "{charges}"
+    );
+    ok(call(&ctx, &c, "DELETE", &period(&p2), None).await);
+    let d = ok(detail().await);
+    assert!(d["periods"].as_array().unwrap().is_empty() && d["member"]["covered_until"].is_null());
+    let audited: i64 = app::tenancy::run(ctx.tenant(&ctx.a).await, async || {
+        app::sql::query("select count(*) from audit_log where entity = 'membership_period' and action = 'delete'")
+            .scalar_one()
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(audited, 2);
+
+    // tessere di affiliazione
+    let body = ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        "/api/affiliation-bodies",
+        Some(json!({"code": "anbima", "name": "ANBIMA", "kind": "national_network"})),
+    )
+    .await)["id"]
+        .clone();
+    for (from, to) in [("2026-01-01", "2026-12-31"), ("2027-01-01", "2027-12-31")] {
+        ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/cards",
+            Some(json!({"person_ids": [leo], "affiliation_body_id": body,
+            "valid_from": from, "valid_to": to})),
+        )
+        .await);
+    }
+    let cards = ok(call(&ctx, &c, "GET", &format!("/api/persons/{leo}/cards"), None).await);
+    let card = cards
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["valid_from"] == "2026-01-01")
+        .map(|x| x["id"].as_str().unwrap().to_owned())
+        .unwrap();
+    let at = format!("/api/cards/{card}");
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &at,
+        Some(json!({"card_number": " A-1 ", "card_type": "musicante",
+        "valid_from": "2026-02-01", "valid_to": "2026-12-31", "insurance": ""})),
+    )
+    .await);
+    let cards = ok(call(&ctx, &c, "GET", &format!("/api/persons/{leo}/cards"), None).await);
+    let edited = cards
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == card.as_str())
+        .unwrap();
+    assert_eq!(
+        (
+            &edited["card_number"],
+            &edited["valid_from"],
+            &edited["insurance"]
+        ),
+        (&json!("A-1"), &json!("2026-02-01"), &Value::Null)
+    );
+    let overlap = call(
+        &ctx,
+        &c,
+        "PUT",
+        &at,
+        Some(json!({"valid_from": "2026-02-01", "valid_to": "2027-03-31"})),
+    )
+    .await;
+    assert_eq!(overlap.body["error"]["code"], "structure.dates_invalid");
+    assert_eq!(
+        send(&ctx.app, "DELETE", &ctx.b, &at, Some(&bruno), None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&ctx, &reader, "DELETE", &at, None).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(&ctx, &c, "DELETE", &at, None).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let left = ok(call(&ctx, &c, "GET", &format!("/api/persons/{leo}/cards"), None).await);
+    assert_eq!(left.as_array().unwrap().len(), 1);
+}
+
+/// Un account dell'ente A con un ruolo dai soli permessi dati: il suo cookie di sessione.
+async fn limited(ctx: &Ctx, c: &str, key: &str, permissions: &[&str]) -> String {
+    let role = ok(call(
+        ctx,
+        c,
+        "POST",
+        "/api/roles",
+        Some(json!({"key": key, "name": key, "permissions": permissions})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let email = format!("{key}@example.org");
+    let person = ok(call(
+        ctx,
+        c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": key, "last_name": "Prova", "email": email})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let account = ok(call(
+        ctx,
+        c,
+        "POST",
+        "/api/accounts/invitations",
+        Some(json!({"person_id": person})),
+    )
+    .await)["account_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(call(
+        ctx,
+        c,
+        "POST",
+        "/api/role-assignments",
+        Some(json!({"account_id": account, "role_id": role})),
+    )
+    .await);
+    crate::common::activate(
+        ctx.tenant(&ctx.a).await,
+        Uuid::parse_str(&account).unwrap(),
+        "password-limitata",
+    )
+    .await;
+    login(&ctx.app, &ctx.a, &email, "password-limitata")
+        .await
+        .session_cookie
+        .unwrap()
+}

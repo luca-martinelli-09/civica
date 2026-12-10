@@ -443,6 +443,10 @@ fn routes_2() -> Api {
         .routes(routes!(memberships::index, memberships::store))
         .routes(routes!(memberships::show))
         .routes(routes!(membership_periods::store))
+        .routes(routes!(
+            membership_periods::update,
+            membership_periods::destroy
+        ))
         .routes(routes!(membership_fees::store))
         .routes(routes!(memberships::change_number))
         .routes(routes!(memberships::set_status))
@@ -466,6 +470,7 @@ fn routes_2() -> Api {
         .routes(routes!(cards::index, cards::store))
         .routes(routes!(person_cards::index))
         .routes(routes!(cards::set_number))
+        .routes(routes!(cards::update, cards::destroy))
         .routes(routes!(cards::export))
         .routes(routes!(consent_kinds::index, consent_kinds::store))
         .routes(routes!(consent_kinds::update))

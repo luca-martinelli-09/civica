@@ -1130,6 +1130,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cards/{card}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Corregge una tessera: numero, tipo, validità e assicurazione; la validità non può sovrapporsi
+         *     a un'altra tessera dello stesso ente. Permesso `person.write`.
+         */
+        put: operations["cards.update"];
+        post?: never;
+        /** Elimina una tessera registrata per errore. Permesso `person.write`. */
+        delete: operations["cards.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cards/{card}/number": {
         parameters: {
             query?: never;
@@ -3953,6 +3974,32 @@ export interface paths {
          */
         post: operations["membership_periods.store"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memberships/{membership}/periods/{period}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Corregge le date di un periodo coperto; l'incasso della quota non cambia (si annulla e si
+         *     registra di nuovo). Il periodo non può sovrapporsi a un altro dello stesso socio. Ricalcola lo
+         *     stato. Permesso `membership.admit`.
+         */
+        put: operations["membership_periods.update"];
+        post?: never;
+        /**
+         * Elimina un periodo coperto registrato per errore. Con un incasso valido è rifiutato
+         *     (`membership.fee_paid`): l'incasso si annulla prima, con la sua nota di credito; un addebito
+         *     ancora da pagare si annulla insieme al periodo. Ricalcola lo stato. Permesso `membership.admit`.
+         */
+        delete: operations["membership_periods.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9821,6 +9868,15 @@ export interface components {
             /** Format: date */
             valid_to: string;
         };
+        CardChange: {
+            card_number?: string | null;
+            card_type?: string | null;
+            insurance?: string | null;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to: string;
+        };
         CardCheck: {
             /** Format: date */
             covered_until?: string | null;
@@ -12193,7 +12249,7 @@ export interface components {
             can_edit_number: boolean;
             history: components["schemas"]["HistoryItem"][];
             member: components["schemas"]["Member"];
-            periods: components["schemas"]["Period"][];
+            periods: components["schemas"]["PaidPeriod"][];
         };
         MembershipType: {
             active: boolean;
@@ -13178,6 +13234,35 @@ export interface components {
              */
             total: number;
         };
+        /** @description Un periodo coperto con la sua quota: l'addebito e l'ultimo incasso valido, se ci sono. */
+        PaidPeriod: {
+            /**
+             * Format: int64
+             * @description Importo dell'addebito; assente senza addebito (quota gratuita, a mano, importata).
+             */
+            amount_cents?: number | null;
+            /** Format: uuid */
+            charge_id?: string | null;
+            /** Format: date */
+            ends_on: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `cash`, `bank_transfer`, `pos`, `check`, `other`, … dell'ultimo incasso. */
+            method?: string | null;
+            /**
+             * Format: int64
+             * @description Incassato sull'addebito, esclusi gli incassi annullati.
+             */
+            paid_cents: number;
+            /** Format: date */
+            paid_on?: string | null;
+            /** Format: uuid */
+            payment_id?: string | null;
+            /** @description `payment`, `manual`, `import`. */
+            source: string;
+            /** Format: date */
+            starts_on: string;
+        };
         Participant: {
             name: string;
             paid: boolean;
@@ -13391,6 +13476,12 @@ export interface components {
             id: string;
             /** @description `payment`, `manual`, `import`. */
             source: string;
+            /** Format: date */
+            starts_on: string;
+        };
+        PeriodChange: {
+            /** Format: date */
+            ends_on: string;
             /** Format: date */
             starts_on: string;
         };
@@ -18061,6 +18152,77 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": unknown;
+                };
+            };
+        };
+    };
+    "cards.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardChange"];
+            };
+        };
+        responses: {
+            /** @description Salvata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `structure.dates_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "cards.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -24015,6 +24177,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Period"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_periods.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Period"];
+                };
+            };
+            /** @description `membership.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "membership_periods.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                membership: string;
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eliminato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `membership.fee_paid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description `not_found` */

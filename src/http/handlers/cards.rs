@@ -185,6 +185,73 @@ pub async fn set_number(
     Ok(NoContent)
 }
 
+#[laravel::input]
+#[validate(anyone)]
+#[derive(utoipa::ToSchema)]
+pub struct CardChange {
+    pub card_number: Option<String>,
+    pub card_type: Option<String>,
+    #[schema(value_type = NaiveDate)]
+    pub valid_from: laravel::time::civil::Date,
+    #[schema(value_type = NaiveDate)]
+    pub valid_to: laravel::time::civil::Date,
+    pub insurance: Option<String>,
+}
+
+/// Corregge una tessera: numero, tipo, validità e assicurazione; la validità non può sovrapporsi
+/// a un'altra tessera dello stesso ente. Permesso `person.write`.
+#[utoipa::path(put, path = "/cards/{card}", tag = "persons", params(("card" = Uuid, Path)),
+    request_body = CardChange, security(("session" = [])),
+    responses((status = 204, description = "Salvata"),
+              (status = 400, body = ErrorBody, description = "`structure.dates_invalid`"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn update(
+    current: CurrentAccount,
+    mut card: models::Card,
+    Valid(c): Valid<CardChange>,
+) -> laravel::Result<NoContent> {
+    current.authorize(CardPolicy::write, ()).await?;
+    let (valid_from, valid_to) = (c.valid_from, c.valid_to);
+    let overlap = models::Card::query()
+        .filter(models::Card::id.ne(card.id))
+        .filter(models::Card::person_id.eq(card.person_id))
+        .filter(models::Card::affiliation_body_id.eq(card.affiliation_body_id))
+        .filter(models::Card::valid_from.le(valid_to) & models::Card::valid_to.ge(valid_from))
+        .exists()
+        .await?;
+    if valid_to < valid_from || overlap {
+        return Err(AppError::DatesInvalid.into());
+    }
+    let text = |v: &Option<String>| {
+        v.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    };
+    update!(card {
+        card_number: text(&c.card_number),
+        card_type: text(&c.card_type),
+        valid_from,
+        valid_to,
+        insurance: text(&c.insurance),
+    })
+    .await?;
+    Ok(NoContent)
+}
+
+/// Elimina una tessera registrata per errore. Permesso `person.write`.
+#[utoipa::path(delete, path = "/cards/{card}", tag = "persons", params(("card" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Eliminata"), (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn destroy(current: CurrentAccount, card: models::Card) -> laravel::Result<NoContent> {
+    current.authorize(CardPolicy::write, ()).await?;
+    models::Card::query()
+        .filter(models::Card::id.eq(card.id))
+        .delete()
+        .await?;
+    Ok(NoContent)
+}
+
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
