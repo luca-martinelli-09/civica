@@ -3316,5 +3316,7 @@
 	"home_quick_search": "Find a person",
 	"home_quick_enroll": "New enrolment",
 	"home_quick_cash": "Take a payment",
-	"error_fields_summary": "Some fields need fixing: correct them and try again."
+	"error_fields_summary": "Some fields need fixing: correct them and try again.",
+	"table_no_results": "No results for “{query}”.",
+	"table_clear_search": "Clear search"
 }

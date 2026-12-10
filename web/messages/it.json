@@ -3316,5 +3316,7 @@
 	"home_quick_search": "Cerca una persona",
 	"home_quick_enroll": "Nuova iscrizione",
 	"home_quick_cash": "Incasso allo sportello",
-	"error_fields_summary": "Alcuni campi non vanno bene: correggili e riprova."
+	"error_fields_summary": "Alcuni campi non vanno bene: correggili e riprova.",
+	"table_no_results": "Nessun risultato per «{query}».",
+	"table_clear_search": "Azzera la ricerca"
 }

@@ -40,6 +40,7 @@
 		emptyTitle,
 		emptyDescription,
 		actions,
+		emptyAction,
 		rowHref
 	}: {
 		columns: Column[];
@@ -53,6 +54,8 @@
 		emptyDescription?: string;
 		/** Bottoni sulla stessa riga della ricerca, a destra. */
 		actions?: Snippet;
+		/** Cosa fare quando l'elenco è vuoto (es. il pulsante per aggiungere il primo). */
+		emptyAction?: Snippet;
 		/** Se c'è, tutta la riga apre questo indirizzo (i link e i bottoni nella riga restano i loro). */
 		rowHref?: (row: T) => string;
 	} = $props();
@@ -122,10 +125,30 @@
 	<div class="min-h-40 overflow-x-auto overflow-y-hidden rounded-xl border bg-card">
 		{#if rows.length === 0}
 			<Empty.Root>
-				<Empty.Header>
-					<Empty.Title>{emptyTitle}</Empty.Title>
-					{#if emptyDescription}<Empty.Description>{emptyDescription}</Empty.Description>{/if}
-				</Empty.Header>
+				{#if params.get('q')}
+					<!-- vuoto per la ricerca, non perché non c'è niente -->
+					<Empty.Header>
+						<Empty.Title>{m.table_no_results({ query: params.get('q') ?? '' })}</Empty.Title>
+					</Empty.Header>
+					<Empty.Content>
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={() => {
+								query = '';
+								navigate({ q: null, page: null });
+							}}
+						>
+							{m.table_clear_search()}
+						</Button>
+					</Empty.Content>
+				{:else}
+					<Empty.Header>
+						<Empty.Title>{emptyTitle}</Empty.Title>
+						{#if emptyDescription}<Empty.Description>{emptyDescription}</Empty.Description>{/if}
+					</Empty.Header>
+					{#if emptyAction}<Empty.Content>{@render emptyAction()}</Empty.Content>{/if}
+				{/if}
 			</Empty.Root>
 		{:else}
 			<table class="w-full caption-bottom text-sm">
@@ -178,28 +201,30 @@
 		{/if}
 	</div>
 
-	<nav class="flex items-center justify-between gap-3 text-sm" aria-label={m.table_pages()}>
-		<p class="text-muted-foreground" aria-live="polite">{m.table_range({ from, to, total })}</p>
-		<div class="flex items-center gap-2">
-			<Button
-				variant="outline"
-				size="icon-sm"
-				aria-label={m.table_previous()}
-				disabled={current <= 1}
-				onclick={() => navigate({ page: current - 1 > 1 ? String(current - 1) : null })}
-			>
-				<ChevronLeftIcon />
-			</Button>
-			<span>{m.table_page({ page: current, pages })}</span>
-			<Button
-				variant="outline"
-				size="icon-sm"
-				aria-label={m.table_next()}
-				disabled={current >= pages}
-				onclick={() => navigate({ page: String(current + 1) })}
-			>
-				<ChevronRightIcon />
-			</Button>
-		</div>
-	</nav>
+	{#if total > 0}
+		<nav class="flex items-center justify-between gap-3 text-sm" aria-label={m.table_pages()}>
+			<p class="text-muted-foreground" aria-live="polite">{m.table_range({ from, to, total })}</p>
+			<div class="flex items-center gap-2">
+				<Button
+					variant="outline"
+					size="icon-sm"
+					aria-label={m.table_previous()}
+					disabled={current <= 1}
+					onclick={() => navigate({ page: current - 1 > 1 ? String(current - 1) : null })}
+				>
+					<ChevronLeftIcon />
+				</Button>
+				<span>{m.table_page({ page: current, pages })}</span>
+				<Button
+					variant="outline"
+					size="icon-sm"
+					aria-label={m.table_next()}
+					disabled={current >= pages}
+					onclick={() => navigate({ page: String(current + 1) })}
+				>
+					<ChevronRightIcon />
+				</Button>
+			</div>
+		</nav>
+	{/if}
 </div>

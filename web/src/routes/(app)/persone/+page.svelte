@@ -62,6 +62,12 @@
 	emptyTitle={m.people_empty()}
 	emptyDescription={m.people_empty_description()}
 >
+	{#snippet emptyAction()}
+		<Button size="sm" href={resolve('/(app)/persone/nuova')}>
+			<PlusIcon data-icon="inline-start" />
+			{m.person_new()}
+		</Button>
+	{/snippet}
 	{#snippet actions()}
 		<Button size="sm" variant="outline" href={withSearch(resolve('/(app)/persone/etichette'))}>
 			<TagIcon data-icon="inline-start" />

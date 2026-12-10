@@ -3316,5 +3316,7 @@
 	"home_quick_search": "Person suchen",
 	"home_quick_enroll": "Neue Anmeldung",
 	"home_quick_cash": "Zahlung am Schalter",
-	"error_fields_summary": "Einige Felder sind nicht korrekt: bitte korrigieren und erneut versuchen."
+	"error_fields_summary": "Einige Felder sind nicht korrekt: bitte korrigieren und erneut versuchen.",
+	"table_no_results": "Keine Ergebnisse für „{query}“.",
+	"table_clear_search": "Suche zurücksetzen"
 }

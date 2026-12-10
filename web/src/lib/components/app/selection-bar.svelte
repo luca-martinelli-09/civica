@@ -25,7 +25,18 @@
 	} = $props();
 
 	const sidebar = useSidebar();
+
+	// finché la barra è aperta, il focus da tastiera non finisce sotto di lei
+	$effect(() => {
+		if (count === 0) return;
+		const root = document.documentElement;
+		root.style.scrollPaddingBottom = '6rem';
+		return () => root.style.removeProperty('scroll-padding-bottom');
+	});
 </script>
+
+<!-- sempre presente, perché i lettori di schermo annuncino il conteggio quando cambia -->
+<span class="sr-only" aria-live="polite">{count > 0 ? label : ''}</span>
 
 {#if count > 0}
 	<!-- lo spazio in fondo perché la barra non copra le ultime righe -->

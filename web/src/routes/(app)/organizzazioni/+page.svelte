@@ -56,6 +56,12 @@
 {#if data.organizations.length === 0}
 	<Empty.Root class="rounded-xl border bg-card">
 		<Empty.Header><Empty.Title>{m.orgs_empty()}</Empty.Title></Empty.Header>
+		<Empty.Content>
+			<Button size="sm" href={resolve('/(app)/organizzazioni/nuova')}>
+				<PlusIcon data-icon="inline-start" />
+				{m.orgs_new()}
+			</Button>
+		</Empty.Content>
 	</Empty.Root>
 {:else}
 	<Card.Root class="py-0">

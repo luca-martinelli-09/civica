@@ -53,6 +53,14 @@
 		<Empty.Header>
 			<Empty.Title>{m.offers_empty()}</Empty.Title>
 		</Empty.Header>
+		{#if data.types.length > 0 && data.units.length > 0}
+			<Empty.Content>
+				<Button size="sm" href={resolve('/(app)/offerte/nuova')}>
+					<PlusIcon data-icon="inline-start" />
+					{m.offers_new()}
+				</Button>
+			</Empty.Content>
+		{/if}
 	</Empty.Root>
 {:else}
 	<Card.Root class="py-0">

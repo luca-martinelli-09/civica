@@ -29,6 +29,14 @@
 {#if data.groups.length === 0}
 	<Empty.Root>
 		<Empty.Header><Empty.Title>{m.groups_empty()}</Empty.Title></Empty.Header>
+		{#if data.units.length > 0}
+			<Empty.Content>
+				<Button size="sm" href={resolve('/(app)/gruppi/nuovo')}>
+					<PlusIcon data-icon="inline-start" />
+					{m.groups_new()}
+				</Button>
+			</Empty.Content>
+		{/if}
 	</Empty.Root>
 {:else}
 	<Card.Root class="py-0">
