@@ -3311,5 +3311,9 @@
 	"person_empty_bookings": "No bookings in this person's name.",
 	"person_empty_bookings_action": "Go to bookings",
 	"person_empty_staff": "No engagements, fees or expense claims for this person.",
-	"person_empty_staff_action": "Go to staff"
+	"person_empty_staff_action": "Go to staff",
+	"home_quick": "Quick actions",
+	"home_quick_search": "Find a person",
+	"home_quick_enroll": "New enrolment",
+	"home_quick_cash": "Take a payment"
 }

@@ -192,9 +192,9 @@
 					{:else}
 						<ul class="flex flex-col divide-y rounded-md border">
 							{#each d.roster as p (p.person_id)}
-								<li class="flex min-h-12 items-center gap-3 px-3 py-1">
-									<span class="flex min-w-0 flex-1 flex-col">
-										<span class="truncate">{p.first_name} {p.last_name}</span>
+								<li class="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+									<span class="flex min-w-48 flex-1 flex-col">
+										<span class="break-words">{p.first_name} {p.last_name}</span>
 										<span class="flex flex-wrap gap-1">
 											<DocumentLight light={p.document_light} />
 											{#if p.notified}<Badge variant="outline">{m.register_notified()}</Badge>{/if}
@@ -213,12 +213,34 @@
 											{/if}
 										</span>
 									</span>
-									<Choice
-										class="w-44"
-										aria-label={`${p.first_name} ${p.last_name}`}
-										items={d.attendance_states.map((s) => ({ value: s.code, label: s.label }))}
-										bind:value={() => marks[p.person_id] ?? '', (v) => (marks[p.person_id] = v)}
-									/>
+									{#if d.attendance_states.length <= 4}
+										<!-- pochi stati: pulsanti affiancati da toccare, al posto della tendina -->
+										<fieldset class="flex w-full gap-1 sm:w-auto">
+											<legend class="sr-only">{p.first_name} {p.last_name}</legend>
+											{#each d.attendance_states as st (st.code)}
+												<label
+													class="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md border px-3 text-sm font-medium has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-[3px] has-focus-visible:ring-ring sm:flex-none"
+												>
+													<input
+														type="radio"
+														class="sr-only"
+														name="att-{p.person_id}"
+														value={st.code}
+														checked={marks[p.person_id] === st.code}
+														onchange={() => (marks[p.person_id] = st.code)}
+													/>
+													{st.label}
+												</label>
+											{/each}
+										</fieldset>
+									{:else}
+										<Choice
+											class="w-44"
+											aria-label={`${p.first_name} ${p.last_name}`}
+											items={d.attendance_states.map((s) => ({ value: s.code, label: s.label }))}
+											bind:value={() => marks[p.person_id] ?? '', (v) => (marks[p.person_id] = v)}
+										/>
+									{/if}
 								</li>
 							{/each}
 						</ul>

@@ -3311,5 +3311,9 @@
 	"person_empty_bookings": "Nessuna prenotazione a nome di questa persona.",
 	"person_empty_bookings_action": "Vai alle prenotazioni",
 	"person_empty_staff": "Nessun incarico, compenso o rimborso per questa persona.",
-	"person_empty_staff_action": "Vai ai collaboratori"
+	"person_empty_staff_action": "Vai ai collaboratori",
+	"home_quick": "Azioni rapide",
+	"home_quick_search": "Cerca una persona",
+	"home_quick_enroll": "Nuova iscrizione",
+	"home_quick_cash": "Incasso allo sportello"
 }

@@ -6,6 +6,10 @@
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import ClipboardPenIcon from '@lucide/svelte/icons/clipboard-pen';
+	import HandCoinsIcon from '@lucide/svelte/icons/hand-coins';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import UserPlusIcon from '@lucide/svelte/icons/user-plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -82,6 +86,9 @@
 		open = false;
 		await invalidateAll();
 	}
+	// apre la ricerca del menu, la stessa di Ctrl K
+	const openSearch = () =>
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
 </script>
 
 <svelte:head>
@@ -94,6 +101,33 @@
 >
 	<Button variant="outline" size="sm" onclick={customize}>{m.home_customize()}</Button>
 </PageHeader>
+
+<!-- le tre cose che si fanno più spesso allo sportello -->
+<nav aria-label={m.home_quick()} class="flex flex-wrap gap-2">
+	<Button variant="outline" onclick={openSearch}>
+		<SearchIcon data-icon="inline-start" />
+		{m.home_quick_search()}
+		<kbd class="ml-1 hidden text-xs text-muted-foreground sm:inline">Ctrl K</kbd>
+	</Button>
+	{#if shown('/(app)/persone', data.me.hidden_modules)}
+		<Button variant="outline" href={resolve('/(app)/persone/nuova')}>
+			<UserPlusIcon data-icon="inline-start" />
+			{m.person_new()}
+		</Button>
+	{/if}
+	{#if shown('/(app)/offerte', data.me.hidden_modules)}
+		<Button variant="outline" href={resolve('/(app)/offerte')}>
+			<ClipboardPenIcon data-icon="inline-start" />
+			{m.home_quick_enroll()}
+		</Button>
+	{/if}
+	{#if shown('/(app)/cassa', data.me.hidden_modules)}
+		<Button variant="outline" href={resolve('/(app)/cassa')}>
+			<HandCoinsIcon data-icon="inline-start" />
+			{m.home_quick_cash()}
+		</Button>
+	{/if}
+</nav>
 
 <div class="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
 	{#each home.widgets as w (w)}

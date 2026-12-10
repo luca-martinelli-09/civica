@@ -3311,5 +3311,9 @@
 	"person_empty_bookings": "Keine Buchungen auf den Namen dieser Person.",
 	"person_empty_bookings_action": "Zu den Buchungen",
 	"person_empty_staff": "Keine Aufträge, Vergütungen oder Erstattungen für diese Person.",
-	"person_empty_staff_action": "Zu den Mitarbeitenden"
+	"person_empty_staff_action": "Zu den Mitarbeitenden",
+	"home_quick": "Schnellaktionen",
+	"home_quick_search": "Person suchen",
+	"home_quick_enroll": "Neue Anmeldung",
+	"home_quick_cash": "Zahlung am Schalter"
 }
