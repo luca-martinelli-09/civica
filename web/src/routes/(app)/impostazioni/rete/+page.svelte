@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -60,6 +61,7 @@
 		});
 	const num = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('it-IT'));
 	const cents = (v: number | null | undefined) => (v == null ? '—' : money(v));
+	let ask = $state<Confirmation | null>(null);
 </script>
 
 <svelte:head>
@@ -200,9 +202,13 @@
 						>
 						<Button
 							variant="ghost"
-							onclick={() =>
-								act(() => api(`/network-memberships/${n.network_id}`, { method: 'DELETE' }))}
-							>{n.status === 'invited' ? m.net_decline() : m.net_leave()}</Button
+							onclick={() => {
+								const leave = () =>
+									act(() => api(`/network-memberships/${n.network_id}`, { method: 'DELETE' }));
+								// rifiutare un invito non toglie nulla; uscire da una rete sì
+								if (n.status === 'invited') leave();
+								else ask = { title: m.net_leave(), run: leave };
+							}}>{n.status === 'invited' ? m.net_decline() : m.net_leave()}</Button
 						>
 					</div>
 				</Field.FieldSet>
@@ -216,3 +222,5 @@
 		</Card.Content>
 	</Card.Root>
 </div>
+
+<ConfirmDialog bind:confirmation={ask} />

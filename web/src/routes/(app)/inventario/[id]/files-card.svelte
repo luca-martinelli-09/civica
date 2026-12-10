@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import FileTextIcon from '@lucide/svelte/icons/file-text';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -49,6 +50,7 @@
 			error = failed(e);
 		}
 	}
+	let ask = $state<Confirmation | null>(null);
 </script>
 
 <Card.Root>
@@ -85,7 +87,11 @@
 							size="icon"
 							class="absolute top-1 right-1 size-7"
 							aria-label={m.inventory_file_remove({ name: f.file_name })}
-							onclick={() => remove(f)}
+							onclick={() =>
+								(ask = {
+									title: m.inventory_file_remove({ name: f.file_name }),
+									run: () => remove(f)
+								})}
 						>
 							<XIcon />
 						</Button>
@@ -113,3 +119,5 @@
 		</Button>
 	</Card.Footer>
 </Card.Root>
+
+<ConfirmDialog bind:confirmation={ask} />

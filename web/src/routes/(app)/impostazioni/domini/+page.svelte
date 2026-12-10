@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
@@ -74,6 +75,7 @@
 			});
 			window.open(handoff.url, '_blank', 'noopener');
 		});
+	let ask = $state<Confirmation | null>(null);
 </script>
 
 <svelte:head>
@@ -171,7 +173,12 @@
 					<Button
 						variant="ghost"
 						disabled={pending === domain.host}
-						onclick={() => remove(domain.host)}
+						onclick={() =>
+							(ask = {
+								title: m.domains_remove(),
+								detail: domain.host,
+								run: () => remove(domain.host)
+							})}
 					>
 						{m.domains_remove()}
 					</Button>
@@ -180,3 +187,5 @@
 		{/each}
 	</div>
 {/if}
+
+<ConfirmDialog bind:confirmation={ask} />

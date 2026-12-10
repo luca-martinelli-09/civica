@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -180,6 +181,7 @@
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
+	let ask = $state<Confirmation | null>(null);
 </script>
 
 <Card.Root class="lg:col-span-2">
@@ -212,7 +214,8 @@
 							variant="ghost"
 							size="icon"
 							aria-label={m.prule_delete({ name: r.name })}
-							onclick={() => remove(r.code)}
+							onclick={() =>
+								(ask = { title: m.prule_delete({ name: r.name }), run: () => remove(r.code) })}
 						>
 							<Trash2Icon />
 						</Button>
@@ -345,3 +348,5 @@
 		</div>
 	</Field.FieldGroup>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation={ask} />

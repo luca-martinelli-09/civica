@@ -3293,5 +3293,7 @@
 	"docs_portal_hidden": "Nascondi nel portale",
 	"docs_hidden": "Nascosto nel portale",
 	"docs_edit": "Modifica {name}",
-	"docs_file_or_link": "Un documento ha un file oppure un link, non tutti e due."
+	"docs_file_or_link": "Un documento ha un file oppure un link, non tutti e due.",
+	"confirm_irreversible": "Non si può annullare.",
+	"confirm_yes": "Conferma"
 }

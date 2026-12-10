@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import PhoneIcon from '@lucide/svelte/icons/phone';
 	import PinIcon from '@lucide/svelte/icons/pin';
@@ -82,6 +83,7 @@
 	}
 
 	const remove = (id: string) => run(() => api(`/notes/${id}`, { method: 'DELETE' }));
+	let ask = $state<Confirmation | null>(null);
 </script>
 
 <Card.Root>
@@ -158,7 +160,7 @@
 									size="icon"
 									aria-label={m.timeline_remove()}
 									disabled={pending}
-									onclick={() => remove(item.id)}
+									onclick={() => (ask = { title: m.timeline_remove(), run: () => remove(item.id) })}
 								>
 									<Trash2Icon />
 								</Button>
@@ -195,3 +197,5 @@
 	bind:open={contactOpen}
 	parties={[{ kind: 'person', id: personId, name: personName }]}
 />
+
+<ConfirmDialog bind:confirmation={ask} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -71,6 +72,7 @@
 			day: 'numeric',
 			month: 'short'
 		});
+	let ask = $state<Confirmation | null>(null);
 </script>
 
 <Card.Root>
@@ -105,7 +107,8 @@
 							variant="ghost"
 							size="icon-sm"
 							aria-label={m.holidays_remove({ name: h.name })}
-							onclick={() => remove(h.id)}
+							onclick={() =>
+								(ask = { title: m.holidays_remove({ name: h.name }), run: () => remove(h.id) })}
 						>
 							<XIcon />
 						</Button>
@@ -147,3 +150,5 @@
 		</div>
 	</Field.FieldGroup>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation={ask} />

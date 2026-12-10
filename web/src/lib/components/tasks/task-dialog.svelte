@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import PaperclipIcon from '@lucide/svelte/icons/paperclip';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
@@ -188,6 +189,7 @@
 			error = failed(e);
 		}
 	}
+	let ask = $state<Confirmation | null>(null);
 </script>
 
 <Dialog.Root open={target !== null} onOpenChange={(o) => !o && (target = null)}>
@@ -287,7 +289,7 @@
 						variant="ghost"
 						class="mr-auto text-destructive"
 						disabled={busy || archived}
-						onclick={remove}
+						onclick={() => (ask = { title: m.tasks_delete(), detail: title, run: remove })}
 					>
 						<Trash2Icon data-icon="inline-start" />
 						{m.tasks_delete()}
@@ -320,7 +322,11 @@
 									variant="ghost"
 									size="icon-sm"
 									aria-label={m.tasks_file_remove({ name: f.file_name })}
-									onclick={() => detach(f.id)}
+									onclick={() =>
+										(ask = {
+											title: m.tasks_file_remove({ name: f.file_name }),
+											run: () => detach(f.id)
+										})}
 								>
 									<Trash2Icon />
 								</Button>
@@ -384,3 +390,5 @@
 	defaultSubject={title}
 	cancelLabel={logOnClose ? m.tasks_skip() : m.cancel()}
 />
+
+<ConfirmDialog bind:confirmation={ask} />

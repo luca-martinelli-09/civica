@@ -3293,5 +3293,7 @@
 	"docs_portal_hidden": "Im Portal ausblenden",
 	"docs_hidden": "Im Portal ausgeblendet",
 	"docs_edit": "{name} bearbeiten",
-	"docs_file_or_link": "Ein Dokument hat entweder eine Datei oder einen Link, nicht beides."
+	"docs_file_or_link": "Ein Dokument hat entweder eine Datei oder einen Link, nicht beides.",
+	"confirm_irreversible": "Das lässt sich nicht rückgängig machen.",
+	"confirm_yes": "Bestätigen"
 }

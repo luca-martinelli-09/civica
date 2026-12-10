@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -38,7 +39,6 @@
 		open = true;
 	}
 	async function remove(w: Schemas['Widget']) {
-		if (!confirm(m.widget_remove_confirm({ name: w.name }))) return;
 		error = null;
 		try {
 			await api(`/widgets/${w.id}`, { method: 'DELETE' });
@@ -48,6 +48,7 @@
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
+	let ask = $state<Confirmation | null>(null);
 </script>
 
 <svelte:head><title>{m.widget_title()} · {m.app_name()}</title></svelte:head>
@@ -92,8 +93,14 @@
 									{m.widgets_snippet()}
 								</Button>
 								<Button variant="ghost" size="sm" onclick={() => edit(w)}>{m.edit()}</Button>
-								<Button variant="ghost" size="sm" onclick={() => remove(w)}
-									>{m.widget_remove()}</Button
+								<Button
+									variant="ghost"
+									size="sm"
+									onclick={() =>
+										(ask = {
+											title: m.widget_remove_confirm({ name: w.name }),
+											run: () => remove(w)
+										})}>{m.widget_remove()}</Button
 								>
 							</Table.Cell>
 						</Table.Row>
@@ -123,3 +130,5 @@
 <WidgetCard origins={data.origins} />
 
 <WidgetDialog bind:open widget={editing} spaces={data.spaces} />
+
+<ConfirmDialog bind:confirmation={ask} />

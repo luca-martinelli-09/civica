@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
@@ -49,6 +50,7 @@
 			month: 'short',
 			year: 'numeric'
 		});
+	let ask = $state<Confirmation | null>(null);
 </script>
 
 <Card.Root>
@@ -78,7 +80,11 @@
 							size="icon"
 							aria-label={m.passkeys_remove({ name: passkey.name })}
 							disabled={pending}
-							onclick={() => remove(passkey.id)}
+							onclick={() =>
+								(ask = {
+									title: m.passkeys_remove({ name: passkey.name }),
+									run: () => remove(passkey.id)
+								})}
 						>
 							<Trash2Icon />
 						</Button>
@@ -108,3 +114,5 @@
 		{/if}
 	</Card.Content>
 </Card.Root>
+
+<ConfirmDialog bind:confirmation={ask} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { invalidateAll } from '$app/navigation';
@@ -95,6 +96,7 @@
 	const remove = (id: string) => run(() => api(`/offer-schedules/${id}`, { method: 'DELETE' }));
 	const skippedAt = (iso: string) =>
 		new Date(iso).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
+	let ask = $state<Confirmation | null>(null);
 </script>
 
 <Card.Root>
@@ -120,7 +122,7 @@
 							size="icon"
 							aria-label={m.schedules_remove()}
 							disabled={busy}
-							onclick={() => remove(s.id)}
+							onclick={() => (ask = { title: m.schedules_remove(), run: () => remove(s.id) })}
 						>
 							<XIcon />
 						</Button>
@@ -202,3 +204,5 @@
 		<PersonPicker id="schedule-staff" label={m.schedules_staff()} bind:person={staff} />
 	</Field.FieldGroup>
 </FormDialog>
+
+<ConfirmDialog bind:confirmation={ask} />

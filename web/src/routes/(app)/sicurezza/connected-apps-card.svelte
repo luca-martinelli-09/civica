@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import BotIcon from '@lucide/svelte/icons/bot';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -32,6 +33,7 @@
 			month: 'short',
 			year: 'numeric'
 		});
+	let ask = $state<Confirmation | null>(null);
 </script>
 
 <Card.Root>
@@ -63,7 +65,11 @@
 							size="sm"
 							aria-label={m.connected_apps_revoke_label({ name: app.client_name })}
 							disabled={pending}
-							onclick={() => revoke(app.id)}
+							onclick={() =>
+								(ask = {
+									title: m.connected_apps_revoke_label({ name: app.client_name }),
+									run: () => revoke(app.id)
+								})}
 						>
 							{m.connected_apps_revoke()}
 						</Button>
@@ -73,3 +79,5 @@
 		{/if}
 	</Card.Content>
 </Card.Root>
+
+<ConfirmDialog bind:confirmation={ask} />
