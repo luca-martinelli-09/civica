@@ -64,6 +64,7 @@
 						<span class="flex items-start gap-2">
 							{#if n.unread}<span
 									class="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
+									role="img"
 									aria-label={m.notifications_new()}
 								></span>{/if}
 							<span class="font-medium">{n.subject}</span>

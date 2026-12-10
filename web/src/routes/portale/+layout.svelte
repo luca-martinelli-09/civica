@@ -32,7 +32,7 @@
 		>
 			<a
 				href={resolve('/portale')}
-				class="truncate rounded-sm font-[650] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+				class="truncate rounded-sm font-[650] outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
 				>{data.site.name}</a
 			>
 			<nav class="-mx-2 flex flex-wrap items-center gap-1 text-sm">

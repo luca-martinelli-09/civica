@@ -31,7 +31,7 @@
 			<li>
 				<a
 					href={resolve('/portale/persona/[id]', { id: p.id })}
-					class="flex min-h-14 items-center gap-3 px-4 py-3 outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+					class="flex min-h-14 items-center gap-3 px-4 py-3 outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
 				>
 					<PersonAvatar person={p} size={40} />
 					<span class="flex-1">

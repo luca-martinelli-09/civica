@@ -57,7 +57,7 @@
 		{#each data.projects as p (p.id)}
 			<li>
 				<Card.Root
-					class="h-full transition-colors focus-within:ring-[3px] focus-within:ring-ring/50 hover:bg-muted/50"
+					class="h-full transition-colors focus-within:ring-[3px] focus-within:ring-ring hover:bg-muted/50"
 				>
 					<Card.Header>
 						<ProjectAvatar project={p} class="mb-2" />

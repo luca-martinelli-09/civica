@@ -111,7 +111,7 @@
 								<li>
 									<a
 										href={resolve('/(app)/registro/[id]', { id: l.id })}
-										class="flex min-h-12 items-center gap-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+										class="flex min-h-12 items-center gap-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring"
 									>
 										<span class="w-24 tabular-nums">{time(l.starts_at)}–{time(l.ends_at)}</span>
 										<span class="flex-1">
@@ -146,7 +146,7 @@
 									<li>
 										<a
 											href={resolve(todo.route)}
-											class="flex min-h-10 items-center gap-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+											class="flex min-h-10 items-center gap-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring"
 										>
 											<span class="flex-1">{todo.label({ count: t.count })}</span>
 											<Badge>{t.count}</Badge>
