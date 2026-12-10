@@ -150,7 +150,7 @@
 										{:else if sort === `-${column.sort}`}
 											<ArrowDownIcon data-icon="inline-end" />
 										{:else}
-											<ArrowUpDownIcon data-icon="inline-end" class="opacity-40" />
+											<ArrowUpDownIcon data-icon="inline-end" class="opacity-70" />
 										{/if}
 									</Button>
 								{:else}

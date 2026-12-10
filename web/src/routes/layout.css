@@ -21,7 +21,7 @@
 	--secondary: #e9e2cf;
 	--secondary-foreground: #1c1917;
 	--muted: #ece6d6;
-	--muted-foreground: #665d4e;
+	--muted-foreground: #5e5546;
 	--accent: #e5ddc7;
 	--accent-foreground: #1c1917;
 	--destructive: #b4121b;
@@ -65,7 +65,7 @@
 	--secondary: #312d29;
 	--secondary-foreground: #dad5cd;
 	--muted: #2e2b27;
-	--muted-foreground: #9b9487;
+	--muted-foreground: #a8a194;
 	--accent: #35312c;
 	--accent-foreground: #dad5cd;
 	--destructive: #f58a8b;
@@ -146,6 +146,14 @@
 	}
 	body {
 		@apply bg-background text-foreground;
+	}
+	/* anello del focus a colore pieno, staccato dal controllo */
+	:focus-visible {
+		outline-offset: 2px;
+	}
+	/* titoli e contenitori che ricevono il focus dal codice, non da chi naviga */
+	[tabindex='-1']:focus {
+		outline: none;
 	}
 	html {
 		@apply font-sans;
