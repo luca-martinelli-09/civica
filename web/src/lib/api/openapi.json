@@ -30699,6 +30699,24 @@
           }
         }
       },
+      "Allocation": {
+        "type": "object",
+        "description": "La parte di un incasso andata a una rata.",
+        "required": [
+          "installment_id",
+          "amount_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "installment_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "AnonymizeInput": {
         "type": "object",
         "required": [
@@ -33411,6 +33429,7 @@
         "required": [
           "id",
           "description",
+          "source",
           "list_amount_cents",
           "adjustments_cents",
           "created_at",
@@ -33447,6 +33466,14 @@
             "type": "integer",
             "format": "int64"
           },
+          "offer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "L'offerta dell'iscrizione che ha generato l'addebito."
+          },
           "offer_name": {
             "type": [
               "string",
@@ -33458,6 +33485,10 @@
               "string",
               "null"
             ]
+          },
+          "source": {
+            "type": "string",
+            "description": "Da dove viene: `enrollment`, `booking`, `loan`, `practice`, `manual`, `late_fee`, `import`, `ticket`."
           }
         }
       },
@@ -44288,9 +44319,17 @@
           "available_cents",
           "reversed_cents",
           "fee_cents",
-          "can_void"
+          "can_void",
+          "allocations"
         ],
         "properties": {
+          "allocations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Allocation"
+            },
+            "description": "Come l'incasso è ripartito sulle rate."
+          },
           "amount_cents": {
             "type": "integer",
             "format": "int64"

@@ -425,6 +425,10 @@ pub struct Charge {
     pub id: Uuid,
     pub description: String,
     pub offer_name: Option<String>,
+    /// L'offerta dell'iscrizione che ha generato l'addebito.
+    pub offer_id: Option<Uuid>,
+    /// Da dove viene: `enrollment`, `booking`, `loan`, `practice`, `manual`, `late_fee`, `import`, `ticket`.
+    pub source: String,
     pub revenue_name: Option<String>,
     pub list_amount_cents: i64,
     /// Somma delle rettifiche (negativa = riduzione).
@@ -440,7 +444,7 @@ pub struct Charge {
 pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<Charge>, AppError> {
     // SQL: quattro join, nomi nella lingua dal jsonb e la somma delle rettifiche
     let mut rows: Vec<Charge> = crate::sql::query(
-        "select c.id, c.description, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it') as offer_name,
+        "select c.id, c.description, coalesce(o.name_i18n ->> $2, o.name_i18n ->> 'it') as offer_name, o.id as offer_id, c.source,
                 coalesce(coalesce(rc.name_i18n, n.name_i18n) ->> $2, coalesce(rc.name_i18n, n.name_i18n) ->> 'it') as revenue_name,
                 c.list_amount_cents,
                 (select coalesce(sum(a.amount_cents), 0)::bigint from charge_adjustment a where a.charge_id = c.id) as adjustments_cents,

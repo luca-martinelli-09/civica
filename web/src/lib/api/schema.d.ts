@@ -9197,6 +9197,13 @@ export interface components {
             kind: string;
             name: string;
         };
+        /** @description La parte di un incasso andata a una rata. */
+        Allocation: {
+            /** Format: int64 */
+            amount_cents: number;
+            /** Format: uuid */
+            installment_id: string;
+        };
         AnonymizeInput: {
             /** @description Nome e cognome della persona, riscritti per conferma. */
             confirm_name: string;
@@ -10135,8 +10142,15 @@ export interface components {
             installments: components["schemas"]["Installment"][];
             /** Format: int64 */
             list_amount_cents: number;
+            /**
+             * Format: uuid
+             * @description L'offerta dell'iscrizione che ha generato l'addebito.
+             */
+            offer_id?: string | null;
             offer_name?: string | null;
             revenue_name?: string | null;
+            /** @description Da dove viene: `enrollment`, `booking`, `loan`, `practice`, `manual`, `late_fee`, `import`, `ticket`. */
+            source: string;
         };
         Check: {
             active: boolean;
@@ -13673,6 +13687,8 @@ export interface components {
             person_id: string;
         };
         PersonPayment: {
+            /** @description Come l'incasso è ripartito sulle rate. */
+            allocations: components["schemas"]["Allocation"][];
             /** Format: int64 */
             amount_cents: number;
             /**

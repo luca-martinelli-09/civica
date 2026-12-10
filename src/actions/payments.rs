@@ -70,6 +70,16 @@ pub struct PersonPayment {
     pub can_void: bool,
     /// Con quale piattaforma si è incassato o si aspetta l'esito (`stripe`, `fake`); vuoto se manuale.
     pub provider: Option<String>,
+    /// Come l'incasso è ripartito sulle rate.
+    #[schema(value_type = Vec<Allocation>)]
+    pub allocations: sqlx::types::Json<Vec<Allocation>>,
+}
+
+/// La parte di un incasso andata a una rata.
+#[derive(Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct Allocation {
+    pub installment_id: Uuid,
+    pub amount_cents: i64,
 }
 
 /// Ripartisce l'incasso sulle rate: una riga per rata.
@@ -105,7 +115,9 @@ pub(crate) async fn list(person: Uuid) -> Result<Vec<PersonPayment>, AppError> {
                 p.void_reason, p.fee_cents::bigint as fee_cents,
                 (p.status = 'succeeded' and p.provider is null and p.cash_closing_id is null
                  and not exists (select 1 from refund r where r.payment_id = p.id)) as can_void,
-                p.provider
+                p.provider,
+                coalesce((select jsonb_agg(jsonb_build_object('installment_id', pa.installment_id, 'amount_cents', pa.amount_cents))
+                          from payment_allocation pa where pa.payment_id = p.id), '[]') as allocations
          from payment p left join person payer on payer.tenant_id = p.tenant_id and payer.id = p.payer_person_id
          left join fiscal_document d on d.tenant_id = p.tenant_id and d.payment_id = p.id and d.kind in ('receipt', 'donation_receipt') and not exists (select 1 from fiscal_document r where r.tenant_id = d.tenant_id and r.related_document_id = d.id and r.kind = 'receipt')
          left join lateral (select x.id, x.year, x.number from fiscal_document x

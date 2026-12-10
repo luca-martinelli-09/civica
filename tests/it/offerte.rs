@@ -1045,6 +1045,28 @@ async fn incassi_ripartiti_sulle_rate(app: laravel::Application) {
     )
     .await);
     assert_eq!(payments.as_array().unwrap().len(), 2);
+    // ogni incasso dice su quali rate è andato; l'addebito da dove viene
+    let installments: Vec<String> = charges().await[0]["installments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_str().unwrap().to_owned())
+        .collect();
+    let allocated: i64 = payments
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|p| p["allocations"].as_array().unwrap().clone())
+        .filter(|a| {
+            installments
+                .iter()
+                .any(|i| a["installment_id"] == i.as_str())
+        })
+        .map(|a| a["amount_cents"].as_i64().unwrap())
+        .sum();
+    assert_eq!(allocated, 3000);
+    assert_eq!(charges().await[0]["source"], "enrollment");
+    assert!(charges().await[0]["offer_id"].is_string());
 }
 
 #[laravel::test]
