@@ -104,6 +104,8 @@
 		await api('/auth/logout', { method: 'POST' });
 		await goto(resolve('/login'));
 	}
+	// il nome dell'ente, non l'indirizzo tecnico
+	const orgName = $derived(page.data.site?.name || me.tenant_slug);
 </script>
 
 {#snippet entry(item: Item)}
@@ -164,12 +166,10 @@
 		<div class="flex items-center gap-2.5 px-2 py-1.5">
 			<span
 				class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground uppercase"
-				aria-hidden="true">{me.tenant_slug.slice(0, 1)}</span
+				aria-hidden="true">{orgName.slice(0, 1)}</span
 			>
 			<div class="flex min-w-0 flex-1 flex-col">
-				<span class="truncate text-[15px] leading-tight font-semibold text-primary"
-					>{me.tenant_slug}</span
-				>
+				<span class="truncate text-[15px] leading-tight font-semibold text-primary">{orgName}</span>
 				<span class="truncate text-xs text-muted-foreground">{m.app_name()}</span>
 			</div>
 			<NotificationBell />

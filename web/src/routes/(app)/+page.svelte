@@ -90,7 +90,7 @@
 
 <PageHeader
 	title={m.home_greeting({ name: data.me.first_name })}
-	description={m.home_tenant({ slug: data.me.tenant_slug })}
+	description={data.site?.name ?? undefined}
 >
 	<Button variant="outline" size="sm" onclick={customize}>{m.home_customize()}</Button>
 </PageHeader>

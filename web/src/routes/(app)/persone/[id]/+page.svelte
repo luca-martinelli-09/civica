@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
@@ -156,15 +157,29 @@
 			<ChevronLeftIcon data-icon="inline-start" />
 			{m.nav_people()}
 		</Button>
-		<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-			<h1 class="truncate text-2xl leading-tight font-semibold tracking-tight">
-				{p.first_name}
-				{p.last_name}
-			</h1>
-			{#if p.birth_date}<Chip tone="muted">{m.person_age({ age: age(p.birth_date) })}</Chip>{/if}
-			{#if p.city}<Chip tone="muted">{p.city}</Chip>{/if}
-			{#if p.account_status === 'active'}<Chip>{m.person_has_account()}</Chip>{/if}
-			{#if p.deleted_at}<Chip tone="danger"><Trash2Icon />{m.person_in_trash()}</Chip>{/if}
+		<div class="flex min-w-0 items-center gap-4">
+			<PersonAvatar person={p} size={64} class="hidden shrink-0 sm:flex" />
+			<div class="flex min-w-0 flex-col gap-2">
+				<h1 class="truncate type-page md:text-[2.25rem]">
+					{p.first_name}
+					{p.last_name}
+				</h1>
+				<div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+					{#if p.birth_date}<Chip tone="muted">{m.person_age({ age: age(p.birth_date) })}</Chip
+						>{/if}
+					{#if p.city}<Chip tone="muted">{p.city}</Chip>{/if}
+					{#if p.account_status === 'active'}<Chip>{m.person_has_account()}</Chip>{/if}
+					{#if p.deleted_at}<Chip tone="danger"><Trash2Icon />{m.person_in_trash()}</Chip>{/if}
+					{#if p.email}<a
+							class="truncate text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+							href="mailto:{p.email}">{p.email}</a
+						>{/if}
+					{#if p.phone}<a
+							class="text-sm text-muted-foreground tabular-nums underline-offset-4 hover:text-foreground hover:underline"
+							href="tel:{p.phone}">{p.phone}</a
+						>{/if}
+				</div>
+			</div>
 		</div>
 	</div>
 	{#if !p.deleted_at && !p.merged_into_person_id}
@@ -327,7 +342,7 @@
 						/>
 					</div>
 					<section class="flex flex-col gap-2">
-						<h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+						<h2 class="text-sm font-semibold">
 							{m.person_section_identity()}
 						</h2>
 						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
@@ -354,7 +369,7 @@
 						</dl>
 					</section>
 					<section class="flex flex-col gap-2">
-						<h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+						<h2 class="text-sm font-semibold">
 							{m.person_section_contacts()}
 						</h2>
 						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
@@ -381,7 +396,7 @@
 						</dl>
 					</section>
 					<section class="flex flex-col gap-2">
-						<h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+						<h2 class="text-sm font-semibold">
 							{m.person_section_address()}
 						</h2>
 						<p class="text-sm">
