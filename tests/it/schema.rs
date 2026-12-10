@@ -24,6 +24,8 @@ const SENZA_AUDIT: &[&str] = &[
     "notification_digest",
     "oauth_client",
     "oauth_token",
+    // copia di persone e organizzazioni, già registrate (anagrafica unica, fase 1)
+    "party",
     "person_merge",
     "person_not_duplicate",
     "recovery_code",

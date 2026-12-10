@@ -6,6 +6,7 @@ mod collaboratori;
 mod common;
 
 mod accesso;
+mod anagrafica_unica;
 mod api_pubblica;
 mod attivazione;
 mod audit_eventi;

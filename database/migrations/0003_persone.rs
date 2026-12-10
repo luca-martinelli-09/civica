@@ -44,6 +44,41 @@ fn rif(table: &mut Blueprint, tabella: &str, colonna: &str, verso: &str, a_casca
 }
 
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+    // Anagrafica unica (docs/superpowers/specs/2026-12-10-anagrafica-unica-design.md): il soggetto
+    // comune di persone e organizzazioni, con lo stesso id. Per ora una copia tenuta dai trigger
+    // `sync_party` qui sotto; i collegamenti «l'una o l'altra» passeranno a `party_id` per fasi.
+    tx.schema()
+        .create("party", |table| {
+            ente(table, "party");
+            table.uuid("id");
+            table.text("kind");
+            // «Rossi Mario» o «Comune di Sona», per elenchi e ricerca
+            table.text("display_name");
+            table.text("tax_code").nullable();
+            table.text("email").nullable();
+            table.text("phone").nullable();
+            table.timestamp("created_at").default(adesso());
+            table.timestamp("archived_at").nullable();
+            table.timestamp("deleted_at").nullable();
+            table.primary(["tenant_id", "id"]);
+            // la chiave dei dettagli: una persona non può essere un'organizzazione e viceversa
+            table
+                .unique(["tenant_id", "id", "kind"])
+                .name("party_tenant_id_id_kind_key");
+            table.check(
+                "party_kind_check",
+                db::raw!("kind in ('person', 'organization')"),
+            );
+        })
+        .await?;
+    // ricerca per somiglianza sul nome, persone e organizzazioni insieme
+    tx.query("create index party_display_name_trgm on party using gin (display_name gin_trgm_ops)")
+        .statement()
+        .await?;
+    tx.query("create index party_kind on party (tenant_id, kind)")
+        .statement()
+        .await?;
+
     tx.schema()
         .create("person", |table| {
             ente(table, "person");
@@ -78,7 +113,14 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.text("tax_code_status").default("valid");
             table.jsonb("custom").default("{}");
             table.binary("custom_special_enc").nullable();
+            // il tipo del soggetto, sempre «person»: entra nella chiave verso party
+            table.text("party_kind").default("person");
             table.primary(["tenant_id", "id"]);
+            table
+                .foreign(["tenant_id", "id", "party_kind"])
+                .references("party", ["tenant_id", "id", "kind"])
+                .name("person_party_fkey");
+            table.check("person_party_kind_check", db::raw!("party_kind = 'person'"));
             rif(table, "person", "deleted_by_account_id", "account", false);
             rif(table, "person", "merged_into_person_id", "person", false);
             table.check("person_sex_check", db::raw!("sex in ('F', 'M')"));
@@ -355,7 +397,17 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.jsonb("custom").default("{}");
             table.timestamp("created_at").default(adesso());
             table.binary("custom_special_enc").nullable();
+            // il tipo del soggetto, sempre «organization» (`kind` è il tipo di organizzazione)
+            table.text("party_kind").default("organization");
             table.primary(["tenant_id", "id"]);
+            table
+                .foreign(["tenant_id", "id", "party_kind"])
+                .references("party", ["tenant_id", "id", "kind"])
+                .name("organization_party_fkey");
+            table.check(
+                "organization_party_kind_check",
+                db::raw!("party_kind = 'organization'"),
+            );
             table.check(
                 "organization_name_check",
                 db::raw!("length(trim(both from name)) > 0"),
@@ -366,6 +418,77 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.query("create index organization_name on organization (tenant_id, lower(name))")
         .statement()
         .await?;
+
+    // SQL: le funzioni e i trigger che tengono `party` allineato a persone e organizzazioni. Prima
+    // dell'inserimento creano il soggetto (la chiave lo vuole già lì); dopo la cancellazione lo
+    // tolgono. Il nome `sync_party` viene dopo `reach_new_person`, così la persona nuova è già
+    // alla portata quando si scrive il suo soggetto.
+    tx.query(
+        r#"create function sync_party_from_person() returns trigger
+    language plpgsql
+    as $$
+begin
+    if tg_op = 'DELETE' then
+        delete from party where tenant_id = old.tenant_id and id = old.id;
+        return old;
+    elsif tg_op = 'INSERT' then
+        insert into party (tenant_id, id, kind, display_name, tax_code, email, phone, created_at,
+                           archived_at, deleted_at)
+        values (new.tenant_id, new.id, 'person', new.last_name || ' ' || new.first_name,
+                new.tax_code, new.email, new.phone, new.created_at, new.archived_at, new.deleted_at);
+    else
+        update party set display_name = new.last_name || ' ' || new.first_name,
+                         tax_code = new.tax_code, email = new.email, phone = new.phone,
+                         archived_at = new.archived_at, deleted_at = new.deleted_at
+        where tenant_id = new.tenant_id and id = new.id;
+    end if;
+    return new;
+end $$;"#,
+    )
+    .statement()
+    .await?;
+    tx.query(
+        r#"create function sync_party_from_organization() returns trigger
+    language plpgsql
+    as $$
+begin
+    if tg_op = 'DELETE' then
+        delete from party where tenant_id = old.tenant_id and id = old.id;
+        return old;
+    elsif tg_op = 'INSERT' then
+        insert into party (tenant_id, id, kind, display_name, tax_code, email, phone, created_at)
+        values (new.tenant_id, new.id, 'organization', new.name, new.tax_code, new.email,
+                new.phone, new.created_at);
+    else
+        update party set display_name = new.name, tax_code = new.tax_code, email = new.email,
+                         phone = new.phone
+        where tenant_id = new.tenant_id and id = new.id;
+    end if;
+    return new;
+end $$;"#,
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "create trigger sync_party before insert or update on person for each row execute function sync_party_from_person()",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "create trigger sync_party_deleted after delete on person for each row execute function sync_party_from_person()",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "create trigger sync_party before insert or update on organization for each row execute function sync_party_from_organization()",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "create trigger sync_party_deleted after delete on organization for each row execute function sync_party_from_organization()",
+    )
+    .statement()
+    .await?;
 
     tx.schema()
         .create("relation_type", |table| {

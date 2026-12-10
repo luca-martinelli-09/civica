@@ -270,6 +270,16 @@ end $$;"#,
     .statement()
     .await?;
 
+    // La portata sul soggetto comune: le organizzazioni le vedono tutti gli operatori dell'ente,
+    // le persone solo chi le raggiunge (come la policy `reach` di person).
+    tx.query(
+        r#"create policy reach on party as restrictive
+    using (kind = 'organization' or app_visible(id))
+    with check (kind = 'organization' or app_visible(id));"#,
+    )
+    .statement()
+    .await?;
+
     // Un contatto si vede e si tocca solo se tutte le persone coinvolte sono alla portata. Le parti
     // fuori portata le nasconde la loro policy reach, anche al proprietario (RLS forzata): si leggono
     // con app.reach vuoto e lo si rimette subito (un errore annulla comunque la transazione).
@@ -315,7 +325,8 @@ end $$;"#,
 
     // Audit automatico: ogni scrittura su una tabella di un ente finisce in audit_log con autore, IP e
     // prima/dopo delle colonne cambiate. Fuori: i registri che sono già storia (log, eventi,
-    // sessioni, token) e quelli che lo hanno ridotto qui sotto.
+    // sessioni, token), `party` finché è una copia di persone e organizzazioni (le loro scritture
+    // sono già registrate) e quelli che lo hanno ridotto qui sotto.
     tx.query(
         r#"do $$
 declare t text;
@@ -326,7 +337,7 @@ begin
                    'audit_log', 'auth_token', 'brand_asset',
                    'config_snapshot', 'document_reminder', 'domain_event', 'export_run',
                    'import_row', 'import_run', 'login_attempt', 'media', 'membership_status_change', 'message',
-                   'notification_digest', 'oauth_client', 'oauth_token', 'person_merge',
+                   'notification_digest', 'oauth_client', 'oauth_token', 'party', 'person_merge',
                    'person_not_duplicate', 'recovery_code', 'safeguarding_report', 'tenant_profile',
                    'unsubscribe_token', 'webauthn_challenge', 'webhook_delivery', 'account_passkey',
                    'cash_closing', 'dunning_log', 'guardian_signature', 'oauth_grant', 'widget_origin'])

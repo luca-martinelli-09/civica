@@ -1,0 +1,148 @@
+//! Anagrafica unica, fase 1: il soggetto `party` segue persone e organizzazioni, ha lo stesso id,
+//! il tipo giusto, e la portata per sezione nasconde le persone ma non le organizzazioni.
+
+use laravel::Application;
+use laravel::db;
+use uuid::Uuid;
+
+use crate::common;
+
+async fn party(id: Uuid) -> laravel::Result<Option<(String, String)>> {
+    let rows = db::query!("select kind, display_name from party where id = {id}")
+        .select()
+        .await?;
+    rows.first()
+        .map(|r| Ok((r.try_get("kind")?, r.try_get("display_name")?)))
+        .transpose()
+}
+
+#[laravel::test]
+async fn il_soggetto_segue_persone_e_organizzazioni(app: Application) {
+    let ctx = common::setup(&app).await;
+    let a = ctx.tenant(&ctx.a).await;
+
+    app::tenancy::run(a, async || -> laravel::Result<()> {
+        let person: Uuid = db::query!(
+            "insert into person (first_name, last_name, email) values ('Ada', 'Neri', 'ada@example.org') returning id"
+        )
+        .scalar()
+        .await?
+        .unwrap();
+        assert_eq!(party(person).await?, Some(("person".into(), "Neri Ada".into())));
+
+        db::query!("update person set first_name = 'Adele' where id = {person}")
+            .statement()
+            .await?;
+        assert_eq!(party(person).await?.unwrap().1, "Neri Adele");
+
+        let org: Uuid =
+            db::query!("insert into organization (name) values ('Comune di Prova') returning id")
+                .scalar()
+                .await?
+                .unwrap();
+        assert_eq!(
+            party(org).await?,
+            Some(("organization".into(), "Comune di Prova".into()))
+        );
+
+        db::query!("delete from organization where id = {org}")
+            .statement()
+            .await?;
+        assert_eq!(party(org).await?, None);
+        Ok(())
+    })
+    .await
+    .unwrap();
+}
+
+#[laravel::test]
+async fn una_persona_non_puo_essere_un_organizzazione(app: Application) {
+    let ctx = common::setup(&app).await;
+    let a = ctx.tenant(&ctx.a).await;
+
+    let doppio = app::tenancy::run(a, async || -> laravel::Result<()> {
+        let person: Uuid = db::query!(
+            "insert into person (first_name, last_name) values ('Ada', 'Neri') returning id"
+        )
+        .scalar()
+        .await?
+        .unwrap();
+        db::query!("insert into organization (id, name) values ({person}, 'Doppia')")
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await;
+    assert!(doppio.is_err(), "stesso id per persona e organizzazione");
+
+    let tipo = app::tenancy::run(a, async || -> laravel::Result<()> {
+        let id = Uuid::new_v4();
+        db::query!("insert into party (id, kind, display_name) values ({id}, 'person', 'Finta')")
+            .statement()
+            .await?;
+        db::query!("insert into organization (id, name) values ({id}, 'Finta')")
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await;
+    assert!(
+        tipo.is_err(),
+        "un'organizzazione su un soggetto di tipo persona"
+    );
+}
+
+#[laravel::test]
+async fn la_portata_nasconde_le_persone_non_le_organizzazioni(app: Application) {
+    let ctx = common::setup(&app).await;
+    let a = ctx.tenant(&ctx.a).await;
+
+    let (visibili, attesi) = app::tenancy::run(a, async || -> laravel::Result<_> {
+        let vista: Uuid = db::query!(
+            "insert into person (first_name, last_name) values ('Ada', 'Vista') returning id"
+        )
+        .scalar()
+        .await?
+        .unwrap();
+        let nascosta: Uuid = db::query!(
+            "insert into person (first_name, last_name) values ('Bea', 'Nascosta') returning id"
+        )
+        .scalar()
+        .await?
+        .unwrap();
+        let org: Uuid =
+            db::query!("insert into organization (name) values ('Comune Visibile') returning id")
+                .scalar()
+                .await?
+                .unwrap();
+
+        let reach = format!("{{{vista}}}");
+        db::query!("select set_config('app.reach', {reach}, true)")
+            .select()
+            .await?;
+        let ids =
+            db::query!("select id from party where id in ({vista}, {nascosta}, {org}) order by id")
+                .select()
+                .await?
+                .iter()
+                .map(|r| r.try_get::<Uuid>("id"))
+                .collect::<laravel::Result<Vec<_>>>()?;
+
+        let scrittura =
+            db::query!("update party set email = 'x@example.org' where id = {nascosta}")
+                .statement()
+                .await?;
+        assert_eq!(
+            scrittura.rows_affected(),
+            0,
+            "un soggetto fuori portata si modifica"
+        );
+
+        let mut attesi = vec![vista, org];
+        attesi.sort();
+        Ok((ids, attesi))
+    })
+    .await
+    .unwrap();
+    assert_eq!(visibili, attesi);
+}
