@@ -9,7 +9,7 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { countries } from '#lib/countries.js';
+	import { countries, flag } from '#lib/countries.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type PersonInput = Schemas['PersonInput'];
@@ -48,7 +48,11 @@
 	});
 	let pending = $state(false);
 	let error = $state<string | null>(null);
-	const countryList = countries().map((c) => ({ value: c.code, label: c.name, hint: c.code }));
+	const countryList = countries().map((c) => ({
+		value: c.code,
+		label: `${flag(c.code)} ${c.name}`,
+		keywords: c.code
+	}));
 
 	const orNull = (v: string) => (v.trim() === '' ? null : v);
 

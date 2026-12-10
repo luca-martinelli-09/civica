@@ -6,6 +6,8 @@
 		group?: string;
 		/** Dettaglio mostrato e cercato da `SearchChoice`. */
 		hint?: string;
+		/** Parole cercate da `SearchChoice` ma non mostrate. */
+		keywords?: string;
 	};
 </script>
 

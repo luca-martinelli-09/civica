@@ -15,6 +15,10 @@ export function countries(): { code: string; name: string }[] {
 	return [...list.filter((c) => c.code === 'IT'), ...list.filter((c) => c.code !== 'IT')];
 }
 
+/** Bandiera emoji dal codice ISO: ogni lettera diventa il suo indicatore regionale Unicode. */
+export const flag = (code: string): string =>
+	String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+
 export function countryName(code: string | null | undefined): string {
 	if (!code) return '';
 	return new Intl.DisplayNames([getLocale()], { type: 'region' }).of(code) ?? code;

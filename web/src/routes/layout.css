@@ -6,40 +6,43 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-	/* Tema "Pastello" del mockup (docs/mockup/MOCKUP-SPEC.md §2): fondo caldo, superfici bianche,
-	   inchiostro quasi nero, pastelli per sezioni e stati sempre con testo scuro. */
-	--background: #f8f0e3;
-	--foreground: #161616;
-	--card: #ffffff;
-	--card-foreground: #161616;
-	--popover: #ffffff;
-	--popover-foreground: #161616;
-	--primary: #161616;
+	/* Tema "Carta" (stile a tre colonne): carta calda, accento blu, inchiostro scuro caldo.
+	   Tre superfici: menu (--sidebar), elenco (--surface-list), dettaglio (--background).
+	   I pastelli restano per sezioni ed etichette, sempre con testo scuro. */
+	--background: #f5f0e4;
+	--foreground: #1c1917;
+	--card: #fbf8f1;
+	--card-foreground: #1c1917;
+	--popover: #fdfbf6;
+	--popover-foreground: #1c1917;
+	--primary: #1f45b4;
 	--primary-foreground: #ffffff;
-	--secondary: #f4eee4;
-	--secondary-foreground: #161616;
-	--muted: #f4eee4;
-	--muted-foreground: #57524c;
-	--accent: #f4eee4;
-	--accent-foreground: #161616;
-	--destructive: #9f1d12;
-	--border: #efe7da;
-	--input: #e6ddcf;
-	--ring: #8a8174;
+	--secondary: #e9e2cf;
+	--secondary-foreground: #1c1917;
+	--muted: #ece6d6;
+	--muted-foreground: #665d4e;
+	--accent: #e5ddc7;
+	--accent-foreground: #1c1917;
+	--destructive: #b4121b;
+	--border: #ddd3ba;
+	--input: #d4c9ad;
+	--ring: #1f45b4;
 	--chart-1: #cdb8f5;
 	--chart-2: #f8af8f;
 	--chart-3: #aecbf4;
 	--chart-4: #bfe3c8;
 	--chart-5: #f6c1d9;
-	--radius: 0.75rem;
-	--sidebar: #ffffff;
-	--sidebar-foreground: #161616;
-	--sidebar-primary: #161616;
+	--radius: 0.625rem;
+	--sidebar: #e9e1cc;
+	--sidebar-foreground: #1c1917;
+	--sidebar-primary: #1f45b4;
 	--sidebar-primary-foreground: #ffffff;
-	--sidebar-accent: #f4eee4;
-	--sidebar-accent-foreground: #161616;
-	--sidebar-border: #efe7da;
-	--sidebar-ring: #8a8174;
+	--sidebar-accent: #dcd2b9;
+	--sidebar-accent-foreground: #1c1917;
+	--sidebar-border: #d6cbb0;
+	--sidebar-ring: #1f45b4;
+	--surface-list: #efe9da;
+	--selected: #e2d9c2;
 	/* pastelli per sezioni ed etichette di stato */
 	--pastel-lilac: #cdb8f5;
 	--pastel-peach: #f8af8f;
@@ -50,41 +53,45 @@
 }
 
 .dark {
-	--background: oklch(0.145 0 0);
-	--foreground: oklch(0.985 0 0);
-	--card: oklch(0.205 0 0);
-	--card-foreground: oklch(0.985 0 0);
-	--popover: oklch(0.205 0 0);
-	--popover-foreground: oklch(0.985 0 0);
-	--primary: oklch(0.922 0 0);
-	--primary-foreground: oklch(0.205 0 0);
-	--secondary: oklch(0.269 0 0);
-	--secondary-foreground: oklch(0.985 0 0);
-	--muted: oklch(0.269 0 0);
-	--muted-foreground: oklch(0.708 0 0);
-	--accent: oklch(0.269 0 0);
-	--accent-foreground: oklch(0.985 0 0);
-	--destructive: oklch(0.704 0.191 22.216);
-	--border: oklch(1 0 0 / 10%);
-	--input: oklch(1 0 0 / 15%);
-	--ring: oklch(0.556 0 0);
-	--chart-1: oklch(0.87 0 0);
-	--chart-2: oklch(0.556 0 0);
-	--chart-3: oklch(0.439 0 0);
-	--chart-4: oklch(0.371 0 0);
-	--chart-5: oklch(0.269 0 0);
-	--sidebar: oklch(0.205 0 0);
-	--sidebar-foreground: oklch(0.985 0 0);
-	--sidebar-primary: oklch(0.488 0.243 264.376);
-	--sidebar-primary-foreground: oklch(0.985 0 0);
-	--sidebar-accent: oklch(0.269 0 0);
-	--sidebar-accent-foreground: oklch(0.985 0 0);
-	--sidebar-border: oklch(1 0 0 / 10%);
-	--sidebar-ring: oklch(0.556 0 0);
+	--background: #23211e;
+	--foreground: #dad5cd;
+	--card: #2a2724;
+	--card-foreground: #dad5cd;
+	--popover: #2a2724;
+	--popover-foreground: #dad5cd;
+	--primary: #4f8fd6;
+	--primary-foreground: #10100e;
+	--secondary: #312d29;
+	--secondary-foreground: #dad5cd;
+	--muted: #2e2b27;
+	--muted-foreground: #9b9487;
+	--accent: #35312c;
+	--accent-foreground: #dad5cd;
+	--destructive: #f06a6c;
+	--border: #36322d;
+	--input: #3e3a34;
+	--ring: #4f8fd6;
+	--chart-1: #cdb8f5;
+	--chart-2: #f8af8f;
+	--chart-3: #aecbf4;
+	--chart-4: #bfe3c8;
+	--chart-5: #f6c1d9;
+	--sidebar: #181614;
+	--sidebar-foreground: #dad5cd;
+	--sidebar-primary: #4f8fd6;
+	--sidebar-primary-foreground: #10100e;
+	--sidebar-accent: #2a2723;
+	--sidebar-accent-foreground: #dad5cd;
+	--sidebar-border: #2f2b27;
+	--sidebar-ring: #4f8fd6;
+	--surface-list: #1d1b19;
+	--selected: #2c2925;
 }
 
 @theme inline {
 	--font-sans: 'Geist Variable', sans-serif;
+	--color-surface-list: var(--surface-list);
+	--color-selected: var(--selected);
 	--color-pastel-lilac: var(--pastel-lilac);
 	--color-pastel-peach: var(--pastel-peach);
 	--color-pastel-sky: var(--pastel-sky);
@@ -137,12 +144,6 @@
 	}
 	body {
 		@apply bg-background text-foreground;
-		background-image: linear-gradient(135deg, #fbf4e6, #f7eedf 55%, #f3ece6);
-		background-attachment: fixed;
-	}
-	/* pulsanti a pillola (mockup): senza modificare i componenti generati */
-	[data-slot='button'] {
-		border-radius: 9999px;
 	}
 	html {
 		@apply font-sans;

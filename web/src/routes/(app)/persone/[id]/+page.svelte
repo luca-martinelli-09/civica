@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import FlowerIcon from '@lucide/svelte/icons/flower';
@@ -9,8 +10,11 @@
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { api, ApiError } from '#lib/api.js';
+	import Chip from '#lib/components/app/chip.svelte';
 	import PhotoField from '#lib/components/app/photo-field.svelte';
+	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import { page } from '$app/state';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -23,7 +27,6 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { severityLabel, severityVariant } from '#lib/severity.js';
-	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
 	import AccessCard from './access-card.svelte';
 	import CustomFieldsCard from './custom-fields-card.svelte';
 	import DocumentsCard from './documents-card.svelte';
@@ -82,6 +85,30 @@
 			(now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate());
 		return now.getFullYear() - birth.getFullYear() - (before ? 1 : 0);
 	};
+	/** La ricerca dell'elenco con la sezione indicata (nessuna: solo la ricerca, per «← Persone»). */
+	function searchWith(section: string | null) {
+		const entries = [...page.url.searchParams].filter(([key]) => key !== 'sezione');
+		const query = new URLSearchParams(
+			section ? [...entries, ['sezione', section]] : entries
+		).toString();
+		return query ? `?${query}` : '';
+	}
+	const listSearch = $derived(searchWith(null));
+	const customGroups = $derived(data.groups.filter((g) => g.fields.some((f) => f.active)));
+	const tabs = $derived([
+		{ id: 'panoramica', label: m.person_tab_overview() },
+		{ id: 'pagamenti', label: m.person_tab_payments() },
+		{ id: 'documenti', label: m.person_tab_documents() },
+		{ id: 'famiglia', label: m.person_tab_family() },
+		...(customGroups.length > 0 ? [{ id: 'campi', label: m.person_tab_custom() }] : []),
+		{ id: 'accesso', label: m.person_tab_access() },
+		{ id: 'storico', label: m.person_tab_history() }
+	]);
+	const tab = $derived(
+		tabs.find((t) => t.id === page.url.searchParams.get('sezione'))?.id ?? 'panoramica'
+	);
+	const tabHref = (id: string) =>
+		`${resolve('/(app)/persone/[id]', { id: p.id })}${searchWith(id === 'panoramica' ? null : id)}`;
 	const address = $derived(
 		[p.street, [p.postal_code, p.city, p.province && `(${p.province})`].filter(Boolean).join(' ')]
 			.filter(Boolean)
@@ -93,16 +120,28 @@
 	<title>{p.last_name} {p.first_name} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-wrap items-start justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">
-			{p.first_name}
-			{p.last_name}
-		</h1>
-		<div class="flex flex-wrap items-center gap-2 text-muted-foreground">
-			{#if p.birth_date}<span>{m.person_age({ age: age(p.birth_date) })}</span>{/if}
-			{#if p.account_status === 'active'}<Badge variant="secondary">{m.person_has_account()}</Badge
-				>{/if}
+<header
+	class="sticky top-0 z-10 -mb-2 flex flex-wrap items-end justify-between gap-3 border-b bg-background/95 pb-3 backdrop-blur"
+>
+	<div class="flex min-w-0 flex-col gap-1.5">
+		<Button
+			variant="link"
+			size="sm"
+			class="h-auto w-fit p-0 text-muted-foreground hover:text-foreground"
+			href={`${resolve('/(app)/persone')}${listSearch}`}
+		>
+			<ChevronLeftIcon data-icon="inline-start" />
+			{m.nav_people()}
+		</Button>
+		<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+			<h1 class="truncate text-2xl leading-tight font-semibold tracking-tight">
+				{p.first_name}
+				{p.last_name}
+			</h1>
+			{#if p.birth_date}<Chip tone="muted">{m.person_age({ age: age(p.birth_date) })}</Chip>{/if}
+			{#if p.city}<Chip tone="muted">{p.city}</Chip>{/if}
+			{#if p.account_status === 'active'}<Chip>{m.person_has_account()}</Chip>{/if}
+			{#if p.deleted_at}<Chip tone="danger"><Trash2Icon />{m.person_in_trash()}</Chip>{/if}
 		</div>
 	</div>
 	{#if !p.deleted_at && !p.merged_into_person_id}
@@ -142,221 +181,254 @@
 	{/if}
 </header>
 
-<PhotoField
-	subject={p}
-	path={p.deleted_at || p.merged_into_person_id ? undefined : `/persons/${p.id}/photo`}
-/>
-
-{#if data.checks.length > 0}
-	<Alert.Root class="max-w-4xl">
-		<TriangleAlertIcon />
-		<Alert.Title>{m.person_checks_title()}</Alert.Title>
-		<Alert.Description>
-			<ul class="flex flex-col gap-1">
-				{#each data.checks as f (f.check_id)}
-					<li class="flex flex-wrap items-center gap-2">
-						<Badge variant={severityVariant(f.severity)}>{severityLabel(f.severity)}</Badge>
-						{f.message}
-					</li>
-				{/each}
-			</ul>
-		</Alert.Description>
-	</Alert.Root>
-{/if}
-
-{#if p.merged_into_person_id}
-	<Alert.Root class="max-w-4xl">
-		<MergeIcon />
-		<Alert.Title>{m.merge_merged_banner()}</Alert.Title>
-		<Alert.Description>
-			<a
-				class="underline underline-offset-4"
-				href={resolve('/(app)/persone/[id]', { id: p.merged_into_person_id })}
-				>{m.merge_open_kept()}</a
-			>
-		</Alert.Description>
-	</Alert.Root>
-{/if}
-
-{#if p.deceased_on}
-	<Alert.Root class="max-w-4xl">
-		<FlowerIcon />
-		<Alert.Title>{m.deceased_banner({ date: date(p.deceased_on) })}</Alert.Title>
-		<Alert.Description class="flex flex-col items-start gap-2">
-			{m.deceased_banner_description()}
-			<Button size="sm" variant="outline" onclick={undoDeceased}>{m.deceased_undo()}</Button>
-		</Alert.Description>
-	</Alert.Root>
-{/if}
-
-{#each data.merges as merge (merge.id)}
-	<Alert.Root class="max-w-4xl">
-		<MergeIcon />
-		<Alert.Title>
-			{m.merge_done_banner({ name: merge.merged_name, date: date(merge.merged_at) })}
-		</Alert.Title>
-		<Alert.Description class="flex flex-col items-start gap-2">
-			{m.merge_undo_until({ date: date(merge.undo_until) })}
-			<Button size="sm" variant="outline" onclick={() => undoMerge(merge.id)}
-				>{m.merge_undo()}</Button
-			>
-		</Alert.Description>
-	</Alert.Root>
-{/each}
-
-{#if restoreError && !p.deleted_at}
-	<div class="max-w-4xl"><ErrorAlert message={restoreError} /></div>
-{/if}
-
-<FormDialog
-	bind:open={deceasedOpen}
-	title={m.deceased_record()}
-	description={m.deceased_description()}
-	submitLabel={m.deceased_record()}
-	onsubmit={recordDeceased}
->
-	<Field.Field>
-		<Field.FieldLabel for="deceased-on">{m.deceased_date()}</Field.FieldLabel>
-		<Input id="deceased-on" type="date" required bind:value={deceasedOn} />
-	</Field.Field>
-</FormDialog>
-
-{#if p.deleted_at}
-	<Alert.Root class="max-w-4xl">
-		<Trash2Icon />
-		<Alert.Title>{m.person_in_trash()}</Alert.Title>
-		<Alert.Description class="flex flex-col items-start gap-2">
-			{m.person_in_trash_description()}
-			{#if restoreError}<ErrorAlert message={restoreError} />{/if}
-			<Button size="sm" onclick={restore}>{m.trash_restore()}</Button>
-		</Alert.Description>
-	</Alert.Root>
-{/if}
-
-<FormDialog
-	bind:open={confirmDelete}
-	title={m.person_trash_confirm({ name: `${p.first_name} ${p.last_name}` })}
-	description={m.person_trash_description()}
-	submitLabel={m.person_trash()}
-	destructive
-	onsubmit={moveToTrash}
-/>
-
-<div class="grid max-w-4xl gap-4 md:grid-cols-2">
-	<Card.Root>
-		<Card.Header><Card.Title><h2>{m.person_section_identity()}</h2></Card.Title></Card.Header>
-		<Card.Content>
-			<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-				<dt class="text-muted-foreground">{m.people_tax_code()}</dt>
-				<dd class="flex flex-wrap items-center gap-2">
-					<span class="font-mono">{p.tax_code ?? '—'}</span>
-					{#if p.tax_code_status === 'to_verify'}
-						<Badge variant="destructive">{m.person_tax_code_to_verify()}</Badge>
-					{/if}
-				</dd>
-				<dt class="text-muted-foreground">{m.person_birth_date()}</dt>
-				<dd>{p.birth_date ? date(p.birth_date) : '—'}</dd>
-				<dt class="text-muted-foreground">{m.person_birth_place()}</dt>
-				<dd>
-					{[
-						p.birth_place,
-						p.birth_country && p.birth_country !== 'IT' && countryName(p.birth_country)
-					]
-						.filter(Boolean)
-						.join(', ') || '—'}
-				</dd>
-				<dt class="text-muted-foreground">{m.person_citizenship()}</dt>
-				<dd>{countryName(p.citizenship) || '—'}</dd>
-			</dl>
-		</Card.Content>
-	</Card.Root>
-
-	<Card.Root>
-		<Card.Header><Card.Title><h2>{m.person_section_contacts()}</h2></Card.Title></Card.Header>
-		<Card.Content>
-			<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-				<dt class="text-muted-foreground">{m.login_email()}</dt>
-				<dd class="break-all">
-					{#if p.email}<a class="underline-offset-4 hover:underline" href="mailto:{p.email}"
-							>{p.email}</a
-						>{#if p.email_suppressed}
-							<Badge variant="destructive" class="ml-1" title={m.person_email_suppressed_hint()}>
-								{m.person_email_suppressed()}
-							</Badge>
-						{/if}{:else}—{/if}
-				</dd>
-				<dt class="text-muted-foreground">{m.person_phone()}</dt>
-				<dd>
-					{#if p.phone}<a class="underline-offset-4 hover:underline" href="tel:{p.phone}"
-							>{p.phone}</a
-						>{:else}—{/if}
-				</dd>
-				<dt class="text-muted-foreground">{m.person_section_address()}</dt>
-				<dd>
-					{address || '—'}{#if p.country !== 'IT'}<br />{countryName(p.country)}{/if}
-				</dd>
-			</dl>
-		</Card.Content>
-	</Card.Root>
-	<div class="md:col-span-2">
-		<ContactPointsCard owner={{ person_id: p.id }} points={data.points} />
-	</div>
-	<div class="md:col-span-2">
-		<DocumentsCard personId={p.id} documents={data.documents} />
-		<IssuedCard personId={p.id} issued={data.issued} />
-		<GroupsCard groups={data.standingGroups} />
-		<CardsCard cards={data.cards} />
-		<ConsentsCard personId={p.id} consents={data.consents} kinds={data.kinds} />
-		<ChargesCard
-			person={p.id}
-			charges={data.charges}
-			payments={data.payments}
-			credit={data.credit}
-			payers={[
-				{ id: p.id, name: `${p.first_name} ${p.last_name}` },
-				...data.family.guardians
-					.filter((g) => g.can_pay && !g.valid_to)
-					.map((g) => ({ id: g.person_id, name: `${g.first_name} ${g.last_name}` }))
-			]}
-		/>
-		<TaxSummaryCard person={p.id} />
-		<LoansCard person={p.id} />
-		<PayeeCard person={p.id} />
-	</div>
-	{#each data.groups.filter((g) => g.fields.some((f) => f.active)) as group (group.id)}
-		<CustomFieldsCard personId={p.id} {group} custom={data.custom} lists={data.lists} />
-	{/each}
-	<div class="md:col-span-2">
-		<FamilyCard person={p} family={data.family} />
-	</div>
-	<div class="md:col-span-2">
-		<RelationshipsCard
-			person={p}
-			relationships={data.relationships}
-			guardians={data.family.guardians}
-			fieldGroups={data.relationshipFields}
-			lists={data.lists}
-		/>
-	</div>
-	<div class="md:col-span-2">
-		<RelationsCard person={p} relations={data.relations} />
-	</div>
-	<div class="md:col-span-2">
-		<AccessCard person={p} access={data.access} />
-	</div>
-	{#if data.tasks}
-		<div class="md:col-span-2">
-			<TasksCard person={{ id: p.id, name: `${p.first_name} ${p.last_name}` }} tasks={data.tasks} />
-		</div>
+<div class="flex w-full flex-col gap-4 [&_[data-slot=card]]:[--card-spacing:--spacing(4)]">
+	{#if p.merged_into_person_id}
+		<Alert.Root>
+			<MergeIcon />
+			<Alert.Title>{m.merge_merged_banner()}</Alert.Title>
+			<Alert.Description>
+				<a
+					class="underline underline-offset-4"
+					href={resolve('/(app)/persone/[id]', { id: p.merged_into_person_id })}
+					>{m.merge_open_kept()}</a
+				>
+			</Alert.Description>
+		</Alert.Root>
 	{/if}
-	<div class="md:col-span-2">
-		<TimelineCard
-			personId={p.id}
-			personName={`${p.first_name} ${p.last_name}`}
-			items={data.timeline}
-		/>
-	</div>
-	<div class="md:col-span-2">
-		<PrivacyCard person={p} />
+
+	{#if p.deceased_on}
+		<Alert.Root>
+			<FlowerIcon />
+			<Alert.Title>{m.deceased_banner({ date: date(p.deceased_on) })}</Alert.Title>
+			<Alert.Description class="flex flex-col items-start gap-2">
+				{m.deceased_banner_description()}
+				<Button size="sm" variant="outline" onclick={undoDeceased}>{m.deceased_undo()}</Button>
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
+
+	{#each data.merges as merge (merge.id)}
+		<Alert.Root>
+			<MergeIcon />
+			<Alert.Title>
+				{m.merge_done_banner({ name: merge.merged_name, date: date(merge.merged_at) })}
+			</Alert.Title>
+			<Alert.Description class="flex flex-col items-start gap-2">
+				{m.merge_undo_until({ date: date(merge.undo_until) })}
+				<Button size="sm" variant="outline" onclick={() => undoMerge(merge.id)}
+					>{m.merge_undo()}</Button
+				>
+			</Alert.Description>
+		</Alert.Root>
+	{/each}
+
+	{#if restoreError && !p.deleted_at}
+		<div><ErrorAlert message={restoreError} /></div>
+	{/if}
+
+	<FormDialog
+		bind:open={deceasedOpen}
+		title={m.deceased_record()}
+		description={m.deceased_description()}
+		submitLabel={m.deceased_record()}
+		onsubmit={recordDeceased}
+	>
+		<Field.Field>
+			<Field.FieldLabel for="deceased-on">{m.deceased_date()}</Field.FieldLabel>
+			<Input id="deceased-on" type="date" required bind:value={deceasedOn} />
+		</Field.Field>
+	</FormDialog>
+
+	{#if p.deleted_at}
+		<Alert.Root>
+			<Trash2Icon />
+			<Alert.Title>{m.person_in_trash()}</Alert.Title>
+			<Alert.Description class="flex flex-col items-start gap-2">
+				{m.person_in_trash_description()}
+				{#if restoreError}<ErrorAlert message={restoreError} />{/if}
+				<Button size="sm" onclick={restore}>{m.trash_restore()}</Button>
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
+
+	<FormDialog
+		bind:open={confirmDelete}
+		title={m.person_trash_confirm({ name: `${p.first_name} ${p.last_name}` })}
+		description={m.person_trash_description()}
+		submitLabel={m.person_trash()}
+		destructive
+		onsubmit={moveToTrash}
+	/>
+
+	<nav aria-label={m.person_tabs()} class="flex flex-wrap items-center gap-1 border-b pb-2">
+		{#each tabs as t (t.id)}
+			<Button
+				size="sm"
+				variant={tab === t.id ? 'secondary' : 'ghost'}
+				href={tabHref(t.id)}
+				aria-current={tab === t.id ? 'page' : undefined}
+				data-sveltekit-noscroll
+				data-sveltekit-replacestate
+			>
+				{t.label}
+			</Button>
+		{/each}
+	</nav>
+
+	<div
+		class="grid items-start gap-4 xl:grid-cols-2 {tab === 'panoramica' ? '2xl:grid-cols-3' : ''}"
+	>
+		{#if tab === 'panoramica'}
+			{#if data.checks.length > 0}
+				<Alert.Root class="col-span-full">
+					<TriangleAlertIcon />
+					<Alert.Title>{m.person_checks_title()}</Alert.Title>
+					<Alert.Description>
+						<ul class="flex flex-col gap-1">
+							{#each data.checks as f (f.check_id)}
+								<li class="flex flex-wrap items-center gap-2">
+									<Badge variant={severityVariant(f.severity)}>{severityLabel(f.severity)}</Badge>
+									{f.message}
+								</li>
+							{/each}
+						</ul>
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
+			<Card.Root class="col-span-full">
+				<Card.Content class="grid gap-6 lg:grid-cols-3">
+					<div class="lg:col-span-3">
+						<PhotoField
+							subject={p}
+							path={p.deleted_at || p.merged_into_person_id ? undefined : `/persons/${p.id}/photo`}
+						/>
+					</div>
+					<section class="flex flex-col gap-2">
+						<h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+							{m.person_section_identity()}
+						</h2>
+						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+							<dt class="text-muted-foreground">{m.people_tax_code()}</dt>
+							<dd class="flex flex-wrap items-center gap-2">
+								<span class="font-mono">{p.tax_code ?? '—'}</span>
+								{#if p.tax_code_status === 'to_verify'}
+									<Badge variant="destructive">{m.person_tax_code_to_verify()}</Badge>
+								{/if}
+							</dd>
+							<dt class="text-muted-foreground">{m.person_birth_date()}</dt>
+							<dd>{p.birth_date ? date(p.birth_date) : '—'}</dd>
+							<dt class="text-muted-foreground">{m.person_birth_place()}</dt>
+							<dd>
+								{[
+									p.birth_place,
+									p.birth_country && p.birth_country !== 'IT' && countryName(p.birth_country)
+								]
+									.filter(Boolean)
+									.join(', ') || '—'}
+							</dd>
+							<dt class="text-muted-foreground">{m.person_citizenship()}</dt>
+							<dd>{countryName(p.citizenship) || '—'}</dd>
+						</dl>
+					</section>
+					<section class="flex flex-col gap-2">
+						<h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+							{m.person_section_contacts()}
+						</h2>
+						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+							<dt class="text-muted-foreground">{m.login_email()}</dt>
+							<dd class="break-all">
+								{#if p.email}<a class="underline-offset-4 hover:underline" href="mailto:{p.email}"
+										>{p.email}</a
+									>{#if p.email_suppressed}
+										<Badge
+											variant="destructive"
+											class="ml-1"
+											title={m.person_email_suppressed_hint()}
+										>
+											{m.person_email_suppressed()}
+										</Badge>
+									{/if}{:else}—{/if}
+							</dd>
+							<dt class="text-muted-foreground">{m.person_phone()}</dt>
+							<dd>
+								{#if p.phone}<a class="underline-offset-4 hover:underline" href="tel:{p.phone}"
+										>{p.phone}</a
+									>{:else}—{/if}
+							</dd>
+						</dl>
+					</section>
+					<section class="flex flex-col gap-2">
+						<h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+							{m.person_section_address()}
+						</h2>
+						<p class="text-sm">
+							{address || '—'}{#if p.country !== 'IT'}<br />{countryName(p.country)}{/if}
+						</p>
+					</section>
+				</Card.Content>
+			</Card.Root>
+			<div class="col-span-full">
+				<ContactPointsCard owner={{ person_id: p.id }} points={data.points} />
+			</div>
+			<GroupsCard groups={data.standingGroups} />
+			<CardsCard cards={data.cards} />
+		{:else if tab === 'pagamenti'}
+			<div class="col-span-full">
+				<ChargesCard
+					person={p.id}
+					charges={data.charges}
+					payments={data.payments}
+					credit={data.credit}
+					payers={[
+						{ id: p.id, name: `${p.first_name} ${p.last_name}` },
+						...data.family.guardians
+							.filter((g) => g.can_pay && !g.valid_to)
+							.map((g) => ({ id: g.person_id, name: `${g.first_name} ${g.last_name}` }))
+					]}
+				/>
+			</div>
+			<TaxSummaryCard person={p.id} />
+			<LoansCard person={p.id} />
+			<PayeeCard person={p.id} />
+		{:else if tab === 'documenti'}
+			<DocumentsCard personId={p.id} documents={data.documents} />
+			<IssuedCard personId={p.id} issued={data.issued} />
+			<ConsentsCard personId={p.id} consents={data.consents} kinds={data.kinds} />
+		{:else if tab === 'famiglia'}
+			<FamilyCard person={p} family={data.family} />
+			<RelationshipsCard
+				person={p}
+				relationships={data.relationships}
+				guardians={data.family.guardians}
+				fieldGroups={data.relationshipFields}
+				lists={data.lists}
+			/>
+			<div class="col-span-full">
+				<RelationsCard person={p} relations={data.relations} />
+			</div>
+		{:else if tab === 'campi'}
+			{#each customGroups as group (group.id)}
+				<CustomFieldsCard personId={p.id} {group} custom={data.custom} lists={data.lists} />
+			{/each}
+		{:else if tab === 'accesso'}
+			<AccessCard person={p} access={data.access} />
+			<PrivacyCard person={p} />
+		{:else if tab === 'storico'}
+			{#if data.tasks}
+				<div class="col-span-full">
+					<TasksCard
+						person={{ id: p.id, name: `${p.first_name} ${p.last_name}` }}
+						tasks={data.tasks}
+					/>
+				</div>
+			{/if}
+			<div class="col-span-full">
+				<TimelineCard
+					personId={p.id}
+					personName={`${p.first_name} ${p.last_name}`}
+					items={data.timeline}
+				/>
+			</div>
+		{/if}
 	</div>
 </div>

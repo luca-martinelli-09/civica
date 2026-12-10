@@ -73,11 +73,17 @@
 	}
 </script>
 
-<Sidebar.Root variant="floating">
+<Sidebar.Root>
 	<Sidebar.Header>
-		<div class="flex items-center gap-2 px-2 py-1.5">
-			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-				<span class="truncate font-semibold">{me.tenant_slug}</span>
+		<div class="flex items-center gap-2.5 px-2 py-1.5">
+			<span
+				class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground uppercase"
+				aria-hidden="true">{me.tenant_slug.slice(0, 1)}</span
+			>
+			<div class="flex min-w-0 flex-1 flex-col">
+				<span class="truncate text-[15px] leading-tight font-semibold text-primary"
+					>{me.tenant_slug}</span
+				>
 				<span class="truncate text-xs text-muted-foreground">{m.app_name()}</span>
 			</div>
 			<NotificationBell />
@@ -85,13 +91,17 @@
 	</Sidebar.Header>
 	<Sidebar.Content>
 		<Sidebar.Group>
+			<Sidebar.GroupLabel>{m.nav_sections()}</Sidebar.GroupLabel>
 			<Sidebar.GroupContent>
 				<Sidebar.Menu>
 					<Sidebar.MenuItem><GlobalSearch /></Sidebar.MenuItem>
 					{#each items as item (item.key)}
 						{@const Icon = icons[item.key]}
 						<Sidebar.MenuItem>
-							<Sidebar.MenuButton isActive={isActive(item.routes)}>
+							<Sidebar.MenuButton
+								isActive={isActive(item.routes)}
+								class="h-9 text-[15px] data-[active=true]:font-semibold [&>svg]:text-primary"
+							>
 								{#snippet child({ props })}
 									<a
 										href={resolve(item.route as '/(app)')}

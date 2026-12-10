@@ -38,7 +38,9 @@
 		cell,
 		searchLabel,
 		emptyTitle,
-		emptyDescription
+		emptyDescription,
+		actions,
+		rowHref
 	}: {
 		columns: Column[];
 		rows: T[];
@@ -49,6 +51,10 @@
 		searchLabel: string;
 		emptyTitle: string;
 		emptyDescription?: string;
+		/** Bottoni sulla stessa riga della ricerca, a destra. */
+		actions?: Snippet;
+		/** Se c'è, tutta la riga apre questo indirizzo (i link e i bottoni nella riga restano i loro). */
+		rowHref?: (row: T) => string;
 	} = $props();
 
 	const params = $derived(page.url.searchParams);
@@ -80,6 +86,12 @@
 		navigate({ sort: sort === key ? `-${key}` : key, page: null });
 	}
 
+	function openRow(event: MouseEvent, row: T) {
+		if (!rowHref || (event.target as Element).closest('a, button, input, label')) return;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- rowHref arriva già da resolve()
+		goto(rowHref(row));
+	}
+
 	function ariaSort(column: Column): 'ascending' | 'descending' | 'none' | undefined {
 		if (!column.sort) return undefined;
 		if (sort === column.sort) return 'ascending';
@@ -89,21 +101,25 @@
 </script>
 
 <div class="flex flex-col gap-3">
-	<div class="relative max-w-sm">
-		<SearchIcon
-			class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-		/>
-		<Input
-			type="search"
-			class="rounded-full bg-card pl-9"
-			placeholder={searchLabel}
-			aria-label={searchLabel}
-			bind:value={query}
-			oninput={search}
-		/>
+	<div class="flex flex-wrap items-center justify-between gap-2">
+		<div class="relative w-full max-w-sm">
+			<SearchIcon
+				class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+			/>
+			<Input
+				type="search"
+				class="h-9 bg-card pl-9"
+				placeholder={searchLabel}
+				aria-label={searchLabel}
+				bind:value={query}
+				oninput={search}
+			/>
+		</div>
+		{#if actions}<div class="flex flex-wrap items-center gap-2">{@render actions()}</div>{/if}
 	</div>
 
-	<div class="overflow-hidden rounded-2xl border bg-card">
+	<!-- contenitore che scorre da solo: l'intestazione resta ferma in cima -->
+	<div class="max-h-[calc(100svh-15rem)] min-h-40 overflow-auto rounded-xl border bg-card">
 		{#if rows.length === 0}
 			<Empty.Root>
 				<Empty.Header>
@@ -112,20 +128,22 @@
 				</Empty.Header>
 			</Empty.Root>
 		{:else}
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
+			<table class="w-full caption-bottom text-sm">
+				<Table.Header class="sticky top-0 z-[1] bg-surface-list">
+					<Table.Row class="hover:bg-transparent">
 						{#each columns as column (column.key)}
 							<Table.Head
 								aria-sort={ariaSort(column)}
-								class={column.wide ? 'hidden md:table-cell' : undefined}
+								class="h-9 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase {column.wide
+									? 'hidden md:table-cell'
+									: ''}"
 							>
 								{#if column.sort}
 									{@const columnSort = column.sort}
 									<Button
 										variant="ghost"
 										size="sm"
-										class="-ml-2"
+										class="-ml-2 h-7 text-xs font-semibold tracking-wide uppercase"
 										onclick={() => toggleSort(columnSort)}
 									>
 										{column.label}
@@ -146,16 +164,19 @@
 				</Table.Header>
 				<Table.Body>
 					{#each rows as row (rowKey(row))}
-						<Table.Row>
+						<Table.Row
+							class={rowHref ? 'cursor-pointer hover:bg-primary/5' : undefined}
+							onclick={(event) => openRow(event, row)}
+						>
 							{#each columns as column (column.key)}
-								<Table.Cell class={column.wide ? 'hidden md:table-cell' : undefined}>
+								<Table.Cell class="px-3 py-2 {column.wide ? 'hidden md:table-cell' : ''}">
 									{@render cell(row, column)}
 								</Table.Cell>
 							{/each}
 						</Table.Row>
 					{/each}
 				</Table.Body>
-			</Table.Root>
+			</table>
 		{/if}
 	</div>
 

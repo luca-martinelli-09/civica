@@ -1,5 +1,11 @@
 <script lang="ts" module>
-	export type ComboItem = { value: string; label: string; hint?: string };
+	export type ComboItem = {
+		value: string;
+		label: string;
+		hint?: string;
+		/** Parole cercate ma non mostrate (es. il codice ISO di un paese). */
+		keywords?: string;
+	};
 </script>
 
 <script lang="ts">
@@ -63,7 +69,9 @@
 		if (!items) return results;
 		const words = fold(query).split(/\s+/).filter(Boolean);
 		return items
-			.filter((i) => words.every((w) => fold(`${i.label} ${i.hint ?? ''}`).includes(w)))
+			.filter((i) =>
+				words.every((w) => fold(`${i.label} ${i.hint ?? ''} ${i.keywords ?? ''}`).includes(w))
+			)
 			.slice(0, 100);
 	});
 

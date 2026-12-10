@@ -1,20 +1,26 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import CopyIcon from '@lucide/svelte/icons/copy';
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import TagIcon from '@lucide/svelte/icons/tag';
-	import { page } from '$app/state';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import ExportLink from '#lib/components/app/export-link.svelte';
+	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import UploadIcon from '@lucide/svelte/icons/upload';
+	import Chip from '#lib/components/app/chip.svelte';
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
-	import DocumentLight from '#lib/components/person/document-light.svelte';
+	import ExportLink from '#lib/components/app/export-link.svelte';
 	import DataTable, { type Column } from '#lib/components/data-table/data-table.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	// le etichette seguono la ricerca e l'ordine dell'elenco
-	const labelsHref = $derived(`${resolve('/(app)/persone/etichette')}${page.url.search}`);
+	// etichette e schede seguono la ricerca e l'ordine dell'elenco
+	const withSearch = (path: string) => `${path}${page.url.search}`;
 
 	const columns: Column[] = [
 		{ key: 'name', label: m.people_name(), sort: 'last_name' },
@@ -24,31 +30,27 @@
 		{ key: 'city', label: m.people_city(), sort: 'city', wide: true }
 	];
 	const date = new Intl.DateTimeFormat(getLocale(), { dateStyle: 'short' });
+	const personHref = (id: string) => withSearch(resolve('/(app)/persone/[id]', { id }));
+
+	// «Nuova persona» da tastiera, come suggerito nella barra di stato
+	function onkeydown(e: KeyboardEvent) {
+		if (e.altKey && e.shiftKey && e.code === 'KeyN') {
+			e.preventDefault();
+			goto(resolve('/(app)/persone/nuova'));
+		}
+	}
 </script>
 
 <svelte:head>
 	<title>{m.nav_people()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.nav_people()}</h1>
-		<p class="text-muted-foreground">{m.people_description()}</p>
-	</div>
-	<div class="flex flex-wrap gap-2">
-		<Button variant="ghost" href={resolve('/(app)/persone/doppioni')}>{m.dup_title()}</Button>
-		<Button variant="ghost" href={resolve('/(app)/persone/cestino')}>{m.trash_title()}</Button>
-		<Button variant="ghost" href={resolve('/(app)/persone/importa')}>{m.import_title()}</Button>
-		<Button variant="outline" href={labelsHref}>
-			<TagIcon data-icon="inline-start" />
-			{m.people_labels()}
-		</Button>
-		<ExportLink list="people" params={{ q: page.url.searchParams.get('q') }} />
-		<Button href={resolve('/(app)/persone/nuova')}>
-			<PlusIcon data-icon="inline-start" />
-			{m.person_new()}
-		</Button>
-	</div>
+<!-- eslint-disable svelte/no-navigation-without-resolve -- withSearch parte da resolve() -->
+<svelte:window {onkeydown} />
+
+<header class="flex items-center gap-3">
+	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.nav_people()}</h1>
+	<Chip tone="muted" class="tabular-nums">{data.people.total}</Chip>
 </header>
 
 <DataTable
@@ -57,32 +59,81 @@
 	total={data.people.total}
 	perPage={data.people.per_page}
 	rowKey={(person) => person.id}
+	rowHref={(person) => personHref(person.id)}
 	searchLabel={m.people_search()}
 	emptyTitle={m.people_empty()}
 	emptyDescription={m.people_empty_description()}
 >
+	{#snippet actions()}
+		<Button size="sm" variant="outline" href={withSearch(resolve('/(app)/persone/etichette'))}>
+			<TagIcon data-icon="inline-start" />
+			{m.people_labels()}
+		</Button>
+		<ExportLink list="people" params={{ q: page.url.searchParams.get('q') }} />
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button {...props} size="icon-sm" variant="outline" aria-label={m.person_more()}>
+						<EllipsisIcon />
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end">
+				<DropdownMenu.Item onSelect={() => goto(resolve('/(app)/persone/doppioni'))}>
+					<CopyIcon />
+					{m.dup_title()}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item onSelect={() => goto(resolve('/(app)/persone/importa'))}>
+					<UploadIcon />
+					{m.import_title()}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item onSelect={() => goto(resolve('/(app)/persone/cestino'))}>
+					<Trash2Icon />
+					{m.trash_title()}
+				</DropdownMenu.Item>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+		<Button size="sm" href={resolve('/(app)/persone/nuova')}>
+			<PlusIcon data-icon="inline-start" />
+			{m.person_new()}
+		</Button>
+	{/snippet}
 	{#snippet cell(person, column)}
 		{#if column.key === 'name'}
-			<div class="flex items-center gap-2">
-				<PersonAvatar {person} size={28} />
-				<a
-					class="font-medium underline-offset-4 hover:underline"
-					href={resolve('/(app)/persone/[id]', { id: person.id })}
+			<span class="flex items-center gap-2">
+				<PersonAvatar {person} size={24} />
+				<a class="font-semibold underline-offset-4 hover:underline" href={personHref(person.id)}
 					>{person.last_name} {person.first_name}</a
 				>
-				<DocumentLight light={person.document_light} />
-			</div>
+				{#if person.document_light === 'expired'}
+					<Chip tone="danger">{m.doc_expired()}</Chip>
+				{:else if person.document_light === 'expiring'}
+					<Chip tone="warning">{m.doc_expiring()}</Chip>
+				{/if}
+			</span>
 		{:else if column.key === 'birth_date'}
 			{person.birth_date ? date.format(new Date(person.birth_date)) : ''}
 		{:else if column.key === 'tax_code'}
-			<span class="font-mono text-xs">{person.tax_code ?? ''}</span>
+			{#if person.tax_code}<Chip tone="muted" class="font-mono">{person.tax_code}</Chip>{/if}
 		{:else if column.key === 'contacts'}
-			<div class="flex flex-col">
+			<span class="flex flex-col leading-tight">
 				{#if person.email}<span class="truncate">{person.email}</span>{/if}
-				{#if person.phone}<span class="text-muted-foreground">{person.phone}</span>{/if}
-			</div>
+				{#if person.phone}<span class="text-xs text-muted-foreground">{person.phone}</span>{/if}
+			</span>
 		{:else if column.key === 'city'}
 			{person.city ?? ''}
 		{/if}
 	{/snippet}
 </DataTable>
+
+<footer
+	class="sticky bottom-0 -mx-4 mt-auto -mb-4 hidden h-9 items-center gap-4 border-t bg-surface-list px-4 text-sm text-muted-foreground sm:-mx-6 sm:-mb-6 sm:px-6 md:flex"
+>
+	<span class="flex items-center gap-1.5">
+		{m.person_new()}
+		<kbd class="rounded border bg-card px-1.5 font-mono text-xs">Alt</kbd>
+		<kbd class="rounded border bg-card px-1.5 font-mono text-xs">Shift</kbd>
+		<kbd class="rounded border bg-card px-1.5 font-mono text-xs">N</kbd>
+	</span>
+	<span class="ml-auto tabular-nums">{m.people_count({ count: data.people.total })}</span>
+</footer>
