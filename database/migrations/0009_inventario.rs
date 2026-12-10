@@ -177,6 +177,21 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.check("asset_loan_quantity_check", db::raw!("quantity > 0"));
         })
         .await?;
+    // SQL: il soggetto (anagrafica unica, fase 3), ricavato dalla coppia di colonne, con la sua
+    // chiave verso party; colonna generata, quindi sempre uguale alla coppia.
+    tx.query(
+        "alter table asset_loan add column party_id uuid generated always as (coalesce(person_id, organization_id)) stored",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "alter table asset_loan add constraint asset_loan_tenant_id_party_id_fkey foreign key (tenant_id, party_id) references party (tenant_id, id)",
+    )
+    .statement()
+    .await?;
+    tx.query("create index asset_loan_party_id on asset_loan (tenant_id, party_id)")
+        .statement()
+        .await?;
     // un bene singolo ha un solo prestito aperto
     tx.query("create unique index asset_loan_open on asset_loan (tenant_id, asset_id) where ((returned_on is null) and (asset_id is not null))")
         .statement()

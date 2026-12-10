@@ -67,14 +67,25 @@ begin
              order by at desc, id desc
     loop
         if r.action = 'update' then
-            select string_agg(format('%I', k), ', ') into cols from jsonb_object_keys(r.before) k;
+            -- le colonne generate (es. party_id) si ricalcolano da sole
+            select string_agg(format('%I', k), ', ') into cols from jsonb_object_keys(r.before) k
+            where not exists (select 1 from information_schema.columns c
+                              where c.table_schema = 'public' and c.table_name = r.entity
+                                and c.column_name = k and c.is_generated = 'ALWAYS');
+            if cols is null then
+                continue;
+            end if;
             execute format('update %I set (%s) = (select %s from jsonb_populate_record(null::%I, $1)) where id = $2',
                            r.entity, cols, cols, r.entity)
                 using r.before, r.entity_id;
         elsif r.action = 'create' then
             execute format('delete from %I where id = $1', r.entity) using r.entity_id;
         else
-            execute format('insert into %I select * from jsonb_populate_record(null::%I, $1)', r.entity, r.entity)
+            select string_agg(format('%I', c.column_name), ', ' order by c.ordinal_position) into cols
+            from information_schema.columns c
+            where c.table_schema = 'public' and c.table_name = r.entity and c.is_generated = 'NEVER';
+            execute format('insert into %I (%s) select %s from jsonb_populate_record(null::%I, $1)',
+                           r.entity, cols, cols, r.entity)
                 using r.before;
         end if;
         n := n + 1;

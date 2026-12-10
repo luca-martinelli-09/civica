@@ -559,6 +559,21 @@ end $$;"#,
                 .name("person_relation_related");
         })
         .await?;
+    // SQL: il soggetto (anagrafica unica, fase 3), ricavato dalla coppia di colonne, con la sua
+    // chiave verso party; colonna generata, quindi sempre uguale alla coppia.
+    tx.query(
+        "alter table person_relation add column related_party_id uuid generated always as (coalesce(related_person_id, related_organization_id)) stored",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "alter table person_relation add constraint person_relation_tenant_id_related_party_id_fkey foreign key (tenant_id, related_party_id) references party (tenant_id, id)",
+    )
+    .statement()
+    .await?;
+    tx.query("create index person_relation_related_party_id on person_relation (tenant_id, related_party_id)")
+        .statement()
+        .await?;
 
     tx.schema()
         .create("organization_relation", |table| {
@@ -626,6 +641,21 @@ end $$;"#,
                 .name("contact_point_organization");
         })
         .await?;
+    // SQL: il soggetto (anagrafica unica, fase 3), ricavato dalla coppia di colonne, con la sua
+    // chiave verso party; colonna generata, quindi sempre uguale alla coppia.
+    tx.query(
+        "alter table contact_point add column party_id uuid generated always as (coalesce(person_id, organization_id)) stored",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "alter table contact_point add constraint contact_point_tenant_id_party_id_fkey foreign key (tenant_id, party_id) references party (tenant_id, id)",
+    )
+    .statement()
+    .await?;
+    tx.query("create index contact_point_party_id on contact_point (tenant_id, party_id)")
+        .statement()
+        .await?;
 
     // Storico dei contatti: chi è stato sentito, da chi, con quale mezzo (la FK verso `task` è nella 0008)
     tx.schema()
@@ -669,6 +699,21 @@ end $$;"#,
                 db::raw!("num_nonnulls(person_id, organization_id) = 1"),
             );
         })
+        .await?;
+    // SQL: il soggetto (anagrafica unica, fase 3), ricavato dalla coppia di colonne, con la sua
+    // chiave verso party; colonna generata, quindi sempre uguale alla coppia.
+    tx.query(
+        "alter table contact_log_party add column party_id uuid generated always as (coalesce(person_id, organization_id)) stored",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "alter table contact_log_party add constraint contact_log_party_tenant_id_party_id_fkey foreign key (tenant_id, party_id) references party (tenant_id, id)",
+    )
+    .statement()
+    .await?;
+    tx.query("create index contact_log_party_party_id on contact_log_party (tenant_id, party_id)")
+        .statement()
         .await?;
     // ogni persona compare una sola volta in un contatto
     tx.query(

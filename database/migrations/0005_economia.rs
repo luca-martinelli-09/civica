@@ -294,6 +294,21 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.index(["tenant_id", "payer_person_id"]).name("payment_payer");
         })
         .await?;
+    // SQL: il soggetto (anagrafica unica, fase 3), ricavato dalla coppia di colonne, con la sua
+    // chiave verso party; colonna generata, quindi sempre uguale alla coppia.
+    tx.query(
+        "alter table payment add column payer_party_id uuid generated always as (coalesce(payer_person_id, payer_organization_id)) stored",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "alter table payment add constraint payment_tenant_id_payer_party_id_fkey foreign key (tenant_id, payer_party_id) references party (tenant_id, id)",
+    )
+    .statement()
+    .await?;
+    tx.query("create index payment_payer_party_id on payment (tenant_id, payer_party_id)")
+        .statement()
+        .await?;
     // un solo incasso per riferimento del fornitore
     tx.query("create unique index payment_provider_ref on payment (tenant_id, provider, provider_ref) where (provider_ref is not null)")
         .statement()

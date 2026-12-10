@@ -221,6 +221,21 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             );
         })
         .await?;
+    // SQL: il soggetto (anagrafica unica, fase 3), ricavato dalla coppia di colonne, con la sua
+    // chiave verso party; colonna generata, quindi sempre uguale alla coppia.
+    tx.query(
+        "alter table task_contact add column party_id uuid generated always as (coalesce(person_id, organization_id)) stored",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "alter table task_contact add constraint task_contact_tenant_id_party_id_fkey foreign key (tenant_id, party_id) references party (tenant_id, id)",
+    )
+    .statement()
+    .await?;
+    tx.query("create index task_contact_party_id on task_contact (tenant_id, party_id)")
+        .statement()
+        .await?;
     // un contatto, persona o organizzazione, compare una volta sola per cosa da fare
     tx.query("create unique index task_contact_person on task_contact (tenant_id, task_id, person_id) where person_id is not null")
         .statement()

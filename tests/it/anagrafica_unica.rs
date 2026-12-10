@@ -209,3 +209,25 @@ async fn elenco_unico_con_tipo_e_ricerca(app: Application) {
         .await
         .assert_status(400);
 }
+
+#[laravel::test]
+async fn le_coppie_di_colonne_danno_il_soggetto(app: Application) {
+    let ctx = common::setup(&app).await;
+    let a = ctx.tenant(&ctx.a).await;
+    app::tenancy::run(a, async || -> laravel::Result<()> {
+        let org: Uuid =
+            db::query!("insert into organization (name) values ('Comune di Prova') returning id")
+                .scalar()
+                .await?
+                .unwrap();
+        let party: Option<Uuid> = db::query!(
+            "insert into contact_point (organization_id, kind, value) values ({org}, 'email', 'comune@example.org') returning party_id"
+        )
+        .scalar()
+        .await?;
+        assert_eq!(party, Some(org));
+        Ok(())
+    })
+    .await
+    .unwrap();
+}
