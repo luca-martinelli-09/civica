@@ -6,8 +6,10 @@ use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::Authorizable as _;
 use serde::Serialize;
+use serde_json::{Map, Value};
 use uuid::Uuid;
 
+use crate::actions::custom_fields;
 use crate::actions::media::{self, Collection};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
@@ -32,6 +34,11 @@ pub struct Organization {
     pub email: Option<String>,
     pub phone: Option<String>,
     pub address: Option<String>,
+    /// Campi personalizzati (gruppi `organization`): in lettura quelli che l'account può vedere; in
+    /// scrittura solo quelli che cambiano, `null` toglie il valore.
+    #[serde(default)]
+    #[schema(value_type = Object)]
+    pub custom: Map<String, Value>,
     /// Indirizzo della foto; cambia a ogni nuova foto. Solo in lettura.
     #[serde(default)]
     pub photo_url: Option<String>,
@@ -66,15 +73,22 @@ pub async fn index(
         .get()
         .await?;
     let ids: Vec<Uuid> = rows.iter().map(|o| o.id).collect();
-    let photos = media::latest_ids(Collection::OrganizationPhoto, &ids).await?;
+    let photos = media::latest_ids(Collection::PartyPhoto, &ids).await?;
+    let visible = custom_fields::visible_values(&current, ENTITY).await?;
     Ok(Json(
         rows.into_iter()
-            .map(|o| Organization {
-                photo_url: media::versioned(
-                    &format!("/api/organizations/{}/photo", o.id),
-                    photos.get(&o.id).copied(),
-                ),
-                ..Organization::from(o)
+            .map(|o| {
+                let id = o.id;
+                visible_custom(
+                    Organization {
+                        photo_url: media::versioned(
+                            &format!("/api/organizations/{id}/photo"),
+                            photos.get(&id).copied(),
+                        ),
+                        ..Organization::from(o)
+                    },
+                    &visible,
+                )
             })
             .collect(),
     ))
@@ -89,14 +103,46 @@ pub async fn show(
     organization: models::Organization,
 ) -> laravel::Result<Json<Organization>> {
     current.authorize(OrganizationPolicy::view_any, ()).await?;
-    let photo = media::first(Collection::OrganizationPhoto, organization.id).await?;
-    Ok(Json(Organization {
-        photo_url: media::url(
-            &format!("/api/organizations/{}/photo", organization.id),
-            photo.as_ref(),
-        ),
-        ..organization.into()
-    }))
+    let photo = media::first(Collection::PartyPhoto, organization.id).await?;
+    let visible = custom_fields::visible_values(&current, ENTITY).await?;
+    Ok(Json(visible_custom(
+        Organization {
+            photo_url: media::url(
+                &format!("/api/organizations/{}/photo", organization.id),
+                photo.as_ref(),
+            ),
+            ..organization.into()
+        },
+        &visible,
+    )))
+}
+
+/// Il tipo dei gruppi dei campi personalizzati delle organizzazioni.
+const ENTITY: &str = "organization";
+
+/// Solo i campi personalizzati che l'account può vedere.
+fn visible_custom(
+    mut o: Organization,
+    visible: &std::collections::HashSet<String>,
+) -> Organization {
+    o.custom.retain(|k, _| visible.contains(k));
+    o
+}
+
+/// I campi personalizzati salvati dopo le modifiche, controllate (`null` toglie il valore).
+async fn merged_custom(
+    current: &CurrentAccount,
+    mut saved: Map<String, Value>,
+    changes: &Map<String, Value>,
+) -> laravel::Result<Value> {
+    for (key, value) in custom_fields::checked(current, ENTITY, changes).await? {
+        if value.is_null() {
+            saved.remove(&key);
+        } else {
+            saved.insert(key, value);
+        }
+    }
+    Ok(Value::Object(saved))
 }
 
 impl From<models::Organization> for Organization {
@@ -112,6 +158,10 @@ impl From<models::Organization> for Organization {
             email: o.email,
             phone: o.phone,
             address: o.address,
+            custom: match o.custom {
+                Value::Object(m) => m,
+                _ => Map::new(),
+            },
             photo_url: None,
         }
     }
@@ -140,7 +190,9 @@ pub async fn store(
 ) -> laravel::Result<Created<RelationSaved>> {
     let o = clean(o);
     current.authorize(OrganizationPolicy::create, ()).await?;
+    let custom = merged_custom(&current, Map::new(), &o.custom).await?;
     let id = create!(models::Organization {
+        custom,
         name: o.name,
         kind: o.kind,
         tax_code: o.tax_code,
@@ -169,7 +221,13 @@ pub async fn update(
     current
         .authorize(OrganizationPolicy::update, &organization)
         .await?;
+    let saved = match &organization.custom {
+        Value::Object(m) => m.clone(),
+        _ => Map::new(),
+    };
+    let custom = merged_custom(&current, saved, &o.custom).await?;
     update!(organization {
+        custom,
         name: o.name,
         kind: o.kind,
         tax_code: o.tax_code,

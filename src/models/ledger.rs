@@ -45,6 +45,7 @@ pub struct Expense {
     pub id: Uuid,
     pub cash_account_id: Uuid,
     pub organization_id: Option<Uuid>,
+    pub person_id: Option<Uuid>,
     pub supplier: Option<String>,
     pub description: String,
     pub amount_cents: i64,

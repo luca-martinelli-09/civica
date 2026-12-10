@@ -360,7 +360,7 @@ async fn la_foto_nell_esportazione_e_via_con_l_anonimizzazione(app: laravel::App
     let owner: Uuid = id.parse().unwrap();
     let path = tenancy::run(tenant, async || {
         let m = app::actions::media::add(
-            app::actions::media::Collection::PersonPhoto,
+            app::actions::media::Collection::PartyPhoto,
             owner,
             "a.png",
             PNG,
@@ -436,7 +436,7 @@ async fn l_esportazione_regge_a_un_file_mancante(app: laravel::Application) {
     let owner: Uuid = id.parse().unwrap();
     let path = tenancy::run(ctx.tenant(&ctx.a).await, async || {
         let m = app::actions::media::add(
-            app::actions::media::Collection::PersonPhoto,
+            app::actions::media::Collection::PartyPhoto,
             owner,
             "a.png",
             PNG,

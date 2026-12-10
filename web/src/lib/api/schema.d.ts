@@ -5035,6 +5035,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/parties/{party}/estimates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preventivi a una persona o a un'organizzazione, dai più recenti. Permesso `person.read`. */
+        get: operations["party_estimates.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/parties/{party}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fatture emesse a una persona o a un'organizzazione, dalle più recenti. Permesso `person.read`. */
+        get: operations["party_invoices.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payee-accounts/{payee_account}/verify": {
         parameters: {
             query?: never;
@@ -10881,8 +10915,18 @@ export interface components {
             lines: components["schemas"]["InvoiceLine"][];
             notes?: string | null;
             number: string;
-            /** Format: uuid */
-            organization_id: string;
+            /**
+             * Format: uuid
+             * @description Vuota se il destinatario è una persona.
+             */
+            organization_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Il destinatario, persona o organizzazione.
+             */
+            party_id: string;
+            /** @description Il nome del destinatario. */
+            party_name?: string | null;
             /** @description `open`, `accepted`, `rejected`, `invoiced`. */
             status: string;
             /** Format: int64 */
@@ -10901,7 +10945,12 @@ export interface components {
             lines: components["schemas"]["InvoiceLine"][];
             notes?: string | null;
             /** Format: uuid */
-            organization_id: string;
+            organization_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Il destinatario, persona o organizzazione; in alternativa la vecchia `organization_id`.
+             */
+            party_id?: string | null;
             /** Format: date */
             valid_until?: string | null;
         };
@@ -10946,6 +10995,11 @@ export interface components {
             organization_id?: string | null;
             /** Format: date */
             paid_on: string;
+            /**
+             * Format: uuid
+             * @description Il fornitore in anagrafica, persona o organizzazione; in alternativa la vecchia `organization_id`.
+             */
+            party_id?: string | null;
             /** @description Fornitore senza scheda. */
             supplier?: string | null;
             tag_ids?: string[];
@@ -11182,7 +11236,7 @@ export interface components {
             /** @description Solo per i beni: il codice della categoria a cui vale il gruppo; assente = tutte. */
             asset_category?: string | null;
             code: string;
-            /** @description `person` (predefinito), `relationship` o `asset`. */
+            /** @description `person` (predefinito), `organization`, `relationship` o `asset`. */
             entity?: string;
             name: string;
         };
@@ -11638,7 +11692,12 @@ export interface components {
             legal_entity_id: string;
             lines: components["schemas"]["InvoiceLine"][];
             /** Format: uuid */
-            organization_id: string;
+            organization_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Il destinatario, persona o organizzazione; in alternativa la vecchia `organization_id`.
+             */
+            party_id?: string | null;
             /** @description Regime fiscale di chi emette (predefinito `RF01`, ordinario). */
             tax_regime?: string | null;
         };
@@ -13020,6 +13079,11 @@ export interface components {
         };
         Organization: {
             address?: string | null;
+            /**
+             * @description Campi personalizzati (gruppi `organization`): in lettura quelli che l'account può vedere; in
+             *     scrittura solo quelli che cambiano, `null` toglie il valore.
+             */
+            custom?: Record<string, never>;
             email?: string | null;
             /** Format: uuid */
             id?: string;
@@ -13717,9 +13781,21 @@ export interface components {
             /** Format: uuid */
             legal_entity_id: string;
             note?: string | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Vuota se la controparte è una persona.
+             */
             organization_id?: string | null;
+            /** @description Il nome della controparte (anche se è una persona). */
             organization_name?: string | null;
+            /**
+             * Format: uuid
+             * @description La controparte, persona o organizzazione.
+             */
+            party_id?: string | null;
+            /** @description `person` o `organization`. */
+            party_kind?: string | null;
+            party_name?: string | null;
             /** Format: uuid */
             practice_type_id: string;
             public_grant: boolean;
@@ -13742,6 +13818,11 @@ export interface components {
             note?: string | null;
             /** Format: uuid */
             organization_id?: string | null;
+            /**
+             * Format: uuid
+             * @description La controparte, persona o organizzazione; in alternativa la vecchia `organization_id`.
+             */
+            party_id?: string | null;
             /** Format: uuid */
             practice_type_id: string;
             published?: boolean;
@@ -26458,6 +26539,64 @@ export interface operations {
             };
             /** @description `auth.forbidden` */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "party_estimates.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                party: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Estimate"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "party_invoices.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                party: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"][];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

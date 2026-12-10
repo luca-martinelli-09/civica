@@ -573,6 +573,8 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.uuid("practice_type_id");
             table.uuid("legal_entity_id");
             table.uuid("organization_id").nullable();
+            // anagrafica unica (fase 4): in alternativa all'organizzazione
+            table.uuid("person_id").nullable();
             table.text("title");
             table.text("state");
             table.big_integer("amount_cents").nullable();
@@ -590,6 +592,11 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             rif(table, "practice", "practice_type_id", "practice_type", false);
             rif(table, "practice", "legal_entity_id", "legal_entity", false);
             rif(table, "practice", "organization_id", "organization", false);
+            rif(table, "practice", "person_id", "person", false);
+            table.check(
+                "practice_party_check",
+                db::raw!("num_nonnulls(person_id, organization_id) <= 1"),
+            );
             rif(table, "practice", "created_by_account_id", "account", false);
             table.check(
                 "practice_check",
@@ -599,6 +606,21 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.check("practice_amount_cents_check", db::raw!("amount_cents >= 0"));
             table.check("practice_received_cents_check", db::raw!("received_cents >= 0"));
         })
+        .await?;
+    // SQL: il soggetto (anagrafica unica, fase 4), ricavato da persona o organizzazione, con la sua
+    // chiave verso party; colonna generata, quindi sempre uguale alla coppia.
+    tx.query(
+        "alter table practice add column party_id uuid generated always as (coalesce(person_id, organization_id)) stored",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "alter table practice add constraint practice_tenant_id_party_id_fkey foreign key (tenant_id, party_id) references party (tenant_id, id)",
+    )
+    .statement()
+    .await?;
+    tx.query("create index practice_party_id on practice (tenant_id, party_id)")
+        .statement()
         .await?;
     Ok(())
 }

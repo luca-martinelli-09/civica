@@ -20,6 +20,9 @@ use crate::models::{self, LedgerPolicy};
 #[derive(utoipa::ToSchema)]
 pub struct ExpenseInput {
     pub cash_account_id: Uuid,
+    /// Il fornitore in anagrafica, persona o organizzazione; in alternativa la vecchia `organization_id`.
+    #[serde(default)]
+    pub party_id: Option<Uuid>,
     pub organization_id: Option<Uuid>,
     /// Fornitore senza scheda.
     pub supplier: Option<String>,
@@ -43,9 +46,11 @@ pub async fn store(
         return Err(invalid("importo e descrizione").into());
     }
     current.authorize(LedgerPolicy::manage, ()).await?;
+    let party = crate::actions::parties::pair(e.party_id, e.organization_id).await?;
     let id = create!(models::Expense {
         cash_account_id: e.cash_account_id,
-        organization_id: e.organization_id,
+        organization_id: party.organization_id,
+        person_id: party.person_id,
         supplier: e
             .supplier
             .map(|s| s.trim().to_owned())

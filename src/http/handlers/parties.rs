@@ -125,15 +125,8 @@ pub async fn index(
     ))
 }
 
-/// L'ultima foto di ogni soggetto, dalla raccolta del suo tipo.
+/// L'ultima foto di ogni soggetto.
 async fn photos(rows: &[models::Party]) -> laravel::Result<HashMap<Uuid, Uuid>> {
-    let ids = |kind: &str| -> Vec<Uuid> {
-        rows.iter()
-            .filter(|p| p.kind == kind)
-            .map(|p| p.id)
-            .collect()
-    };
-    let mut found = media::latest_ids(Collection::PersonPhoto, &ids("person")).await?;
-    found.extend(media::latest_ids(Collection::OrganizationPhoto, &ids("organization")).await?);
-    Ok(found)
+    let ids: Vec<Uuid> = rows.iter().map(|p| p.id).collect();
+    media::latest_ids(Collection::PartyPhoto, &ids).await
 }

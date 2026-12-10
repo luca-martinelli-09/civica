@@ -392,6 +392,8 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.jsonb("issuer");
             // chi paga
             table.jsonb("recipient");
+            // il soggetto destinatario, se è in anagrafica (anagrafica unica, fase 4)
+            table.uuid("recipient_party_id").nullable();
             // ragazzo 5–18 anni, per le detrazioni sport e musica (art. 15 TUIR)
             table.jsonb("beneficiary").nullable();
             table.jsonb("lines");
@@ -402,6 +404,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.jsonb("data").nullable();
             table.text("verification_code").nullable();
             table.primary(["tenant_id", "id"]);
+            rif(table, "fiscal_document", "recipient_party_id", "party", false);
             table
                 .unique(["tenant_id", "legal_entity_id", "kind", "series", "year", "number"])
                 .name("fiscal_document_tenant_id_legal_entity_id_kind_series_year__key");
@@ -704,6 +707,8 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.uuid("id").default(db::raw!("uuidv7()"));
             table.uuid("cash_account_id");
             table.uuid("organization_id").nullable();
+            // anagrafica unica (fase 4): in alternativa all'organizzazione
+            table.uuid("person_id").nullable();
             table.text("supplier").nullable();
             table.text("description");
             table.big_integer("amount_cents");
@@ -712,6 +717,11 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.primary(["tenant_id", "id"]);
             rif(table, "expense", "cash_account_id", "cash_account", false);
             rif(table, "expense", "organization_id", "organization", false);
+            rif(table, "expense", "person_id", "person", false);
+            table.check(
+                "expense_party_check",
+                db::raw!("num_nonnulls(person_id, organization_id) <= 1"),
+            );
             rif(table, "expense", "created_by_account_id", "account", false);
             table.check(
                 "expense_description_check",
@@ -719,6 +729,21 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             );
             table.check("expense_amount_cents_check", db::raw!("amount_cents > 0"));
         })
+        .await?;
+    // SQL: il soggetto (anagrafica unica, fase 4), ricavato da persona o organizzazione, con la sua
+    // chiave verso party; colonna generata, quindi sempre uguale alla coppia.
+    tx.query(
+        "alter table expense add column party_id uuid generated always as (coalesce(person_id, organization_id)) stored",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "alter table expense add constraint expense_tenant_id_party_id_fkey foreign key (tenant_id, party_id) references party (tenant_id, id)",
+    )
+    .statement()
+    .await?;
+    tx.query("create index expense_party_id on expense (tenant_id, party_id)")
+        .statement()
         .await?;
     tx.schema()
         .alter("bank_transaction", |table| {
@@ -768,7 +793,9 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             ente(table, "estimate");
             table.uuid("id").default(db::raw!("uuidv7()"));
             table.uuid("legal_entity_id");
-            table.uuid("organization_id");
+            table.uuid("organization_id").nullable();
+            // anagrafica unica (fase 4): in alternativa all'organizzazione
+            table.uuid("person_id").nullable();
             table.small_integer("year");
             table.integer("number");
             table.date("issued_on");
@@ -786,6 +813,11 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
                 .name("estimate_tenant_id_legal_entity_id_year_number_key");
             rif(table, "estimate", "legal_entity_id", "legal_entity", false);
             rif(table, "estimate", "organization_id", "organization", false);
+            rif(table, "estimate", "person_id", "person", false);
+            table.check(
+                "estimate_party_check",
+                db::raw!("num_nonnulls(person_id, organization_id) = 1"),
+            );
             rif(table, "estimate", "invoice_id", "fiscal_document", false);
             rif(table, "estimate", "created_by_account_id", "account", false);
             table.check("estimate_number_check", db::raw!("number > 0"));
@@ -803,6 +835,21 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
                 db::raw!("(status = 'invoiced') = (invoice_id is not null)"),
             );
         })
+        .await?;
+    // SQL: il soggetto (anagrafica unica, fase 4), ricavato da persona o organizzazione, con la sua
+    // chiave verso party; colonna generata, quindi sempre uguale alla coppia.
+    tx.query(
+        "alter table estimate add column party_id uuid generated always as (coalesce(person_id, organization_id)) stored",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "alter table estimate add constraint estimate_tenant_id_party_id_fkey foreign key (tenant_id, party_id) references party (tenant_id, id)",
+    )
+    .statement()
+    .await?;
+    tx.query("create index estimate_party_id on estimate (tenant_id, party_id)")
+        .statement()
         .await?;
 
     // Controlla che un pagamento non sia allocato o rimborsato oltre il suo importo e una rata non sia coperta oltre il suo (SQL: il builder non crea funzioni).

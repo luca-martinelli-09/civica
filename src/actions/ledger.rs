@@ -61,9 +61,9 @@ const MOVEMENTS: &str = "with mv as (
     join person xp on xp.tenant_id = x.tenant_id and xp.id = x.person_id
     union all
     select 'expense', e.id, a.legal_entity_id, e.paid_on, null, -e.amount_cents, false, e.cash_account_id, null,
-           coalesce(o.name, e.supplier), e.description, null, null
+           coalesce(o.display_name, e.supplier), e.description, null, null
     from expense e join cash_account a on a.tenant_id = e.tenant_id and a.id = e.cash_account_id
-    left join organization o on o.tenant_id = e.tenant_id and o.id = e.organization_id
+    left join party o on o.tenant_id = e.tenant_id and o.id = e.party_id
     union all
     select 'cash_entry', n.id, a.legal_entity_id, n.entry_date, null, n.amount_cents, false, n.cash_account_id, null,
            null, n.description, null, null

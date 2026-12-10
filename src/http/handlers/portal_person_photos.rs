@@ -25,7 +25,7 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     visible(current.person_id, person).await?;
     media::add(
-        Collection::PersonPhoto,
+        Collection::PartyPhoto,
         person,
         "photo",
         &body,
@@ -46,7 +46,7 @@ pub async fn destroy(
     Params(person): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     visible(current.person_id, person).await?;
-    media::clear(Collection::PersonPhoto, person).await?;
+    media::clear(Collection::PartyPhoto, person).await?;
     Ok(NoContent)
 }
 
@@ -59,7 +59,7 @@ pub async fn show(
     Params(person): Params<Uuid>,
 ) -> laravel::Result<Response> {
     visible(current.person_id, person).await?;
-    let m = media::first(Collection::PersonPhoto, person)
+    let m = media::first(Collection::PartyPhoto, person)
         .await?
         .ok_or(AppError::NotFound)?;
     Ok(media::serve_image(&m).await?)

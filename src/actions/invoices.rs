@@ -44,7 +44,11 @@ fn one() -> i64 {
 #[derive(utoipa::ToSchema)]
 pub struct InvoiceInput {
     pub legal_entity_id: Uuid,
-    pub organization_id: Uuid,
+    /// Il destinatario, persona o organizzazione; in alternativa la vecchia `organization_id`.
+    #[serde(default)]
+    pub party_id: Option<Uuid>,
+    #[serde(default)]
+    pub organization_id: Option<Uuid>,
     /// Predefinita oggi.
     #[serde(default)]
     #[schema(value_type = Option<NaiveDate>)]
@@ -207,7 +211,7 @@ pub fn fattura_pa(data: &Value) -> Result<String, String> {
         });
     Ok(format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
-<p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><FatturaElettronicaHeader><DatiTrasmissione><IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>{issuer_cf}</IdCodice></IdTrasmittente><ProgressivoInvio>{progressive}</ProgressivoInvio><FormatoTrasmissione>FPR12</FormatoTrasmissione><CodiceDestinatario>{sdi}</CodiceDestinatario>{pec}</DatiTrasmissione><CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>{issuer_vat}</IdCodice></IdFiscaleIVA><CodiceFiscale>{issuer_cf}</CodiceFiscale><Anagrafica><Denominazione>{issuer_name}</Denominazione></Anagrafica><RegimeFiscale>{regime}</RegimeFiscale></DatiAnagrafici>{issuer_sede}</CedentePrestatore><CessionarioCommittente><DatiAnagrafici>{recipient_ids}<Anagrafica><Denominazione>{recipient_name}</Denominazione></Anagrafica></DatiAnagrafici>{recipient_sede}</CessionarioCommittente></FatturaElettronicaHeader><FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Divisa>EUR</Divisa><Data>{date}</Data><Numero>{number}</Numero>{stamp}<ImportoTotaleDocumento>{total}</ImportoTotaleDocumento></DatiGeneraliDocumento></DatiGenerali><DatiBeniServizi>{body}</DatiBeniServizi></FatturaElettronicaBody></p:FatturaElettronica>
+<p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><FatturaElettronicaHeader><DatiTrasmissione><IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>{issuer_cf}</IdCodice></IdTrasmittente><ProgressivoInvio>{progressive}</ProgressivoInvio><FormatoTrasmissione>FPR12</FormatoTrasmissione><CodiceDestinatario>{sdi}</CodiceDestinatario>{pec}</DatiTrasmissione><CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>{issuer_vat}</IdCodice></IdFiscaleIVA><CodiceFiscale>{issuer_cf}</CodiceFiscale><Anagrafica><Denominazione>{issuer_name}</Denominazione></Anagrafica><RegimeFiscale>{regime}</RegimeFiscale></DatiAnagrafici>{issuer_sede}</CedentePrestatore><CessionarioCommittente><DatiAnagrafici>{recipient_ids}<Anagrafica>{recipient_name}</Anagrafica></DatiAnagrafici>{recipient_sede}</CessionarioCommittente></FatturaElettronicaHeader><FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Divisa>EUR</Divisa><Data>{date}</Data><Numero>{number}</Numero>{stamp}<ImportoTotaleDocumento>{total}</ImportoTotaleDocumento></DatiGeneraliDocumento></DatiGenerali><DatiBeniServizi>{body}</DatiBeniServizi></FatturaElettronicaBody></p:FatturaElettronica>
 "#,
         issuer_cf = text(&issuer["tax_code"]),
         issuer_vat = text(&issuer["vat_number"]),
@@ -215,7 +219,21 @@ pub fn fattura_pa(data: &Value) -> Result<String, String> {
         issuer_sede = sede(issuer["address"].as_str().unwrap_or_default())?,
         regime = text(&data["invoice"]["tax_regime"]),
         progressive = text(&data["invoice"]["progressive"]),
-        recipient_name = text(&recipient["name"]),
+        // una persona fisica ha nome e cognome al posto della denominazione
+        recipient_name = match (
+            recipient["first_name"].as_str(),
+            recipient["last_name"].as_str()
+        ) {
+            (Some(first), Some(last)) => format!(
+                "<Nome>{}</Nome><Cognome>{}</Cognome>",
+                xml_escape(first),
+                xml_escape(last)
+            ),
+            _ => format!(
+                "<Denominazione>{}</Denominazione>",
+                text(&recipient["name"])
+            ),
+        },
         recipient_sede = sede(recipient["address"].as_str().unwrap_or_default())?,
         date = text(&data["invoice"]["date"]),
         number = text(&data["invoice"]["number"]),
@@ -266,15 +284,31 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
     .bind(i.legal_entity_id).scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    // SQL: come sopra
-    let recipient: Value = crate::sql::query(
-        "select jsonb_build_object('name', name, 'tax_code', nullif(tax_code, ''), 'vat_number', nullif(vat_number, ''),
-                                   'sdi_code', nullif(upper(sdi_code), ''), 'pec', nullif(pec, ''), 'address', address)
-         from organization where id = $1",
-    )
-    .bind(i.organization_id).scalar_optional()
+    let party = crate::actions::parties::pair(i.party_id, i.organization_id).await?;
+    let recipient: Value = match party {
+        // SQL: come sopra
+        crate::actions::parties::Pair { organization_id: Some(o), .. } => crate::sql::query(
+            "select jsonb_build_object('name', name, 'tax_code', nullif(tax_code, ''), 'vat_number', nullif(vat_number, ''),
+                                       'sdi_code', nullif(upper(sdi_code), ''), 'pec', nullif(pec, ''), 'address', address)
+             from organization where id = $1",
+        )
+        .bind(o),
+        // un privato: niente partita IVA né codice destinatario, indirizzo in una riga come per le organizzazioni
+        // SQL: come sopra, con l'indirizzo composto dalle sue parti
+        crate::actions::parties::Pair { person_id: Some(p), .. } => crate::sql::query(
+            "select jsonb_build_object('name', last_name || ' ' || first_name, 'first_name', first_name,
+                                       'last_name', last_name, 'tax_code', nullif(tax_code, ''),
+                                       'address', street || ', ' || postal_code || ' ' || city
+                                                  || coalesce(' (' || nullif(province, '') || ')', ''))
+             from person where id = $1 and deleted_at is null",
+        )
+        .bind(p),
+        _ => return Err(invalid("manca il destinatario")),
+    }
+    .scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
+    let recipient_party_id = party.person_id.or(party.organization_id);
     if issuer["vat_number"].is_null() {
         return Err(invalid("l'entità non ha la partita IVA"));
     }
@@ -333,6 +367,7 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
         issued_on: from_naive(issued_on),
         issuer: &data["issuer"],
         recipient: &data["recipient"],
+        recipient_party_id,
         lines: &data["lines"],
         total_cents: total,
         data: &data,

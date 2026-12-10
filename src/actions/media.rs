@@ -37,19 +37,18 @@ pub enum Collection {
     ExpenseAttachment,
     TaskFiles,
     ProjectAvatar,
-    PersonPhoto,
-    OrganizationPhoto,
+    /// La foto di una persona o di un'organizzazione.
+    PartyPhoto,
 }
 
 impl Collection {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 6] = [
         Self::DocumentFile,
         Self::AssetFiles,
         Self::ExpenseAttachment,
         Self::TaskFiles,
         Self::ProjectAvatar,
-        Self::PersonPhoto,
-        Self::OrganizationPhoto,
+        Self::PartyPhoto,
     ];
 
     /// Il `model_type` del proprietario.
@@ -60,8 +59,7 @@ impl Collection {
             Self::ExpenseAttachment => "expense",
             Self::TaskFiles => "task",
             Self::ProjectAvatar => "project",
-            Self::PersonPhoto => "person",
-            Self::OrganizationPhoto => "organization",
+            Self::PartyPhoto => "party",
         }
     }
 
@@ -71,7 +69,7 @@ impl Collection {
             Self::AssetFiles | Self::TaskFiles => "files",
             Self::ExpenseAttachment => "attachment",
             Self::ProjectAvatar => "avatar",
-            Self::PersonPhoto | Self::OrganizationPhoto => "photo",
+            Self::PartyPhoto => "photo",
         }
     }
 
@@ -87,15 +85,12 @@ impl Collection {
             Self::AssetFiles => "beni",
             Self::ExpenseAttachment => "spese",
             Self::TaskFiles => "cose-da-fare",
-            Self::ProjectAvatar | Self::PersonPhoto | Self::OrganizationPhoto => "foto",
+            Self::ProjectAvatar | Self::PartyPhoto => "foto",
         }
     }
 
     fn image(self) -> bool {
-        matches!(
-            self,
-            Self::ProjectAvatar | Self::PersonPhoto | Self::OrganizationPhoto
-        )
+        matches!(self, Self::ProjectAvatar | Self::PartyPhoto)
     }
 
     fn of(m: &Media) -> Option<Self> {

@@ -170,10 +170,10 @@ pub async fn store(
     .await?;
     // la persona tenuta senza foto prende una copia di quella dell'altra; `media` non è nell'audit,
     // e `undo` la toglie dal `merge_id`
-    if media::first(Collection::PersonPhoto, req.kept_id)
+    if media::first(Collection::PartyPhoto, req.kept_id)
         .await?
         .is_none()
-        && let Some(photo) = media::first(Collection::PersonPhoto, req.merged_id).await?
+        && let Some(photo) = media::first(Collection::PartyPhoto, req.merged_id).await?
     {
         let copy = media::copy(&photo, req.kept_id).await?;
         // SQL: il segno della fusione nelle proprietà della copia
@@ -270,8 +270,8 @@ pub async fn undo(current: CurrentAccount, Params(id): Params<Uuid>) -> laravel:
         "select id from media where model_type = $2 and collection = $3 and custom_properties->>'merge_id' = $1",
     )
     .bind(id.to_string())
-    .bind(Collection::PersonPhoto.model_type())
-    .bind(Collection::PersonPhoto.name())
+    .bind(Collection::PartyPhoto.model_type())
+    .bind(Collection::PartyPhoto.name())
     .scalar_all()
     .await?;
     for copy in copies {

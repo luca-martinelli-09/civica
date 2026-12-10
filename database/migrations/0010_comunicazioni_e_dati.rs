@@ -653,7 +653,7 @@ end $$;"#,
             table.check(
                 "media_collection_check",
                 db::raw!(
-                    "(model_type, collection) in (('person_document', 'file'), ('asset', 'files'), ('expense', 'attachment'), ('task', 'files'), ('project', 'avatar'), ('person', 'photo'), ('organization', 'photo'))"
+                    "(model_type, collection) in (('person_document', 'file'), ('asset', 'files'), ('expense', 'attachment'), ('task', 'files'), ('project', 'avatar'), ('party', 'photo'))"
                 ),
             );
             table.check(
@@ -686,7 +686,7 @@ end $$;"#,
     )
     .statement()
     .await?;
-    for tabella in ["person_document", "asset", "expense", "task", "project", "person", "organization"] {
+    for tabella in ["person_document", "asset", "expense", "task", "project", "party"] {
         tx.query(AssertSqlSafe(format!(
             "create trigger media_owner_deleted after delete on {tabella} for each row execute function media_owner_deleted('{tabella}')"
         )))

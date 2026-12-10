@@ -27,7 +27,7 @@ pub async fn update(
         .authorize(OrganizationPolicy::update, &organization)
         .await?;
     media::add(
-        Collection::OrganizationPhoto,
+        Collection::PartyPhoto,
         organization.id,
         "photo",
         &body,
@@ -51,7 +51,7 @@ pub async fn destroy(
     current
         .authorize(OrganizationPolicy::update, &organization)
         .await?;
-    media::clear(Collection::OrganizationPhoto, organization.id).await?;
+    media::clear(Collection::PartyPhoto, organization.id).await?;
     Ok(NoContent)
 }
 
@@ -65,7 +65,7 @@ pub async fn show(
     organization: models::Organization,
 ) -> laravel::Result<Response> {
     current.authorize(OrganizationPolicy::view_any, ()).await?;
-    let m = media::first(Collection::OrganizationPhoto, organization.id)
+    let m = media::first(Collection::PartyPhoto, organization.id)
         .await?
         .ok_or(AppError::NotFound)?;
     Ok(media::serve_image(&m).await?)

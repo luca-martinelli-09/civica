@@ -17,6 +17,7 @@ pub struct Practice {
     pub practice_type_id: Uuid,
     pub legal_entity_id: Uuid,
     pub organization_id: Option<Uuid>,
+    pub person_id: Option<Uuid>,
     pub title: String,
     pub state: String,
     pub amount_cents: Option<i64>,

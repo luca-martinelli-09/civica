@@ -2,7 +2,7 @@ use laravel::model::{MorphTo, MorphType, model, morph};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
-use crate::models::{Asset, Expense, Organization, Person, PersonDocument, Project, Task};
+use crate::models::{Asset, Expense, Party, PersonDocument, Project, Task};
 
 /// I modelli che hanno allegati o immagini: i nomi sono quelli di `media.model_type`.
 #[morph]
@@ -12,8 +12,8 @@ pub enum Mediable {
     Expense(Expense),
     Task(Task),
     Project(Project),
-    Person(Person),
-    Organization(Organization),
+    /// Le foto di persone e organizzazioni.
+    Party(Party),
 }
 
 /// Un file di un modello, in una sua collezione (`actions::media`): il contenuto è cifrato sul

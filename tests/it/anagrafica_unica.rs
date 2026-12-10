@@ -231,3 +231,276 @@ async fn le_coppie_di_colonne_danno_il_soggetto(app: Application) {
     .await
     .unwrap();
 }
+
+/// Una persona di prova con l'indirizzo per la fattura, nell'ente dato.
+async fn privato(tenant: Uuid) -> Uuid {
+    app::tenancy::run(tenant, async || -> laravel::Result<Uuid> {
+        Ok(db::query!(
+            "insert into person (first_name, last_name, tax_code, street, postal_code, city, province)
+             values ('Ada', 'Neri', 'NREDAA80A41L781X', 'Via Roma 1', '37060', 'Sona', 'VR') returning id"
+        )
+        .scalar()
+        .await?
+        .unwrap())
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test]
+async fn preventivi_fatture_spese_e_pratiche_anche_a_persone(app: Application) {
+    use crate::offerte::{call, ok, structure};
+    use serde_json::json;
+
+    let ctx = common::setup(&app).await;
+    let c = common::login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    structure(&ctx, &c).await;
+    let entity = ok(call(&ctx, &c, "POST", "/api/legal-entities", Some(json!({"code": "ssd",
+        "name": "SSD Nuoto", "legal_form": "ssd", "tax_code": "07654321012", "vat_number": "07654321012",
+        "address": "Via Roma 1, 37060 Sona (VR)", "fiscal_year_start_month": 1}))).await)["id"]
+        .clone();
+    let ada = privato(ctx.tenant(&ctx.a).await).await;
+    let altrove = privato(ctx.tenant(&ctx.b).await).await;
+    let bar = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/organizations",
+        Some(json!({"name": "Bar Sport srl",
+        "vat_number": "01234567897", "address": "Piazza Bra 10, 37121 Verona (VR)"})),
+    )
+    .await)["id"]
+        .clone();
+    let lines = json!([{"description": "Corso privato", "unit_cents": 10000, "vat_rate": 22}]);
+    let estimate = |party: serde_json::Value| json!({"legal_entity_id": entity, "party_id": party, "issued_on": "2026-11-03", "lines": lines});
+
+    // il preventivo a una persona diventa una fattura con nome e cognome
+    let e = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/estimates",
+        Some(estimate(json!(ada))),
+    )
+    .await);
+    assert_eq!(
+        (
+            e["party_id"].as_str(),
+            e["organization_id"].as_str(),
+            e["party_name"].as_str()
+        ),
+        (Some(ada.to_string().as_str()), None, Some("Neri Ada"))
+    );
+    let invoice = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/estimates/{}/invoice", e["id"].as_str().unwrap()),
+        None,
+    )
+    .await);
+    let xml = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/invoices/{}/xml", invoice["id"].as_str().unwrap()),
+        None,
+    )
+    .await;
+    let xml = String::from_utf8(xml.raw).unwrap();
+    assert!(
+        xml.contains("<Anagrafica><Nome>Ada</Nome><Cognome>Neri</Cognome></Anagrafica>")
+            && xml.contains("<CodiceFiscale>NREDAA80A41L781X</CodiceFiscale>")
+            && xml.contains("<CodiceDestinatario>0000000</CodiceDestinatario>"),
+        "{xml}"
+    );
+    let mine = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/parties/{ada}/invoices"),
+        None,
+    )
+    .await);
+    assert_eq!(mine.as_array().unwrap().len(), 1);
+    let mine = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/parties/{ada}/estimates"),
+        None,
+    )
+    .await);
+    assert_eq!(mine[0]["status"], "invoiced");
+
+    // la vecchia chiave vale ancora; un soggetto diverso dalla vecchia chiave no; senza, nemmeno
+    let old = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/estimates",
+        Some(json!({"legal_entity_id": entity,
+        "organization_id": bar, "lines": lines})),
+    )
+    .await);
+    assert_eq!(old["party_id"], bar);
+    let both = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/estimates",
+        Some(json!({"legal_entity_id": entity,
+        "organization_id": bar, "party_id": ada, "lines": lines})),
+    )
+    .await;
+    assert_eq!(both.body["error"]["code"], "party.kind_mismatch");
+    let none = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/estimates",
+        Some(json!({"legal_entity_id": entity, "lines": lines})),
+    )
+    .await;
+    assert_eq!(none.body["error"]["code"], "invoice.invalid");
+
+    // la persona di un altro ente non si trova
+    for path in ["/api/estimates", "/api/invoices"] {
+        let r = call(&ctx, &c, "POST", path, Some(estimate(json!(altrove)))).await;
+        assert_eq!(r.status, 404, "{path}");
+    }
+    assert_eq!(
+        call(
+            &ctx,
+            &c,
+            "GET",
+            &format!("/api/parties/{altrove}/invoices"),
+            None
+        )
+        .await
+        .status,
+        404
+    );
+
+    // spesa a un professionista persona, pratica con una persona come controparte
+    let entity_id =
+        ok(call(&ctx, &c, "GET", "/api/structure", None).await)["legal_entities"][0]["id"].clone();
+    let cassa = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/cash-accounts",
+        Some(json!({"legal_entity_id": entity_id,
+        "kind": "cash", "name": "Cassa", "methods": ["cash"]})),
+    )
+    .await)["id"]
+        .clone();
+    let spesa = ok(call(&ctx, &c, "POST", "/api/expenses", Some(json!({"cash_account_id": cassa,
+        "party_id": ada, "description": "Visita medica", "amount_cents": 5000, "paid_on": "2026-11-03"}))).await)["id"]
+        .as_str().unwrap().parse::<Uuid>().unwrap();
+    let types = ok(call(&ctx, &c, "GET", "/api/practice-types", None).await);
+    let sponsor = types
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["code"] == "sponsorship")
+        .unwrap()["id"]
+        .clone();
+    let pratica = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/practices",
+        Some(json!({"practice_type_id": sponsor,
+        "legal_entity_id": entity_id, "party_id": ada, "title": "Sponsor privato"})),
+    )
+    .await)["id"]
+        .clone();
+    let p = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/practices/{}", pratica.as_str().unwrap()),
+        None,
+    )
+    .await);
+    assert_eq!(
+        (
+            p["party_kind"].as_str(),
+            p["party_name"].as_str(),
+            p["organization_id"].as_str()
+        ),
+        (Some("person"), Some("Neri Ada"), None)
+    );
+    let a = ctx.tenant(&ctx.a).await;
+    let chi = app::tenancy::run(a, async || -> laravel::Result<Option<Uuid>> {
+        db::query!("select party_id from expense where id = {spesa}")
+            .scalar()
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(chi, Some(ada));
+}
+
+#[laravel::test]
+async fn campi_personalizzati_delle_organizzazioni(app: Application) {
+    use crate::offerte::{call, ok};
+    use serde_json::json;
+
+    let ctx = common::setup(&app).await;
+    let c = common::login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let group = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/custom-field-groups",
+        Some(json!({"code": "fornitore", "name": "Fornitore", "entity": "organization"})),
+    )
+    .await)["id"]
+        .clone();
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/custom-fields",
+        Some(json!({"group_id": group, "key": "iban_fornitore",
+        "label": "IBAN", "type": "text", "privacy_class": "common", "read_roles": []})),
+    )
+    .await);
+    let org = ok(call(&ctx, &c, "POST", "/api/organizations",
+        Some(json!({"name": "Ditta Rossi", "custom": {"iban_fornitore": "IT60X0542811101000000123456"}}))).await)["id"]
+        .as_str().unwrap().to_owned();
+    let shown = ok(call(&ctx, &c, "GET", &format!("/api/organizations/{org}"), None).await);
+    assert_eq!(
+        shown["custom"]["iban_fornitore"],
+        "IT60X0542811101000000123456"
+    );
+
+    // un campo che non c'è non passa; null toglie il valore
+    let bad = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/organizations/{org}"),
+        Some(json!({"name": "Ditta Rossi", "custom": {"inventato": 1}})),
+    )
+    .await;
+    assert!(bad.status.is_client_error(), "{}", bad.body);
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/organizations/{org}"),
+        Some(json!({"name": "Ditta Rossi", "custom": {"iban_fornitore": null}})),
+    )
+    .await);
+    let shown = ok(call(&ctx, &c, "GET", &format!("/api/organizations/{org}"), None).await);
+    assert_eq!(shown["custom"], json!({}));
+}

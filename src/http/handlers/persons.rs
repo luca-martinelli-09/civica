@@ -86,7 +86,7 @@ pub async fn index(
         .await?;
     let lights = document_lights(&people).await?;
     let ids: Vec<Uuid> = people.iter().map(|p| p.id).collect();
-    let photos = media::latest_ids(Collection::PersonPhoto, &ids).await?;
+    let photos = media::latest_ids(Collection::PartyPhoto, &ids).await?;
     let items = people
         .into_iter()
         .map(|p| PersonRow {
@@ -158,7 +158,7 @@ async fn document_lights(people: &[models::Person]) -> laravel::Result<HashMap<U
 /// Le righe con l'indirizzo della foto, preso con una sola query.
 pub async fn with_photos(rows: Vec<PersonRow>) -> laravel::Result<Vec<PersonRow>> {
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
-    let photos = media::latest_ids(Collection::PersonPhoto, &ids).await?;
+    let photos = media::latest_ids(Collection::PartyPhoto, &ids).await?;
     Ok(rows
         .into_iter()
         .map(|r| PersonRow {
@@ -240,7 +240,7 @@ async fn card(p: models::Person) -> laravel::Result<Person> {
         }
         None => false,
     };
-    let photo = media::first(Collection::PersonPhoto, p.id).await?;
+    let photo = media::first(Collection::PartyPhoto, p.id).await?;
     Ok(Person {
         photo_url: media::url(&format!("/api/persons/{}/photo", p.id), photo.as_ref()),
         id: p.id,

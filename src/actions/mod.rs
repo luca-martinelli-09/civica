@@ -42,6 +42,7 @@ pub mod notifications;
 pub mod oauth;
 pub mod offer_types;
 pub mod offers;
+pub mod parties;
 pub mod passes;
 pub mod passkeys;
 pub mod payments;

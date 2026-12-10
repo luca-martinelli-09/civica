@@ -229,6 +229,8 @@ pub enum AppError {
     PaymentInvalid(String),
     #[error("fattura non valida: {0}")]
     InvoiceInvalid(String),
+    #[error("il soggetto non è del tipo richiesto")]
+    PartyKindMismatch,
     #[error("l'incasso ha già la sua ricevuta")]
     ReceiptExists,
     #[error("spazio già occupato in quell'orario")]
@@ -520,6 +522,7 @@ impl AppError {
             Self::PriceInUse => "price.in_use",
             Self::PaymentInvalid(_) => "payment.invalid",
             Self::InvoiceInvalid(_) => "invoice.invalid",
+            Self::PartyKindMismatch => "party.kind_mismatch",
             Self::ReceiptExists => "receipt.exists",
             Self::SpaceBusy => "space.busy",
             Self::SpaceInvalid(_) => "space.invalid",
@@ -703,6 +706,7 @@ impl AppError {
             | Self::PriceInvalid(_)
             | Self::PaymentInvalid(_)
             | Self::InvoiceInvalid(_)
+            | Self::PartyKindMismatch
             | Self::SpaceInvalid(_)
             | Self::OccurrenceInvalid(_)
             | Self::AssetInvalid(_)

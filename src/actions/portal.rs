@@ -46,8 +46,8 @@ pub async fn family(me: Uuid) -> Result<Vec<PortalPerson>, AppError> {
            and g.valid_from <= (now() at time zone 'Europe/Rome')::date and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date)",
     )
     .bind(me)
-    .bind(Collection::PersonPhoto.model_type())
-    .bind(Collection::PersonPhoto.name())
+    .bind(Collection::PartyPhoto.model_type())
+    .bind(Collection::PartyPhoto.name())
     .all()
     .await?)
 }

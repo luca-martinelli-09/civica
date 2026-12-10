@@ -1,4 +1,4 @@
-//! Preventivi a un'organizzazione: le stesse righe e IVA delle fatture, numerati per entità e anno
+//! Preventivi a un'organizzazione o a una persona: le stesse righe e IVA delle fatture, numerati per entità e anno
 //! (`P2026/0001`; non sono documenti fiscali, quindi senza i vincoli della numerazione fiscale),
 //! con validità e note. Restano modificabili finché sono aperti; si accettano o si rifiutano, e
 //! «Trasforma in fattura» emette la fattura con le stesse righe per la stessa via della fattura
@@ -34,7 +34,11 @@ fn invalid(why: &str) -> AppError {
 #[derive(utoipa::ToSchema)]
 pub struct EstimateInput {
     pub legal_entity_id: Uuid,
-    pub organization_id: Uuid,
+    /// Il destinatario, persona o organizzazione; in alternativa la vecchia `organization_id`.
+    #[serde(default)]
+    pub party_id: Option<Uuid>,
+    #[serde(default)]
+    pub organization_id: Option<Uuid>,
     /// Predefinita oggi.
     #[serde(default)]
     #[schema(value_type = Option<NaiveDate>)]
@@ -49,7 +53,12 @@ pub struct EstimateInput {
 pub struct Estimate {
     pub id: Uuid,
     pub legal_entity_id: Uuid,
-    pub organization_id: Uuid,
+    /// Il destinatario, persona o organizzazione.
+    pub party_id: Uuid,
+    /// Il nome del destinatario.
+    pub party_name: Option<String>,
+    /// Vuota se il destinatario è una persona.
+    pub organization_id: Option<Uuid>,
     pub number: String,
     pub issued_on: NaiveDate,
     pub valid_until: Option<NaiveDate>,
@@ -64,7 +73,8 @@ pub struct Estimate {
     pub invoice_number: Option<String>,
 }
 
-pub(crate) const ESTIMATES: &str = "select x.id, x.legal_entity_id, x.organization_id,
+pub(crate) const ESTIMATES: &str = "select x.id, x.legal_entity_id, x.party_id,
+            (select s.display_name from party s where s.id = x.party_id) as party_name, x.organization_id,
             'P' || x.year || '/' || lpad(x.number::text, 4, '0') as number, x.issued_on, x.valid_until,
             x.lines, x.notes, x.total_cents, x.status, x.invoice_id,
             (select d.year || '/' || lpad(d.number::text, 4, '0') from fiscal_document d where d.id = x.invoice_id) as invoice_number
@@ -92,6 +102,15 @@ fn check(e: &EstimateInput) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Il destinatario: c'è sempre, persona o organizzazione.
+async fn party(e: &EstimateInput) -> Result<crate::actions::parties::Pair, AppError> {
+    let party = crate::actions::parties::pair(e.party_id, e.organization_id).await?;
+    if party == crate::actions::parties::Pair::default() {
+        return Err(invalid("manca il destinatario"));
+    }
+    Ok(party)
+}
+
 async fn one(id: Uuid) -> Result<Estimate, AppError> {
     // SQL: numero mostrato e numero della fattura collegata (sottoquery), come nell'elenco
     crate::sql::query_built(&format!("{ESTIMATES} where x.id = $1"))
@@ -111,6 +130,7 @@ pub async fn store(
 ) -> laravel::Result<Created<Estimate>> {
     check(&e)?;
     current.authorize(PaymentPolicy::record, ()).await?;
+    let party = party(&e).await?;
     let issued_on = match e.issued_on.map(to_naive) {
         Some(d) => d,
         None => crate::tenancy::today().await?,
@@ -128,7 +148,8 @@ pub async fn store(
         })?;
     let id = create!(models::Estimate {
         legal_entity_id: e.legal_entity_id,
-        organization_id: e.organization_id,
+        organization_id: party.organization_id,
+        person_id: party.person_id,
         year,
         number,
         issued_on: from_naive(issued_on),
@@ -163,11 +184,13 @@ pub async fn update(
 ) -> laravel::Result<Json<Estimate>> {
     check(&e)?;
     current.authorize(PaymentPolicy::record, ()).await?;
+    let party = party(&e).await?;
     let open = models::Estimate::query()
         .filter(models::Estimate::id.eq(id))
         .filter(models::Estimate::status.eq("open"));
     let done = update!(open {
-        organization_id: e.organization_id,
+        organization_id: party.organization_id,
+        person_id: party.person_id,
         valid_until: e.valid_until,
         lines: json!(e.lines),
         notes: notes(&e),
@@ -234,9 +257,10 @@ pub async fn invoice(
         .first()
         .await?
         .ok_or(AppError::NotFound)?;
-    let (entity, organization, status) = (
+    let (entity, organization, person, status) = (
         estimate.legal_entity_id,
         estimate.organization_id,
+        estimate.person_id,
         estimate.status,
     );
     let lines: Vec<InvoiceLine> = serde_json::from_value(estimate.lines)
@@ -248,7 +272,8 @@ pub async fn invoice(
     }
     let invoice = crate::actions::invoices::create(InvoiceInput {
         legal_entity_id: entity,
-        organization_id: organization,
+        party_id: person.or(organization),
+        organization_id: None,
         issued_on: None,
         lines,
         tax_regime: None,
@@ -291,11 +316,30 @@ pub async fn pdf(
         "",
     )
     .await?;
-    let o = models::Organization::find(e.organization_id)
-        .await?
-        .ok_or(AppError::NotFound)?;
-    let recipient = json!({"name": o.name, "tax_code": o.tax_code, "vat_number": o.vat_number,
-                           "address": o.address});
+    let recipient = match e.organization_id {
+        Some(id) => {
+            let o = models::Organization::find(id)
+                .await?
+                .ok_or(AppError::NotFound)?;
+            json!({"name": o.name, "tax_code": o.tax_code, "vat_number": o.vat_number,
+                   "address": o.address})
+        }
+        None => {
+            let p = models::Person::find(e.party_id)
+                .await?
+                .ok_or(AppError::NotFound)?;
+            let address = format!(
+                "{}, {} {}",
+                p.street.unwrap_or_default(),
+                p.postal_code.unwrap_or_default(),
+                p.city.unwrap_or_default()
+            )
+            .trim_matches([',', ' '])
+            .to_owned();
+            json!({"name": format!("{} {}", p.first_name, p.last_name), "tax_code": p.tax_code,
+                   "vat_number": null, "address": address})
+        }
+    };
     let lines: Vec<serde_json::Value> = e
         .lines
         .iter()

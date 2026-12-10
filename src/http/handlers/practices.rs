@@ -28,7 +28,14 @@ pub struct Practice {
     pub type_name: String,
     pub public_grant: bool,
     pub legal_entity_id: Uuid,
+    /// La controparte, persona o organizzazione.
+    pub party_id: Option<Uuid>,
+    /// `person` o `organization`.
+    pub party_kind: Option<String>,
+    pub party_name: Option<String>,
+    /// Vuota se la controparte è una persona.
     pub organization_id: Option<Uuid>,
+    /// Il nome della controparte (anche se è una persona).
     pub organization_name: Option<String>,
     pub title: String,
     pub state: String,
@@ -41,11 +48,12 @@ pub struct Practice {
 }
 
 const PRACTICES: &str = "select p.id, p.practice_type_id, coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
-        t.public_grant, p.legal_entity_id, p.organization_id, o.name as organization_name, p.title,
+        t.public_grant, p.legal_entity_id, p.party_id, o.kind as party_kind, o.display_name as party_name,
+        p.organization_id, o.display_name as organization_name, p.title,
         p.state, p.amount_cents, p.due_on, p.received_on, p.received_cents, p.published, p.note
      from practice p
      join practice_type t on t.tenant_id = p.tenant_id and t.id = p.practice_type_id
-     left join organization o on o.tenant_id = p.tenant_id and o.id = p.organization_id";
+     left join party o on o.tenant_id = p.tenant_id and o.id = p.party_id";
 
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
@@ -104,6 +112,9 @@ pub async fn show(
 pub struct PracticeInput {
     pub practice_type_id: Uuid,
     pub legal_entity_id: Uuid,
+    /// La controparte, persona o organizzazione; in alternativa la vecchia `organization_id`.
+    #[serde(default)]
+    pub party_id: Option<Uuid>,
     pub organization_id: Option<Uuid>,
     pub title: String,
     /// Uno degli stati del tipo; senza, il primo.
@@ -153,10 +164,12 @@ pub async fn store(
 ) -> laravel::Result<Created<Saved>> {
     current.authorize(PracticePolicy::manage, ()).await?;
     let st = checked(&p).await?;
+    let party = crate::actions::parties::pair(p.party_id, p.organization_id).await?;
     let id = create!(models::Practice {
         practice_type_id: p.practice_type_id,
         legal_entity_id: p.legal_entity_id,
-        organization_id: p.organization_id,
+        organization_id: party.organization_id,
+        person_id: party.person_id,
         title: p.title.trim(),
         state: st,
         amount_cents: p.amount_cents,
@@ -183,11 +196,13 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     current.authorize(PracticePolicy::manage, ()).await?;
     let st = checked(&p).await?;
+    let party = crate::actions::parties::pair(p.party_id, p.organization_id).await?;
     use models::Practice;
     let done = update!(Practice::query().filter(Practice::id.eq(id) & Practice::is_kept()) {
         practice_type_id: p.practice_type_id,
         legal_entity_id: p.legal_entity_id,
-        organization_id: p.organization_id,
+        organization_id: party.organization_id,
+        person_id: party.person_id,
         title: p.title.trim(),
         state: st,
         amount_cents: p.amount_cents,

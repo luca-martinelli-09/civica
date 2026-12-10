@@ -504,7 +504,7 @@ async fn photos(p: &str) -> Vec<String> {
 async fn total_photos(t: uuid::Uuid) -> (i64, i64) {
     tenancy::run(t, async || {
         let all: i64 = sql::query(
-            "select count(*) from media where collection = 'photo' and model_type = 'person'",
+            "select count(*) from media where collection = 'photo' and model_type = 'party'",
         )
         .scalar_one()
         .await?;
@@ -528,7 +528,7 @@ async fn add_photo(t: uuid::Uuid, p: &str) {
     let owner: uuid::Uuid = p.parse().unwrap();
     tenancy::run(t, async || {
         app::actions::media::add(
-            app::actions::media::Collection::PersonPhoto,
+            app::actions::media::Collection::PartyPhoto,
             owner,
             "f.png",
             PNG,

@@ -17080,6 +17080,106 @@
         ]
       }
     },
+    "/parties/{party}/estimates": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Preventivi a una persona o a un'organizzazione, dai più recenti. Permesso `person.read`.",
+        "operationId": "party_estimates.index",
+        "parameters": [
+          {
+            "name": "party",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Estimate"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/parties/{party}/invoices": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Fatture emesse a una persona o a un'organizzazione, dalle più recenti. Permesso `person.read`.",
+        "operationId": "party_invoices.index",
+        "parameters": [
+          {
+            "name": "party",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Invoice"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/payee-accounts/{payee_account}/verify": {
       "post": {
         "tags": [
@@ -35504,7 +35604,7 @@
         "required": [
           "id",
           "legal_entity_id",
-          "organization_id",
+          "party_id",
           "number",
           "issued_on",
           "lines",
@@ -35554,8 +35654,24 @@
             "type": "string"
           },
           "organization_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Vuota se il destinatario è una persona."
+          },
+          "party_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Il destinatario, persona o organizzazione."
+          },
+          "party_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il nome del destinatario."
           },
           "status": {
             "type": "string",
@@ -35578,7 +35694,6 @@
         "type": "object",
         "required": [
           "legal_entity_id",
-          "organization_id",
           "lines"
         ],
         "properties": {
@@ -35607,8 +35722,19 @@
             ]
           },
           "organization_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
+          },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il destinatario, persona o organizzazione; in alternativa la vecchia `organization_id`."
           },
           "valid_until": {
             "type": [
@@ -35744,6 +35870,14 @@
           "paid_on": {
             "type": "string",
             "format": "date"
+          },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il fornitore in anagrafica, persona o organizzazione; in alternativa la vecchia `organization_id`."
           },
           "supplier": {
             "type": [
@@ -36488,7 +36622,7 @@
           },
           "entity": {
             "type": "string",
-            "description": "`person` (predefinito), `relationship` o `asset`."
+            "description": "`person` (predefinito), `organization`, `relationship` o `asset`."
           },
           "name": {
             "type": "string"
@@ -37880,7 +38014,6 @@
         "type": "object",
         "required": [
           "legal_entity_id",
-          "organization_id",
           "lines"
         ],
         "properties": {
@@ -37903,8 +38036,19 @@
             }
           },
           "organization_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
+          },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il destinatario, persona o organizzazione; in alternativa la vecchia `organization_id`."
           },
           "tax_regime": {
             "type": [
@@ -42185,6 +42329,10 @@
               "null"
             ]
           },
+          "custom": {
+            "type": "object",
+            "description": "Campi personalizzati (gruppi `organization`): in lettura quelli che l'account può vedere; in\nscrittura solo quelli che cambiano, `null` toglie il valore."
+          },
           "email": {
             "type": [
               "string",
@@ -44406,9 +44554,32 @@
               "string",
               "null"
             ],
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Vuota se la controparte è una persona."
           },
           "organization_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il nome della controparte (anche se è una persona)."
+          },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "La controparte, persona o organizzazione."
+          },
+          "party_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`person` o `organization`."
+          },
+          "party_name": {
             "type": [
               "string",
               "null"
@@ -44487,6 +44658,14 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "La controparte, persona o organizzazione; in alternativa la vecchia `organization_id`."
           },
           "practice_type_id": {
             "type": "string",

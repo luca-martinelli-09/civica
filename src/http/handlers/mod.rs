@@ -168,6 +168,8 @@ pub mod organization_photos;
 pub mod organization_relations;
 pub mod organizations;
 pub mod parties;
+pub mod party_estimates;
+pub mod party_invoices;
 pub mod passkey_logins;
 pub mod passkeys;
 pub mod password_resets;

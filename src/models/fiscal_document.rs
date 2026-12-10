@@ -23,6 +23,8 @@ pub struct FiscalDocument {
     pub related_document_id: Option<Uuid>,
     pub issuer: Value,
     pub recipient: Value,
+    /// Il soggetto destinatario, se è in anagrafica.
+    pub recipient_party_id: Option<Uuid>,
     pub beneficiary: Option<Value>,
     pub lines: Value,
     pub total_cents: i64,

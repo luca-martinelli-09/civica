@@ -27,7 +27,7 @@ async fn una_foto_per_persona_e_via_con_lei(app: laravel::Application) {
     let replaced = tenancy::run(tenant, async || {
         let p = create!(Person::factory() { first_name: "Ada", last_name: "Neri" }).await?;
         let first = media::add(
-            Collection::PersonPhoto,
+            Collection::PartyPhoto,
             p.id,
             "a.png",
             PNG,
@@ -37,7 +37,7 @@ async fn una_foto_per_persona_e_via_con_lei(app: laravel::Application) {
         )
         .await?;
         let second = media::add(
-            Collection::PersonPhoto,
+            Collection::PartyPhoto,
             p.id,
             "b.png",
             PNG,
@@ -50,20 +50,20 @@ async fn una_foto_per_persona_e_via_con_lei(app: laravel::Application) {
         assert_ne!(first.id, second.id);
         assert_eq!(media::read(&second).await?, PNG);
         // la riga vecchia ha portato via il suo file solo a conferma: il disco la tiene fino a lì
-        assert_eq!(media::list(Collection::PersonPhoto, p.id).await?.len(), 1);
+        assert_eq!(media::list(Collection::PartyPhoto, p.id).await?.len(), 1);
         // un id con un altro proprietario o un'altra collezione non esiste
         assert!(
-            media::find(Collection::PersonPhoto, Uuid::new_v4(), second.id)
+            media::find(Collection::PartyPhoto, Uuid::new_v4(), second.id)
                 .await
                 .is_err()
         );
         assert!(
-            media::find(Collection::OrganizationPhoto, p.id, second.id)
+            media::find(Collection::TaskFiles, p.id, second.id)
                 .await
                 .is_err()
         );
         assert!(
-            media::find(Collection::PersonPhoto, p.id, second.id)
+            media::find(Collection::PartyPhoto, p.id, second.id)
                 .await
                 .is_ok()
         );
@@ -74,7 +74,7 @@ async fn una_foto_per_persona_e_via_con_lei(app: laravel::Application) {
 
         // un'immagine non valida non scrive nulla
         let bad = media::add(
-            Collection::PersonPhoto,
+            Collection::PartyPhoto,
             p.id,
             "x.png",
             b"%PDF-1.4",
@@ -151,8 +151,8 @@ async fn i_vincoli_della_tabella(app: laravel::Application) {
             .exec().await
         };
         // l'indice unico parziale: una sola foto
-        sql::savepoint(async || insert("person", "photo", "{}").await).await?;
-        let err = sql::savepoint(async || insert("person", "photo", "{}").await).await.unwrap_err();
+        sql::savepoint(async || insert("party", "photo", "{}").await).await?;
+        let err = sql::savepoint(async || insert("party", "photo", "{}").await).await.unwrap_err();
         assert_eq!(sql::constraint(&err), Some("media_single_key"));
         // ma i file di un bene sono tanti
         sql::savepoint(async || insert("asset", "files", "{}").await).await?;
@@ -177,7 +177,7 @@ async fn i_file_orfani_vecchi_se_ne_vanno(app: laravel::Application) {
     tenancy::run(tenant, async || {
         let p = create!(Person::factory() { first_name: "Ada", last_name: "Neri" }).await?;
         let kept = media::add(
-            Collection::PersonPhoto,
+            Collection::PartyPhoto,
             p.id,
             "a.png",
             PNG,

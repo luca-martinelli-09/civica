@@ -25,7 +25,7 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     current.authorize(PersonPolicy::update, &person).await?;
     media::add(
-        Collection::PersonPhoto,
+        Collection::PartyPhoto,
         person.id,
         "photo",
         &body,
@@ -47,7 +47,7 @@ pub async fn destroy(
     person: models::Person,
 ) -> laravel::Result<NoContent> {
     current.authorize(PersonPolicy::update, &person).await?;
-    media::clear(Collection::PersonPhoto, person.id).await?;
+    media::clear(Collection::PartyPhoto, person.id).await?;
     Ok(NoContent)
 }
 
@@ -58,7 +58,7 @@ pub async fn destroy(
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn show(current: CurrentAccount, person: models::Person) -> laravel::Result<Response> {
     current.authorize(PersonPolicy::view_any, ()).await?;
-    let m = media::first(Collection::PersonPhoto, person.id)
+    let m = media::first(Collection::PartyPhoto, person.id)
         .await?
         .ok_or(AppError::NotFound)?;
     Ok(media::serve_image(&m).await?)
