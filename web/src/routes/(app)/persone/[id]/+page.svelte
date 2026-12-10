@@ -553,10 +553,7 @@
 		{:else if tab === 'storico'}
 			{#if data.tasks}
 				<div class="col-span-full">
-					<TasksCard
-						person={{ id: p.id, name: `${p.first_name} ${p.last_name}` }}
-						tasks={data.tasks}
-					/>
+					<TasksCard person={{ id: p.id }} tasks={data.tasks} />
 				</div>
 			{/if}
 			<div class="col-span-full">

@@ -705,7 +705,7 @@
 	"checks_name": "Nome",
 	"checks_code": "Codice",
 	"checks_condition": "Condizione (JSON)",
-	"checks_condition_hint": "Stessa grammatica della prova qui sopra. Per un numero da cambiare senza toccare la condizione usa un parametro, per esempio:",
+	"checks_condition_hint": "Stessa grammatica della prova nella pagina Regole. Per un numero da cambiare senza toccare la condizione usa un parametro, per esempio:",
 	"checks_params": "Parametri (JSON)",
 	"checks_message": "Messaggio",
 	"checks_message_hint": "Testo mostrato a chi lavora; può citare i parametri.",
@@ -3349,5 +3349,16 @@
 	"booking_closed_day": "Chiuso",
 	"booking_section_rules": "Regole di prenotazione",
 	"booking_section_payment": "Prezzo e pagamento",
-	"booking_section_form": "Modulo di prenotazione"
+	"booking_section_form": "Modulo di prenotazione",
+	"plans_lines": "Rate",
+	"offer_type_section_money": "Ricevute, rate e rimborsi",
+	"offer_type_section_recovery": "Recuperi",
+	"offer_type_section_states": "Stati",
+	"org_section_fiscal": "Fisco e ricevute",
+	"org_section_payments": "Pagamenti",
+	"prices_section_terms": "Condizioni",
+	"widget_section_style": "Aspetto",
+	"wh_section_trigger": "Quando parte",
+	"tasks_section_details": "Dettagli",
+	"error_membership_fee_paid": "La quota ha un incasso: annulla prima l'incasso dai pagamenti della persona, poi elimina la quota."
 }

@@ -14,6 +14,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ChecksCard from './checks-card.svelte';
+	import { reasons } from './checks.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -42,15 +43,6 @@
 		text: m.field_type_text,
 		text_list: m.rules_kind_list
 	};
-	const codeLabel: Record<string, () => string> = {
-		shape: m.rules_error_shape,
-		field_unknown: m.rules_error_field,
-		op_not_allowed: m.rules_error_op,
-		value_type: m.rules_error_value,
-		param_missing: m.rules_error_param,
-		param_unknown: m.rules_error_param_unknown
-	};
-
 	async function check() {
 		error = null;
 		outcome = null;
@@ -102,7 +94,7 @@
 			{#if outcome?.error}
 				<ErrorAlert
 					title={m.rules_invalid()}
-					message={`${outcome.error.path || '—'}: ${codeLabel[outcome.error.code]?.() ?? outcome.error.code}`}
+					message={`${outcome.error.path || '—'}: ${reasons[outcome.error.code]?.() ?? outcome.error.code}`}
 				/>
 			{:else if outcome}
 				<Alert.Root>
@@ -147,5 +139,5 @@
 </div>
 
 <div class="">
-	<ChecksCard checks={data.checks} reasons={codeLabel} />
+	<ChecksCard checks={data.checks} />
 </div>

@@ -705,7 +705,7 @@
 	"checks_name": "Name",
 	"checks_code": "Code",
 	"checks_condition": "Condition (JSON)",
-	"checks_condition_hint": "Same grammar as the test above. For a number to change without touching the condition use a parameter, for example:",
+	"checks_condition_hint": "Same grammar as the test on the Rules page. For a number to change without touching the condition use a parameter, for example:",
 	"checks_params": "Parameters (JSON)",
 	"checks_message": "Message",
 	"checks_message_hint": "Text shown to staff; it can mention the parameters.",
@@ -3349,5 +3349,16 @@
 	"booking_closed_day": "Closed",
 	"booking_section_rules": "Booking rules",
 	"booking_section_payment": "Price and payment",
-	"booking_section_form": "Booking form"
+	"booking_section_form": "Booking form",
+	"plans_lines": "Instalments",
+	"offer_type_section_money": "Receipts, instalments and refunds",
+	"offer_type_section_recovery": "Make-up sessions",
+	"offer_type_section_states": "States",
+	"org_section_fiscal": "Tax and receipts",
+	"org_section_payments": "Payments",
+	"prices_section_terms": "Terms",
+	"widget_section_style": "Appearance",
+	"wh_section_trigger": "When it fires",
+	"tasks_section_details": "Details",
+	"error_membership_fee_paid": "This fee has a payment: void the payment in the person's payments first, then delete the fee."
 }

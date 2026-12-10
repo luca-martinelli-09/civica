@@ -1,3 +1,15 @@
+<script lang="ts" module>
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+
+	/** La pagina di una cosa da fare (`nuova` per crearla), che poi torna alla pagina attuale. */
+	export const taskHref = (id: string, query: Record<string, string> = {}) =>
+		`${resolve('/(app)/cose-da-fare/[id]', { id })}?${new URLSearchParams({
+			...query,
+			da: page.url.pathname + page.url.search
+		})}`;
+</script>
+
 <script lang="ts">
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import { type Schemas } from '#lib/api.js';
@@ -9,24 +21,24 @@
 	let {
 		task,
 		showProject = false,
-		showStatus = false,
-		onopen
+		showStatus = false
 	}: {
 		task: Schemas['TaskSummary'];
 		showProject?: boolean;
 		showStatus?: boolean;
-		onopen: () => void;
 	} = $props();
 
 	const day = (iso: string) =>
 		new Date(`${iso}T00:00`).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 </script>
 
-<button
-	type="button"
+<!-- non trascinabile da sé: nella lavagna si trascina la scheda intera, non il link -->
+<!-- eslint-disable svelte/no-navigation-without-resolve -- taskHref usa resolve() -->
+<a
+	href={taskHref(task.id)}
+	draggable="false"
 	class="flex w-full flex-col gap-1 rounded-md border border-input bg-card p-3 text-left text-sm outline-none hover:bg-accent focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
 	class:opacity-60={task.category === 'closed'}
-	onclick={onopen}
 >
 	<span class="font-medium">{task.title}</span>
 	{#if showProject && task.project_name}
@@ -48,4 +60,5 @@
 	{#if task.contacts.length > 0}
 		<span class="text-xs text-muted-foreground">{task.contacts.map((c) => c.name).join(', ')}</span>
 	{/if}
-</button>
+</a>
+<!-- eslint-enable svelte/no-navigation-without-resolve -->

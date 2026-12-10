@@ -15,13 +15,11 @@
 	let {
 		tasks,
 		statuses,
-		archived,
-		onopen
+		archived
 	}: {
 		tasks: Schemas['TaskSummary'][];
 		statuses: Schemas['Status'][];
 		archived: boolean;
-		onopen: (id: string) => void;
 	} = $props();
 
 	let assignee = $state('');
@@ -130,7 +128,7 @@
 							ondragover={(e) => dragged && !archived && e.preventDefault()}
 							ondrop={(e) => !archived && drop(e, s, t)}
 						>
-							<TaskCard task={t} onopen={() => onopen(t.id)} />
+							<TaskCard task={t} />
 						</div>
 					{/each}
 				</div>

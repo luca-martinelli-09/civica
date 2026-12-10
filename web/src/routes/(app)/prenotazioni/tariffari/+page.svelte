@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
@@ -8,19 +9,11 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
-	import PriceListDialog from './price-list-dialog.svelte';
 	import type { PageProps } from './$types';
 
 	/** I tariffari degli spazi: più tariffe a scelta per chi prenota, come i biglietti di un museo. */
 	let { data }: PageProps = $props();
 
-	let open = $state(false);
-	let editing = $state<Schemas['PriceList'] | null>(null);
-
-	function edit(l: Schemas['PriceList'] | null) {
-		editing = l;
-		open = true;
-	}
 	// conferma nella finestra: l'errore resta lì, la finestra si chiude solo a cosa fatta
 	let removing = $state<Schemas['PriceList'] | null>(null);
 	let removeOpen = $state(false);
@@ -44,7 +37,7 @@
 <svelte:head><title>{m.price_list_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.price_list_title()} description={m.price_list_description()}>
-	<Button onclick={() => edit(null)}>
+	<Button href={resolve('/(app)/prenotazioni/tariffari/[id]', { id: 'nuovo' })}>
 		<PlusIcon data-icon="inline-start" />
 		{m.price_list_new()}
 	</Button>
@@ -78,7 +71,11 @@
 					</ul>
 				</Card.Content>
 				<Card.Footer class="flex gap-2">
-					<Button variant="outline" size="sm" onclick={() => edit(l)}>{m.edit()}</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						href={resolve('/(app)/prenotazioni/tariffari/[id]', { id: l.id })}>{m.edit()}</Button
+					>
 					<Button variant="ghost" size="sm" disabled={l.spaces > 0} onclick={() => remove(l)}>
 						{m.widget_remove()}
 					</Button>
@@ -87,8 +84,6 @@
 		{/each}
 	</div>
 {/if}
-
-<PriceListDialog bind:open list={editing} groups={data.groups} offers={data.offers} />
 
 <FormDialog
 	bind:open={removeOpen}

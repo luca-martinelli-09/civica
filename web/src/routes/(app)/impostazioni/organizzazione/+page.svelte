@@ -58,7 +58,7 @@
 		</div>
 	{:else if tab === 'attivita'}
 		<div class="col-span-full">
-			<OfferTypesCard types={data.offerTypes} inherited={data.inherited} taxRules={data.taxRules} />
+			<OfferTypesCard types={data.offerTypes} />
 		</div>
 		{#if data.taskStatuses}<TaskStatusesCard statuses={data.taskStatuses} />{/if}
 	{:else if tab === 'anagrafica'}

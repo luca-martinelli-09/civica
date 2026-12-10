@@ -2,6 +2,7 @@
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -13,14 +14,11 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { embedCode } from '#lib/widget.js';
 	import WidgetCard from './widget-card.svelte';
-	import WidgetDialog from './widget-dialog.svelte';
 	import type { PageProps } from './$types';
 
 	/** I widget per i siti dell'ente, come in pretix: uno per spazio, evento, tag o elenco, con lo stile. */
 	let { data }: PageProps = $props();
 
-	let open = $state(false);
-	let editing = $state<Schemas['Widget'] | null>(null);
 	let shown = $state<Schemas['Widget'] | null>(null);
 	let error = $state<string | null>(null);
 	const kinds: Record<string, () => string> = {
@@ -34,10 +32,6 @@
 				? w.target
 				: (data.spaces.find((x) => x.code === w.target)?.name ?? w.target);
 
-	function edit(w: Schemas['Widget'] | null) {
-		editing = w;
-		open = true;
-	}
 	async function remove(w: Schemas['Widget']) {
 		error = null;
 		try {
@@ -54,7 +48,7 @@
 <svelte:head><title>{m.widget_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.widget_title()} description={m.widget_description()}>
-	<Button onclick={() => edit(null)}>
+	<Button href={resolve('/(app)/impostazioni/widget/[id]', { id: 'nuovo' })}>
 		<PlusIcon data-icon="inline-start" />
 		{m.widget_new()}
 	</Button>
@@ -92,7 +86,11 @@
 								<Button variant="ghost" size="sm" onclick={() => (shown = w)}>
 									{m.widgets_snippet()}
 								</Button>
-								<Button variant="ghost" size="sm" onclick={() => edit(w)}>{m.edit()}</Button>
+								<Button
+									variant="ghost"
+									size="sm"
+									href={resolve('/(app)/impostazioni/widget/[id]', { id: w.id })}>{m.edit()}</Button
+								>
 								<Button
 									variant="ghost"
 									size="sm"
@@ -128,7 +126,5 @@
 </Card.Root>
 
 <WidgetCard origins={data.origins} />
-
-<WidgetDialog bind:open widget={editing} spaces={data.spaces} />
 
 <ConfirmDialog bind:confirmation={ask} />

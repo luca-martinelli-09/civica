@@ -4,18 +4,15 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import ProjectAvatar from '#lib/components/app/project-avatar.svelte';
-	import TaskDialog, { type TaskTarget } from '#lib/components/tasks/task-dialog.svelte';
+	import { taskHref } from '#lib/components/tasks/task-card.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import Board from './board.svelte';
-	import ProjectSettingsDialog from './project-settings-dialog.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const p = $derived(data.project);
-	let target = $state<TaskTarget | null>(null);
-	let settings = $state(false);
 </script>
 
 <svelte:head>
@@ -32,12 +29,12 @@
 		<h1 class="type-page">{p.name}</h1>
 		{#if p.archived}<Badge variant="secondary">{m.projects_archived_badge()}</Badge>{/if}
 		<div class="ml-auto flex flex-wrap gap-2">
-			<Button variant="outline" onclick={() => (settings = true)}>
+			<Button variant="outline" href={resolve('/(app)/progetti/[id]/impostazioni', { id: p.id })}>
 				<SettingsIcon data-icon="inline-start" />
 				{m.projects_settings()}
 			</Button>
 			{#if !p.archived}
-				<Button onclick={() => (target = { id: null, projectId: p.id })}>
+				<Button href={taskHref('nuova', { progetto: p.id })}>
 					<PlusIcon data-icon="inline-start" />
 					{m.tasks_new()}
 				</Button>
@@ -47,12 +44,4 @@
 	{#if p.description}<p class="text-muted-foreground">{p.description}</p>{/if}
 </header>
 
-<Board
-	tasks={data.tasks}
-	statuses={p.statuses}
-	archived={p.archived}
-	onopen={(id) => (target = { id, projectId: p.id })}
-/>
-
-<TaskDialog bind:target />
-<ProjectSettingsDialog bind:open={settings} project={p} />
+<Board tasks={data.tasks} statuses={p.statuses} archived={p.archived} />

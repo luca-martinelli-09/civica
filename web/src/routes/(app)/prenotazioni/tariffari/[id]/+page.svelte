@@ -1,30 +1,26 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { resolve } from '$app/paths';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import FormPage from '#lib/components/app/form-page.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
+	import type { PageProps } from './$types';
 
 	/**
 	 * Nuovo tariffario o modifica: le tariffe con nome, prezzo a persona per turno e per chi vale
 	 * (tutti, i soci, un gruppo, gli iscritti a un'offerta). Una condizione d'altro tipo arrivata
 	 * dal file di configurazione resta com'è.
 	 */
-	let {
-		open = $bindable(false),
-		list,
-		groups,
-		offers
-	}: {
-		open?: boolean;
-		list: Schemas['PriceList'] | null;
-		groups: Schemas['StandingGroup'][];
-		offers: Schemas['Offer'][];
-	} = $props();
+	let { data }: PageProps = $props();
 
 	type Who = 'all' | 'members' | 'group' | 'offer' | 'other';
 	type Row = {
@@ -67,14 +63,12 @@
 		target: '',
 		other: null
 	});
-	let name = $state('');
-	let code = $state('');
-	let rows = $state<Row[]>([]);
-	$effect(() => {
-		if (!open) return;
-		name = list?.name ?? '';
-		code = list?.code ?? '';
-		rows = list
+	// lo stato del modulo nasce dal tariffario caricato e poi vive per conto suo
+	const list = untrack(() => data.list);
+	let name = $state(list?.name ?? '');
+	let code = $state(list?.code ?? '');
+	let rows = $state<Row[]>(
+		list
 			? list.items.map((i) => ({
 					code: i.code,
 					label: i.label,
@@ -85,8 +79,8 @@
 			: [
 					{ ...blankRow(), label: m.price_list_full() },
 					{ ...blankRow(), label: m.price_list_reduced() }
-				];
-	});
+				]
+	);
 	const whoItems = $derived([
 		{ value: 'all', label: m.price_list_who_all() },
 		{ value: 'members', label: m.price_list_who_members() },
@@ -113,16 +107,17 @@
 			? api(`/price-lists/${list.id}`, { method: 'PUT', body })
 			: api('/price-lists', { method: 'POST', body });
 	};
+	const back = resolve('/(app)/prenotazioni/tariffari');
+	const title = list ? m.price_list_edit({ name: list.name }) : m.price_list_new();
 </script>
 
-<FormDialog
-	bind:open
-	title={list ? m.price_list_edit({ name: list.name }) : m.price_list_new()}
-	wide
-	onsubmit={save}
->
-	<Field.FieldGroup>
-		<div class="grid gap-4 sm:grid-cols-2">
+<svelte:head><title>{title} · {m.app_name()}</title></svelte:head>
+
+<PageHeader back={{ href: back, label: m.price_list_title() }} {title} />
+
+<FormPage sections cancelHref={back} doneHref={back} onsubmit={save}>
+	<PageSection title={m.booking_section_general()}>
+		<div class="grid max-w-3xl gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="pl-name">{m.org_name()}</Field.FieldLabel>
 				<Input
@@ -146,9 +141,17 @@
 				/>
 			</Field.Field>
 		</div>
-		<Field.FieldSet>
-			<Field.FieldLegend variant="label">{m.price_list_items()}</Field.FieldLegend>
-			<Field.FieldDescription>{m.price_list_items_hint()}</Field.FieldDescription>
+	</PageSection>
+
+	<PageSection title={m.price_list_items()} class="border-b-0">
+		{#snippet description()}{m.price_list_items_hint()}{/snippet}
+		{#snippet action()}
+			<Button variant="outline" size="sm" onclick={() => rows.push(blankRow())}>
+				<PlusIcon data-icon="inline-start" />
+				{m.price_list_add_item()}
+			</Button>
+		{/snippet}
+		<div class="flex max-w-5xl flex-col gap-2">
 			<div
 				class="hidden gap-2 text-xs text-muted-foreground sm:grid sm:grid-cols-[2fr_1fr_1fr_1.5fr_1.5fr_2.25rem]"
 				aria-hidden="true"
@@ -180,13 +183,13 @@
 					{#if r.who === 'group'}
 						<Choice
 							aria-label={m.price_list_who_group()}
-							items={groups.map((g) => ({ value: g.code, label: g.name }))}
+							items={data.groups.map((g) => ({ value: g.code, label: g.name }))}
 							bind:value={r.target}
 						/>
 					{:else if r.who === 'offer'}
 						<Choice
 							aria-label={m.price_list_who_offer()}
-							items={offers.flatMap((o) => (o.code ? [{ value: o.code, label: o.name }] : []))}
+							items={data.offers.flatMap((o) => (o.code ? [{ value: o.code, label: o.name }] : []))}
 							bind:value={r.target}
 						/>
 					{:else}
@@ -203,9 +206,6 @@
 					</Button>
 				</div>
 			{/each}
-			<Button variant="outline" size="sm" class="self-start" onclick={() => rows.push(blankRow())}>
-				{m.price_list_add_item()}
-			</Button>
-		</Field.FieldSet>
-	</Field.FieldGroup>
-</FormDialog>
+		</div>
+	</PageSection>
+</FormPage>
