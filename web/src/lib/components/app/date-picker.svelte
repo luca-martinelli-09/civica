@@ -94,7 +94,7 @@
 					bind:ref={trigger}
 					{id}
 					variant="outline"
-					class="w-full min-w-0 justify-start font-normal"
+					class="w-full min-w-0 justify-start border-input bg-transparent font-normal hover:bg-transparent aria-expanded:bg-transparent dark:bg-input/30 dark:hover:bg-input/50 dark:aria-expanded:bg-input/30"
 				>
 					<CalendarIcon data-icon="inline-start" class="opacity-60" />
 					<span class={cn('truncate', !label && 'text-muted-foreground')}

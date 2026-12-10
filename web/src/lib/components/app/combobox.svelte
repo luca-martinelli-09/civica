@@ -119,7 +119,7 @@
 					aria-expanded={open}
 					aria-label={ariaLabel}
 					aria-invalid={ariaInvalid}
-					class="min-w-0 flex-1 justify-between font-normal"
+					class="min-w-0 flex-1 justify-between border-input bg-transparent font-normal hover:bg-transparent aria-expanded:bg-transparent dark:bg-input/30 dark:hover:bg-input/50 dark:aria-expanded:bg-input/30"
 				>
 					<span class={cn('truncate', !value && 'text-muted-foreground')}>
 						{value?.label ?? placeholder}
