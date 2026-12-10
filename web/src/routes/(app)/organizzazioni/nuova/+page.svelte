@@ -8,7 +8,7 @@
 <svelte:head><title>{m.orgs_new()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader
-	back={{ href: resolve('/(app)/organizzazioni'), label: m.nav_organizations() }}
+	back={{ href: `${resolve('/(app)/anagrafica')}?tipo=organizzazioni`, label: m.nav_parties() }}
 	title={m.orgs_new()}
 />
 <OrgForm />

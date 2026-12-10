@@ -72,6 +72,10 @@
 	</Card.Root>
 {/if}
 
-<Button variant="link" class="self-start px-0" href={resolve('/(app)/persone')}>
+<Button
+	variant="link"
+	class="self-start px-0"
+	href={`${resolve('/(app)/anagrafica')}?tipo=persone`}
+>
 	{m.trash_back()}
 </Button>

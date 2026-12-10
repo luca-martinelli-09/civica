@@ -38,6 +38,6 @@
 	submitLabel={m.save()}
 	cancelHref={wardOf || guardianOf
 		? resolve('/(app)/persone/[id]', { id: (wardOf ?? guardianOf) as string })
-		: resolve('/(app)/persone')}
+		: `${resolve('/(app)/anagrafica')}?tipo=persone`}
 	onsubmit={create}
 />

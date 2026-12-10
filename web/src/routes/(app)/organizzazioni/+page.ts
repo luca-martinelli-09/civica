@@ -1,15 +1,9 @@
-import { api, type Schemas } from '#lib/api.js';
+import { redirect } from '@sveltejs/kit';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, url }) => {
-	const q = url.searchParams.get('q') ?? '';
-	const [organizations, branding] = await Promise.all([
-		api<Schemas['Organization'][]>(`/organizations?${new URLSearchParams({ q })}`, { fetch }),
-		api<Schemas['Branding'][]>('/branding', { fetch })
-	]);
-	return {
-		q,
-		organizations,
-		entities: branding.map((e) => ({ id: e.legal_entity_id, name: e.name }))
-	};
+// l'elenco è in Anagrafica, filtrato per tipo; ricerca e ordine restano
+export const load: PageLoad = ({ url }) => {
+	const query = new URLSearchParams(url.searchParams);
+	query.set('tipo', 'organizzazioni');
+	redirect(308, `/anagrafica?${query}`);
 };

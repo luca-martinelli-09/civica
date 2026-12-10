@@ -82,7 +82,8 @@
 
 	async function moveToTrash() {
 		await api(`/persons/${p.id}`, { method: 'DELETE' });
-		await goto(resolve('/(app)/persone'));
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- parte da resolve(), con il tipo
+		await goto(`${resolve('/(app)/anagrafica')}?tipo=persone`);
 	}
 
 	const restore = () => act(() => api(`/persons/${p.id}/restore`, { method: 'POST' }));
@@ -188,10 +189,10 @@
 			variant="link"
 			size="sm"
 			class="h-auto w-fit p-0 text-muted-foreground hover:text-foreground"
-			href={`${resolve('/(app)/persone')}${listSearch}`}
+			href={`${resolve('/(app)/anagrafica')}${listSearch}`}
 		>
 			<ChevronLeftIcon data-icon="inline-start" />
-			{m.nav_people()}
+			{m.nav_parties()}
 		</Button>
 		<div class="flex min-w-0 items-center gap-4">
 			{#if p.deleted_at || p.merged_into_person_id}

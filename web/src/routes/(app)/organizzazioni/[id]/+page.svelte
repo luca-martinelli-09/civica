@@ -49,7 +49,7 @@
 </svelte:head>
 
 <PageHeader
-	back={{ href: resolve('/(app)/organizzazioni'), label: m.nav_organizations() }}
+	back={{ href: `${resolve('/(app)/anagrafica')}?tipo=organizzazioni`, label: m.nav_parties() }}
 	title={o.name}
 	description={o.kind ?? undefined}
 >

@@ -82,7 +82,7 @@
 <FormPage
 	cancelHref={organization?.id
 		? resolve('/(app)/organizzazioni/[id]', { id: organization.id })
-		: resolve('/(app)/organizzazioni')}
+		: `${resolve('/(app)/anagrafica')}?tipo=organizzazioni`}
 	onsubmit={save}
 >
 	<Field.FieldGroup>

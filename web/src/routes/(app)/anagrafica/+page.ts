@@ -4,17 +4,38 @@ import type { PageLoad } from './$types';
 /** Il filtro del tipo nell'indirizzo (`?tipo=`) e il suo valore nell'API. */
 const KINDS = { persone: 'person', organizzazioni: 'organization' } as const;
 
+/** I parametri dell'indirizzo che passano all'API. */
+const pick = (url: URL, keys: string[]) =>
+	new URLSearchParams(
+		keys.flatMap((k) => {
+			const v = url.searchParams.get(k);
+			return v ? [[k, v]] : [];
+		})
+	);
+
 export const load: PageLoad = async ({ fetch, url }) => {
-	const query = new URLSearchParams();
-	for (const key of ['q', 'page']) {
-		const value = url.searchParams.get(key);
-		if (value) query.set(key, value);
-	}
 	const tipo = url.searchParams.get('tipo');
 	const kind = tipo && tipo in KINDS ? KINDS[tipo as keyof typeof KINDS] : null;
-	if (kind) query.set('kind', kind);
+	// ogni tipo ha il suo elenco, con le sue colonne; «Tutti» è l'elenco unico
+	if (kind === 'person')
+		return {
+			kind,
+			people: await api<Schemas['Page_PersonRow']>(`/persons?${pick(url, ['q', 'sort', 'page'])}`, {
+				fetch
+			})
+		};
+	if (kind === 'organization')
+		return {
+			kind,
+			q: url.searchParams.get('q') ?? '',
+			organizations: await api<Schemas['Organization'][]>(`/organizations?${pick(url, ['q'])}`, {
+				fetch
+			})
+		};
 	return {
 		kind,
-		parties: await api<Schemas['Page_PartyRow']>(`/parties?${query}`, { fetch })
+		parties: await api<Schemas['Page_PartyRow']>(`/parties?${pick(url, ['q', 'page'])}`, {
+			fetch
+		})
 	};
 };

@@ -87,7 +87,9 @@
 				{/if}
 			</Alert.Description>
 		</Alert.Root>
-		<Button class="self-start" href={resolve('/(app)/persone')}>{m.trash_back()}</Button>
+		<Button class="self-start" href={`${resolve('/(app)/anagrafica')}?tipo=persone`}
+			>{m.trash_back()}</Button
+		>
 	{:else if report}
 		<Card.Root>
 			<Card.Header>

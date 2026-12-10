@@ -74,16 +74,18 @@ type Tab = { route: string; label: () => string; advanced?: boolean };
  * Le voci del menu. Una voce con più pagine le mostra come schede in cima a ognuna; la voce porta
  * alla prima scheda dei moduli accesi e sparisce se sono tutte spente.
  */
-export const sections: { label: () => string; tabs: Tab[] }[] = [
+/** `also`: altre pagine della voce, che la tengono evidenziata senza essere schede. */
+export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] = [
 	{ label: m.nav_home, tabs: [{ route: '/(app)', label: m.nav_home }] },
 	{
 		label: m.nav_parties,
 		tabs: [
 			{ route: '/(app)/anagrafica', label: m.nav_parties },
-			{ route: '/(app)/persone', label: m.nav_people },
-			{ route: '/(app)/organizzazioni', label: m.nav_organizations },
+			{ route: '/(app)/persone/doppioni', label: m.dup_title },
 			{ route: '/(app)/richieste', label: m.nav_requests }
-		]
+		],
+		// le schede di persone e organizzazioni e le loro pagine stanno sotto Anagrafica
+		also: ['/(app)/persone', '/(app)/organizzazioni']
 	},
 	{
 		label: m.nav_members,

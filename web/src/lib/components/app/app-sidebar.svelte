@@ -60,7 +60,7 @@
 						{
 							key: s.tabs[0].route,
 							route: tabs[0].route,
-							routes: tabs.map((t) => t.route),
+							routes: [...tabs.map((t) => t.route), ...(s.also ?? [])],
 							// le sottovoci: le schede della voce (le impostazioni, in fondo, restano schede in cima)
 							tabs: tabs.filter((t) => !t.advanced),
 							label: s.label
@@ -98,10 +98,12 @@
 		);
 
 	// la sottovoce attiva è la scheda col percorso più lungo che contiene la pagina
-	const activeTab = (routes: string[]) =>
-		routes
+	// (nelle altre pagine della voce, come la scheda di una persona, la prima)
+	const activeTab = (item: Item) =>
+		item.tabs
+			.map((t) => t.route)
 			.filter((r) => page.route.id === r || !!page.route.id?.startsWith(`${r}/`))
-			.sort((a, b) => b.length - a.length)[0];
+			.sort((a, b) => b.length - a.length)[0] ?? (isActive(item.routes) ? item.route : undefined);
 
 	async function logout() {
 		await leaveDevice();
@@ -154,7 +156,7 @@
 			</Sidebar.MenuAction>
 		{/if}
 		{#if open}
-			{@const current = activeTab(item.routes)}
+			{@const current = activeTab(item)}
 			<Sidebar.MenuSub>
 				{#each item.tabs as tab (tab.route)}
 					<Sidebar.MenuSubItem>
