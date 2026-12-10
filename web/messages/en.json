@@ -3607,5 +3607,6 @@
 	"error_membership_entities_not_admitted": "This entity does not accept organisations as members: turn it on in the entity settings.",
 	"error_membership_representative_required": "A member organisation needs a representative.",
 	"entity_admits_members": "Accepts organisations as members",
-	"entity_admits_members_hint": "If the statute allows it (art. 35(3) of the Third Sector Code). The cap on member organisations is yours to check."
+	"entity_admits_members_hint": "If the statute allows it (art. 35(3) of the Third Sector Code). The cap on member organisations is yours to check.",
+	"exp_list_parties": "Directory (people and organisations)"
 }

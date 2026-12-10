@@ -3607,5 +3607,6 @@
 	"error_membership_entities_not_admitted": "Questa entità non ammette enti come soci: si attiva nelle impostazioni dell'entità.",
 	"error_membership_representative_required": "Per un ente socio serve il rappresentante.",
 	"entity_admits_members": "Ammette enti come soci",
-	"entity_admits_members_hint": "Se lo statuto lo prevede (art. 35 c. 3 CTS). Il limite sul numero degli enti soci resta da controllare a voi."
+	"entity_admits_members_hint": "Se lo statuto lo prevede (art. 35 c. 3 CTS). Il limite sul numero degli enti soci resta da controllare a voi.",
+	"exp_list_parties": "Anagrafica (persone e organizzazioni)"
 }

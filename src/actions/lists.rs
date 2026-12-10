@@ -71,6 +71,13 @@ pub(crate) const LISTS: &[List] = &[
         required: &[],
     },
     List {
+        code: "parties",
+        label: "Anagrafica (persone e organizzazioni)",
+        permission: PERSON_READ,
+        filters: &[],
+        required: &[],
+    },
+    List {
         code: "members",
         label: "Soci attivi",
         permission: PERSON_READ,
@@ -186,6 +193,7 @@ pub(crate) async fn build(
         "people" => {
             crate::actions::person_io::people_table(current, locale, Some("*"), None, None).await
         }
+        "parties" => parties_table().await,
         "members" | "enrolled" => scoped(code, p).await,
         "members_book" => {
             crate::actions::memberships::members_book_table(locale, p.legal_entity_id.unwrap())
@@ -264,13 +272,18 @@ pub(crate) async fn build(
 /// Colonne di soci attivi e iscritti: codice, intestazione, data o testo.
 type Column = (&'static str, &'static str, bool);
 
+// soci persone ed enti: per un ente il nome sta in «Cognome» (le esportazioni salvate scelgono le
+// colonne per intestazione), più partita IVA e rappresentante
 const MEMBER_COLUMNS: &[Column] = &[
+    ("kind", "Tipo", false),
     ("last_name", "Cognome", false),
     ("first_name", "Nome", false),
     ("tax_code", "Codice fiscale", false),
+    ("vat_number", "Partita IVA", false),
     ("birth_date", "Nascita", true),
     ("city", "Comune", false),
     ("email", "Email", false),
+    ("representative", "Rappresentante", false),
     ("member_number", "Numero socio", false),
     ("category", "Categoria", false),
     ("admitted_on", "Ammesso il", true),
@@ -299,15 +312,21 @@ async fn scoped(code: &str, p: &ListParams) -> Result<Table, AppError> {
     let (columns, sql) = if code == "members" {
         (
             MEMBER_COLUMNS,
-            format!(
-                "select {PERSON}, m.member_number::text as member_number, m.category, m.admitted_on, e.name as entity
+                "select case when m.organization_id is null then 'Persona' else 'Ente' end as kind,
+                        coalesce(p.last_name, o.name) as last_name, p.first_name,
+                        coalesce(p.tax_code, o.tax_code) as tax_code, o.vat_number, p.birth_date, p.city,
+                        coalesce(p.email, o.email) as email,
+                        nullif(concat_ws(' ', r.first_name, r.last_name), '') as representative,
+                        m.member_number::text as member_number, m.category, m.admitted_on, e.name as entity
                  from membership m
-                 join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
+                 left join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
+                 left join organization o on o.tenant_id = m.tenant_id and o.id = m.organization_id
+                 left join person r on r.tenant_id = m.tenant_id and r.id = m.representative_person_id
                  join legal_entity e on e.tenant_id = m.tenant_id and e.id = m.legal_entity_id
-                 where m.ended_on is null and p.deleted_at is null
+                 where m.ended_on is null and (m.person_id is null or p.deleted_at is null)
                    and ($1::uuid is null or m.legal_entity_id = $1) and $2::uuid is null
-                 order by p.last_name, p.first_name"
-            ),
+                 order by coalesce(p.last_name, o.name), p.first_name"
+                .to_owned(),
         )
     } else {
         (
@@ -345,26 +364,70 @@ async fn scoped(code: &str, p: &ListParams) -> Result<Table, AppError> {
             "iscritti".into()
         },
         headers: columns.iter().map(|(_, h, _)| (*h).to_owned()).collect(),
-        rows: rows
-            .iter()
-            .map(|r| {
-                columns
-                    .iter()
-                    .map(|(k, _, date)| {
-                        if *date {
-                            r.try_get::<Option<NaiveDate>, _>(*k)
-                                .ok()
-                                .flatten()
-                                .map_or(Cell::Empty, Cell::Date)
-                        } else {
-                            r.try_get::<Option<String>, _>(*k).ok().flatten().into()
-                        }
-                    })
-                    .collect()
-            })
-            .collect(),
+        rows: rows.iter().map(|r| cells(columns, r)).collect(),
         archival: false,
     })
+}
+
+const PARTY_COLUMNS: &[Column] = &[
+    ("kind", "Tipo", false),
+    ("name", "Nome", false),
+    ("tax_code", "Codice fiscale", false),
+    ("vat_number", "Partita IVA", false),
+    ("email", "Email", false),
+    ("phone", "Telefono", false),
+    ("address", "Indirizzo", false),
+    ("birth_date", "Nascita", true),
+    ("member", "Socio", false),
+    ("created_on", "Inserito il", true),
+];
+
+/// L'anagrafica unica: persone e organizzazioni dell'ente, archiviate escluse, con i dati comuni
+/// del soggetto e quelli propri della persona o dell'organizzazione. Le persone fuori dalla
+/// portata dell'operatore le nasconde la RLS.
+async fn parties_table() -> Result<Table, AppError> {
+    // SQL: il soggetto con persona e organizzazione accanto, e se è socio (rapporto aperto)
+    let rows = crate::sql::query(
+        "select case s.kind when 'person' then 'Persona' else 'Organizzazione' end as kind,
+                s.display_name as name, s.tax_code, o.vat_number, s.email, s.phone,
+                coalesce(o.address, nullif(concat_ws(', ', p.street, nullif(concat_ws(' ', p.postal_code, p.city), '')), '')) as address,
+                p.birth_date,
+                case when exists (select 1 from membership m where m.party_id = s.id and m.ended_on is null)
+                     then 'sì' else 'no' end as member,
+                ((s.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date as created_on
+         from party s
+         left join person p on p.tenant_id = s.tenant_id and p.id = s.id
+         left join organization o on o.tenant_id = s.tenant_id and o.id = s.id
+         where s.deleted_at is null and s.archived_at is null
+         order by s.display_name, s.id",
+    )
+    .select()
+    .await?;
+    Ok(Table {
+        name: "anagrafica".into(),
+        headers: PARTY_COLUMNS
+            .iter()
+            .map(|(_, h, _)| (*h).to_owned())
+            .collect(),
+        rows: rows.iter().map(|r| cells(PARTY_COLUMNS, r)).collect(),
+        archival: false,
+    })
+}
+
+fn cells(columns: &[Column], r: &sqlx::postgres::PgRow) -> Vec<Cell> {
+    columns
+        .iter()
+        .map(|(k, _, date)| {
+            if *date {
+                r.try_get::<Option<NaiveDate>, _>(*k)
+                    .ok()
+                    .flatten()
+                    .map_or(Cell::Empty, Cell::Date)
+            } else {
+                r.try_get::<Option<String>, _>(*k).ok().flatten().into()
+            }
+        })
+        .collect()
 }
 
 /// Il testo di una cella, come lo legge chi guarda: date all'italiana, importi in euro.

@@ -1574,6 +1574,29 @@ async fn soci_enti(app: laravel::Application) {
     .await);
     assert_eq!(detail["member"]["representative_name"], "Pia Coro");
 
+    // esportazioni: l'ente fra i soci attivi, col rappresentante; l'anagrafica unica con i due tipi
+    let listed = ok(call(&ctx, &c, "GET",
+        "/api/lists/members/preview?columns=Tipo%7CCognome%7CCodice%20fiscale%7CRappresentante&q=Coro", None).await);
+    assert_eq!(
+        listed["rows"][0],
+        json!(["Ente", "Coro Voci APS", "93012345678", "Pia Coro"])
+    );
+    let parties = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/lists/parties/preview?columns=Tipo%7CNome%7CSocio&sort=Nome&q=Coro",
+        None,
+    )
+    .await);
+    assert_eq!(
+        parties["rows"],
+        json!([
+            ["Persona", "Coro Pia", "no"],
+            ["Organizzazione", "Coro Voci APS", "sì"]
+        ])
+    );
+
     // da un altro ente non si vede
     let other = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
         .await

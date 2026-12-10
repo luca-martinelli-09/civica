@@ -3607,5 +3607,6 @@
 	"error_membership_entities_not_admitted": "Diese Einheit nimmt keine Organisationen als Mitglieder auf: in den Einstellungen der Einheit aktivieren.",
 	"error_membership_representative_required": "Eine Mitgliedsorganisation braucht einen Vertreter.",
 	"entity_admits_members": "Nimmt Organisationen als Mitglieder auf",
-	"entity_admits_members_hint": "Wenn die Satzung es vorsieht (Art. 35 Abs. 3 CTS). Die Obergrenze für Mitgliedsorganisationen prüfen Sie selbst."
+	"entity_admits_members_hint": "Wenn die Satzung es vorsieht (Art. 35 Abs. 3 CTS). Die Obergrenze für Mitgliedsorganisationen prüfen Sie selbst.",
+	"exp_list_parties": "Verzeichnis (Personen und Organisationen)"
 }

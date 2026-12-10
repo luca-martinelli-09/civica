@@ -29,6 +29,7 @@
 
 	const names: Record<string, () => string> = {
 		people: m.exp_list_people,
+		parties: m.exp_list_parties,
 		members: m.exp_list_members,
 		members_book: m.exp_list_members_book,
 		enrolled: m.exp_list_enrolled,

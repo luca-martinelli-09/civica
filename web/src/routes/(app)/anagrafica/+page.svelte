@@ -6,6 +6,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import Chip from '#lib/components/app/chip.svelte';
+	import ExportLink from '#lib/components/app/export-link.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import DataTable, { type Column } from '#lib/components/data-table/data-table.svelte';
@@ -55,7 +56,9 @@
 <PageHeader
 	title={m.nav_parties()}
 	count={data.people?.total ?? data.organizations?.length ?? data.parties?.total}
-/>
+>
+	<ExportLink list="parties" label={m.exp_list_parties()} />
+</PageHeader>
 
 <div role="group" aria-label={m.parties_kind()} class="flex w-fit rounded-md border p-0.5">
 	{#each filters as f (f.label)}
