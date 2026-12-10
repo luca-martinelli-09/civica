@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
 	import CustomFieldInputs from '#lib/components/app/custom-field-inputs.svelte';
-	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import FormPage from '#lib/components/app/form-page.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -12,7 +12,6 @@
 	/** Nuovo bene singolo o modifica: categoria, codice (proposto), ubicazione, stato, condizione e
 	 * i campi personalizzati dei gruppi di tutti i beni e di quelli della categoria. */
 	let {
-		open = $bindable(false),
 		asset = null,
 		categories,
 		options,
@@ -20,7 +19,6 @@
 		fieldGroups,
 		lists
 	}: {
-		open?: boolean;
 		asset?: Schemas['AssetRow'] | null;
 		categories: Schemas['AssetCategory'][];
 		options: Schemas['AssetOptions'];
@@ -61,13 +59,13 @@
 		acq_from: '',
 		acq_date: ''
 	});
-	let form = $state(blank());
-
-	$effect(() => {
-		if (!open) return;
-		custom = { ...((asset?.custom ?? {}) as Record<string, unknown>) };
+	// il modulo parte dal bene (o vuoto)
+	// svelte-ignore state_referenced_locally
+	custom = { ...((asset?.custom ?? {}) as Record<string, unknown>) };
+	let form = $state(start());
+	function start() {
 		const acq = (asset?.acquisition ?? {}) as Acquisition;
-		form = asset
+		return asset
 			? {
 					code: asset.code,
 					name: asset.name,
@@ -86,7 +84,7 @@
 					acq_date: acq.date ?? ''
 				}
 			: blank();
-	});
+	}
 
 	async function save() {
 		const before = (asset?.custom ?? {}) as Record<string, unknown>;
@@ -119,16 +117,19 @@
 			disposed_on: form.disposed_on || null,
 			disposal_reason: form.disposal_reason || null
 		} satisfies Schemas['AssetInput'];
-		if (asset) {
-			await api(`/assets/${asset.id}`, { method: 'PUT', body });
-		} else {
-			const { id } = await api<Schemas['Saved']>('/assets', { method: 'POST', body });
-			await goto(resolve('/(app)/inventario/[id]', { id }));
-		}
+		const id = asset
+			? (await api(`/assets/${asset.id}`, { method: 'PUT', body }), asset.id)
+			: (await api<Schemas['Saved']>('/assets', { method: 'POST', body })).id;
+		await goto(resolve('/(app)/inventario/[id]', { id }), { invalidateAll: true });
 	}
 </script>
 
-<FormDialog bind:open title={asset ? m.inventory_edit() : m.inventory_new()} onsubmit={save}>
+<FormPage
+	cancelHref={asset
+		? resolve('/(app)/inventario/[id]', { id: asset.id })
+		: resolve('/(app)/inventario')}
+	onsubmit={save}
+>
 	<Field.FieldGroup>
 		<Field.Field>
 			<Field.FieldLabel for="as-name">{m.inventory_name()}</Field.FieldLabel>
@@ -227,4 +228,4 @@
 			</div>
 		{/if}
 	</Field.FieldGroup>
-</FormDialog>
+</FormPage>

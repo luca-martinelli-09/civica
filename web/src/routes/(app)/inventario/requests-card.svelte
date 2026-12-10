@@ -29,6 +29,8 @@
 	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 </script>
 
+<!-- eslint-disable svelte/no-navigation-without-resolve -- le schede vengono da resolve(), più la sezione -->
+
 {#if requests.length}
 	<Card.Root>
 		<Card.Header>
@@ -43,7 +45,8 @@
 						<span>
 							<a
 								class="font-medium underline-offset-2 hover:underline"
-								href={resolve('/(app)/persone/[id]', { id: r.person_id })}>{r.person_name}</a
+								href={`${resolve('/(app)/persone/[id]', { id: r.person_id })}?sezione=inventario`}
+								>{r.person_name}</a
 							>
 							· {r.category_name} · {day(r.created_at)}
 						</span>

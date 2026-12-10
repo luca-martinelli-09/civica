@@ -46,7 +46,7 @@
 {#if data.sessions.length === 0}
 	<p class="text-muted-foreground">{m.stocktake_none()}</p>
 {:else}
-	<Card.Root class="max-w-3xl py-0">
+	<Card.Root class="py-0">
 		<ul class="flex flex-col divide-y">
 			{#each data.sessions as s (s.id)}
 				<li>

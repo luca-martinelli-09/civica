@@ -15,7 +15,6 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { alertLabel } from '#lib/components/inventory/loan-labels.js';
-	import AssetDialog from './asset-dialog.svelte';
 	import CategoriesDialog from './categories-dialog.svelte';
 	import StockCard from './stock-card.svelte';
 	import RequestsCard from './requests-card.svelte';
@@ -24,7 +23,6 @@
 	/** I beni dell'ente: dove sono, in che stato, chi li ha. */
 	let { data }: PageProps = $props();
 
-	let assetOpen = $state(false);
 	let categoryOpen = $state(false);
 	let q = $derived(data.query.q ?? '');
 	const locations = $derived(
@@ -46,6 +44,8 @@
 	}
 </script>
 
+<!-- eslint-disable svelte/no-navigation-without-resolve -- le schede vengono da resolve(), più la sezione -->
+
 <svelte:head><title>{m.inventory_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.inventory_title()} description={m.inventory_description()}>
@@ -62,14 +62,14 @@
 	</Button>
 	<Button
 		disabled={!data.categories.some((c) => c.mode === 'item')}
-		onclick={() => (assetOpen = true)}
+		href={resolve('/(app)/inventario/nuovo')}
 	>
 		<PlusIcon data-icon="inline-start" />
 		{m.inventory_new()}
 	</Button>
 </PageHeader>
 
-<div class="flex max-w-6xl flex-col gap-4">
+<div class="flex flex-col gap-4">
 	<RequestsCard requests={data.requests} />
 	{#if data.alerts.length}
 		<Card.Root>
@@ -94,7 +94,8 @@
 								{#if l.person_id}
 									<a
 										class="text-muted-foreground underline-offset-2 hover:underline"
-										href={resolve('/(app)/persone/[id]', { id: l.person_id })}>{l.holder_name}</a
+										href={`${resolve('/(app)/persone/[id]', { id: l.person_id })}?sezione=inventario`}
+										>{l.holder_name}</a
 									>
 								{:else}
 									<span class="text-muted-foreground">{l.holder_name}</span>
@@ -216,7 +217,7 @@
 									{#if a.holder_person_id}
 										<a
 											class="underline-offset-2 hover:underline"
-											href={resolve('/(app)/persone/[id]', { id: a.holder_person_id })}
+											href={`${resolve('/(app)/persone/[id]', { id: a.holder_person_id })}?sezione=inventario`}
 											>{a.holder_name}</a
 										>
 									{:else}
@@ -240,12 +241,4 @@
 	/>
 </div>
 
-<AssetDialog
-	bind:open={assetOpen}
-	categories={data.categories}
-	fieldGroups={data.fieldGroups}
-	lists={data.lists}
-	options={data.options}
-	structure={data.structure}
-/>
 <CategoriesDialog bind:open={categoryOpen} lists={data.lists} />

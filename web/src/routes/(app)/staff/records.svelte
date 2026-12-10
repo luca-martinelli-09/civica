@@ -95,7 +95,7 @@
 
 {#if error}<ErrorAlert message={error} />{/if}
 
-<div class="grid max-w-6xl gap-4 lg:grid-cols-2">
+<div class="grid gap-4 lg:grid-cols-2">
 	<Card.Root>
 		<Card.Header>
 			<Card.Title><h2>{m.staff_thresholds({ year })}</h2></Card.Title>

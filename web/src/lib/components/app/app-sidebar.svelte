@@ -64,7 +64,9 @@
 
 	// la voce resta evidenziata in tutte le sue schede e nelle pagine interne (scheda persona…)
 	const isActive = (routes: string[]) =>
-		routes.some((r) => (r === '/(app)' ? page.route.id === r : !!page.route.id?.startsWith(r)));
+		routes.some(
+			(r) => page.route.id === r || (r !== '/(app)' && !!page.route.id?.startsWith(`${r}/`))
+		);
 
 	async function logout() {
 		await leaveDevice();

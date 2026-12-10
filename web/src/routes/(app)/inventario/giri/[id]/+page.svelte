@@ -109,7 +109,7 @@
 	</div>
 </header>
 
-<div class="grid max-w-5xl gap-4 lg:grid-cols-[1fr_1.4fr]">
+<div class="grid items-start gap-4 lg:grid-cols-[1fr_1.4fr]">
 	{#if open}
 		<Card.Root>
 			<Card.Header>

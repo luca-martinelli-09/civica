@@ -11,7 +11,7 @@ const optional = <T>(promise: Promise<T[]>) =>
 export const load: PageLoad = async ({ fetch, params, parent }) => {
 	const { me } = await parent();
 	const get = <T>(path: string) => api<T>(`/organizations/${params.id}${path}`, { fetch });
-	const [organization, points, relations, logs, practices, tasks] = await Promise.all([
+	const [organization, points, relations, logs, practices, tasks, branding] = await Promise.all([
 		get<Schemas['Organization']>(''),
 		get<Schemas['ContactPoint'][]>('/contact-points'),
 		get<Schemas['OrganizationLink'][]>('/relations'),
@@ -22,7 +22,9 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		),
 		me.hidden_modules.includes('projects')
 			? Promise.resolve([] as Schemas['TaskSummary'][])
-			: optional(api<Schemas['TaskSummary'][]>(`/tasks?organization_id=${params.id}`, { fetch }))
+			: optional(api<Schemas['TaskSummary'][]>(`/tasks?organization_id=${params.id}`, { fetch })),
+		api<Schemas['Branding'][]>('/branding', { fetch })
 	]);
-	return { organization, points, relations, logs, practices, tasks };
+	const entities = branding.map((e) => ({ id: e.legal_entity_id, name: e.name }));
+	return { organization, points, relations, logs, practices, tasks, entities };
 };

@@ -11,7 +11,7 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -19,10 +19,10 @@
 	/** Fatture elettroniche e preventivi a un'organizzazione: elenchi, esito dello SdI, un nuovo
 	 * documento; il preventivo accettato diventa fattura. */
 	let {
-		organization = $bindable(),
+		organization,
 		entities
 	}: {
-		organization: Schemas['Organization'] | null;
+		organization: Schemas['Organization'];
 		entities: { id: string; name: string }[];
 	} = $props();
 
@@ -62,8 +62,8 @@
 
 	async function load() {
 		[invoices, estimates] = await Promise.all([
-			api<Schemas['Invoice'][]>(`/organizations/${organization!.id}/invoices`),
-			api<Schemas['Estimate'][]>(`/organizations/${organization!.id}/estimates`)
+			api<Schemas['Invoice'][]>(`/organizations/${organization.id}/invoices`),
+			api<Schemas['Estimate'][]>(`/organizations/${organization.id}/estimates`)
 		]);
 	}
 	function reset() {
@@ -104,7 +104,6 @@
 	}
 
 	$effect(() => {
-		if (!organization) return;
 		entity = entities[0]?.id ?? '';
 		reset();
 		kind = 'invoice';
@@ -122,7 +121,7 @@
 					method: 'POST',
 					body: {
 						legal_entity_id: entity,
-						organization_id: organization!.id ?? '',
+						organization_id: organization.id ?? '',
 						lines: toLines()
 					} satisfies Schemas['InvoiceInput']
 				});
@@ -131,7 +130,7 @@
 					method: editing ? 'PUT' : 'POST',
 					body: {
 						legal_entity_id: entity,
-						organization_id: organization!.id ?? '',
+						organization_id: organization.id ?? '',
 						lines: toLines(),
 						valid_until: validUntil || null,
 						notes: notes || null
@@ -148,13 +147,13 @@
 	}
 </script>
 
-<Sheet.Root open={organization !== null} onOpenChange={(o) => !o && (organization = null)}>
-	<Sheet.Content class="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-xl">
-		<Sheet.Header>
-			<Sheet.Title>{m.invoices_title({ name: organization?.name ?? '' })}</Sheet.Title>
-			<Sheet.Description>{m.invoices_description()}</Sheet.Description>
-		</Sheet.Header>
-		<div class="flex flex-col gap-4 px-4 pb-4">
+<Card.Root>
+	<Card.Header>
+		<Card.Title><h2>{m.orgs_invoices()}</h2></Card.Title>
+		<Card.Description>{m.invoices_description()}</Card.Description>
+	</Card.Header>
+	<Card.Content>
+		<div class="flex flex-col gap-4">
 			{#if invoices.length === 0}
 				<p class="text-sm text-muted-foreground">{m.invoices_empty()}</p>
 			{:else}
@@ -339,5 +338,5 @@
 				</div>
 			</form>
 		</div>
-	</Sheet.Content>
-</Sheet.Root>
+	</Card.Content>
+</Card.Root>

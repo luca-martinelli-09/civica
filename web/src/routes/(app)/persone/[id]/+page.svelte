@@ -36,6 +36,7 @@
 	import ChargesCard from './charges-card.svelte';
 	import TaxSummaryCard from './tax-summary-card.svelte';
 	import LoansCard from './loans-card.svelte';
+	import StaffCard from './staff-card.svelte';
 	import PayeeCard from './payee-card.svelte';
 	import PrivacyCard from './privacy-card.svelte';
 	import ConsentsCard from './consents-card.svelte';
@@ -107,6 +108,13 @@
 			? [{ id: 'attivita', label: m.nav_activities() }]
 			: []),
 		...(data.bookings.length > 0 ? [{ id: 'prenotazioni', label: m.bookings_title() }] : []),
+		...(data.me.hidden_modules.includes('inventory')
+			? []
+			: [{ id: 'inventario', label: m.nav_inventory() }]),
+		...(data.staff &&
+		(data.staff.engagements.length || data.staff.compensations.length || data.staff.claims.length)
+			? [{ id: 'collaborazioni', label: m.person_tab_staff() }]
+			: []),
 		{ id: 'pagamenti', label: m.person_tab_payments() },
 		{ id: 'documenti', label: m.person_tab_documents() },
 		{ id: 'famiglia', label: m.person_tab_family() },
@@ -402,6 +410,10 @@
 			{#if data.passes.length > 0}<PassesCard passes={data.passes} />{/if}
 		{:else if tab === 'prenotazioni'}
 			<div class="col-span-full"><BookingsCard bookings={data.bookings} /></div>
+		{:else if tab === 'inventario'}
+			<div class="col-span-full"><LoansCard person={p.id} /></div>
+		{:else if tab === 'collaborazioni' && data.staff}
+			<StaffCard {...data.staff} />
 		{:else if tab === 'pagamenti'}
 			<div class="col-span-full">
 				<ChargesCard
@@ -418,7 +430,6 @@
 				/>
 			</div>
 			<TaxSummaryCard person={p.id} />
-			<LoansCard person={p.id} />
 			<PayeeCard person={p.id} />
 		{:else if tab === 'documenti'}
 			<DocumentsCard personId={p.id} documents={data.documents} />

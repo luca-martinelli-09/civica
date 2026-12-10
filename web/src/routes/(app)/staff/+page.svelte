@@ -7,7 +7,6 @@
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
-	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -19,6 +18,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import Records from './records.svelte';
+	import { classLabel, rateLabel, type Rate } from './staff.js';
 	import type { PageProps } from './$types';
 
 	/** Collaboratori: incarichi, lettere, compensi dal registro e bonifici. */
@@ -28,61 +28,6 @@
 	const failed = (e: unknown) =>
 		e instanceof ApiError ? [e.message, e.detail].filter(Boolean).join(' · ') : m.error_internal();
 	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
-	const classes: [string, () => string][] = [
-		['sport_work', m.staff_sport_work],
-		['volunteer', m.staff_volunteer],
-		['occasional', m.staff_occasional],
-		['employee', m.staff_employee],
-		['vat', m.staff_vat]
-	];
-	const classLabel = (c: string) => classes.find(([k]) => k === c)?.[1]() ?? c;
-	type Rate = { kind?: string; amount_cents?: number } | null;
-	const rateLabel = (r: Rate) =>
-		!r?.kind
-			? '—'
-			: `${money(r.amount_cents ?? 0)} ${r.kind === 'hourly' ? m.staff_per_hour() : r.kind === 'per_lesson' ? m.staff_per_lesson() : m.staff_flat()}`;
-
-	// incarico
-	let open = $state(false);
-	let person = $state<Schemas['PersonRow'] | null>(null);
-	let form = $state({
-		section: '',
-		class: 'sport_work',
-		role: '',
-		from: '',
-		to: '',
-		kind: 'hourly',
-		euros: 0
-	});
-	function startNew() {
-		person = null;
-		form = {
-			section: data.structure.units[0]?.id ?? '',
-			class: 'sport_work',
-			role: data.roles[0]?.code ?? '',
-			from: new Date().toLocaleDateString('sv'),
-			to: '',
-			kind: 'hourly',
-			euros: 0
-		};
-		open = true;
-	}
-	const create = () =>
-		api('/engagements', {
-			method: 'POST',
-			body: {
-				person_id: person?.id ?? '',
-				section_id: form.section,
-				classification: form.class,
-				role: form.role,
-				valid_from: form.from,
-				valid_to: form.to || null,
-				rate: (form.kind
-					? { kind: form.kind, amount_cents: Math.round(form.euros * 100) }
-					: null) as Schemas['EngagementInput']['rate'],
-				note: null
-			} satisfies Schemas['EngagementInput']
-		});
 	async function letter(e: Schemas['Engagement']) {
 		error = null;
 		try {
@@ -150,8 +95,12 @@
 
 <svelte:head><title>{m.staff_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader title={m.staff_title()} description={m.staff_description()}>
-	<Button onclick={startNew}>
+<PageHeader
+	title={m.staff_title()}
+	count={data.engagements.length}
+	description={m.staff_description()}
+>
+	<Button href={resolve('/(app)/staff/nuovo')}>
 		<PlusIcon data-icon="inline-start" />
 		{m.staff_new()}
 	</Button>
@@ -159,7 +108,7 @@
 
 {#if error}<ErrorAlert message={error} />{/if}
 
-<div class="flex max-w-6xl flex-col gap-4">
+<div class="flex flex-col gap-4">
 	<Card.Root>
 		<Card.Header><Card.Title><h2>{m.staff_engagements()}</h2></Card.Title></Card.Header>
 		<Card.Content>
@@ -181,10 +130,13 @@
 						{#each data.engagements as e (e.id)}
 							<Table.Row>
 								<Table.Cell>
+									<!-- eslint-disable svelte/no-navigation-without-resolve -- la sezione è una query sul percorso risolto -->
 									<a
 										class="underline-offset-2 hover:underline"
-										href={resolve('/(app)/persone/[id]', { id: e.person_id })}>{e.person_name}</a
+										href={`${resolve('/(app)/persone/[id]', { id: e.person_id })}?sezione=collaborazioni`}
+										>{e.person_name}</a
 									>
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
 								</Table.Cell>
 								<Table.Cell>
 									<span class="flex flex-col">
@@ -302,67 +254,6 @@
 	coverage={data.coverage}
 	entities={data.structure.legal_entities}
 />
-
-<FormDialog bind:open title={m.staff_new()} onsubmit={create}>
-	<Field.FieldGroup>
-		<PersonPicker id="st-person" label={m.gov_person()} bind:person />
-		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="st-role">{m.staff_role()}</Field.FieldLabel>
-				<Choice
-					id="st-role"
-					items={data.roles.map((r) => ({ value: r.code, label: r.label }))}
-					bind:value={form.role}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="st-class">{m.staff_classification()}</Field.FieldLabel>
-				<Choice
-					id="st-class"
-					items={classes.map(([value, label]) => ({ value, label: label() }))}
-					bind:value={form.class}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="st-section">{m.spaces_section()}</Field.FieldLabel>
-				<Choice
-					id="st-section"
-					items={data.structure.units.map((u) => ({ value: u.id, label: u.name }))}
-					bind:value={form.section}
-				/>
-			</Field.Field>
-			<div class="grid grid-cols-2 gap-2">
-				<Field.Field>
-					<Field.FieldLabel for="st-from">{m.gov_from()}</Field.FieldLabel>
-					<Input id="st-from" type="date" required bind:value={form.from} />
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="st-to">{m.staff_until()}</Field.FieldLabel>
-					<Input id="st-to" type="date" bind:value={form.to} />
-				</Field.Field>
-			</div>
-			<Field.Field>
-				<Field.FieldLabel for="st-kind">{m.staff_rate()}</Field.FieldLabel>
-				<Choice
-					id="st-kind"
-					items={[
-						{ value: 'hourly', label: m.staff_per_hour() },
-						{ value: 'per_lesson', label: m.staff_per_lesson() },
-						{ value: 'flat', label: m.staff_flat() },
-						{ value: '', label: m.staff_unpaid_role() }
-					]}
-					bind:value={form.kind}
-				/>
-			</Field.Field>
-			{#if form.kind}
-				<Field.Field>
-					<Field.FieldLabel for="st-amount">{m.events_amount()} (€)</Field.FieldLabel>
-					<Input id="st-amount" type="number" min="0" step="0.01" bind:value={form.euros} />
-				</Field.Field>
-			{/if}
-		</div>
-	</Field.FieldGroup>
-</FormDialog>
 
 <FormDialog
 	bind:open={payOpen}

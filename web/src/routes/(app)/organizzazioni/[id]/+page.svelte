@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import { page } from '$app/state';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PhotoField from '#lib/components/app/photo-field.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -8,11 +10,20 @@
 	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import ContactLogCard from './contact-log-card.svelte';
+	import InvoicesCard from './invoices-card.svelte';
 	import RelationsCard from './relations-card.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const o = $derived(data.organization);
+	const tabs = [
+		{ id: 'panoramica', label: m.person_tab_overview() },
+		{ id: 'fatture', label: m.orgs_invoices() },
+		{ id: 'attivita', label: m.org_tab_activity() }
+	];
+	const tab = $derived(
+		tabs.find((t) => t.id === page.url.searchParams.get('sezione'))?.id ?? 'panoramica'
+	);
 
 	const identity = $derived(
 		[
@@ -28,74 +39,94 @@
 	<title>{o.name} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-col gap-1">
-	<Button variant="link" class="self-start px-0" href={resolve('/(app)/organizzazioni')}>
-		<ArrowLeftIcon data-icon="inline-start" />
-		{m.nav_organizations()}
+<PageHeader
+	back={{ href: resolve('/(app)/organizzazioni'), label: m.nav_organizations() }}
+	title={o.name}
+	description={o.kind ?? undefined}
+>
+	<Button
+		variant="outline"
+		href={resolve('/(app)/organizzazioni/[id]/modifica', { id: o.id ?? '' })}
+	>
+		<PencilIcon data-icon="inline-start" />
+		{m.edit()}
 	</Button>
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{o.name}</h1>
-	{#if o.kind}<div class="text-muted-foreground">{o.kind}</div>{/if}
-</header>
+</PageHeader>
 
-<PhotoField subject={o} path="/organizations/{o.id}/photo" />
+<nav aria-label={m.person_tabs()} class="flex flex-wrap items-center gap-1 border-b pb-2">
+	{#each tabs as t (t.id)}
+		<Button
+			size="sm"
+			variant={tab === t.id ? 'secondary' : 'ghost'}
+			href={`?sezione=${t.id}`}
+			aria-current={tab === t.id ? 'page' : undefined}
+			data-sveltekit-noscroll
+			data-sveltekit-replacestate
+		>
+			{t.label}
+		</Button>
+	{/each}
+</nav>
 
-<div class="grid max-w-4xl gap-4 md:grid-cols-2">
-	{#if identity.length > 0}
-		<Card.Root class="md:col-span-2">
-			<Card.Header><Card.Title><h2>{m.person_section_identity()}</h2></Card.Title></Card.Header>
-			<Card.Content>
-				<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-					{#each identity as [label, value] (label)}
-						<dt class="text-muted-foreground">{label}</dt>
-						<dd>{value}</dd>
-					{/each}
-				</dl>
+<div class="grid items-start gap-4 xl:grid-cols-2">
+	{#if tab === 'panoramica'}
+		<Card.Root class="col-span-full">
+			<Card.Content class="grid gap-6 lg:grid-cols-3">
+				<div class="lg:col-span-3">
+					<PhotoField subject={o} path="/organizations/{o.id}/photo" />
+				</div>
+				{#if identity.length > 0}
+					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm lg:col-span-3">
+						{#each identity as [label, value] (label)}
+							<dt class="text-muted-foreground">{label}</dt>
+							<dd>{value}</dd>
+						{/each}
+					</dl>
+				{/if}
 			</Card.Content>
 		</Card.Root>
-	{/if}
-	<div class="md:col-span-2">
 		<ContactPointsCard owner={{ organization_id: o.id ?? '' }} points={data.points} />
-	</div>
-	<div class="md:col-span-2">
 		<RelationsCard organization={o} relations={data.relations} />
-	</div>
-	<div class="md:col-span-2">
-		<ContactLogCard organization={o} logs={data.logs} />
-	</div>
-	{#if data.practices.length > 0}
-		<Card.Root class="md:col-span-2">
-			<Card.Header><Card.Title><h2>{m.orgs_practices()}</h2></Card.Title></Card.Header>
-			<Card.Content>
-				<ul class="flex flex-col divide-y rounded-md border">
-					{#each data.practices as p (p.id)}
-						<li class="flex flex-wrap items-center gap-2 px-3 py-2">
-							<span class="flex-1 font-medium">{p.title}</span>
-							<Badge variant="secondary">{p.type_name}</Badge>
-							<Badge variant="outline">{p.state}</Badge>
-						</li>
-					{/each}
-				</ul>
-			</Card.Content>
-		</Card.Root>
-	{/if}
-	{#if data.tasks.length > 0}
-		<Card.Root class="md:col-span-2">
-			<Card.Header><Card.Title><h2>{m.orgs_tasks()}</h2></Card.Title></Card.Header>
-			<Card.Content>
-				<ul class="flex flex-col divide-y rounded-md border">
-					{#each data.tasks as t (t.id)}
-						<li
-							class="flex flex-wrap items-center gap-2 px-3 py-2"
-							class:opacity-60={t.category === 'closed'}
-						>
-							<span class="flex-1 font-medium">{t.title}</span>
-							{#if t.project_name}<span class="text-xs text-muted-foreground">{t.project_name}</span
-								>{/if}
-							<Badge variant={t.overdue ? 'destructive' : 'outline'}>{t.status_name}</Badge>
-						</li>
-					{/each}
-				</ul>
-			</Card.Content>
-		</Card.Root>
+	{:else if tab === 'fatture'}
+		<div class="col-span-full"><InvoicesCard organization={o} entities={data.entities} /></div>
+	{:else if tab === 'attivita'}
+		<div class="col-span-full"><ContactLogCard organization={o} logs={data.logs} /></div>
+		{#if data.practices.length > 0}
+			<Card.Root>
+				<Card.Header><Card.Title><h2>{m.orgs_practices()}</h2></Card.Title></Card.Header>
+				<Card.Content>
+					<ul class="flex flex-col divide-y rounded-md border">
+						{#each data.practices as p (p.id)}
+							<li class="flex flex-wrap items-center gap-2 px-3 py-2">
+								<span class="flex-1 font-medium">{p.title}</span>
+								<Badge variant="secondary">{p.type_name}</Badge>
+								<Badge variant="outline">{p.state}</Badge>
+							</li>
+						{/each}
+					</ul>
+				</Card.Content>
+			</Card.Root>
+		{/if}
+		{#if data.tasks.length > 0}
+			<Card.Root>
+				<Card.Header><Card.Title><h2>{m.orgs_tasks()}</h2></Card.Title></Card.Header>
+				<Card.Content>
+					<ul class="flex flex-col divide-y rounded-md border">
+						{#each data.tasks as t (t.id)}
+							<li
+								class="flex flex-wrap items-center gap-2 px-3 py-2"
+								class:opacity-60={t.category === 'closed'}
+							>
+								<span class="flex-1 font-medium">{t.title}</span>
+								{#if t.project_name}<span class="text-xs text-muted-foreground"
+										>{t.project_name}</span
+									>{/if}
+								<Badge variant={t.overdue ? 'destructive' : 'outline'}>{t.status_name}</Badge>
+							</li>
+						{/each}
+					</ul>
+				</Card.Content>
+			</Card.Root>
+		{/if}
 	{/if}
 </div>

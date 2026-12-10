@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BackLink from '#lib/components/app/back-link.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import { invalidateAll } from '$app/navigation';
@@ -17,7 +18,6 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
-	import AssetDialog from '../asset-dialog.svelte';
 	import FilesCard from './files-card.svelte';
 	import type { PageProps } from './$types';
 
@@ -52,7 +52,6 @@
 			})
 	);
 
-	let editOpen = $state(false);
 	let loanOpen = $state(false);
 	let returnOpen = $state(false);
 	const current = $derived(data.detail.loans.find((l) => !l.returned_on));
@@ -155,14 +154,13 @@
 	);
 </script>
 
+<!-- eslint-disable svelte/no-navigation-without-resolve -- le schede vengono da resolve(), più la sezione -->
+
 <svelte:head><title>{a.code} · {m.app_name()}</title></svelte:head>
 
 <header class="flex flex-wrap items-end justify-between gap-3">
 	<div class="flex flex-col gap-1">
-		<a
-			class="text-sm text-muted-foreground underline-offset-2 hover:underline"
-			href={resolve('/(app)/inventario')}>{m.inventory_title()}</a
-		>
+		<BackLink href={resolve('/(app)/inventario')} label={m.inventory_title()} />
 		<h1
 			class="flex flex-wrap items-center gap-3 text-2xl leading-tight font-semibold tracking-tight"
 		>
@@ -172,7 +170,7 @@
 		<p class="font-mono text-muted-foreground">{a.code}</p>
 	</div>
 	<div class="flex flex-wrap gap-2">
-		<Button variant="outline" onclick={() => (editOpen = true)}>
+		<Button variant="outline" href={resolve('/(app)/inventario/[id]/modifica', { id: a.id })}>
 			<PencilIcon data-icon="inline-start" />
 			{m.inventory_edit()}
 		</Button>
@@ -182,7 +180,7 @@
 	</div>
 </header>
 
-<div class="grid max-w-6xl gap-4 lg:grid-cols-[2fr_1fr]">
+<div class="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
 	<Card.Root>
 		<Card.Header><Card.Title><h2>{m.inventory_data()}</h2></Card.Title></Card.Header>
 		<Card.Content>
@@ -196,7 +194,8 @@
 					{#if a.holder_person_id}
 						<a
 							class="underline-offset-2 hover:underline"
-							href={resolve('/(app)/persone/[id]', { id: a.holder_person_id })}>{a.holder_name}</a
+							href={`${resolve('/(app)/persone/[id]', { id: a.holder_person_id })}?sezione=inventario`}
+							>{a.holder_name}</a
 						>
 					{:else}
 						{a.holder_name ?? '—'}
@@ -364,16 +363,6 @@
 		</Card.Content>
 	</Card.Root>
 </div>
-
-<AssetDialog
-	bind:open={editOpen}
-	asset={a}
-	categories={data.categories}
-	fieldGroups={data.fieldGroups}
-	lists={data.lists}
-	options={data.options}
-	structure={data.structure}
-/>
 
 <FormDialog bind:open={maintOpen} title={m.inventory_maintenance_add()} onsubmit={saveMaintenance}>
 	<Field.FieldGroup>

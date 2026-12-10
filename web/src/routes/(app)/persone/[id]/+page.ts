@@ -88,7 +88,21 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 				if (e instanceof ApiError && e.status === 403) return null;
 				throw e;
 			});
+	// incarichi, compensi e rimborsi: senza il modulo o il permesso la sezione non c'è
+	const staff = me.hidden_modules.includes('staff')
+		? null
+		: await Promise.all([
+				api<Schemas['Engagement'][]>(`/engagements?person_id=${params.id}`, { fetch }),
+				api<Schemas['Compensation'][]>(`/compensations?person_id=${params.id}`, { fetch }),
+				api<Schemas['ExpenseClaim'][]>(`/expense-claims?person_id=${params.id}`, { fetch })
+			])
+				.then(([engagements, compensations, claims]) => ({ engagements, compensations, claims }))
+				.catch((e) => {
+					if (e instanceof ApiError && e.status === 403) return null;
+					throw e;
+				});
 	return {
+		staff,
 		bookings,
 		passes,
 		membership,
