@@ -50,6 +50,7 @@
 	import RelationshipsCard from './relationships-card.svelte';
 	import MembershipCard from './membership-card.svelte';
 	import InvoicesCard from '#lib/components/party/invoices-card.svelte';
+	import { currentTabInView } from '#lib/tabs.svelte.js';
 	import BookingsCard from './bookings-card.svelte';
 	import PassesCard from './passes-card.svelte';
 	import TasksCard from './tasks-card.svelte';
@@ -347,10 +348,10 @@
 		onsubmit={moveToTrash}
 	/>
 
-	<!-- sul telefono le sezioni scorrono di lato invece di andare a capo su più righe -->
 	<nav
 		aria-label={m.person_tabs()}
-		class="-mx-4 flex items-center gap-1 overflow-x-auto border-b px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+		class="tabs-scroll flex flex-wrap items-center gap-1 border-b pb-2"
+		{@attach currentTabInView}
 	>
 		{#each tabs as t (t.id)}
 			<Button

@@ -30,7 +30,8 @@
 	import { currentTheme, followSystem, setTheme, type Theme } from '#lib/theme.js';
 	import { onMount } from 'svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
-	import GlobalSearch from './global-search.svelte';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import { searchDialog } from '#lib/search-dialog.svelte.js';
 	import NotificationBell from './notification-bell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { menuGroups, SETTINGS, sections, visibleTabs } from '#lib/modules.js';
@@ -194,7 +195,21 @@
 				{#if group.label}<Sidebar.GroupLabel>{group.label()}</Sidebar.GroupLabel>{/if}
 				<Sidebar.GroupContent>
 					<Sidebar.Menu>
-						{#if g === 0}<Sidebar.MenuItem><GlobalSearch /></Sidebar.MenuItem>{/if}
+						{#if g === 0}
+							<Sidebar.MenuItem>
+								<Sidebar.MenuButton
+									onclick={() => {
+										sidebar.setOpenMobile(false);
+										searchDialog.open = true;
+									}}
+									class="text-muted-foreground"
+								>
+									<SearchIcon />
+									<span>{m.search_open()}</span>
+									<kbd class="ml-auto hidden text-xs md:inline">Ctrl K</kbd>
+								</Sidebar.MenuButton>
+							</Sidebar.MenuItem>
+						{/if}
 						{#each group.items as item (item.key)}
 							{@render entry(item)}
 						{/each}

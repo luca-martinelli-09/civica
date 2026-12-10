@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { currentTabInView } from '#lib/tabs.svelte.js';
 	import { page } from '$app/state';
 	import { Button } from '#lib/components/ui/button/index.js';
 
@@ -30,7 +31,11 @@
 	};
 </script>
 
-<nav aria-label={label} class="flex flex-wrap items-center gap-1 border-b pb-2">
+<nav
+	aria-label={label}
+	class="tabs-scroll flex flex-wrap items-center gap-1 border-b pb-2"
+	{@attach currentTabInView}
+>
 	{#each tabs as t (t.id)}
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- la pagina corrente, con un'altra sezione -->
 		<Button

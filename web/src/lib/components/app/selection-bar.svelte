@@ -46,13 +46,18 @@
 		aria-label={label}
 		transition:fly={{ y: 16, duration: 150 }}
 		class={cn(
-			'fixed bottom-6 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-xl border bg-popover py-2 pr-2 pl-4 text-popover-foreground shadow-lg',
+			// sul telefono occupa la larghezza, con le azioni che scorrono di lato invece di impilarsi
+			'fixed inset-x-4 bottom-4 z-40 flex items-center gap-2 rounded-xl border bg-popover py-2 pr-2 pl-4 text-popover-foreground shadow-lg sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:flex-wrap',
 			sidebar.open && 'md:left-[calc(50%+var(--sidebar-width)/2)]'
 		)}
 	>
-		<span class="text-sm font-medium tabular-nums">{label}</span>
-		<span class="mx-1 h-5 w-px bg-border" aria-hidden="true"></span>
-		{@render children()}
+		<span class="shrink-0 text-sm font-medium tabular-nums">{label}</span>
+		<span class="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden="true"></span>
+		<div
+			class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible"
+		>
+			{@render children()}
+		</div>
 		<Button size="icon-sm" variant="ghost" aria-label={m.selection_clear()} onclick={onclear}>
 			<XIcon />
 		</Button>

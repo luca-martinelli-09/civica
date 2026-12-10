@@ -1,6 +1,10 @@
 <script lang="ts">
 	import LifeBuoyIcon from '@lucide/svelte/icons/life-buoy';
 	import LockIcon from '@lucide/svelte/icons/lock';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import GlobalSearch from '#lib/components/app/global-search.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { searchDialog } from '#lib/search-dialog.svelte.js';
 	import AppSidebar from '#lib/components/app/app-sidebar.svelte';
 	import SectionTabs from '#lib/components/app/section-tabs.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -8,7 +12,7 @@
 	import { applyAccountLanguage } from '#lib/language.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { afterNavigate } from '$app/navigation';
-	import { navigating } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -42,7 +46,19 @@
 		{#if !data.me.two_factor_setup_required}
 			<header class="flex h-12 shrink-0 items-center gap-2 border-b px-4 md:hidden">
 				<Sidebar.Trigger aria-label={m.nav_menu()} />
+				<span class="min-w-0 flex-1 truncate text-sm font-medium"
+					>{page.data.site?.name || data.me.tenant_slug}</span
+				>
+				<Button
+					variant="ghost"
+					size="icon"
+					aria-label={m.search_open()}
+					onclick={() => (searchDialog.open = true)}
+				>
+					<SearchIcon />
+				</Button>
 			</header>
+			<GlobalSearch />
 		{/if}
 		<div id="contenuto" tabindex="-1" class="flex flex-1 flex-col gap-6 p-4 outline-none sm:p-6">
 			{#if data.me.read_only}

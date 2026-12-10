@@ -4,6 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { sections, visibleTabs } from '#lib/modules.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { currentTabInView } from '#lib/tabs.svelte.js';
 
 	/** Le pagine di una voce del menu come schede: solo quelle dei moduli accesi, le avanzate in fondo. */
 	let { hidden }: { hidden: string[] } = $props();
@@ -24,12 +25,18 @@
 {/snippet}
 
 {#if section && tabs.length > 1}
-	<nav aria-label={section.label()} class="-mb-2 flex flex-wrap items-center gap-1 border-b pb-2">
+	<nav
+		aria-label={section.label()}
+		class="tabs-scroll -mb-2 flex flex-wrap items-center gap-1 border-b pb-2"
+		{@attach currentTabInView}
+	>
 		{#each tabs.filter((t) => !t.advanced) as t (t.route)}
 			{@render tab(t.route, t.label())}
 		{/each}
 		{#if tabs.some((t) => t.advanced)}
-			<span class="ml-2 px-2 text-xs font-medium text-muted-foreground">{m.nav_advanced()}</span>
+			<span class="ml-2 px-2 text-xs font-medium whitespace-nowrap text-muted-foreground"
+				>{m.nav_advanced()}</span
+			>
 			{#each tabs.filter((t) => t.advanced) as t (t.route)}
 				{@render tab(t.route, t.label())}
 			{/each}

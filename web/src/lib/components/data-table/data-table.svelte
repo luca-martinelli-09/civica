@@ -189,8 +189,14 @@
 							class={rowHref ? 'cursor-pointer hover:bg-primary/5' : undefined}
 							onclick={(event) => openRow(event, row)}
 						>
-							{#each columns as column (column.key)}
-								<Table.Cell class={column.wide ? 'hidden md:table-cell' : undefined}>
+							{#each columns as column, i (column.key)}
+								<!-- sul telefono la prima colonna va a capo invece di spingere le altre fuori -->
+								<Table.Cell
+									class={[
+										column.wide && 'hidden md:table-cell',
+										i === 0 && 'whitespace-normal sm:whitespace-nowrap'
+									]}
+								>
 									{@render cell(row, column)}
 								</Table.Cell>
 							{/each}

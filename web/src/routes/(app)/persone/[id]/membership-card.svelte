@@ -327,10 +327,10 @@
 						<Table.Header>
 							<Table.Row>
 								<Table.Head>{m.ms_col_period()}</Table.Head>
-								<Table.Head>{m.ms_col_paid_on()}</Table.Head>
+								<Table.Head class="hidden sm:table-cell">{m.ms_col_paid_on()}</Table.Head>
 								<Table.Head class="text-right">{m.ms_col_amount()}</Table.Head>
-								<Table.Head>{m.ms_col_method()}</Table.Head>
-								<Table.Head>{m.ms_col_payment()}</Table.Head>
+								<Table.Head class="hidden lg:table-cell">{m.ms_col_method()}</Table.Head>
+								<Table.Head class="hidden lg:table-cell">{m.ms_col_payment()}</Table.Head>
 								<Table.Head class="w-10"><span class="sr-only">{m.person_more()}</span></Table.Head>
 							</Table.Row>
 						</Table.Header>
@@ -340,7 +340,9 @@
 									<Table.Cell class="tabular-nums"
 										>{date(p.starts_on)} – {date(p.ends_on)}</Table.Cell
 									>
-									<Table.Cell class="tabular-nums">{p.paid_on ? date(p.paid_on) : '—'}</Table.Cell>
+									<Table.Cell class="hidden tabular-nums sm:table-cell"
+										>{p.paid_on ? date(p.paid_on) : '—'}</Table.Cell
+									>
 									<Table.Cell class="text-right tabular-nums">
 										{#if p.paid_cents}{euros(p.paid_cents)}
 										{:else if p.amount_cents}<span class="text-muted-foreground"
@@ -348,8 +350,10 @@
 											>
 										{:else}—{/if}
 									</Table.Cell>
-									<Table.Cell>{p.method ? methodName(p.method) : '—'}</Table.Cell>
-									<Table.Cell>
+									<Table.Cell class="hidden lg:table-cell"
+										>{p.method ? methodName(p.method) : '—'}</Table.Cell
+									>
+									<Table.Cell class="hidden lg:table-cell">
 										{#if p.payment_id}
 											<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
 											<a
@@ -400,9 +404,11 @@
 						</Table.Body>
 						<Table.Footer>
 							<Table.Row>
-								<Table.Cell colspan={2}>{m.ms_total_paid()}</Table.Cell>
+								<Table.Cell>{m.ms_total_paid()}</Table.Cell>
+								<Table.Cell class="hidden sm:table-cell"></Table.Cell>
 								<Table.Cell class="text-right tabular-nums">{euros(totalPaid)}</Table.Cell>
-								<Table.Cell colspan={3}></Table.Cell>
+								<Table.Cell colspan={2} class="hidden lg:table-cell"></Table.Cell>
+								<Table.Cell></Table.Cell>
 							</Table.Row>
 						</Table.Footer>
 					</Table.Root>

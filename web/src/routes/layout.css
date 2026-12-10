@@ -147,6 +147,10 @@
 	body {
 		@apply bg-background text-foreground;
 	}
+	/* una cella di griglia non si allarga oltre lo schermo per una riga lunga: va a capo o scorre */
+	:where(.grid) > * {
+		min-width: 0;
+	}
 	/* anello del focus a colore pieno, staccato dal controllo */
 	:focus-visible {
 		outline-offset: 2px;
@@ -255,6 +259,28 @@
 		}
 		& > [data-slot='field-label'] {
 			align-self: end;
+		}
+	}
+}
+
+/* schede in fila: sul telefono e sul tablet scorrono di lato, senza barra e sfumate ai bordi, invece
+   di andare a capo su più righe */
+@media (width < 64rem) {
+	.tabs-scroll {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+		margin-inline: -1rem;
+		padding-inline: 1rem;
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			#000 1rem,
+			#000 calc(100% - 1.5rem),
+			transparent
+		);
+		& > * {
+			flex-shrink: 0;
 		}
 	}
 }

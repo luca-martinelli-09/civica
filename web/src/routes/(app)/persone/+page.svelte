@@ -120,7 +120,7 @@
 		{:else if column.key === 'tax_code'}
 			{#if person.tax_code}<Chip tone="muted" class="font-mono">{person.tax_code}</Chip>{/if}
 		{:else if column.key === 'contacts'}
-			<span class="flex flex-col leading-tight">
+			<span class="flex max-w-[45vw] min-w-0 flex-col leading-tight sm:max-w-72">
 				{#if person.email}<span class="truncate">{person.email}</span>{/if}
 				{#if person.phone}<span class="text-xs text-muted-foreground">{person.phone}</span>{/if}
 			</span>

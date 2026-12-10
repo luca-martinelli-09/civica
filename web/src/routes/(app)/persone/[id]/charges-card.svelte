@@ -359,8 +359,9 @@
 				<div class="flex flex-col gap-1 text-xs">
 					<span class="font-medium text-foreground">{m.payments_title()}</span>
 					{#each payments as p (p.id)}
-						<div class="flex items-center justify-between gap-2 text-muted-foreground">
-							<span class="flex-1">
+						<!-- sul telefono la descrizione su una riga, le azioni sotto -->
+						<div class="flex flex-wrap items-center gap-x-2 text-muted-foreground">
+							<span class="min-w-0 flex-1 basis-full lg:basis-0">
 								{p.received_on ? date(p.received_on) : ''} · {methodLabels[p.method]?.() ??
 									p.method}
 								{#if p.provider}· {providers[p.provider] ?? p.provider}{/if}
@@ -451,7 +452,7 @@
 									{m.refund_action({ amount: money(p.available_cents) })}
 								</Button>
 							{/if}
-							<span class="tabular-nums">{money(p.amount_cents)}</span>
+							<span class="ml-auto tabular-nums">{money(p.amount_cents)}</span>
 						</div>
 					{/each}
 				</div>

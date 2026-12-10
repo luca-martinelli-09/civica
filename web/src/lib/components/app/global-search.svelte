@@ -2,16 +2,16 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Building2Icon from '@lucide/svelte/icons/building-2';
-	import SearchIcon from '@lucide/svelte/icons/search';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import { api, type Schemas } from '#lib/api.js';
 	import * as Command from '#lib/components/ui/command/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { searchDialog } from '#lib/search-dialog.svelte.js';
 
-	/** Ricerca globale (Ctrl/⌘+K): la fa il server, filtrata dai permessi dell'operatore. */
-	let open = $state(false);
+	/** Ricerca globale (Ctrl/⌘+K): la fa il server, filtrata dai permessi dell'operatore. Montata una
+	 * volta nel layout, perché sul telefono il menu laterale non è sempre presente. */
 	let query = $state('');
 	let results = $state<Schemas['PersonRow'][]>([]);
 	let organizations = $state<Schemas['PartyRow'][]>([]);
@@ -21,7 +21,7 @@
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
 			e.preventDefault();
-			open = !open;
+			searchDialog.open = !searchDialog.open;
 		}
 	}
 
@@ -43,7 +43,7 @@
 	}
 
 	function pick(href: string) {
-		open = false;
+		searchDialog.open = false;
 		query = '';
 		results = [];
 		organizations = [];
@@ -57,15 +57,10 @@
 
 <svelte:window {onkeydown} />
 
-<Sidebar.MenuButton onclick={() => (open = true)} class="text-muted-foreground">
-	<SearchIcon />
-	<span>{m.search_open()}</span>
-	<kbd class="ml-auto text-xs">Ctrl K</kbd>
-</Sidebar.MenuButton>
-
 <Command.Dialog
-	bind:open
+	bind:open={searchDialog.open}
 	shouldFilter={false}
+	class="top-4 sm:top-1/3"
 	title={m.search_open()}
 	description={m.search_placeholder()}
 >

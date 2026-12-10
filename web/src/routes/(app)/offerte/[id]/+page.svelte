@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { currentTabInView } from '#lib/tabs.svelte.js';
 	import { resolve } from '$app/paths';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import { page } from '$app/state';
@@ -58,7 +59,11 @@
 	</Button>
 </header>
 
-<nav aria-label={m.person_tabs()} class="flex flex-wrap items-center gap-1 border-b pb-2">
+<nav
+	aria-label={m.person_tabs()}
+	class="tabs-scroll flex flex-wrap items-center gap-1 border-b pb-2"
+	{@attach currentTabInView}
+>
 	{#each tabs as t (t.id)}
 		<Button
 			size="sm"
