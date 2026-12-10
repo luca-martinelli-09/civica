@@ -280,17 +280,12 @@
 				</ul>
 			{/if}
 
-			<div class="flex flex-wrap items-center gap-2">
-				<Button type="submit" disabled={busy || archived}>
-					{#if busy}<Spinner data-icon="inline-start" />{/if}
-					{m.save()}
-				</Button>
-				<Button type="button" variant="ghost" onclick={() => (target = null)}>{m.cancel()}</Button>
+			<div class="flex flex-wrap items-center justify-end gap-2">
 				{#if !isNew}
 					<Button
 						type="button"
 						variant="ghost"
-						class="ml-auto text-destructive"
+						class="mr-auto text-destructive"
 						disabled={busy || archived}
 						onclick={remove}
 					>
@@ -298,6 +293,11 @@
 						{m.tasks_delete()}
 					</Button>
 				{/if}
+				<Button type="button" variant="ghost" onclick={() => (target = null)}>{m.cancel()}</Button>
+				<Button type="submit" disabled={busy || archived}>
+					{#if busy}<Spinner data-icon="inline-start" />{/if}
+					{m.save()}
+				</Button>
 			</div>
 		</form>
 

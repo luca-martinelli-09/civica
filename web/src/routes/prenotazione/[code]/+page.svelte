@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -50,11 +51,11 @@
 			busy = false;
 		}
 	}
-	const cancel = () =>
-		run(async () => {
-			if (!confirm(m.manage_booking_cancel_confirm())) return;
-			b = await api<Schemas['ManagedBooking']>(signed('cancel'), { method: 'POST' });
-		});
+	// conferma nella finestra dell'app, con l'errore dentro
+	let cancelling = $state(false);
+	const cancel = async () => {
+		b = await api<Schemas['ManagedBooking']>(signed('cancel'), { method: 'POST' });
+	};
 	const claim = () =>
 		run(async () => {
 			b = await api<Schemas['ManagedBooking']>(signed('claim'), { method: 'POST' });
@@ -208,7 +209,7 @@
 						</Button>
 					{/if}
 					{#if b.can_cancel}
-						<Button variant="outline" disabled={busy} onclick={cancel}>
+						<Button variant="outline" disabled={busy} onclick={() => (cancelling = true)}>
 							{m.manage_booking_cancel()}
 						</Button>
 					{/if}
@@ -217,3 +218,12 @@
 		</Card.Root>
 	</main>
 </div>
+
+<FormDialog
+	bind:open={cancelling}
+	title={m.manage_booking_cancel_confirm()}
+	submitLabel={m.manage_booking_cancel()}
+	cancelLabel={m.close()}
+	destructive
+	onsubmit={cancel}
+/>
