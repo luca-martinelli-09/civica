@@ -49,7 +49,7 @@
 <svelte:window {onkeydown} />
 
 <header class="flex items-center gap-3">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.nav_people()}</h1>
+	<h1 class="type-page">{m.nav_people()}</h1>
 	<Chip tone="muted" class="tabular-nums">{data.people.total}</Chip>
 </header>
 

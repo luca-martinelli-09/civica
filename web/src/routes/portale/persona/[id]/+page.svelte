@@ -53,7 +53,7 @@
 
 <svelte:head><title>{d.person.first_name} {d.person.last_name}</title></svelte:head>
 
-<h1 class="text-2xl font-[650] tracking-[-0.02em]">{d.person.first_name} {d.person.last_name}</h1>
+<h1 class="type-page">{d.person.first_name} {d.person.last_name}</h1>
 
 <PhotoField subject={d.person} path="/portal/people/{d.person.id}/photo" />
 

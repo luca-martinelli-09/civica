@@ -59,7 +59,7 @@
 
 <header class="flex flex-col gap-2">
 	<BackLink href={resolve('/(app)/registro')} label={m.register_title()} />
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.teaching_title()}</h1>
+	<h1 class="type-page">{m.teaching_title()}</h1>
 	<p class="max-w-3xl text-sm text-muted-foreground">{m.teaching_description()}</p>
 </header>
 

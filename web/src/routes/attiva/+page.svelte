@@ -84,7 +84,7 @@
 <div class="min-h-dvh bg-background">
 	<main class="mx-auto flex max-w-xl flex-col gap-6 px-4 py-10">
 		<header class="flex flex-col gap-1">
-			<h1 class="text-2xl font-[650] tracking-[-0.02em]">{m.signup_title()}</h1>
+			<h1 class="type-page">{m.signup_title()}</h1>
 			<p class="text-muted-foreground">{m.signup_description()}</p>
 		</header>
 		{#if done}

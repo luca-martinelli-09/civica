@@ -38,7 +38,7 @@
 </svelte:head>
 
 <header class="flex flex-col gap-1">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.dup_title()}</h1>
+	<h1 class="type-page">{m.dup_title()}</h1>
 	<p class="max-w-3xl text-sm text-muted-foreground">{m.dup_description()}</p>
 </header>
 

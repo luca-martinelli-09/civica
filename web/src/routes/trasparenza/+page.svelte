@@ -35,7 +35,7 @@
 	<main class="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
 		<header class="flex flex-wrap items-end justify-between gap-3">
 			<div class="flex flex-col gap-1">
-				<h1 class="text-2xl font-[650] tracking-[-0.02em]">{m.transparency_title()}</h1>
+				<h1 class="type-page">{m.transparency_title()}</h1>
 				<p class="text-muted-foreground">{m.transparency_description({ name: data.site.name })}</p>
 			</div>
 			<Field.Field class="w-32">
@@ -52,7 +52,7 @@
 		{#each data.page.entities as e (e.name)}
 			<section class="flex flex-col gap-4">
 				{#if data.page.entities.length > 1 || e.name !== data.site.name}
-					<h2 class="text-lg font-[650]">
+					<h2 class="type-section">
 						{e.name}
 						{#if e.tax_code}<span class="font-normal text-muted-foreground">
 								· {m.transparency_tax_code({ code: e.tax_code })}</span

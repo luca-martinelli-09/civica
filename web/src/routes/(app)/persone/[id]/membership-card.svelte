@@ -121,7 +121,7 @@
 		<Card.Title>
 			<h2>
 				{member.type_name ?? m.members_title()} · {m.members_number()}
-				<span class="font-mono">{member.member_number}</span>
+				<span class="tabular-nums">{member.member_number}</span>
 			</h2>
 		</Card.Title>
 		<Card.Description class="flex flex-wrap items-center gap-2">
@@ -144,7 +144,7 @@
 	{#if detail}
 		<Card.Content class="grid items-start gap-6 lg:grid-cols-3">
 			<section class="flex flex-col gap-3">
-				<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+				<h3 class="text-sm font-semibold">
 					{m.members_periods()}
 				</h3>
 				{#if detail.periods.length === 0}
@@ -197,7 +197,7 @@
 
 			{#if detail.can_edit_number || (manual.length > 0 && !detail.member.ended_on)}
 				<section class="flex flex-col gap-3">
-					<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+					<h3 class="text-sm font-semibold">
 						{m.members_set_status()}
 					</h3>
 					{#if detail.can_edit_number}
@@ -245,7 +245,7 @@
 			{/if}
 
 			<section class="flex flex-col gap-3">
-				<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+				<h3 class="text-sm font-semibold">
 					{m.members_history()}
 				</h3>
 				{#if detail.history.length === 0}<p class="text-sm text-muted-foreground">—</p>{/if}

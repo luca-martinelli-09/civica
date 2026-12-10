@@ -130,7 +130,7 @@
 <svelte:head><title>{m.booking_title()}</title></svelte:head>
 
 <header class="flex flex-col gap-1">
-	<h1 class="text-2xl font-[650] tracking-[-0.02em]">{m.booking_title()}</h1>
+	<h1 class="type-page">{m.booking_title()}</h1>
 	<p class="text-muted-foreground">{m.booking_description()}</p>
 </header>
 

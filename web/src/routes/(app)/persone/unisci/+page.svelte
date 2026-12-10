@@ -90,7 +90,7 @@
 </svelte:head>
 
 <header class="flex flex-col gap-1">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.merge_title()}</h1>
+	<h1 class="type-page">{m.merge_title()}</h1>
 	<p class="max-w-3xl text-sm text-muted-foreground">{m.merge_description()}</p>
 </header>
 
@@ -101,12 +101,12 @@
 		<div class="grid grid-cols-[minmax(7rem,auto)_1fr_1fr] items-center gap-x-4 gap-y-2 text-sm">
 			<span></span>
 			<div class="flex flex-col">
-				<span class="text-xs text-muted-foreground uppercase">{m.merge_kept()}</span>
+				<span class="type-label">{m.merge_kept()}</span>
 				<span class="font-medium">{kept.first_name} {kept.last_name}</span>
 			</div>
 			<div class="flex items-start justify-between gap-2">
 				<div class="flex flex-col">
-					<span class="text-xs text-muted-foreground uppercase">{m.merge_merged()}</span>
+					<span class="type-label">{m.merge_merged()}</span>
 					<span class="font-medium">{merged.first_name} {merged.last_name}</span>
 				</div>
 				<Button variant="ghost" size="icon" aria-label={m.merge_swap()} onclick={swap}>

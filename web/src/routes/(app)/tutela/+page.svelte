@@ -92,7 +92,7 @@
 
 {#each data.entities as e (e.legal_entity_id)}
 	<section class="flex flex-col gap-4">
-		{#if data.entities.length > 1}<h2 class="text-lg font-[650]">{e.legal_entity_name}</h2>{/if}
+		{#if data.entities.length > 1}<h2 class="type-section">{e.legal_entity_name}</h2>{/if}
 		<div class="grid gap-4 lg:grid-cols-2">
 			<Card.Root>
 				<Card.Header>

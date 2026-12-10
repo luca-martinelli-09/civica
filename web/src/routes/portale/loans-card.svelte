@@ -73,7 +73,7 @@
 
 {#if loans.length || requests.length || categories.length}
 	<section class="flex flex-col gap-3">
-		<h2 class="text-lg font-[650]">{m.loan_portal_title()}</h2>
+		<h2 class="type-section">{m.loan_portal_title()}</h2>
 		<Card.Root class="py-0">
 			<ul class="flex flex-col divide-y text-sm">
 				{#each loans as l (l.id)}

@@ -165,7 +165,7 @@
 						{/if}
 					</div>
 					{#if spaces.length === 1 && chosen}
-						<h2 class="text-lg font-[650]">{chosen.name}</h2>
+						<h2 class="type-section">{chosen.name}</h2>
 					{/if}
 					{#if chosen?.description || chosen?.location}
 						<p class="text-sm whitespace-pre-line text-muted-foreground">

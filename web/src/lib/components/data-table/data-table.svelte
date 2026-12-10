@@ -141,7 +141,7 @@
 									<Button
 										variant="ghost"
 										size="sm"
-										class="-ml-2 h-7 text-xs font-semibold tracking-wide uppercase"
+										class="-ml-2 h-7 text-xs font-semibold text-muted-foreground"
 										onclick={() => toggleSort(columnSort)}
 									>
 										{column.label}

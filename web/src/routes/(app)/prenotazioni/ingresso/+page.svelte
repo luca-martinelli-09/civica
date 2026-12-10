@@ -53,7 +53,7 @@
 <svelte:head><title>{m.booking_entry()} · {m.app_name()}</title></svelte:head>
 
 <header class="flex flex-col gap-1">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.booking_entry()}</h1>
+	<h1 class="type-page">{m.booking_entry()}</h1>
 	<p class="max-w-3xl text-sm text-muted-foreground">{m.booking_entry_description()}</p>
 </header>
 

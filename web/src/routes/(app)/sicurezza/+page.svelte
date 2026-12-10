@@ -99,7 +99,7 @@
 </svelte:head>
 
 <div class="flex max-w-xl flex-col gap-4">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.security_title()}</h1>
+	<h1 class="type-page">{m.security_title()}</h1>
 
 	{#if data.me.two_factor_setup_required && !recoveryCodes}
 		<Alert.Root>

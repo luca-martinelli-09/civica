@@ -99,7 +99,7 @@
 		</div>
 	</header>
 	<main class="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6">
-		<h1 class="text-2xl font-[650] tracking-[-0.02em]">{m.manage_booking_title()}</h1>
+		<h1 class="type-page">{m.manage_booking_title()}</h1>
 		<Card.Root>
 			<Card.Header>
 				<Card.Title class="flex flex-wrap items-center gap-2">

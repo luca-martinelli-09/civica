@@ -51,7 +51,7 @@
 
 {#if items.length}
 	<section class="flex flex-col gap-3">
-		<h2 class="text-lg font-[650]">{m.staff_portal_title()}</h2>
+		<h2 class="type-section">{m.staff_portal_title()}</h2>
 		{#each items as e (e.id)}
 			<Card.Root>
 				<Card.Header>

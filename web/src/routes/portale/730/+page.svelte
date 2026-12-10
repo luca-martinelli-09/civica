@@ -21,7 +21,7 @@
 <svelte:head><title>{m.tax_summary_title()}</title></svelte:head>
 
 <header class="flex flex-col gap-1">
-	<h1 class="text-2xl font-[650] tracking-[-0.02em]">{m.tax_summary_title()}</h1>
+	<h1 class="type-page">{m.tax_summary_title()}</h1>
 	<p class="text-muted-foreground">{m.portal_tax_description()}</p>
 </header>
 

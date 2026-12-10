@@ -38,7 +38,7 @@
 <BackLink href={resolve('/(app)/offerte')} label={m.offers_title()} />
 <header class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-		<h1 class="text-2xl leading-tight font-semibold tracking-tight">{offer.name}</h1>
+		<h1 class="type-page">{offer.name}</h1>
 		<Chip tone={offer.status === 'published' ? 'accent' : 'muted'}>
 			{offerStatus[offer.status]?.() ?? offer.status}
 		</Chip>

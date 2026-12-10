@@ -124,7 +124,7 @@
 
 <header class="flex flex-col gap-2">
 	<BackLink href={resolve('/(app)/registro')} label={m.register_title()} />
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">
+	<h1 class="type-page">
 		{[o.offer_name, o.pupil_name].filter(Boolean).join(' · ')}
 	</h1>
 	{#if o.origin === 'extra'}

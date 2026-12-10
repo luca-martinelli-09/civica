@@ -174,7 +174,7 @@
 									(picked = v ? [...picked, s.id] : picked.filter((x) => x !== s.id))}
 							/>
 						</Table.Cell>
-						<Table.Cell class="font-mono">{s.member_number}</Table.Cell>
+						<Table.Cell class="tabular-nums">{s.member_number}</Table.Cell>
 						<Table.Cell>
 							<a class="font-semibold underline-offset-4 hover:underline" href={memberHref(s.id)}>
 								{s.last_name}

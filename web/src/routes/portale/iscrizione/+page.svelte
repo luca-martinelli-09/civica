@@ -92,7 +92,7 @@
 <svelte:head><title>{m.portal_enroll_title()}</title></svelte:head>
 
 <header class="flex flex-col gap-1">
-	<h1 class="text-2xl font-[650] tracking-[-0.02em]">{m.portal_enroll_title()}</h1>
+	<h1 class="type-page">{m.portal_enroll_title()}</h1>
 	<p class="text-muted-foreground">{m.portal_enroll_description()}</p>
 </header>
 

@@ -91,7 +91,7 @@
 			class="text-sm text-muted-foreground underline-offset-2 hover:underline"
 			href={resolve('/(app)/inventario/giri')}>{m.stocktake_title()}</a
 		>
-		<h1 class="flex items-center gap-3 text-2xl leading-tight font-semibold tracking-tight">
+		<h1 class="flex items-center gap-3 type-page">
 			{s.location}
 			<Badge variant={open ? 'secondary' : 'outline'}>
 				{open ? m.stocktake_open() : m.stocktake_closed()}

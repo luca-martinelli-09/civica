@@ -24,7 +24,7 @@
 	<div class="flex min-w-0 flex-col gap-1">
 		{#if back}<BackLink href={back.href} label={back.label} />{/if}
 		<div class="flex items-center gap-3">
-			<h1 class="text-2xl leading-tight font-semibold tracking-tight">{title}</h1>
+			<h1 class="type-page">{title}</h1>
 			{#if count !== undefined}<Chip tone="muted" class="tabular-nums">{count}</Chip>{/if}
 		</div>
 		{#if description}<p class="max-w-3xl text-sm text-muted-foreground">{description}</p>{/if}

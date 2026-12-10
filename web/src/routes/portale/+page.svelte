@@ -19,7 +19,7 @@
 <svelte:head><title>{m.portal_title()} · {data.site.name}</title></svelte:head>
 
 <header class="flex flex-col gap-1">
-	<h1 class="text-2xl font-[650] tracking-[-0.02em]">
+	<h1 class="type-page">
 		{m.portal_hello({ name: data.me.first_name })}
 	</h1>
 	<p class="text-muted-foreground">{m.portal_description()}</p>

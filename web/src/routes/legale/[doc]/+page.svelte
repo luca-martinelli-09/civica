@@ -18,11 +18,11 @@
 <main class="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-10 text-[15px] leading-relaxed">
 	{#each data.blocks as b, i (i)}
 		{#if b.kind === 'h1'}
-			<h1 class="text-2xl leading-tight font-semibold tracking-tight">
+			<h1 class="type-page">
 				{@render text(b.spans)}
 			</h1>
 		{:else if b.kind === 'h2'}
-			<h2 class="mt-4 text-lg font-semibold">{@render text(b.spans)}</h2>
+			<h2 class="mt-4 type-section">{@render text(b.spans)}</h2>
 		{:else if b.kind === 'note'}
 			<p class="rounded-lg border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
 				{@render text(b.spans)}

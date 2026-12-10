@@ -12,7 +12,7 @@
 
 <header class="flex flex-wrap items-end justify-between gap-3 print:hidden">
 	<div class="flex flex-col gap-1">
-		<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.people_labels()}</h1>
+		<h1 class="type-page">{m.people_labels()}</h1>
 		<p class="text-muted-foreground">
 			{data.q
 				? m.people_labels_search({ q: data.q, count: data.labels.length })

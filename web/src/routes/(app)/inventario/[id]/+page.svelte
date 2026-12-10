@@ -161,9 +161,7 @@
 <header class="flex flex-wrap items-end justify-between gap-3">
 	<div class="flex flex-col gap-1">
 		<BackLink href={resolve('/(app)/inventario')} label={m.inventory_title()} />
-		<h1
-			class="flex flex-wrap items-center gap-3 text-2xl leading-tight font-semibold tracking-tight"
-		>
+		<h1 class="flex flex-wrap items-center gap-3 type-page">
 			{a.name}
 			<Badge variant="secondary">{label(data.options.statuses, a.status)}</Badge>
 		</h1>

@@ -34,7 +34,7 @@ export const widgetRadius: Record<string, string> = {
 
 /** Caratteri del widget: `system` è quello del sistema di chi guarda. */
 export const widgetFonts: Record<string, string> = {
-	sans: "'Geist Variable', sans-serif",
+	sans: "'Source Sans 3 Variable', sans-serif",
 	serif: "Georgia, 'Times New Roman', serif",
 	system: 'system-ui, sans-serif'
 };
