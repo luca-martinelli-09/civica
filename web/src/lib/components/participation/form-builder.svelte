@@ -19,9 +19,8 @@
 	]);
 </script>
 
+<!-- titolo e spiegazione (pform_title, pform_hint) li mette la sezione della pagina -->
 <Field.FieldSet>
-	<Field.FieldLegend>{m.pform_title()}</Field.FieldLegend>
-	<Field.FieldDescription>{m.pform_hint()}</Field.FieldDescription>
 	<Field.Field orientation="horizontal">
 		<Switch id="{id}-attendees" bind:checked={form.attendees} />
 		<Field.FieldLabel for="{id}-attendees">{m.pform_attendees()}</Field.FieldLabel>

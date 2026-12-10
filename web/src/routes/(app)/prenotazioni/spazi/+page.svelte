@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -14,7 +15,6 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
-	import BookingDialog from './booking-dialog.svelte';
 	import CheckinDialog from './checkin-dialog.svelte';
 	import type { PageProps } from './$types';
 
@@ -45,7 +45,6 @@
 			)
 	);
 
-	let booking = $state<Schemas['Space'] | null>(null);
 	// il link diretto: la pagina pubblica per gli spazi aperti a tutti, il portale per gli altri
 	let copied = $state<string | null>(null);
 	async function copyLink(s: Schemas['Space']) {
@@ -81,10 +80,8 @@
 			method: 'PUT',
 			body: { ...settings, kind: form.kind } satisfies Schemas['BookingSettings']
 		});
-		// una sala nasce non prenotabile: senza questo sparirebbe dall'elenco appena creata
-		if (form.kind !== 'event') status = '';
-		await invalidateAll();
-		booking = data.spaces.find((s) => s.id === made.id) ?? null;
+		creating = false;
+		await goto(resolve('/(app)/prenotazioni/spazi/[id]', { id: made.id }));
 	}
 </script>
 
@@ -176,7 +173,11 @@
 								<Button variant="ghost" size="sm" onclick={() => (entries = s)}>
 									{m.checkin_title()}
 								</Button>
-								<Button variant="outline" size="sm" onclick={() => (booking = s)}>
+								<Button
+									variant="outline"
+									size="sm"
+									href={resolve('/(app)/prenotazioni/spazi/[id]', { id: s.id })}
+								>
 									{m.bookable_settings()}
 								</Button>
 							</Table.Cell>
@@ -216,5 +217,4 @@
 	</Field.FieldGroup>
 </FormDialog>
 
-<BookingDialog bind:space={booking} />
 <CheckinDialog bind:space={entries} />

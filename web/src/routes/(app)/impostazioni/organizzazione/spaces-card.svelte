@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import CalendarIcon from '@lucide/svelte/icons/calendar-x';
 	import TicketIcon from '@lucide/svelte/icons/calendar-check';
@@ -14,7 +15,6 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
-	import BookingDialog from '../../prenotazioni/spazi/booking-dialog.svelte';
 	import SpaceDialog from './space-dialog.svelte';
 
 	/** Spazi delle sezioni: palestre, aule, campi; uno spazio può contenerne altri (le due metà). */
@@ -25,7 +25,6 @@
 	let editing = $state<string | null>(null);
 	let codeTouched = $state(false);
 	let shown = $state<Schemas['Space'] | null>(null);
-	let booking = $state<Schemas['Space'] | null>(null);
 	type Form = Omit<Schemas['SpaceInput'], 'parent_space_id' | 'capacity'> & {
 		parent_space_id: string;
 		capacity: number | null;
@@ -107,7 +106,7 @@
 						variant="ghost"
 						size="icon"
 						aria-label={m.booking_settings_title({ name: space.name })}
-						onclick={() => (booking = space)}
+						href={resolve('/(app)/prenotazioni/spazi/[id]', { id: space.id })}
 					>
 						<TicketIcon />
 					</Button>
@@ -192,4 +191,3 @@
 </FormDialog>
 
 <SpaceDialog bind:space={shown} />
-<BookingDialog bind:space={booking} />
