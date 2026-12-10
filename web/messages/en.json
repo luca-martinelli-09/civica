@@ -3325,5 +3325,15 @@
 	"date_prev_month": "Previous month",
 	"date_next_month": "Next month",
 	"date_month": "Month",
-	"date_year": "Year"
+	"date_year": "Year",
+	"nav_parties": "Directory",
+	"parties_kind": "Type",
+	"parties_all": "All",
+	"parties_search": "Search by name, tax code, email or phone",
+	"parties_empty": "No people or organizations",
+	"parties_empty_description": "Add a person or an organization with “New”.",
+	"parties_new": "New",
+	"parties_new_organization": "New organization",
+	"parties_organization": "Organization",
+	"parties_person": "Person"
 }

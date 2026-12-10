@@ -3325,5 +3325,15 @@
 	"date_prev_month": "Mese precedente",
 	"date_next_month": "Mese successivo",
 	"date_month": "Mese",
-	"date_year": "Anno"
+	"date_year": "Anno",
+	"nav_parties": "Anagrafica",
+	"parties_kind": "Tipo",
+	"parties_all": "Tutti",
+	"parties_search": "Cerca per nome, codice fiscale, email o telefono",
+	"parties_empty": "Nessuna persona o organizzazione",
+	"parties_empty_description": "Aggiungi una persona o un'organizzazione con «Nuovo».",
+	"parties_new": "Nuovo",
+	"parties_new_organization": "Nuova organizzazione",
+	"parties_organization": "Organizzazione",
+	"parties_person": "Persona"
 }

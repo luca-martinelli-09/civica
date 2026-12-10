@@ -40,7 +40,7 @@
 	// l'icona di ogni voce, per la sua prima scheda
 	const icons: Record<string, Component> = {
 		'/(app)': HouseIcon,
-		'/(app)/persone': UsersIcon,
+		'/(app)/anagrafica': UsersIcon,
 		'/(app)/soci': IdCardIcon,
 		'/(app)/offerte': CalendarDaysIcon,
 		'/(app)/prenotazioni': CalendarCheckIcon,

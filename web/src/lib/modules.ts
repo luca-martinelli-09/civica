@@ -77,8 +77,9 @@ type Tab = { route: string; label: () => string; advanced?: boolean };
 export const sections: { label: () => string; tabs: Tab[] }[] = [
 	{ label: m.nav_home, tabs: [{ route: '/(app)', label: m.nav_home }] },
 	{
-		label: m.nav_people,
+		label: m.nav_parties,
 		tabs: [
+			{ route: '/(app)/anagrafica', label: m.nav_parties },
 			{ route: '/(app)/persone', label: m.nav_people },
 			{ route: '/(app)/organizzazioni', label: m.nav_organizations },
 			{ route: '/(app)/richieste', label: m.nav_requests }
@@ -169,7 +170,7 @@ export const visibleTabs = (tabs: Tab[], hidden: string[]) =>
  */
 export const menuGroups: { label?: () => string; keys: string[] }[] = [
 	{ keys: ['/(app)'] },
-	{ label: m.nav_group_registry, keys: ['/(app)/persone', '/(app)/soci'] },
+	{ label: m.nav_group_registry, keys: ['/(app)/anagrafica', '/(app)/soci'] },
 	{
 		label: m.nav_group_activities,
 		keys: ['/(app)/offerte', '/(app)/prenotazioni', '/(app)/progetti']
