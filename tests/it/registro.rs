@@ -312,6 +312,54 @@ async fn lezioni_dal_calendario_e_registro(app: laravel::Application) {
     .await;
     assert_eq!(other.status, 404, "Bea non è sua figlia");
 
+    // la scheda di Ada in segreteria: iscrizioni e registro; niente da un altro ente o dal portale
+    let ada = &enrollments[0].0;
+    let mine = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{ada}/enrollments"),
+        None,
+    )
+    .await);
+    assert!(
+        mine.as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["offer_name"] == "chitarra"),
+        "{mine}"
+    );
+    let register = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{ada}/register?from=2026-12-01T00:00:00Z&to=2027-01-01T00:00:00Z"),
+        None,
+    )
+    .await);
+    assert_eq!(register.as_array().unwrap().len(), 5);
+    assert_eq!(
+        register.as_array().unwrap().last().unwrap()["attendance"],
+        "Presente"
+    );
+    let bruno = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    for path in [
+        format!("/api/persons/{ada}/enrollments"),
+        format!("/api/persons/{ada}/register?from=2026-12-01T00:00:00Z&to=2027-01-01T00:00:00Z"),
+    ] {
+        let r = send(&ctx.app, "GET", &ctx.b, &path, Some(&bruno), None).await;
+        assert_eq!(r.status, 404, "{path} di un altro ente");
+        let r = send(&ctx.app, "GET", &ctx.a, &path, Some(&pia), None).await;
+        assert!(
+            r.status == 403 || r.status == 404,
+            "{path} dal portale: {}",
+            r.status
+        );
+    }
+
     // la segreteria vede anche la nota privata solo se può registrare
     let office = ok(call(
         &ctx,

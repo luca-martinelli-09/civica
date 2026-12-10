@@ -2956,6 +2956,51 @@
       }
     },
     "/bookings/{booking}": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "Una prenotazione: la segreteria tutte, gli altri le proprie e dei figli (le altre sono 404).",
+        "operationId": "bookings.show",
+        "parameters": [
+          {
+            "name": "booking",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "put": {
         "tags": [
           "bookings"
@@ -12296,6 +12341,19 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "person_id",
+            "in": "query",
+            "description": "Solo i rapporti di questa persona (la sezione Tesseramento della scheda).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -19168,6 +19226,56 @@
         ]
       }
     },
+    "/persons/{person}/enrollments": {
+      "get": {
+        "tags": [
+          "offers"
+        ],
+        "summary": "Le iscrizioni della persona alle offerte, prima quelle in corso, poi le più recenti.\nPermesso `person.read`.",
+        "operationId": "person_enrollments.index",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PersonEnrollment"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/persons/{person}/expense-claims": {
       "post": {
         "tags": [
@@ -19903,6 +20011,74 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/persons/{person}/register": {
+      "get": {
+        "tags": [
+          "register"
+        ],
+        "summary": "Le lezioni della persona nel periodo, con la presenza registrata (come le vede la famiglia:\nmai la nota privata). Permesso `person.read`.",
+        "operationId": "person_register.index",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FamilyLesson"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -42920,6 +43096,42 @@
             "description": "`uploaded`, `verified`, `rejected`."
           },
           "type_name": {
+            "type": "string"
+          }
+        }
+      },
+      "PersonEnrollment": {
+        "type": "object",
+        "required": [
+          "id",
+          "offer_id",
+          "offer_name",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offer_name": {
+            "type": "string"
+          },
+          "participant_category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
             "type": "string"
           }
         }

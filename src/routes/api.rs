@@ -44,9 +44,9 @@ use crate::http::handlers::{
     payee_accounts, payment_receipts, payment_refunds, payment_voids, payments, payout_batches,
     person_access, person_anonymizations, person_cards, person_charges, person_checks,
     person_conditions, person_consents, person_credit, person_custom_values, person_data_exports,
-    person_documents, person_expense_claims, person_exports, person_imports,
+    person_documents, person_enrollments, person_expense_claims, person_exports, person_imports,
     person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
-    person_photos, person_relations, person_relationships, person_standing_groups,
+    person_photos, person_register, person_relations, person_relationships, person_standing_groups,
     person_tax_summary, persons, places, platform_sessions, platform_tenant_accounts,
     platform_tenants, portal_absences, portal_asset_categories, portal_asset_loans, portal_cards,
     portal_conduct, portal_document_files, portal_document_requests, portal_engagements,
@@ -581,7 +581,7 @@ fn routes_3() -> Api {
         .routes(routes!(bookings::cancel))
         .routes(routes!(bookings::confirm))
         .routes(routes!(bookings::reject))
-        .routes(routes!(bookings::update))
+        .routes(routes!(bookings::show, bookings::update))
         .routes(routes!(bookings::change_status))
         .routes(routes!(space_bookings::export))
         .routes(routes!(price_lists::index, price_lists::store))
@@ -590,6 +590,8 @@ fn routes_3() -> Api {
         .routes(routes!(price_lists::update, price_lists::destroy))
         .routes(routes!(offer_pass_rules::show, offer_pass_rules::update))
         .routes(routes!(person_passes::index))
+        .routes(routes!(person_enrollments::index))
+        .routes(routes!(person_register::index))
 }
 
 fn routes_4() -> Api {

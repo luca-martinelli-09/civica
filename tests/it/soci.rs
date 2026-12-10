@@ -263,6 +263,27 @@ async fn regole_della_banda(app: laravel::Application) {
         (ada_row["end_reason"].as_str(), ada_row["ended_on"].as_str()),
         (Some("lapse"), Some(today.to_string().as_str()))
     );
+    let ada_only = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!(
+            "/api/memberships?include_ended=true&person_id={}",
+            ada_row["person_id"].as_str().unwrap()
+        ),
+        None,
+    )
+    .await);
+    assert_eq!(
+        ada_only
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["first_name"].as_str())
+            .collect::<Vec<_>>(),
+        [Some("Ada")],
+        "solo i rapporti della persona"
+    );
 }
 
 #[laravel::test]

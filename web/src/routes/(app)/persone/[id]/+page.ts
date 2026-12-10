@@ -52,14 +52,15 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		get<Schemas['ContactPoint'][]>('/contact-points')
 	]);
 	// il tesseramento: senza il permesso dei soci la sezione non c'è
-	// shortcut: l'API non filtra per persona, si scaricano tutte le adesioni; un filtro person_id se gli enti crescono
 	const membership = me.hidden_modules.includes('members')
 		? null
 		: await Promise.all([
-				api<Schemas['Member'][]>('/memberships?include_ended=true', { fetch }),
+				api<Schemas['Member'][]>(`/memberships?include_ended=true&person_id=${params.id}`, {
+					fetch
+				}),
 				api<Schemas['MembershipType'][]>('/membership-types', { fetch })
 			])
-				.then(([all, types]) => ({ members: all.filter((s) => s.person_id === params.id), types }))
+				.then(([members, types]) => ({ members, types }))
 				.catch((e) => {
 					if (e instanceof ApiError && e.status === 403) return null;
 					throw e;
@@ -101,7 +102,27 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 					if (e instanceof ApiError && e.status === 403) return null;
 					throw e;
 				});
+	// le iscrizioni e le lezioni degli ultimi tre mesi; senza il permesso nessuna
+	const forbidden =
+		<T>(empty: T) =>
+		(e: unknown) => {
+			if (e instanceof ApiError && e.status === 403) return empty;
+			throw e;
+		};
+	const enrollments = await get<Schemas['PersonEnrollment'][]>('/enrollments').catch(
+		forbidden<Schemas['PersonEnrollment'][]>([])
+	);
+	const lessons = me.hidden_modules.includes('register')
+		? []
+		: await get<Schemas['FamilyLesson'][]>(
+				`/register?${new URLSearchParams({
+					from: new Date(Date.now() - 90 * 86_400_000).toISOString(),
+					to: new Date().toISOString()
+				})}`
+			).catch(forbidden<Schemas['FamilyLesson'][]>([]));
 	return {
+		enrollments,
+		lessons,
 		staff,
 		bookings,
 		passes,

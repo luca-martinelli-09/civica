@@ -16,9 +16,7 @@
 			new Date(iso).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
 		return `${new Date(b.starts_at).toLocaleDateString(getLocale())} · ${t(b.starts_at)}–${t(b.ends_at)}`;
 	};
-	const day = (iso: string) => new Date(iso).toLocaleDateString('sv');
-	const href = (b: Schemas['Booking']) =>
-		`${resolve('/(app)/prenotazioni')}?${new URLSearchParams({ dal: day(b.starts_at), al: day(b.starts_at) })}`;
+	const href = (b: Schemas['Booking']) => resolve('/(app)/prenotazioni/[id]', { id: b.id });
 </script>
 
 <Card.Root class="py-0">
@@ -39,7 +37,6 @@
 			{#each bookings as b (b.id)}
 				<Table.Row>
 					<Table.Cell>
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'elenco viene da resolve(), più il giorno -->
 						<a class="font-medium underline-offset-4 hover:underline" href={href(b)}>{when(b)}</a>
 					</Table.Cell>
 					<Table.Cell>{b.space_name}</Table.Cell>

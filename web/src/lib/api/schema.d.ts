@@ -958,7 +958,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Una prenotazione: la segreteria tutte, gli altri le proprie e dei figli (le altre sono 404). */
+        get: operations["bookings.show"];
         /**
          * La segreteria corregge orario, persone e dati di una prenotazione aperta; il prezzo non
          *     cambia. Permesso `payment.record`.
@@ -5666,6 +5667,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/persons/{person}/enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Le iscrizioni della persona alle offerte, prima quelle in corso, poi le più recenti.
+         *     Permesso `person.read`.
+         */
+        get: operations["person_enrollments.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/persons/{person}/expense-claims": {
         parameters: {
             query?: never;
@@ -5845,6 +5866,26 @@ export interface paths {
         post?: never;
         /** Toglie la foto di una persona. Permesso `person.write`. */
         delete: operations["person_photos.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persons/{person}/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Le lezioni della persona nel periodo, con la presenza registrata (come le vede la famiglia:
+         *     mai la nota privata). Permesso `person.read`.
+         */
+        get: operations["person_register.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -13297,6 +13338,17 @@ export interface components {
             status: string;
             type_name: string;
         };
+        PersonEnrollment: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            offer_id: string;
+            offer_name: string;
+            participant_category?: string | null;
+            status: string;
+        };
         /** @description Dati della scheda, uguali in creazione e modifica. Testi vuoti = campo vuoto. */
         PersonInput: {
             /** @description Codici ISO 3166 a due lettere. */
@@ -17482,6 +17534,35 @@ export interface operations {
             };
             /** @description `space.busy`: qualcuno l'ha preso prima */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "bookings.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Booking"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23352,6 +23433,8 @@ export interface operations {
                 legal_entity_id?: string | null;
                 /** @description Anche i rapporti cessati. */
                 include_ended?: boolean;
+                /** @description Solo i rapporti di questa persona (la sezione Tesseramento della scheda). */
+                person_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -27720,6 +27803,35 @@ export interface operations {
             };
         };
     };
+    "person_enrollments.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonEnrollment"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "person_expense_claims.store": {
         parameters: {
             query?: never;
@@ -28174,6 +28286,38 @@ export interface operations {
                 };
             };
             /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "person_register.index": {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyLesson"][];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;

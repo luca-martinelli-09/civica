@@ -272,6 +272,24 @@ pub struct ListQuery {
     pub tag: Option<String>,
 }
 
+/// Una prenotazione: la segreteria tutte, gli altri le proprie e dei figli (le altre sono 404).
+#[utoipa::path(get, path = "/bookings/{booking}", tag = "bookings", params(("booking" = Uuid, Path)),
+    security(("session" = [])), responses((status = 200, body = Booking), (status = 404, body = ErrorBody)))]
+pub async fn show(
+    current: CurrentAccount,
+    Params(booking): Params<Uuid>,
+) -> laravel::Result<Json<Booking>> {
+    // SQL: la query delle prenotazioni (addebiti, quote e partecipanti in jsonb, text[])
+    let row: Booking = crate::sql::query_built(&format!("{} where b.id = $2", bookings_sql()))
+        .bind(&current.tenant.default_locale)
+        .bind(booking)
+        .optional()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    may_book(&current, row.person_id).await?;
+    Ok(Json(row))
+}
+
 /// Prenotazioni di un periodo: la segreteria tutte, gli altri le proprie e dei figli.
 #[utoipa::path(get, path = "/bookings", tag = "bookings", params(ListQuery), security(("session" = [])),
     responses((status = 200, body = Vec<Booking>)))]

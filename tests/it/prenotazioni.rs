@@ -184,6 +184,35 @@ async fn stesso_orario_nello_stesso_momento_una_sola_conferma(app: laravel::Appl
         (Some("confirmed"), Some(true))
     );
 
+    // la pagina della prenotazione: la segreteria la legge, un altro ente e chi non c'entra no
+    let path = format!("/api/bookings/{}", booking["id"].as_str().unwrap());
+    let one = ok(call(&ctx, &c, "GET", &path, None).await);
+    assert_eq!(
+        (one["id"].as_str(), one["status"].as_str()),
+        (booking["id"].as_str(), Some("confirmed"))
+    );
+    let bruno = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    let elsewhere = send(&ctx.app, "GET", &ctx.b, &path, Some(&bruno), None).await;
+    assert_eq!(elsewhere.status, 404, "di un altro ente");
+    let cora = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Cora", "last_name": "Rete",
+        "birth_date": "1990-01-01", "email": "cora.rete@example.org"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let cora = crate::portale::account_for(&ctx, &c, &cora, "cora.rete@example.org").await;
+    let stranger = send(&ctx.app, "GET", &ctx.a, &path, Some(&cora), None).await;
+    assert_eq!(stranger.status, 404, "non è sua né di un figlio");
+
     // un'altra trattenuta non pagata in tempo decade e libera l'orario
     let morning = slots[0]["starts_at"].as_str().unwrap().to_owned();
     let held = ok(call(

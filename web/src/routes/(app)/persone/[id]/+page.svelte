@@ -36,6 +36,8 @@
 	import ChargesCard from './charges-card.svelte';
 	import TaxSummaryCard from './tax-summary-card.svelte';
 	import LoansCard from './loans-card.svelte';
+	import EnrollmentsCard from './enrollments-card.svelte';
+	import LessonsCard from './lessons-card.svelte';
 	import StaffCard from './staff-card.svelte';
 	import PayeeCard from './payee-card.svelte';
 	import PrivacyCard from './privacy-card.svelte';
@@ -104,7 +106,10 @@
 		...(data.membership || data.cards.length > 0
 			? [{ id: 'tesseramento', label: m.person_tab_membership() }]
 			: []),
-		...(data.standingGroups.length > 0 || data.passes.length > 0
+		...(data.standingGroups.length > 0 ||
+		data.passes.length > 0 ||
+		data.enrollments.length > 0 ||
+		data.lessons.length > 0
 			? [{ id: 'attivita', label: m.nav_activities() }]
 			: []),
 		...(data.bookings.length > 0 ? [{ id: 'prenotazioni', label: m.bookings_title() }] : []),
@@ -406,6 +411,8 @@
 			{/if}
 			<CardsCard cards={data.cards} />
 		{:else if tab === 'attivita'}
+			{#if data.enrollments.length > 0}<EnrollmentsCard enrollments={data.enrollments} />{/if}
+			{#if data.lessons.length > 0}<LessonsCard lessons={data.lessons} />{/if}
 			{#if data.standingGroups.length > 0}<GroupsCard groups={data.standingGroups} />{/if}
 			{#if data.passes.length > 0}<PassesCard passes={data.passes} />{/if}
 		{:else if tab === 'prenotazioni'}

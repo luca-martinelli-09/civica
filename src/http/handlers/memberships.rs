@@ -75,6 +75,9 @@ pub struct MembersQuery {
     /// Anche i rapporti cessati.
     #[serde(default)]
     pub include_ended: bool,
+    /// Solo i rapporti di questa persona (la sezione Tesseramento della scheda).
+    #[param(nullable)]
+    pub person_id: Option<Uuid>,
 }
 
 /// Libro soci, per numero. Permesso `person.read`.
@@ -88,11 +91,14 @@ pub async fn index(
     // SQL: stato dalla regola con una `lateral` (prima quella del tipo) e copertura con una sottoquery
     let rows = crate::sql::query_built(&format!(
         "{MEMBER_SELECT} where ($2::uuid is null or m.legal_entity_id = $2) and ($3 or m.ended_on is null)
+           and ($4::uuid is null or m.person_id = $4)
          order by m.legal_entity_id, m.member_number"
     ))
     .bind(&current.tenant.default_locale)
     .bind(q.legal_entity_id)
-    .bind(q.include_ended).all()
+    .bind(q.include_ended)
+    .bind(q.person_id)
+    .all()
     .await?;
     Ok(Json(rows))
 }

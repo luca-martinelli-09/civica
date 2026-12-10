@@ -5,7 +5,6 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { Schemas } from '#lib/api.js';
-	import BookingManage from './booking-manage.svelte';
 	import { bookingStatus, spaceKinds } from '#lib/booking.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -65,12 +64,6 @@
 			return out;
 		}, [])
 	);
-	let managed = $state<Schemas['Booking'] | null>(null);
-	let manageOpen = $state(false);
-	function manage(b: Schemas['Booking']) {
-		managed = b;
-		manageOpen = true;
-	}
 </script>
 
 <svelte:head><title>{m.bookings_title()} · {m.app_name()}</title></svelte:head>
@@ -211,7 +204,11 @@
 							<Badge variant={b.status === 'confirmed' ? 'secondary' : 'outline'}>
 								{bookingStatus[b.status]?.() ?? b.status}
 							</Badge>
-							<Button variant="outline" size="sm" onclick={() => manage(b)}>
+							<Button
+								variant="outline"
+								size="sm"
+								href={resolve('/(app)/prenotazioni/[id]', { id: b.id })}
+							>
 								{m.booking_manage()}
 							</Button>
 						</li>
@@ -221,9 +218,3 @@
 		{/each}
 	</Card.Content>
 </Card.Root>
-
-<BookingManage
-	bind:open={manageOpen}
-	booking={managed}
-	space={data.spaces.find((s) => s.id === managed?.space_id)}
-/>
