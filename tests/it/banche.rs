@@ -93,6 +93,32 @@ async fn righe_dell_estratto_assegnate_a_mano(app: laravel::Application) {
             .unwrap()
             .to_owned()
     };
+    // la pagina dell'abbinamento legge la riga da sola, con le stesse proposte
+    let id = row("associativa");
+    let one = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/bank/transactions/{id}"),
+        None,
+    )
+    .await);
+    let listed = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == id.as_str())
+        .unwrap();
+    assert_eq!(&one, listed);
+    let missing = call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/bank/transactions/00000000-0000-0000-0000-000000000000",
+        None,
+    )
+    .await;
+    assert_eq!(missing.status, 404);
     let assign = |row: String, body: Value| {
         let (ctx, c) = (&ctx, &c);
         async move {

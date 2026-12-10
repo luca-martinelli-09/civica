@@ -40,6 +40,13 @@ pub struct Practice {
     pub note: Option<String>,
 }
 
+const PRACTICES: &str = "select p.id, p.practice_type_id, coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
+        t.public_grant, p.legal_entity_id, p.organization_id, o.name as organization_name, p.title,
+        p.state, p.amount_cents, p.due_on, p.received_on, p.received_cents, p.published, p.note
+     from practice p
+     join practice_type t on t.tenant_id = p.tenant_id and t.id = p.practice_type_id
+     left join organization o on o.tenant_id = p.tenant_id and o.id = p.organization_id";
+
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -58,22 +65,37 @@ pub async fn index(
 ) -> laravel::Result<Json<Vec<Practice>>> {
     current.authorize(PracticePolicy::manage, ()).await?;
     // SQL: nomi da tipo e organizzazione, ordine con `nulls last`, contratto in chrono
-    let rows = crate::sql::query(
-        "select p.id, p.practice_type_id, coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
-                t.public_grant, p.legal_entity_id, p.organization_id, o.name as organization_name, p.title,
-                p.state, p.amount_cents, p.due_on, p.received_on, p.received_cents, p.published, p.note
-         from practice p
-         join practice_type t on t.tenant_id = p.tenant_id and t.id = p.practice_type_id
-         left join organization o on o.tenant_id = p.tenant_id and o.id = p.organization_id
-         where p.deleted_at is null
+    let rows = crate::sql::query_built(&format!(
+        "{PRACTICES} where p.deleted_at is null
            and ($2::int is null or p.received_on is null
                 or extract(year from p.received_on) = $2 or extract(year from p.due_on) = $2)
-         order by p.received_on is not null, p.due_on nulls last, p.created_at desc",
-    )
+         order by p.received_on is not null, p.due_on nulls last, p.created_at desc"
+    ))
     .bind(&current.tenant.default_locale)
-    .bind(q.year).all()
+    .bind(q.year)
+    .all()
     .await?;
     Ok(Json(rows))
+}
+
+/// Una pratica, per la pagina di modifica. Permesso `practice.manage`.
+#[utoipa::path(get, path = "/practices/{practice}", tag = "practices", params(("practice" = Uuid, Path)),
+    security(("session" = [])), responses((status = 200, body = Practice), (status = 404, body = ErrorBody)))]
+pub async fn show(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<Json<Practice>> {
+    current.authorize(PracticePolicy::manage, ()).await?;
+    // SQL: nomi da tipo e organizzazione, contratto in chrono
+    let row = crate::sql::query_built(&format!(
+        "{PRACTICES} where p.deleted_at is null and p.id = $2"
+    ))
+    .bind(&current.tenant.default_locale)
+    .bind(id)
+    .optional()
+    .await?
+    .ok_or(AppError::NotFound)?;
+    Ok(Json(row))
 }
 
 #[laravel::input]

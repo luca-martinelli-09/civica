@@ -10,7 +10,7 @@ use crate::sql::Fetch as _;
 use axum::body::Bytes;
 use chrono::NaiveDate;
 use laravel::http::Json;
-use laravel::prelude::Authorizable as _;
+use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -245,6 +245,25 @@ type TransactionRow = (
     Option<String>,
 );
 
+const TRANSACTIONS: &str = "select t.id, t.booked_on, t.amount_cents, t.description, t.counterparty, t.payment_id,
+                num_nonnulls(t.payment_id, t.expense_id, t.cash_entry_id, t.cash_transfer_id) > 0,
+                case when t.payment_id is not null then
+                    coalesce(pe.first_name || ' ' || pe.last_name, '') ||
+                    coalesce(' · ricevuta ' || d.year || '/' || lpad(d.number::text, 4, '0'), '')
+                     when t.expense_id is not null then 'spesa: ' || e.description
+                     when t.cash_entry_id is not null then 'entrata: ' || n.description
+                     when t.cash_transfer_id is not null then
+                         'giroconto con ' || (select a.name from cash_account a
+                                              where a.id in (g.from_cash_account_id, g.to_cash_account_id)
+                                                and a.id <> t.cash_account_id) end
+         from bank_transaction t
+         left join payment p on p.tenant_id = t.tenant_id and p.id = t.payment_id
+         left join person pe on pe.tenant_id = p.tenant_id and pe.id = p.payer_person_id
+         left join fiscal_document d on d.tenant_id = p.tenant_id and d.payment_id = p.id and d.kind in ('receipt', 'donation_receipt') and not exists (select 1 from fiscal_document r where r.tenant_id = d.tenant_id and r.related_document_id = d.id and r.kind = 'receipt')
+         left join expense e on e.tenant_id = t.tenant_id and e.id = t.expense_id
+         left join cash_entry n on n.tenant_id = t.tenant_id and n.id = t.cash_entry_id
+         left join cash_transfer g on g.tenant_id = t.tenant_id and g.id = t.cash_transfer_id";
+
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -262,32 +281,47 @@ pub async fn index(
 ) -> laravel::Result<Json<Vec<BankTransaction>>> {
     current.authorize(PaymentPolicy::record, ()).await?;
     let entity = bank_entity(q.cash_account_id).await?;
-    // SQL: sei join per dire cosa è diventata ogni riga
-    let rows: Vec<TransactionRow> = crate::sql::query(
-        "select t.id, t.booked_on, t.amount_cents, t.description, t.counterparty, t.payment_id,
-                num_nonnulls(t.payment_id, t.expense_id, t.cash_entry_id, t.cash_transfer_id) > 0,
-                case when t.payment_id is not null then
-                    coalesce(pe.first_name || ' ' || pe.last_name, '') ||
-                    coalesce(' · ricevuta ' || d.year || '/' || lpad(d.number::text, 4, '0'), '')
-                     when t.expense_id is not null then 'spesa: ' || e.description
-                     when t.cash_entry_id is not null then 'entrata: ' || n.description
-                     when t.cash_transfer_id is not null then
-                         'giroconto con ' || (select a.name from cash_account a
-                                              where a.id in (g.from_cash_account_id, g.to_cash_account_id)
-                                                and a.id <> t.cash_account_id) end
-         from bank_transaction t
-         left join payment p on p.tenant_id = t.tenant_id and p.id = t.payment_id
-         left join person pe on pe.tenant_id = p.tenant_id and pe.id = p.payer_person_id
-         left join fiscal_document d on d.tenant_id = p.tenant_id and d.payment_id = p.id and d.kind in ('receipt', 'donation_receipt') and not exists (select 1 from fiscal_document r where r.tenant_id = d.tenant_id and r.related_document_id = d.id and r.kind = 'receipt')
-         left join expense e on e.tenant_id = t.tenant_id and e.id = t.expense_id
-         left join cash_entry n on n.tenant_id = t.tenant_id and n.id = t.cash_entry_id
-         left join cash_transfer g on g.tenant_id = t.tenant_id and g.id = t.cash_transfer_id
-         where t.cash_account_id = $1 order by t.booked_on desc, t.imported_at desc limit 300",
-    )
-    .bind(q.cash_account_id).all()
+    // SQL: sei join per dire cosa è diventata ogni riga (`TRANSACTIONS`)
+    let rows: Vec<TransactionRow> = crate::sql::query_built(&format!(
+        "{TRANSACTIONS} where t.cash_account_id = $1 order by t.booked_on desc, t.imported_at desc limit 300"
+    ))
+    .bind(q.cash_account_id)
+    .all()
     .await?;
     let mut out = vec![];
-    for (
+    for row in rows {
+        out.push(described(entity, row).await?);
+    }
+    Ok(Json(out))
+}
+
+/// Una riga dell'estratto, con le proposte se è un'entrata da abbinare: la pagina
+/// dell'abbinamento. Permesso `payment.record`.
+#[utoipa::path(get, path = "/bank/transactions/{transaction}", tag = "money",
+    params(("transaction" = Uuid, Path)), security(("session" = [])),
+    responses((status = 200, body = BankTransaction), (status = 404, body = ErrorBody)))]
+pub async fn show(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<Json<BankTransaction>> {
+    current.authorize(PaymentPolicy::record, ()).await?;
+    let account: Uuid = db::table("bank_transaction")
+        .filter(col("id").eq(id))
+        .value("cash_account_id")
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let entity = bank_entity(account).await?;
+    // SQL: sei join per dire cosa è diventata la riga (`TRANSACTIONS`)
+    let row: TransactionRow = crate::sql::query_built(&format!("{TRANSACTIONS} where t.id = $1"))
+        .bind(id)
+        .one()
+        .await?;
+    Ok(Json(described(entity, row).await?))
+}
+
+/// La riga con le rate proposte, se è un'entrata non ancora assegnata.
+async fn described(entity: Uuid, row: TransactionRow) -> Result<BankTransaction, AppError> {
+    let (
         id,
         booked_on,
         amount_cents,
@@ -296,32 +330,29 @@ pub async fn index(
         payment_id,
         assigned,
         matched_label,
-    ) in rows
-    {
-        let candidates = if !assigned && amount_cents > 0 {
-            candidates(
-                entity,
-                &format!("{description} {}", counterparty.clone().unwrap_or_default()),
-            )
-            .await?
-        } else {
-            vec![]
-        };
-        let (suggestions, combined) = propose(candidates, amount_cents);
-        out.push(BankTransaction {
-            id,
-            booked_on,
-            amount_cents,
-            description,
-            counterparty,
-            payment_id,
-            assigned,
-            matched_label,
-            suggestions,
-            combined,
-        });
-    }
-    Ok(Json(out))
+    ) = row;
+    let candidates = if !assigned && amount_cents > 0 {
+        candidates(
+            entity,
+            &format!("{description} {}", counterparty.clone().unwrap_or_default()),
+        )
+        .await?
+    } else {
+        vec![]
+    };
+    let (suggestions, combined) = propose(candidates, amount_cents);
+    Ok(BankTransaction {
+        id,
+        booked_on,
+        amount_cents,
+        description,
+        counterparty,
+        payment_id,
+        assigned,
+        matched_label,
+        suggestions,
+        combined,
+    })
 }
 
 /// Le rate col residuo uguale all'importo; se non ce n'è, le più vecchie che sommate lo fanno.

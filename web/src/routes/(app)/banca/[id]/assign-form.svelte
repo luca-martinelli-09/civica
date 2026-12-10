@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { api, UserError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import FormPage from '#lib/components/app/form-page.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -13,16 +13,16 @@
 
 	/** «Assegna come…»: la riga dell'estratto conto diventa il movimento che è davvero. */
 	let {
-		open = $bindable(false),
 		transaction,
+		doneHref,
 		account,
 		accounts,
 		units,
 		tags,
 		categories
 	}: {
-		open?: boolean;
-		transaction: Schemas['BankTransaction'] | null;
+		transaction: Schemas['BankTransaction'];
+		doneHref: string;
 		account: Schemas['BankAccount'];
 		accounts: Schemas['BankAccount'][];
 		units: Schemas['Unit'][];
@@ -31,7 +31,7 @@
 	} = $props();
 
 	type Kind = 'installments' | 'charge' | 'membership' | 'entry' | 'expense' | 'transfer';
-	const incoming = $derived((transaction?.amount_cents ?? 0) > 0);
+	const incoming = $derived(transaction.amount_cents > 0);
 	const kinds = $derived(
 		(incoming
 			? ['installments', 'charge', 'membership', 'entry', 'transfer']
@@ -60,13 +60,8 @@
 	let other = $state('');
 
 	$effect(() => {
-		if (!open) return;
 		kind = kinds[0];
-		person = null;
-		picked = [];
-		membership = '';
-		description = transaction?.description ?? '';
-		unit = category = tag = supplier = other = '';
+		description = transaction.description;
 	});
 
 	// le rate aperte della persona scelta
@@ -79,7 +74,7 @@
 	});
 
 	$effect(() => {
-		if (open && kind === 'membership' && members.length === 0)
+		if (kind === 'membership' && members.length === 0)
 			api<Schemas['Member'][]>(`/memberships?legal_entity_id=${account.legal_entity_id}`).then(
 				(list) => (members = list)
 			);
@@ -101,7 +96,6 @@
 	const optional = (v: string) => v || null;
 
 	async function save() {
-		if (!transaction) return;
 		if (kind === 'installments') {
 			if (!person || picked.length === 0) throw new UserError(m.bank_assign_pick_installments());
 			return api(`/bank/transactions/${transaction.id}/match`, {
@@ -130,14 +124,7 @@
 	}
 </script>
 
-<FormDialog
-	bind:open
-	title={m.bank_assign()}
-	description={transaction
-		? `${date(transaction.booked_on)} · ${money(transaction.amount_cents)} · ${transaction.description}`
-		: undefined}
-	onsubmit={save}
->
+<FormPage cancelHref={doneHref} {doneHref} onsubmit={save}>
 	<Field.FieldGroup>
 		<Field.Field>
 			<Field.FieldLabel for="assign-kind">{m.bank_assign_as()}</Field.FieldLabel>
@@ -238,7 +225,7 @@
 				<Input
 					id="assign-supplier"
 					maxlength={200}
-					placeholder={transaction?.counterparty ?? ''}
+					placeholder={transaction.counterparty ?? ''}
 					bind:value={supplier}
 				/>
 			</Field.Field>
@@ -268,4 +255,4 @@
 			</Field.Field>
 		{/if}
 	</Field.FieldGroup>
-</FormDialog>
+</FormPage>

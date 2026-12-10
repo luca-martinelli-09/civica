@@ -835,6 +835,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bank/transactions/{transaction}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Una riga dell'estratto, con le proposte se è un'entrata da abbinare: la pagina
+         *     dell'abbinamento. Permesso `payment.record`.
+         */
+        get: operations["bank_transactions.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bank/transactions/{transaction}/assign": {
         parameters: {
             query?: never;
@@ -6824,7 +6844,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Una pratica, per la pagina di modifica. Permesso `practice.manage`. */
+        get: operations["practices.show"];
         /** Modifica una pratica (stato, incasso, pubblicazione). Permesso `practice.manage`. */
         put: operations["practices.update"];
         post?: never;
@@ -17287,6 +17308,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankTransaction"][];
+                };
+            };
+        };
+    };
+    "bank_transactions.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankTransaction"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -30028,6 +30078,35 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "practices.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                practice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Practice"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

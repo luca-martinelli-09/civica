@@ -103,6 +103,19 @@ async fn contributi_pubblici_nella_pagina_trasparenza(app: laravel::Application)
         .status,
         204
     );
+    // la pagina di modifica legge la pratica per id
+    let one = ok(call(&ctx, &c, "GET", &format!("/api/practices/{nascosto}"), None).await);
+    assert_eq!(one["title"], "Contributo riservato");
+    assert_eq!(one["published"], false);
+    let missing = call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/practices/00000000-0000-0000-0000-000000000000",
+        None,
+    )
+    .await;
+    assert_eq!(missing.status, 404);
     let list = ok(call(&ctx, &c, "GET", "/api/practices", None).await);
     assert_eq!(
         list.as_array()

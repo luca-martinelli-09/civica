@@ -2504,6 +2504,53 @@
         ]
       }
     },
+    "/bank/transactions/{transaction}": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Una riga dell'estratto, con le proposte se è un'entrata da abbinare: la pagina\ndell'abbinamento. Permesso `payment.record`.",
+        "operationId": "bank_transactions.show",
+        "parameters": [
+          {
+            "name": "transaction",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankTransaction"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/bank/transactions/{transaction}/assign": {
       "post": {
         "tags": [
@@ -22745,6 +22792,51 @@
       }
     },
     "/practices/{practice}": {
+      "get": {
+        "tags": [
+          "practices"
+        ],
+        "summary": "Una pratica, per la pagina di modifica. Permesso `practice.manage`.",
+        "operationId": "practices.show",
+        "parameters": [
+          {
+            "name": "practice",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Practice"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "put": {
         "tags": [
           "practices"

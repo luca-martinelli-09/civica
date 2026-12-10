@@ -18,7 +18,6 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
-	import AssignDialog from './assign-dialog.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -36,9 +35,6 @@
 	let importing = $state(false);
 	let target = $state('');
 	let file = $state<FileList | undefined>();
-
-	let assigning = $state(false);
-	let current = $state<Schemas['BankTransaction'] | null>(null);
 
 	function show(id: string) {
 		const url = resolve('/(app)/banca');
@@ -76,11 +72,6 @@
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
-	}
-
-	function assign(t: Schemas['BankTransaction']) {
-		current = t;
-		assigning = true;
 	}
 </script>
 
@@ -181,7 +172,12 @@
 											})}
 										</Button>
 									{/if}
-									<Button size="sm" variant="ghost" onclick={() => assign(t)}>
+									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- il percorso viene da resolve(), più il conto -->
+									<Button
+										size="sm"
+										variant="ghost"
+										href={`${resolve('/(app)/banca/[id]', { id: t.id })}?conto=${data.account?.id}`}
+									>
 										{m.bank_assign()}
 									</Button>
 								</div>
@@ -216,15 +212,3 @@
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
-
-{#if data.account}
-	<AssignDialog
-		bind:open={assigning}
-		transaction={current}
-		account={data.account}
-		accounts={data.accounts}
-		units={data.units}
-		tags={data.tags}
-		categories={data.categories}
-	/>
-{/if}
