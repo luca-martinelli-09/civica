@@ -8,6 +8,7 @@
 	import { applyAccountLanguage } from '#lib/language.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { afterNavigate } from '$app/navigation';
+	import { navigating } from '$app/state';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -29,6 +30,10 @@
 	class="sr-only z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
 	>{m.skip_to_content()}</a
 >
+{#if navigating.to}
+	<!-- compare solo se il caricamento dura (ritardo nel CSS) -->
+	<div class="load-bar" aria-hidden="true"></div>
+{/if}
 <Sidebar.Provider>
 	{#if !data.me.two_factor_setup_required}
 		<AppSidebar me={data.me} />

@@ -204,3 +204,25 @@
 		display: none;
 	}
 }
+
+/* barra sottile in cima durante la navigazione, visibile dopo 150 ms */
+.load-bar {
+	position: fixed;
+	inset: 0 0 auto 0;
+	z-index: 70;
+	height: 2px;
+	background: var(--primary);
+	transform-origin: left;
+	opacity: 0;
+	animation: load-bar 2s 150ms ease-out forwards;
+}
+@keyframes load-bar {
+	from {
+		opacity: 1;
+		transform: scaleX(0.05);
+	}
+	to {
+		opacity: 1;
+		transform: scaleX(0.85);
+	}
+}

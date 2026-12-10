@@ -1,6 +1,8 @@
 <script lang="ts">
 	import CalculatorIcon from '@lucide/svelte/icons/calculator';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import UnsavedGuard from '#lib/components/app/unsaved-guard.svelte';
+	import { toast } from '#lib/toast.svelte.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -47,6 +49,7 @@
 		country: initial?.country ?? 'IT'
 	});
 	let pending = $state(false);
+	let dirty = $state(false);
 	let error = $state<string | null>(null);
 	const countryList = countries().map((c) => ({
 		value: c.code,
@@ -94,6 +97,7 @@
 		pending = true;
 		error = null;
 		try {
+			dirty = false;
 			await onsubmit({
 				first_name: form.first_name,
 				last_name: form.last_name,
@@ -112,7 +116,9 @@
 				country: form.country,
 				preferred_locale: initial?.preferred_locale ?? null
 			});
+			toast(m.saved());
 		} catch (e) {
+			dirty = true;
 			error = e instanceof Error ? e.message : m.error_internal();
 		} finally {
 			pending = false;
@@ -120,7 +126,12 @@
 	}
 </script>
 
-<form class="flex max-w-3xl flex-col gap-4" onsubmit={submit}>
+<form
+	class="flex max-w-3xl flex-col gap-4"
+	onsubmit={submit}
+	oninput={() => (dirty = true)}
+	onchange={() => (dirty = true)}
+>
 	{#if error}<ErrorAlert message={error} />{/if}
 
 	<Card.Root>
@@ -255,3 +266,5 @@
 		<Button variant="ghost" href={cancelHref}>{m.cancel()}</Button>
 	</div>
 </form>
+
+<UnsavedGuard bind:dirty />

@@ -3299,5 +3299,12 @@
 	"theme": "Darstellung",
 	"theme_light": "Hell",
 	"theme_dark": "Dunkel",
-	"theme_system": "Wie das System"
+	"theme_system": "Wie das System",
+	"saved": "Änderungen gespeichert",
+	"done": "Erledigt",
+	"saving": "Wird gespeichert…",
+	"unsaved_title": "Ohne Speichern verlassen?",
+	"unsaved_hint": "Die Änderungen hier sind noch nicht gespeichert und gehen verloren.",
+	"unsaved_stay": "Bleiben",
+	"unsaved_leave": "Ohne Speichern verlassen"
 }

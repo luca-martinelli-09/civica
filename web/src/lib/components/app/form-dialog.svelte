@@ -2,7 +2,9 @@
 	import type { Snippet } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { ApiError, UserError } from '#lib/api.js';
+	import LeaveGuard from '#lib/components/app/leave-guard.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { toast } from '#lib/toast.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
@@ -18,6 +20,7 @@
 		title,
 		description,
 		submitLabel = m.save(),
+		doneMessage,
 		cancelLabel = m.cancel(),
 		destructive = false,
 		wide = false,
@@ -28,6 +31,8 @@
 		title: string;
 		description?: string;
 		submitLabel?: string;
+		/** Conferma a cosa fatta; di serie «Salvato» per i moduli e «Fatto» per le conferme. */
+		doneMessage?: string;
 		cancelLabel?: string;
 		/** Conferma di un'azione che toglie qualcosa: pulsante rosso. */
 		destructive?: boolean;
@@ -40,9 +45,20 @@
 	let pending = $state(false);
 	let error = $state<string | null>(null);
 
+	// modifiche non salvate: chiudendo con Esc o fuori dalla finestra si chiede prima
+	let dirty = $state(false);
+	let asking = $state(false);
 	$effect(() => {
-		if (open) error = null;
+		if (open) {
+			error = null;
+			dirty = false;
+		}
 	});
+	function guard(event: Event) {
+		if (!dirty) return;
+		event.preventDefault();
+		asking = true;
+	}
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -50,7 +66,9 @@
 		error = null;
 		try {
 			await onsubmit();
+			dirty = false;
 			open = false;
+			toast(doneMessage ?? (destructive ? m.done() : m.saved()));
 			await invalidateAll();
 		} catch (e) {
 			error =
@@ -66,8 +84,17 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class={cn('max-h-[90svh] overflow-y-auto sm:max-w-lg', wide && 'lg:max-w-5xl')}>
-		<form class="flex flex-col gap-4" onsubmit={submit}>
+	<Dialog.Content
+		class={cn('max-h-[90svh] overflow-y-auto sm:max-w-lg', wide && 'lg:max-w-5xl')}
+		onEscapeKeydown={guard}
+		onInteractOutside={guard}
+	>
+		<form
+			class="flex flex-col gap-4"
+			onsubmit={submit}
+			oninput={() => (dirty = true)}
+			onchange={() => (dirty = true)}
+		>
 			<Dialog.Header>
 				<Dialog.Title>{title}</Dialog.Title>
 				{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
@@ -78,9 +105,11 @@
 				<Button variant="ghost" onclick={() => (open = false)}>{cancelLabel}</Button>
 				<Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={pending}>
 					{#if pending}<Spinner data-icon="inline-start" />{/if}
-					{submitLabel}
+					{pending ? m.saving() : submitLabel}
 				</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>
 </Dialog.Root>
+
+<LeaveGuard bind:open={asking} onleave={() => ((dirty = false), (open = false))} />

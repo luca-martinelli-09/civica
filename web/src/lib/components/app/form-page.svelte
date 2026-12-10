@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
+	import UnsavedGuard from '#lib/components/app/unsaved-guard.svelte';
+	import { toast } from '#lib/toast.svelte.js';
 	import { ApiError, UserError } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -14,12 +16,15 @@
 	 */
 	let {
 		submitLabel = m.save(),
+		doneMessage = m.saved(),
 		cancelHref,
 		doneHref,
 		onsubmit,
 		children
 	}: {
 		submitLabel?: string;
+		/** Conferma mostrata a cosa fatta, con lo stesso verbo del pulsante. */
+		doneMessage?: string;
 		cancelHref: string;
 		doneHref?: string;
 		onsubmit: () => Promise<unknown>;
@@ -28,16 +33,22 @@
 
 	let pending = $state(false);
 	let error = $state<string | null>(null);
-
+	// modifiche non salvate: uscendo dalla pagina si chiede prima
+	let dirty = $state(false);
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		pending = true;
 		error = null;
+		// onsubmit può già cambiare pagina: le modifiche si danno per salvate, e tornano in sospeso se fallisce
+		const was = dirty;
+		dirty = false;
 		try {
 			await onsubmit();
+			toast(doneMessage);
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- doneHref arriva da resolve()
 			if (doneHref) await goto(doneHref, { invalidateAll: true });
 		} catch (e) {
+			dirty = was;
 			error =
 				e instanceof ApiError && e.detail
 					? `${e.message} ${e.detail}`
@@ -50,7 +61,7 @@
 	}
 </script>
 
-<form onsubmit={submit}>
+<form onsubmit={submit} oninput={() => (dirty = true)} onchange={() => (dirty = true)}>
 	<Card.Root>
 		<Card.Content class="flex flex-col gap-4">
 			{#if error}<ErrorAlert message={error} />{/if}
@@ -60,8 +71,10 @@
 			<Button variant="ghost" href={cancelHref}>{m.cancel()}</Button>
 			<Button type="submit" disabled={pending}>
 				{#if pending}<Spinner data-icon="inline-start" />{/if}
-				{submitLabel}
+				{pending ? m.saving() : submitLabel}
 			</Button>
 		</Card.Footer>
 	</Card.Root>
 </form>
+
+<UnsavedGuard bind:dirty />

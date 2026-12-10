@@ -3299,5 +3299,12 @@
 	"theme": "Aspetto",
 	"theme_light": "Chiaro",
 	"theme_dark": "Scuro",
-	"theme_system": "Come il sistema"
+	"theme_system": "Come il sistema",
+	"saved": "Modifiche salvate",
+	"done": "Fatto",
+	"saving": "Salvataggio…",
+	"unsaved_title": "Uscire senza salvare?",
+	"unsaved_hint": "Le modifiche fatte qui non sono ancora salvate e andranno perse.",
+	"unsaved_stay": "Resta",
+	"unsaved_leave": "Esci senza salvare"
 }
