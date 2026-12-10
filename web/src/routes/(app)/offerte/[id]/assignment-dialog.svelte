@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -134,7 +135,7 @@
 					<div class="grid gap-4 sm:grid-cols-3">
 						<Field.Field>
 							<Field.FieldLabel for="assignment-day">{m.assignment_first()}</Field.FieldLabel>
-							<Input id="assignment-day" type="date" required bind:value={form.day} />
+							<DatePicker id="assignment-day" required bind:value={form.day} />
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="assignment-time">{m.schedules_time()}</Field.FieldLabel>

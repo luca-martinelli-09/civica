@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -219,7 +220,7 @@
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="rel-from">{m.season_starts()}</Field.FieldLabel>
-			<Input id="rel-from" type="date" bind:value={form.from} />
+			<DatePicker id="rel-from" bind:value={form.from} />
 		</Field.Field>
 		{#if chosen?.guardian_consent_under != null}
 			<Field.Field>

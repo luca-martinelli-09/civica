@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -220,7 +221,7 @@
 	<div class="grid gap-4 sm:grid-cols-2">
 		<Field.Field>
 			<Field.FieldLabel for="op-on">{m.ledger_opening_on()}</Field.FieldLabel>
-			<Input id="op-on" type="date" required bind:value={opening.on} />
+			<DatePicker id="op-on" required bind:value={opening.on} />
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="op-amount">{m.ledger_amount()}</Field.FieldLabel>

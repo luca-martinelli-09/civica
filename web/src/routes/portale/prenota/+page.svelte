@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { invalidateAll } from '$app/navigation';
@@ -154,7 +155,7 @@
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="booking-day">{m.booking_day()}</Field.FieldLabel>
-						<Input id="booking-day" type="date" min={tomorrow} bind:value={day} />
+						<DatePicker id="booking-day" min={tomorrow} bind:value={day} />
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="booking-who">{m.booking_who()}</Field.FieldLabel>

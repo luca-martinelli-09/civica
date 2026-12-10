@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -605,7 +606,7 @@
 	</Field.Field>
 	<Field.Field>
 		<Field.FieldLabel for="withdraw-on">{m.enrollments_effective_on()}</Field.FieldLabel>
-		<Input id="withdraw-on" type="date" required bind:value={effectiveOn} />
+		<DatePicker id="withdraw-on" required bind:value={effectiveOn} />
 		<Field.FieldDescription>{m.enrollments_effective_hint()}</Field.FieldDescription>
 	</Field.Field>
 	{#if withdrawPreview && (withdrawPreview.paid_cents || withdrawPreview.cancelled_cents)}
@@ -632,11 +633,11 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="pause-from">{m.groups_from()}</Field.FieldLabel>
-				<Input id="pause-from" type="date" required bind:value={pauseForm.from} />
+				<DatePicker id="pause-from" required bind:value={pauseForm.from} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="pause-to">{m.ms_rule_to()}</Field.FieldLabel>
-				<Input id="pause-to" type="date" bind:value={pauseForm.to} />
+				<DatePicker id="pause-to" bind:value={pauseForm.to} />
 			</Field.Field>
 		</div>
 		<Field.Field>
@@ -682,7 +683,7 @@
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="move-on">{m.enrollments_effective_on()}</Field.FieldLabel>
-			<Input id="move-on" type="date" required bind:value={moveForm.on} />
+			<DatePicker id="move-on" required bind:value={moveForm.on} />
 			<Field.FieldDescription>{m.transfer_hint()}</Field.FieldDescription>
 		</Field.Field>
 	</Field.FieldGroup>

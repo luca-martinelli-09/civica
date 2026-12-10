@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
@@ -127,11 +128,11 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="pr-due">{m.practice_due_on()}</Field.FieldLabel>
-				<Input id="pr-due" type="date" bind:value={form.due} />
+				<DatePicker id="pr-due" bind:value={form.due} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="pr-received-on">{m.practice_received_on()}</Field.FieldLabel>
-				<Input id="pr-received-on" type="date" bind:value={form.receivedOn} />
+				<DatePicker id="pr-received-on" bind:value={form.receivedOn} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="pr-received">{m.practice_received_amount()}</Field.FieldLabel>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -135,11 +136,11 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="hol-from">{m.holidays_from()}</Field.FieldLabel>
-				<Input id="hol-from" type="date" required bind:value={form.from} />
+				<DatePicker id="hol-from" required bind:value={form.from} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="hol-to">{m.holidays_to()}</Field.FieldLabel>
-				<Input id="hol-to" type="date" min={form.from} bind:value={form.to} />
+				<DatePicker id="hol-to" min={form.from} bind:value={form.to} />
 				<Field.FieldDescription>{m.holidays_to_hint()}</Field.FieldDescription>
 			</Field.Field>
 		</div>

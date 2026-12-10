@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import BackLink from '#lib/components/app/back-link.svelte';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
@@ -137,7 +138,7 @@
 		<div class="grid gap-4 sm:grid-cols-3">
 			<Field.Field>
 				<Field.FieldLabel for="course-day">{m.assignment_first()}</Field.FieldLabel>
-				<Input id="course-day" type="date" required bind:value={form.day} />
+				<DatePicker id="course-day" required bind:value={form.day} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="course-time">{m.schedules_time()}</Field.FieldLabel>

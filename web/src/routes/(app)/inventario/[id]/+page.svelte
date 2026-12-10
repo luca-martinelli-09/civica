@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import BackLink from '#lib/components/app/back-link.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -367,7 +368,7 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="mt-done">{m.inventory_done_on()}</Field.FieldLabel>
-				<Input id="mt-done" type="date" required bind:value={maint.done_on} />
+				<DatePicker id="mt-done" required bind:value={maint.done_on} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="mt-provider">{m.inventory_provider()}</Field.FieldLabel>
@@ -379,7 +380,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="mt-next">{m.inventory_next_check()}</Field.FieldLabel>
-				<Input id="mt-next" type="date" bind:value={maint.next} />
+				<DatePicker id="mt-next" bind:value={maint.next} />
 			</Field.Field>
 		</div>
 		<Field.Field>
@@ -405,7 +406,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="pass-due">{m.loan_handover_due()}</Field.FieldLabel>
-				<Input id="pass-due" type="date" bind:value={pass.due} />
+				<DatePicker id="pass-due" bind:value={pass.due} />
 			</Field.Field>
 		</div>
 		<Field.FieldDescription>{m.loan_handover_hint()}</Field.FieldDescription>
@@ -438,7 +439,7 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="ret-on">{m.loan_returned_on()}</Field.FieldLabel>
-				<Input id="ret-on" type="date" required bind:value={back.on} />
+				<DatePicker id="ret-on" required bind:value={back.on} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="ret-condition">{m.loan_condition_in()}</Field.FieldLabel>

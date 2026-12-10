@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
@@ -89,11 +90,11 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="card-from">{m.groups_from()}</Field.FieldLabel>
-				<Input id="card-from" type="date" required bind:value={form.from} />
+				<DatePicker id="card-from" required bind:value={form.from} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="card-to">{m.ms_rule_to()}</Field.FieldLabel>
-				<Input id="card-to" type="date" required bind:value={form.to} />
+				<DatePicker id="card-to" required bind:value={form.to} />
 			</Field.Field>
 		</div>
 		{#if !personIds}

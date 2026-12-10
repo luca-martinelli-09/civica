@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DateTimePicker from '#lib/components/app/date-time-picker.svelte';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -127,16 +128,11 @@
 					<div class="grid gap-4 sm:grid-cols-2">
 						<Field.Field>
 							<Field.FieldLabel for="closure-from">{m.spaces_close_from()}</Field.FieldLabel>
-							<Input
-								id="closure-from"
-								type="datetime-local"
-								required
-								bind:value={closure.starts_at}
-							/>
+							<DateTimePicker id="closure-from" required bind:value={closure.starts_at} />
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="closure-to">{m.spaces_close_to()}</Field.FieldLabel>
-							<Input id="closure-to" type="datetime-local" required bind:value={closure.ends_at} />
+							<DateTimePicker id="closure-to" required bind:value={closure.ends_at} />
 						</Field.Field>
 					</div>
 					<Field.Field>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -237,7 +238,7 @@
 >
 	<Field.Field>
 		<Field.FieldLabel for="renew-paid-on">{m.members_paid_on()}</Field.FieldLabel>
-		<Input id="renew-paid-on" type="date" required bind:value={paidOn} />
+		<DatePicker id="renew-paid-on" required bind:value={paidOn} />
 	</Field.Field>
 </FormDialog>
 
@@ -285,7 +286,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="admit-date">{m.members_admitted_on()}</Field.FieldLabel>
-				<Input id="admit-date" type="date" required bind:value={form.admitted_on} />
+				<DatePicker id="admit-date" required bind:value={form.admitted_on} />
 			</Field.Field>
 		</div>
 		<Field.Field>

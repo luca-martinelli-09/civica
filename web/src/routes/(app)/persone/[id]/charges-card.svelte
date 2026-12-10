@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import BanknoteIcon from '@lucide/svelte/icons/banknote';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
@@ -504,7 +505,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="manual-due">{m.charge_manual_due()}</Field.FieldLabel>
-				<Input id="manual-due" type="date" required bind:value={manual.due} />
+				<DatePicker id="manual-due" required bind:value={manual.due} />
 			</Field.Field>
 		</div>
 		<Field.Field>
@@ -551,7 +552,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="gift-on">{m.payments_on()}</Field.FieldLabel>
-				<Input id="gift-on" type="date" required bind:value={gift.on} />
+				<DatePicker id="gift-on" required bind:value={gift.on} />
 			</Field.Field>
 		</div>
 		<Field.FieldDescription>{m.donation_hint()}</Field.FieldDescription>
@@ -590,7 +591,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="pay-on">{m.payments_on()}</Field.FieldLabel>
-				<Input id="pay-on" type="date" required bind:value={form.on} />
+				<DatePicker id="pay-on" required bind:value={form.on} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="pay-method">{m.payments_method()}</Field.FieldLabel>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
@@ -181,7 +182,7 @@
 					{:else}
 						<Field.Field>
 							<Field.FieldLabel for="line-{i}-date">{m.plans_date()}</Field.FieldLabel>
-							<Input id="line-{i}-date" type="date" required bind:value={l.date} />
+							<DatePicker id="line-{i}-date" required bind:value={l.date} />
 						</Field.Field>
 					{/if}
 					<Field.Field>

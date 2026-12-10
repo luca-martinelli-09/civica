@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -82,11 +83,11 @@
 			<div class="grid grid-cols-2 gap-2">
 				<Field.Field>
 					<Field.FieldLabel for="st-from">{m.gov_from()}</Field.FieldLabel>
-					<Input id="st-from" type="date" required bind:value={form.from} />
+					<DatePicker id="st-from" required bind:value={form.from} />
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="st-to">{m.staff_until()}</Field.FieldLabel>
-					<Input id="st-to" type="date" bind:value={form.to} />
+					<DatePicker id="st-to" bind:value={form.to} />
 				</Field.Field>
 			</div>
 			<Field.Field>

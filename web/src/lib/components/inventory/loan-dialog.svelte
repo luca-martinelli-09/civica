@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
@@ -82,7 +83,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="loan-due">{m.loan_due()}</Field.FieldLabel>
-				<Input id="loan-due" type="date" bind:value={form.due} />
+				<DatePicker id="loan-due" bind:value={form.due} />
 			</Field.Field>
 			{#if stock}
 				<Field.Field>

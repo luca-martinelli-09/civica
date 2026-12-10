@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -161,7 +162,7 @@
 						<div class="grid gap-3 sm:grid-cols-2">
 							<Field.Field>
 								<Field.FieldLabel for="member-paid-{id}">{m.members_paid_on()}</Field.FieldLabel>
-								<Input id="member-paid-{id}" type="date" bind:value={fee.on} />
+								<DatePicker id="member-paid-{id}" bind:value={fee.on} />
 							</Field.Field>
 							<Field.Field>
 								<Field.FieldLabel for="member-fee-{id}">{m.fee_amount()}</Field.FieldLabel>

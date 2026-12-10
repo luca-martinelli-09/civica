@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -149,7 +150,7 @@
 						{/if}
 						<Field.Field>
 							<Field.FieldLabel for="pb-day">{m.booking_day()}</Field.FieldLabel>
-							<Input id="pb-day" type="date" min={tomorrow} required bind:value={day} />
+							<DatePicker id="pb-day" min={tomorrow} required bind:value={day} />
 						</Field.Field>
 						{#if !prices.length}
 							<Field.Field>

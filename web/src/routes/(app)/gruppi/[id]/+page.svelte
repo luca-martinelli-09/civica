@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -9,7 +10,6 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -166,7 +166,7 @@
 		{/if}
 		<Field.Field>
 			<Field.FieldLabel for="join-from">{m.groups_from()}</Field.FieldLabel>
-			<Input id="join-from" type="date" bind:value={join.from} />
+			<DatePicker id="join-from" bind:value={join.from} />
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
@@ -200,7 +200,7 @@
 		{/if}
 		<Field.Field>
 			<Field.FieldLabel for="move-on">{m.groups_change_on()}</Field.FieldLabel>
-			<Input id="move-on" type="date" required bind:value={move.on} />
+			<DatePicker id="move-on" required bind:value={move.on} />
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
@@ -213,6 +213,6 @@
 >
 	<Field.Field>
 		<Field.FieldLabel for="leave-on">{m.groups_leave_on()}</Field.FieldLabel>
-		<Input id="leave-on" type="date" required bind:value={lastDay} />
+		<DatePicker id="leave-on" required bind:value={lastDay} />
 	</Field.Field>
 </FormDialog>

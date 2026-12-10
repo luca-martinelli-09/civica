@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -85,21 +86,11 @@
 	<Card.Content class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
 		<Field.Field>
 			<Field.FieldLabel for="bookings-from">{m.period_from()}</Field.FieldLabel>
-			<Input
-				id="bookings-from"
-				type="date"
-				value={data.from}
-				onchange={(e) => period(e.currentTarget.value, data.to)}
-			/>
+			<DatePicker id="bookings-from" value={data.from} onValueChange={(v) => period(v, data.to)} />
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="bookings-to">{m.period_to()}</Field.FieldLabel>
-			<Input
-				id="bookings-to"
-				type="date"
-				value={data.to}
-				onchange={(e) => period(data.from, e.currentTarget.value)}
-			/>
+			<DatePicker id="bookings-to" value={data.to} onValueChange={(v) => period(data.from, v)} />
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="bookings-show">{m.bookings_filter_status()}</Field.FieldLabel>

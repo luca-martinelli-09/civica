@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -254,11 +255,11 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="o-from">{m.gov_from()}</Field.FieldLabel>
-				<Input id="o-from" type="date" bind:value={office.from} />
+				<DatePicker id="o-from" bind:value={office.from} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="o-until">{m.gov_term_ends()}</Field.FieldLabel>
-				<Input id="o-until" type="date" bind:value={office.until} />
+				<DatePicker id="o-until" bind:value={office.until} />
 			</Field.Field>
 		</div>
 		<Field.Field>
@@ -283,7 +284,7 @@
 	<Field.FieldGroup>
 		<Field.Field>
 			<Field.FieldLabel for="e-on">{m.gov_ended_on()}</Field.FieldLabel>
-			<Input id="e-on" type="date" required bind:value={end.on} />
+			<DatePicker id="e-on" required bind:value={end.on} />
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="e-reason">{m.enrollments_reason()}</Field.FieldLabel>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -208,7 +209,7 @@
 					<div class="grid gap-4 sm:grid-cols-2">
 						<Field.Field>
 							<Field.FieldLabel for="bm-day">{m.booking_day()}</Field.FieldLabel>
-							<Input id="bm-day" type="date" bind:value={day} />
+							<DatePicker id="bm-day" bind:value={day} />
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="bm-party">{m.booking_party()}</Field.FieldLabel>

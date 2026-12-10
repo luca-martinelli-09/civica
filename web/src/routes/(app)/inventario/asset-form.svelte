@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
@@ -203,7 +204,7 @@
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="as-acq-date">{m.inventory_acq_date()}</Field.FieldLabel>
-					<Input id="as-acq-date" type="date" bind:value={form.acq_date} />
+					<DatePicker id="as-acq-date" bind:value={form.acq_date} />
 				</Field.Field>
 			{/if}
 		</div>
@@ -219,7 +220,7 @@
 			<div class="grid gap-4 sm:grid-cols-2">
 				<Field.Field>
 					<Field.FieldLabel for="as-disposed">{m.inventory_disposed_on()}</Field.FieldLabel>
-					<Input id="as-disposed" type="date" bind:value={form.disposed_on} />
+					<DatePicker id="as-disposed" bind:value={form.disposed_on} />
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="as-reason">{m.inventory_disposal_reason()}</Field.FieldLabel>

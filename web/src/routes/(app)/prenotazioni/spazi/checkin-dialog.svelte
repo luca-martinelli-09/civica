@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DateTimePicker from '#lib/components/app/date-time-picker.svelte';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -259,7 +260,7 @@
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="acc-until">{m.checkin_access_until()}</Field.FieldLabel>
-					<Input id="acc-until" type="datetime-local" required bind:value={newAccess.until} />
+					<DateTimePicker id="acc-until" required bind:value={newAccess.until} />
 				</Field.Field>
 			</div>
 			{#if error}<ErrorAlert message={error} />{/if}

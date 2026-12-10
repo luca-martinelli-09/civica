@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -100,11 +101,11 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="season-start">{m.season_starts()}</Field.FieldLabel>
-				<Input id="season-start" type="date" required bind:value={form.starts_on} />
+				<DatePicker id="season-start" required bind:value={form.starts_on} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="season-end">{m.season_ends()}</Field.FieldLabel>
-				<Input id="season-end" type="date" required bind:value={form.ends_on} />
+				<DatePicker id="season-end" required bind:value={form.ends_on} />
 			</Field.Field>
 		</div>
 		<Field.Field>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import type { Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -98,21 +99,15 @@
 		{:else if filter === 'period'}
 			<Field.Field>
 				<Field.FieldLabel for="lf-from">{label(m.ledger_from(), filter)}</Field.FieldLabel>
-				<Input
+				<DatePicker
 					id="lf-from"
-					type="date"
 					value={params.from ?? ''}
-					onchange={(e) => onchange({ from: e.currentTarget.value })}
+					onValueChange={(v) => onchange({ from: v })}
 				/>
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="lf-to">{label(m.ledger_to(), filter)}</Field.FieldLabel>
-				<Input
-					id="lf-to"
-					type="date"
-					value={params.to ?? ''}
-					onchange={(e) => onchange({ to: e.currentTarget.value })}
-				/>
+				<DatePicker id="lf-to" value={params.to ?? ''} onValueChange={(v) => onchange({ to: v })} />
 			</Field.Field>
 		{:else if filter === 'relationship_type'}
 			{@render choice(filter, 'relationship_type_id', m.rel_type(), options.relationshipTypes)}

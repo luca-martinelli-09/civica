@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -116,14 +117,14 @@
 				<div class="grid grid-cols-2 gap-3">
 					<Field.Field>
 						<Field.FieldLabel for="doc-issued-{person}">{m.portal_doc_issued()}</Field.FieldLabel>
-						<Input id="doc-issued-{person}" type="date" bind:value={form.issued} />
+						<DatePicker id="doc-issued-{person}" bind:value={form.issued} />
 					</Field.Field>
 					{#if type?.has_expiry}
 						<Field.Field>
 							<Field.FieldLabel for="doc-expires-{person}"
 								>{m.portal_doc_expires()}</Field.FieldLabel
 							>
-							<Input id="doc-expires-{person}" type="date" required bind:value={form.expires} />
+							<DatePicker id="doc-expires-{person}" required bind:value={form.expires} />
 						</Field.Field>
 					{/if}
 				</div>
