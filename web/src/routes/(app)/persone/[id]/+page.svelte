@@ -165,7 +165,7 @@
 				<!-- la foto si cambia dall'avatar della testata -->
 				<Popover.Root>
 					<Popover.Trigger
-						class="shrink-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+						class="shrink-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
 						aria-label={m.photo_change()}
 						title={m.photo_change()}
 					>
@@ -350,72 +350,71 @@
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
-			<Card.Root class="col-span-full">
-				<Card.Content class="grid gap-6 lg:grid-cols-3">
-					<section class="flex flex-col gap-2">
-						<h2 class="text-sm font-semibold">
-							{m.person_section_identity()}
-						</h2>
-						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-							<dt class="text-muted-foreground">{m.people_tax_code()}</dt>
-							<dd class="flex flex-wrap items-center gap-2">
-								<span class="font-mono">{p.tax_code ?? '—'}</span>
-								{#if p.tax_code_status === 'to_verify'}
-									<Badge variant="destructive">{m.person_tax_code_to_verify()}</Badge>
-								{/if}
-							</dd>
-							<dt class="text-muted-foreground">{m.person_birth_date()}</dt>
-							<dd>{p.birth_date ? date(p.birth_date) : '—'}</dd>
-							<dt class="text-muted-foreground">{m.person_birth_place()}</dt>
-							<dd>
-								{[
-									p.birth_place,
-									p.birth_country && p.birth_country !== 'IT' && countryName(p.birth_country)
-								]
-									.filter(Boolean)
-									.join(', ') || '—'}
-							</dd>
-							<dt class="text-muted-foreground">{m.person_citizenship()}</dt>
-							<dd>{countryName(p.citizenship) || '—'}</dd>
-						</dl>
-					</section>
-					<section class="flex flex-col gap-2">
-						<h2 class="text-sm font-semibold">
-							{m.person_section_contacts()}
-						</h2>
-						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-							<dt class="text-muted-foreground">{m.login_email()}</dt>
-							<dd class="break-all">
-								{#if p.email}<a class="underline-offset-4 hover:underline" href="mailto:{p.email}"
-										>{p.email}</a
-									>{#if p.email_suppressed}
-										<Badge
-											variant="destructive"
-											class="ml-1"
-											title={m.person_email_suppressed_hint()}
-										>
-											{m.person_email_suppressed()}
-										</Badge>
-									{/if}{:else}—{/if}
-							</dd>
-							<dt class="text-muted-foreground">{m.person_phone()}</dt>
-							<dd>
-								{#if p.phone}<a class="underline-offset-4 hover:underline" href="tel:{p.phone}"
-										>{p.phone}</a
-									>{:else}—{/if}
-							</dd>
-						</dl>
-					</section>
-					<section class="flex flex-col gap-2">
-						<h2 class="text-sm font-semibold">
-							{m.person_section_address()}
-						</h2>
-						<p class="text-sm">
-							{address || '—'}{#if p.country !== 'IT'}<br />{countryName(p.country)}{/if}
-						</p>
-					</section>
-				</Card.Content>
-			</Card.Root>
+			<!-- dati da leggere, senza azioni proprie: sezioni, non una card -->
+			<div class="col-span-full grid gap-6 border-b pb-6 lg:grid-cols-3">
+				<section class="flex flex-col gap-2">
+					<h2 class="text-sm font-semibold">
+						{m.person_section_identity()}
+					</h2>
+					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+						<dt class="text-muted-foreground">{m.people_tax_code()}</dt>
+						<dd class="flex flex-wrap items-center gap-2">
+							<span class="font-mono">{p.tax_code ?? '—'}</span>
+							{#if p.tax_code_status === 'to_verify'}
+								<Badge variant="destructive">{m.person_tax_code_to_verify()}</Badge>
+							{/if}
+						</dd>
+						<dt class="text-muted-foreground">{m.person_birth_date()}</dt>
+						<dd>{p.birth_date ? date(p.birth_date) : '—'}</dd>
+						<dt class="text-muted-foreground">{m.person_birth_place()}</dt>
+						<dd>
+							{[
+								p.birth_place,
+								p.birth_country && p.birth_country !== 'IT' && countryName(p.birth_country)
+							]
+								.filter(Boolean)
+								.join(', ') || '—'}
+						</dd>
+						<dt class="text-muted-foreground">{m.person_citizenship()}</dt>
+						<dd>{countryName(p.citizenship) || '—'}</dd>
+					</dl>
+				</section>
+				<section class="flex flex-col gap-2">
+					<h2 class="text-sm font-semibold">
+						{m.person_section_contacts()}
+					</h2>
+					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+						<dt class="text-muted-foreground">{m.login_email()}</dt>
+						<dd class="break-all">
+							{#if p.email}<a class="underline-offset-4 hover:underline" href="mailto:{p.email}"
+									>{p.email}</a
+								>{#if p.email_suppressed}
+									<Badge
+										variant="destructive"
+										class="ml-1"
+										title={m.person_email_suppressed_hint()}
+									>
+										{m.person_email_suppressed()}
+									</Badge>
+								{/if}{:else}—{/if}
+						</dd>
+						<dt class="text-muted-foreground">{m.person_phone()}</dt>
+						<dd>
+							{#if p.phone}<a class="underline-offset-4 hover:underline" href="tel:{p.phone}"
+									>{p.phone}</a
+								>{:else}—{/if}
+						</dd>
+					</dl>
+				</section>
+				<section class="flex flex-col gap-2">
+					<h2 class="text-sm font-semibold">
+						{m.person_section_address()}
+					</h2>
+					<p class="text-sm">
+						{address || '—'}{#if p.country !== 'IT'}<br />{countryName(p.country)}{/if}
+					</p>
+				</section>
+			</div>
 			<div class="col-span-full">
 				<ContactPointsCard owner={{ person_id: p.id }} points={data.points} />
 			</div>
