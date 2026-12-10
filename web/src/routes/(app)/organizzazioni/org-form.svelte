@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
+	import CustomFieldInputs from '#lib/components/app/custom-field-inputs.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -39,13 +40,39 @@
 		['address', m.person_street]
 	] as const;
 
+	// i campi personalizzati delle organizzazioni, se l'ente ne ha
+	let groups = $state<Schemas['FieldGroup'][]>([]);
+	let lists = $state<Schemas['OptionList'][]>([]);
+	// svelte-ignore state_referenced_locally
+	const saved: Record<string, unknown> = { ...(organization?.custom ?? {}) };
+	let custom = $state<Record<string, unknown>>({ ...saved });
+	$effect(() => {
+		Promise.all([
+			api<Schemas['FieldGroup'][]>('/custom-fields?entity=organization'),
+			api<Schemas['OptionList'][]>('/option-lists')
+		])
+			.then(([g, l]) => {
+				groups = g.filter((x) => x.fields.some((f) => f.active));
+				lists = l;
+			})
+			// senza il permesso di leggerli il modulo resta senza campi personalizzati
+			.catch(() => (groups = []));
+	});
+
 	async function save() {
+		/** Solo i campi cambiati; i testi vuoti tolgono il valore. */
+		const changed = Object.fromEntries(
+			Object.entries(custom)
+				.map(([k, v]) => [k, v === '' ? null : v])
+				.filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(saved[k as string] ?? null))
+		);
+		const body = { ...form, custom: changed };
 		const id = form.id
-			? (await api(`/organizations/${form.id}`, { method: 'PUT', body: form }), form.id)
+			? (await api(`/organizations/${form.id}`, { method: 'PUT', body }), form.id)
 			: (
 					await api<Schemas['Saved']>('/organizations', {
 						method: 'POST',
-						body: { ...form, id: undefined }
+						body: { ...body, id: undefined }
 					})
 				).id;
 		await goto(resolve('/(app)/organizzazioni/[id]', { id }), { invalidateAll: true });
@@ -75,5 +102,16 @@
 				</Field.Field>
 			{/each}
 		</div>
+		{#each groups as g (g.id)}
+			<Field.FieldSet>
+				<Field.FieldLegend>{g.name}</Field.FieldLegend>
+				<CustomFieldInputs
+					fields={g.fields.filter((f) => f.active)}
+					{lists}
+					bind:form={custom}
+					prefix="org-cf"
+				/>
+			</Field.FieldSet>
+		{/each}
 	</Field.FieldGroup>
 </FormPage>

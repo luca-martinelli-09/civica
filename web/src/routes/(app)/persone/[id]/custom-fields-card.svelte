@@ -6,7 +6,7 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { customValue } from '#lib/custom-fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type Values = Record<string, unknown>;
@@ -27,27 +27,7 @@
 	let open = $state(false);
 	let form = $state<Values>({});
 
-	const items = (f: Schemas['FieldDef']) =>
-		lists.find((l) => l.id === f.option_list_id)?.items.filter((i) => i.active !== false) ?? [];
-	const itemLabel = (f: Schemas['FieldDef'], code: unknown) =>
-		items(f).find((i) => i.code === code)?.label ?? String(code);
-
-	function show(f: Schemas['FieldDef']): string {
-		const v = values[f.key];
-		if (v == null || v === '') return '—';
-		switch (f.type) {
-			case 'boolean':
-				return v ? m.yes() : m.no();
-			case 'date':
-				return new Date(String(v)).toLocaleDateString(getLocale());
-			case 'choice':
-				return itemLabel(f, v);
-			case 'multi_choice':
-				return (v as unknown[]).map((c) => itemLabel(f, c)).join(', ') || '—';
-			default:
-				return String(v);
-		}
-	}
+	const show = (f: Schemas['FieldDef']) => customValue(f, values[f.key], lists);
 
 	function edit() {
 		form = Object.fromEntries(

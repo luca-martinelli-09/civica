@@ -17,6 +17,12 @@
 <div class="flex flex-col gap-4">
 	<FieldsCard groups={data.groups} lists={data.lists} roles={data.roles} />
 	<FieldsCard
+		entity="organization"
+		groups={data.organizationGroups}
+		lists={data.lists}
+		roles={data.roles}
+	/>
+	<FieldsCard
 		entity="relationship"
 		groups={data.relationshipGroups}
 		lists={data.lists}

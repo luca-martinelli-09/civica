@@ -16,10 +16,5 @@
 	description={data.practice.title}
 />
 {#key data.practice.id}
-	<PracticeForm
-		practice={data.practice}
-		types={data.types}
-		organizations={data.organizations}
-		entities={data.entities}
-	/>
+	<PracticeForm practice={data.practice} types={data.types} entities={data.entities} />
 {/key}

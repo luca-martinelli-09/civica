@@ -14,4 +14,4 @@
 	back={{ href: resolve('/(app)/pratiche'), label: m.practice_title() }}
 	title={m.practice_new()}
 />
-<PracticeForm types={data.types} organizations={data.organizations} entities={data.entities} />
+<PracticeForm types={data.types} entities={data.entities} />

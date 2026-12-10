@@ -25,13 +25,14 @@
 		lists: Schemas['OptionList'][];
 		roles: Schemas['Role'][];
 		/** `person`, `relationship` o `asset`: i dati particolari stanno solo sulle persone. */
-		entity?: 'person' | 'relationship' | 'asset';
+		entity?: 'person' | 'organization' | 'relationship' | 'asset';
 		/** Per i beni: le categorie a cui si può legare un gruppo. */
 		categories?: Schemas['AssetCategory'][];
 	} = $props();
 	const people = $derived(entity === 'person');
 	const titles = {
 		person: [m.fields_title, m.fields_description],
+		organization: [m.fields_organization_title, m.fields_organization_description],
 		relationship: [m.fields_relationship_title, m.fields_relationship_description],
 		asset: [m.fields_asset_title, m.fields_asset_description]
 	};

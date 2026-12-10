@@ -3397,5 +3397,9 @@
 	"ms_card_expiry": "Expiry",
 	"ms_delete": "Delete",
 	"ms_expiring": "Expiring",
-	"ms_expired": "Expired"
+	"ms_expired": "Expired",
+	"ledger_supplier_party": "Supplier in the registry",
+	"ledger_supplier_party_help": "If the supplier is already a person or organisation of yours; otherwise type the name in the Supplier field.",
+	"fields_organization_title": "Organisation fields",
+	"fields_organization_description": "They appear on each organisation's record and form: for example affiliation number, internal contact or sector."
 }

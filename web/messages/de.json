@@ -3397,5 +3397,9 @@
 	"ms_card_expiry": "Ablauf",
 	"ms_delete": "Löschen",
 	"ms_expiring": "Läuft bald ab",
-	"ms_expired": "Abgelaufen"
+	"ms_expired": "Abgelaufen",
+	"ledger_supplier_party": "Lieferant im Verzeichnis",
+	"ledger_supplier_party_help": "Wenn der Lieferant bereits eine Person oder Organisation des Vereins ist; sonst den Namen im Feld Lieferant eingeben.",
+	"fields_organization_title": "Felder der Organisationen",
+	"fields_organization_description": "Sie erscheinen in Datenblatt und Formular jeder Organisation: zum Beispiel Mitgliedsnummer, interner Ansprechpartner oder Bereich."
 }

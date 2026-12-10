@@ -3397,5 +3397,9 @@
 	"ms_card_expiry": "Scadenza",
 	"ms_delete": "Elimina",
 	"ms_expiring": "In scadenza",
-	"ms_expired": "Scaduta"
+	"ms_expired": "Scaduta",
+	"ledger_supplier_party": "Fornitore in anagrafica",
+	"ledger_supplier_party_help": "Se il fornitore è già una persona o un'organizzazione dell'ente; altrimenti scrivi il nome nel campo Fornitore.",
+	"fields_organization_title": "Campi delle organizzazioni",
+	"fields_organization_description": "Compaiono nella scheda e nel modulo di ogni organizzazione: ad esempio numero di affiliazione, referente interno o settore."
 }

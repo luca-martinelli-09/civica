@@ -4,6 +4,8 @@
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import Combobox, { type ComboItem } from '#lib/components/app/combobox.svelte';
+	import { searchParties } from '#lib/search.js';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -20,6 +22,7 @@
 	let expense = $state({
 		account: active.find((a) => a.kind === 'bank')?.id ?? active[0]?.id ?? '',
 		supplier: '',
+		party: null as ComboItem | null,
 		description: '',
 		euros: 0,
 		on: new Date().toISOString().slice(0, 10),
@@ -33,6 +36,7 @@
 			body: {
 				cash_account_id: expense.account,
 				organization_id: null,
+				party_id: expense.party?.value ?? null,
 				supplier: expense.supplier || null,
 				description: expense.description,
 				amount_cents: Math.round(expense.euros * 100),
@@ -73,6 +77,11 @@
 		<Field.Field>
 			<Field.FieldLabel for="ex-desc">{m.ledger_description_label()}</Field.FieldLabel>
 			<Input id="ex-desc" required bind:value={expense.description} />
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel for="ex-party">{m.ledger_supplier_party()}</Field.FieldLabel>
+			<Combobox id="ex-party" search={searchParties} bind:value={expense.party} />
+			<Field.FieldDescription>{m.ledger_supplier_party_help()}</Field.FieldDescription>
 		</Field.Field>
 		<div class="grid gap-4 sm:grid-cols-3">
 			<Field.Field>

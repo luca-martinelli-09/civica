@@ -11,30 +11,30 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { organizationItem, searchOrganizations } from '#lib/search.js';
+	import { searchParties } from '#lib/search.js';
 	import { stateLabel } from './practice.js';
 
 	/** Nuova pratica o modifica di una, su una pagina sua. */
 	let {
 		practice = null,
 		types,
-		organizations,
 		entities
 	}: {
 		practice?: Schemas['Practice'] | null;
 		types: Schemas['PracticeType'][];
-		organizations: Schemas['Organization'][];
 		entities: { id: string; name: string }[];
 	} = $props();
 
-	let orgPicked = $state<ComboItem | null>(null);
 	// svelte-ignore state_referenced_locally
 	const p = practice;
 	// svelte-ignore state_referenced_locally
 	let form = $state({
 		type: p?.practice_type_id ?? types[0]?.id ?? '',
 		entity: p?.legal_entity_id ?? entities[0]?.id ?? '',
-		organization: p?.organization_id ?? '',
+		// la controparte: persona o organizzazione
+		party: (p?.party_id
+			? { value: p.party_id, label: p.party_name ?? '' }
+			: null) as ComboItem | null,
 		title: p?.title ?? '',
 		state: p?.state ?? types[0]?.states[0] ?? '',
 		amount: p?.amount_cents == null ? null : p.amount_cents / 100,
@@ -50,7 +50,8 @@
 		const body = {
 			practice_type_id: form.type,
 			legal_entity_id: form.entity,
-			organization_id: form.organization || null,
+			party_id: form.party?.value ?? null,
+			organization_id: null,
 			title: form.title,
 			state: type?.states.includes(form.state) ? form.state : null,
 			amount_cents: cents(form.amount),
@@ -96,21 +97,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="pr-org">{m.practice_counterpart()}</Field.FieldLabel>
-				<Combobox
-					id="pr-org"
-					search={searchOrganizations}
-					bind:value={
-						() => {
-							const o = organizations.find((x) => x.id === form.organization);
-							if (o) return organizationItem(o);
-							return orgPicked?.value === form.organization ? orgPicked : null;
-						},
-						(item) => {
-							orgPicked = item;
-							form.organization = item?.value ?? '';
-						}
-					}
-				/>
+				<Combobox id="pr-org" search={searchParties} bind:value={form.party} />
 			</Field.Field>
 			{#if entities.length > 1}
 				<Field.Field>

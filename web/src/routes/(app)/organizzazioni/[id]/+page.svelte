@@ -9,6 +9,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
+	import { customValue } from '#lib/custom-fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ContactLogCard from './contact-log-card.svelte';
 	import InvoicesCard from '#lib/components/party/invoices-card.svelte';
@@ -31,7 +32,12 @@
 			[m.people_tax_code(), o.tax_code],
 			[m.org_vat_number(), o.vat_number],
 			[m.orgs_sdi(), o.sdi_code],
-			[m.person_section_address(), o.address]
+			[m.person_section_address(), o.address],
+			// i campi personalizzati con un valore
+			...data.fieldGroups
+				.flatMap((g) => g.fields.filter((f) => f.active))
+				.filter((f) => o.custom?.[f.key] != null && o.custom[f.key] !== '')
+				.map((f) => [f.label, customValue(f, o.custom?.[f.key], data.lists)])
 		].filter(([, value]) => value)
 	);
 </script>
