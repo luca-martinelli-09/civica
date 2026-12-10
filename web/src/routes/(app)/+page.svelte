@@ -139,14 +139,14 @@
 					{#if home.todos.length === 0}
 						<p class="text-sm text-muted-foreground">{m.home_nothing_to_do()}</p>
 					{:else}
-						<ul class="flex flex-col divide-y">
+						<ul class="-my-2 flex flex-col divide-y">
 							{#each home.todos as t (t.code)}
 								{@const todo = todos[t.code]}
 								{#if todo}
 									<li>
 										<a
 											href={resolve(todo.route)}
-											class="flex min-h-12 items-center gap-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+											class="flex min-h-10 items-center gap-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
 										>
 											<span class="flex-1">{todo.label({ count: t.count })}</span>
 											<Badge>{t.count}</Badge>

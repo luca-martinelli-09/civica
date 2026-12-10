@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
+	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
@@ -158,7 +159,23 @@
 			{m.nav_people()}
 		</Button>
 		<div class="flex min-w-0 items-center gap-4">
-			<PersonAvatar person={p} size={64} class="hidden shrink-0 sm:flex" />
+			{#if p.deleted_at || p.merged_into_person_id}
+				<PersonAvatar person={p} size={64} class="shrink-0" />
+			{:else}
+				<!-- la foto si cambia dall'avatar della testata -->
+				<Popover.Root>
+					<Popover.Trigger
+						class="shrink-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+						aria-label={m.photo_change()}
+						title={m.photo_change()}
+					>
+						<PersonAvatar person={p} size={64} />
+					</Popover.Trigger>
+					<Popover.Content align="start" class="w-auto">
+						<PhotoField subject={p} path={`/persons/${p.id}/photo`} />
+					</Popover.Content>
+				</Popover.Root>
+			{/if}
 			<div class="flex min-w-0 flex-col gap-2">
 				<h1 class="truncate type-page md:text-[2.25rem]">
 					{p.first_name}
@@ -335,12 +352,6 @@
 			{/if}
 			<Card.Root class="col-span-full">
 				<Card.Content class="grid gap-6 lg:grid-cols-3">
-					<div class="lg:col-span-3">
-						<PhotoField
-							subject={p}
-							path={p.deleted_at || p.merged_into_person_id ? undefined : `/persons/${p.id}/photo`}
-						/>
-					</div>
 					<section class="flex flex-col gap-2">
 						<h2 class="text-sm font-semibold">
 							{m.person_section_identity()}
