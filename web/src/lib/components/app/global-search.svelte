@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import Building2Icon from '@lucide/svelte/icons/building-2';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import { api, type Schemas } from '#lib/api.js';
@@ -13,6 +14,7 @@
 	let open = $state(false);
 	let query = $state('');
 	let results = $state<Schemas['PersonRow'][]>([]);
+	let organizations = $state<Schemas['PartyRow'][]>([]);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const sidebar = Sidebar.useSidebar();
 
@@ -27,19 +29,27 @@
 		clearTimeout(timer);
 		timer = setTimeout(async () => {
 			const q = query;
-			results =
-				q.trim().length < 2
-					? []
-					: await api<Schemas['PersonRow'][]>(`/search?${new URLSearchParams({ q })}`);
+			if (q.trim().length < 2) {
+				results = [];
+				organizations = [];
+				return;
+			}
+			const orgs = new URLSearchParams({ q, kind: 'organization', per_page: '5' });
+			[results, organizations] = await Promise.all([
+				api<Schemas['PersonRow'][]>(`/search?${new URLSearchParams({ q })}`),
+				api<Schemas['Page_PartyRow']>(`/parties?${orgs}`).then((p) => p.items)
+			]);
 		}, 150);
 	}
 
-	function pick(id: string) {
+	function pick(href: string) {
 		open = false;
 		query = '';
 		results = [];
+		organizations = [];
 		sidebar.setOpenMobile(false);
-		goto(resolve('/(app)/persone/[id]', { id }));
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- href viene da resolve()
+		goto(href);
 	}
 
 	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
@@ -80,7 +90,10 @@
 		{#if results.length > 0}
 			<Command.Group heading={m.nav_people()}>
 				{#each results as person (person.id)}
-					<Command.Item value={person.id} onSelect={() => pick(person.id)}>
+					<Command.Item
+						value={person.id}
+						onSelect={() => pick(resolve('/(app)/persone/[id]', { id: person.id }))}
+					>
 						<UserIcon />
 						<span class="font-medium">{person.last_name} {person.first_name}</span>
 						<span class="ml-auto truncate text-xs text-muted-foreground">
@@ -88,6 +101,22 @@
 								.filter(Boolean)
 								.join(' · ')}
 						</span>
+					</Command.Item>
+				{/each}
+			</Command.Group>
+		{/if}
+		{#if organizations.length > 0}
+			<Command.Group heading={m.nav_organizations()}>
+				{#each organizations as org (org.id)}
+					<Command.Item
+						value={org.id}
+						onSelect={() => pick(resolve('/(app)/organizzazioni/[id]', { id: org.id }))}
+					>
+						<Building2Icon />
+						<span class="font-medium">{org.display_name}</span>
+						{#if org.tax_code}
+							<span class="ml-auto truncate text-xs text-muted-foreground">{org.tax_code}</span>
+						{/if}
 					</Command.Item>
 				{/each}
 			</Command.Group>
