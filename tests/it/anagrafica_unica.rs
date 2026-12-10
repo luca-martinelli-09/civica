@@ -146,3 +146,66 @@ async fn la_portata_nasconde_le_persone_non_le_organizzazioni(app: Application) 
     .unwrap();
     assert_eq!(visibili, attesi);
 }
+
+/// I nomi dell'elenco unico per una query.
+async fn parties(app: &Application, ctx: &common::Ctx, sid: &str, query: &str) -> Vec<String> {
+    use laravel::testing::prelude::*;
+    app.get(format!("/api/parties{query}"))
+        .header("host", common::host(&ctx.a))
+        .cookie("sid", sid)
+        .await
+        .assert_ok()
+        .json()["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            format!(
+                "{}:{}",
+                p["kind"].as_str().unwrap(),
+                p["display_name"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+#[laravel::test]
+async fn elenco_unico_con_tipo_e_ricerca(app: Application) {
+    use laravel::testing::prelude::*;
+    let ctx = common::setup(&app).await;
+    let a = ctx.tenant(&ctx.a).await;
+    app::tenancy::run(a, async || -> laravel::Result<()> {
+        db::query!("insert into person (first_name, last_name) values ('Ada', 'Rossi'), ('Bea', 'Verdi')")
+            .statement()
+            .await?;
+        db::query!("insert into person (first_name, last_name, deleted_at) values ('Cesto', 'Rossi', now())")
+            .statement()
+            .await?;
+        db::query!("insert into organization (name, tax_code) values ('Rossi Costruzioni', '01234567890')")
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let sid = common::session(&app, &ctx.a, "anna@example.org", "password-di-a").await;
+
+    let rossi = parties(&app, &ctx, &sid, "?q=rossi").await;
+    assert_eq!(
+        rossi,
+        ["person:Rossi Ada", "organization:Rossi Costruzioni"]
+    );
+    assert_eq!(
+        parties(&app, &ctx, &sid, "?q=rossi&kind=organization").await,
+        ["organization:Rossi Costruzioni"]
+    );
+    assert_eq!(
+        parties(&app, &ctx, &sid, "?q=01234567890").await,
+        ["organization:Rossi Costruzioni"]
+    );
+    app.get("/api/parties?kind=animale")
+        .header("host", common::host(&ctx.a))
+        .cookie("sid", &sid)
+        .await
+        .assert_status(400);
+}

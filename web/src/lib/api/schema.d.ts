@@ -5015,6 +5015,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/parties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Anagrafica unica: persone (non archiviate, non nel cestino, non unite) e organizzazioni, per
+         *     nome. Permesso `person.read`; le persone fuori dalla portata dell'operatore non compaiono.
+         */
+        get: operations["parties.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payee-accounts/{payee_account}/verify": {
         parameters: {
             query?: never;
@@ -13044,6 +13064,29 @@ export interface components {
             level: components["schemas"]["Level"];
             name: string;
         };
+        Page_PartyRow: {
+            items: {
+                /** @description «Cognome Nome» per le persone, il nome per le organizzazioni. */
+                display_name: string;
+                email?: string | null;
+                /** Format: uuid */
+                id: string;
+                kind: components["schemas"]["PartyKind"];
+                phone?: string | null;
+                /** @description Indirizzo della foto; cambia a ogni nuova foto. */
+                photo_url?: string | null;
+                tax_code?: string | null;
+            }[];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
         Page_PersonRow: {
             items: {
                 /** Format: date */
@@ -13111,6 +13154,20 @@ export interface components {
             organization_id?: string | null;
             /** Format: uuid */
             person_id?: string | null;
+        };
+        /** @enum {string} */
+        PartyKind: "person" | "organization";
+        PartyRow: {
+            /** @description «Cognome Nome» per le persone, il nome per le organizzazioni. */
+            display_name: string;
+            email?: string | null;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["PartyKind"];
+            phone?: string | null;
+            /** @description Indirizzo della foto; cambia a ogni nuova foto. */
+            photo_url?: string | null;
+            tax_code?: string | null;
         };
         Pass: {
             /** Format: uuid */
@@ -26364,6 +26421,43 @@ export interface operations {
             };
             /** @description `not_found` */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "parties.index": {
+        parameters: {
+            query?: {
+                /** @description Cerca nel nome, nel codice fiscale, nell'email e nel telefono. */
+                q?: string;
+                /** @description Solo persone o solo organizzazioni; assente = tutti. */
+                kind?: null | components["schemas"]["PartyKind"];
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_PartyRow"];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

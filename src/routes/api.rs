@@ -40,7 +40,7 @@ use crate::http::handlers::{
     offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
     offer_type_requirements, offer_types, offers, office_role_grants, offices, online_payments,
     option_lists, organization_estimates, organization_invoices, organization_photos,
-    organization_relations, organizations, passkey_logins, passkeys, password_resets,
+    organization_relations, organizations, parties, passkey_logins, passkeys, password_resets,
     payee_accounts, payment_receipts, payment_refunds, payment_voids, payments, payout_batches,
     person_access, person_anonymizations, person_cards, person_charges, person_checks,
     person_conditions, person_consents, person_credit, person_custom_values, person_data_exports,
@@ -382,6 +382,7 @@ fn routes_1() -> Api {
         .routes(routes!(persons::index, persons::store))
         .routes(routes!(persons::show, persons::update, persons::destroy))
         .routes(routes!(search::index))
+        .routes(routes!(parties::index))
         .routes(routes!(places::index))
         .routes(routes!(tax_codes::compute))
         .routes(routes!(duplicates::index))

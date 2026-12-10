@@ -1,0 +1,139 @@
+//! Anagrafica unica: persone e organizzazioni in un solo elenco, con ricerca, filtro per tipo e
+//! pagine. Le schede restano `/persons/{id}` e `/organizations/{id}`.
+
+use std::collections::HashMap;
+
+use crate::http::Query;
+use laravel::db;
+use laravel::http::Json;
+use laravel::prelude::Authorizable;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::actions::media::{self, Collection};
+use crate::actions::persons::like_escape;
+use crate::auth::CurrentAccount;
+use crate::error::ErrorBody;
+use crate::models::{self, PersonPolicy};
+use crate::pagination::{Page, PageQuery};
+
+#[derive(
+    Clone, Copy, PartialEq, Eq, Serialize, Deserialize, laravel::prelude::Enum, utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum PartyKind {
+    Person,
+    Organization,
+}
+
+impl PartyKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Organization => "organization",
+        }
+    }
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct PartyRow {
+    pub id: Uuid,
+    pub kind: PartyKind,
+    /// «Cognome Nome» per le persone, il nome per le organizzazioni.
+    pub display_name: String,
+    pub tax_code: Option<String>,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    /// Indirizzo della foto; cambia a ogni nuova foto.
+    pub photo_url: Option<String>,
+}
+
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PartyQuery {
+    /// Cerca nel nome, nel codice fiscale, nell'email e nel telefono.
+    pub q: Option<String>,
+    /// Solo persone o solo organizzazioni; assente = tutti.
+    #[param(nullable)]
+    pub kind: Option<PartyKind>,
+}
+
+/// Anagrafica unica: persone (non archiviate, non nel cestino, non unite) e organizzazioni, per
+/// nome. Permesso `person.read`; le persone fuori dalla portata dell'operatore non compaiono.
+#[utoipa::path(get, path = "/parties", tag = "persons", params(PartyQuery, PageQuery), security(("session" = [])),
+    responses((status = 200, body = Page<PartyRow>),
+              (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
+pub async fn index(
+    current: CurrentAccount,
+    Query(query): Query<PartyQuery>,
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<Page<PartyRow>>> {
+    current.authorize(PersonPolicy::view_any, ()).await?;
+    let mut found = models::Party::query()
+        .filter(models::Party::archived_at.is_null() & models::Party::deleted_at.is_null())
+        .filter(db::raw!(
+            "not exists (select 1 from person p where p.tenant_id = party.tenant_id
+                         and p.id = party.id and p.merged_into_person_id is not null)"
+        ));
+    if let Some(kind) = query.kind {
+        found = found.filter(models::Party::kind.eq(kind.as_str()));
+    }
+    for word in query.q.as_deref().unwrap_or_default().split_whitespace() {
+        let like = format!("%{}%", like_escape(word));
+        found = found.filter(
+            db::raw!("display_name ilike {like}")
+                | models::Party::tax_code.contains(word)
+                | models::Party::email.contains(word)
+                | models::Party::phone.contains(word),
+        );
+    }
+    let total = found.count().await?;
+    let rows = found
+        .order_by(db::raw!("lower(display_name)").asc())
+        .order_by(models::Party::id.asc())
+        .limit(page.per_page().into())
+        .offset(u64::try_from(page.offset()).unwrap_or_default())
+        .get()
+        .await?;
+    let photos = photos(&rows).await?;
+    let items = rows
+        .into_iter()
+        .map(|p| {
+            let kind = if p.kind == "organization" {
+                PartyKind::Organization
+            } else {
+                PartyKind::Person
+            };
+            let base = match kind {
+                PartyKind::Person => format!("/api/persons/{}/photo", p.id),
+                PartyKind::Organization => format!("/api/organizations/{}/photo", p.id),
+            };
+            PartyRow {
+                photo_url: media::versioned(&base, photos.get(&p.id).copied()),
+                id: p.id,
+                kind,
+                display_name: p.display_name,
+                tax_code: p.tax_code,
+                email: p.email,
+                phone: p.phone,
+            }
+        })
+        .collect();
+    Ok(Json(
+        page.wrap(items, i64::try_from(total).unwrap_or(i64::MAX)),
+    ))
+}
+
+/// L'ultima foto di ogni soggetto, dalla raccolta del suo tipo.
+async fn photos(rows: &[models::Party]) -> laravel::Result<HashMap<Uuid, Uuid>> {
+    let ids = |kind: &str| -> Vec<Uuid> {
+        rows.iter()
+            .filter(|p| p.kind == kind)
+            .map(|p| p.id)
+            .collect()
+    };
+    let mut found = media::latest_ids(Collection::PersonPhoto, &ids("person")).await?;
+    found.extend(media::latest_ids(Collection::OrganizationPhoto, &ids("organization")).await?);
+    Ok(found)
+}
