@@ -1243,6 +1243,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cash-entries/{cash_entry}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Modifica un movimento a mano; non se la banca lo riconcilia. Permesso `ledger.manage`. */
+        put: operations["cash_entries.update"];
+        post?: never;
+        /** Toglie un movimento a mano; non se la banca lo riconcilia. Permesso `ledger.manage`. */
+        delete: operations["cash_entries.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cash-transfers": {
         parameters: {
             query?: never;
@@ -1255,6 +1273,26 @@ export interface paths {
         /** Giroconto fra due conti (il versamento dei contanti in banca). Permesso `ledger.manage`. */
         post: operations["cash_transfers.store"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cash-transfers/{cash_transfer}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Toglie un giroconto; non se la banca lo riconcilia. Si corregge togliendolo e rifacendolo.
+         *     Permesso `ledger.manage`.
+         */
+        delete: operations["cash_transfers.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1292,6 +1330,28 @@ export interface paths {
         get: operations["cash_closings.pending"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/charges/{charge}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Annulla un addebito e le sue rate. Solo un addebito fatto a mano (o una mora, un importo
+         *     importato) su cui non è ripartito alcun incasso: gli altri nascono da un'iscrizione, una
+         *     prenotazione, un prestito o una pratica e si annullano da lì; gli incassi si annullano o si
+         *     spostano prima. Permesso `payment.record`.
+         */
+        post: operations["charge_cancellations.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2396,7 +2456,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Tutti i preventivi dell'ente, dai più recenti. Permesso `person.read`. */
+        get: operations["estimates.index"];
         put?: never;
         /** Nuovo preventivo. Permesso `payment.record`. */
         post: operations["estimates.store"];
@@ -2527,6 +2588,30 @@ export interface paths {
         /** Una spesa pagata da un conto; il giustificativo si allega dopo. Permesso `ledger.manage`. */
         post: operations["expenses.store"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/expenses/{expense}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Modifica una spesa, coi suoi tag e centro di costo; non se la banca la riconcilia. Permesso
+         *     `ledger.manage`.
+         */
+        put: operations["expenses.update"];
+        post?: never;
+        /**
+         * Toglie una spesa col suo giustificativo; non se la banca la riconcilia. Permesso
+         *     `ledger.manage`.
+         */
+        delete: operations["expenses.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3253,7 +3338,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Tutte le fatture dell'ente, dalle più recenti. Permesso `person.read`. */
+        get: operations["invoices.index"];
         put?: never;
         /** Emette una fattura elettronica a un'organizzazione. Permesso `payment.record`. */
         post: operations["invoices.store"];
@@ -10152,6 +10238,9 @@ export interface components {
             /** @description Da dove viene: `enrollment`, `booking`, `loan`, `practice`, `manual`, `late_fee`, `import`, `ticket`. */
             source: string;
         };
+        ChargeCancellationInput: {
+            reason: string;
+        };
         Check: {
             active: boolean;
             code: string;
@@ -11838,6 +11927,29 @@ export interface components {
              * @description Aliquota IVA in percentuale (22, 10, 5, 4); 0 vuole la natura.
              */
             vat_rate: number;
+        };
+        InvoiceSummary: {
+            /**
+             * Format: uuid
+             * @description Il preventivo da cui è nata.
+             */
+            estimate_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            issued_on: string;
+            /** Format: uuid */
+            legal_entity_id: string;
+            number: string;
+            /**
+             * Format: uuid
+             * @description Il destinatario in anagrafica; vuoto per le fatture di prima dell'anagrafica unica.
+             */
+            party_id?: string | null;
+            /** @description Il nome del destinatario, dalla scheda o dalla copia sulla fattura. */
+            party_name?: string | null;
+            /** Format: int64 */
+            total_cents: number;
         };
         IssueRequest: {
             /** @description Codice del modello; si usa la sua versione più recente. */
@@ -18476,6 +18588,82 @@ export interface operations {
             };
         };
     };
+    "cash_entries.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cash_entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashEntryInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `ledger.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "cash_entries.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cash_entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `ledger.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "cash_transfers.store": {
         parameters: {
             query?: never;
@@ -18498,6 +18686,42 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "cash_transfers.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cash_transfer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `ledger.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18577,6 +18801,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpenCash"];
+                };
+            };
+        };
+    };
+    "charge_cancellations.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                charge: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargeCancellationInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `payment.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -20973,6 +21237,25 @@ export interface operations {
             };
         };
     };
+    "estimates.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Estimate"][];
+                };
+            };
+        };
+    };
     "estimates.store": {
         parameters: {
             query?: never;
@@ -21275,6 +21558,82 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "expenses.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `ledger.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "expenses.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `ledger.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22732,6 +23091,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "invoices.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSummary"][];
                 };
             };
         };
@@ -24420,6 +24798,8 @@ export interface operations {
                 q?: string | null;
                 /** @description Solo un metodo di pagamento (`cash`, `pos`…). */
                 method?: string | null;
+                /** @description Solo il movimento con questo id d'origine (con `source`, per aprirne il dettaglio). */
+                source_id?: string | null;
                 /** @description `csv`, `xlsx` o `pdf`; senza, JSON. */
                 format?: string | null;
             };

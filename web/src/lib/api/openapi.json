@@ -3923,6 +3923,114 @@
         ]
       }
     },
+    "/cash-entries/{cash_entry}": {
+      "put": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Modifica un movimento a mano; non se la banca lo riconcilia. Permesso `ledger.manage`.",
+        "operationId": "cash_entries.update",
+        "parameters": [
+          {
+            "name": "cash_entry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashEntryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`ledger.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Toglie un movimento a mano; non se la banca lo riconcilia. Permesso `ledger.manage`.",
+        "operationId": "cash_entries.destroy",
+        "parameters": [
+          {
+            "name": "cash_entry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`ledger.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/cash-transfers": {
       "post": {
         "tags": [
@@ -3952,6 +4060,56 @@
             }
           },
           "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/cash-transfers/{cash_transfer}": {
+      "delete": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Toglie un giroconto; non se la banca lo riconcilia. Si corregge togliendolo e rifacendolo.\nPermesso `ledger.manage`.",
+        "operationId": "cash_transfers.destroy",
+        "parameters": [
+          {
+            "name": "cash_transfer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`ledger.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "",
             "content": {
               "application/json": {
@@ -4078,6 +4236,66 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OpenCash"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/charges/{charge}/cancellation": {
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Annulla un addebito e le sue rate. Solo un addebito fatto a mano (o una mora, un importo\nimportato) su cui non è ripartito alcun incasso: gli altri nascono da un'iscrizione, una\nprenotazione, un prestito o una pratica e si annullano da lì; gli incassi si annullano o si\nspostano prima. Permesso `payment.record`.",
+        "operationId": "charge_cancellations.store",
+        "parameters": [
+          {
+            "name": "charge",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChargeCancellationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`payment.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -7742,6 +7960,33 @@
       }
     },
     "/estimates": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Tutti i preventivi dell'ente, dai più recenti. Permesso `person.read`.",
+        "operationId": "estimates.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Estimate"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "money"
@@ -8211,6 +8456,114 @@
             }
           },
           "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/expenses/{expense}": {
+      "put": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Modifica una spesa, coi suoi tag e centro di costo; non se la banca la riconcilia. Permesso\n`ledger.manage`.",
+        "operationId": "expenses.update",
+        "parameters": [
+          {
+            "name": "expense",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpenseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`ledger.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Toglie una spesa col suo giustificativo; non se la banca la riconcilia. Permesso\n`ledger.manage`.",
+        "operationId": "expenses.destroy",
+        "parameters": [
+          {
+            "name": "expense",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`ledger.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "",
             "content": {
               "application/json": {
@@ -10536,6 +10889,33 @@
       }
     },
     "/invoices": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Tutte le fatture dell'ente, dalle più recenti. Permesso `person.read`.",
+        "operationId": "invoices.index",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceSummary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "money"
@@ -13473,6 +13853,19 @@
                 "string",
                 "null"
               ]
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "description": "Solo il movimento con questo id d'origine (con `source`, per aprirne il dettaglio).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
             }
           },
           {
@@ -33492,6 +33885,17 @@
           }
         }
       },
+      "ChargeCancellationInput": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "Check": {
         "type": "object",
         "required": [
@@ -38582,6 +38986,60 @@
             "type": "number",
             "format": "double",
             "description": "Aliquota IVA in percentuale (22, 10, 5, 4); 0 vuole la natura."
+          }
+        }
+      },
+      "InvoiceSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "legal_entity_id",
+          "number",
+          "issued_on",
+          "total_cents"
+        ],
+        "properties": {
+          "estimate_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il preventivo da cui è nata."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "issued_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il destinatario in anagrafica; vuoto per le fatture di prima dell'anagrafica unica."
+          },
+          "party_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il nome del destinatario, dalla scheda o dalla copia sulla fattura."
+          },
+          "total_cents": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

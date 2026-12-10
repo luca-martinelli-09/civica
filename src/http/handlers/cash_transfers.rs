@@ -1,15 +1,16 @@
 //! Giroconti fra due conti.
 
 use crate::http::Valid;
-use laravel::http::Created;
-use laravel::prelude::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::http::{Created, NoContent};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use laravel::model::create;
 
-use crate::actions::ledger::invalid;
+use crate::actions::ledger::{ensure_unreconciled, invalid, unclassify};
 use crate::auth::CurrentAccount;
-use crate::error::ErrorBody;
+use crate::error::{AppError, ErrorBody};
 use crate::models::{self, LedgerPolicy};
 
 #[laravel::input]
@@ -46,4 +47,28 @@ pub async fn store(
     .await?
     .id;
     Ok(Created(crate::http::handlers::structure::Saved { id }))
+}
+
+/// Toglie un giroconto; non se la banca lo riconcilia. Si corregge togliendolo e rifacendolo.
+/// Permesso `ledger.manage`.
+#[utoipa::path(delete, path = "/cash-transfers/{cash_transfer}", tag = "ledger", params(("cash_transfer" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204), (status = 400, body = ErrorBody, description = "`ledger.invalid` (con `detail`)"),
+              (status = 404, body = ErrorBody)))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    ensure_unreconciled("cash_transfer_id", id).await?;
+    unclassify("cash_transfer", id).await?;
+    if db::table("cash_transfer")
+        .filter(col("id").eq(id))
+        .delete()
+        .await?
+        == 0
+    {
+        return Err(AppError::NotFound.into());
+    }
+    Ok(NoContent)
 }

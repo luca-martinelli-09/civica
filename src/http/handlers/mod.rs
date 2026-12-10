@@ -30,6 +30,7 @@ pub mod cash_accounts;
 pub mod cash_closings;
 pub mod cash_entries;
 pub mod cash_transfers;
+pub mod charge_cancellations;
 pub mod checkin_accesses;
 pub mod checkin_lists;
 pub mod checkin_scans;

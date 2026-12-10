@@ -120,6 +120,20 @@ async fn one(id: Uuid) -> Result<Estimate, AppError> {
         .ok_or(AppError::NotFound)
 }
 
+/// Tutti i preventivi dell'ente, dai più recenti. Permesso `person.read`.
+#[utoipa::path(get, path = "/estimates", tag = "money", security(("session" = [])),
+    responses((status = 200, body = Vec<Estimate>)))]
+pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Estimate>>> {
+    current.authorize(PaymentPolicy::view_any, ()).await?;
+    // SQL: l'elenco dei preventivi
+    let rows = crate::sql::query_built(&format!(
+        "{ESTIMATES} order by x.issued_on desc, x.number desc"
+    ))
+    .all()
+    .await?;
+    Ok(Json(rows))
+}
+
 /// Nuovo preventivo. Permesso `payment.record`.
 #[utoipa::path(post, path = "/estimates", tag = "money", request_body = EstimateInput, security(("session" = [])),
     responses((status = 201, body = Estimate), (status = 400, body = ErrorBody, description = "`invoice.invalid` (con `detail`)"),

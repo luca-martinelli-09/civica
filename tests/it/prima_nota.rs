@@ -370,3 +370,343 @@ async fn filtro_non_valido_e_un_errore(app: laravel::Application) {
     .await;
     assert_eq!(r.status, axum::http::StatusCode::OK);
 }
+
+/// Spese, movimenti a mano e giroconti si correggono e si tolgono, ma non quando la banca li ha
+/// riconciliati; un addebito fatto a mano si annulla solo senza incassi sopra. Ogni passo resta
+/// nel registro delle modifiche, e l'altro ente non vede nulla.
+#[laravel::test]
+async fn correzioni_della_prima_nota_e_annullo_addebiti(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    structure(&ctx, &c).await;
+    let entity = ok(call(&ctx, &c, "GET", "/api/structure", None).await)["legal_entities"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let banca = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/cash-accounts",
+        Some(
+            json!({"legal_entity_id": entity, "kind": "bank", "name": "Banca",
+            "methods": ["bank_transfer"]}),
+        ),
+    )
+    .await));
+    let cassa = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/cash-accounts",
+        Some(json!({"legal_entity_id": entity, "kind": "cash", "name": "Cassa", "methods": ["cash"]})),
+    )
+    .await));
+    let movement = |source: &'static str, sid: String| {
+        let (ctx, c) = (&ctx, &c);
+        async move {
+            ok(call(
+                ctx,
+                c,
+                "GET",
+                &format!("/api/movements?source={source}&source_id={sid}"),
+                None,
+            )
+            .await)
+        }
+    };
+
+    // una spesa corretta: importo, conto e tag nuovi
+    let tag = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/tags",
+        Some(json!({"name": "Sede", "report_line": null})),
+    )
+    .await));
+    let expense = json!({"cash_account_id": banca, "supplier": "Ferramenta", "description": "Viti",
+        "amount_cents": 1200, "paid_on": "2026-03-01", "cost_center_id": null, "tag_ids": []});
+    let spesa = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/expenses",
+        Some(expense.clone()),
+    )
+    .await));
+    let mut changed = expense.clone();
+    changed["amount_cents"] = json!(1500);
+    changed["cash_account_id"] = json!(cassa);
+    changed["tag_ids"] = json!([tag]);
+    let r = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/expenses/{spesa}"),
+        Some(changed),
+    )
+    .await;
+    assert_eq!(r.status, 204);
+    let m = movement("expense", spesa.clone()).await;
+    assert_eq!(m.as_array().unwrap().len(), 1);
+    assert_eq!(m[0]["amount_cents"], -1500);
+    assert_eq!(m[0]["cash_account_id"], cassa.as_str());
+    assert_eq!(m[0]["tags"], json!(["Sede"]));
+
+    // un movimento a mano corretto e poi tolto
+    let entry = json!({"cash_account_id": banca, "entry_date": "2026-03-31", "amount_cents": -250,
+        "description": "Spese di tenuta conto", "cost_center_id": null, "tag_ids": [tag]});
+    let voce = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/cash-entries",
+        Some(entry.clone()),
+    )
+    .await));
+    let mut changed = entry.clone();
+    changed["amount_cents"] = json!(-300);
+    let r = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/cash-entries/{voce}"),
+        Some(changed),
+    )
+    .await;
+    assert_eq!(r.status, 204);
+    assert_eq!(
+        movement("cash_entry", voce.clone()).await[0]["amount_cents"],
+        -300
+    );
+    let r = call(
+        &ctx,
+        &c,
+        "DELETE",
+        &format!("/api/cash-entries/{voce}"),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 204);
+    assert!(
+        movement("cash_entry", voce.clone())
+            .await
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+
+    // la banca riconcilia la spesa: non si tocca più
+    let tenant = ctx.tenant(&ctx.a).await;
+    app::tenancy::run(tenant, async || {
+        use app::sql::Fetch as _;
+        app::sql::query(
+            "insert into bank_transaction (legal_entity_id, booked_on, amount_cents, description,
+                 fingerprint, cash_account_id, expense_id)
+             values ($1::uuid, '2026-03-02', -1500, 'Ferramenta', 'fp-1', $2::uuid, $3::uuid)",
+        )
+        .bind(&entity)
+        .bind(&cassa)
+        .bind(&spesa)
+        .exec()
+        .await
+    })
+    .await
+    .unwrap();
+    let r = call(&ctx, &c, "DELETE", &format!("/api/expenses/{spesa}"), None).await;
+    assert_eq!(r.status, 400);
+    assert_eq!(r.body["error"]["code"], "ledger.invalid");
+    assert!(
+        r.body["error"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("02/03/2026")
+    );
+    let r = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/expenses/{spesa}"),
+        Some(expense),
+    )
+    .await;
+    assert_eq!(r.status, 400);
+
+    // un giroconto sbagliato si toglie
+    let giro = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/cash-transfers",
+        Some(
+            json!({"from_cash_account_id": cassa, "to_cash_account_id": banca,
+            "amount_cents": 5000, "transferred_on": "2026-03-05", "note": null}),
+        ),
+    )
+    .await));
+    let r = call(
+        &ctx,
+        &c,
+        "DELETE",
+        &format!("/api/cash-transfers/{giro}"),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 204);
+
+    // un addebito a mano si annulla; con un incasso sopra no
+    let mario = crate::offerte::person(&ctx, &c, "Mario", "1980-01-01").await;
+    let charge = |description: &'static str| {
+        let (ctx, c, entity, mario) = (&ctx, &c, &entity, &mario);
+        async move {
+            ok(call(
+                ctx,
+                c,
+                "POST",
+                &format!("/api/persons/{mario}/charges"),
+                Some(
+                    json!({"legal_entity_id": entity, "description": description,
+                    "amount_cents": 3000, "revenue_category": null,
+                    "revenue_nature": "specific_consideration", "due_on": "2026-04-01"}),
+                ),
+            )
+            .await);
+        }
+    };
+    charge("Maglietta").await;
+    charge("Borraccia").await;
+    let charges = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{mario}/charges"),
+        None,
+    )
+    .await);
+    let find = |d: &str| {
+        charges
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["description"] == d)
+            .unwrap()
+            .clone()
+    };
+    let (maglietta, borraccia) = (find("Maglietta"), find("Borraccia"));
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/payments",
+        Some(
+            json!({"payer_person_id": mario, "payer_organization_id": null, "method": "cash",
+            "amount_cents": 1000, "received_on": "2026-04-01", "note": null,
+            "installment_ids": [borraccia["installments"][0]["id"]], "issue_receipt": false}),
+        ),
+    )
+    .await);
+    let cancel = |charge: &Value| {
+        let (ctx, c, cid) = (&ctx, &c, charge["id"].as_str().unwrap().to_owned());
+        async move {
+            call(
+                ctx,
+                c,
+                "POST",
+                &format!("/api/charges/{cid}/cancellation"),
+                Some(json!({"reason": "Errore"})),
+            )
+            .await
+        }
+    };
+    assert_eq!(cancel(&maglietta).await.status, 204);
+    let r = cancel(&maglietta).await;
+    assert_eq!(r.status, 400);
+    assert_eq!(r.body["error"]["code"], "payment.invalid");
+    let r = cancel(&borraccia).await;
+    assert_eq!(r.status, 400);
+    assert!(
+        r.body["error"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("incassi")
+    );
+    let charges = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/persons/{mario}/charges"),
+        None,
+    )
+    .await);
+    let maglietta = charges
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["description"] == "Maglietta")
+        .unwrap();
+    assert_eq!(maglietta["cancelled"], true);
+    assert_eq!(maglietta["installments"][0]["cancelled"], true);
+
+    // il registro tiene le correzioni
+    let audited: Vec<(String, String)> = app::tenancy::run(tenant, async || {
+        use app::sql::Fetch as _;
+        app::sql::query(
+            "select action, entity from audit_log
+             where entity in ('expense', 'cash_entry', 'cash_transfer', 'charge')
+               and action in ('update', 'delete') order by id",
+        )
+        .all()
+        .await
+    })
+    .await
+    .unwrap();
+    for wanted in [
+        ("update", "expense"),
+        ("update", "cash_entry"),
+        ("delete", "cash_entry"),
+        ("delete", "cash_transfer"),
+        ("update", "charge"),
+    ] {
+        assert!(
+            audited
+                .iter()
+                .any(|(a, e)| (a.as_str(), e.as_str()) == wanted),
+            "{wanted:?} in {audited:?}"
+        );
+    }
+
+    // gli elenchi di fatture e preventivi rispondono anche vuoti
+    assert!(ok(call(&ctx, &c, "GET", "/api/invoices", None).await).is_array());
+    assert!(ok(call(&ctx, &c, "GET", "/api/estimates", None).await).is_array());
+
+    // senza `ledger.manage` niente correzioni; dall'altro ente la spesa non esiste
+    let senza = crate::soci::limited(&ctx, &c, "cassiere", &["payment.record"]).await;
+    let r = call(
+        &ctx,
+        &senza,
+        "DELETE",
+        &format!("/api/expenses/{spesa}"),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 403);
+    let altro = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    let r = crate::common::send(
+        &ctx.app,
+        "DELETE",
+        &ctx.b,
+        &format!("/api/expenses/{spesa}"),
+        Some(&altro),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 404);
+}

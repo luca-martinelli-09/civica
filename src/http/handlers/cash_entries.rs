@@ -1,15 +1,16 @@
 //! Movimenti a mano della prima nota.
 
 use crate::http::Valid;
-use laravel::http::Created;
-use laravel::prelude::Authorizable as _;
+use laravel::db::{self, col};
+use laravel::http::{Created, NoContent};
+use laravel::prelude::{Authorizable as _, Params};
 use uuid::Uuid;
 
 use laravel::model::create;
 
-use crate::actions::ledger::{classify, invalid};
+use crate::actions::ledger::{classify, ensure_unreconciled, invalid, unclassify};
 use crate::auth::CurrentAccount;
-use crate::error::ErrorBody;
+use crate::error::{AppError, ErrorBody};
 use crate::models::{self, LedgerPolicy};
 
 #[laravel::input]
@@ -49,4 +50,59 @@ pub async fn store(
     .id;
     classify("cash_entry", id, e.cost_center_id, &e.tag_ids).await?;
     Ok(Created(crate::http::handlers::structure::Saved { id }))
+}
+
+/// Modifica un movimento a mano; non se la banca lo riconcilia. Permesso `ledger.manage`.
+#[utoipa::path(put, path = "/cash-entries/{cash_entry}", tag = "ledger", params(("cash_entry" = Uuid, Path)),
+    request_body = CashEntryInput, security(("session" = [])),
+    responses((status = 204), (status = 400, body = ErrorBody, description = "`ledger.invalid` (con `detail`)"),
+              (status = 404, body = ErrorBody)))]
+pub async fn update(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+    Valid(e): Valid<CashEntryInput>,
+) -> laravel::Result<NoContent> {
+    if e.amount_cents == 0 || e.description.trim().is_empty() {
+        return Err(invalid("importo e descrizione").into());
+    }
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    ensure_unreconciled("cash_entry_id", id).await?;
+    let done = db::table("cash_entry")
+        .filter(col("id").eq(id))
+        .update(laravel::db::values! {
+            cash_account_id: e.cash_account_id,
+            entry_date: e.entry_date,
+            amount_cents: e.amount_cents,
+            description: e.description.trim(),
+        })
+        .await?;
+    if done == 0 {
+        return Err(AppError::NotFound.into());
+    }
+    unclassify("cash_entry", id).await?;
+    classify("cash_entry", id, e.cost_center_id, &e.tag_ids).await?;
+    Ok(NoContent)
+}
+
+/// Toglie un movimento a mano; non se la banca lo riconcilia. Permesso `ledger.manage`.
+#[utoipa::path(delete, path = "/cash-entries/{cash_entry}", tag = "ledger", params(("cash_entry" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204), (status = 400, body = ErrorBody, description = "`ledger.invalid` (con `detail`)"),
+              (status = 404, body = ErrorBody)))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<NoContent> {
+    current.authorize(LedgerPolicy::manage, ()).await?;
+    ensure_unreconciled("cash_entry_id", id).await?;
+    unclassify("cash_entry", id).await?;
+    if db::table("cash_entry")
+        .filter(col("id").eq(id))
+        .delete()
+        .await?
+        == 0
+    {
+        return Err(AppError::NotFound.into());
+    }
+    Ok(NoContent)
 }

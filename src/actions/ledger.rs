@@ -8,7 +8,7 @@
 
 use crate::sql::Fetch as _;
 use chrono::NaiveDate;
-use laravel::db::{self, values};
+use laravel::db::{self, col, values};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -168,6 +168,9 @@ pub struct MovementQuery {
     /// Solo un metodo di pagamento (`cash`, `pos`…).
     #[param(nullable)]
     pub method: Option<String>,
+    /// Solo il movimento con questo id d'origine (con `source`, per aprirne il dettaglio).
+    #[param(nullable)]
+    pub source_id: Option<Uuid>,
     /// `csv`, `xlsx` o `pdf`; senza, JSON.
     #[param(nullable, value_type = Option<String>)]
     pub format: Option<FileFormat>,
@@ -188,6 +191,7 @@ pub(crate) async fn movements_of(
            and ($8::text is null or m.source = $8)
            and ($9::text is null or concat_ws(' ', m.counterpart, m.description) ilike '%' || $9 || '%')
            and ($10::text is null or m.method = $10)
+           and ($11::uuid is null or m.source_id = $11)
          order by m.day, m.source, m.source_id, m.amount_cents"
     ))
     .bind(locale)
@@ -199,7 +203,9 @@ pub(crate) async fn movements_of(
     .bind(q.cost_center_id)
     .bind(&q.source)
     .bind(q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()))
-    .bind(q.method.as_deref().filter(|m| !m.is_empty())).all()
+    .bind(q.method.as_deref().filter(|m| !m.is_empty()))
+    .bind(q.source_id)
+    .all()
     .await
 }
 
@@ -302,6 +308,36 @@ pub(crate) async fn classify(
         .collect();
     if !links.is_empty() {
         db::table("tag_link").insert_or_ignore(links).await?;
+    }
+    Ok(())
+}
+
+/// Un movimento a mano (`expense_id`, `cash_entry_id`, `cash_transfer_id`) si cambia o si toglie
+/// solo se nessun movimento della banca lo riconcilia: l'estratto conto resterebbe senza riscontro.
+pub(crate) async fn ensure_unreconciled(column: &'static str, id: Uuid) -> Result<(), AppError> {
+    // SQL: colonna scelta dal chiamante fra le tre di bank_transaction
+    let hit: Option<(NaiveDate,)> = crate::sql::query_built(&format!(
+        "select booked_on from bank_transaction where {column} = $1 order by booked_on limit 1"
+    ))
+    .bind(id)
+    .optional()
+    .await?;
+    match hit {
+        Some((day,)) => Err(invalid(format!(
+            "riconciliato col movimento della banca del {}: non si modifica né si toglie",
+            day.format("%d/%m/%Y")
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// Toglie tag e centro di costo di un movimento, prima di riclassificarlo o di toglierlo.
+pub(crate) async fn unclassify(source: &str, id: Uuid) -> laravel::Result<()> {
+    for table in ["cost_center_link", "tag_link"] {
+        db::table(table)
+            .filter(col("source").eq(source) & col("source_id").eq(id))
+            .delete()
+            .await?;
     }
     Ok(())
 }

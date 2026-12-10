@@ -2,10 +2,13 @@
 //! `actions::invoices`.
 
 use crate::http::Valid;
+use crate::sql::Fetch as _;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use laravel::http::Created;
+use chrono::NaiveDate;
+use laravel::http::{Created, Json};
 use laravel::prelude::{Authorizable as _, Params};
+use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::invoices::{Invoice, InvoiceInput, create, fattura_pa};
@@ -24,6 +27,42 @@ pub async fn store(
     current.authorize(PaymentPolicy::record, ()).await?;
     let invoice = create(i).await?;
     Ok(Created(invoice))
+}
+
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct InvoiceSummary {
+    pub id: Uuid,
+    pub legal_entity_id: Uuid,
+    pub number: String,
+    pub issued_on: NaiveDate,
+    pub total_cents: i64,
+    /// Il destinatario in anagrafica; vuoto per le fatture di prima dell'anagrafica unica.
+    pub party_id: Option<Uuid>,
+    /// Il nome del destinatario, dalla scheda o dalla copia sulla fattura.
+    pub party_name: Option<String>,
+    /// Il preventivo da cui è nata.
+    pub estimate_id: Option<Uuid>,
+}
+
+/// Tutte le fatture dell'ente, dalle più recenti. Permesso `person.read`.
+#[utoipa::path(get, path = "/invoices", tag = "money", security(("session" = [])),
+    responses((status = 200, body = Vec<InvoiceSummary>)))]
+pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<InvoiceSummary>>> {
+    current.authorize(PaymentPolicy::view_any, ()).await?;
+    // SQL: nome dalla scheda o dalla copia del destinatario nel jsonb
+    let rows = crate::sql::query(
+        "select d.id, d.legal_entity_id, d.year || '/' || lpad(d.number::text, 4, '0') as number,
+                d.issued_on, d.total_cents, d.recipient_party_id as party_id,
+                coalesce(p.display_name, d.recipient ->> 'name') as party_name,
+                (select x.id from estimate x where x.invoice_id = d.id limit 1) as estimate_id
+         from fiscal_document d
+         left join party p on p.id = d.recipient_party_id
+         where d.kind = 'invoice'
+         order by d.issued_on desc, d.year desc, d.number desc",
+    )
+    .all()
+    .await?;
+    Ok(Json(rows))
 }
 
 /// L'XML FatturaPA della fattura, col nome che vuole lo SdI. Permesso `person.read`.
