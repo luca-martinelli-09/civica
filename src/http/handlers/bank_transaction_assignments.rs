@@ -143,8 +143,10 @@ pub async fn store(
                     None => (None, "specific_consideration".into()),
                 };
                 let charge = NewCharge {
-                    person,
-                    payer: a.payer_person_id.unwrap_or(person),
+                    person: Some(person),
+                    organization: None,
+                    payer: Some(a.payer_person_id.unwrap_or(person)),
+                    payer_organization: None,
                     description: &description,
                     section: a.section_id,
                     category,
@@ -156,10 +158,14 @@ pub async fn store(
                 let membership = a
                     .membership_id
                     .ok_or_else(|| AppError::PaymentInvalid("socio".into()))?;
-                let person = renew(&row, membership).await?;
+                let (person, organization) = renew(&row, membership).await?;
+                // l'ente socio paga da sé, a meno che non paghi una persona per lui
+                let payer = a.payer_person_id.or(person);
                 let charge = NewCharge {
                     person,
-                    payer: a.payer_person_id.unwrap_or(person),
+                    organization,
+                    payer,
+                    payer_organization: organization.filter(|_| payer.is_none()),
                     description: &format!("Quota associativa {}", booked_on.year()),
                     section: None,
                     category: None,
@@ -273,8 +279,10 @@ async fn link(id: Uuid, target: Link) -> Result<(), AppError> {
 }
 
 struct NewCharge<'a> {
-    person: Uuid,
-    payer: Uuid,
+    person: Option<Uuid>,
+    organization: Option<Uuid>,
+    payer: Option<Uuid>,
+    payer_organization: Option<Uuid>,
     description: &'a str,
     section: Option<Uuid>,
     category: Option<Uuid>,
@@ -286,6 +294,7 @@ async fn pay(current: &CurrentAccount, row: &Row, c: &NewCharge<'_>) -> Result<U
     let charge = create!(models::Charge {
         legal_entity_id: row.entity,
         person_id: c.person,
+        organization_id: c.organization,
         section_id: c.section,
         source: "manual",
         description: c.description,
@@ -309,6 +318,7 @@ async fn pay(current: &CurrentAccount, row: &Row, c: &NewCharge<'_>) -> Result<U
     let payment = create!(models::Payment {
         legal_entity_id: row.entity,
         payer_person_id: c.payer,
+        payer_organization_id: c.payer_organization,
         method: "bank_transfer",
         amount_cents: row.amount,
         status: "succeeded",
@@ -325,10 +335,12 @@ async fn pay(current: &CurrentAccount, row: &Row, c: &NewCharge<'_>) -> Result<U
     Ok(payment)
 }
 
-/// Il periodo della tessera dal giorno del bonifico, se non è già coperto. Restituisce il socio.
-async fn renew(row: &Row, membership: Uuid) -> Result<Uuid, AppError> {
+/// Il periodo della tessera dal giorno del bonifico, se non è già coperto. Restituisce il socio,
+/// persona o ente.
+async fn renew(row: &Row, membership: Uuid) -> Result<(Option<Uuid>, Option<Uuid>), AppError> {
     type Found = (
-        Uuid,
+        Option<Uuid>,
+        Option<Uuid>,
         Uuid,
         String,
         i32,
@@ -339,7 +351,7 @@ async fn renew(row: &Row, membership: Uuid) -> Result<Uuid, AppError> {
     );
     // SQL: durata del tipo di tessera, con i giorni a 0
     let found: Option<Found> = crate::sql::query(
-        "select m.person_id, t.id, t.period_kind,
+        "select m.person_id, m.organization_id, t.id, t.period_kind,
                 t.duration_months, 0, t.fixed_start, t.rollover_day,
                 exists (select 1 from membership_period p where p.membership_id = m.id
                           and $2 between p.starts_on and p.ends_on)
@@ -350,7 +362,7 @@ async fn renew(row: &Row, membership: Uuid) -> Result<Uuid, AppError> {
     .bind(row.booked_on)
     .bind(row.entity).optional()
     .await?;
-    let (person, type_id, kind, months, days, fixed_start, rollover, covered) =
+    let (person, organization, type_id, kind, months, days, fixed_start, rollover, covered) =
         found.ok_or(AppError::NotFound)?;
     if !covered {
         let (starts_on, ends_on) = membership::period_for(
@@ -372,5 +384,5 @@ async fn renew(row: &Row, membership: Uuid) -> Result<Uuid, AppError> {
         let today = crate::tenancy::today().await?;
         membership::recompute(Some(membership), today, "quota da estratto conto").await?;
     }
-    Ok(person)
+    Ok((person, organization))
 }

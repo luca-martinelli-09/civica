@@ -48,6 +48,16 @@ pub async fn store(
     Params(person): Params<Uuid>,
     Valid(c): Valid<ManualCharge>,
 ) -> laravel::Result<Created<crate::http::handlers::structure::Saved>> {
+    manual(current, Some(person), None, c).await
+}
+
+/// L'addebito a mano a una persona o a un ente.
+pub(crate) async fn manual(
+    current: CurrentAccount,
+    person: Option<Uuid>,
+    organization: Option<Uuid>,
+    c: ManualCharge,
+) -> laravel::Result<Created<crate::http::handlers::structure::Saved>> {
     let description = c.description.trim();
     if description.is_empty() || description.chars().count() > 200 || c.amount_cents <= 0 {
         return Err(AppError::PaymentInvalid("descrizione e importo".into()).into());
@@ -76,6 +86,7 @@ pub async fn store(
         legal_entity_id: c.legal_entity_id,
         section_id: c.section_id,
         person_id: person,
+        organization_id: organization,
         source: "manual",
         description,
         fiscal_year: due.year() as i16,
@@ -87,7 +98,7 @@ pub async fn store(
     .await
     .map_err(|e| {
         if laravel::db::is_foreign_key_violation(&e) {
-            AppError::PaymentInvalid("entità, sezione, persona o natura".into())
+            AppError::PaymentInvalid("entità, sezione, soggetto o natura".into())
         } else {
             e.into()
         }

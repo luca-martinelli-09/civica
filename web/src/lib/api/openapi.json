@@ -12870,7 +12870,7 @@
           {
             "name": "person_id",
             "in": "query",
-            "description": "Solo i rapporti di questa persona (la sezione Tesseramento della scheda).",
+            "description": "Solo i rapporti di questo soggetto, o in cui rappresenta un ente (la sezione Tesseramento\ndella scheda).",
             "required": false,
             "schema": {
               "type": [
@@ -17256,6 +17256,101 @@
         ]
       }
     },
+    "/organizations/{organization}/charges": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Addebiti dell'organizzazione con le loro rate. Permesso `person.read`.",
+        "operationId": "organization_charges.index",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Charge"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Addebito a mano all'organizzazione: una rata sola. Permesso `payment.record`.",
+        "operationId": "organization_charges.store",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualCharge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`payment.invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/organizations/{organization}/contact-points": {
       "get": {
         "tags": [
@@ -17373,6 +17468,46 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/Invoice"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/organizations/{organization}/payments": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Incassi pagati dall'organizzazione o ripartiti sui suoi addebiti. Permesso `person.read`.",
+        "operationId": "organization_charges.payments",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PersonPayment"
                   }
                 }
               }
@@ -31030,7 +31165,6 @@
         "type": "object",
         "required": [
           "legal_entity_id",
-          "person_id",
           "membership_type_id",
           "category",
           "admitted_on"
@@ -31058,9 +31192,29 @@
             "type": "string",
             "format": "uuid"
           },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il socio: una persona o, se l'entità ammette enti come soci, un'organizzazione."
+          },
           "person_id": {
-            "type": "string",
-            "format": "uuid"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Vecchia forma, solo persone: usare `party_id`."
+          },
+          "representative_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Chi vota e firma per l'ente: obbligatorio per un'organizzazione."
           }
         }
       },
@@ -31318,9 +31472,8 @@
         "required": [
           "id",
           "legal_entity_id",
-          "person_id",
-          "first_name",
-          "last_name",
+          "party_id",
+          "name",
           "submitted_at",
           "status"
         ],
@@ -31352,14 +31505,20 @@
             ]
           },
           "first_name": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "type": "string",
             "format": "uuid"
           },
           "last_name": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "legal_entity_id": {
             "type": "string",
@@ -31372,8 +31531,27 @@
             ],
             "format": "uuid"
           },
-          "person_id": {
+          "name": {
             "type": "string",
+            "description": "Nome della persona o dell'ente."
+          },
+          "organization_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "party_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Chi chiede: la persona, o l'ente (`organization_id`) col suo rappresentante."
+          },
+          "person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "rejection_reason": {
@@ -31381,6 +31559,19 @@
               "string",
               "null"
             ]
+          },
+          "representative_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "representative_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "status": {
             "type": "string",
@@ -31401,7 +31592,6 @@
       "ApplicationInput": {
         "type": "object",
         "required": [
-          "person_id",
           "membership_type_id",
           "category"
         ],
@@ -31413,9 +31603,29 @@
             "type": "string",
             "format": "uuid"
           },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Chi chiede: una persona o, se l'entità ammette enti come soci, un'organizzazione."
+          },
           "person_id": {
-            "type": "string",
-            "format": "uuid"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Vecchia forma, solo persone: usare `party_id`."
+          },
+          "representative_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Chi vota e firma per l'ente: obbligatorio per un'organizzazione."
           }
         }
       },
@@ -37382,7 +37592,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Chi paga, se non è il socio (il genitore)."
+            "description": "Chi paga, se non è il socio (il genitore); per un ente socio, assente = l'ente."
           }
         }
       },
@@ -39203,6 +39413,7 @@
           "tax_code",
           "fiscal_year_start_month",
           "stamp_duty",
+          "admits_entity_members",
           "registrations"
         ],
         "properties": {
@@ -39211,6 +39422,10 @@
               "string",
               "null"
             ]
+          },
+          "admits_entity_members": {
+            "type": "boolean",
+            "description": "Lo statuto ammette altri enti come soci."
           },
           "code": {
             "type": "string"
@@ -39304,6 +39519,10 @@
               "string",
               "null"
             ]
+          },
+          "admits_entity_members": {
+            "type": "boolean",
+            "description": "Lo statuto ammette altri enti come soci (art. 35 c. 3 CTS); il limite non si controlla."
           },
           "code": {
             "type": "string"
@@ -40479,9 +40698,8 @@
         "required": [
           "id",
           "legal_entity_id",
-          "person_id",
-          "first_name",
-          "last_name",
+          "party_id",
+          "name",
           "member_number",
           "category",
           "status_is_manual",
@@ -40541,14 +40759,20 @@
             "format": "date"
           },
           "first_name": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "type": "string",
             "format": "uuid"
           },
           "last_name": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "legal_entity_id": {
             "type": "string",
@@ -40565,8 +40789,40 @@
             ],
             "format": "uuid"
           },
-          "person_id": {
+          "name": {
             "type": "string",
+            "description": "Nome della persona o dell'ente."
+          },
+          "organization_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "party_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Il socio: la persona, o l'ente (`organization_id`) col suo rappresentante."
+          },
+          "person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "representative_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "representative_person_id": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "status_code": {
@@ -40634,7 +40890,8 @@
           "categories",
           "minor_categories",
           "admission_mode",
-          "active"
+          "active",
+          "admits_entity_members"
         ],
         "properties": {
           "active": {
@@ -40643,6 +40900,10 @@
           "admission_mode": {
             "type": "string",
             "description": "`board_resolution`, `on_payment_with_ratification`, `delegated`."
+          },
+          "admits_entity_members": {
+            "type": "boolean",
+            "description": "L'entità del tipo ammette altri enti come soci (col rappresentante)."
           },
           "adult_category": {
             "type": [

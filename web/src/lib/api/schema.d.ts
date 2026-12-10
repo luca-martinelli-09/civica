@@ -5061,6 +5061,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{organization}/charges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Addebiti dell'organizzazione con le loro rate. Permesso `person.read`. */
+        get: operations["organization_charges.index"];
+        put?: never;
+        /** Addebito a mano all'organizzazione: una rata sola. Permesso `payment.record`. */
+        post: operations["organization_charges.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{organization}/contact-points": {
         parameters: {
             query?: never;
@@ -5104,6 +5122,23 @@ export interface paths {
         };
         /** Fatture emesse a un'organizzazione, dalle più recenti. Permesso `person.read`. */
         get: operations["organization_invoices.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{organization}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Incassi pagati dall'organizzazione o ripartiti sui suoi addebiti. Permesso `person.read`. */
+        get: operations["organization_charges.payments"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9269,8 +9304,21 @@ export interface components {
             legal_entity_id: string;
             /** Format: uuid */
             membership_type_id: string;
-            /** Format: uuid */
-            person_id: string;
+            /**
+             * Format: uuid
+             * @description Il socio: una persona o, se l'entità ammette enti come soci, un'organizzazione.
+             */
+            party_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Vecchia forma, solo persone: usare `party_id`.
+             */
+            person_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Chi vota e firma per l'ente: obbligatorio per un'organizzazione.
+             */
+            representative_person_id?: string | null;
         };
         AffiliationBody: {
             code: string;
@@ -9362,17 +9410,29 @@ export interface components {
             /** Format: date */
             decided_on?: string | null;
             decision_ref?: string | null;
-            first_name: string;
+            first_name?: string | null;
             /** Format: uuid */
             id: string;
-            last_name: string;
+            last_name?: string | null;
             /** Format: uuid */
             legal_entity_id: string;
             /** Format: uuid */
             membership_type_id?: string | null;
+            /** @description Nome della persona o dell'ente. */
+            name: string;
             /** Format: uuid */
-            person_id: string;
+            organization_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Chi chiede: la persona, o l'ente (`organization_id`) col suo rappresentante.
+             */
+            party_id: string;
+            /** Format: uuid */
+            person_id?: string | null;
             rejection_reason?: string | null;
+            representative_name?: string | null;
+            /** Format: uuid */
+            representative_person_id?: string | null;
             /** @description `pending`, `approved`, `rejected`, `withdrawn`. */
             status: string;
             /** Format: date-time */
@@ -9383,8 +9443,21 @@ export interface components {
             category: string;
             /** Format: uuid */
             membership_type_id: string;
-            /** Format: uuid */
-            person_id: string;
+            /**
+             * Format: uuid
+             * @description Chi chiede: una persona o, se l'entità ammette enti come soci, un'organizzazione.
+             */
+            party_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Vecchia forma, solo persone: usare `party_id`.
+             */
+            person_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Chi vota e firma per l'ente: obbligatorio per un'organizzazione.
+             */
+            representative_person_id?: string | null;
         };
         AssetCategory: {
             active?: boolean;
@@ -11416,7 +11489,7 @@ export interface components {
             paid_on: string;
             /**
              * Format: uuid
-             * @description Chi paga, se non è il socio (il genitore).
+             * @description Chi paga, se non è il socio (il genitore); per un ente socio, assente = l'ente.
              */
             payer_person_id?: string | null;
         };
@@ -12007,6 +12080,8 @@ export interface components {
         };
         LegalEntity: {
             address?: string | null;
+            /** @description Lo statuto ammette altri enti come soci. */
+            admits_entity_members: boolean;
             code: string;
             /**
              * Format: int32
@@ -12036,6 +12111,8 @@ export interface components {
         };
         LegalEntityInput: {
             address?: string | null;
+            /** @description Lo statuto ammette altri enti come soci (art. 35 c. 3 CTS); il limite non si controlla. */
+            admits_entity_members?: boolean;
             code: string;
             /**
              * Format: int32
@@ -12414,18 +12491,30 @@ export interface components {
             end_reason?: string | null;
             /** Format: date */
             ended_on?: string | null;
-            first_name: string;
+            first_name?: string | null;
             /** Format: uuid */
             id: string;
-            last_name: string;
+            last_name?: string | null;
             /** Format: uuid */
             legal_entity_id: string;
             /** Format: int32 */
             member_number: number;
             /** Format: uuid */
             membership_type_id?: string | null;
+            /** @description Nome della persona o dell'ente. */
+            name: string;
             /** Format: uuid */
-            person_id: string;
+            organization_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Il socio: la persona, o l'ente (`organization_id`) col suo rappresentante.
+             */
+            party_id: string;
+            /** Format: uuid */
+            person_id?: string | null;
+            representative_name?: string | null;
+            /** Format: uuid */
+            representative_person_id?: string | null;
             status_code?: string | null;
             status_is_manual: boolean;
             status_label?: string | null;
@@ -12442,6 +12531,8 @@ export interface components {
             active: boolean;
             /** @description `board_resolution`, `on_payment_with_ratification`, `delegated`. */
             admission_mode: string;
+            /** @description L'entità del tipo ammette altri enti come soci (col rappresentante). */
+            admits_entity_members: boolean;
             adult_category?: string | null;
             /** @description Categorie dei soci, nell'ordine; la prima è la proposta. */
             categories: components["schemas"]["Category"][];
@@ -24245,7 +24336,10 @@ export interface operations {
                 legal_entity_id?: string | null;
                 /** @description Anche i rapporti cessati. */
                 include_ended?: boolean;
-                /** @description Solo i rapporti di questa persona (la sezione Tesseramento della scheda). */
+                /**
+                 * @description Solo i rapporti di questo soggetto, o in cui rappresenta un ente (la sezione Tesseramento
+                 *     della scheda).
+                 */
                 person_id?: string | null;
             };
             header?: never;
@@ -26986,6 +27080,61 @@ export interface operations {
             };
         };
     };
+    "organization_charges.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Charge"][];
+                };
+            };
+        };
+    };
+    "organization_charges.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualCharge"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description `payment.invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "contact_points.organization_index": {
         parameters: {
             query?: never;
@@ -27054,6 +27203,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Invoice"][];
+                };
+            };
+        };
+    };
+    "organization_charges.payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonPayment"][];
                 };
             };
         };

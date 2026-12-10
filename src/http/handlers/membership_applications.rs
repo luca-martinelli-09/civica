@@ -12,7 +12,7 @@ use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::actions::memberships::{NewMembership, insert_membership};
+use crate::actions::memberships::{Admittee, NewMembership, admittee, insert_membership};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::memberships::Saved;
@@ -25,9 +25,16 @@ use crate::support::time::{from_naive, to_naive};
 pub struct Application {
     pub id: Uuid,
     pub legal_entity_id: Uuid,
-    pub person_id: Uuid,
-    pub first_name: String,
-    pub last_name: String,
+    /// Chi chiede: la persona, o l'ente (`organization_id`) col suo rappresentante.
+    pub party_id: Uuid,
+    pub person_id: Option<Uuid>,
+    pub organization_id: Option<Uuid>,
+    /// Nome della persona o dell'ente.
+    pub name: String,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub representative_person_id: Option<Uuid>,
+    pub representative_name: Option<String>,
     pub membership_type_id: Option<Uuid>,
     pub type_name: Option<String>,
     /// `board_resolution`, `on_payment_with_ratification`, `delegated`.
@@ -46,7 +53,12 @@ pub struct Application {
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
 pub struct ApplicationInput {
-    pub person_id: Uuid,
+    /// Chi chiede: una persona o, se l'entità ammette enti come soci, un'organizzazione.
+    pub party_id: Option<Uuid>,
+    /// Vecchia forma, solo persone: usare `party_id`.
+    pub person_id: Option<Uuid>,
+    /// Chi vota e firma per l'ente: obbligatorio per un'organizzazione.
+    pub representative_person_id: Option<Uuid>,
     pub membership_type_id: Uuid,
     pub category: String,
 }
@@ -60,11 +72,15 @@ pub struct ApplicationsQuery {
     pub status: Option<String>,
 }
 
-const APPLICATION_SELECT: &str = "select a.id, a.legal_entity_id, a.person_id, p.first_name, p.last_name,
+const APPLICATION_SELECT: &str = "select a.id, a.legal_entity_id, a.party_id, a.person_id, a.organization_id,
+        coalesce(nullif(concat_ws(' ', p.first_name, p.last_name), ''), o.name) as name, p.first_name, p.last_name,
+        a.representative_person_id, nullif(concat_ws(' ', r.first_name, r.last_name), '') as representative_name,
         a.membership_type_id, coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name,
         t.admission_mode, a.category, a.submitted_at, a.status, a.decided_on, a.decision_ref, a.rejection_reason
      from membership_application a
-     join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
+     left join person p on p.tenant_id = a.tenant_id and p.id = a.person_id
+     left join organization o on o.tenant_id = a.tenant_id and o.id = a.organization_id
+     left join person r on r.tenant_id = a.tenant_id and r.id = a.representative_person_id
      left join membership_type t on t.tenant_id = a.tenant_id and t.id = a.membership_type_id";
 
 /// Domande di ammissione, dalla più vecchia. Permesso `person.read`.
@@ -106,8 +122,9 @@ pub async fn store(
         .value("legal_entity_id")
         .await?
         .ok_or(AppError::MembershipInvalid)?;
+    let who = admittee(entity, a.party_id, a.person_id, a.representative_person_id).await?;
     let member = Membership::query()
-        .filter(Membership::legal_entity_id.eq(entity) & Membership::person_id.eq(a.person_id))
+        .filter(Membership::legal_entity_id.eq(entity) & col("party_id").eq(who.party_id()))
         .filter(Membership::is_active())
         .exists()
         .await?;
@@ -116,7 +133,9 @@ pub async fn store(
     }
     let application = create!(MembershipApplication {
         legal_entity_id: entity,
-        person_id: a.person_id,
+        person_id: who.person_id,
+        organization_id: who.organization_id,
+        representative_person_id: who.representative_person_id,
         membership_type_id: a.membership_type_id,
         category: a.category.trim(),
         submitted_by_account_id: current.id,
@@ -203,7 +222,11 @@ pub async fn decide(
     let category = application.category.clone().unwrap_or_default();
     let member = insert_membership(&NewMembership {
         legal_entity_id: application.legal_entity_id,
-        person_id: application.person_id,
+        admittee: Admittee {
+            person_id: application.person_id,
+            organization_id: application.organization_id,
+            representative_person_id: application.representative_person_id,
+        },
         membership_type_id: type_id,
         category: &category,
         admitted_on: to_naive(d.decided_on),
@@ -248,7 +271,11 @@ pub async fn pay(
     let category = application.category.clone().unwrap_or_default();
     let member = insert_membership(&NewMembership {
         legal_entity_id: application.legal_entity_id,
-        person_id: application.person_id,
+        admittee: Admittee {
+            person_id: application.person_id,
+            organization_id: application.organization_id,
+            representative_person_id: application.representative_person_id,
+        },
         membership_type_id: type_id,
         category: &category,
         admitted_on: to_naive(p.paid_on),

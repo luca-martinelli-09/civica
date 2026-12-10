@@ -96,7 +96,7 @@ pub(crate) async fn allocate_to(payment: Uuid, parts: &[(Uuid, i64)]) -> laravel
     Ok(())
 }
 
-/// Incassi che riguardano una persona: dal back-office o dal portale.
+/// Incassi che riguardano un soggetto (persona o ente socio): dal back-office o dal portale.
 pub(crate) async fn list(person: Uuid) -> Result<Vec<PersonPayment>, AppError> {
     // SQL: ricevuta e ultima nota di credito (`lateral`), residuo e rimborsi per incasso
     Ok(crate::sql::query(
@@ -123,13 +123,13 @@ pub(crate) async fn list(person: Uuid) -> Result<Vec<PersonPayment>, AppError> {
          left join lateral (select x.id, x.year, x.number from fiscal_document x
                             where x.related_document_id = d.id and x.kind = 'credit_note'
                             order by x.created_at desc limit 1) n on true
-         where p.payer_person_id = $1
+         where p.payer_party_id = $1
             -- pagati dai tutori: un incasso liberato da un ritiro non ha più ripartizioni sulla persona
             or p.payer_person_id in (select guardian_id from guardianship where ward_id = $1)
             or exists (select 1 from payment_allocation pa
                        join installment i on i.tenant_id = pa.tenant_id and i.id = pa.installment_id
                        join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-                       where pa.payment_id = p.id and c.person_id = $1)
+                       where pa.payment_id = p.id and c.party_id = $1)
          order by p.received_on desc nulls last, p.created_at desc",
     )
     .bind(person).all()

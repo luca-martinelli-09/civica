@@ -20,6 +20,7 @@ async fn call(
     send(&ctx.app, method, &ctx.a, path, Some(cookie), body).await
 }
 
+#[track_caller]
 fn ok(r: crate::common::Resp) -> Value {
     assert!(r.status.is_success(), "{} {}", r.status, r.body);
     r.body
@@ -1308,4 +1309,286 @@ pub(crate) async fn limited(ctx: &Ctx, c: &str, key: &str, permissions: &[&str])
         .await
         .session_cookie
         .unwrap()
+}
+
+/// Soci enti (art. 35 c. 3 CTS): solo se l'entità li ammette e col rappresentante, nel libro con
+/// la persona che lo rappresenta; la quota è un addebito dell'ente, pagato da lui, con la ricevuta.
+#[laravel::test]
+async fn soci_enti(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+    let entity_body = |admits: bool| {
+        json!({"code": "banda", "name": "Banda APS", "legal_form": "aps", "tax_code": "01234567897",
+               "fiscal_year_start_month": 1, "admits_entity_members": admits})
+    };
+    let entity = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/legal-entities",
+        Some(entity_body(false)),
+    )
+    .await));
+    let socio = id(ok(call(&ctx, &c, "POST", "/api/membership-types", Some(json!({"legal_entity_id": entity, "code": "socio",
+        "name": "Socio", "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01",
+        "categories": [{"code": "ordinario", "name": "Ordinario"}], "admission_mode": "delegated", "fee_cents": 5000}))).await));
+    let coro = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/organizations",
+        Some(json!({"name": "Coro Voci APS", "tax_code": "93012345678"})),
+    )
+    .await));
+    let pia = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Pia", "last_name": "Coro"})),
+    )
+    .await));
+    let admit = |representative: Option<&str>| {
+        json!({"legal_entity_id": entity, "party_id": coro, "representative_person_id": representative,
+               "membership_type_id": socio, "category": "ordinario", "admitted_on": "2026-02-01"})
+    };
+    let code = |r: crate::common::Resp| {
+        r.body["error"]["code"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+
+    // l'entità non li ammette
+    let refused = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/memberships",
+        Some(admit(Some(&pia))),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(code(refused), "membership.entities_not_admitted");
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/legal-entities/{entity}"),
+        Some(entity_body(true)),
+    )
+    .await);
+    let structure = ok(call(&ctx, &c, "GET", "/api/structure", None).await);
+    assert!(
+        structure
+            .to_string()
+            .contains("\"admits_entity_members\":true"),
+        "{structure}"
+    );
+    // senza rappresentante
+    let alone = call(&ctx, &c, "POST", "/api/memberships", Some(admit(None))).await;
+    assert_eq!(code(alone), "membership.representative_required");
+    let member = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/memberships",
+        Some(admit(Some(&pia))),
+    )
+    .await));
+    let again = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/memberships",
+        Some(admit(Some(&pia))),
+    )
+    .await;
+    assert_eq!(
+        again.status,
+        StatusCode::CONFLICT,
+        "un solo rapporto aperto per soggetto"
+    );
+
+    // nel libro col nome dell'ente e il rappresentante; nella scheda della persona che lo rappresenta
+    let book = ok(call(&ctx, &c, "GET", "/api/memberships", None).await);
+    let row = book
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == member.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(row["name"], "Coro Voci APS");
+    assert_eq!(row["party_id"], coro.as_str());
+    assert!(row["person_id"].is_null());
+    assert_eq!(row["representative_name"], "Pia Coro");
+    let mine = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/memberships?person_id={pia}"),
+        None,
+    )
+    .await);
+    assert_eq!(mine.as_array().unwrap().len(), 1);
+    let file = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/memberships/book?legal_entity_id={entity}&format=csv"),
+        None,
+    )
+    .await;
+    assert!(file.status.is_success(), "{}", file.status);
+
+    // la quota: addebito e incasso dell'ente, ricevuta intestata all'ente
+    let paid = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/memberships/{member}/fees"),
+        Some(json!({"paid_on": "2026-02-01", "amount_cents": 5000, "method": "bank_transfer"})),
+    )
+    .await);
+    assert!(paid["receipt"]["number"].is_string(), "{paid}");
+    let charges = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/organizations/{coro}/charges"),
+        None,
+    )
+    .await);
+    assert_eq!(charges[0]["installments"][0]["paid_cents"], 5000);
+    let payments = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/organizations/{coro}/payments"),
+        None,
+    )
+    .await);
+    assert_eq!(payments[0]["payer_name"], "Coro Voci APS");
+    let manual = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/organizations/{coro}/charges"),
+        Some(
+            json!({"legal_entity_id": entity, "description": "Affitto sala", "amount_cents": 3000,
+                    "revenue_nature": "specific_consideration"}),
+        ),
+    )
+    .await);
+    assert!(manual["id"].is_string());
+    let tenant = ctx.tenant(&ctx.a).await;
+    let recipient: String = app::tenancy::run(tenant, async || {
+        app::sql::query(
+            "select recipient ->> 'full_name' from fiscal_document where payment_id = $1::uuid",
+        )
+        .bind(paid["payment_id"].as_str().unwrap())
+        .scalar_one()
+        .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(recipient, "Coro Voci APS");
+
+    // una domanda di un ente, approvata, entra col rappresentante
+    let lab = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/organizations",
+        Some(json!({"name": "Laboratorio Arte"})),
+    )
+    .await));
+    let request = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/membership-applications",
+        Some(json!({"party_id": lab,
+        "representative_person_id": pia, "membership_type_id": socio, "category": "ordinario"})),
+    )
+    .await));
+    let pending = ok(call(&ctx, &c, "GET", "/api/membership-applications", None).await);
+    assert_eq!(pending[0]["name"], "Laboratorio Arte");
+    let decided = id(ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/membership-applications/{request}/decision"),
+        Some(json!({"approve": true, "decided_on": "2026-03-01"})),
+    )
+    .await));
+    let detail = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/memberships/{decided}"),
+        None,
+    )
+    .await);
+    assert_eq!(detail["member"]["representative_name"], "Pia Coro");
+
+    // da un altro ente non si vede
+    let other = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    let hidden = send(
+        &ctx.app,
+        "GET",
+        &ctx.b,
+        &format!("/api/memberships/{member}"),
+        Some(&other),
+        None,
+    )
+    .await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND);
+    let hidden = send(
+        &ctx.app,
+        "GET",
+        &ctx.b,
+        &format!("/api/organizations/{coro}/charges"),
+        Some(&other),
+        None,
+    )
+    .await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND);
+
+    // senza permessi sui pagamenti non si addebita
+    let limited = limited(&ctx, &c, "lettore", &["person.read"]).await;
+    let denied = call(
+        &ctx,
+        &limited,
+        "POST",
+        &format!("/api/organizations/{coro}/charges"),
+        Some(
+            json!({"legal_entity_id": entity, "description": "x", "amount_cents": 100,
+                    "revenue_nature": "specific_consideration"}),
+        ),
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+
+    // il registro tiene l'ammissione dell'ente
+    let audited: i64 = app::tenancy::run(tenant, async || {
+        app::sql::query(
+            "select count(*) from audit_log where entity = 'membership' and action = 'create'
+                         and after ->> 'organization_id' = $1",
+        )
+        .bind(&coro)
+        .scalar_one()
+        .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(audited, 1);
 }

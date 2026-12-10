@@ -117,6 +117,8 @@ pub struct LegalEntity {
     pub credit_validity_months: Option<i16>,
     /// IBAN dell'entità, da cui partono i bonifici ai collaboratori.
     pub sepa_iban: Option<String>,
+    /// Lo statuto ammette altri enti come soci.
+    pub admits_entity_members: bool,
     /// Come pagare, nel riepilogo che riceve chi si iscrive.
     pub payment_instructions: Option<String>,
     /// Stripe: assente = non collegata, falso = onboarding da completare, vero = incassa.
@@ -191,6 +193,7 @@ pub async fn show(current: CurrentAccount) -> laravel::Result<Json<Structure>> {
             stamp_duty_text: e.stamp_duty_text,
             credit_validity_months: e.credit_validity_months,
             sepa_iban: e.sepa_iban,
+            admits_entity_members: e.admits_entity_members,
             payment_instructions: e.payment_instructions,
         })
         .collect();

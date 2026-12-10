@@ -421,11 +421,29 @@ pub(crate) async fn context_for(
     });
     let person = match person {
         Some(id) => {
-            let p = models::Person::query()
+            let found = models::Person::query()
                 .filter(models::Person::id.eq(id) & models::Person::deleted_at.is_null())
                 .first()
-                .await?
-                .ok_or(AppError::NotFound)?;
+                .await?;
+            // un ente (socio, chi paga): il nome al posto di nome e cognome, l'indirizzo in una riga
+            let Some(p) = found else {
+                let o = models::Organization::find(id)
+                    .await?
+                    .ok_or(AppError::NotFound)?;
+                return document_data(
+                    tenant,
+                    kind,
+                    org,
+                    json!({
+                        "first_name": "", "last_name": o.name, "full_name": o.name,
+                        "tax_code": o.tax_code.or(o.vat_number), "birth_date": null,
+                        "street": o.address, "postal_code": null, "city": null, "province": null,
+                        "email": o.email,
+                    }),
+                    verification_code,
+                )
+                .await;
+            };
             json!({
                 "first_name": p.first_name,
                 "last_name": p.last_name,
@@ -443,6 +461,16 @@ pub(crate) async fn context_for(
                        "tax_code": "RSSGLI12P45L781X", "birth_date": "2012-09-05", "street": "Via Roma 1",
                        "postal_code": "37060", "city": "Sona", "province": "VR", "email": null}),
     };
+    document_data(tenant, kind, org, person, verification_code).await
+}
+
+async fn document_data(
+    tenant: &crate::tenancy::Tenant,
+    kind: &str,
+    org: Option<Value>,
+    person: Value,
+    verification_code: &str,
+) -> Result<Value, AppError> {
     let today = crate::tenancy::today().await?;
     let mut data = json!({
         "org": org.unwrap_or_else(|| json!({"name": tenant.name, "primary_color": "#1f1d1a",

@@ -42,6 +42,8 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.text("stamp_duty_text").nullable();
             table.small_integer("credit_validity_months").nullable();
             table.text("sepa_iban").nullable();
+            // lo statuto ammette come soci altri enti (art. 35 c. 3 CTS); il limite resta alla segreteria
+            table.boolean("admits_entity_members").default(false);
             // come pagare (IBAN e causale, contanti in segreteria…), nel riepilogo che arriva all'iscrizione
             table.text("payment_instructions").nullable();
             table.primary(["tenant_id", "id"]);

@@ -12,7 +12,7 @@ use laravel::prelude::Authorizable as _;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::actions::memberships::{NewMembership, conflict, insert_membership};
+use crate::actions::memberships::{NewMembership, admittee, conflict, insert_membership};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::membership;
@@ -29,9 +29,16 @@ pub struct Saved {
 pub struct Member {
     pub id: Uuid,
     pub legal_entity_id: Uuid,
-    pub person_id: Uuid,
-    pub first_name: String,
-    pub last_name: String,
+    /// Il socio: la persona, o l'ente (`organization_id`) col suo rappresentante.
+    pub party_id: Uuid,
+    pub person_id: Option<Uuid>,
+    pub organization_id: Option<Uuid>,
+    /// Nome della persona o dell'ente.
+    pub name: String,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub representative_person_id: Option<Uuid>,
+    pub representative_name: Option<String>,
     pub member_number: i32,
     pub category: String,
     pub membership_type_id: Option<Uuid>,
@@ -51,7 +58,10 @@ pub struct Member {
     pub covered_until: Option<NaiveDate>,
 }
 
-pub(crate) const MEMBER_SELECT: &str = "select m.id, m.legal_entity_id, m.person_id, p.first_name, p.last_name, m.member_number,
+pub(crate) const MEMBER_SELECT: &str = "select m.id, m.legal_entity_id, m.party_id, m.person_id, m.organization_id,
+        coalesce(nullif(concat_ws(' ', p.first_name, p.last_name), ''), o.name) as name, p.first_name, p.last_name,
+        m.representative_person_id, nullif(concat_ws(' ', rp.first_name, rp.last_name), '') as representative_name,
+        m.member_number,
         m.category, m.membership_type_id,
         coalesce(t.name_i18n ->> $1, t.name_i18n ->> 'it') as type_name, m.status_code,
         coalesce(r.label_i18n ->> $1, r.label_i18n ->> 'it') as status_label, m.status_is_manual,
@@ -59,7 +69,9 @@ pub(crate) const MEMBER_SELECT: &str = "select m.id, m.legal_entity_id, m.person
         m.admitted_on, m.admitted_year, m.admission_ref, m.ended_on, m.end_reason,
         (select max(ends_on) from membership_period x where x.tenant_id = m.tenant_id and x.membership_id = m.id) as covered_until
      from membership m
-     join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
+     left join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
+     left join organization o on o.tenant_id = m.tenant_id and o.id = m.organization_id
+     left join person rp on rp.tenant_id = m.tenant_id and rp.id = m.representative_person_id
      left join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id
      left join lateral (select * from membership_status_rule r
                         where r.tenant_id = m.tenant_id and r.legal_entity_id = m.legal_entity_id and r.code = m.status_code
@@ -75,7 +87,8 @@ pub struct MembersQuery {
     /// Anche i rapporti cessati.
     #[serde(default)]
     pub include_ended: bool,
-    /// Solo i rapporti di questa persona (la sezione Tesseramento della scheda).
+    /// Solo i rapporti di questo soggetto, o in cui rappresenta un ente (la sezione Tesseramento
+    /// della scheda).
     #[param(nullable)]
     pub person_id: Option<Uuid>,
 }
@@ -91,7 +104,7 @@ pub async fn index(
     // SQL: stato dalla regola con una `lateral` (prima quella del tipo) e copertura con una sottoquery
     let rows = crate::sql::query_built(&format!(
         "{MEMBER_SELECT} where ($2::uuid is null or m.legal_entity_id = $2) and ($3 or m.ended_on is null)
-           and ($4::uuid is null or m.person_id = $4)
+           and ($4::uuid is null or m.party_id = $4 or m.representative_person_id = $4)
          order by m.legal_entity_id, m.member_number"
     ))
     .bind(&current.tenant.default_locale)
@@ -108,7 +121,12 @@ pub async fn index(
 #[derive(utoipa::ToSchema)]
 pub struct AdmitInput {
     pub legal_entity_id: Uuid,
-    pub person_id: Uuid,
+    /// Il socio: una persona o, se l'entità ammette enti come soci, un'organizzazione.
+    pub party_id: Option<Uuid>,
+    /// Vecchia forma, solo persone: usare `party_id`.
+    pub person_id: Option<Uuid>,
+    /// Chi vota e firma per l'ente: obbligatorio per un'organizzazione.
+    pub representative_person_id: Option<Uuid>,
     pub membership_type_id: Uuid,
     pub category: String,
     #[schema(value_type = NaiveDate)]
@@ -142,9 +160,16 @@ pub async fn store(
     if mode == "board_resolution" && admission_ref.is_none() {
         return Err(AppError::ResolutionRequired.into());
     }
+    let admittee = admittee(
+        a.legal_entity_id,
+        a.party_id,
+        a.person_id,
+        a.representative_person_id,
+    )
+    .await?;
     let id = insert_membership(&NewMembership {
         legal_entity_id: a.legal_entity_id,
-        person_id: a.person_id,
+        admittee,
         membership_type_id: a.membership_type_id,
         category: &a.category,
         admitted_on: to_naive(a.admitted_on),

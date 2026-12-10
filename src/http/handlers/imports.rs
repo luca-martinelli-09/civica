@@ -475,7 +475,7 @@ async fn member(
     let id = crate::actions::memberships::insert_membership(
         &crate::actions::memberships::NewMembership {
             legal_entity_id: legal_entity,
-            person_id: person,
+            admittee: crate::actions::memberships::Admittee::person(person),
             membership_type_id: type_id,
             category: &category,
             admitted_on: admitted,

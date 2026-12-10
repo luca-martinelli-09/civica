@@ -32,7 +32,7 @@ pub(crate) async fn confirm_paid(payment: Uuid) -> Result<(), AppError> {
          join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
          join offer_price op on op.tenant_id = c.tenant_id and op.id = c.offer_price_id
          join membership_type t on t.tenant_id = op.tenant_id and t.id = op.membership_type_id
-         where y.id = $1 and y.status = 'succeeded' and c.cancelled_at is null and {}
+         where y.id = $1 and y.status = 'succeeded' and c.cancelled_at is null and c.person_id is not null and {}
            and not exists (select 1 from membership_period mp where mp.charge_id = c.id)",
         crate::booking_shares::PAID
     ))
@@ -52,7 +52,7 @@ pub(crate) async fn confirm_paid(payment: Uuid) -> Result<(), AppError> {
                     .ok_or(AppError::MembershipInvalid)?;
                 insert_membership(&NewMembership {
                     legal_entity_id: entity,
-                    person_id: person,
+                    admittee: crate::actions::memberships::Admittee::person(person),
                     membership_type_id: type_id,
                     category: &category,
                     admitted_on: paid_on,

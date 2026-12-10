@@ -28,6 +28,9 @@ pub struct LegalEntity {
     pub stamp_duty_text: Option<String>,
     pub credit_validity_months: Option<i16>,
     pub sepa_iban: Option<String>,
+    /// Lo statuto ammette altri enti come soci (art. 35 c. 3 CTS); il limite non si controlla.
+    #[default]
+    pub admits_entity_members: bool,
     pub payment_instructions: Option<String>,
     #[default]
     pub created_at: Timestamp,

@@ -10,7 +10,10 @@ pub struct MembershipApplication {
     pub tenant_id: Uuid,
     pub id: Uuid,
     pub legal_entity_id: Uuid,
-    pub person_id: Uuid,
+    /// Chi chiede: una persona o un ente (`organization_id`) col suo rappresentante.
+    pub person_id: Option<Uuid>,
+    pub organization_id: Option<Uuid>,
+    pub representative_person_id: Option<Uuid>,
     #[default]
     pub submitted_at: Timestamp,
     pub submitted_by_account_id: Option<Uuid>,

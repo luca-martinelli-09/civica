@@ -29,7 +29,7 @@ pub struct FeeInput {
     pub amount_cents: i64,
     /// `cash`, `bank_transfer`, `pos`, `check`, `other`.
     pub method: String,
-    /// Chi paga, se non è il socio (il genitore).
+    /// Chi paga, se non è il socio (il genitore); per un ente socio, assente = l'ente.
     pub payer_person_id: Option<Uuid>,
     #[serde(default = "crate::support::yes")]
     pub issue_receipt: bool,
@@ -77,7 +77,8 @@ pub async fn store(
         current.require(PAYMENT_RECORD).await?;
     }
     type Found = (
-        Uuid,
+        Option<Uuid>,
+        Option<Uuid>,
         Uuid,
         Uuid,
         String,
@@ -88,8 +89,8 @@ pub async fn store(
         Option<NaiveDate>,
     );
     // SQL: durata del tipo di tessera da un `interval`
-    let (person, entity, type_id, kind, months, days, fixed_start, rollover, ended): Found = crate::sql::query(
-        "select m.person_id, m.legal_entity_id, t.id, t.period_kind,
+    let (person, organization, entity, type_id, kind, months, days, fixed_start, rollover, ended): Found = crate::sql::query(
+        "select m.person_id, m.organization_id, m.legal_entity_id, t.id, t.period_kind,
                 t.duration_months, 0, t.fixed_start, t.rollover_day, m.ended_on
          from membership m join membership_type t on t.tenant_id = m.tenant_id and t.id = m.membership_type_id
          where m.id = $1",
@@ -128,10 +129,13 @@ pub async fn store(
         receipt: None,
     };
     if paying {
-        let payer = f.payer_person_id.unwrap_or(person);
+        // l'ente socio paga da sé, a meno che non paghi una persona per lui
+        let payer_person = f.payer_person_id.or(person);
+        let payer_organization = organization.filter(|_| payer_person.is_none());
         let charge = create!(models::Charge {
             legal_entity_id: entity,
             person_id: person,
+            organization_id: organization,
             source: "manual",
             // dopo il giorno di passaggio la quota copre anche l'anno dopo: è la quota di quello
             description: format!("Quota associativa {}", ends_on.year()),
@@ -152,7 +156,8 @@ pub async fn store(
         .id;
         let payment = create!(models::Payment {
             legal_entity_id: entity,
-            payer_person_id: payer,
+            payer_person_id: payer_person,
+            payer_organization_id: payer_organization,
             method: &f.method,
             amount_cents: f.amount_cents,
             status: "succeeded",

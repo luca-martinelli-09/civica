@@ -79,8 +79,9 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.uuid("legal_entity_id");
             // centro di costo; null = ente
             table.uuid("section_id").nullable();
-            // a chi si riferisce (atleta, socio)
-            table.uuid("person_id");
+            // a chi si riferisce (atleta, socio): una persona o un ente socio, mai entrambi
+            table.uuid("person_id").nullable();
+            table.uuid("organization_id").nullable();
             table.uuid("enrollment_id").nullable();
             table.text("kind").nullable();
             // in italiano: finisce sulle ricevute
@@ -106,6 +107,11 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             rif(table, "charge", "legal_entity_id", "legal_entity", false);
             rif(table, "charge", "section_id", "section", false);
             rif(table, "charge", "person_id", "person", false);
+            rif(table, "charge", "organization_id", "organization", false);
+            table.check(
+                "charge_party_check",
+                db::raw!("num_nonnulls(person_id, organization_id) = 1"),
+            );
             rif(table, "charge", "enrollment_id", "enrollment", false);
             rif(table, "charge", "season_id", "season", false);
             rif(table, "charge", "created_by_account_id", "account", false);
@@ -127,6 +133,20 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             );
             table.index(["tenant_id", "person_id"]).name("charge_person");
         })
+        .await?;
+    // SQL: il soggetto, ricavato da persona o ente (anagrafica unica, fase 5), con la chiave verso party
+    tx.query(
+        "alter table charge add column party_id uuid generated always as (coalesce(person_id, organization_id)) stored",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "alter table charge add constraint charge_tenant_id_party_id_fkey foreign key (tenant_id, party_id) references party (tenant_id, id)",
+    )
+    .statement()
+    .await?;
+    tx.query("create index charge_party_id on charge (tenant_id, party_id)")
+        .statement()
         .await?;
     tx.schema()
         .alter("membership_period", |table| {

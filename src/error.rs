@@ -317,6 +317,10 @@ pub enum AppError {
     AlreadyEnrolled,
     #[error("serve il riferimento alla delibera del consiglio")]
     ResolutionRequired,
+    #[error("l'entità non ammette enti come soci")]
+    EntityMembersNotAdmitted,
+    #[error("un ente socio ha bisogno del rappresentante")]
+    RepresentativeRequired,
     #[error("la persona è già socia di questa entità")]
     AlreadyMember,
     #[error("numero socio già usato nell'entità")]
@@ -508,6 +512,8 @@ impl AppError {
             Self::AlreadyMember => "membership.already_member",
             Self::MemberNumberTaken => "membership.number_taken",
             Self::ResolutionRequired => "membership.resolution_required",
+            Self::EntityMembersNotAdmitted => "membership.entities_not_admitted",
+            Self::RepresentativeRequired => "membership.representative_required",
             Self::OfferInvalid(_) => "offer.invalid",
             Self::ChoiceInUse => "offer.choice_in_use",
             Self::OfferClosed => "offer.closed",
@@ -685,6 +691,8 @@ impl AppError {
             | Self::MembershipInvalid
             | Self::MembershipFeePaid
             | Self::ResolutionRequired
+            | Self::EntityMembersNotAdmitted
+            | Self::RepresentativeRequired
             | Self::OfferInvalid(_)
             | Self::EnrollmentWindowClosed
             | Self::RequirementFailed(_)

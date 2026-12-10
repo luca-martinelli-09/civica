@@ -115,6 +115,7 @@ pub struct Receipt {
 /// bloccato fino al commit: nessun buco).
 /// Descrizione, importo, natura, persona, trattamento fiscale della natura.
 type LineRow = (String, i64, Option<String>, Uuid, Option<String>);
+// la quarta colonna è il soggetto dell'addebito (party_id): persona o ente
 
 /// Soglia oltre la quale una ricevuta per somme fuori campo IVA o esenti vuole il bollo da 2 €.
 const STAMP_DUTY_THRESHOLD: i64 = 7747;
@@ -170,7 +171,7 @@ pub(crate) async fn issue_replacing(
         .ok_or(AppError::NotFound)?;
     let (entity, payer, method, total) = (
         found.legal_entity_id,
-        found.payer_person_id,
+        found.payer_person_id.or(found.payer_organization_id),
         found.method,
         found.amount_cents,
     );
@@ -187,14 +188,14 @@ pub(crate) async fn issue_replacing(
     // SQL: somme per addebito con la natura dalla voce o dal catalogo (join e `group by`)
     let lines: Vec<LineRow> = crate::sql::query(
         "select c.description, sum(pa.amount_cents)::bigint,
-                coalesce(rc.revenue_nature_code, c.revenue_nature_code), c.person_id, n.treatment
+                coalesce(rc.revenue_nature_code, c.revenue_nature_code), c.party_id, n.treatment
          from payment_allocation pa
          join installment i on i.tenant_id = pa.tenant_id and i.id = pa.installment_id
          join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
          left join revenue_category rc on rc.tenant_id = c.tenant_id and rc.id = c.revenue_category_id
          left join platform.revenue_nature n on n.code = coalesce(rc.revenue_nature_code, c.revenue_nature_code)
          where pa.payment_id = $1
-         group by c.id, c.description, rc.revenue_nature_code, c.revenue_nature_code, c.person_id, c.created_at,
+         group by c.id, c.description, rc.revenue_nature_code, c.revenue_nature_code, c.party_id, c.created_at,
                   n.treatment
          order by c.created_at",
     )

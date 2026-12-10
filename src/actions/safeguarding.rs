@@ -68,7 +68,7 @@ pub(crate) const REQUIRED: &str = "select x.person_id, array_agg(distinct x.reas
            where u.legal_entity_id = $1 and g.valid_from <= (now() at time zone 'Europe/Rome')::date
              and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date)
            union all
-           select m.person_id, 'member' from membership m where m.legal_entity_id = $1 and m.ended_on is null) x
+           select m.person_id, 'member' from membership m where m.legal_entity_id = $1 and m.ended_on is null and m.person_id is not null) x
      group by x.person_id";
 
 /// Accettazione valida della versione in vigore: `$2` è il codice, la persona viene dalla query.

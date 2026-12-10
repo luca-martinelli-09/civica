@@ -40,6 +40,9 @@ pub struct LegalEntityInput {
     pub credit_validity_months: Option<i16>,
     #[serde(default)]
     pub sepa_iban: Option<String>,
+    /// Lo statuto ammette altri enti come soci (art. 35 c. 3 CTS); il limite non si controlla.
+    #[serde(default)]
+    pub admits_entity_members: bool,
     /// Come pagare (IBAN e causale, contanti in segreteria…), nel riepilogo dell'iscrizione.
     #[serde(default)]
     pub payment_instructions: Option<String>,
@@ -145,6 +148,7 @@ pub async fn store(
         stamp_duty_text: e.stamp_duty_text,
         credit_validity_months: e.credit_validity_months,
         sepa_iban: e.sepa_iban,
+        admits_entity_members: e.admits_entity_members,
         payment_instructions: e.payment_instructions,
     })
     .await
@@ -183,6 +187,7 @@ pub async fn update(
         stamp_duty_text: e.stamp_duty_text,
         credit_validity_months: e.credit_validity_months,
         sepa_iban: e.sepa_iban,
+        admits_entity_members: e.admits_entity_members,
         payment_instructions: e.payment_instructions,
     })
     .await

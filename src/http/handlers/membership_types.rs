@@ -40,6 +40,8 @@ pub struct MembershipType {
     pub active: bool,
     /// Quota annuale proposta quando si registra il pagamento; assente = da scrivere ogni volta.
     pub fee_cents: Option<i64>,
+    /// L'entità del tipo ammette altri enti come soci (col rappresentante).
+    pub admits_entity_members: bool,
 }
 
 #[laravel::input]
@@ -78,7 +80,8 @@ const TYPE_COLUMNS: &str = "id, legal_entity_id, code,
     period_kind, duration_months,
     fixed_start, rollover_day,
     (select coalesce(jsonb_agg(jsonb_build_object('code', c, 'name', coalesce(category_names ->> c, c)) order by o), '[]')
-       from jsonb_array_elements_text(categories) with ordinality u(c, o)) as categories, minor_categories, adult_category, admission_mode, active, fee_cents";
+       from jsonb_array_elements_text(categories) with ordinality u(c, o)) as categories, minor_categories, adult_category, admission_mode, active, fee_cents,
+    (select e.admits_entity_members from legal_entity e where e.id = membership_type.legal_entity_id) as admits_entity_members";
 
 /// Tipi di tessera di tutte le entità. Permesso `person.read`.
 #[utoipa::path(get, path = "/membership-types", tag = "members", security(("session" = [])),

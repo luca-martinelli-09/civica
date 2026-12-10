@@ -3,7 +3,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde_json::Value;
 
-/// Addebito a una persona: da un'iscrizione, una prenotazione, un prestito, una quota o a mano.
+/// Addebito a una persona o a un ente socio: da un'iscrizione, una prenotazione, un prestito, una quota o a mano.
 #[model(table = "charge")]
 pub struct Charge {
     #[default]
@@ -11,7 +11,9 @@ pub struct Charge {
     pub id: Uuid,
     pub legal_entity_id: Uuid,
     pub section_id: Option<Uuid>,
-    pub person_id: Uuid,
+    /// A chi si riferisce: una persona o un ente socio (`organization_id`), mai entrambi.
+    pub person_id: Option<Uuid>,
+    pub organization_id: Option<Uuid>,
     pub enrollment_id: Option<Uuid>,
     pub kind: Option<String>,
     pub description: String,

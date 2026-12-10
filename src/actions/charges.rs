@@ -440,7 +440,7 @@ pub struct Charge {
     pub installments: Vec<Installment>,
 }
 
-/// Addebiti di una persona con le rate: dal back-office o dal portale.
+/// Addebiti di un soggetto (persona o ente socio) con le rate: dal back-office o dal portale.
 pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<Charge>, AppError> {
     // SQL: quattro join, nomi nella lingua dal jsonb e la somma delle rettifiche
     let mut rows: Vec<Charge> = crate::sql::query(
@@ -454,7 +454,7 @@ pub(crate) async fn list(person: Uuid, locale: &str) -> Result<Vec<Charge>, AppE
          left join offer o on o.tenant_id = e.tenant_id and o.id = e.offer_id
          left join revenue_category rc on rc.tenant_id = c.tenant_id and rc.id = c.revenue_category_id
          left join platform.revenue_nature n on n.code = coalesce(rc.revenue_nature_code, c.revenue_nature_code)
-         where c.person_id = $1 order by c.created_at desc, c.id",
+         where c.party_id = $1 order by c.created_at desc, c.id",
     )
     .bind(person)
     .bind(locale).all()

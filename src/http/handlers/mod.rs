@@ -163,6 +163,7 @@ pub mod office_role_grants;
 pub mod offices;
 pub mod online_payments;
 pub mod option_lists;
+pub mod organization_charges;
 pub mod organization_estimates;
 pub mod organization_invoices;
 pub mod organization_photos;

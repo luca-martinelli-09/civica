@@ -185,7 +185,11 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             ente(table, "membership");
             table.uuid("id").default(db::raw!("uuidv7()"));
             table.uuid("legal_entity_id");
-            table.uuid("person_id");
+            // il socio: una persona o un ente (anagrafica unica, fase 5), mai entrambi
+            table.uuid("person_id").nullable();
+            table.uuid("organization_id").nullable();
+            // chi vota e firma per l'ente socio
+            table.uuid("representative_person_id").nullable();
             table.integer("member_number");
             table.text("category");
             table.date("admitted_on").nullable();
@@ -209,7 +213,17 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
                 .name("membership_tenant_id_legal_entity_id_member_number_key");
             rif(table, "membership", "legal_entity_id", "legal_entity", false);
             rif(table, "membership", "person_id", "person", false);
+            rif(table, "membership", "organization_id", "organization", false);
+            rif(table, "membership", "representative_person_id", "person", false);
             rif(table, "membership", "membership_type_id", "membership_type", false);
+            table.check(
+                "membership_party_check",
+                db::raw!("num_nonnulls(person_id, organization_id) = 1"),
+            );
+            table.check(
+                "membership_representative_check",
+                db::raw!("(organization_id is null) = (representative_person_id is null)"),
+            );
             table.check(
                 "membership_member_number_check",
                 db::raw!("member_number > 0"),
@@ -242,9 +256,20 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             );
         })
         .await?;
-    // un solo rapporto associativo aperto per persona ed entità
+    // SQL: il soggetto socio, ricavato da persona o ente, con la sua chiave verso party
     tx.query(
-        "create unique index membership_active on membership (tenant_id, legal_entity_id, person_id) where (ended_on is null)",
+        "alter table membership add column party_id uuid generated always as (coalesce(person_id, organization_id)) stored",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "alter table membership add constraint membership_tenant_id_party_id_fkey foreign key (tenant_id, party_id) references party (tenant_id, id)",
+    )
+    .statement()
+    .await?;
+    // un solo rapporto associativo aperto per soggetto ed entità
+    tx.query(
+        "create unique index membership_active on membership (tenant_id, legal_entity_id, party_id) where (ended_on is null)",
     )
     .statement()
     .await?;
@@ -318,7 +343,10 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             ente(table, "membership_application");
             table.uuid("id").default(db::raw!("uuidv7()"));
             table.uuid("legal_entity_id");
-            table.uuid("person_id");
+            // chi chiede: una persona o un ente col suo rappresentante, mai entrambi
+            table.uuid("person_id").nullable();
+            table.uuid("organization_id").nullable();
+            table.uuid("representative_person_id").nullable();
             table.timestamp("submitted_at").default(adesso());
             table.uuid("submitted_by_account_id").nullable();
             table.text("status").default("pending");
@@ -331,7 +359,17 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.primary(["tenant_id", "id"]);
             rif(table, "membership_application", "legal_entity_id", "legal_entity", false);
             rif(table, "membership_application", "person_id", "person", false);
+            rif(table, "membership_application", "organization_id", "organization", false);
+            rif(table, "membership_application", "representative_person_id", "person", false);
             rif(table, "membership_application", "submitted_by_account_id", "account", false);
+            table.check(
+                "membership_application_party_check",
+                db::raw!("num_nonnulls(person_id, organization_id) = 1"),
+            );
+            table.check(
+                "membership_application_representative_check",
+                db::raw!("(organization_id is null) = (representative_person_id is null)"),
+            );
             rif(table, "membership_application", "membership_type_id", "membership_type", false);
             table.check(
                 "membership_application_status_check",
@@ -342,6 +380,20 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
                 db::raw!("(status in ('approved', 'rejected')) = (decided_on is not null)"),
             );
         })
+        .await?;
+    // SQL: il soggetto, ricavato da persona o ente (anagrafica unica, fase 5), con la chiave verso party
+    tx.query(
+        "alter table membership_application add column party_id uuid generated always as (coalesce(person_id, organization_id)) stored",
+    )
+    .statement()
+    .await?;
+    tx.query(
+        "alter table membership_application add constraint membership_application_tenant_id_party_id_fkey foreign key (tenant_id, party_id) references party (tenant_id, id)",
+    )
+    .statement()
+    .await?;
+    tx.query("create index membership_application_party_id on membership_application (tenant_id, party_id)")
+        .statement()
         .await?;
     tx.schema()
         .alter("membership", |table| {
