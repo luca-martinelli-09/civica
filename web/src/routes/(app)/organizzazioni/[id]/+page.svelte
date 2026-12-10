@@ -89,16 +89,20 @@
 					<PhotoField subject={o} path="/organizations/{o.id}/photo" />
 				</div>
 				{#if identity.length > 0}
-					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm lg:col-span-3">
+					<dl class="grid h-fit grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm lg:col-span-2">
 						{#each identity as [label, value] (label)}
 							<dt class="text-muted-foreground">{label}</dt>
 							<dd>{value}</dd>
 						{/each}
 					</dl>
 				{/if}
+				<ContactPointsCard
+					owner={{ organization_id: o.id ?? '' }}
+					points={data.points}
+					primary={{ email: o.email, phone: o.phone }}
+				/>
 			</Card.Content>
 		</Card.Root>
-		<ContactPointsCard owner={{ organization_id: o.id ?? '' }} points={data.points} />
 		<RelationsCard organization={o} relations={data.relations} />
 	{:else if tab === 'fatture'}
 		<div class="col-span-full"><InvoicesCard party={o.id ?? ''} entities={data.entities} /></div>

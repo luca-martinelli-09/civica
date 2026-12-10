@@ -3184,7 +3184,7 @@
 	"nav_my_tasks": "Meine Aufgaben",
 	"contacts_organization": "Organisation",
 	"contacts_points_title": "Kontaktdaten",
-	"contacts_points_empty": "Noch keine Kontaktdaten: Fügen Sie eine Telefonnummer oder E-Mail hinzu.",
+	"contacts_points_empty": "Keine Kontaktdaten.",
 	"contacts_kind_email": "E-Mail",
 	"contacts_kind_phone": "Telefon",
 	"contacts_kind_pec": "PEC",
@@ -3500,5 +3500,7 @@
 	"activity_f_rejection_reason": "Ablehnungsgrund",
 	"activity_f_verified_at": "Geprüft am",
 	"activity_f_withdrawn_at": "Zurückgezogen am",
-	"activity_f_activated_at": "Aktiviert am"
+	"activity_f_activated_at": "Aktiviert am",
+	"contacts_primary": "Haupt",
+	"contacts_primary_hint": "Über Bearbeiten ändern"
 }

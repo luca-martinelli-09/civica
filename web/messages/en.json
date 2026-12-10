@@ -3184,7 +3184,7 @@
 	"nav_my_tasks": "My tasks",
 	"contacts_organization": "Organisation",
 	"contacts_points_title": "Contact details",
-	"contacts_points_empty": "No contact details yet: add a phone number or an email.",
+	"contacts_points_empty": "No contact details.",
 	"contacts_kind_email": "Email",
 	"contacts_kind_phone": "Phone",
 	"contacts_kind_pec": "Certified email (PEC)",
@@ -3500,5 +3500,7 @@
 	"activity_f_rejection_reason": "Rejection reason",
 	"activity_f_verified_at": "Verified on",
 	"activity_f_withdrawn_at": "Withdrawn on",
-	"activity_f_activated_at": "Activated on"
+	"activity_f_activated_at": "Activated on",
+	"contacts_primary": "main",
+	"contacts_primary_hint": "Change it from Edit"
 }

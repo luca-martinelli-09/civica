@@ -360,11 +360,7 @@
 			<Button
 				size="sm"
 				variant={tab === t.id ? 'secondary' : 'ghost'}
-				class={[
-					'shrink-0',
-					tab !== t.id && 'text-muted-foreground',
-					t.count === 0 && tab !== t.id && 'opacity-60'
-				]}
+				class={['shrink-0', tab !== t.id && 'text-muted-foreground']}
 				href={tabHref(t.id)}
 				aria-current={tab === t.id ? 'page' : undefined}
 				data-sveltekit-noscroll
@@ -425,33 +421,11 @@
 						<dd>{countryName(p.citizenship) || '—'}</dd>
 					</dl>
 				</section>
-				<section class="flex flex-col gap-2">
-					<h2 class="text-sm font-semibold">
-						{m.person_section_contacts()}
-					</h2>
-					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-						<dt class="text-muted-foreground">{m.login_email()}</dt>
-						<dd class="break-all">
-							{#if p.email}<a class="underline-offset-4 hover:underline" href="mailto:{p.email}"
-									>{p.email}</a
-								>{#if p.email_suppressed}
-									<Badge
-										variant="destructive"
-										class="ml-1"
-										title={m.person_email_suppressed_hint()}
-									>
-										{m.person_email_suppressed()}
-									</Badge>
-								{/if}{:else}—{/if}
-						</dd>
-						<dt class="text-muted-foreground">{m.person_phone()}</dt>
-						<dd>
-							{#if p.phone}<a class="underline-offset-4 hover:underline" href="tel:{p.phone}"
-									>{p.phone}</a
-								>{:else}—{/if}
-						</dd>
-					</dl>
-				</section>
+				<ContactPointsCard
+					owner={{ person_id: p.id }}
+					points={data.points}
+					primary={{ email: p.email, phone: p.phone, emailSuppressed: p.email_suppressed }}
+				/>
 				<section class="flex flex-col gap-2">
 					<h2 class="text-sm font-semibold">
 						{m.person_section_address()}
@@ -460,9 +434,6 @@
 						{address || '—'}{#if p.country !== 'IT'}<br />{countryName(p.country)}{/if}
 					</p>
 				</section>
-			</div>
-			<div class="col-span-full">
-				<ContactPointsCard owner={{ person_id: p.id }} points={data.points} />
 			</div>
 		{:else if tab === 'tesseramento'}
 			{#if data.membership}

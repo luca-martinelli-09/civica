@@ -3184,7 +3184,7 @@
 	"nav_my_tasks": "Le mie cose da fare",
 	"contacts_organization": "Organizzazione",
 	"contacts_points_title": "Recapiti",
-	"contacts_points_empty": "Nessun recapito: aggiungi un telefono o un'email.",
+	"contacts_points_empty": "Nessun recapito.",
 	"contacts_kind_email": "Email",
 	"contacts_kind_phone": "Telefono",
 	"contacts_kind_pec": "PEC",
@@ -3500,5 +3500,7 @@
 	"activity_f_rejection_reason": "Motivo del rifiuto",
 	"activity_f_verified_at": "Verificato il",
 	"activity_f_withdrawn_at": "Ritirato il",
-	"activity_f_activated_at": "Attivata il"
+	"activity_f_activated_at": "Attivata il",
+	"contacts_primary": "principale",
+	"contacts_primary_hint": "Si cambia da Modifica"
 }

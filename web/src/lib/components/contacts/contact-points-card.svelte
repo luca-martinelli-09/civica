@@ -10,7 +10,6 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -18,11 +17,20 @@
 	/** I recapiti di una persona o di un'organizzazione (email, telefono, PEC, sito, social…). */
 	let {
 		owner,
-		points
+		points,
+		primary = {}
 	}: {
 		owner: { person_id: string } | { organization_id: string };
 		points: Schemas['ContactPoint'][];
+		/** Email e telefono della scheda: in cima, si cambiano da «Modifica». */
+		primary?: { email?: string | null; phone?: string | null; emailSuppressed?: boolean };
 	} = $props();
+	const main = $derived(
+		[
+			primary.email && { kind: 'email', value: primary.email },
+			primary.phone && { kind: 'phone', value: primary.phone }
+		].filter((x): x is { kind: string; value: string } => !!x)
+	);
 
 	const kinds: Record<string, () => string> = {
 		email: m.contacts_kind_email,
@@ -76,59 +84,78 @@
 	let ask = $state<Confirmation | null>(null);
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.contacts_points_title()}</h2></Card.Title>
-		{#if points.length === 0}<Card.Description>{m.contacts_points_empty()}</Card.Description>{/if}
-	</Card.Header>
-	{#if points.length > 0 || error}
-		<Card.Content class="flex flex-col gap-3">
-			{#if error}<ErrorAlert message={error} />{/if}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each points as p (p.id)}
-					<li class="flex items-center gap-3 px-3 py-2">
-						<Badge variant="secondary">{kinds[p.kind]?.() ?? p.kind}</Badge>
-						<div class="flex min-w-0 flex-1 flex-col">
-							{#if href(p)}
-								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- mailto, tel o sito esterno -->
-								<a class="break-all underline-offset-4 hover:underline" href={href(p)}>{p.value}</a>
-							{:else}
-								<span class="break-all">{p.value}</span>
-							{/if}
-							{#if p.label}<span class="text-xs text-muted-foreground">{p.label}</span>{/if}
-						</div>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.contacts_point_edit({ value: p.value })}
-							onclick={() => edit(p)}
-						>
-							<PencilIcon />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.contacts_point_remove({ value: p.value })}
-							onclick={() =>
-								(ask = {
-									title: m.contacts_point_remove({ value: p.value }),
-									run: () => remove(p.id)
-								})}
-						>
-							<Trash2Icon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
-		</Card.Content>
+{#snippet value(p: { kind: string; value: string })}
+	{@const link = href(p as Schemas['ContactPoint'])}
+	{#if link}
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- mailto, tel o sito esterno -->
+		<a class="break-all underline-offset-4 hover:underline" href={link}>{p.value}</a>
+	{:else}
+		<span class="break-all">{p.value}</span>
 	{/if}
-	<Card.Footer>
-		<Button variant="outline" onclick={() => edit()}>
+{/snippet}
+
+<!-- una sezione della panoramica, come Identità e Indirizzo -->
+<section class="flex flex-col gap-2">
+	<div class="flex items-center justify-between gap-2">
+		<h2 class="text-sm font-semibold">{m.contacts_points_title()}</h2>
+		<Button variant="ghost" size="sm" class="-my-1.5" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
 			{m.contacts_point_add()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+	{#if error}<ErrorAlert message={error} />{/if}
+	{#if main.length === 0 && points.length === 0}
+		<p class="text-sm text-muted-foreground">{m.contacts_points_empty()}</p>
+	{:else}
+		<ul class="flex flex-col gap-0.5 text-sm">
+			{#each main as p (p.kind)}
+				<li class="flex min-h-7 items-center gap-3">
+					<span class="w-20 shrink-0 text-muted-foreground">{kinds[p.kind]?.() ?? p.kind}</span>
+					<div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+						{@render value(p)}
+						<span class="text-xs text-muted-foreground" title={m.contacts_primary_hint()}
+							>{m.contacts_primary()}</span
+						>
+						{#if p.kind === 'email' && primary.emailSuppressed}
+							<Badge variant="destructive" title={m.person_email_suppressed_hint()}>
+								{m.person_email_suppressed()}
+							</Badge>
+						{/if}
+					</div>
+				</li>
+			{/each}
+			{#each points as p (p.id)}
+				<li class="flex min-h-7 items-center gap-3">
+					<span class="w-20 shrink-0 text-muted-foreground">{kinds[p.kind]?.() ?? p.kind}</span>
+					<div class="flex min-w-0 flex-1 flex-col">
+						{@render value(p)}
+						{#if p.label}<span class="text-xs text-muted-foreground">{p.label}</span>{/if}
+					</div>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						aria-label={m.contacts_point_edit({ value: p.value })}
+						onclick={() => edit(p)}
+					>
+						<PencilIcon />
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						aria-label={m.contacts_point_remove({ value: p.value })}
+						onclick={() =>
+							(ask = {
+								title: m.contacts_point_remove({ value: p.value }),
+								run: () => remove(p.id)
+							})}
+					>
+						<Trash2Icon />
+					</Button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</section>
 
 <FormDialog
 	bind:open
