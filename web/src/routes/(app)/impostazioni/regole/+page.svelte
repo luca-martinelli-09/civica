@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import CircleXIcon from '@lucide/svelte/icons/circle-x';
@@ -78,12 +79,9 @@
 	<title>{m.nav_rules()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.nav_rules()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.rules_description()}</p>
-</header>
+<PageHeader title={m.nav_rules()} description={m.rules_description()} />
 
-<div class="grid max-w-5xl gap-4 lg:grid-cols-[1fr_20rem]">
+<div class="grid gap-4 lg:grid-cols-[1fr_20rem]">
 	<Card.Root>
 		<Card.Header>
 			<Card.Title><h2>{m.rules_try()}</h2></Card.Title>
@@ -148,6 +146,6 @@
 	</Card.Root>
 </div>
 
-<div class="max-w-5xl">
+<div class="">
 	<ChecksCard checks={data.checks} reasons={codeLabel} />
 </div>

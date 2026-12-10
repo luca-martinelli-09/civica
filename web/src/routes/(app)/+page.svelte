@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { shown } from '#lib/modules.js';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -87,17 +88,14 @@
 	<title>{m.nav_home()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-2xl leading-tight font-semibold tracking-tight">
-			{m.home_greeting({ name: data.me.first_name })}
-		</h1>
-		<p class="text-muted-foreground">{m.home_tenant({ slug: data.me.tenant_slug })}</p>
-	</div>
+<PageHeader
+	title={m.home_greeting({ name: data.me.first_name })}
+	description={m.home_tenant({ slug: data.me.tenant_slug })}
+>
 	<Button variant="outline" size="sm" onclick={customize}>{m.home_customize()}</Button>
-</header>
+</PageHeader>
 
-<div class="grid gap-4 lg:grid-cols-2">
+<div class="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
 	{#each home.widgets as w (w)}
 		{#if w === 'lessons'}
 			<Card.Root>

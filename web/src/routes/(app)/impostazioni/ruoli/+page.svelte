@@ -24,7 +24,7 @@
 	</Button>
 </PageHeader>
 
-<Card.Root class="max-w-3xl">
+<Card.Root>
 	<Card.Content>
 		<ul class="flex flex-col divide-y">
 			{#each data.roles.roles as role (role.id)}

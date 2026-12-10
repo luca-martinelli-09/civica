@@ -93,7 +93,7 @@
 	</Button>
 </PageHeader>
 
-<div class="flex max-w-4xl flex-col gap-4">
+<div class="flex flex-col gap-4">
 	{#if data.entities.length > 1}
 		<Field.Field class="sm:w-80">
 			<Field.FieldLabel for="notices-entity">{m.ms_entity()}</Field.FieldLabel>

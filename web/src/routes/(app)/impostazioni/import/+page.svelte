@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -162,12 +163,9 @@
 	<title>{m.imp_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.imp_title()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.imp_description()}</p>
-</header>
+<PageHeader title={m.imp_title()} description={m.imp_description()} />
 
-<div class="flex max-w-4xl flex-col gap-4">
+<div class="flex flex-col gap-4">
 	<Card.Root>
 		<Card.Content>
 			<Field.FieldGroup>

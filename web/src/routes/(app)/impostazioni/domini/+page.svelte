@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -79,12 +80,9 @@
 	<title>{m.domains_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.domains_title()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.domains_description()}</p>
-</header>
+<PageHeader title={m.domains_title()} description={m.domains_description()} />
 
-{#if error}<div class="max-w-2xl"><ErrorAlert message={error} /></div>{/if}
+{#if error}<ErrorAlert message={error} />{/if}
 
 <form class="flex max-w-2xl items-end gap-2" onsubmit={add}>
 	<Field.Field class="flex-1">
@@ -100,14 +98,14 @@
 </form>
 
 {#if data.domains.items.length === 0}
-	<Empty.Root class="max-w-2xl rounded-2xl border bg-card">
+	<Empty.Root class="rounded-2xl border bg-card">
 		<Empty.Header>
 			<Empty.Title>{m.domains_empty()}</Empty.Title>
 			<Empty.Description>{m.domains_empty_description()}</Empty.Description>
 		</Empty.Header>
 	</Empty.Root>
 {:else}
-	<div class="flex max-w-2xl flex-col gap-3">
+	<div class="flex flex-col gap-3">
 		{#each data.domains.items as domain (domain.host)}
 			<Card.Root>
 				<Card.Header>

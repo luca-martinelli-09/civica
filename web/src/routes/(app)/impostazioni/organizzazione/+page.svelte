@@ -1,5 +1,7 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageSections from '#lib/components/app/page-sections.svelte';
 	import BrandingCard from './branding-card.svelte';
 	import ContactChannelsCard from './contact-channels-card.svelte';
 	import DocumentTypesCard from './document-types-card.svelte';
@@ -19,32 +21,50 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	const tabs = [
+		{ id: 'ente', label: m.settings_tab_entity() },
+		{ id: 'struttura', label: m.settings_tab_structure() },
+		{ id: 'attivita', label: m.nav_activities() },
+		{ id: 'anagrafica', label: m.settings_tab_registry() }
+	];
+	let tab = $state('ente');
 </script>
 
 <svelte:head>
 	<title>{m.nav_organization()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.nav_organization()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.org_description()}</p>
-</header>
+<PageHeader title={m.nav_organization()} description={m.org_description()} />
 
-<div class="flex max-w-4xl flex-col gap-4">
-	<LegalEntitiesCard structure={data.structure} />
-	<BrandingCard branding={data.branding} />
-	<LanguageCard language={data.language} />
-	<FamilySignupCard enabled={data.site.family_signup} />
-	<ModulesCard hidden={data.me.hidden_modules} />
-	<UnitsCard structure={data.structure} />
-	<SpacesCard spaces={data.spaces} structure={data.structure} />
-	<SeasonsCard seasons={data.structure.seasons} />
-	<HolidaysCard />
-	<OfferTypesCard types={data.offerTypes} inherited={data.inherited} taxRules={data.taxRules} />
-	<RelationshipTypesCard types={data.relationshipTypes} />
-	<RelationTypesCard types={data.relationTypes} />
-	{#if data.channels}<ContactChannelsCard list={data.channels} />{/if}
-	{#if data.taskStatuses}<TaskStatusesCard statuses={data.taskStatuses} />{/if}
-	<DocumentTypesCard types={data.documentTypes} />
-	<TermsCard labels={data.terms} units={data.structure.units} />
+<PageSections label={m.settings_sections()} {tabs} bind:current={tab} />
+
+<div class="grid items-start gap-4 xl:grid-cols-2">
+	{#if tab === 'ente'}
+		<div class="col-span-full"><LegalEntitiesCard structure={data.structure} /></div>
+		<BrandingCard branding={data.branding} />
+		<div class="flex flex-col gap-4">
+			<LanguageCard language={data.language} />
+			<FamilySignupCard enabled={data.site.family_signup} />
+			<ModulesCard hidden={data.me.hidden_modules} />
+		</div>
+	{:else if tab === 'struttura'}
+		<div class="col-span-full"><UnitsCard structure={data.structure} /></div>
+		<SeasonsCard seasons={data.structure.seasons} />
+		<HolidaysCard />
+		<div class="col-span-full"><SpacesCard spaces={data.spaces} structure={data.structure} /></div>
+		<div class="col-span-full">
+			<TermsCard labels={data.terms} units={data.structure.units} />
+		</div>
+	{:else if tab === 'attivita'}
+		<div class="col-span-full">
+			<OfferTypesCard types={data.offerTypes} inherited={data.inherited} taxRules={data.taxRules} />
+		</div>
+		{#if data.taskStatuses}<TaskStatusesCard statuses={data.taskStatuses} />{/if}
+	{:else if tab === 'anagrafica'}
+		<RelationshipTypesCard types={data.relationshipTypes} />
+		<RelationTypesCard types={data.relationTypes} />
+		<DocumentTypesCard types={data.documentTypes} />
+		{#if data.channels}<ContactChannelsCard list={data.channels} />{/if}
+	{/if}
 </div>

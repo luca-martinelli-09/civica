@@ -59,7 +59,7 @@
 	</Button>
 </PageHeader>
 
-<Card.Root class="max-w-5xl">
+<Card.Root>
 	<Card.Content>
 		{#if data.widgets.length === 0}
 			<p class="text-sm text-muted-foreground">{m.widget_none()}</p>

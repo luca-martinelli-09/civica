@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -150,10 +151,7 @@
 {/snippet}
 
 <div class="flex flex-col gap-6">
-	<header class="flex flex-col gap-1">
-		<h1 class="text-2xl font-semibold">{m.tpl_title()}</h1>
-		<p class="max-w-3xl text-muted-foreground">{m.tpl_description()}</p>
-	</header>
+	<PageHeader title={m.tpl_title()} description={m.tpl_description()} />
 
 	<Card.Root>
 		<Card.Header>

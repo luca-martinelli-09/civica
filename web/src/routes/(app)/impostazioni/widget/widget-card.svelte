@@ -37,7 +37,7 @@
 	}
 </script>
 
-<Card.Root class="max-w-3xl">
+<Card.Root>
 	<Card.Header>
 		<Card.Title><h2>{m.widgets_title()}</h2></Card.Title>
 		<Card.Description>{m.widgets_description()}</Card.Description>

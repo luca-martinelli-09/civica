@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -13,10 +14,7 @@
 
 <svelte:head><title>{m.support_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.support_title()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.support_description()}</p>
-</header>
+<PageHeader title={m.support_title()} description={m.support_description()} />
 
 <Card.Root class="py-0">
 	{#if data.accesses.length === 0}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import FieldsCard from './fields-card.svelte';
 	import OptionListsCard from './option-lists-card.svelte';
@@ -11,12 +12,9 @@
 	<title>{m.nav_fields()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.nav_fields()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.fields_page_description()}</p>
-</header>
+<PageHeader title={m.nav_fields()} description={m.fields_page_description()} />
 
-<div class="flex max-w-4xl flex-col gap-4">
+<div class="flex flex-col gap-4">
 	<FieldsCard groups={data.groups} lists={data.lists} roles={data.roles} />
 	<FieldsCard
 		entity="relationship"

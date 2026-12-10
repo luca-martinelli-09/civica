@@ -73,7 +73,7 @@
 	}
 </script>
 
-<Card.Root class="max-w-5xl">
+<Card.Root>
 	<Card.Header>
 		<Card.Title><h2>{m.inbound_title()}</h2></Card.Title>
 		<Card.Description>{m.inbound_description()}</Card.Description>

@@ -54,7 +54,7 @@
 	</Button>
 </PageHeader>
 
-<div class="grid max-w-5xl gap-4 lg:grid-cols-2">
+<div class="grid gap-4 lg:grid-cols-2">
 	<Card.Root>
 		<Card.Header>
 			<Card.Title><h2>{m.revenue_categories()}</h2></Card.Title>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -73,32 +74,24 @@
 </svelte:head>
 
 <form class="flex flex-col gap-6" onsubmit={save}>
-	<header class="flex flex-wrap items-end justify-between gap-3">
-		<div class="flex flex-col gap-1">
-			<a
-				class="text-sm text-muted-foreground underline-offset-2 hover:underline"
-				href={resolve('/(app)/impostazioni/ruoli')}>{m.nav_roles()}</a
-			>
-			<h1 class="text-2xl leading-tight font-semibold tracking-tight">
-				{role?.name ?? m.roles_new()}
-			</h1>
-			{#if system}<p class="text-muted-foreground">{m.role_system_hint()}</p>{/if}
-		</div>
+	<PageHeader
+		back={{ href: resolve('/(app)/impostazioni/ruoli'), label: m.nav_roles() }}
+		title={role?.name ?? m.roles_new()}
+		description={system ? m.role_system_hint() : undefined}
+	>
 		{#if !system}
-			<div class="flex items-center gap-3">
-				{#if saved}<span class="text-sm text-muted-foreground">{m.role_saved()}</span>{/if}
-				<Button type="submit" disabled={saving}>
-					{#if saving}<Spinner data-icon="inline-start" />{/if}
-					{m.save()}
-				</Button>
-			</div>
+			{#if saved}<span class="text-sm text-muted-foreground">{m.role_saved()}</span>{/if}
+			<Button type="submit" disabled={saving}>
+				{#if saving}<Spinner data-icon="inline-start" />{/if}
+				{m.save()}
+			</Button>
 		{/if}
-	</header>
+	</PageHeader>
 
-	{#if error}<div class="max-w-4xl"><ErrorAlert message={error} /></div>{/if}
+	{#if error}<ErrorAlert message={error} />{/if}
 
 	{#if !system}
-		<div class="grid max-w-4xl gap-6 lg:grid-cols-2">
+		<div class="grid gap-6 lg:grid-cols-2">
 			<Card.Root>
 				<Card.Header><Card.Title><h2>{m.role_identity()}</h2></Card.Title></Card.Header>
 				<Card.Content>
@@ -149,7 +142,7 @@
 			</Card.Root>
 		</div>
 
-		<Card.Root class="max-w-4xl">
+		<Card.Root>
 			<Card.Header>
 				<Card.Title><h2>{m.roles_permissions()}</h2></Card.Title>
 				{#if form.reach !== 'all'}
@@ -185,7 +178,7 @@
 	{/if}
 
 	{#if data.detail}
-		<Card.Root class="max-w-4xl">
+		<Card.Root>
 			<Card.Header>
 				<Card.Title><h2>{m.role_holders_title()}</h2></Card.Title>
 				<Card.Description>{m.role_holders_hint()}</Card.Description>

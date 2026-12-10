@@ -1,0 +1,47 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { Button } from '#lib/components/ui/button/index.js';
+
+	/**
+	 * Le sezioni di una pagina lunga, in `?sezione=`; la prima è quella senza parametro.
+	 * Restituisce in `current` la sezione aperta.
+	 */
+	let {
+		tabs,
+		label,
+		current = $bindable()
+	}: {
+		tabs: { id: string; label: string }[];
+		label: string;
+		current?: string;
+	} = $props();
+
+	$effect.pre(() => {
+		const asked = page.url.searchParams.get('sezione');
+		current = tabs.find((t) => t.id === asked)?.id ?? tabs[0]?.id;
+	});
+	const href = (id: string) => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- copia usa e getta per costruire il link
+		const q = new URLSearchParams(page.url.search);
+		if (id === tabs[0]?.id) q.delete('sezione');
+		else q.set('sezione', id);
+		const s = q.toString();
+		return `${page.url.pathname}${s ? `?${s}` : ''}`;
+	};
+</script>
+
+<nav aria-label={label} class="flex flex-wrap items-center gap-1 border-b pb-2">
+	{#each tabs as t (t.id)}
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- la pagina corrente, con un'altra sezione -->
+		<Button
+			size="sm"
+			variant={current === t.id ? 'secondary' : 'ghost'}
+			href={href(t.id)}
+			aria-current={current === t.id ? 'page' : undefined}
+			data-sveltekit-noscroll
+			data-sveltekit-replacestate
+		>
+			{t.label}
+		</Button>
+	{/each}
+</nav>

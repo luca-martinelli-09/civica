@@ -1,8 +1,8 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import DocumentPreview from '#lib/components/templates/document-preview.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import { api, apiRaw, ApiError, downloadBlob, type Schemas } from '#lib/api.js';
@@ -195,38 +195,24 @@
 <svelte:head><title>{template.name} · {m.tpl_title()} · {m.app_name()}</title></svelte:head>
 
 <div class="flex flex-col gap-6">
-	<header class="flex flex-col gap-2">
-		<Button
-			variant="ghost"
-			size="sm"
-			class="self-start"
-			href={resolve('/(app)/impostazioni/modelli')}
-		>
-			<ArrowLeftIcon data-icon="inline-start" />
-			{m.tpl_back()}
-		</Button>
-		<div class="flex flex-wrap items-end justify-between gap-3">
-			<div class="flex flex-col gap-1">
-				<h1 class="text-2xl font-semibold">{template.name}</h1>
-				<p class="text-muted-foreground">
-					{kindLabel[template.kind]?.() ?? template.kind}
-					{#if !email}· {m.tpl_issued_count({ count: template.issued })}{/if}
-				</p>
-			</div>
-			<Field.Field class="w-auto">
-				<Field.FieldLabel for="tpl-version" class="sr-only">{m.tpl_versions()}</Field.FieldLabel>
-				<Choice
-					id="tpl-version"
-					items={data.detail.versions.map((v) => ({
-						value: String(v.version),
-						label: m.tpl_version_of({ version: v.version, date: date(v.created_at) })
-					}))}
-					value={String(template.version)}
-					onchange={(v) => pick(v)}
-				/>
-			</Field.Field>
-		</div>
-	</header>
+	<PageHeader
+		back={{ href: resolve('/(app)/impostazioni/modelli'), label: m.tpl_title() }}
+		title={template.name}
+		description={`${kindLabel[template.kind]?.() ?? template.kind}${email ? '' : ` · ${m.tpl_issued_count({ count: template.issued })}`}`}
+	>
+		<Field.Field class="w-auto">
+			<Field.FieldLabel for="tpl-version" class="sr-only">{m.tpl_versions()}</Field.FieldLabel>
+			<Choice
+				id="tpl-version"
+				items={data.detail.versions.map((v) => ({
+					value: String(v.version),
+					label: m.tpl_version_of({ version: v.version, date: date(v.created_at) })
+				}))}
+				value={String(template.version)}
+				onchange={(v) => pick(v)}
+			/>
+		</Field.Field>
+	</PageHeader>
 
 	{#if saved !== null}
 		<Alert.Root>
