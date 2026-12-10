@@ -13677,12 +13677,12 @@ export interface components {
             note?: string | null;
             /**
              * Format: uuid
-             * @description Chi paga per un voucher (Comune, Regione, chi dà una borsa di studio).
+             * @description L'organizzazione che paga: per un voucher (Comune, Regione, borsa di studio) o un ente socio.
              */
             payer_organization_id?: string | null;
             /**
              * Format: uuid
-             * @description Chi paga: serve sulla ricevuta per la detrazione. Assente solo per un voucher.
+             * @description Chi paga: serve sulla ricevuta per la detrazione. Assente per un voucher o un ente che paga.
              */
             payer_person_id?: string | null;
             /** Format: date */

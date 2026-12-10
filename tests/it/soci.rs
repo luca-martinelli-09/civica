@@ -1486,6 +1486,43 @@ async fn soci_enti(app: laravel::Application) {
     )
     .await);
     assert!(manual["id"].is_string());
+    // l'ente paga da sé anche un addebito a mano, in contanti
+    let charges = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/organizations/{coro}/charges"),
+        None,
+    )
+    .await);
+    let rent = charges
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["description"] == "Affitto sala")
+        .unwrap();
+    let cash = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/payments",
+        Some(json!({"payer_organization_id": coro,
+        "method": "cash", "amount_cents": 3000, "received_on": "2026-02-02",
+        "installment_ids": [rent["installments"][0]["id"]]})),
+    )
+    .await);
+    assert!(cash["receipt"]["number"].is_string(), "{cash}");
+    let on_credit = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/payments",
+        Some(json!({"payer_organization_id": coro,
+        "method": "credit", "amount_cents": 100, "received_on": "2026-02-02",
+        "installment_ids": [rent["installments"][0]["id"]]})),
+    )
+    .await;
+    assert_eq!(on_credit.status, StatusCode::BAD_REQUEST);
     let tenant = ctx.tenant(&ctx.a).await;
     let recipient: String = app::tenancy::run(tenant, async || {
         app::sql::query(

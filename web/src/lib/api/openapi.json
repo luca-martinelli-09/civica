@@ -44340,7 +44340,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Chi paga per un voucher (Comune, Regione, chi dà una borsa di studio)."
+            "description": "L'organizzazione che paga: per un voucher (Comune, Regione, borsa di studio) o un ente socio."
           },
           "payer_person_id": {
             "type": [
@@ -44348,7 +44348,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Chi paga: serve sulla ricevuta per la detrazione. Assente solo per un voucher."
+            "description": "Chi paga: serve sulla ricevuta per la detrazione. Assente per un voucher o un ente che paga."
           },
           "received_on": {
             "type": "string",

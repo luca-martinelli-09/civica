@@ -22,10 +22,10 @@ use crate::support::time::to_naive;
 #[validate(anyone)]
 #[derive(utoipa::ToSchema)]
 pub struct PaymentInput {
-    /// Chi paga: serve sulla ricevuta per la detrazione. Assente solo per un voucher.
+    /// Chi paga: serve sulla ricevuta per la detrazione. Assente per un voucher o un ente che paga.
     #[serde(default)]
     pub payer_person_id: Option<Uuid>,
-    /// Chi paga per un voucher (Comune, Regione, chi dà una borsa di studio).
+    /// L'organizzazione che paga: per un voucher (Comune, Regione, borsa di studio) o un ente socio.
     #[serde(default)]
     pub payer_organization_id: Option<Uuid>,
     /// `cash`, `bank_transfer`, `pos`, `check`, `credit`, `voucher` (quota pagata da terzi), `other`.
@@ -74,13 +74,15 @@ pub async fn store(
     if p.amount_cents <= 0 || p.installment_ids.is_empty() {
         return Err(invalid("importo e rate").into());
     }
-    // il voucher lo paga un'organizzazione; tutto il resto una persona
+    // il voucher lo paga un'organizzazione, il credito una persona; il resto l'una o l'altra
+    // (un ente socio paga da sé)
     let payer_ok = match p.method.as_str() {
         "voucher" => p.payer_organization_id.is_some() && p.payer_person_id.is_none(),
-        _ => p.payer_person_id.is_some() && p.payer_organization_id.is_none(),
+        "credit" => p.payer_person_id.is_some() && p.payer_organization_id.is_none(),
+        _ => p.payer_person_id.is_some() != p.payer_organization_id.is_some(),
     };
     if !payer_ok {
-        return Err(invalid("chi paga: una persona, o un'organizzazione per un voucher").into());
+        return Err(invalid("chi paga: una persona o un'organizzazione").into());
     }
     current.authorize(PaymentPolicy::record, ()).await?;
     // la ricevuta prende questa data e il numero del suo anno: un 2062 scritto per errore aprirebbe
