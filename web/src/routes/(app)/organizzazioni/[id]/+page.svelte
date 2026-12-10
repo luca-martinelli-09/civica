@@ -13,7 +13,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import ContactLogCard from './contact-log-card.svelte';
 	import ActivityCard from '#lib/components/party/activity-card.svelte';
-	import InvoicesCard from '#lib/components/party/invoices-card.svelte';
+	import DocumentsHistory from '#lib/components/party/documents-history.svelte';
 	import RelationsCard from './relations-card.svelte';
 	import type { PageProps } from './$types';
 
@@ -105,7 +105,7 @@
 		</Card.Root>
 		<RelationsCard organization={o} relations={data.relations} />
 	{:else if tab === 'fatture'}
-		<div class="col-span-full"><InvoicesCard party={o.id ?? ''} entities={data.entities} /></div>
+		<div class="col-span-full"><DocumentsHistory party={o.id ?? ''} /></div>
 	{:else if tab === 'registro'}
 		<div class="col-span-full"><ActivityCard party={o.id ?? ''} /></div>
 	{:else if tab === 'attivita'}
