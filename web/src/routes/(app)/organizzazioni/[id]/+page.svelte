@@ -10,7 +10,7 @@
 	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import ContactLogCard from './contact-log-card.svelte';
-	import InvoicesCard from './invoices-card.svelte';
+	import InvoicesCard from '#lib/components/party/invoices-card.svelte';
 	import RelationsCard from './relations-card.svelte';
 	import type { PageProps } from './$types';
 
@@ -88,7 +88,7 @@
 		<ContactPointsCard owner={{ organization_id: o.id ?? '' }} points={data.points} />
 		<RelationsCard organization={o} relations={data.relations} />
 	{:else if tab === 'fatture'}
-		<div class="col-span-full"><InvoicesCard organization={o} entities={data.entities} /></div>
+		<div class="col-span-full"><InvoicesCard party={o.id ?? ''} entities={data.entities} /></div>
 	{:else if tab === 'attivita'}
 		<div class="col-span-full"><ContactLogCard organization={o} logs={data.logs} /></div>
 		{#if data.practices.length > 0}

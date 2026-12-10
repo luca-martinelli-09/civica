@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -17,15 +18,19 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
-	/** Fatture elettroniche e preventivi a un'organizzazione: elenchi, esito dello SdI, un nuovo
-	 * documento; il preventivo accettato diventa fattura. */
+	/** Fatture elettroniche e preventivi a un soggetto (persona o organizzazione): elenchi, esito
+	 * dello SdI, un nuovo documento; il preventivo accettato diventa fattura. */
 	let {
-		organization,
-		entities
+		party,
+		entities: given
 	}: {
-		organization: Schemas['Organization'];
-		entities: { id: string; name: string }[];
+		/** L'id del soggetto: lo stesso della persona o dell'organizzazione. */
+		party: string;
+		/** Le entità che emettono; senza, si leggono qui. */
+		entities?: { id: string; name: string }[];
 	} = $props();
+	let loaded = $state<{ id: string; name: string }[]>([]);
+	const entities = $derived(given ?? loaded);
 
 	type Line = { description: string; quantity: number; euros: number | null; vat: string };
 	const newLine = (): Line => ({ description: '', quantity: 1, euros: null, vat: '22' });
@@ -62,9 +67,14 @@
 		e instanceof ApiError ? [e.message, e.detail].filter(Boolean).join(' · ') : m.error_internal();
 
 	async function load() {
+		if (!given)
+			loaded = (await api<Schemas['Branding'][]>('/branding')).map((e) => ({
+				id: e.legal_entity_id,
+				name: e.name
+			}));
 		[invoices, estimates] = await Promise.all([
-			api<Schemas['Invoice'][]>(`/organizations/${organization.id}/invoices`),
-			api<Schemas['Estimate'][]>(`/organizations/${organization.id}/estimates`)
+			api<Schemas['Invoice'][]>(`/parties/${party}/invoices`),
+			api<Schemas['Estimate'][]>(`/parties/${party}/estimates`)
 		]);
 	}
 	function reset() {
@@ -104,12 +114,16 @@
 		}
 	}
 
+	// l'entità predefinita appena le entità sono note
 	$effect(() => {
-		entity = entities[0]?.id ?? '';
-		reset();
+		if (!entities.some((e) => e.id === entity)) entity = entities[0]?.id ?? '';
+	});
+	$effect(() => {
+		void party;
+		untrack(() => reset());
 		kind = 'invoice';
 		error = null;
-		load().catch((e) => (error = failed(e)));
+		untrack(() => load()).catch((e) => (error = failed(e)));
 	});
 
 	async function issue(event: SubmitEvent) {
@@ -122,7 +136,7 @@
 					method: 'POST',
 					body: {
 						legal_entity_id: entity,
-						organization_id: organization.id ?? '',
+						party_id: party,
 						lines: toLines()
 					} satisfies Schemas['InvoiceInput']
 				});
@@ -131,7 +145,7 @@
 					method: editing ? 'PUT' : 'POST',
 					body: {
 						legal_entity_id: entity,
-						organization_id: organization.id ?? '',
+						party_id: party,
 						lines: toLines(),
 						valid_until: validUntil || null,
 						notes: notes || null

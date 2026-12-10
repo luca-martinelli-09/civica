@@ -49,6 +49,7 @@
 	import RelationsCard from './relations-card.svelte';
 	import RelationshipsCard from './relationships-card.svelte';
 	import MembershipCard from './membership-card.svelte';
+	import InvoicesCard from '#lib/components/party/invoices-card.svelte';
 	import BookingsCard from './bookings-card.svelte';
 	import PassesCard from './passes-card.svelte';
 	import TasksCard from './tasks-card.svelte';
@@ -527,6 +528,7 @@
 			</div>
 			<TaxSummaryCard person={p.id} />
 			<PayeeCard person={p.id} />
+			<div class="col-span-full"><InvoicesCard party={p.id} /></div>
 		{:else if tab === 'documenti'}
 			<DocumentsCard personId={p.id} documents={data.documents} />
 			<IssuedCard personId={p.id} issued={data.issued} />
