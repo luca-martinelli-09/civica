@@ -16,6 +16,9 @@
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import IdCardIcon from '@lucide/svelte/icons/id-card';
 	import UsersIcon from '@lucide/svelte/icons/users';
+	import FolderKanbanIcon from '@lucide/svelte/icons/folder-kanban';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import LayoutGridIcon from '@lucide/svelte/icons/layout-grid';
 	import { api, type Me } from '#lib/api.js';
 	import { leaveDevice } from '#lib/register-queue.js';
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
@@ -27,7 +30,7 @@
 	import GlobalSearch from './global-search.svelte';
 	import NotificationBell from './notification-bell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { sections, visibleTabs } from '#lib/modules.js';
+	import { menuGroups, SETTINGS, sections, visibleTabs } from '#lib/modules.js';
 
 	let { me }: { me: Me } = $props();
 
@@ -41,6 +44,7 @@
 		'/(app)/inventario': PackageIcon,
 		'/(app)/staff': BriefcaseIcon,
 		'/(app)/contabilita': BookTextIcon,
+		'/(app)/progetti': FolderKanbanIcon,
 		'/(app)/esportazioni': SheetIcon,
 		'/(app)/impostazioni/organizzazione': SettingsIcon
 	};
@@ -53,12 +57,33 @@
 							key: s.tabs[0].route,
 							route: tabs[0].route,
 							routes: tabs.map((t) => t.route),
+							// le sottovoci: le schede della voce (le impostazioni, in fondo, restano schede in cima)
+							tabs: tabs.filter((t) => !t.advanced),
 							label: s.label
 						}
 					]
 				: [];
 		})
 	);
+	type Item = (typeof items)[number];
+	// i gruppi con le voci dei moduli accesi; quelle non elencate in `menuGroups` vanno nell'ultimo
+	const groups = $derived.by(() => {
+		const listed = menuGroups.flatMap((g) => g.keys);
+		const out = menuGroups.map((g) => ({
+			label: g.label,
+			items: g.keys.flatMap((k) => items.filter((i) => i.key === k))
+		}));
+		out[out.length - 1].items.push(
+			...items.filter((i) => i.key !== SETTINGS && !listed.includes(i.key))
+		);
+		return out.filter((g) => g.items.length > 0);
+	});
+	const settings = $derived(items.find((i) => i.key === SETTINGS));
+
+	// le voci aperte a mano; quella della pagina attuale è sempre aperta
+	let toggled = $state<Record<string, boolean>>({});
+	const isOpen = (item: Item) => toggled[item.key] ?? isActive(item.routes);
+
 	const sidebar = Sidebar.useSidebar();
 	const initials = $derived(`${me.first_name[0] ?? ''}${me.last_name[0] ?? ''}`.toUpperCase());
 
@@ -68,12 +93,71 @@
 			(r) => page.route.id === r || (r !== '/(app)' && !!page.route.id?.startsWith(`${r}/`))
 		);
 
+	// la sottovoce attiva è la scheda col percorso più lungo che contiene la pagina
+	const activeTab = (routes: string[]) =>
+		routes
+			.filter((r) => page.route.id === r || !!page.route.id?.startsWith(`${r}/`))
+			.sort((a, b) => b.length - a.length)[0];
+
 	async function logout() {
 		await leaveDevice();
 		await api('/auth/logout', { method: 'POST' });
 		await goto(resolve('/login'));
 	}
 </script>
+
+{#snippet entry(item: Item)}
+	{@const Icon = icons[item.key] ?? LayoutGridIcon}
+	{@const nested = item.tabs.length > 1 && item.key !== SETTINGS}
+	{@const open = nested && isOpen(item)}
+	<Sidebar.MenuItem>
+		<Sidebar.MenuButton
+			isActive={isActive(item.routes)}
+			class="h-9 text-[15px] data-[active=true]:font-semibold [&>svg]:text-primary"
+		>
+			{#snippet child({ props })}
+				<a
+					href={resolve(item.route as '/(app)')}
+					{...props}
+					aria-current={isActive(item.routes) ? 'page' : undefined}
+					onclick={() => sidebar.setOpenMobile(false)}
+				>
+					<Icon />
+					<span>{item.label()}</span>
+				</a>
+			{/snippet}
+		</Sidebar.MenuButton>
+		{#if nested}
+			<Sidebar.MenuAction
+				class="top-2.5"
+				aria-expanded={open}
+				aria-label={m.nav_expand({ section: item.label() })}
+				onclick={() => (toggled = { ...toggled, [item.key]: !open })}
+			>
+				<ChevronRightIcon class={['transition-transform', open && 'rotate-90']} />
+			</Sidebar.MenuAction>
+		{/if}
+		{#if open}
+			{@const current = activeTab(item.routes)}
+			<Sidebar.MenuSub>
+				{#each item.tabs as tab (tab.route)}
+					<Sidebar.MenuSubItem>
+						<Sidebar.MenuSubButton isActive={tab.route === current}>
+							{#snippet child({ props })}
+								<a
+									href={resolve(tab.route as '/(app)')}
+									{...props}
+									aria-current={tab.route === current ? 'page' : undefined}
+									onclick={() => sidebar.setOpenMobile(false)}>{tab.label()}</a
+								>
+							{/snippet}
+						</Sidebar.MenuSubButton>
+					</Sidebar.MenuSubItem>
+				{/each}
+			</Sidebar.MenuSub>
+		{/if}
+	</Sidebar.MenuItem>
+{/snippet}
 
 <Sidebar.Root>
 	<Sidebar.Header>
@@ -92,38 +176,23 @@
 		</div>
 	</Sidebar.Header>
 	<Sidebar.Content>
-		<Sidebar.Group>
-			<Sidebar.GroupLabel>{m.nav_sections()}</Sidebar.GroupLabel>
-			<Sidebar.GroupContent>
-				<Sidebar.Menu>
-					<Sidebar.MenuItem><GlobalSearch /></Sidebar.MenuItem>
-					{#each items as item (item.key)}
-						{@const Icon = icons[item.key]}
-						<Sidebar.MenuItem>
-							<Sidebar.MenuButton
-								isActive={isActive(item.routes)}
-								class="h-9 text-[15px] data-[active=true]:font-semibold [&>svg]:text-primary"
-							>
-								{#snippet child({ props })}
-									<a
-										href={resolve(item.route as '/(app)')}
-										{...props}
-										aria-current={isActive(item.routes) ? 'page' : undefined}
-										onclick={() => sidebar.setOpenMobile(false)}
-									>
-										<Icon />
-										<span>{item.label()}</span>
-									</a>
-								{/snippet}
-							</Sidebar.MenuButton>
-						</Sidebar.MenuItem>
-					{/each}
-				</Sidebar.Menu>
-			</Sidebar.GroupContent>
-		</Sidebar.Group>
+		{#each groups as group, g (g)}
+			<Sidebar.Group>
+				{#if group.label}<Sidebar.GroupLabel>{group.label()}</Sidebar.GroupLabel>{/if}
+				<Sidebar.GroupContent>
+					<Sidebar.Menu>
+						{#if g === 0}<Sidebar.MenuItem><GlobalSearch /></Sidebar.MenuItem>{/if}
+						{#each group.items as item (item.key)}
+							{@render entry(item)}
+						{/each}
+					</Sidebar.Menu>
+				</Sidebar.GroupContent>
+			</Sidebar.Group>
+		{/each}
 	</Sidebar.Content>
 	<Sidebar.Footer>
 		<Sidebar.Menu>
+			{#if settings}{@render entry(settings)}{/if}
 			<Sidebar.MenuItem>
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>

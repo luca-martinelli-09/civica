@@ -162,3 +162,19 @@ export const sections: { label: () => string; tabs: Tab[] }[] = [
 /** Le schede visibili di una voce, con questi moduli nascosti. */
 export const visibleTabs = (tabs: Tab[], hidden: string[]) =>
 	tabs.filter((t) => shown(t.route, hidden));
+
+/**
+ * I gruppi del menu laterale, per la prima scheda di ogni voce; il primo è senza etichetta. Le
+ * impostazioni stanno a parte, in fondo. Una voce che manca qui finisce nell'ultimo gruppo.
+ */
+export const menuGroups: { label?: () => string; keys: string[] }[] = [
+	{ keys: ['/(app)'] },
+	{ label: m.nav_group_registry, keys: ['/(app)/persone', '/(app)/soci'] },
+	{
+		label: m.nav_group_activities,
+		keys: ['/(app)/offerte', '/(app)/prenotazioni', '/(app)/progetti']
+	},
+	{ label: m.nav_group_resources, keys: ['/(app)/inventario', '/(app)/staff'] },
+	{ label: m.nav_group_admin, keys: ['/(app)/contabilita', '/(app)/esportazioni'] }
+];
+export const SETTINGS = '/(app)/impostazioni/organizzazione';

@@ -118,8 +118,8 @@
 		{#if actions}<div class="flex flex-wrap items-center gap-2">{@render actions()}</div>{/if}
 	</div>
 
-	<!-- contenitore che scorre da solo: l'intestazione resta ferma in cima -->
-	<div class="max-h-[calc(100svh-15rem)] min-h-40 overflow-auto rounded-xl border bg-card">
+	<!-- scorre solo la pagina; di lato la tabella scorre solo se le colonne non ci stanno -->
+	<div class="min-h-40 overflow-x-auto overflow-y-hidden rounded-xl border bg-card">
 		{#if rows.length === 0}
 			<Empty.Root>
 				<Empty.Header>
@@ -129,7 +129,7 @@
 			</Empty.Root>
 		{:else}
 			<table class="w-full caption-bottom text-sm">
-				<Table.Header class="sticky top-0 z-[1] bg-surface-list">
+				<Table.Header class="bg-surface-list">
 					<Table.Row class="hover:bg-transparent">
 						{#each columns as column (column.key)}
 							<Table.Head
