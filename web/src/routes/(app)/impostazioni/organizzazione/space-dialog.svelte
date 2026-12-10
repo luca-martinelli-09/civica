@@ -7,7 +7,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Separator } from '#lib/components/ui/separator/index.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -82,13 +82,13 @@
 	}
 </script>
 
-<Sheet.Root open={space !== null} onOpenChange={(o) => !o && (space = null)}>
-	<Sheet.Content class="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-lg">
-		<Sheet.Header>
-			<Sheet.Title>{space?.name}</Sheet.Title>
-			<Sheet.Description>{m.spaces_calendar_description({ days: DAYS })}</Sheet.Description>
-		</Sheet.Header>
-		<div class="flex flex-col gap-4 px-4 pb-4">
+<Dialog.Root open={space !== null} onOpenChange={(o) => !o && (space = null)}>
+	<Dialog.Content class="flex max-h-[90svh] flex-col gap-4 overflow-y-auto sm:max-w-2xl">
+		<Dialog.Header>
+			<Dialog.Title>{space?.name}</Dialog.Title>
+			<Dialog.Description>{m.spaces_calendar_description({ days: DAYS })}</Dialog.Description>
+		</Dialog.Header>
+		<div class="flex flex-col gap-4">
 			{#if occupations.length === 0}
 				<p class="text-sm text-muted-foreground">{m.spaces_free()}</p>
 			{:else}
@@ -148,5 +148,5 @@
 				<Button type="submit" class="self-start" disabled={busy}>{m.spaces_close()}</Button>
 			</form>
 		</div>
-	</Sheet.Content>
-</Sheet.Root>
+	</Dialog.Content>
+</Dialog.Root>

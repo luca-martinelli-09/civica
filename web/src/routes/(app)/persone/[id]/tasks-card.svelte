@@ -2,7 +2,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import type { Schemas } from '#lib/api.js';
 	import TaskCard from '#lib/components/tasks/task-card.svelte';
-	import TaskSheet, { type TaskTarget } from '#lib/components/tasks/task-sheet.svelte';
+	import TaskDialog, { type TaskTarget } from '#lib/components/tasks/task-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -47,4 +47,4 @@
 	</Card.Footer>
 </Card.Root>
 
-<TaskSheet bind:target />
+<TaskDialog bind:target />

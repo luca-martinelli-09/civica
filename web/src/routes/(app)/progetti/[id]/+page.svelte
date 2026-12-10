@@ -4,12 +4,12 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import ProjectAvatar from '#lib/components/app/project-avatar.svelte';
-	import TaskSheet, { type TaskTarget } from '#lib/components/tasks/task-sheet.svelte';
+	import TaskDialog, { type TaskTarget } from '#lib/components/tasks/task-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import Board from './board.svelte';
-	import ProjectSettingsSheet from './project-settings-sheet.svelte';
+	import ProjectSettingsDialog from './project-settings-dialog.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -54,5 +54,5 @@
 	onopen={(id) => (target = { id, projectId: p.id })}
 />
 
-<TaskSheet bind:target />
-<ProjectSettingsSheet bind:open={settings} project={p} />
+<TaskDialog bind:target />
+<ProjectSettingsDialog bind:open={settings} project={p} />

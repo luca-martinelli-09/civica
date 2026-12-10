@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import TaskCard from '#lib/components/tasks/task-card.svelte';
-	import TaskSheet, { type TaskTarget } from '#lib/components/tasks/task-sheet.svelte';
+	import TaskDialog, { type TaskTarget } from '#lib/components/tasks/task-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -43,7 +43,7 @@
 	<p class="text-muted-foreground">{m.tasks_mine_empty()}</p>
 {/if}
 {#each groups as g (g.key)}
-	<section class="flex max-w-2xl flex-col gap-2" aria-labelledby="group-{g.key || 'none'}">
+	<section class="flex flex-col gap-2" aria-labelledby="group-{g.key || 'none'}">
 		<h2 id="group-{g.key || 'none'}" class="text-sm font-medium">{g.title}</h2>
 		{#each g.items as t (t.id)}
 			<TaskCard
@@ -55,4 +55,4 @@
 	</section>
 {/each}
 
-<TaskSheet bind:target />
+<TaskDialog bind:target />

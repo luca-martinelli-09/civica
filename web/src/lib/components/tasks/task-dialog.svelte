@@ -19,7 +19,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { ACCEPT, uploadFile } from '#lib/document-files.js';
@@ -190,15 +190,15 @@
 	}
 </script>
 
-<Sheet.Root open={target !== null} onOpenChange={(o) => !o && (target = null)}>
-	<Sheet.Content class="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-lg">
-		<Sheet.Header>
-			<Sheet.Title>{isNew ? m.tasks_new() : m.tasks_edit()}</Sheet.Title>
-			<Sheet.Description>
+<Dialog.Root open={target !== null} onOpenChange={(o) => !o && (target = null)}>
+	<Dialog.Content class="flex max-h-[90svh] flex-col gap-4 overflow-y-auto sm:max-w-2xl">
+		<Dialog.Header>
+			<Dialog.Title>{isNew ? m.tasks_new() : m.tasks_edit()}</Dialog.Title>
+			<Dialog.Description>
 				{projectName ?? m.tasks_no_project()}
-			</Sheet.Description>
-		</Sheet.Header>
-		<form class="flex flex-col gap-4 px-4 pb-4" onsubmit={save}>
+			</Dialog.Description>
+		</Dialog.Header>
+		<form class="flex flex-col gap-4" onsubmit={save}>
 			{#if error}<ErrorAlert message={error} />{/if}
 			{#if archived}<p class="text-sm text-muted-foreground">{m.error_project_archived()}</p>{/if}
 			<Field.FieldGroup>
@@ -302,7 +302,7 @@
 		</form>
 
 		{#if detail}
-			<section class="flex flex-col gap-2 px-4" aria-labelledby="task-files-title">
+			<section class="flex flex-col gap-2" aria-labelledby="task-files-title">
 				<h3 id="task-files-title" class="text-sm font-medium">{m.tasks_files()}</h3>
 				<ul class="flex flex-col gap-1 text-sm">
 					{#each detail.files as f (f.id)}
@@ -343,7 +343,7 @@
 				{/if}
 			</section>
 
-			<section class="flex flex-col gap-2 px-4 pb-4" aria-labelledby="task-logs-title">
+			<section class="flex flex-col gap-2" aria-labelledby="task-logs-title">
 				<h3 id="task-logs-title" class="text-sm font-medium">{m.tasks_logs()}</h3>
 				<ul class="flex flex-col gap-2 text-sm">
 					{#each logs as l (l.id)}
@@ -374,8 +374,8 @@
 				{/if}
 			</section>
 		{/if}
-	</Sheet.Content>
-</Sheet.Root>
+	</Dialog.Content>
+</Dialog.Root>
 
 <ContactLogDialog
 	bind:open={logOpen}

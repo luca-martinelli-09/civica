@@ -9,7 +9,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -74,12 +74,12 @@
 	};
 </script>
 
-<Sheet.Root bind:open>
-	<Sheet.Content class="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-lg">
-		<Sheet.Header>
-			<Sheet.Title>{m.projects_settings()}</Sheet.Title>
-		</Sheet.Header>
-		<div class="flex flex-col gap-6 px-4 pb-4">
+<Dialog.Root bind:open>
+	<Dialog.Content class="flex max-h-[90svh] flex-col gap-4 overflow-y-auto sm:max-w-2xl">
+		<Dialog.Header>
+			<Dialog.Title>{m.projects_settings()}</Dialog.Title>
+		</Dialog.Header>
+		<div class="flex flex-col gap-6">
 			{#if error}<ErrorAlert message={error} />{/if}
 			<form class="flex flex-col gap-4" onsubmit={save}>
 				<Field.FieldGroup>
@@ -138,5 +138,5 @@
 				/>
 			</section>
 		</div>
-	</Sheet.Content>
-</Sheet.Root>
+	</Dialog.Content>
+</Dialog.Root>

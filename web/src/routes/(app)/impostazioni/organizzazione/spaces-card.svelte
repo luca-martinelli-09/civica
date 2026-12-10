@@ -15,7 +15,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import BookingDialog from '../../prenotazioni/spazi/booking-dialog.svelte';
-	import SpaceSheet from './space-sheet.svelte';
+	import SpaceDialog from './space-dialog.svelte';
 
 	/** Spazi delle sezioni: palestre, aule, campi; uno spazio può contenerne altri (le due metà). */
 	let { spaces, structure }: { spaces: Schemas['Space'][]; structure: Schemas['Structure'] } =
@@ -196,5 +196,5 @@
 	</Field.FieldGroup>
 </FormDialog>
 
-<SpaceSheet bind:space={shown} />
+<SpaceDialog bind:space={shown} />
 <BookingDialog bind:space={booking} />
