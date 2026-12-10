@@ -171,15 +171,17 @@ punta a `person`, quindi il suo addebito ha comunque una persona.
 
 ## Soci organizzazioni (Codice del Terzo settore)
 
-- Art. 35 c. 3 CTS: le APS possono ammettere come associati altri enti del Terzo settore o senza
-  scopo di lucro, se lo statuto lo prevede e se il loro numero non supera il 50% del numero delle
-  APS associate (da confermare sul testo vigente prima di scrivere il controllo).
+- Art. 35 c. 3 CTS (testo vigente verificato su Normattiva il 10/12/2026): gli atti costitutivi
+  delle APS possono ammettere come associati altri enti del Terzo settore o senza scopo di lucro,
+  se il loro numero non supera il 50% del numero delle APS associate (c. 4: non vale per gli enti
+  di promozione sportiva riconosciuti dal CONI con almeno 500 APS).
 - Impostazione dell'ente **«Ammette soci enti»**, spenta per default; accesa, le organizzazioni
   possono avere una domanda di ammissione e un rapporto associativo.
 - Il socio ente ha un **rappresentante** (`representative_person_id`), una persona dell'anagrafica:
   vota e firma per l'ente; nel libro soci compaiono l'ente e il suo rappresentante.
-- Controllo di coerenza (come gli altri «Da controllare»): per un'APS, avviso se gli enti soci non
-  APS superano il limite; per le ASD dipende dallo statuto, nessun limite automatico.
+- **Nessun controllo del limite** (decisione di Luca, 10/12/2026): gli enti soci si ammettono senza
+  conteggio né avviso, e il rispetto del limite resta a carico della segreteria. Niente campo
+  «APS iscritta al RUNTS» sulle organizzazioni.
 - Le quote: l'addebito va al `party` socio; le ricevute e le fatture usano il suo codice fiscale o
   la partita IVA.
 
@@ -228,7 +230,7 @@ script di allineamento e di ritorno provati su una copia, e si può rilasciare d
 | 2 | `GET /parties`, `/search` con organizzazioni, Ctrl K e selettori; web: elenco **Anagrafica** con filtro e «Nuovo» con scelta | 3–4 giorni |
 | 3 | Coppie → `party_id`: recapiti, storico contatti, cose da fare, prestiti, relazioni (`party_relation`), pagatore; `app_visible_party` | 5–7 giorni |
 | 4 | Spese, preventivi, pratiche, destinatario delle fatture su `party`; media e campi personalizzati su `party` | 3–4 giorni |
-| 5 | Soci enti: impostazione, `party_id` e rappresentante su domande, rapporti, addebiti, credito e tessere; controllo art. 35; libro soci | 5–7 giorni |
+| 5 | Soci enti: impostazione, `party_id` e rappresentante su domande, rapporti, addebiti, credito e tessere; libro soci (nessun controllo del limite dell'art. 35) | 5–7 giorni |
 | 6 | Esportazioni: dataset `parties`, enti nel dataset soci | 2–3 giorni |
 | 7 | Pulizia: via le colonne doppie e le chiavi vecchie dal contratto (cambio annunciato), documentazione (`docs/schema-dati.md`, `docs/migrazione-laravel.md`) | 2–3 giorni |
 
