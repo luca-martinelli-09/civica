@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import UserPlusIcon from '@lucide/svelte/icons/user-plus';
 	import MailPlusIcon from '@lucide/svelte/icons/mail-plus';
 	import { api, type Schemas } from '#lib/api.js';
@@ -83,7 +84,7 @@
 		</div>
 		<Field.Field>
 			<Field.FieldLabel for="ch-born">{m.person_birth_date()}</Field.FieldLabel>
-			<Input id="ch-born" type="date" required max={today} bind:value={child.birth_date} />
+			<DatePicker birth id="ch-born" required max={today} bind:value={child.birth_date} />
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="ch-cf">{m.family_portal_tax_code()}</Field.FieldLabel>

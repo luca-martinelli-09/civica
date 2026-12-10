@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -104,7 +105,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="log-date">{m.contacts_log_date()}</Field.FieldLabel>
-				<Input id="log-date" type="date" required bind:value={contactedOn} />
+				<DatePicker id="log-date" required bind:value={contactedOn} />
 			</Field.Field>
 		</div>
 		<Field.Field>

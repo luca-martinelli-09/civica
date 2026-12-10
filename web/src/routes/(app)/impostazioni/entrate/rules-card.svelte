@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -310,11 +311,11 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="rule-from">{m.groups_from()}</Field.FieldLabel>
-				<Input id="rule-from" type="date" bind:value={form.from} />
+				<DatePicker id="rule-from" bind:value={form.from} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="rule-to">{m.ms_rule_to()}</Field.FieldLabel>
-				<Input id="rule-to" type="date" bind:value={form.to} />
+				<DatePicker id="rule-to" bind:value={form.to} />
 			</Field.Field>
 		</div>
 		<Field.Field orientation="horizontal">

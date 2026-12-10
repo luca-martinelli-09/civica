@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
@@ -22,7 +23,6 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -321,7 +321,7 @@
 	>
 		<Field.Field>
 			<Field.FieldLabel for="deceased-on">{m.deceased_date()}</Field.FieldLabel>
-			<Input id="deceased-on" type="date" required bind:value={deceasedOn} />
+			<DatePicker id="deceased-on" required bind:value={deceasedOn} />
 		</Field.Field>
 	</FormDialog>
 

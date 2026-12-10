@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
@@ -157,7 +158,7 @@
 			<Field.FieldLabel for="decision-on">
 				{action?.kind === 'pay' ? m.apps_paid_on() : m.apps_decided_on()}
 			</Field.FieldLabel>
-			<Input id="decision-on" type="date" required bind:value={decision.on} />
+			<DatePicker id="decision-on" required bind:value={decision.on} />
 		</Field.Field>
 		{#if action?.kind !== 'pay'}
 			<Field.Field>

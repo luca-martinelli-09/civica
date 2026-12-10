@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import PaperclipIcon from '@lucide/svelte/icons/paperclip';
@@ -19,7 +20,6 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -240,7 +240,7 @@
 					{/if}
 					<Field.Field>
 						<Field.FieldLabel for="task-due">{m.tasks_due()}</Field.FieldLabel>
-						<Input id="task-due" type="date" bind:value={dueOn} />
+						<DatePicker id="task-due" bind:value={dueOn} />
 					</Field.Field>
 				</div>
 				<Field.Field>

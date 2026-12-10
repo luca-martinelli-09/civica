@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import CalculatorIcon from '@lucide/svelte/icons/calculator';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import UnsavedGuard from '#lib/components/app/unsaved-guard.svelte';
@@ -169,7 +170,7 @@
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="birth_date">{m.person_birth_date()}</Field.FieldLabel>
-					<Input id="birth_date" type="date" bind:value={form.birth_date} />
+					<DatePicker birth id="birth_date" bind:value={form.birth_date} />
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="sex">{m.person_sex()}</Field.FieldLabel>

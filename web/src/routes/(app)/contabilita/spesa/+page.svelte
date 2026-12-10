@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -91,7 +92,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="ex-on">{m.ledger_paid_on()}</Field.FieldLabel>
-				<Input id="ex-on" type="date" required bind:value={expense.on} />
+				<DatePicker id="ex-on" required bind:value={expense.on} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="ex-account">{m.ledger_account()}</Field.FieldLabel>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -265,11 +266,11 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="cp-from">{m.gov_from()}</Field.FieldLabel>
-				<Input id="cp-from" type="date" required bind:value={period.from} />
+				<DatePicker id="cp-from" required bind:value={period.from} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="cp-to">{m.staff_until()}</Field.FieldLabel>
-				<Input id="cp-to" type="date" required bind:value={period.to} />
+				<DatePicker id="cp-to" required bind:value={period.to} />
 			</Field.Field>
 		</div>
 		{#if preview}
@@ -306,7 +307,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="pb-date">{m.staff_execution()}</Field.FieldLabel>
-				<Input id="pb-date" type="date" required bind:value={batch.date} />
+				<DatePicker id="pb-date" required bind:value={batch.date} />
 			</Field.Field>
 		</div>
 	</Field.FieldGroup>

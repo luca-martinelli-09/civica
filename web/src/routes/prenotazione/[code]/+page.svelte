@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -11,7 +12,6 @@
 	import { money } from '#lib/revenue.js';
 	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import type { PageProps } from './$types';
 
 	/** La prenotazione aperta dal link firmato dell'email: si vede, si paga, si annulla, o dalla
@@ -175,7 +175,7 @@
 					<Field.FieldGroup class="rounded-md border p-3">
 						<Field.Field class="sm:w-48">
 							<Field.FieldLabel for="mb-day">{m.booking_day()}</Field.FieldLabel>
-							<Input id="mb-day" type="date" bind:value={day} />
+							<DatePicker id="mb-day" bind:value={day} />
 						</Field.Field>
 						<SlotPicker space={b.code} {day} party={b.party_size} endpoint={slotsAt} bind:picked />
 						{#if b.slots > 1}

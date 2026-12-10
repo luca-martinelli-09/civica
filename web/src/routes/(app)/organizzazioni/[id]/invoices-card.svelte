@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -320,7 +321,7 @@
 				{#if kind === 'estimate'}
 					<Field.Field>
 						<Field.FieldLabel for="estimate-until">{m.estimate_valid_until()}</Field.FieldLabel>
-						<Input id="estimate-until" type="date" bind:value={validUntil} />
+						<DatePicker id="estimate-until" bind:value={validUntil} />
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="estimate-notes">{m.estimate_notes()}</Field.FieldLabel>

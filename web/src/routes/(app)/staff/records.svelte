@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -256,11 +257,11 @@
 			<div class="grid grid-cols-2 gap-2">
 				<Field.Field>
 					<Field.FieldLabel for="po-from">{m.gov_from()}</Field.FieldLabel>
-					<Input id="po-from" type="date" required bind:value={policy.from} />
+					<DatePicker id="po-from" required bind:value={policy.from} />
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="po-to">{m.staff_until()}</Field.FieldLabel>
-					<Input id="po-to" type="date" required bind:value={policy.to} />
+					<DatePicker id="po-to" required bind:value={policy.to} />
 				</Field.Field>
 			</div>
 		</div>

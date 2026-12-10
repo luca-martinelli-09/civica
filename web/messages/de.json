@@ -3318,5 +3318,12 @@
 	"home_quick_cash": "Zahlung am Schalter",
 	"error_fields_summary": "Einige Felder sind nicht korrekt: bitte korrigieren und erneut versuchen.",
 	"table_no_results": "Keine Ergebnisse für „{query}“.",
-	"table_clear_search": "Suche zurücksetzen"
+	"table_clear_search": "Suche zurücksetzen",
+	"date_pick": "Datum wählen",
+	"date_clear": "Datum entfernen",
+	"date_time": "Uhrzeit",
+	"date_prev_month": "Vorheriger Monat",
+	"date_next_month": "Nächster Monat",
+	"date_month": "Monat",
+	"date_year": "Jahr"
 }

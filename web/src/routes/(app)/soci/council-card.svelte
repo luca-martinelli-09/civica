@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -94,7 +95,7 @@
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="ratify-on">{m.apps_decided_on()}</Field.FieldLabel>
-					<Input id="ratify-on" type="date" bind:value={on} />
+					<DatePicker id="ratify-on" bind:value={on} />
 				</Field.Field>
 			</div>
 			{#if error}<ErrorAlert message={error} />{/if}

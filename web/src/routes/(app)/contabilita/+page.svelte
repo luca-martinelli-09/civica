@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
@@ -269,21 +270,11 @@
 		<div class={cn('grid gap-3 sm:grid-cols-4', advanced ? 'lg:grid-cols-8' : 'lg:grid-cols-7')}>
 			<Field.Field>
 				<Field.FieldLabel for="f-from">{m.ledger_from()}</Field.FieldLabel>
-				<Input
-					id="f-from"
-					type="date"
-					value={data.filters.from}
-					onchange={(e) => pick({ dal: e.currentTarget.value })}
-				/>
+				<DatePicker id="f-from" value={data.filters.from} onValueChange={(v) => pick({ dal: v })} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="f-to">{m.ledger_to()}</Field.FieldLabel>
-				<Input
-					id="f-to"
-					type="date"
-					value={data.filters.to}
-					onchange={(e) => pick({ al: e.currentTarget.value })}
-				/>
+				<DatePicker id="f-to" value={data.filters.to} onValueChange={(v) => pick({ al: v })} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="f-account">{m.ledger_account()}</Field.FieldLabel>
@@ -563,7 +554,7 @@
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel for="tr-on">{m.ledger_date()}</Field.FieldLabel>
-			<Input id="tr-on" type="date" required bind:value={transfer.on} />
+			<DatePicker id="tr-on" required bind:value={transfer.on} />
 		</Field.Field>
 	</div>
 	<Field.Field>
@@ -616,7 +607,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="en-on">{m.ledger_date()}</Field.FieldLabel>
-				<Input id="en-on" type="date" required bind:value={entry.on} />
+				<DatePicker id="en-on" required bind:value={entry.on} />
 			</Field.Field>
 		</div>
 	</Field.FieldGroup>

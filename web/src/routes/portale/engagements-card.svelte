@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { api, type Schemas } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -133,7 +134,7 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="cl-on">{m.economics_date()}</Field.FieldLabel>
-				<Input id="cl-on" type="date" required bind:value={claim.on} />
+				<DatePicker id="cl-on" required bind:value={claim.on} />
 			</Field.Field>
 		</div>
 	</Field.FieldGroup>

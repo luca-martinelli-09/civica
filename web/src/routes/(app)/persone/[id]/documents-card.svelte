@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -190,13 +191,12 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="doc-issued">{m.docs_issued()}</Field.FieldLabel>
-				<Input id="doc-issued" type="date" disabled={!!created} bind:value={form.issued} />
+				<DatePicker id="doc-issued" disabled={!!created} bind:value={form.issued} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="doc-expires">{m.docs_expiry()}</Field.FieldLabel>
-				<Input
+				<DatePicker
 					id="doc-expires"
-					type="date"
 					required={chosen?.has_expiry}
 					disabled={!!created}
 					bind:value={form.expires}

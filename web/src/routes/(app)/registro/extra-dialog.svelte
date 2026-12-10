@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, UserError, type Schemas } from '#lib/api.js';
@@ -96,7 +97,7 @@
 		<div class="grid gap-4 sm:grid-cols-3">
 			<Field.Field>
 				<Field.FieldLabel for="extra-day">{m.extra_day()}</Field.FieldLabel>
-				<Input id="extra-day" type="date" required bind:value={form.day} />
+				<DatePicker id="extra-day" required bind:value={form.day} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="extra-time">{m.schedules_time()}</Field.FieldLabel>

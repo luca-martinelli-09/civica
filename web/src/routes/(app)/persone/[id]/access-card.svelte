@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -192,11 +193,11 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="assign-from">{m.season_starts()}</Field.FieldLabel>
-				<Input id="assign-from" type="date" bind:value={form.valid_from} />
+				<DatePicker id="assign-from" bind:value={form.valid_from} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="assign-to">{m.season_ends()}</Field.FieldLabel>
-				<Input id="assign-to" type="date" bind:value={form.valid_to} />
+				<DatePicker id="assign-to" bind:value={form.valid_to} />
 			</Field.Field>
 		</div>
 		<Field.FieldDescription>{m.access_delegation_hint()}</Field.FieldDescription>

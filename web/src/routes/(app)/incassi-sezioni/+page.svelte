@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import { goto } from '$app/navigation';
@@ -7,7 +8,6 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -53,21 +53,11 @@
 		{/if}
 		<Field.Field class="w-40">
 			<Field.FieldLabel for="sr-from">{m.spaces_close_from()}</Field.FieldLabel>
-			<Input
-				id="sr-from"
-				type="date"
-				value={data.from}
-				onchange={(e) => pick({ dal: e.currentTarget.value })}
-			/>
+			<DatePicker id="sr-from" value={data.from} onValueChange={(v) => pick({ dal: v })} />
 		</Field.Field>
 		<Field.Field class="w-40">
 			<Field.FieldLabel for="sr-to">{m.spaces_close_to()}</Field.FieldLabel>
-			<Input
-				id="sr-to"
-				type="date"
-				value={data.to}
-				onchange={(e) => pick({ al: e.currentTarget.value })}
-			/>
+			<DatePicker id="sr-to" value={data.to} onValueChange={(v) => pick({ al: v })} />
 		</Field.Field>
 		<ExportLink
 			list="section_revenue"

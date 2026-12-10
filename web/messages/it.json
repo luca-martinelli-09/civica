@@ -3318,5 +3318,12 @@
 	"home_quick_cash": "Incasso allo sportello",
 	"error_fields_summary": "Alcuni campi non vanno bene: correggili e riprova.",
 	"table_no_results": "Nessun risultato per «{query}».",
-	"table_clear_search": "Azzera la ricerca"
+	"table_clear_search": "Azzera la ricerca",
+	"date_pick": "Scegli una data",
+	"date_clear": "Togli la data",
+	"date_time": "Ora",
+	"date_prev_month": "Mese precedente",
+	"date_next_month": "Mese successivo",
+	"date_month": "Mese",
+	"date_year": "Anno"
 }

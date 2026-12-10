@@ -3318,5 +3318,12 @@
 	"home_quick_cash": "Take a payment",
 	"error_fields_summary": "Some fields need fixing: correct them and try again.",
 	"table_no_results": "No results for “{query}”.",
-	"table_clear_search": "Clear search"
+	"table_clear_search": "Clear search",
+	"date_pick": "Pick a date",
+	"date_clear": "Clear the date",
+	"date_time": "Time",
+	"date_prev_month": "Previous month",
+	"date_next_month": "Next month",
+	"date_month": "Month",
+	"date_year": "Year"
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -160,7 +161,7 @@
 		<div class="grid gap-4 sm:grid-cols-3">
 			<Field.Field>
 				<Field.FieldLabel for="schedule-day">{m.schedules_first_day()}</Field.FieldLabel>
-				<Input id="schedule-day" type="date" required bind:value={form.day} />
+				<DatePicker id="schedule-day" required bind:value={form.day} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="schedule-time">{m.schedules_time()}</Field.FieldLabel>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Schemas } from '#lib/api.js';
@@ -165,11 +166,11 @@
 				<div class="grid gap-4 sm:grid-cols-3 sm:items-end">
 					<Field.Field>
 						<Field.FieldLabel for="pd-from">{m.period_from()}</Field.FieldLabel>
-						<Input id="pd-from" type="date" required bind:value={form.starts_on} />
+						<DatePicker id="pd-from" required bind:value={form.starts_on} />
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="pd-to">{m.period_to()}</Field.FieldLabel>
-						<Input id="pd-to" type="date" required bind:value={form.ends_on} />
+						<DatePicker id="pd-to" required bind:value={form.ends_on} />
 					</Field.Field>
 					<Field.Field orientation="horizontal" class="min-h-11">
 						<Switch id="pd-yearly" bind:checked={form.yearly} />
