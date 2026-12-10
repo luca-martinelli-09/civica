@@ -504,3 +504,134 @@ async fn campi_personalizzati_delle_organizzazioni(app: Application) {
     let shown = ok(call(&ctx, &c, "GET", &format!("/api/organizations/{org}"), None).await);
     assert_eq!(shown["custom"], json!({}));
 }
+
+#[laravel::test]
+async fn registro_delle_modifiche_del_soggetto(app: Application) {
+    use serde_json::json;
+    let ctx = common::setup(&app).await;
+    let a = ctx.tenant(&ctx.a).await;
+    let admin = common::login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let call =
+        |method: &'static str, path: String, body: Option<serde_json::Value>, cookie: String| {
+            let ctx = &ctx;
+            async move { common::send(&ctx.app, method, &ctx.a, &path, Some(&cookie), body).await }
+        };
+    let ada = call(
+        "POST",
+        "/api/persons".into(),
+        Some(json!({"first_name": "Ada", "last_name": "Neri"})),
+        admin.clone(),
+    )
+    .await;
+    assert!(ada.status.is_success(), "{}", ada.body);
+    let ada = ada.body["id"].as_str().unwrap().to_owned();
+    let r = call(
+        "PUT",
+        format!("/api/persons/{ada}"),
+        Some(json!({"first_name": "Adele", "last_name": "Neri", "tax_code": "RSSMIA15A41H501V"})),
+        admin.clone(),
+    )
+    .await;
+    assert!(r.status.is_success(), "{}", r.body);
+    let ada_id = Uuid::parse_str(&ada).unwrap();
+    app::tenancy::run(a, async || -> laravel::Result<()> {
+        db::query!("insert into contact_point (person_id, kind, value) values ({ada_id}, 'email', 'ada@example.org')")
+            .statement()
+            .await?;
+        // un'altra persona non entra nel registro di Ada
+        db::query!("insert into person (first_name, last_name) values ('Bea', 'Verdi')")
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    let page = call(
+        "GET",
+        format!("/api/parties/{ada}/activity"),
+        None,
+        admin.clone(),
+    )
+    .await;
+    assert!(page.status.is_success(), "{}", page.body);
+    let items = page.body["items"].as_array().unwrap();
+    let seen: Vec<String> = items
+        .iter()
+        .map(|e| {
+            format!(
+                "{}:{}",
+                e["action"].as_str().unwrap(),
+                e["entity"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        ["create:contact_point", "update:person", "create:person"]
+    );
+    assert!(
+        items[1]["author"]
+            .as_str()
+            .is_some_and(|a| a.starts_with("Admin")),
+        "{}",
+        items[1]
+    );
+    assert!(items[0]["author"].is_null());
+    let update = items[1]["changes"].as_array().unwrap();
+    let name = update.iter().find(|c| c["field"] == "first_name").unwrap();
+    assert_eq!(
+        (&name["before"], &name["after"]),
+        (&json!("Ada"), &json!("Adele"))
+    );
+    // il codice fiscale cambia, ma il valore non si mostra
+    let tax = update.iter().find(|c| c["field"] == "tax_code").unwrap();
+    assert_eq!(
+        (tax["masked"].as_bool(), &tax["before"], &tax["after"]),
+        (Some(true), &json!(null), &json!(null))
+    );
+    assert!(
+        update
+            .iter()
+            .all(|c| c["field"] != "updated_at" && c["field"] != "party_kind")
+    );
+
+    let consents = call(
+        "GET",
+        format!("/api/parties/{ada}/activity?category=consents"),
+        None,
+        admin.clone(),
+    )
+    .await;
+    assert_eq!(consents.body["items"], json!([]));
+    let bad = call(
+        "GET",
+        format!("/api/parties/{ada}/activity?category=altro"),
+        None,
+        admin.clone(),
+    )
+    .await;
+    assert_eq!(bad.status, 400);
+
+    // senza `person.read` niente registro; dall'altro ente il soggetto non esiste
+    let senza = crate::soci::limited(&ctx, &admin, "contabile", &["payment.record"]).await;
+    let r = call("GET", format!("/api/parties/{ada}/activity"), None, senza).await;
+    assert_eq!(r.status, 403);
+    let altro = common::login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    let r = common::send(
+        &ctx.app,
+        "GET",
+        &ctx.b,
+        &format!("/api/parties/{ada}/activity"),
+        Some(&altro),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 404);
+}

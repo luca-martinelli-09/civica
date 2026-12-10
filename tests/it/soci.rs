@@ -1255,7 +1255,7 @@ async fn quote_e_tessere_correggibili(app: laravel::Application) {
 }
 
 /// Un account dell'ente A con un ruolo dai soli permessi dati: il suo cookie di sessione.
-async fn limited(ctx: &Ctx, c: &str, key: &str, permissions: &[&str]) -> String {
+pub(crate) async fn limited(ctx: &Ctx, c: &str, key: &str, permissions: &[&str]) -> String {
     let role = ok(call(
         ctx,
         c,

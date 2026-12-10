@@ -17311,6 +17311,92 @@
         ]
       }
     },
+    "/parties/{party}/activity": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Registro delle modifiche di una persona o di un'organizzazione. Permesso `person.read`.",
+        "operationId": "party_activity.index",
+        "parameters": [
+          {
+            "name": "party",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Solo un tipo di voci; assente = tutte.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/ActivityCategory"
+                }
+              ]
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Le voci più vecchie di questa (il `next` della pagina prima).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/parties/{party}/estimates": {
       "get": {
         "tags": [
@@ -30371,6 +30457,116 @@
           "status": {
             "type": "string",
             "description": "`invited`, `active`, `disabled`."
+          }
+        }
+      },
+      "ActivityCategory": {
+        "type": "string",
+        "enum": [
+          "registry",
+          "membership",
+          "payments",
+          "consents",
+          "documents",
+          "activities"
+        ]
+      },
+      "ActivityChange": {
+        "type": "object",
+        "description": "Un campo cambiato. Per le creazioni c'è solo `after`, per le eliminazioni solo `before`.",
+        "required": [
+          "field",
+          "masked"
+        ],
+        "properties": {
+          "after": {},
+          "before": {},
+          "field": {
+            "type": "string",
+            "description": "Nome della colonna, o `custom.<chiave>` per un campo personalizzato."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Etichetta dei campi personalizzati."
+          },
+          "masked": {
+            "type": "boolean",
+            "description": "Il valore non si mostra (identificativi, dati particolari)."
+          }
+        }
+      },
+      "ActivityEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "by_operator",
+          "action",
+          "entity",
+          "category",
+          "changes"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`create`, `update`, `delete`, `restore`, `merge`, `undo`, `purge`."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Chi ha fatto la modifica; assente per i processi automatici."
+          },
+          "by_operator": {
+            "type": "boolean",
+            "description": "Fatta dall'assistenza della piattaforma."
+          },
+          "category": {
+            "$ref": "#/components/schemas/ActivityCategory"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityChange"
+            }
+          },
+          "entity": {
+            "type": "string",
+            "description": "La tabella: `person`, `contact_point`, `membership`…"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ActivityPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityEntry"
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Da passare come `before` per le voci più vecchie; assente se non ce ne sono."
           }
         }
       },

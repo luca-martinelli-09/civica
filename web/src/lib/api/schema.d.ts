@@ -5082,6 +5082,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/parties/{party}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Registro delle modifiche di una persona o di un'organizzazione. Permesso `person.read`. */
+        get: operations["party_activity.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/parties/{party}/estimates": {
         parameters: {
             query?: never;
@@ -9100,6 +9117,43 @@ export interface components {
             id: string;
             /** @description `invited`, `active`, `disabled`. */
             status: string;
+        };
+        /** @enum {string} */
+        ActivityCategory: "registry" | "membership" | "payments" | "consents" | "documents" | "activities";
+        /** @description Un campo cambiato. Per le creazioni c'è solo `after`, per le eliminazioni solo `before`. */
+        ActivityChange: {
+            after?: unknown;
+            before?: unknown;
+            /** @description Nome della colonna, o `custom.<chiave>` per un campo personalizzato. */
+            field: string;
+            /** @description Etichetta dei campi personalizzati. */
+            label?: string | null;
+            /** @description Il valore non si mostra (identificativi, dati particolari). */
+            masked: boolean;
+        };
+        ActivityEntry: {
+            /** @description `create`, `update`, `delete`, `restore`, `merge`, `undo`, `purge`. */
+            action: string;
+            /** Format: date-time */
+            at: string;
+            /** @description Chi ha fatto la modifica; assente per i processi automatici. */
+            author?: string | null;
+            /** @description Fatta dall'assistenza della piattaforma. */
+            by_operator: boolean;
+            category: components["schemas"]["ActivityCategory"];
+            changes: components["schemas"]["ActivityChange"][];
+            /** @description La tabella: `person`, `contact_point`, `membership`… */
+            entity: string;
+            /** Format: int64 */
+            id: number;
+        };
+        ActivityPage: {
+            items: components["schemas"]["ActivityEntry"][];
+            /**
+             * Format: int64
+             * @description Da passare come `before` per le voci più vecchie; assente se non ce ne sono.
+             */
+            next?: number | null;
         };
         Addon: {
             name: string;
@@ -26784,6 +26838,49 @@ export interface operations {
             };
             /** @description `auth.forbidden` */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "party_activity.index": {
+        parameters: {
+            query?: {
+                /** @description Solo un tipo di voci; assente = tutte. */
+                category?: null | components["schemas"]["ActivityCategory"];
+                /** @description Le voci più vecchie di questa (il `next` della pagina prima). */
+                before?: number | null;
+            };
+            header?: never;
+            path: {
+                party: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

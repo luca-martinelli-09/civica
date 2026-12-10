@@ -40,10 +40,10 @@ use crate::http::handlers::{
     offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
     offer_type_requirements, offer_types, offers, office_role_grants, offices, online_payments,
     option_lists, organization_estimates, organization_invoices, organization_photos,
-    organization_relations, organizations, parties, party_estimates, party_invoices,
-    passkey_logins, passkeys, password_resets, payee_accounts, payment_receipts, payment_refunds,
-    payment_voids, payments, payout_batches, person_access, person_anonymizations, person_cards,
-    person_charges, person_checks, person_conditions, person_consents, person_credit,
+    organization_relations, organizations, parties, party_activity, party_estimates,
+    party_invoices, passkey_logins, passkeys, password_resets, payee_accounts, payment_receipts,
+    payment_refunds, payment_voids, payments, payout_batches, person_access, person_anonymizations,
+    person_cards, person_charges, person_checks, person_conditions, person_consents, person_credit,
     person_custom_values, person_data_exports, person_documents, person_enrollments,
     person_expense_claims, person_exports, person_imports, person_issued_documents, person_labels,
     person_passes, person_payee_accounts, person_payments, person_photos, person_register,
@@ -385,6 +385,7 @@ fn routes_1() -> Api {
         .routes(routes!(search::index))
         .routes(routes!(parties::index))
         .routes(routes!(party_estimates::index))
+        .routes(routes!(party_activity::index))
         .routes(routes!(party_invoices::index))
         .routes(routes!(places::index))
         .routes(routes!(tax_codes::compute))
