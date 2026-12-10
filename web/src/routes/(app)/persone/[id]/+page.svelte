@@ -463,7 +463,7 @@
 			{#if data.membership}
 				{@const types = data.membership.types}
 				{#each data.membership.members as member (member.id)}
-					<div class="col-span-full">
+					<div class="col-span-full flex flex-col gap-6">
 						<MembershipCard {member} {types} />
 					</div>
 				{:else}
