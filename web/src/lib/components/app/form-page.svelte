@@ -20,6 +20,7 @@
 		cancelHref,
 		doneHref,
 		onsubmit,
+		sections = false,
 		children
 	}: {
 		submitLabel?: string;
@@ -28,6 +29,8 @@
 		cancelHref: string;
 		doneHref?: string;
 		onsubmit: () => Promise<unknown>;
+		/** Modulo lungo diviso in `PageSection`, senza riquadro, con i pulsanti fissi in fondo. */
+		sections?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -59,19 +62,35 @@
 </script>
 
 <form onsubmit={submit} oninput={() => (dirty = true)} onchange={() => (dirty = true)}>
-	<Card.Root>
-		<Card.Content class="flex flex-col gap-4">
+	{#if sections}
+		<div class="flex flex-col gap-6">
 			{#if error}<ErrorAlert message={error} />{/if}
 			{@render children()}
-		</Card.Content>
-		<Card.Footer class="justify-end gap-2 border-t">
-			<Button variant="ghost" href={cancelHref}>{m.cancel()}</Button>
-			<Button type="submit" disabled={pending}>
-				{#if pending}<Spinner data-icon="inline-start" />{/if}
-				{pending ? m.saving() : submitLabel}
-			</Button>
-		</Card.Footer>
-	</Card.Root>
+		</div>
+		<div
+			class="sticky bottom-0 z-10 -mx-4 mt-6 -mb-4 flex justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:-mx-6 sm:-mb-6 sm:px-6"
+		>
+			{@render actions()}
+		</div>
+	{:else}
+		<Card.Root>
+			<Card.Content class="flex flex-col gap-4">
+				{#if error}<ErrorAlert message={error} />{/if}
+				{@render children()}
+			</Card.Content>
+			<Card.Footer class="justify-end gap-2 border-t">
+				{@render actions()}
+			</Card.Footer>
+		</Card.Root>
+	{/if}
 </form>
+
+{#snippet actions()}
+	<Button variant="ghost" href={cancelHref}>{m.cancel()}</Button>
+	<Button type="submit" disabled={pending}>
+		{#if pending}<Spinner data-icon="inline-start" />{/if}
+		{pending ? m.saving() : submitLabel}
+	</Button>
+{/snippet}
 
 <UnsavedGuard bind:dirty />

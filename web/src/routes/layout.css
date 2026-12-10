@@ -226,3 +226,35 @@
 		transform: scaleX(0.85);
 	}
 }
+
+/*
+ * Ritmo dei moduli: etichetta, campo e aiuto a 8px, un campo dal successivo a 20px.
+ * Nelle griglie fatte di soli campi, le righe interne di ogni campo (etichetta, controllo, aiuto,
+ * errore) sono righe della griglia (subgrid): un'etichetta su due righe o un aiuto sotto un campo
+ * non spostano i controlli accanto, che restano allineati.
+ */
+:where(.grid):has(> [data-slot='field'][data-orientation='vertical']):not(
+		:has(> :not([data-slot='field'][data-orientation='vertical']))
+	) {
+	/* le distanze fra le righe di campi sono il margine sotto ogni campo: le righe vuote della
+	   subgrid (un campo senza aiuto) restano alte zero */
+	row-gap: 0;
+	align-items: start;
+	margin-bottom: -1.25rem;
+
+	& > [data-slot='field'] {
+		display: grid;
+		grid-row: span 4;
+		grid-template-rows: subgrid;
+		row-gap: 0;
+		align-content: start;
+		margin-bottom: 1.25rem;
+
+		& > * + * {
+			margin-top: 0.5rem;
+		}
+		& > [data-slot='field-label'] {
+			align-self: end;
+		}
+	}
+}
