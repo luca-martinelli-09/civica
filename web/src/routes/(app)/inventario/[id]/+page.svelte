@@ -164,7 +164,7 @@
 			href={resolve('/(app)/inventario')}>{m.inventory_title()}</a
 		>
 		<h1
-			class="flex flex-wrap items-center gap-3 text-[28px] leading-tight font-[650] tracking-[-0.02em]"
+			class="flex flex-wrap items-center gap-3 text-2xl leading-tight font-semibold tracking-tight"
 		>
 			{a.name}
 			<Badge variant="secondary">{label(data.options.statuses, a.status)}</Badge>

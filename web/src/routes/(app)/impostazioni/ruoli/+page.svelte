@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -16,16 +17,12 @@
 	<title>{m.nav_roles()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.nav_roles()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.roles_description()}</p>
-	</div>
+<PageHeader title={m.nav_roles()} description={m.roles_description()}>
 	<Button href={resolve('/(app)/impostazioni/ruoli/[id]', { id: 'nuovo' })}>
 		<PlusIcon data-icon="inline-start" />
 		{m.roles_new()}
 	</Button>
-</header>
+</PageHeader>
 
 <Card.Root class="max-w-3xl">
 	<Card.Content>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -51,22 +52,16 @@
 
 <svelte:head><title>{m.apikey_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.apikey_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.apikey_description()}</p>
-	</div>
-	<div class="flex flex-wrap gap-2">
-		<Button variant="outline" href="/api/docs" target="_blank">
-			<ExternalLinkIcon data-icon="inline-start" />
-			{m.apikey_docs()}
-		</Button>
-		<Button onclick={() => ((form = { name: '', scopes: ['enrollments.read'] }), (open = true))}>
-			<PlusIcon data-icon="inline-start" />
-			{m.apikey_new()}
-		</Button>
-	</div>
-</header>
+<PageHeader title={m.apikey_title()} description={m.apikey_description()}>
+	<Button variant="outline" href="/api/docs" target="_blank">
+		<ExternalLinkIcon data-icon="inline-start" />
+		{m.apikey_docs()}
+	</Button>
+	<Button onclick={() => ((form = { name: '', scopes: ['enrollments.read'] }), (open = true))}>
+		<PlusIcon data-icon="inline-start" />
+		{m.apikey_new()}
+	</Button>
+</PageHeader>
 
 {#if error}<ErrorAlert message={error} />{/if}
 {#if token}

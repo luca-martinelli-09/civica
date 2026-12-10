@@ -51,6 +51,17 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		get<Schemas['Credit'][]>('/credit'),
 		get<Schemas['ContactPoint'][]>('/contact-points')
 	]);
+	// il tesseramento: senza il permesso dei soci la sezione non c'è
+	// shortcut: l'API non filtra per persona, si scaricano tutte le adesioni; un filtro person_id se gli enti crescono
+	const membership = await Promise.all([
+		api<Schemas['Member'][]>('/memberships?include_ended=true', { fetch }),
+		api<Schemas['MembershipType'][]>('/membership-types', { fetch })
+	])
+		.then(([all, types]) => ({ members: all.filter((s) => s.person_id === params.id), types }))
+		.catch((e) => {
+			if (e instanceof ApiError && e.status === 403) return null;
+			throw e;
+		});
 	// le cose da fare: senza il modulo o il permesso la scheda non c'è
 	const tasks = me.hidden_modules.includes('projects')
 		? null
@@ -59,6 +70,7 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 				throw e;
 			});
 	return {
+		membership,
 		tasks,
 		person,
 		family,

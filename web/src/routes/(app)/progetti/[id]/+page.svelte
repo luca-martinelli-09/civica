@@ -29,7 +29,7 @@
 	</Button>
 	<div class="flex flex-wrap items-center gap-3">
 		<ProjectAvatar project={p} size={44} />
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{p.name}</h1>
+		<h1 class="text-2xl leading-tight font-semibold tracking-tight">{p.name}</h1>
 		{#if p.archived}<Badge variant="secondary">{m.projects_archived_badge()}</Badge>{/if}
 		<div class="ml-auto flex flex-wrap gap-2">
 			<Button variant="outline" onclick={() => (settings = true)}>

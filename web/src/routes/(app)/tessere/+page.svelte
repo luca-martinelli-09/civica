@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -63,22 +64,10 @@
 
 <svelte:head><title>{m.cards_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.cards_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.cards_description()}</p>
-	</div>
-	<Button
-		variant="outline"
-		onclick={() => ((body = { name: '', code: '', kind: 'national_network' }), (bodyOpen = true))}
-	>
-		<PlusIcon data-icon="inline-start" />
-		{m.cards_body_new()}
-	</Button>
-</header>
+<PageHeader title={m.cards_title()} count={data.cards.length} description={m.cards_description()} />
 
-{#if data.bodies.length > 0}
-	<div class="flex flex-wrap items-end gap-3">
+<div class="flex flex-wrap items-end justify-between gap-3">
+	{#if data.bodies.length > 0}
 		<Field.Field class="sm:w-80">
 			<Field.FieldLabel for="cards-body">{m.cards_body()}</Field.FieldLabel>
 			<Choice
@@ -91,16 +80,30 @@
 				onchange={(v) => pick(v)}
 			/>
 		</Field.Field>
-		<Button onclick={() => ((outcome = null), (cardOpen = true))}>
+	{/if}
+	<div class="ml-auto flex flex-wrap items-center gap-2">
+		{#if data.bodies.length > 0}
+			<ExportLink list="cards" params={{ affiliation_body_id: data.body }} />
+		{/if}
+		<Button
+			size="sm"
+			variant="outline"
+			onclick={() => ((body = { name: '', code: '', kind: 'national_network' }), (bodyOpen = true))}
+		>
 			<PlusIcon data-icon="inline-start" />
-			{m.cards_new()}
+			{m.cards_body_new()}
 		</Button>
-		<ExportLink list="cards" params={{ affiliation_body_id: data.body }} />
+		{#if data.bodies.length > 0}
+			<Button size="sm" onclick={() => ((outcome = null), (cardOpen = true))}>
+				<PlusIcon data-icon="inline-start" />
+				{m.cards_new()}
+			</Button>
+		{/if}
 	</div>
-{/if}
+</div>
 
 {#if outcome}
-	<Alert.Root class="max-w-4xl">
+	<Alert.Root>
 		<CircleCheckIcon />
 		<Alert.Title
 			>{m.cards_created({ created: outcome.created, skipped: outcome.skipped.length })}</Alert.Title
@@ -113,7 +116,7 @@
 		<Empty.Header><Empty.Title>{m.cards_empty()}</Empty.Title></Empty.Header>
 	</Empty.Root>
 {:else}
-	<Card.Root class="max-w-5xl py-0">
+	<Card.Root class="py-0">
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
@@ -127,9 +130,10 @@
 				{#each data.cards as c (c.id)}
 					<Table.Row>
 						<Table.Cell>
+							<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
 							<a
-								class="font-medium hover:underline"
-								href={resolve('/(app)/persone/[id]', { id: c.person_id })}
+								class="font-semibold underline-offset-4 hover:underline"
+								href={`${resolve('/(app)/persone/[id]', { id: c.person_id })}?sezione=tesseramento`}
 							>
 								{c.last_name}
 								{c.first_name}

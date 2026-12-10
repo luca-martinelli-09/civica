@@ -86,8 +86,8 @@
 <svelte:head><title>{m.safeguarding_title()} · {m.app_name()}</title></svelte:head>
 
 <header class="flex flex-col gap-1">
-	<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.safeguarding_title()}</h1>
-	<p class="max-w-2xl text-muted-foreground">{m.safeguarding_description()}</p>
+	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.safeguarding_title()}</h1>
+	<p class="max-w-3xl text-sm text-muted-foreground">{m.safeguarding_description()}</p>
 </header>
 
 {#if error}<ErrorAlert message={error} />{/if}

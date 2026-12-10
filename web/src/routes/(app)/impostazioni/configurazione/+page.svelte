@@ -79,8 +79,8 @@
 <svelte:head><title>{m.config_title()} · {m.app_name()}</title></svelte:head>
 
 <header class="flex flex-col gap-1">
-	<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.config_title()}</h1>
-	<p class="max-w-2xl text-muted-foreground">{m.config_description()}</p>
+	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.config_title()}</h1>
+	<p class="max-w-3xl text-sm text-muted-foreground">{m.config_description()}</p>
 </header>
 
 <div class="flex max-w-4xl flex-col gap-4">

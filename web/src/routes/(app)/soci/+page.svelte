@@ -6,6 +6,8 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import CardDialog from '#lib/components/person/card-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -23,7 +25,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import ApplicationsCard from './applications-card.svelte';
 	import CouncilCard from './council-card.svelte';
-	import MemberSheet from './member-sheet.svelte';
 	import { categoryName } from '#lib/membership.js';
 	import type { PageProps } from './$types';
 
@@ -33,7 +34,7 @@
 		iso ? new Date(iso).toLocaleDateString(getLocale()) : '—';
 	const entityName = (id: string) => data.entities.find((e) => e.id === id)?.name ?? '';
 
-	let selected = $state<string | null>(null);
+	const memberHref = (id: string) => resolve('/(app)/soci/[id]', { id });
 	let open = $state(false);
 	let person = $state<Schemas['PersonRow'] | null>(null);
 	let form = $state({ type: '', category: '', admitted_on: '', admission_ref: '' });
@@ -91,29 +92,11 @@
 
 <svelte:head><title>{m.members_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.members_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.members_description()}</p>
-	</div>
-	<Button onclick={admit} disabled={data.types.length === 0}>
-		<PlusIcon data-icon="inline-start" />
-		{m.members_admit()}
-	</Button>
-</header>
-
-<div class="flex max-w-4xl flex-col gap-4">
-	<ApplicationsCard applications={data.applications} types={data.types} />
-	<CouncilCard
-		toRatify={data.toRatify}
-		lapsing={data.lapsing}
-		comingOfAge={data.comingOfAge}
-		types={data.types}
-		onopen={(id) => (selected = id)}
-	/>
-</div>
-
-<div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+<PageHeader
+	title={m.members_title()}
+	count={data.members.length}
+	description={m.members_description()}
+>
 	{#each data.entities as e (e.id)}
 		<ExportLink
 			list="members_book"
@@ -121,6 +104,21 @@
 			label={`${m.members_book()}${data.entities.length > 1 ? ` · ${e.name}` : ''}`}
 		/>
 	{/each}
+	<Button size="sm" onclick={admit} disabled={data.types.length === 0}>
+		<PlusIcon data-icon="inline-start" />
+		{m.members_admit()}
+	</Button>
+</PageHeader>
+
+<div class="grid items-start gap-4 xl:grid-cols-2">
+	<ApplicationsCard applications={data.applications} types={data.types} />
+	<CouncilCard
+		toRatify={data.toRatify}
+		lapsing={data.lapsing}
+		comingOfAge={data.comingOfAge}
+		types={data.types}
+		onopen={(id) => goto(memberHref(id))}
+	/>
 </div>
 
 <Field.Field orientation="horizontal" class="w-fit">
@@ -131,30 +129,10 @@
 </Field.Field>
 
 {#if notice}
-	<Alert.Root class="max-w-4xl">
+	<Alert.Root>
 		<CircleCheckIcon />
 		<Alert.Title>{notice}</Alert.Title>
 	</Alert.Root>
-{/if}
-
-{#if picked.length > 0}
-	<div class="flex flex-wrap items-center gap-3 rounded-md border bg-muted/50 px-3 py-2">
-		<span class="text-sm font-medium">{m.bulk_selected({ count: picked.length })}</span>
-		<Button
-			size="sm"
-			onclick={() => ((paidOn = new Date().toISOString().slice(0, 10)), (renewOpen = true))}
-		>
-			{m.bulk_renew()}
-		</Button>
-		<Button
-			size="sm"
-			variant="outline"
-			disabled={data.bodies.length === 0}
-			onclick={() => (cardOpen = true)}
-		>
-			{m.bulk_card()}
-		</Button>
-	</div>
 {/if}
 
 {#if data.members.length === 0}
@@ -198,14 +176,10 @@
 						</Table.Cell>
 						<Table.Cell class="font-mono">{s.member_number}</Table.Cell>
 						<Table.Cell>
-							<button
-								type="button"
-								class="font-medium hover:underline"
-								onclick={() => (selected = s.id)}
-							>
+							<a class="font-semibold underline-offset-4 hover:underline" href={memberHref(s.id)}>
 								{s.last_name}
 								{s.first_name}
-							</button>
+							</a>
 							{#if s.ended_on}
 								<span class="block text-xs text-muted-foreground">
 									{m.members_ended({ date: date(s.ended_on) })}
@@ -235,7 +209,26 @@
 	</Card.Root>
 {/if}
 
-<MemberSheet bind:id={selected} types={data.types} />
+<SelectionBar
+	count={picked.length}
+	label={m.bulk_selected({ count: picked.length })}
+	onclear={() => (picked = [])}
+>
+	<Button
+		size="sm"
+		onclick={() => ((paidOn = new Date().toISOString().slice(0, 10)), (renewOpen = true))}
+	>
+		{m.bulk_renew()}
+	</Button>
+	<Button
+		size="sm"
+		variant="outline"
+		disabled={data.bodies.length === 0}
+		onclick={() => (cardOpen = true)}
+	>
+		{m.bulk_card()}
+	</Button>
+</SelectionBar>
 
 <FormDialog
 	bind:open={renewOpen}

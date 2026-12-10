@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -59,11 +60,7 @@
 
 <svelte:head><title>{m.cash_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.cash_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.cash_description()}</p>
-	</div>
+<PageHeader title={m.cash_title()} description={m.cash_description()}>
 	{#if data.entities.length > 1}
 		<Field.Field class="w-64">
 			<Field.FieldLabel for="cash-entity">{m.ms_entity()}</Field.FieldLabel>
@@ -76,7 +73,7 @@
 			/>
 		</Field.Field>
 	{/if}
-</header>
+</PageHeader>
 
 <div class="grid max-w-5xl gap-4 lg:grid-cols-2">
 	<Card.Root>

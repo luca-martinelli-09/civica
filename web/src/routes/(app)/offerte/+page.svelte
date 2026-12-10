@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -27,32 +28,26 @@
 
 <svelte:head><title>{m.offers_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.offers_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.offers_description()}</p>
-	</div>
-	<div class="flex flex-wrap items-center gap-2">
-		{#if data.seasons.length > 1}
-			<Choice
-				id="offers-season"
-				aria-label={m.offers_season()}
-				items={[
-					{ value: '', label: m.offers_season_all() },
-					...data.seasons.map((s) => ({ value: s.id, label: s.code }))
-				]}
-				bind:value={season}
-			/>
-		{/if}
-		<Button
-			onclick={() => (open = true)}
-			disabled={data.types.length === 0 || data.units.length === 0}
-		>
-			<PlusIcon data-icon="inline-start" />
-			{m.offers_new()}
-		</Button>
-	</div>
-</header>
+<PageHeader title={m.offers_title()} description={m.offers_description()}>
+	{#if data.seasons.length > 1}
+		<Choice
+			id="offers-season"
+			aria-label={m.offers_season()}
+			items={[
+				{ value: '', label: m.offers_season_all() },
+				...data.seasons.map((s) => ({ value: s.id, label: s.code }))
+			]}
+			bind:value={season}
+		/>
+	{/if}
+	<Button
+		onclick={() => (open = true)}
+		disabled={data.types.length === 0 || data.units.length === 0}
+	>
+		<PlusIcon data-icon="inline-start" />
+		{m.offers_new()}
+	</Button>
+</PageHeader>
 
 {#if data.offers.length === 0}
 	<Empty.Root>

@@ -12,14 +12,14 @@
 </script>
 
 {#if warnings.single_admin}
-	<Alert.Root variant="destructive" class="max-w-6xl">
+	<Alert.Root variant="destructive">
 		<Alert.Title>{m.gov_single_admin()}</Alert.Title>
 		<Alert.Description>{m.gov_single_admin_hint()}</Alert.Description>
 	</Alert.Root>
 {/if}
 
 {#if warnings.terms_ending.length || warnings.people_to_invite.length}
-	<Card.Root class="max-w-6xl">
+	<Card.Root>
 		<Card.Header><Card.Title><h2>{m.gov_warnings()}</h2></Card.Title></Card.Header>
 		<Card.Content class="flex flex-col gap-4 text-sm">
 			{#each warnings.terms_ending as o (o.id)}
@@ -37,9 +37,10 @@
 					<ul class="flex flex-col divide-y rounded-md border">
 						{#each warnings.people_to_invite as o (o.office_id)}
 							<li class="px-3 py-1.5">
+								<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
 								<a
 									class="underline-offset-2 hover:underline"
-									href={`${resolve('/(app)/persone/[id]', { id: o.person_id })}#accessi`}
+									href={`${resolve('/(app)/persone/[id]', { id: o.person_id })}?sezione=accesso`}
 									>{o.person_name}</a
 								>
 								· {o.role_label}

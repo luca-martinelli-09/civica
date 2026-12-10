@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import QrCodeIcon from '@lucide/svelte/icons/qr-code';
 	import { goto } from '$app/navigation';
@@ -47,32 +48,26 @@
 
 <svelte:head><title>{m.inventory_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.inventory_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.inventory_description()}</p>
-	</div>
-	<div class="flex flex-wrap gap-2">
-		<Button variant="ghost" href={resolve('/(app)/inventario/giri')}>{m.stocktake_title()}</Button>
-		<Button variant="ghost" onclick={() => (categoryOpen = true)}>
-			{m.inventory_new_category()}
-		</Button>
-		<Button
-			variant="outline"
-			href={`${resolve('/(app)/inventario/etichette')}?${new URLSearchParams(data.query.location ? { location: data.query.location } : {})}`}
-		>
-			<QrCodeIcon data-icon="inline-start" />
-			{m.inventory_labels()}
-		</Button>
-		<Button
-			disabled={!data.categories.some((c) => c.mode === 'item')}
-			onclick={() => (assetOpen = true)}
-		>
-			<PlusIcon data-icon="inline-start" />
-			{m.inventory_new()}
-		</Button>
-	</div>
-</header>
+<PageHeader title={m.inventory_title()} description={m.inventory_description()}>
+	<Button variant="ghost" href={resolve('/(app)/inventario/giri')}>{m.stocktake_title()}</Button>
+	<Button variant="ghost" onclick={() => (categoryOpen = true)}>
+		{m.inventory_new_category()}
+	</Button>
+	<Button
+		variant="outline"
+		href={`${resolve('/(app)/inventario/etichette')}?${new URLSearchParams(data.query.location ? { location: data.query.location } : {})}`}
+	>
+		<QrCodeIcon data-icon="inline-start" />
+		{m.inventory_labels()}
+	</Button>
+	<Button
+		disabled={!data.categories.some((c) => c.mode === 'item')}
+		onclick={() => (assetOpen = true)}
+	>
+		<PlusIcon data-icon="inline-start" />
+		{m.inventory_new()}
+	</Button>
+</PageHeader>
 
 <div class="flex max-w-6xl flex-col gap-4">
 	<RequestsCard requests={data.requests} />

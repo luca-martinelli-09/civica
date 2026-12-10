@@ -19,7 +19,7 @@
 	<title>{data.person.last_name} {data.person.first_name} · {m.app_name()}</title>
 </svelte:head>
 
-<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">
+<h1 class="text-2xl leading-tight font-semibold tracking-tight">
 	{m.person_edit({ name: `${data.person.first_name} ${data.person.last_name}` })}
 </h1>
 <PersonForm initial={data.person} submitLabel={m.save()} cancelHref={detail} onsubmit={update} />

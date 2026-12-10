@@ -79,8 +79,8 @@
 </svelte:head>
 
 <header class="flex flex-col gap-1">
-	<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.nav_rules()}</h1>
-	<p class="max-w-2xl text-muted-foreground">{m.rules_description()}</p>
+	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.nav_rules()}</h1>
+	<p class="max-w-3xl text-sm text-muted-foreground">{m.rules_description()}</p>
 </header>
 
 <div class="grid max-w-5xl gap-4 lg:grid-cols-[1fr_20rem]">

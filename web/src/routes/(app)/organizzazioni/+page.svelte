@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -69,16 +70,12 @@
 	<title>{m.nav_organizations()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.nav_organizations()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.orgs_description()}</p>
-	</div>
+<PageHeader title={m.nav_organizations()} description={m.orgs_description()}>
 	<Button onclick={() => edit()}>
 		<PlusIcon data-icon="inline-start" />
 		{m.orgs_new()}
 	</Button>
-</header>
+</PageHeader>
 
 <form class="relative max-w-sm" onsubmit={search}>
 	<SearchIcon class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />

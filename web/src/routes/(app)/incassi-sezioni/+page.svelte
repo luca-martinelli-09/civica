@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -37,13 +38,7 @@
 
 <svelte:head><title>{m.section_revenue_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">
-			{m.section_revenue_title()}
-		</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.section_revenue_description()}</p>
-	</div>
+<PageHeader title={m.section_revenue_title()} description={m.section_revenue_description()}>
 	<div class="flex flex-wrap items-end gap-2">
 		{#if data.entities.length > 1}
 			<Field.Field class="w-48">
@@ -79,7 +74,7 @@
 			params={{ legal_entity_id: data.entity, from: data.from, to: data.to }}
 		/>
 	</div>
-</header>
+</PageHeader>
 
 {#if !o || o.sections.length === 0}
 	<Empty.Root>

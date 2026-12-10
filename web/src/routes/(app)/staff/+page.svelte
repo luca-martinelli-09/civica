@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { invalidateAll } from '$app/navigation';
@@ -149,16 +150,12 @@
 
 <svelte:head><title>{m.staff_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.staff_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.staff_description()}</p>
-	</div>
+<PageHeader title={m.staff_title()} description={m.staff_description()}>
 	<Button onclick={startNew}>
 		<PlusIcon data-icon="inline-start" />
 		{m.staff_new()}
 	</Button>
-</header>
+</PageHeader>
 
 {#if error}<ErrorAlert message={error} />{/if}
 

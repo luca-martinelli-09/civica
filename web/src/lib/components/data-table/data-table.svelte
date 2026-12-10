@@ -134,9 +134,7 @@
 						{#each columns as column (column.key)}
 							<Table.Head
 								aria-sort={ariaSort(column)}
-								class="h-9 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase {column.wide
-									? 'hidden md:table-cell'
-									: ''}"
+								class={column.wide ? 'hidden md:table-cell' : undefined}
 							>
 								{#if column.sort}
 									{@const columnSort = column.sort}
@@ -169,7 +167,7 @@
 							onclick={(event) => openRow(event, row)}
 						>
 							{#each columns as column (column.key)}
-								<Table.Cell class="px-3 py-2 {column.wide ? 'hidden md:table-cell' : ''}">
+								<Table.Cell class={column.wide ? 'hidden md:table-cell' : undefined}>
 									{@render cell(row, column)}
 								</Table.Cell>
 							{/each}

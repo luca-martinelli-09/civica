@@ -62,8 +62,8 @@
 		<ArrowLeftIcon data-icon="inline-start" />
 		{m.register_title()}
 	</Button>
-	<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.teaching_title()}</h1>
-	<p class="max-w-2xl text-muted-foreground">{m.teaching_description()}</p>
+	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.teaching_title()}</h1>
+	<p class="max-w-3xl text-sm text-muted-foreground">{m.teaching_description()}</p>
 </header>
 
 {#if !t.pupils.length && !t.courses.length}

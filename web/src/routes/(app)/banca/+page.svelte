@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
@@ -85,11 +86,7 @@
 
 <svelte:head><title>{m.bank_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.bank_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.bank_description()}</p>
-	</div>
+<PageHeader title={m.bank_title()} description={m.bank_description()}>
 	<div class="flex flex-wrap items-end gap-3">
 		{#if data.banks.length > 1 && data.account}
 			<Field.Field class="w-64">
@@ -107,7 +104,7 @@
 			{m.bank_upload()}
 		</Button>
 	</div>
-</header>
+</PageHeader>
 
 {#if report}
 	<Alert.Root class="max-w-4xl">

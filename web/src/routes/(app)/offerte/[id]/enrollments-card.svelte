@@ -9,6 +9,7 @@
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -381,19 +382,6 @@
 				<Alert.Title>{bulkNotice}</Alert.Title>
 			</Alert.Root>
 		{/if}
-		{#if picked.length > 0}
-			<div class="flex flex-wrap items-center gap-3 rounded-md border bg-muted/50 px-3 py-2">
-				<span class="text-sm font-medium">{m.enrollments_selected({ count: picked.length })}</span>
-				<Button size="sm" onclick={bulkApprove}>{m.enrollments_approve()}</Button>
-				<Button
-					size="sm"
-					variant="outline"
-					onclick={() => ((bulkReason = ''), (bulkWithdrawOpen = true))}
-				>
-					{m.enrollments_withdraw()}
-				</Button>
-			</div>
-		{/if}
 		{#if enrollments.length > 0}
 			<ul class="flex flex-col divide-y rounded-md border">
 				{#each enrollments as e (e.id)}
@@ -508,6 +496,20 @@
 				{/each}
 			</ul>
 		{/if}
+		<SelectionBar
+			count={picked.length}
+			label={m.enrollments_selected({ count: picked.length })}
+			onclear={() => (picked = [])}
+		>
+			<Button size="sm" onclick={bulkApprove}>{m.enrollments_approve()}</Button>
+			<Button
+				size="sm"
+				variant="outline"
+				onclick={() => ((bulkReason = ''), (bulkWithdrawOpen = true))}
+			>
+				{m.enrollments_withdraw()}
+			</Button>
+		</SelectionBar>
 	</Card.Content>
 	<Card.Footer>
 		<Button onclick={start}>

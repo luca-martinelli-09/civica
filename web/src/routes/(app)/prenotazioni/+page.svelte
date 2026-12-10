@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { goto } from '$app/navigation';
@@ -77,11 +78,7 @@
 
 <svelte:head><title>{m.bookings_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.bookings_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.bookings_description()}</p>
-	</div>
+<PageHeader title={m.bookings_title()} description={m.bookings_description()}>
 	<div class="flex items-end gap-2">
 		{#if data.spaces.length}
 			<ExportLink
@@ -94,7 +91,7 @@
 			{m.bookings_new()}
 		</Button>
 	</div>
-</header>
+</PageHeader>
 
 <Card.Root class="max-w-6xl">
 	<Card.Content class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">

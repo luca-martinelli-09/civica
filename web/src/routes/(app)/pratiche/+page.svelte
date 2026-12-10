@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -123,22 +124,16 @@
 
 <svelte:head><title>{m.practice_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.practice_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.practice_description()}</p>
-	</div>
-	<div class="flex flex-wrap gap-2">
-		<Button variant="outline" href={resolve('/trasparenza')} target="_blank">
-			<ExternalLinkIcon data-icon="inline-start" />
-			{m.practice_transparency()}
-		</Button>
-		<Button onclick={() => start(null)}>
-			<PlusIcon data-icon="inline-start" />
-			{m.practice_new()}
-		</Button>
-	</div>
-</header>
+<PageHeader title={m.practice_title()} description={m.practice_description()}>
+	<Button variant="outline" href={resolve('/trasparenza')} target="_blank">
+		<ExternalLinkIcon data-icon="inline-start" />
+		{m.practice_transparency()}
+	</Button>
+	<Button onclick={() => start(null)}>
+		<PlusIcon data-icon="inline-start" />
+		{m.practice_new()}
+	</Button>
+</PageHeader>
 
 <Card.Root>
 	<Card.Content>

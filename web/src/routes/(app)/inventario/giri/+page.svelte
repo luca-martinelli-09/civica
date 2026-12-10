@@ -35,8 +35,8 @@
 			class="text-sm text-muted-foreground underline-offset-2 hover:underline"
 			href={resolve('/(app)/inventario')}>{m.inventory_title()}</a
 		>
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.stocktake_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.stocktake_description()}</p>
+		<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.stocktake_title()}</h1>
+		<p class="max-w-3xl text-sm text-muted-foreground">{m.stocktake_description()}</p>
 	</div>
 	<Button onclick={() => ((location = data.locations[0] ?? ''), (open = true))}>
 		{m.stocktake_start()}

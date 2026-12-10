@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -51,16 +52,12 @@
 
 <svelte:head><title>{m.widget_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.widget_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.widget_description()}</p>
-	</div>
+<PageHeader title={m.widget_title()} description={m.widget_description()}>
 	<Button onclick={() => edit(null)}>
 		<PlusIcon data-icon="inline-start" />
 		{m.widget_new()}
 	</Button>
-</header>
+</PageHeader>
 
 <Card.Root class="max-w-5xl">
 	<Card.Content>

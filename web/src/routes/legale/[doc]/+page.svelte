@@ -18,7 +18,7 @@
 <main class="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-10 text-[15px] leading-relaxed">
 	{#each data.blocks as b, i (i)}
 		{#if b.kind === 'h1'}
-			<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">
+			<h1 class="text-2xl leading-tight font-semibold tracking-tight">
 				{@render text(b.spans)}
 			</h1>
 		{:else if b.kind === 'h2'}

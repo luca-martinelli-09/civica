@@ -89,7 +89,7 @@
 
 <header class="flex flex-wrap items-end justify-between gap-3">
 	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">
+		<h1 class="text-2xl leading-tight font-semibold tracking-tight">
 			{m.home_greeting({ name: data.me.first_name })}
 		</h1>
 		<p class="text-muted-foreground">{m.home_tenant({ slug: data.me.tenant_slug })}</p>

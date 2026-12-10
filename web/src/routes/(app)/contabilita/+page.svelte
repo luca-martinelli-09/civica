@@ -1,5 +1,7 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -284,11 +286,7 @@
 
 <svelte:head><title>{m.ledger_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.ledger_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.ledger_description()}</p>
-	</div>
+<PageHeader title={m.ledger_title()} description={m.ledger_description()}>
 	<div class="flex flex-wrap gap-2">
 		<Button onclick={startExpense}>{m.ledger_new_expense()}</Button>
 		{#if advanced}
@@ -300,7 +298,7 @@
 		<Switch id="ledger-advanced" checked={advanced} onCheckedChange={toggleAdvanced} />
 		<Field.FieldLabel for="ledger-advanced">{m.ledger_advanced()}</Field.FieldLabel>
 	</Field.Field>
-</header>
+</PageHeader>
 
 {#if error}<ErrorAlert message={error} />{/if}
 
@@ -418,55 +416,7 @@
 			</Field.Field>
 		</div>
 
-		<div class="flex flex-wrap items-end gap-2 rounded-md border p-3">
-			<span class="flex-1 text-sm text-muted-foreground">
-				{m.ledger_selected({ count: new Set(selected).size })}
-			</span>
-			<Choice
-				class="w-fit"
-				aria-label={m.ledger_tag()}
-				items={[
-					{ value: '', label: m.ledger_pick_tag() },
-					...data.tags.map((t) => ({ value: t.id, label: t.name }))
-				]}
-				bind:value={bulkTag}
-			/>
-			<Button
-				size="sm"
-				variant="outline"
-				disabled={!selected.length || !bulkTag}
-				onclick={() => classify({ add_tag_ids: [bulkTag] })}
-			>
-				{m.ledger_add_tag()}
-			</Button>
-			<Button
-				size="sm"
-				variant="ghost"
-				disabled={!selected.length || !bulkTag}
-				onclick={() => classify({ remove_tag_ids: [bulkTag] })}
-			>
-				{m.ledger_remove_tag()}
-			</Button>
-			{#if advanced}
-				<Choice
-					class="w-fit"
-					aria-label={m.ledger_cost_center()}
-					items={[
-						{ value: '', label: m.ledger_no_center() },
-						...openCenters.map((c) => ({ value: c.id, label: c.name }))
-					]}
-					bind:value={bulkCenter}
-				/>
-				<Button
-					size="sm"
-					variant="outline"
-					disabled={!selected.length}
-					onclick={() =>
-						classify(bulkCenter ? { cost_center_id: bulkCenter } : { clear_cost_center: true })}
-				>
-					{m.ledger_set_center()}
-				</Button>
-			{/if}
+		<div class="flex flex-wrap items-center justify-end gap-2">
 			<Button
 				size="sm"
 				variant="ghost"
@@ -580,6 +530,57 @@
 				</Table.Body>
 			</Table.Root>
 		{/if}
+		<SelectionBar
+			count={new Set(selected).size}
+			label={m.ledger_selected({ count: new Set(selected).size })}
+			onclear={() => (selected = [])}
+		>
+			<Choice
+				class="w-fit"
+				aria-label={m.ledger_tag()}
+				items={[
+					{ value: '', label: m.ledger_pick_tag() },
+					...data.tags.map((t) => ({ value: t.id, label: t.name }))
+				]}
+				bind:value={bulkTag}
+			/>
+			<Button
+				size="sm"
+				variant="outline"
+				disabled={!selected.length || !bulkTag}
+				onclick={() => classify({ add_tag_ids: [bulkTag] })}
+			>
+				{m.ledger_add_tag()}
+			</Button>
+			<Button
+				size="sm"
+				variant="ghost"
+				disabled={!selected.length || !bulkTag}
+				onclick={() => classify({ remove_tag_ids: [bulkTag] })}
+			>
+				{m.ledger_remove_tag()}
+			</Button>
+			{#if advanced}
+				<Choice
+					class="w-fit"
+					aria-label={m.ledger_cost_center()}
+					items={[
+						{ value: '', label: m.ledger_no_center() },
+						...openCenters.map((c) => ({ value: c.id, label: c.name }))
+					]}
+					bind:value={bulkCenter}
+				/>
+				<Button
+					size="sm"
+					variant="outline"
+					disabled={!selected.length}
+					onclick={() =>
+						classify(bulkCenter ? { cost_center_id: bulkCenter } : { clear_cost_center: true })}
+				>
+					{m.ledger_set_center()}
+				</Button>
+			{/if}
+		</SelectionBar>
 	</Card.Content>
 </Card.Root>
 

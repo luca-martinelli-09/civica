@@ -33,7 +33,7 @@
 </svelte:head>
 
 <header class="flex flex-wrap items-end justify-between gap-3">
-	<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.nav_projects()}</h1>
+	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.nav_projects()}</h1>
 	<div class="flex gap-2">
 		<Button
 			variant="ghost"

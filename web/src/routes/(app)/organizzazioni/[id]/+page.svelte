@@ -33,7 +33,7 @@
 		<ArrowLeftIcon data-icon="inline-start" />
 		{m.nav_organizations()}
 	</Button>
-	<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{o.name}</h1>
+	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{o.name}</h1>
 	{#if o.kind}<div class="text-muted-foreground">{o.kind}</div>{/if}
 </header>
 

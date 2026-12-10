@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
@@ -46,16 +47,12 @@
 
 <svelte:head><title>{m.revenue_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.revenue_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.revenue_description()}</p>
-	</div>
+<PageHeader title={m.revenue_title()} description={m.revenue_description()}>
 	<Button onclick={() => edit()}>
 		<PlusIcon data-icon="inline-start" />
 		{m.revenue_new()}
 	</Button>
-</header>
+</PageHeader>
 
 <div class="grid max-w-5xl gap-4 lg:grid-cols-2">
 	<Card.Root>

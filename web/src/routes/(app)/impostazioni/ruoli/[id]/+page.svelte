@@ -79,7 +79,7 @@
 				class="text-sm text-muted-foreground underline-offset-2 hover:underline"
 				href={resolve('/(app)/impostazioni/ruoli')}>{m.nav_roles()}</a
 			>
-			<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">
+			<h1 class="text-2xl leading-tight font-semibold tracking-tight">
 				{role?.name ?? m.roles_new()}
 			</h1>
 			{#if system}<p class="text-muted-foreground">{m.role_system_hint()}</p>{/if}

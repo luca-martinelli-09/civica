@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
@@ -84,34 +85,28 @@
 
 <svelte:head><title>{m.gov_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.gov_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.gov_description()}</p>
-	</div>
-	<div class="flex flex-wrap gap-2">
-		{#if data.roles.length}
-			<Button variant="ghost" onclick={() => (grantsOpen = true)}>{m.gov_grants()}</Button>
-		{/if}
-		<Button
-			variant="outline"
-			onclick={() => (
-				(body = {
-					name: '',
-					type: 'board',
-					entity: data.structure.legal_entities[0]?.id ?? ''
-				}),
-				(bodyOpen = true)
-			)}
-		>
-			{m.gov_new_body()}
-		</Button>
-	</div>
-</header>
+<PageHeader title={m.gov_title()} description={m.gov_description()}>
+	{#if data.roles.length}
+		<Button variant="ghost" onclick={() => (grantsOpen = true)}>{m.gov_grants()}</Button>
+	{/if}
+	<Button
+		variant="outline"
+		onclick={() => (
+			(body = {
+				name: '',
+				type: 'board',
+				entity: data.structure.legal_entities[0]?.id ?? ''
+			}),
+			(bodyOpen = true)
+		)}
+	>
+		{m.gov_new_body()}
+	</Button>
+</PageHeader>
 
 <WarningsCard warnings={data.warnings} />
 
-<div class="grid max-w-6xl items-start gap-4 lg:grid-cols-2">
+<div class="grid items-start gap-4 xl:grid-cols-2">
 	{#each data.bodies as b (b.id)}
 		<Card.Root>
 			<Card.Header>

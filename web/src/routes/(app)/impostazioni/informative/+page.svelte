@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -85,16 +86,12 @@
 
 <svelte:head><title>{m.notices_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.notices_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.notices_description()}</p>
-	</div>
+<PageHeader title={m.notices_title()} description={m.notices_description()}>
 	<Button onclick={() => edit()} disabled={!data.entity}>
 		<PlusIcon data-icon="inline-start" />
 		{m.notices_new()}
 	</Button>
-</header>
+</PageHeader>
 
 <div class="flex max-w-4xl flex-col gap-4">
 	{#if data.entities.length > 1}

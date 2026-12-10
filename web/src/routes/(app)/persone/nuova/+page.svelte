@@ -28,7 +28,7 @@
 	<title>{m.person_new()} · {m.app_name()}</title>
 </svelte:head>
 
-<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.person_new()}</h1>
+<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.person_new()}</h1>
 {#if wardOf || guardianOf}
 	<p class="text-muted-foreground">
 		{wardOf ? m.person_new_as_guardian() : m.person_new_as_ward()}

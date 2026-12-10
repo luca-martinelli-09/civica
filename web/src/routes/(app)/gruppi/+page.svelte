@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -16,16 +17,12 @@
 
 <svelte:head><title>{m.groups_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{m.groups_title()}</h1>
-		<p class="max-w-2xl text-muted-foreground">{m.groups_description()}</p>
-	</div>
+<PageHeader title={m.groups_title()} description={m.groups_description()}>
 	<Button onclick={() => (open = true)} disabled={data.units.length === 0}>
 		<PlusIcon data-icon="inline-start" />
 		{m.groups_new()}
 	</Button>
-</header>
+</PageHeader>
 
 {#if data.groups.length === 0}
 	<Empty.Root>

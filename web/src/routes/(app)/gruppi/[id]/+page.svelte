@@ -80,7 +80,7 @@
 		{m.groups_back()}
 	</Button>
 	<div class="flex flex-wrap items-end justify-between gap-3">
-		<h1 class="text-[28px] leading-tight font-[650] tracking-[-0.02em]">{data.group.name}</h1>
+		<h1 class="text-2xl leading-tight font-semibold tracking-tight">{data.group.name}</h1>
 		<Button variant="outline" onclick={() => (editing = true)}>
 			<PencilIcon data-icon="inline-start" />
 			{m.groups_edit()}
