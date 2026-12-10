@@ -12,6 +12,7 @@
 	import { customValue } from '#lib/custom-fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ContactLogCard from './contact-log-card.svelte';
+	import ActivityCard from '#lib/components/party/activity-card.svelte';
 	import InvoicesCard from '#lib/components/party/invoices-card.svelte';
 	import RelationsCard from './relations-card.svelte';
 	import type { PageProps } from './$types';
@@ -21,7 +22,8 @@
 	const tabs = [
 		{ id: 'panoramica', label: m.person_tab_overview() },
 		{ id: 'fatture', label: m.orgs_invoices() },
-		{ id: 'attivita', label: m.org_tab_activity() }
+		{ id: 'attivita', label: m.org_tab_activity() },
+		{ id: 'registro', label: m.party_tab_changes() }
 	];
 	const tab = $derived(
 		tabs.find((t) => t.id === page.url.searchParams.get('sezione'))?.id ?? 'panoramica'
@@ -100,6 +102,8 @@
 		<RelationsCard organization={o} relations={data.relations} />
 	{:else if tab === 'fatture'}
 		<div class="col-span-full"><InvoicesCard party={o.id ?? ''} entities={data.entities} /></div>
+	{:else if tab === 'registro'}
+		<div class="col-span-full"><ActivityCard party={o.id ?? ''} /></div>
 	{:else if tab === 'attivita'}
 		<div class="col-span-full"><ContactLogCard organization={o} logs={data.logs} /></div>
 		{#if data.practices.length > 0}

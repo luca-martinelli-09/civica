@@ -55,6 +55,7 @@
 	import PassesCard from './passes-card.svelte';
 	import TasksCard from './tasks-card.svelte';
 	import TimelineCard from './timeline-card.svelte';
+	import ActivityCard from '#lib/components/party/activity-card.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -148,7 +149,8 @@
 		},
 		...(customGroups.length > 0 ? [{ id: 'campi', label: m.person_tab_custom() }] : []),
 		{ id: 'accesso', label: m.person_tab_access() },
-		{ id: 'storico', label: m.person_tab_history() }
+		{ id: 'storico', label: m.person_tab_history() },
+		{ id: 'registro', label: m.party_tab_changes() }
 	]);
 	const tab = $derived(
 		tabs.find((t) => t.id === page.url.searchParams.get('sezione'))?.id ?? 'panoramica'
@@ -566,6 +568,8 @@
 					items={data.timeline}
 				/>
 			</div>
+		{:else if tab === 'registro'}
+			<div class="col-span-full"><ActivityCard party={p.id} /></div>
 		{/if}
 	</div>
 </div>
