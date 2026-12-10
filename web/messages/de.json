@@ -3325,5 +3325,6 @@
 	"date_prev_month": "Vorheriger Monat",
 	"date_next_month": "Nächster Monat",
 	"date_month": "Monat",
-	"date_year": "Jahr"
+	"date_year": "Jahr",
+	"tasks_board_empty": "Hierher ziehen oder hinzufügen"
 }

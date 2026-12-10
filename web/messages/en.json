@@ -3325,5 +3325,6 @@
 	"date_prev_month": "Previous month",
 	"date_next_month": "Next month",
 	"date_month": "Month",
-	"date_year": "Year"
+	"date_year": "Year",
+	"tasks_board_empty": "Drag here or add"
 }

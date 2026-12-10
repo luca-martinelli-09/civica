@@ -3325,5 +3325,6 @@
 	"date_prev_month": "Mese precedente",
 	"date_next_month": "Mese successivo",
 	"date_month": "Mese",
-	"date_year": "Anno"
+	"date_year": "Anno",
+	"tasks_board_empty": "Trascina qui o aggiungi"
 }

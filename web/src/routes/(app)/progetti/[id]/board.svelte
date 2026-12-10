@@ -86,41 +86,55 @@
 		/>
 	</div>
 {/if}
+<svelte:window ondragend={() => ([dragged, over] = [null, null])} />
 <div class="flex snap-x gap-3 overflow-x-auto pb-2">
 	{#each statuses as s (s.id)}
+		{@const cards = column(s.id)}
 		<section
 			aria-labelledby="col-{s.id}"
-			class="flex min-h-40 w-72 shrink-0 snap-start flex-col gap-2 rounded-lg bg-muted/40 p-2 {over ===
+			class="flex w-72 shrink-0 snap-start flex-col gap-2 rounded-lg border bg-surface-list p-2 {over ===
 			s.id
-				? 'ring-2 ring-ring'
-				: ''}"
+				? 'border-ring'
+				: 'border-input'}"
 			ondragover={(e) => {
 				if (!dragged || archived) return;
 				e.preventDefault();
 				over = s.id;
 			}}
-			ondragleave={() => (over = null)}
+			ondragleave={(e) => {
+				// entrare in una scheda della colonna non è uscirne
+				if (!e.currentTarget.contains(e.relatedTarget as Node | null)) over = null;
+			}}
 			ondrop={(e) => !archived && drop(e, s, null)}
 		>
 			<h2 id="col-{s.id}" class="px-1 text-sm font-medium">
 				{s.name}
-				<span class="text-muted-foreground">{column(s.id).length}</span>
+				<span class="text-muted-foreground">{cards.length}</span>
 			</h2>
-			{#each column(s.id) as t (t.id)}
-				<div
-					role="listitem"
-					draggable={!archived}
-					ondragstart={(e) => {
-						dragged = t.id;
-						e.dataTransfer?.setData('text/plain', t.id);
-					}}
-					ondragend={() => ([dragged, over] = [null, null])}
-					ondragover={(e) => dragged && !archived && e.preventDefault()}
-					ondrop={(e) => !archived && drop(e, s, t)}
+			{#if cards.length === 0}
+				<p
+					class="flex min-h-24 flex-1 items-center justify-center rounded-md border border-dashed border-input p-3 text-center text-xs text-muted-foreground"
 				>
-					<TaskCard task={t} onopen={() => onopen(t.id)} />
+					{m.tasks_board_empty()}
+				</p>
+			{:else}
+				<div role="list" class="flex flex-col gap-2">
+					{#each cards as t (t.id)}
+						<div
+							role="listitem"
+							draggable={!archived}
+							ondragstart={(e) => {
+								dragged = t.id;
+								e.dataTransfer?.setData('text/plain', t.id);
+							}}
+							ondragover={(e) => dragged && !archived && e.preventDefault()}
+							ondrop={(e) => !archived && drop(e, s, t)}
+						>
+							<TaskCard task={t} onopen={() => onopen(t.id)} />
+						</div>
+					{/each}
 				</div>
-			{/each}
+			{/if}
 		</section>
 	{/each}
 </div>
