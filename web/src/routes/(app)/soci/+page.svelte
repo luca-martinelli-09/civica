@@ -10,7 +10,7 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import CardDialog from '#lib/components/person/card-dialog.svelte';
-	import PersonPicker from '#lib/components/person/person-picker.svelte';
+	import AdmitteeFields from '#lib/components/membership/admittee-fields.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -26,7 +26,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import ApplicationsCard from './applications-card.svelte';
 	import CouncilCard from './council-card.svelte';
-	import { categoryName } from '#lib/membership.js';
+	import { admitteeBody, categoryName, noAdmittee } from '#lib/membership.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -37,13 +37,13 @@
 
 	const memberHref = (id: string) => resolve('/(app)/soci/[id]', { id });
 	let open = $state(false);
-	let person = $state<Schemas['PersonRow'] | null>(null);
+	let who = $state(noAdmittee());
 	let form = $state({ type: '', category: '', admitted_on: '', admission_ref: '' });
 	const chosen = $derived(data.types.find((t) => t.id === form.type));
 
 	function admit() {
 		const first = data.types.find((t) => t.active);
-		person = null;
+		who = noAdmittee();
 		form = {
 			type: first?.id ?? '',
 			category: first?.categories[0]?.code ?? '',
@@ -58,7 +58,7 @@
 			method: 'POST',
 			body: {
 				legal_entity_id: chosen?.legal_entity_id ?? '',
-				person_id: person?.id ?? '',
+				...admitteeBody(who),
 				membership_type_id: form.type,
 				category: form.category,
 				admitted_on: form.admitted_on,
@@ -169,7 +169,7 @@
 					<Table.Row>
 						<Table.Cell>
 							<Checkbox
-								aria-label={m.bulk_select({ name: `${s.first_name} ${s.last_name}` })}
+								aria-label={m.bulk_select({ name: s.name })}
 								checked={picked.includes(s.id)}
 								onCheckedChange={(v) =>
 									(picked = v ? [...picked, s.id] : picked.filter((x) => x !== s.id))}
@@ -178,9 +178,13 @@
 						<Table.Cell class="tabular-nums">{s.member_number}</Table.Cell>
 						<Table.Cell>
 							<a class="font-semibold underline-offset-4 hover:underline" href={memberHref(s.id)}>
-								{s.last_name}
-								{s.first_name}
+								{s.organization_id ? s.name : `${s.last_name} ${s.first_name}`}
 							</a>
+							{#if s.representative_name}
+								<span class="block text-xs text-muted-foreground">
+									{m.ms_representative({ name: s.representative_name })}
+								</span>
+							{/if}
 							{#if s.ended_on}
 								<span class="block text-xs text-muted-foreground">
 									{m.members_ended({ date: date(s.ended_on) })}
@@ -245,7 +249,7 @@
 <CardDialog
 	bind:open={cardOpen}
 	bodies={data.bodies}
-	personIds={[...new Set(pickedMembers.map((s) => s.person_id))]}
+	personIds={[...new Set(pickedMembers.flatMap((s) => (s.person_id ? [s.person_id] : [])))]}
 	title={m.bulk_card_title({ count: pickedMembers.length })}
 	ondone={(o) => (
 		(notice = m.cards_created({ created: o.created, skipped: o.skipped.length })),
@@ -255,7 +259,6 @@
 
 <FormDialog bind:open title={m.members_admit()} onsubmit={save}>
 	<Field.FieldGroup>
-		<PersonPicker id="admit-person" label={m.members_person()} bind:person />
 		<Field.Field>
 			<Field.FieldLabel for="admit-type">{m.members_type()}</Field.FieldLabel>
 			<Choice
@@ -271,6 +274,11 @@
 				onchange={() => (form.category = chosen?.categories[0]?.code ?? '')}
 			/>
 		</Field.Field>
+		<AdmitteeFields
+			id="admit-person"
+			admitsEntities={chosen?.admits_entity_members ?? false}
+			bind:value={who}
+		/>
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.FieldLabel for="admit-category">{m.members_category()}</Field.FieldLabel>

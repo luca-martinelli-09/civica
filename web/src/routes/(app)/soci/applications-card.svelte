@@ -4,14 +4,14 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
-	import PersonPicker from '#lib/components/person/person-picker.svelte';
+	import AdmitteeFields from '#lib/components/membership/admittee-fields.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { categoryName } from '#lib/membership.js';
+	import { admitteeBody, categoryName, noAdmittee } from '#lib/membership.js';
 
 	let {
 		applications,
@@ -20,17 +20,20 @@
 
 	const today = () => new Date().toISOString().slice(0, 10);
 	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
-	const name = (a: Schemas['Application']) => `${a.first_name} ${a.last_name}`;
+	const name = (a: Schemas['Application']) =>
+		a.representative_name
+			? `${a.name} (${m.ms_representative({ name: a.representative_name })})`
+			: a.name;
 
 	// nuova domanda
 	let creating = $state(false);
-	let person = $state<Schemas['PersonRow'] | null>(null);
+	let who = $state(noAdmittee());
 	let form = $state({ type: '', category: '' });
 	const chosen = $derived(types.find((t) => t.id === form.type));
 
 	function create() {
 		const first = types.find((t) => t.active);
-		person = null;
+		who = noAdmittee();
 		form = { type: first?.id ?? '', category: first?.categories[0]?.code ?? '' };
 		creating = true;
 	}
@@ -39,7 +42,7 @@
 		api('/membership-applications', {
 			method: 'POST',
 			body: {
-				person_id: person?.id ?? '',
+				...admitteeBody(who),
 				membership_type_id: form.type,
 				category: form.category
 			} satisfies Schemas['ApplicationInput']
@@ -122,7 +125,6 @@
 
 <FormDialog bind:open={creating} title={m.apps_new()} onsubmit={submit}>
 	<Field.FieldGroup>
-		<PersonPicker id="app-person" label={m.members_person()} bind:person />
 		<Field.Field>
 			<Field.FieldLabel for="app-type">{m.members_type()}</Field.FieldLabel>
 			<Choice
@@ -132,6 +134,11 @@
 				onchange={() => (form.category = chosen?.categories[0]?.code ?? '')}
 			/>
 		</Field.Field>
+		<AdmitteeFields
+			id="app-person"
+			admitsEntities={chosen?.admits_entity_members ?? false}
+			bind:value={who}
+		/>
 		<Field.Field>
 			<Field.FieldLabel for="app-category">{m.members_category()}</Field.FieldLabel>
 			{#if chosen?.categories.length}

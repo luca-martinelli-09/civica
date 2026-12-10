@@ -48,6 +48,7 @@
 		stamp_duty_text: e?.stamp_duty_text ?? '',
 		credit_validity_months: e?.credit_validity_months ?? null,
 		sepa_iban: e?.sepa_iban ?? '',
+		admits_entity_members: e?.admits_entity_members ?? false,
 		payment_instructions: e?.payment_instructions ?? '',
 		registrations: (e?.registrations ?? []).map((r) => ({ ...r }))
 	});
@@ -138,6 +139,15 @@
 				</Field.Field>
 			</Field.FieldGroup>
 		{/if}
+		<Field.FieldGroup class="max-w-3xl">
+			<Field.Field orientation="horizontal">
+				<Switch id="le-entity-members" bind:checked={form.admits_entity_members} />
+				<Field.FieldContent>
+					<Field.FieldLabel for="le-entity-members">{m.entity_admits_members()}</Field.FieldLabel>
+					<Field.FieldDescription>{m.entity_admits_members_hint()}</Field.FieldDescription>
+				</Field.FieldContent>
+			</Field.Field>
+		</Field.FieldGroup>
 	</PageSection>
 
 	<PageSection title={m.org_section_fiscal()}>

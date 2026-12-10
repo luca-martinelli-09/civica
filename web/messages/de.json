@@ -3597,5 +3597,15 @@
 	"ledger_open_person": "Datenblatt öffnen",
 	"ledger_detail": "Buchungsdetails",
 	"ledger_counterpart": "Gegenpartei",
-	"ledger_receipt_download": "Beleg herunterladen"
+	"ledger_receipt_download": "Beleg herunterladen",
+	"ms_representative": "Vertreter: {name}",
+	"ms_represents": "Vertritt die Mitgliedsorganisation",
+	"members_kind": "Mitglied",
+	"members_organization": "Mitgliedsorganisation",
+	"members_representative": "Vertreter",
+	"members_representative_hint": "Die Person, die für die Organisation abstimmt und unterschreibt.",
+	"error_membership_entities_not_admitted": "Diese Einheit nimmt keine Organisationen als Mitglieder auf: in den Einstellungen der Einheit aktivieren.",
+	"error_membership_representative_required": "Eine Mitgliedsorganisation braucht einen Vertreter.",
+	"entity_admits_members": "Nimmt Organisationen als Mitglieder auf",
+	"entity_admits_members_hint": "Wenn die Satzung es vorsieht (Art. 35 Abs. 3 CTS). Die Obergrenze für Mitgliedsorganisationen prüfen Sie selbst."
 }

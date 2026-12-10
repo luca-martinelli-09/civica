@@ -36,7 +36,7 @@
 	import IssuedCard from './issued-card.svelte';
 	import FamilyCard from './family-card.svelte';
 	import CardsCard from './cards-card.svelte';
-	import ChargesCard from './charges-card.svelte';
+	import ChargesCard from '#lib/components/party/charges-card.svelte';
 	import TaxSummaryCard from './tax-summary-card.svelte';
 	import LoansCard from './loans-card.svelte';
 	import EnrollmentsCard from './enrollments-card.svelte';
@@ -48,7 +48,7 @@
 	import GroupsCard from './groups-card.svelte';
 	import RelationsCard from './relations-card.svelte';
 	import RelationshipsCard from './relationships-card.svelte';
-	import MembershipCard from './membership-card.svelte';
+	import MembershipCard from '#lib/components/party/membership-card.svelte';
 	import DocumentsHistory from '#lib/components/party/documents-history.svelte';
 	import { currentTabInView } from '#lib/tabs.svelte.js';
 	import BookingsCard from './bookings-card.svelte';

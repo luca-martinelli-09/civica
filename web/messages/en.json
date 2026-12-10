@@ -3597,5 +3597,15 @@
 	"ledger_open_person": "Open the record",
 	"ledger_detail": "Entry details",
 	"ledger_counterpart": "Counterparty",
-	"ledger_receipt_download": "Download the receipt"
+	"ledger_receipt_download": "Download the receipt",
+	"ms_representative": "Representative: {name}",
+	"ms_represents": "Represents the member organisation",
+	"members_kind": "Member",
+	"members_organization": "Member organisation",
+	"members_representative": "Representative",
+	"members_representative_hint": "The person who votes and signs for the organisation.",
+	"error_membership_entities_not_admitted": "This entity does not accept organisations as members: turn it on in the entity settings.",
+	"error_membership_representative_required": "A member organisation needs a representative.",
+	"entity_admits_members": "Accepts organisations as members",
+	"entity_admits_members_hint": "If the statute allows it (art. 35(3) of the Third Sector Code). The cap on member organisations is yours to check."
 }

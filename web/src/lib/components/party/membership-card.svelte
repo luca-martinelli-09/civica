@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { goto, invalidateAll } from '$app/navigation';
@@ -25,6 +26,13 @@
 	/** Un'adesione della persona: riepilogo, quote pagate, storico e azioni del socio. */
 	let { member, types }: { member: Schemas['Member']; types: Schemas['MembershipType'][] } =
 		$props();
+	// la scheda del socio: la persona o l'ente (soci enti, col rappresentante)
+	const memberPage = $derived(
+		member.organization_id
+			? resolve('/(app)/organizzazioni/[id]', { id: member.organization_id })
+			: resolve('/(app)/persone/[id]', { id: member.party_id })
+	);
+	const onMemberPage = $derived(page.params.id === member.party_id);
 	const id = $derived(member.id);
 
 	let detail = $state<Schemas['MemberDetail'] | null>(null);
@@ -201,7 +209,17 @@
 	const canStatus = $derived(manual.length > 0 && !ended);
 </script>
 
+{#snippet represent()}
+	{#if member.organization_id && onMemberPage}
+		{m.ms_representative({ name: member.representative_name ?? '' })}
+	{:else if member.organization_id}
+		{m.ms_represents()}
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- memberPage viene da resolve() -->
+		<a class="text-primary underline-offset-4 hover:underline" href={memberPage}>{member.name}</a>
+	{/if}
+{/snippet}
 <PageSection
+	description={member.organization_id ? represent : undefined}
 	title={`${member.type_name ?? m.members_title()} · ${m.members_number()} ${member.member_number}`}
 >
 	{#snippet action()}
@@ -358,7 +376,7 @@
 											<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
 											<a
 												class="text-primary underline-offset-4 hover:underline"
-												href={`${resolve('/(app)/persone/[id]', { id: member.person_id })}?sezione=pagamenti`}
+												href={`${memberPage}?sezione=pagamenti`}
 											>
 												{m.ms_see_payments()}
 											</a>
@@ -540,7 +558,7 @@
 	submitLabel={m.ms_go_payments()}
 	onsubmit={() =>
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione
-		goto(`${resolve('/(app)/persone/[id]', { id: member.person_id })}?sezione=pagamenti`)}
+		goto(`${memberPage}?sezione=pagamenti`)}
 />
 
 <ConfirmDialog bind:confirmation />

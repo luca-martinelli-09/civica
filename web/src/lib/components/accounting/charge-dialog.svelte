@@ -9,7 +9,16 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Addebito fatto a mano a una persona: quella data, o una da cercare in anagrafica. */
-	let { open = $bindable(false), person }: { open?: boolean; person?: string } = $props();
+	let {
+		open = $bindable(false),
+		person,
+		organization = false
+	}: {
+		open?: boolean;
+		/** Il soggetto già scelto: una persona, o un'organizzazione con `organization`. */
+		person?: string;
+		organization?: boolean;
+	} = $props();
 
 	let entities = $state<{ id: string; name: string }[]>([]);
 	let revenueItems = $state<ChoiceItem[]>([]);
@@ -55,7 +64,7 @@
 	function save() {
 		const who = person ?? picked?.id;
 		if (!who) throw new UserError(m.charge_pick_person());
-		return api(`/persons/${who}/charges`, {
+		return api(organization ? `/organizations/${who}/charges` : `/persons/${who}/charges`, {
 			method: 'POST',
 			body: {
 				legal_entity_id: manual.entity,

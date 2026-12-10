@@ -15,16 +15,21 @@
 	import ActivityCard from '#lib/components/party/activity-card.svelte';
 	import DocumentsHistory from '#lib/components/party/documents-history.svelte';
 	import RelationsCard from './relations-card.svelte';
+	import ChargesCard from '#lib/components/party/charges-card.svelte';
+	import MembershipCard from '#lib/components/party/membership-card.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const o = $derived(data.organization);
-	const tabs = [
+	// tesseramento solo per un ente socio (o che lo è stato)
+	const tabs = $derived([
 		{ id: 'panoramica', label: m.person_tab_overview() },
+		...(data.members.length > 0 ? [{ id: 'tesseramento', label: m.person_tab_membership() }] : []),
+		{ id: 'pagamenti', label: m.person_tab_payments() },
 		{ id: 'fatture', label: m.orgs_invoices() },
 		{ id: 'attivita', label: m.org_tab_activity() },
 		{ id: 'registro', label: m.party_tab_changes() }
-	];
+	]);
 	const tab = $derived(
 		tabs.find((t) => t.id === page.url.searchParams.get('sezione'))?.id ?? 'panoramica'
 	);
@@ -104,6 +109,23 @@
 			</Card.Content>
 		</Card.Root>
 		<RelationsCard organization={o} relations={data.relations} />
+	{:else if tab === 'tesseramento'}
+		{#each data.members as member (member.id)}
+			<div class="col-span-full flex flex-col gap-6">
+				<MembershipCard {member} types={data.types} />
+			</div>
+		{/each}
+	{:else if tab === 'pagamenti'}
+		<div class="col-span-full">
+			<ChargesCard
+				person={o.id ?? ''}
+				organization
+				charges={data.charges}
+				payments={data.payments}
+				credit={[]}
+				payers={[{ id: o.id ?? '', name: o.name }]}
+			/>
+		</div>
 	{:else if tab === 'fatture'}
 		<div class="col-span-full"><DocumentsHistory party={o.id ?? ''} /></div>
 	{:else if tab === 'registro'}

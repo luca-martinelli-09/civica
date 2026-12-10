@@ -27,15 +27,20 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
-	/** Addebiti della persona con le rate, quanto è pagato, e gli incassi registrati. */
+	/** Addebiti della persona (o dell'organizzazione) con le rate, quanto è pagato, e gli incassi
+	 * registrati. */
 	let {
 		person,
+		organization = false,
 		charges,
 		payments,
 		credit,
 		payers
 	}: {
+		/** L'id del soggetto: la persona, o l'organizzazione con `organization`. */
 		person: string;
+		/** Un ente (socio, cliente): paga da sé, senza credito, pagamento online né erogazioni. */
+		organization?: boolean;
 		charges: Schemas['Charge'][];
 		payments: Schemas['PersonPayment'][];
 		credit: Schemas['Credit'][];
@@ -331,6 +336,9 @@
 	// voucher: la quota la paga un'organizzazione (Comune, Regione), senza ricevuta alla famiglia
 	let voucherOrg = $state<ComboItem | null>(null);
 
+	// l'ente paga da sé (ma può pagare anche una persona per lui)
+	const entityPays = $derived(organization && form.payer === person);
+
 	// pagamento online: nasce in attesa, il link va a chi paga
 	let link = $state<Schemas['Checkout'] | null>(null);
 	const save = () =>
@@ -346,8 +354,9 @@
 			: api('/payments', {
 					method: 'POST',
 					body: {
-						payer_person_id: form.method === 'voucher' ? null : form.payer,
-						payer_organization_id: form.method === 'voucher' ? (voucherOrg?.value ?? null) : null,
+						payer_person_id: form.method === 'voucher' || entityPays ? null : form.payer,
+						payer_organization_id:
+							form.method === 'voucher' ? (voucherOrg?.value ?? null) : entityPays ? person : null,
 						method: form.method,
 						amount_cents: Math.round(form.euros * 100),
 						received_on: form.on,
@@ -547,23 +556,25 @@
 				<PlusIcon data-icon="inline-start" />
 				{m.charge_manual_new()}
 			</Button>
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button {...props} size="icon-sm" variant="outline" aria-label={m.pay_more()}>
-							<EllipsisIcon />
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end">
-					<DropdownMenu.Item onSelect={startDonation}>{m.donation_new()}</DropdownMenu.Item>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+			{#if !organization}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button {...props} size="icon-sm" variant="outline" aria-label={m.pay_more()}>
+								<EllipsisIcon />
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end">
+						<DropdownMenu.Item onSelect={startDonation}>{m.donation_new()}</DropdownMenu.Item>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			{/if}
 		</div>
 	</div>
 
 	{#if charges.length > 0}
-		<dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+		<dl class={['grid grid-cols-2 gap-3', organization ? 'sm:grid-cols-3' : 'sm:grid-cols-4']}>
 			<div class="rounded-xl border bg-card p-3">
 				<dt class="text-xs text-muted-foreground">{m.pay_sum_total()}</dt>
 				<dd class="text-lg font-semibold tabular-nums">{money(totals.amount)}</dd>
@@ -587,10 +598,12 @@
 					</dd>
 				{/if}
 			</div>
-			<div class="rounded-xl border bg-card p-3">
-				<dt class="text-xs text-muted-foreground">{m.pay_sum_credit()}</dt>
-				<dd class="text-lg font-semibold tabular-nums">{money(creditTotal)}</dd>
-			</div>
+			{#if !organization}
+				<div class="rounded-xl border bg-card p-3">
+					<dt class="text-xs text-muted-foreground">{m.pay_sum_credit()}</dt>
+					<dd class="text-lg font-semibold tabular-nums">{money(creditTotal)}</dd>
+				</div>
+			{/if}
 		</dl>
 	{/if}
 
@@ -862,7 +875,7 @@
 	{/if}
 </section>
 
-<ChargeDialog bind:open={chargeOpen} {person} />
+<ChargeDialog bind:open={chargeOpen} {person} {organization} />
 
 <FormDialog
 	bind:open={cancelOpen}
@@ -960,10 +973,17 @@
 				<Field.FieldLabel for="pay-method">{m.payments_method()}</Field.FieldLabel>
 				<Choice
 					id="pay-method"
-					items={[
-						...Object.entries(methods).map(([code, label]) => ({ value: code, label: label() })),
-						{ value: 'online', label: m.payment_method_online() }
-					]}
+					items={organization
+						? Object.entries(methods)
+								.filter(([code]) => code !== 'credit')
+								.map(([code, label]) => ({ value: code, label: label() }))
+						: [
+								...Object.entries(methods).map(([code, label]) => ({
+									value: code,
+									label: label()
+								})),
+								{ value: 'online', label: m.payment_method_online() }
+							]}
 					bind:value={form.method}
 				/>
 			</Field.Field>
