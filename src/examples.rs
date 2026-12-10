@@ -18,7 +18,7 @@ pub const EXAMPLES: [(&str, &str, &str, &str); 4] = [
         "esempio-sport",
         "Polisportiva Lago Blu ASD",
         "sport",
-        "93012340231",
+        "93012340233",
     ),
     (
         "esempio-banda",
@@ -30,13 +30,13 @@ pub const EXAMPLES: [(&str, &str, &str, &str); 4] = [
         "esempio-aps",
         "Pro Loco Colle Alto APS",
         "aps",
-        "93012360233",
+        "93012360231",
     ),
     (
         "esempio-oratorio",
         "Oratorio San Luca",
         "oratorio",
-        "93012370234",
+        "93012370230",
     ),
 ];
 
