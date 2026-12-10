@@ -1,11 +1,11 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -139,15 +139,12 @@
 		});
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.offer_types_title()}</h2></Card.Title>
-		<Card.Description>
-			{types.length === 0 ? m.offer_types_empty() : m.offer_types_description()}
-		</Card.Description>
-	</Card.Header>
+<PageSection title={m.offer_types_title()}>
+	{#snippet description()}{types.length === 0
+			? m.offer_types_empty()
+			: m.offer_types_description()}{/snippet}
 	{#if types.length > 0}
-		<Card.Content>
+		<div>
 			<ul class="flex flex-col divide-y rounded-md border">
 				{#each types as t (t.id)}
 					<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!t.active}>
@@ -174,15 +171,15 @@
 					</li>
 				{/each}
 			</ul>
-		</Card.Content>
+		</div>
 	{/if}
-	<Card.Footer>
+	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="outline" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
 			{m.offer_types_new()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog bind:open title={editing ? form.name : m.offer_types_new()} onsubmit={save}>
 	<Field.FieldGroup>

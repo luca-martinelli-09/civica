@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { shown } from '#lib/modules.js';
 	import { invalidateAll } from '$app/navigation';
@@ -14,7 +15,6 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -129,132 +129,100 @@
 	{/if}
 </nav>
 
-<div class="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+<div class="grid items-start gap-x-10 gap-y-6 lg:grid-cols-2 2xl:grid-cols-3">
 	{#each home.widgets as w (w)}
 		{#if w === 'lessons'}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title><h2>{m.home_widget_lessons()}</h2></Card.Title>
-				</Card.Header>
-				<Card.Content>
-					{#if home.lessons.length === 0}
-						<p class="text-sm text-muted-foreground">{m.home_no_lessons()}</p>
-					{:else}
-						<ul class="flex flex-col divide-y">
-							{#each home.lessons as l (l.id)}
+			<PageSection title={m.home_widget_lessons()}>
+				{#if home.lessons.length === 0}
+					<p class="text-sm text-muted-foreground">{m.home_no_lessons()}</p>
+				{:else}
+					<ul class="flex flex-col divide-y">
+						{#each home.lessons as l (l.id)}
+							<li>
+								<a
+									href={resolve('/(app)/registro/[id]', { id: l.id })}
+									class="flex min-h-12 items-center gap-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring"
+								>
+									<span class="w-24 tabular-nums">{time(l.starts_at)}–{time(l.ends_at)}</span>
+									<span class="flex-1">
+										<span class="block font-medium">{l.offer_name}</span>
+										{#if l.space_name}<span class="text-muted-foreground">{l.space_name}</span>{/if}
+									</span>
+									<Badge variant={l.state ? 'secondary' : 'outline'}>
+										{l.state_label ?? m.home_to_record()}
+									</Badge>
+									<ChevronRightIcon class="text-muted-foreground" />
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</PageSection>
+		{:else if w === 'todos'}
+			<PageSection title={m.home_widget_todos()}>
+				{#if home.todos.length === 0}
+					<p class="text-sm text-muted-foreground">{m.home_nothing_to_do()}</p>
+				{:else}
+					<ul class="-my-2 flex flex-col divide-y">
+						{#each home.todos as t (t.code)}
+							{@const todo = todos[t.code]}
+							{#if todo}
 								<li>
 									<a
-										href={resolve('/(app)/registro/[id]', { id: l.id })}
-										class="flex min-h-12 items-center gap-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring"
+										href={resolve(todo.route)}
+										class="flex min-h-10 items-center gap-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring"
 									>
-										<span class="w-24 tabular-nums">{time(l.starts_at)}–{time(l.ends_at)}</span>
-										<span class="flex-1">
-											<span class="block font-medium">{l.offer_name}</span>
-											{#if l.space_name}<span class="text-muted-foreground">{l.space_name}</span
-												>{/if}
-										</span>
-										<Badge variant={l.state ? 'secondary' : 'outline'}>
-											{l.state_label ?? m.home_to_record()}
-										</Badge>
+										<span class="flex-1">{todo.label({ count: t.count })}</span>
+										<Badge>{t.count}</Badge>
 										<ChevronRightIcon class="text-muted-foreground" />
 									</a>
 								</li>
-							{/each}
-						</ul>
-					{/if}
-				</Card.Content>
-			</Card.Root>
-		{:else if w === 'todos'}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title><h2>{m.home_widget_todos()}</h2></Card.Title>
-				</Card.Header>
-				<Card.Content>
-					{#if home.todos.length === 0}
-						<p class="text-sm text-muted-foreground">{m.home_nothing_to_do()}</p>
-					{:else}
-						<ul class="-my-2 flex flex-col divide-y">
-							{#each home.todos as t (t.code)}
-								{@const todo = todos[t.code]}
-								{#if todo}
-									<li>
-										<a
-											href={resolve(todo.route)}
-											class="flex min-h-10 items-center gap-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring"
-										>
-											<span class="flex-1">{todo.label({ count: t.count })}</span>
-											<Badge>{t.count}</Badge>
-											<ChevronRightIcon class="text-muted-foreground" />
-										</a>
-									</li>
-								{/if}
-							{/each}
-						</ul>
-					{/if}
-				</Card.Content>
-			</Card.Root>
+							{/if}
+						{/each}
+					</ul>
+				{/if}
+			</PageSection>
 		{:else if w === 'payments_today' && home.payments_today}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title><h2>{m.home_widget_payments()}</h2></Card.Title>
-					<Card.Description>
-						{m.home_payments_count({ count: home.payments_today.count })}
-					</Card.Description>
+			{@const pay = home.payments_today}
+			<PageSection title={m.home_widget_payments()}>
+				{#snippet description()}{m.home_payments_count({ count: pay.count })}{/snippet}
+				{#snippet action()}
 					{#if shown('/(app)/cassa', data.me.hidden_modules)}
-						<Card.Action>
-							<Button size="sm" variant="ghost" href={resolve('/(app)/cassa')}
-								>{m.nav_cash()}</Button
-							>
-						</Card.Action>
+						<Button size="sm" variant="ghost" href={resolve('/(app)/cassa')}>{m.nav_cash()}</Button>
 					{/if}
-				</Card.Header>
-				<Card.Content>
-					<span class="text-3xl font-[650] tabular-nums"
-						>{money(home.payments_today.total_cents)}</span
-					>
-				</Card.Content>
-			</Card.Root>
+				{/snippet}
+				<span class="text-3xl font-[650] tabular-nums">{money(pay.total_cents)}</span>
+			</PageSection>
 		{:else if w === 'portal'}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title><h2>{m.home_widget_portal()}</h2></Card.Title>
-					<Card.Description>{m.home_portal_hint({ count: home.family })}</Card.Description>
-					<Card.Action>
-						<Button size="sm" variant="outline" href={resolve('/portale')}
-							>{m.home_open_portal()}</Button
-						>
-					</Card.Action>
-				</Card.Header>
-			</Card.Root>
+			<PageSection title={m.home_widget_portal()}>
+				{#snippet description()}{m.home_portal_hint({ count: home.family })}{/snippet}
+				{#snippet action()}<Button size="sm" variant="outline" href={resolve('/portale')}
+						>{m.home_open_portal()}</Button
+					>{/snippet}
+			</PageSection>
 		{/if}
 	{/each}
 
 	{#if data.tasks.some((t) => t.overdue || t.category === 'waiting')}
 		{@const late = data.tasks.filter((t) => t.overdue)}
 		{@const waiting = data.tasks.filter((t) => !t.overdue && t.category === 'waiting')}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title><h2>{m.nav_my_tasks()}</h2></Card.Title>
-				<Card.Description>
-					{m.home_tasks_summary({ overdue: late.length, waiting: waiting.length })}
-				</Card.Description>
-				<Card.Action>
-					<Button size="sm" variant="ghost" href={resolve('/(app)/cose-da-fare')}>
-						{m.home_tasks_open()}
-					</Button>
-				</Card.Action>
-			</Card.Header>
-			<Card.Content>
-				<ul class="flex flex-col divide-y">
-					{#each [...late, ...waiting].slice(0, 5) as t (t.id)}
-						<li class="flex min-h-12 items-center gap-3 py-2 text-sm">
-							<span class="flex-1 font-medium">{t.title}</span>
-							<Badge variant={t.overdue ? 'destructive' : 'outline'}>{t.status_name}</Badge>
-						</li>
-					{/each}
-				</ul>
-			</Card.Content>
-		</Card.Root>
+		<PageSection title={m.nav_my_tasks()}>
+			{#snippet description()}{m.home_tasks_summary({
+					overdue: late.length,
+					waiting: waiting.length
+				})}{/snippet}
+			{#snippet action()}<Button size="sm" variant="ghost" href={resolve('/(app)/cose-da-fare')}>
+					{m.home_tasks_open()}
+				</Button>{/snippet}
+			<ul class="flex flex-col divide-y">
+				{#each [...late, ...waiting].slice(0, 5) as t (t.id)}
+					<li class="flex min-h-12 items-center gap-3 py-2 text-sm">
+						<span class="flex-1 font-medium">{t.title}</span>
+						<Badge variant={t.overdue ? 'destructive' : 'outline'}>{t.status_name}</Badge>
+					</li>
+				{/each}
+			</ul>
+		</PageSection>
 	{/if}
 </div>
 

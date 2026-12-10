@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -8,7 +9,6 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -99,12 +99,9 @@
 	let ask = $state<Confirmation | null>(null);
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.schedules_title()}</h2></Card.Title>
-		<Card.Description>{m.schedules_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
+<PageSection title={m.schedules_title()}>
+	{#snippet description()}{m.schedules_description()}{/snippet}
+	<div class="flex flex-col gap-3">
 		{#if schedules.length === 0}
 			<p class="text-sm text-muted-foreground">{m.schedules_empty()}</p>
 		{:else}
@@ -146,8 +143,8 @@
 			{/if}
 		{/if}
 		{#if error}<ErrorAlert message={error} />{/if}
-	</Card.Content>
-	<Card.Footer class="flex flex-wrap gap-2">
+	</div>
+	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="outline" onclick={add}>
 			<PlusIcon data-icon="inline-start" />
 			{m.schedules_new()}
@@ -155,8 +152,8 @@
 		<Button variant="ghost" disabled={busy || schedules.length === 0} onclick={generate}>
 			{m.schedules_generate()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog bind:open title={m.schedules_new()} onsubmit={save}>
 	<Field.FieldGroup>

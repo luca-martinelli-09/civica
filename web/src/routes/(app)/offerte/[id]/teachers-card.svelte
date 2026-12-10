@@ -1,11 +1,11 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
@@ -37,12 +37,9 @@
 	});
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.teachers_title()}</h2></Card.Title>
-		<Card.Description>{m.teachers_hint()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
+<PageSection title={m.teachers_title()}>
+	{#snippet description()}{m.teachers_hint()}{/snippet}
+	<div class="flex flex-col gap-3">
 		{#if error}<ErrorAlert message={error} />{/if}
 		{#if teachers.length}
 			<ul class="flex flex-col divide-y rounded-md border">
@@ -63,5 +60,5 @@
 			</ul>
 		{/if}
 		<PersonPicker id="teacher-add" label={m.teachers_add()} bind:person={picked} />
-	</Card.Content>
-</Card.Root>
+	</div>
+</PageSection>

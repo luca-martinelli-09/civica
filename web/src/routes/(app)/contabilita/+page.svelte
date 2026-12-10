@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
@@ -9,7 +10,6 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -248,28 +248,24 @@
 
 <AccountsCard accounts={data.accounts} entities={data.entities} />
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.ledger_movements()}</h2></Card.Title>
-		<Card.Description>
-			{m.ledger_totals({ in: money(totals.in), out: money(totals.out) })}
-		</Card.Description>
-		<Card.Action>
-			<ExportLink
-				list="movements"
-				params={{
-					from: data.filters.from,
-					to: data.filters.to,
-					cash_account_id: data.filters.account,
-					tag_id: data.filters.tag,
-					cost_center_id: data.filters.center,
-					source: data.filters.source,
-					q: data.filters.q
-				}}
-			/>
-		</Card.Action>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-4">
+<PageSection title={m.ledger_movements()}>
+	{#snippet description()}{m.ledger_totals({
+			in: money(totals.in),
+			out: money(totals.out)
+		})}{/snippet}
+	{#snippet action()}<ExportLink
+			list="movements"
+			params={{
+				from: data.filters.from,
+				to: data.filters.to,
+				cash_account_id: data.filters.account,
+				tag_id: data.filters.tag,
+				cost_center_id: data.filters.center,
+				source: data.filters.source,
+				q: data.filters.q
+			}}
+		/>{/snippet}
+	<div class="flex flex-col gap-4">
 		<div class={cn('grid gap-3 sm:grid-cols-4', advanced ? 'lg:grid-cols-8' : 'lg:grid-cols-7')}>
 			<Field.Field>
 				<Field.FieldLabel for="f-from">{m.ledger_from()}</Field.FieldLabel>
@@ -382,98 +378,100 @@
 		{#if data.movements.length === 0}
 			<p class="text-sm text-muted-foreground">{m.ledger_no_movements()}</p>
 		{:else}
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head class="w-10">
-							<Checkbox
-								aria-label={m.ledger_select_all()}
-								checked={selected.length > 0 && selected.length >= data.movements.length}
-								onCheckedChange={(on) => (selected = on ? data.movements.map(key) : [])}
-							/>
-						</Table.Head>
-						<Table.Head>{m.ledger_date()}</Table.Head>
-						<Table.Head>{m.ledger_account()}</Table.Head>
-						<Table.Head>{m.ledger_what()}</Table.Head>
-						<Table.Head>{m.ledger_classification()}</Table.Head>
-						<Table.Head class="text-right">{m.ledger_amount()}</Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each data.movements as mv, i (`${key(mv)}:${i}`)}
+			<div class="overflow-hidden rounded-xl border bg-card">
+				<Table.Root>
+					<Table.Header>
 						<Table.Row>
-							<Table.Cell>
+							<Table.Head class="w-10">
 								<Checkbox
-									aria-label={m.ledger_select()}
-									checked={selected.includes(key(mv))}
-									onCheckedChange={(on) =>
-										(selected = on
-											? [...selected, key(mv)]
-											: selected.filter((k) => k !== key(mv)))}
+									aria-label={m.ledger_select_all()}
+									checked={selected.length > 0 && selected.length >= data.movements.length}
+									onCheckedChange={(on) => (selected = on ? data.movements.map(key) : [])}
 								/>
-							</Table.Cell>
-							<Table.Cell class="tabular-nums">{day(mv.day)}</Table.Cell>
-							<Table.Cell>
-								{#if mv.cash_account_name}{mv.cash_account_name}{:else}<Badge variant="outline"
-										>{m.ledger_no_account()}</Badge
-									>{/if}
-								{#if mv.method}<span class="block text-xs text-muted-foreground"
-										>{methods[mv.method]?.() ?? mv.method}</span
-									>{/if}
-							</Table.Cell>
-							<Table.Cell>
-								{#if mv.person_id}
-									<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
-									<a
-										class="block underline-offset-4 hover:underline"
-										href={`${resolve('/(app)/persone/[id]', { id: mv.person_id })}?sezione=pagamenti`}
-										>{mv.counterpart ?? sources[mv.source]?.()}</a
-									>
-								{:else}
-									<span class="block">{mv.counterpart ?? sources[mv.source]?.()}</span>
-								{/if}
-								<span class="text-muted-foreground">
-									{[
-										mv.counterpart ? sources[mv.source]?.() : null,
-										mv.description,
-										mv.nature,
-										mv.sections
-									]
-										.filter(Boolean)
-										.join(' · ')}
-								</span>
-								{#if attached.has(mv.source_id)}
-									<Button
-										size="sm"
-										variant="link"
-										class="h-auto px-1"
-										href={`/api/expenses/${mv.source_id}/attachment`}
-										download
-									>
-										{m.ledger_receipt()}
-									</Button>
-								{/if}
-							</Table.Cell>
-							<Table.Cell>
-								<div class="flex flex-wrap gap-1">
-									{#if mv.cost_center_name}<Badge variant="secondary">{mv.cost_center_name}</Badge
-										>{/if}
-									{#each mv.tags as t (t)}<Badge variant="outline">{t}</Badge>{/each}
-								</div>
-							</Table.Cell>
-							<Table.Cell
-								class={cn(
-									'text-right tabular-nums',
-									mv.transfer && 'text-muted-foreground',
-									!mv.transfer && mv.amount_cents < 0 && 'text-destructive'
-								)}
-							>
-								{money(mv.amount_cents)}
-							</Table.Cell>
+							</Table.Head>
+							<Table.Head>{m.ledger_date()}</Table.Head>
+							<Table.Head>{m.ledger_account()}</Table.Head>
+							<Table.Head>{m.ledger_what()}</Table.Head>
+							<Table.Head>{m.ledger_classification()}</Table.Head>
+							<Table.Head class="text-right">{m.ledger_amount()}</Table.Head>
 						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
+					</Table.Header>
+					<Table.Body>
+						{#each data.movements as mv, i (`${key(mv)}:${i}`)}
+							<Table.Row>
+								<Table.Cell>
+									<Checkbox
+										aria-label={m.ledger_select()}
+										checked={selected.includes(key(mv))}
+										onCheckedChange={(on) =>
+											(selected = on
+												? [...selected, key(mv)]
+												: selected.filter((k) => k !== key(mv)))}
+									/>
+								</Table.Cell>
+								<Table.Cell class="tabular-nums">{day(mv.day)}</Table.Cell>
+								<Table.Cell>
+									{#if mv.cash_account_name}{mv.cash_account_name}{:else}<Badge variant="outline"
+											>{m.ledger_no_account()}</Badge
+										>{/if}
+									{#if mv.method}<span class="block text-xs text-muted-foreground"
+											>{methods[mv.method]?.() ?? mv.method}</span
+										>{/if}
+								</Table.Cell>
+								<Table.Cell>
+									{#if mv.person_id}
+										<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
+										<a
+											class="block underline-offset-4 hover:underline"
+											href={`${resolve('/(app)/persone/[id]', { id: mv.person_id })}?sezione=pagamenti`}
+											>{mv.counterpart ?? sources[mv.source]?.()}</a
+										>
+									{:else}
+										<span class="block">{mv.counterpart ?? sources[mv.source]?.()}</span>
+									{/if}
+									<span class="text-muted-foreground">
+										{[
+											mv.counterpart ? sources[mv.source]?.() : null,
+											mv.description,
+											mv.nature,
+											mv.sections
+										]
+											.filter(Boolean)
+											.join(' · ')}
+									</span>
+									{#if attached.has(mv.source_id)}
+										<Button
+											size="sm"
+											variant="link"
+											class="h-auto px-1"
+											href={`/api/expenses/${mv.source_id}/attachment`}
+											download
+										>
+											{m.ledger_receipt()}
+										</Button>
+									{/if}
+								</Table.Cell>
+								<Table.Cell>
+									<div class="flex flex-wrap gap-1">
+										{#if mv.cost_center_name}<Badge variant="secondary">{mv.cost_center_name}</Badge
+											>{/if}
+										{#each mv.tags as t (t)}<Badge variant="outline">{t}</Badge>{/each}
+									</div>
+								</Table.Cell>
+								<Table.Cell
+									class={cn(
+										'text-right tabular-nums',
+										mv.transfer && 'text-muted-foreground',
+										!mv.transfer && mv.amount_cents < 0 && 'text-destructive'
+									)}
+								>
+									{money(mv.amount_cents)}
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</Table.Root>
+			</div>
 		{/if}
 		<SelectionBar
 			count={new Set(selected).size}
@@ -526,8 +524,8 @@
 				</Button>
 			{/if}
 		</SelectionBar>
-	</Card.Content>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog
 	bind:open={transferOpen}

@@ -1,9 +1,9 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,12 +26,9 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.family_signup_title()}</h2></Card.Title>
-		<Card.Description>{m.family_signup_hint()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
+<PageSection title={m.family_signup_title()}>
+	{#snippet description()}{m.family_signup_hint()}{/snippet}
+	<div class="flex flex-col gap-3">
 		{#if error}<ErrorAlert message={error} />{/if}
 		<Field.Field orientation="horizontal">
 			<Switch id="family-signup" checked={enabled} onCheckedChange={change} />
@@ -45,5 +42,5 @@
 				>
 			</p>
 		{/if}
-	</Card.Content>
-</Card.Root>
+	</div>
+</PageSection>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -7,7 +8,6 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -124,60 +124,55 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.org_entities()}</h2></Card.Title>
-		<Card.Description>{m.org_entities_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content>
-		{#if structure.legal_entities.length === 0}
-			<p class="text-sm text-muted-foreground">{m.org_entities_empty()}</p>
-		{:else}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each structure.legal_entities as entity (entity.id)}
-					<li class="flex items-center gap-3 px-3 py-2">
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="truncate font-medium">{entity.name}</span>
-							<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-								<Badge variant="secondary">{formName(entity.legal_form)}</Badge>
-								{#if entity.ets_branch}<Badge variant="outline">{m.org_ets_branch()}</Badge>{/if}
-								{#each entity.registrations as r (r.registry + r.number)}
-									<Badge variant="outline">{registryName(r.registry)} {r.number}</Badge>
-								{/each}
-								<span class="font-mono">{entity.tax_code}</span>
-								{#if entity.stripe_charges_enabled}
-									<Badge variant="outline">{m.org_stripe_ready()}</Badge>
-								{/if}
-							</div>
+<PageSection title={m.org_entities()}>
+	{#snippet description()}{m.org_entities_description()}{/snippet}
+	{#if structure.legal_entities.length === 0}
+		<p class="text-sm text-muted-foreground">{m.org_entities_empty()}</p>
+	{:else}
+		<ul class="flex flex-col divide-y rounded-md border">
+			{#each structure.legal_entities as entity (entity.id)}
+				<li class="flex items-center gap-3 px-3 py-2">
+					<div class="flex min-w-0 flex-1 flex-col gap-1">
+						<span class="truncate font-medium">{entity.name}</span>
+						<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+							<Badge variant="secondary">{formName(entity.legal_form)}</Badge>
+							{#if entity.ets_branch}<Badge variant="outline">{m.org_ets_branch()}</Badge>{/if}
+							{#each entity.registrations as r (r.registry + r.number)}
+								<Badge variant="outline">{registryName(r.registry)} {r.number}</Badge>
+							{/each}
+							<span class="font-mono">{entity.tax_code}</span>
+							{#if entity.stripe_charges_enabled}
+								<Badge variant="outline">{m.org_stripe_ready()}</Badge>
+							{/if}
 						</div>
-						{#if !entity.stripe_charges_enabled}
-							<Button variant="outline" size="sm" onclick={() => connectStripe(entity.id)}>
-								{entity.stripe_charges_enabled === false
-									? m.org_stripe_resume()
-									: m.org_stripe_connect()}
-							</Button>
-						{/if}
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.org_edit({ name: entity.name })}
-							onclick={() => edit(entity)}
-						>
-							<PencilIcon />
+					</div>
+					{#if !entity.stripe_charges_enabled}
+						<Button variant="outline" size="sm" onclick={() => connectStripe(entity.id)}>
+							{entity.stripe_charges_enabled === false
+								? m.org_stripe_resume()
+								: m.org_stripe_connect()}
 						</Button>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-		{#if stripeError}<ErrorAlert message={stripeError} />{/if}
-	</Card.Content>
-	<Card.Footer>
+					{/if}
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={m.org_edit({ name: entity.name })}
+						onclick={() => edit(entity)}
+					>
+						<PencilIcon />
+					</Button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	{#if stripeError}<ErrorAlert message={stripeError} />{/if}
+	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="outline" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
 			{m.org_entity_new()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog bind:open title={editing ? form.name : m.org_entity_new()} onsubmit={save}>
 	<Field.FieldGroup>

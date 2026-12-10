@@ -1,6 +1,6 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import type { Schemas } from '#lib/api.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import StatusesEditor from '../../progetti/[id]/statuses-editor.svelte';
 
@@ -8,12 +8,7 @@
 	let { statuses }: { statuses: Schemas['Status'][] } = $props();
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.tasks_statuses_title()}</h2></Card.Title>
-		<Card.Description>{m.tasks_statuses_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content>
-		<StatusesEditor path="/task-statuses" {statuses} />
-	</Card.Content>
-</Card.Root>
+<PageSection title={m.tasks_statuses_title()}>
+	{#snippet description()}{m.tasks_statuses_description()}{/snippet}
+	<StatusesEditor path="/task-statuses" {statuses} />
+</PageSection>

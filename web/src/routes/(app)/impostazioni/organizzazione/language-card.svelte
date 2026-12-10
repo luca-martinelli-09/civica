@@ -1,8 +1,8 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { languageNames } from '#lib/language.js';
@@ -27,12 +27,9 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.lang_title()}</h2></Card.Title>
-		<Card.Description>{m.lang_hint()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
+<PageSection title={m.lang_title()}>
+	{#snippet description()}{m.lang_hint()}{/snippet}
+	<div class="flex flex-col gap-3">
 		{#if error}<ErrorAlert message={error} />{/if}
 		<Field.Field class="max-w-xs">
 			<Field.FieldLabel for="tenant-locale">{m.lang_default()}</Field.FieldLabel>
@@ -46,5 +43,5 @@
 				onchange={(v) => change(v)}
 			/>
 		</Field.Field>
-	</Card.Content>
-</Card.Root>
+	</div>
+</PageSection>

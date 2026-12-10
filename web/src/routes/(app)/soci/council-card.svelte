@@ -1,9 +1,9 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -67,12 +67,9 @@
 </script>
 
 {#if toRatify.length > 0}
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.ratify_title()}</h2></Card.Title>
-			<Card.Description>{m.ratify_description()}</Card.Description>
-		</Card.Header>
-		<Card.Content class="flex flex-col gap-3">
+	<PageSection title={m.ratify_title()}>
+		{#snippet description()}{m.ratify_description()}{/snippet}
+		<div class="flex flex-col gap-3">
 			<ul class="flex flex-col divide-y rounded-md border">
 				{#each toRatify as s (s.id)}
 					<li class="flex items-center gap-3 px-3 py-2">
@@ -101,50 +98,42 @@
 				</Field.Field>
 			</div>
 			{#if error}<ErrorAlert message={error} />{/if}
-		</Card.Content>
-		<Card.Footer>
+		</div>
+		<div class="flex flex-wrap items-center gap-2">
 			<Button disabled={selected.length === 0 || !ref.trim()} onclick={ratify}>
 				{m.ratify_submit()}
 			</Button>
-		</Card.Footer>
-	</Card.Root>
+		</div>
+	</PageSection>
 {/if}
 
 {#if lapsing.length > 0}
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.lapsing_title()}</h2></Card.Title>
-			<Card.Description>{m.lapsing_description()}</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each lapsing as s (s.id)}
-					<li>
-						<button
-							type="button"
-							class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted"
-							onclick={() => onopen(s.id)}
-						>
-							<span class="flex-1">{s.member_number} · {s.last_name} {s.first_name}</span>
-							<span class="text-muted-foreground">
-								{s.status_label ?? s.status_code} · {m.members_covered()}
-								{date(s.covered_until)}
-							</span>
-						</button>
-					</li>
-				{/each}
-			</ul>
-		</Card.Content>
-	</Card.Root>
+	<PageSection title={m.lapsing_title()}>
+		{#snippet description()}{m.lapsing_description()}{/snippet}
+		<ul class="flex flex-col divide-y rounded-md border">
+			{#each lapsing as s (s.id)}
+				<li>
+					<button
+						type="button"
+						class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted"
+						onclick={() => onopen(s.id)}
+					>
+						<span class="flex-1">{s.member_number} · {s.last_name} {s.first_name}</span>
+						<span class="text-muted-foreground">
+							{s.status_label ?? s.status_code} · {m.members_covered()}
+							{date(s.covered_until)}
+						</span>
+					</button>
+				</li>
+			{/each}
+		</ul>
+	</PageSection>
 {/if}
 
 {#if comingOfAge.length > 0}
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.coming_title()}</h2></Card.Title>
-			<Card.Description>{m.coming_description()}</Card.Description>
-		</Card.Header>
-		<Card.Content class="flex flex-col gap-3">
+	<PageSection title={m.coming_title()}>
+		{#snippet description()}{m.coming_description()}{/snippet}
+		<div class="flex flex-col gap-3">
 			{#if error}<ErrorAlert message={error} />{/if}
 			<ul class="flex flex-col divide-y rounded-md border">
 				{#each comingOfAge as c (c.membership_id)}
@@ -166,6 +155,6 @@
 					</li>
 				{/each}
 			</ul>
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</PageSection>
 {/if}

@@ -1,10 +1,10 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -31,40 +31,35 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.reltypes_title()}</h2></Card.Title>
-		<Card.Description>{m.reltypes_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content>
-		{#if types.length === 0}
-			<p class="text-sm text-muted-foreground">{m.reltypes_empty()}</p>
-		{:else}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each types as t (t.id)}
-					<li class="flex items-center gap-2 px-3 py-2">
-						<span class="flex-1 font-medium">{t.name}</span>
-						<Badge variant="outline">
-							{t.source === 'organization'
-								? m.reltypes_from_organization()
-								: m.reltypes_from_person()}
-						</Badge>
-						<Badge variant="secondary">
-							{t.target === 'person' ? m.reltypes_to_person() : m.reltypes_to_organization()}
-						</Badge>
-						{#if t.requires_document}<Badge variant="outline">{m.reltypes_document()}</Badge>{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</Card.Content>
-	<Card.Footer>
+<PageSection title={m.reltypes_title()}>
+	{#snippet description()}{m.reltypes_description()}{/snippet}
+	{#if types.length === 0}
+		<p class="text-sm text-muted-foreground">{m.reltypes_empty()}</p>
+	{:else}
+		<ul class="flex flex-col divide-y rounded-md border">
+			{#each types as t (t.id)}
+				<li class="flex items-center gap-2 px-3 py-2">
+					<span class="flex-1 font-medium">{t.name}</span>
+					<Badge variant="outline">
+						{t.source === 'organization'
+							? m.reltypes_from_organization()
+							: m.reltypes_from_person()}
+					</Badge>
+					<Badge variant="secondary">
+						{t.target === 'person' ? m.reltypes_to_person() : m.reltypes_to_organization()}
+					</Badge>
+					{#if t.requires_document}<Badge variant="outline">{m.reltypes_document()}</Badge>{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="outline" onclick={add}>
 			<PlusIcon data-icon="inline-start" />
 			{m.reltypes_new()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog
 	bind:open

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -6,7 +7,6 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -38,23 +38,18 @@
 		});
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.channels_title()}</h2></Card.Title>
-		<Card.Description>{m.channels_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content>
-		<div class="flex flex-wrap gap-1">
-			{#each active as item (item.code)}<Badge variant="outline">{item.label}</Badge>{/each}
-		</div>
-	</Card.Content>
-	<Card.Footer>
+<PageSection title={m.channels_title()}>
+	{#snippet description()}{m.channels_description()}{/snippet}
+	<div class="flex flex-wrap gap-1">
+		{#each active as item (item.code)}<Badge variant="outline">{item.label}</Badge>{/each}
+	</div>
+	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="outline" onclick={edit}>
 			<PencilIcon data-icon="inline-start" />
 			{m.channels_edit()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog bind:open title={m.channels_title()} onsubmit={save}>
 	<Field.FieldGroup>

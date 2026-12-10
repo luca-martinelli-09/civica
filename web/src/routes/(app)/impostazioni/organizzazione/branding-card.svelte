@@ -1,10 +1,10 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -91,13 +91,10 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.brand_title()}</h2></Card.Title>
-		<Card.Description>{m.brand_description()}</Card.Description>
-	</Card.Header>
+<PageSection title={m.brand_title()}>
+	{#snippet description()}{m.brand_description()}{/snippet}
 	{#if branding.length > 0}
-		<Card.Content>
+		<div>
 			<ul class="flex flex-col divide-y rounded-md border">
 				{#each branding as b (b.legal_entity_id)}
 					<li class="flex items-center gap-3 px-3 py-2">
@@ -126,9 +123,9 @@
 					</li>
 				{/each}
 			</ul>
-		</Card.Content>
+		</div>
 	{/if}
-</Card.Root>
+</PageSection>
 
 <FormDialog bind:open title={editing?.name ?? ''} onsubmit={save}>
 	<Field.FieldGroup>

@@ -1,11 +1,11 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -64,49 +64,44 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.reltype_title()}</h2></Card.Title>
-		<Card.Description>{m.reltype_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content>
-		{#if types.length === 0}
-			<p class="text-sm text-muted-foreground">{m.reltype_empty()}</p>
-		{:else}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each types as t (t.id)}
-					<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!t.active}>
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="font-medium">{t.name}</span>
-							<div class="flex flex-wrap gap-1">
-								{#if t.min_age != null}<Badge variant="outline"
-										>{m.reltype_min_age_badge({ age: t.min_age })}</Badge
-									>{/if}
-								{#if t.guardian_consent_under != null}<Badge variant="outline"
-										>{m.reltype_consent_badge({ age: t.guardian_consent_under })}</Badge
-									>{/if}
-							</div>
+<PageSection title={m.reltype_title()}>
+	{#snippet description()}{m.reltype_description()}{/snippet}
+	{#if types.length === 0}
+		<p class="text-sm text-muted-foreground">{m.reltype_empty()}</p>
+	{:else}
+		<ul class="flex flex-col divide-y rounded-md border">
+			{#each types as t (t.id)}
+				<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!t.active}>
+					<div class="flex min-w-0 flex-1 flex-col gap-1">
+						<span class="font-medium">{t.name}</span>
+						<div class="flex flex-wrap gap-1">
+							{#if t.min_age != null}<Badge variant="outline"
+									>{m.reltype_min_age_badge({ age: t.min_age })}</Badge
+								>{/if}
+							{#if t.guardian_consent_under != null}<Badge variant="outline"
+									>{m.reltype_consent_badge({ age: t.guardian_consent_under })}</Badge
+								>{/if}
 						</div>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.org_edit({ name: t.name })}
-							onclick={() => edit(t)}
-						>
-							<PencilIcon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</Card.Content>
-	<Card.Footer>
+					</div>
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={m.org_edit({ name: t.name })}
+						onclick={() => edit(t)}
+					>
+						<PencilIcon />
+					</Button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="outline" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
 			{m.reltype_new()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog bind:open title={editing ? form.name : m.reltype_new()} onsubmit={save}>
 	<Field.FieldGroup>

@@ -1,9 +1,9 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -36,12 +36,9 @@
 		});
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.loan_kit_title()}</h2></Card.Title>
-		<Card.Description>{m.loan_kit_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3 text-sm">
+<PageSection title={m.loan_kit_title()}>
+	{#snippet description()}{m.loan_kit_description()}{/snippet}
+	<div class="flex flex-col gap-3 text-sm">
 		{#if kit.categories.length}
 			<p>{kit.categories.map(name).join(', ')}</p>
 			{#if pending.length}
@@ -62,9 +59,11 @@
 		{:else}
 			<p class="text-muted-foreground">{m.loan_kit_none()}</p>
 		{/if}
-	</Card.Content>
-	<Card.Footer><Button variant="outline" onclick={edit}>{m.tpl_edit()}</Button></Card.Footer>
-</Card.Root>
+	</div>
+	<div class="flex flex-wrap items-center gap-2">
+		<Button variant="outline" onclick={edit}>{m.tpl_edit()}</Button>
+	</div>
+</PageSection>
 
 <FormDialog bind:open title={m.loan_kit_title()} onsubmit={save}>
 	<Field.FieldSet>

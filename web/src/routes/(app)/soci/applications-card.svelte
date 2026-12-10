@@ -1,10 +1,10 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -82,12 +82,9 @@
 	};
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.apps_title()}</h2></Card.Title>
-	</Card.Header>
+<PageSection title={m.apps_title()}>
 	{#if applications.length > 0}
-		<Card.Content>
+		<div>
 			<ul class="flex flex-col divide-y rounded-md border">
 				{#each applications as a (a.id)}
 					<li class="flex flex-wrap items-center gap-3 px-3 py-2">
@@ -112,15 +109,15 @@
 					</li>
 				{/each}
 			</ul>
-		</Card.Content>
+		</div>
 	{/if}
-	<Card.Footer>
+	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="outline" onclick={create} disabled={types.length === 0}>
 			<PlusIcon data-icon="inline-start" />
 			{m.apps_new()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog bind:open={creating} title={m.apps_new()} onsubmit={submit}>
 	<Field.FieldGroup>

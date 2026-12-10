@@ -1,9 +1,9 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,14 +26,11 @@
 		});
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.addons_title()}</h2></Card.Title>
-		<Card.Description>
-			{addons.length ? addons.map((a) => a.name).join(' · ') : m.addons_empty()}
-		</Card.Description>
-	</Card.Header>
-	<Card.Footer>
+<PageSection title={m.addons_title()}>
+	{#snippet description()}{addons.length
+			? addons.map((a) => a.name).join(' · ')
+			: m.addons_empty()}{/snippet}
+	<div class="flex flex-wrap items-center gap-2">
 		<Button
 			variant="outline"
 			disabled={others.length === 0}
@@ -42,8 +39,8 @@
 			<PencilIcon data-icon="inline-start" />
 			{m.addons_edit()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog bind:open title={m.addons_title()} onsubmit={save}>
 	<Field.FieldSet>

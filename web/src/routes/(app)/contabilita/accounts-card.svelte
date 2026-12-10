@@ -1,10 +1,10 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -85,17 +85,12 @@
 		});
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.ledger_accounts({ date: day(accounts.on) })}</h2></Card.Title>
-		<Card.Description>{m.ledger_accounts_hint()}</Card.Description>
-		<Card.Action>
-			<Button size="sm" variant="outline" onclick={() => start(null)}
-				>{m.ledger_new_account()}</Button
-			>
-		</Card.Action>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
+<PageSection title={m.ledger_accounts({ date: day(accounts.on) })}>
+	{#snippet description()}{m.ledger_accounts_hint()}{/snippet}
+	{#snippet action()}<Button size="sm" variant="outline" onclick={() => start(null)}
+			>{m.ledger_new_account()}</Button
+		>{/snippet}
+	<div class="flex flex-col gap-3">
 		{#if accounts.unassigned > 0}
 			<Alert.Root>
 				<Alert.Title>{m.ledger_unassigned({ count: accounts.unassigned })}</Alert.Title>
@@ -153,8 +148,8 @@
 				</li>
 			{/each}
 		</ul>
-	</Card.Content>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog
 	bind:open

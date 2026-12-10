@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -7,7 +8,6 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -80,12 +80,9 @@
 	const parentChoices = (o: Option) => draft.find((p) => p.code === o.per_choice_of)?.choices ?? [];
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.options_title()}</h2></Card.Title>
-		<Card.Description>{m.options_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
+<PageSection title={m.options_title()}>
+	{#snippet description()}{m.options_description()}{/snippet}
+	<div class="flex flex-col gap-3">
 		{#each draft as o, i (i)}
 			<fieldset class="flex flex-col gap-3 rounded-md border p-3">
 				<legend class="sr-only">{o.label || o.code}</legend>
@@ -251,8 +248,8 @@
 				<Alert.Title>{m.options_saved()}</Alert.Title>
 			</Alert.Root>
 		{/if}
-	</Card.Content>
-	<Card.Footer>
+	</div>
+	<div class="flex flex-wrap items-center gap-2">
 		<Button onclick={save}>{m.options_save()}</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>

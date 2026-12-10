@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -8,7 +9,6 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -143,13 +143,10 @@
 	]);
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.prices_title()}</h2></Card.Title>
-		<Card.Description>{prices.length ? m.prices_description() : m.prices_empty()}</Card.Description>
-	</Card.Header>
+<PageSection title={m.prices_title()}>
+	{#snippet description()}{prices.length ? m.prices_description() : m.prices_empty()}{/snippet}
 	{#if prices.length > 0 || error}
-		<Card.Content class="flex flex-col gap-3">
+		<div class="flex flex-col gap-3">
 			{#if error}<ErrorAlert message={error} />{/if}
 			<ul class="flex flex-col divide-y rounded-md border">
 				{#each prices as p, i (p.code)}
@@ -207,15 +204,15 @@
 					</li>
 				{/each}
 			</ul>
-		</Card.Content>
+		</div>
 	{/if}
-	<Card.Footer>
+	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="outline" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
 			{m.prices_new()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog bind:open title={index === null ? m.prices_new() : form.label} onsubmit={save}>
 	<Field.FieldGroup>

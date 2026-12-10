@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
@@ -11,7 +12,6 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -323,12 +323,9 @@
 				: 'outline';
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.enrollments_title()}</h2></Card.Title>
-		{#if enrollments.length === 0}<Card.Description>{m.enrollments_empty()}</Card.Description>{/if}
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
+<PageSection title={m.enrollments_title()}>
+	{#snippet description()}{#if enrollments.length === 0}{m.enrollments_empty()}{/if}{/snippet}
+	<div class="flex flex-col gap-3">
 		{#if outcome}
 			<Alert.Root>
 				<CircleCheckIcon />
@@ -510,14 +507,14 @@
 				{m.enrollments_withdraw()}
 			</Button>
 		</SelectionBar>
-	</Card.Content>
-	<Card.Footer>
+	</div>
+	<div class="flex flex-wrap items-center gap-2">
 		<Button onclick={start}>
 			<PlusIcon data-icon="inline-start" />
 			{m.enrollments_new()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog
 	bind:open

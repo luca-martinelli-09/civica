@@ -1,10 +1,10 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -71,12 +71,9 @@
 		scope ? term(labels, key, { plural }) : defaultTerms[key]()[plural ? 1 : 0];
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.terms_title()}</h2></Card.Title>
-		<Card.Description>{m.terms_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-4">
+<PageSection title={m.terms_title()}>
+	{#snippet description()}{m.terms_description()}{/snippet}
+	<div class="flex flex-col gap-4">
 		{#if error}<ErrorAlert message={error} />{/if}
 		<Field.Field>
 			<Field.FieldLabel for="terms-scope">{m.terms_scope()}</Field.FieldLabel>
@@ -90,15 +87,18 @@
 				bind:value={scope}
 			/>
 		</Field.Field>
-		<div class="grid grid-cols-[minmax(6rem,auto)_1fr_1fr_auto_auto] items-center gap-2 text-sm">
-			<span></span>
+		<!-- sul telefono il nome sta sopra i due campi, che così hanno tutta la larghezza -->
+		<div
+			class="grid grid-cols-[1fr_1fr_auto_auto] items-center gap-2 text-sm sm:grid-cols-[minmax(6rem,auto)_1fr_1fr_auto_auto]"
+		>
+			<span class="hidden sm:block"></span>
 			<span class="text-xs text-muted-foreground">{m.terms_singular()}</span>
 			<span class="text-xs text-muted-foreground">{m.terms_plural()}</span>
 			<span></span>
 			<span></span>
 			{#each keys as key (key + scope)}
 				{@const v = values[key]}
-				<span class="flex flex-col">
+				<span class="col-span-full flex flex-col pt-2 sm:col-span-1 sm:pt-0">
 					<span class="text-muted-foreground">{defaultTerms[key]()[0]}</span>
 					<span class="text-xs text-muted-foreground/80">{origin(key)}</span>
 				</span>
@@ -130,5 +130,5 @@
 			{/each}
 		</div>
 		<p class="text-xs text-muted-foreground">{m.terms_hint()}</p>
-	</Card.Content>
-</Card.Root>
+	</div>
+</PageSection>

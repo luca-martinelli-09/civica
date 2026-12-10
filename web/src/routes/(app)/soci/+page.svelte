@@ -110,7 +110,7 @@
 	</Button>
 </PageHeader>
 
-<div class="grid items-start gap-4 xl:grid-cols-2">
+<div class="grid items-start gap-x-10 gap-y-6 xl:grid-cols-2">
 	<ApplicationsCard applications={data.applications} types={data.types} />
 	<CouncilCard
 		toRatify={data.toRatify}

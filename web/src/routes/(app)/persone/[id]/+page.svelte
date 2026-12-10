@@ -355,7 +355,11 @@
 			<Button
 				size="sm"
 				variant={tab === t.id ? 'secondary' : 'ghost'}
-				class={['shrink-0', t.count === 0 && tab !== t.id && 'text-muted-foreground']}
+				class={[
+					'shrink-0',
+					tab !== t.id && 'text-muted-foreground',
+					t.count === 0 && tab !== t.id && 'opacity-60'
+				]}
 				href={tabHref(t.id)}
 				aria-current={tab === t.id ? 'page' : undefined}
 				data-sveltekit-noscroll

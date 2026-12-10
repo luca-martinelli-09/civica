@@ -1,11 +1,11 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -56,42 +56,37 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{term(page.data.terms ?? [], 'section', { plural: true })}</h2></Card.Title>
-		<Card.Description>{m.org_units_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content>
-		{#if structure.units.length === 0}
-			<p class="text-sm text-muted-foreground">{m.org_units_empty()}</p>
-		{:else}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each structure.units as unit (unit.id)}
-					<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!unit.active}>
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="truncate font-medium">{unit.name}</span>
-							<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-								{#if typeName(unit.unit_type_id)}
-									<Badge variant="secondary">{typeName(unit.unit_type_id)}</Badge>
-								{/if}
-								{#if !unit.active}<Badge variant="outline">{m.org_inactive()}</Badge>{/if}
-								<span>{entityName(unit.legal_entity_id)}</span>
-							</div>
+<PageSection title={term(page.data.terms ?? [], 'section', { plural: true })}>
+	{#snippet description()}{m.org_units_description()}{/snippet}
+	{#if structure.units.length === 0}
+		<p class="text-sm text-muted-foreground">{m.org_units_empty()}</p>
+	{:else}
+		<ul class="flex flex-col divide-y rounded-md border">
+			{#each structure.units as unit (unit.id)}
+				<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!unit.active}>
+					<div class="flex min-w-0 flex-1 flex-col gap-1">
+						<span class="truncate font-medium">{unit.name}</span>
+						<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+							{#if typeName(unit.unit_type_id)}
+								<Badge variant="secondary">{typeName(unit.unit_type_id)}</Badge>
+							{/if}
+							{#if !unit.active}<Badge variant="outline">{m.org_inactive()}</Badge>{/if}
+							<span>{entityName(unit.legal_entity_id)}</span>
 						</div>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.org_edit({ name: unit.name })}
-							onclick={() => edit(unit)}
-						>
-							<PencilIcon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</Card.Content>
-	<Card.Footer class="flex flex-wrap gap-2">
+					</div>
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={m.org_edit({ name: unit.name })}
+						onclick={() => edit(unit)}
+					>
+						<PencilIcon />
+					</Button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	<div class="flex flex-wrap items-center gap-2">
 		<Button
 			variant="outline"
 			disabled={structure.legal_entities.length === 0}
@@ -104,8 +99,8 @@
 		{#if structure.legal_entities.length === 0}
 			<p class="w-full text-sm text-muted-foreground">{m.org_units_need_entity()}</p>
 		{/if}
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog bind:open title={editing ? form.name : m.org_unit_new()} onsubmit={save}>
 	<Field.FieldGroup>

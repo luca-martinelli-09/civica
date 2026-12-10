@@ -1,9 +1,9 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -43,26 +43,23 @@
 		);
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.pass_title()}</h2></Card.Title>
-		<Card.Description>{m.pass_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content>
-		<p class="text-sm">
-			{#if rule}
-				{rule.units
-					? m.pass_rule_units({ units: rule.units, days: rule.valid_days })
-					: m.pass_rule_season({ days: rule.valid_days })}
-				·
-				{rule.space_ids?.length ? rule.space_ids.map(spaceName).join(', ') : m.pass_all_spaces()}
-			{:else}
-				<span class="text-muted-foreground">{m.pass_none()}</span>
-			{/if}
-		</p>
-	</Card.Content>
-	<Card.Footer><Button variant="outline" onclick={edit}>{m.tpl_edit()}</Button></Card.Footer>
-</Card.Root>
+<PageSection title={m.pass_title()}>
+	{#snippet description()}{m.pass_description()}{/snippet}
+	<p class="text-sm">
+		{#if rule}
+			{rule.units
+				? m.pass_rule_units({ units: rule.units, days: rule.valid_days })
+				: m.pass_rule_season({ days: rule.valid_days })}
+			·
+			{rule.space_ids?.length ? rule.space_ids.map(spaceName).join(', ') : m.pass_all_spaces()}
+		{:else}
+			<span class="text-muted-foreground">{m.pass_none()}</span>
+		{/if}
+	</p>
+	<div class="flex flex-wrap items-center gap-2">
+		<Button variant="outline" onclick={edit}>{m.tpl_edit()}</Button>
+	</div>
+</PageSection>
 
 <FormDialog bind:open title={m.pass_title()} onsubmit={save}>
 	<Field.FieldGroup>

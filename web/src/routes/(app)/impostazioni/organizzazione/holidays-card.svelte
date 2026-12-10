@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -8,7 +9,6 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -75,20 +75,15 @@
 	let ask = $state<Confirmation | null>(null);
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.holidays_title()}</h2></Card.Title>
-		<Card.Description>{m.holidays_hint()}</Card.Description>
-		<Card.Action>
-			<Choice
-				class="w-fit"
-				aria-label={m.holidays_year()}
-				items={[now - 1, now, now + 1].map((y) => ({ value: String(y), label: String(y) }))}
-				bind:value={year}
-			/>
-		</Card.Action>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
+<PageSection title={m.holidays_title()}>
+	{#snippet description()}{m.holidays_hint()}{/snippet}
+	{#snippet action()}<Choice
+			class="w-fit"
+			aria-label={m.holidays_year()}
+			items={[now - 1, now, now + 1].map((y) => ({ value: String(y), label: String(y) }))}
+			bind:value={year}
+		/>{/snippet}
+	<div class="flex flex-col gap-3">
 		{#if error}<ErrorAlert message={error} />{/if}
 		{#if list.length}
 			<ul class="flex flex-col divide-y rounded-md border">
@@ -118,8 +113,8 @@
 		{:else}
 			<p class="text-sm text-muted-foreground">{m.holidays_empty()}</p>
 		{/if}
-	</Card.Content>
-	<Card.Footer class="flex flex-wrap gap-2">
+	</div>
+	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="outline" onclick={national}>{m.holidays_national({ year })}</Button>
 		<Button
 			variant="ghost"
@@ -128,8 +123,8 @@
 			<PlusIcon data-icon="inline-start" />
 			{m.holidays_new()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog bind:open title={m.holidays_new()} onsubmit={save}>
 	<Field.FieldGroup>
