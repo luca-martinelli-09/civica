@@ -1,9 +1,9 @@
 <script lang="ts">
+	import { clearFieldErrors, formError } from '#lib/field-errors.js';
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import UnsavedGuard from '#lib/components/app/unsaved-guard.svelte';
 	import { toast } from '#lib/toast.svelte.js';
-	import { ApiError, UserError } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -37,6 +37,8 @@
 	let dirty = $state(false);
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		const form = event.currentTarget as HTMLFormElement;
+		clearFieldErrors(form);
 		pending = true;
 		error = null;
 		// onsubmit può già cambiare pagina: le modifiche si danno per salvate, e tornano in sospeso se fallisce
@@ -49,12 +51,7 @@
 			if (doneHref) await goto(doneHref, { invalidateAll: true });
 		} catch (e) {
 			dirty = was;
-			error =
-				e instanceof ApiError && e.detail
-					? `${e.message} ${e.detail}`
-					: e instanceof ApiError || e instanceof UserError
-						? e.message
-						: m.error_internal();
+			error = formError(e, form);
 		} finally {
 			pending = false;
 		}

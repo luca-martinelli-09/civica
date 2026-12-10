@@ -35398,6 +35398,19 @@
               "null"
             ],
             "description": "Dettaglio non tradotto, solo dove aiuta chi corregge (riga e motivo dell'errore di un modello)."
+          },
+          "fields": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Solo per un input non valido: il codice di ogni campo sbagliato, con i campi annidati\ncol punto (`address.city`); `code` resta quello del primo.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },

@@ -47,7 +47,8 @@ prima di toccare un'area, e tenerlo aggiornato.
   contratto finiscono lì). Se il contratto cambia apposta, rigenerare i tipi del web (`npm run gen:api`).
 - **Errori nel formato dell'API**: `{"error": {"code", "detail"}}`, tradotti dal web. `AppError` resta
   il tipo degli errori di dominio; `error::laravel_response` porta lì validazione (400, il messaggio
-  della regola è il codice), policy (il messaggio del rifiuto è il codice) e 404 dei modelli.
+  della regola è il codice, più `fields` col codice di ogni campo, che il web mostra sotto il campo
+  con `lib/field-errors.ts`), policy (il messaggio del rifiuto è il codice) e 404 dei modelli.
 - **Corpo solo JSON**: gli handler prendono `crate::http::Valid<T>` (415 se il `Content-Type` non è
   JSON), mai il `Valid` di Laravel, che accetta anche i moduli HTML inviabili da un'altra pagina
   dello stesso sito; chi legge `request.json()` chiama prima `crate::http::require_json`.

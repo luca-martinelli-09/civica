@@ -10,13 +10,15 @@ export class ApiError extends Error {
 		readonly status: number,
 		readonly code: string,
 		/** Dettaglio non tradotto, per chi scrive un modello (riga e motivo). */
-		readonly detail?: string
+		readonly detail?: string,
+		/** Input non valido: il codice di ogni campo sbagliato. */
+		readonly fields?: Record<string, string>
 	) {
 		super(translateErrorCode(code));
 	}
 }
 
-function translateErrorCode(code: string): string {
+export function translateErrorCode(code: string): string {
 	const key = `error_${code.replaceAll('.', '_')}`;
 	const translate = (m as unknown as Record<string, (() => string) | undefined>)[key];
 	return translate ? translate() : m.error_internal();
@@ -41,7 +43,12 @@ export async function apiRaw(path: string, init: Init = {}): Promise<Response> {
 	});
 	if (!res.ok) {
 		const payload = await res.json().catch(() => null);
-		throw new ApiError(res.status, payload?.error?.code ?? 'internal', payload?.error?.detail);
+		throw new ApiError(
+			res.status,
+			payload?.error?.code ?? 'internal',
+			payload?.error?.detail,
+			payload?.error?.fields ?? undefined
+		);
 	}
 	return res;
 }

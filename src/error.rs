@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -752,6 +754,10 @@ pub struct ErrorCode {
     /// Dettaglio non tradotto, solo dove aiuta chi corregge (riga e motivo dell'errore di un modello).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// Solo per un input non valido: il codice di ogni campo sbagliato, con i campi annidati
+    /// col punto (`address.city`); `code` resta quello del primo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fields: Option<BTreeMap<String, String>>,
 }
 
 impl IntoResponse for AppError {
@@ -785,13 +791,16 @@ impl laravel::http::IntoResponse for AppError {
 pub struct Failed;
 
 fn body(status: StatusCode, code: String, detail: Option<String>) -> Response {
-    let mut response = (
-        status,
-        Json(ErrorBody {
-            error: ErrorCode { code, detail },
-        }),
-    )
-        .into_response();
+    let error = ErrorCode {
+        code,
+        detail,
+        fields: None,
+    };
+    respond(status, error)
+}
+
+fn respond(status: StatusCode, error: ErrorCode) -> Response {
+    let mut response = (status, Json(ErrorBody { error })).into_response();
     response.extensions_mut().insert(Failed);
     response
 }
@@ -819,18 +828,29 @@ pub fn laravel_response(
 fn laravel_body(error: &laravel::Error) -> Response {
     if let Some(invalid) = error.downcast_ref::<laravel::validation::InvalidInput>() {
         // le regole di serie (data, enum…) hanno per messaggio una frase, non un codice
+        let code_of = |messages: &Vec<String>| {
+            messages
+                .first()
+                .filter(|m| is_code(m))
+                .cloned()
+                .unwrap_or_else(|| "request.invalid".into())
+        };
+        let fields: BTreeMap<String, String> = invalid
+            .errors()
+            .iter()
+            .map(|(field, messages)| (field.clone(), code_of(messages)))
+            .collect();
         let code = invalid
             .errors()
             .values()
-            .flatten()
             .next()
-            .filter(|m| is_code(m))
-            .cloned();
-        return body(
-            StatusCode::BAD_REQUEST,
-            code.unwrap_or_else(|| "request.invalid".into()),
-            None,
-        );
+            .map_or_else(|| "request.invalid".into(), code_of);
+        let error = ErrorCode {
+            code,
+            detail: None,
+            fields: (!fields.is_empty()).then_some(fields),
+        };
+        return respond(StatusCode::BAD_REQUEST, error);
     }
     let status = error.status();
     // un metodo che la rotta non ha è come una rotta che non c'è

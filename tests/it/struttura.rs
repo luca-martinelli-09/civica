@@ -113,6 +113,25 @@ async fn parrocchia_con_circolo_e_sezioni(app: laravel::Application) {
         "structure.dates_invalid"
     );
 
+    // un input non valido dice anche quali campi sono sbagliati, ciascuno col suo codice
+    let invalid = send(
+        &ctx.app,
+        "POST",
+        &ctx.a,
+        "/api/seasons",
+        c,
+        Some(
+            json!({"code": "", "starts_on": "2026-09-01", "ends_on": "domani", "status": "draft"}),
+        ),
+    )
+    .await;
+    assert_eq!(invalid.status, 400);
+    assert_eq!(invalid.body["error"]["code"], "structure.name_required");
+    assert_eq!(
+        invalid.body["error"]["fields"],
+        json!({"code": "structure.name_required", "ends_on": "request.invalid"})
+    );
+
     // un altro ente non vede la struttura né usa le entità di A
     let bruno = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
         .await

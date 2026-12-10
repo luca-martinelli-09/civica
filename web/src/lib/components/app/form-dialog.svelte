@@ -1,7 +1,7 @@
 <script lang="ts">
+	import { clearFieldErrors, formError } from '#lib/field-errors.js';
 	import type { Snippet } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
-	import { ApiError, UserError } from '#lib/api.js';
 	import LeaveGuard from '#lib/components/app/leave-guard.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { toast } from '#lib/toast.svelte.js';
@@ -62,6 +62,8 @@
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		const form = event.currentTarget as HTMLFormElement;
+		clearFieldErrors(form);
 		pending = true;
 		error = null;
 		try {
@@ -71,12 +73,7 @@
 			toast(doneMessage ?? (destructive ? m.done() : m.saved()));
 			await invalidateAll();
 		} catch (e) {
-			error =
-				e instanceof ApiError && e.detail
-					? `${e.message} ${e.detail}`
-					: e instanceof ApiError || e instanceof UserError
-						? e.message
-						: m.error_internal();
+			error = formError(e, form);
 		} finally {
 			pending = false;
 		}

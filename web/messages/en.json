@@ -3315,5 +3315,6 @@
 	"home_quick": "Quick actions",
 	"home_quick_search": "Find a person",
 	"home_quick_enroll": "New enrolment",
-	"home_quick_cash": "Take a payment"
+	"home_quick_cash": "Take a payment",
+	"error_fields_summary": "Some fields need fixing: correct them and try again."
 }

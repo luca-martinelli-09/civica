@@ -1,0 +1,62 @@
+import { ApiError, UserError, translateErrorCode } from '#lib/api.js';
+import { m } from '#lib/paraglide/messages.js';
+
+/**
+ * Gli errori per campo di un input non valido (`error.fields` dell'API) sotto i controlli del
+ * modulo: il controllo si trova per `name`, per `id` o per un `id` che finisce col nome del campo
+ * (`season-code` per `code`). Segna `aria-invalid`, collega il testo con `aria-describedby` e mette
+ * il focus sul primo. Restituisce il testo del riepilogo in cima, con i campi non trovati.
+ */
+export function formError(e: unknown, form: HTMLFormElement): string {
+	clearFieldErrors(form);
+	if (!(e instanceof ApiError)) return e instanceof UserError ? e.message : m.error_internal();
+	if (!e.fields) return e.detail ? `${e.message} ${e.detail}` : e.message;
+
+	const marked: HTMLElement[] = [];
+	const unmatched: string[] = [];
+	for (const [field, code] of Object.entries(e.fields)) {
+		const text = translateErrorCode(code);
+		const control = findControl(form, field);
+		if (!control) {
+			unmatched.push(text);
+			continue;
+		}
+		const note = document.createElement('p');
+		note.id = `${control.id || field}-errore`;
+		note.dataset.fieldError = '';
+		note.className = 'text-sm text-destructive';
+		note.textContent = text;
+		(control.closest('[data-slot=field]') ?? control.parentElement)?.append(note);
+		control.setAttribute('aria-invalid', 'true');
+		control.dataset.fieldMarked = control.getAttribute('aria-describedby') ?? '';
+		control.setAttribute('aria-describedby', `${control.dataset.fieldMarked} ${note.id}`.trim());
+		marked.push(control);
+	}
+	// il primo nell'ordine della pagina, non in quello dell'API
+	marked.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+	marked[0]?.focus();
+	return [m.error_fields_summary(), ...unmatched].join(' ');
+}
+
+export function clearFieldErrors(form: HTMLFormElement) {
+	form.querySelectorAll('[data-field-error]').forEach((n) => n.remove());
+	form.querySelectorAll<HTMLElement>('[data-field-marked]').forEach((c) => {
+		const before = c.dataset.fieldMarked;
+		if (before) c.setAttribute('aria-describedby', before);
+		else c.removeAttribute('aria-describedby');
+		c.removeAttribute('aria-invalid');
+		delete c.dataset.fieldMarked;
+	});
+}
+
+function findControl(form: HTMLFormElement, field: string): HTMLElement | null {
+	const name = CSS.escape(field);
+	const tail = `-${field.replaceAll('_', '-')}`;
+	return (
+		form.querySelector<HTMLElement>(`[name="${name}"], #${name}`) ??
+		[...form.querySelectorAll<HTMLElement>('[id]')].find(
+			(el) => el.id.endsWith(tail) || el.id.endsWith(`-${field}`)
+		) ??
+		null
+	);
+}

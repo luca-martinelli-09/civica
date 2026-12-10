@@ -3315,5 +3315,6 @@
 	"home_quick": "Azioni rapide",
 	"home_quick_search": "Cerca una persona",
 	"home_quick_enroll": "Nuova iscrizione",
-	"home_quick_cash": "Incasso allo sportello"
+	"home_quick_cash": "Incasso allo sportello",
+	"error_fields_summary": "Alcuni campi non vanno bene: correggili e riprova."
 }

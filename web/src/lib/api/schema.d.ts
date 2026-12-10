@@ -10839,6 +10839,13 @@ export interface components {
             code: string;
             /** @description Dettaglio non tradotto, solo dove aiuta chi corregge (riga e motivo dell'errore di un modello). */
             detail?: string | null;
+            /**
+             * @description Solo per un input non valido: il codice di ogni campo sbagliato, con i campi annidati
+             *     col punto (`address.city`); `code` resta quello del primo.
+             */
+            fields?: {
+                [key: string]: string;
+            } | null;
         };
         Estimate: {
             /** Format: uuid */
