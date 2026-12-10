@@ -8,6 +8,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { resolve } from '$app/paths';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -116,7 +117,8 @@
 	};
 	const rows = $derived(
 		charges.map((c): Row => {
-			const live = c.installments.filter((i) => !i.cancelled);
+			// di un addebito annullato si mostra quanto valeva
+			const live = c.cancelled ? c.installments : c.installments.filter((i) => !i.cancelled);
 			const amount = live.reduce((s, i) => s + i.amount_cents, 0);
 			const paid = live.reduce((s, i) => s + Math.min(i.paid_cents, i.amount_cents), 0);
 			const pending = live.filter((i) => i.paid_cents < i.amount_cents);
@@ -240,51 +242,21 @@
 
 	// addebito a mano, fuori da un'offerta (un libro, un rimborso spese): poi si incassa come gli altri
 	let chargeOpen = $state(false);
-	let revenueItems = $state<{ value: string; label: string; group: string }[]>([]);
-	let manual = $state({
-		entity: '',
-		description: '',
-		euros: null as number | null,
-		revenue: '',
-		due: today
-	});
-	async function startCharge() {
-		const [branding, categories, natures] = await Promise.all([
-			api<Schemas['Branding'][]>('/branding'),
-			api<Schemas['RevenueCategory'][]>('/revenue-categories'),
-			api<Schemas['RevenueNature'][]>('/revenue-natures')
-		]);
-		entities = branding.map((b) => ({ id: b.legal_entity_id, name: b.name }));
-		revenueItems = [
-			...categories
-				.filter((c) => c.active)
-				.map((c) => ({ value: `c:${c.code}`, label: c.name, group: m.revenue_categories() })),
-			...natures.map((n) => ({ value: `n:${n.code}`, label: n.name, group: m.revenue_natures() }))
-		];
-		manual = {
-			entity: entities[0]?.id ?? '',
-			description: '',
-			euros: null,
-			revenue:
-				revenueItems.find((r) => r.value === 'n:specific_consideration')?.value ??
-				revenueItems[0]?.value ??
-				'',
-			due: today
-		};
-		chargeOpen = true;
-	}
-	const addCharge = () =>
-		api(`/persons/${person}/charges`, {
+	const startCharge = () => (chargeOpen = true);
+
+	// annullo di un addebito a mano senza incassi
+	let cancelling = $state<Schemas['Charge'] | null>(null);
+	let cancelOpen = $state(false);
+	let cancelReason = $state('');
+	const cancelCharge = () =>
+		api(`/charges/${cancelling?.id}/cancellation`, {
 			method: 'POST',
-			body: {
-				legal_entity_id: manual.entity,
-				description: manual.description,
-				amount_cents: Math.round((manual.euros ?? 0) * 100),
-				revenue_category: manual.revenue.startsWith('c:') ? manual.revenue.slice(2) : null,
-				revenue_nature: manual.revenue.startsWith('n:') ? manual.revenue.slice(2) : null,
-				due_on: manual.due
-			} satisfies Schemas['ManualCharge']
+			body: { reason: cancelReason } satisfies Schemas['ChargeCancellationInput']
 		});
+	const cancellable = (r: Row) =>
+		r.status !== 'cancelled' &&
+		r.paid === 0 &&
+		['manual', 'late_fee', 'import'].includes(r.charge.source);
 
 	// annullo di un incasso registrato per errore: le rate tornano da pagare, la ricevuta si storna
 	let voiding = $state<Schemas['PersonPayment'] | null>(null);
@@ -478,7 +450,7 @@
 {/snippet}
 
 {#snippet chargeMenu(r: Row)}
-	{#if r.left > 0}
+	{#if r.left > 0 || cancellable(r)}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
@@ -493,9 +465,20 @@
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end">
-				<DropdownMenu.Item onSelect={() => start(r.charge.id)}>
-					<BanknoteIcon />{m.pay_record_for()}
-				</DropdownMenu.Item>
+				{#if r.left > 0}
+					<DropdownMenu.Item onSelect={() => start(r.charge.id)}>
+						<BanknoteIcon />{m.pay_record_for()}
+					</DropdownMenu.Item>
+				{/if}
+				{#if cancellable(r)}
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item
+						variant="destructive"
+						onSelect={() => ((cancelling = r.charge), (cancelReason = ''), (cancelOpen = true))}
+					>
+						{m.charge_cancel()}
+					</DropdownMenu.Item>
+				{/if}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	{/if}
@@ -879,49 +862,20 @@
 	{/if}
 </section>
 
+<ChargeDialog bind:open={chargeOpen} {person} />
+
 <FormDialog
-	bind:open={chargeOpen}
-	title={m.charge_manual_new()}
-	description={m.charge_manual_hint()}
-	onsubmit={addCharge}
+	bind:open={cancelOpen}
+	destructive
+	title={m.charge_cancel_title({ name: cancelling?.description ?? '' })}
+	description={m.charge_cancel_hint()}
+	submitLabel={m.charge_cancel()}
+	onsubmit={cancelCharge}
 >
-	<Field.FieldGroup>
-		{#if entities.length > 1}
-			<Field.Field>
-				<Field.FieldLabel for="manual-entity">{m.ms_entity()}</Field.FieldLabel>
-				<Choice
-					id="manual-entity"
-					items={entities.map((e) => ({ value: e.id, label: e.name }))}
-					bind:value={manual.entity}
-				/>
-			</Field.Field>
-		{/if}
-		<Field.Field>
-			<Field.FieldLabel for="manual-what">{m.charge_manual_description()}</Field.FieldLabel>
-			<Input id="manual-what" required maxlength={200} bind:value={manual.description} />
-		</Field.Field>
-		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="manual-amount">{m.prices_amount()}</Field.FieldLabel>
-				<Input
-					id="manual-amount"
-					type="number"
-					min="0.01"
-					step="0.01"
-					required
-					bind:value={manual.euros}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="manual-due">{m.charge_manual_due()}</Field.FieldLabel>
-				<DatePicker id="manual-due" required bind:value={manual.due} />
-			</Field.Field>
-		</div>
-		<Field.Field>
-			<Field.FieldLabel for="manual-revenue">{m.revenue_nature()}</Field.FieldLabel>
-			<Choice id="manual-revenue" items={revenueItems} bind:value={manual.revenue} />
-		</Field.Field>
-	</Field.FieldGroup>
+	<Field.Field>
+		<Field.FieldLabel for="cancel-reason">{m.members_reason()}</Field.FieldLabel>
+		<Input id="cancel-reason" required maxlength={200} bind:value={cancelReason} />
+	</Field.Field>
 </FormDialog>
 
 <FormDialog bind:open={donateOpen} title={m.donation_new()} onsubmit={donate}>

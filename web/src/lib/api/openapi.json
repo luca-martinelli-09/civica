@@ -8405,7 +8405,7 @@
         "tags": [
           "ledger"
         ],
-        "summary": "Quali spese hanno il giustificativo. Permesso `ledger.manage`.",
+        "summary": "Le spese, con il fornitore e se hanno il giustificativo. Permesso `ledger.manage`.",
         "operationId": "expenses.index",
         "responses": {
           "200": {
@@ -36667,6 +36667,21 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il fornitore in anagrafica, per modificare la spesa."
+          },
+          "supplier": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il fornitore senza scheda."
           }
         }
       },

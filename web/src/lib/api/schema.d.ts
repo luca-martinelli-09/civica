@@ -2582,7 +2582,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Quali spese hanno il giustificativo. Permesso `ledger.manage`. */
+        /** Le spese, con il fornitore e se hanno il giustificativo. Permesso `ledger.manage`. */
         get: operations["expenses.index"];
         put?: never;
         /** Una spesa pagata da un conto; il giustificativo si allega dopo. Permesso `ledger.manage`. */
@@ -11175,6 +11175,13 @@ export interface components {
             has_attachment: boolean;
             /** Format: uuid */
             id: string;
+            /**
+             * Format: uuid
+             * @description Il fornitore in anagrafica, per modificare la spesa.
+             */
+            party_id?: string | null;
+            /** @description Il fornitore senza scheda. */
+            supplier?: string | null;
         };
         ExpenseClaim: {
             /** Format: int64 */

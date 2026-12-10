@@ -19,20 +19,48 @@
 	const active = $derived(data.accounts.accounts.filter((a) => a.active));
 	const openCenters = $derived(data.centers.filter((c) => !c.closed_on));
 	// svelte-ignore state_referenced_locally
-	let expense = $state({
-		account: active.find((a) => a.kind === 'bank')?.id ?? active[0]?.id ?? '',
-		supplier: '',
-		party: null as ComboItem | null,
-		description: '',
-		euros: 0,
-		on: new Date().toISOString().slice(0, 10),
-		center: '',
-		tag: ''
-	});
+	const editing = data.editing;
+	// svelte-ignore state_referenced_locally
+	let expense = $state(
+		editing
+			? {
+					account: editing.movement.cash_account_id ?? '',
+					supplier: editing.expense.supplier ?? '',
+					party: editing.expense.party_id
+						? { value: editing.expense.party_id, label: editing.movement.counterpart ?? '' }
+						: null,
+					description: editing.movement.description,
+					euros: -editing.movement.amount_cents / 100,
+					on: editing.movement.day,
+					center: editing.movement.cost_center_id ?? '',
+					tag: editing.movement.tag_ids[0] ?? ''
+				}
+			: {
+					account: active.find((a) => a.kind === 'bank')?.id ?? active[0]?.id ?? '',
+					supplier: '',
+					party: null as ComboItem | null,
+					description: '',
+					euros: 0,
+					on: new Date().toISOString().slice(0, 10),
+					center: '',
+					tag: ''
+				}
+	);
+	// i tag oltre al primo restano come sono
+	const otherTags = editing?.movement.tag_ids.slice(1) ?? [];
+	const back = $derived(
+		editing
+			? resolve('/(app)/contabilita/movimento/[source]/[id]', {
+					source: 'expense',
+					id: editing.expense.id
+				})
+			: resolve('/(app)/contabilita')
+	);
 	let file = $state<FileList | undefined>();
 	async function saveExpense() {
-		const saved = await api<Schemas['Saved']>('/expenses', {
-			method: 'POST',
+		const id = editing?.expense.id;
+		const saved = await api<Schemas['Saved'] | undefined>(id ? `/expenses/${id}` : '/expenses', {
+			method: id ? 'PUT' : 'POST',
 			body: {
 				cash_account_id: expense.account,
 				organization_id: null,
@@ -42,13 +70,13 @@
 				amount_cents: Math.round(expense.euros * 100),
 				paid_on: expense.on,
 				cost_center_id: expense.center || null,
-				tag_ids: expense.tag ? [expense.tag] : []
+				tag_ids: [...(expense.tag ? [expense.tag] : []), ...otherTags]
 			} satisfies Schemas['ExpenseInput']
 		});
 		const f = file?.[0];
 		if (f) {
 			const res = await fetch(
-				`/api/expenses/${saved.id}/attachment?${new URLSearchParams({ name: f.name })}`,
+				`/api/expenses/${id ?? saved?.id}/attachment?${new URLSearchParams({ name: f.name })}`,
 				{
 					method: 'PUT',
 					headers: { 'content-type': f.type || 'application/octet-stream' },
@@ -60,19 +88,22 @@
 				throw new ApiError(res.status, body?.code ?? 'internal', body?.detail);
 			}
 		}
-		await goto(resolve('/(app)/contabilita'), { invalidateAll: true });
+		await goto(back, { invalidateAll: true });
 	}
 </script>
 
-<svelte:head><title>{m.ledger_new_expense()} · {m.app_name()}</title></svelte:head>
+<svelte:head
+	><title>{editing ? m.ledger_edit_expense() : m.ledger_new_expense()} · {m.app_name()}</title
+	></svelte:head
+>
 
 <PageHeader
-	back={{ href: resolve('/(app)/contabilita'), label: m.ledger_title() }}
-	title={m.ledger_new_expense()}
+	back={{ href: back, label: m.ledger_title() }}
+	title={editing ? m.ledger_edit_expense() : m.ledger_new_expense()}
 	description={m.ledger_expense_hint()}
 />
 
-<FormPage cancelHref={resolve('/(app)/contabilita')} onsubmit={saveExpense}>
+<FormPage cancelHref={back} onsubmit={saveExpense}>
 	<Field.FieldGroup>
 		<Field.Field>
 			<Field.FieldLabel for="ex-desc">{m.ledger_description_label()}</Field.FieldLabel>

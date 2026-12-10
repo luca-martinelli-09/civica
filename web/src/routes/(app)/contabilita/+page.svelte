@@ -21,6 +21,15 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { cn } from '#lib/utils.js';
+	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
+	import EntryDialog from '#lib/components/accounting/entry-dialog.svelte';
+	import MovementDeleteDialog, {
+		removable
+	} from '#lib/components/accounting/movement-delete-dialog.svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import AccountsCard from './accounts-card.svelte';
 	import type { PageProps } from './$types';
 
@@ -89,8 +98,25 @@
 		goto(`${resolve('/(app)/contabilita')}?${q}`);
 	}
 
+	// entrate, uscite o giroconti: filtro sul posto, sui movimenti già caricati
+	let direction = $state('');
+	const directions: [string, () => string][] = [
+		['', m.pay_filter_all],
+		['in', m.ledger_in],
+		['out', m.ledger_out],
+		['transfer', m.ledger_source_transfer]
+	];
+	const rows = $derived(
+		data.movements.filter(
+			(mv) =>
+				!direction ||
+				(direction === 'transfer'
+					? mv.transfer
+					: !mv.transfer && (direction === 'in' ? mv.amount_cents > 0 : mv.amount_cents < 0))
+		)
+	);
 	const totals = $derived(
-		data.movements.reduce(
+		rows.reduce(
 			(t, mv) =>
 				mv.transfer
 					? t
@@ -176,31 +202,18 @@
 			} satisfies Schemas['CashTransferInput']
 		});
 
-	// movimento a mano
+	// movimento a mano, nuovo o da correggere
 	let entryOpen = $state(false);
-	let entry = $state({ account: '', direction: 'out', euros: 0, on: '', description: '' });
-	function startEntry() {
-		entry = {
-			account: active[0]?.id ?? '',
-			direction: 'out',
-			euros: 0,
-			on: new Date().toISOString().slice(0, 10),
-			description: ''
-		};
+	let entryEditing = $state<Schemas['Movement'] | null>(null);
+	function startEntry(mv: Schemas['Movement'] | null = null) {
+		entryEditing = mv;
 		entryOpen = true;
 	}
-	const saveEntry = () =>
-		api('/cash-entries', {
-			method: 'POST',
-			body: {
-				cash_account_id: entry.account,
-				entry_date: entry.on,
-				amount_cents: Math.round(entry.euros * 100) * (entry.direction === 'out' ? -1 : 1),
-				description: entry.description,
-				cost_center_id: null,
-				tag_ids: []
-			} satisfies Schemas['CashEntryInput']
-		});
+	let chargeOpen = $state(false);
+	let removing = $state<Schemas['Movement'] | null>(null);
+	let removeOpen = $state(false);
+	const detail = (mv: Schemas['Movement']) =>
+		resolve('/(app)/contabilita/movimento/[source]/[id]', { source: mv.source, id: mv.source_id });
 
 	// tag e centri di costo
 	let tagOpen = $state(false);
@@ -232,13 +245,49 @@
 <svelte:head><title>{m.ledger_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.ledger_title()} description={m.ledger_description()}>
-	<div class="flex flex-wrap gap-2">
-		<Button href={resolve('/(app)/contabilita/spesa')}>{m.ledger_new_expense()}</Button>
-		{#if advanced}
-			<Button variant="outline" onclick={startTransfer}>{m.ledger_new_transfer()}</Button>
-		{/if}
-		<Button variant="outline" onclick={startEntry}>{m.ledger_new_entry()}</Button>
-	</div>
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger>
+			{#snippet child({ props })}
+				<Button {...props}>
+					<PlusIcon data-icon="inline-start" />
+					{m.ledger_new_record()}
+					<ChevronDownIcon data-icon="inline-end" />
+				</Button>
+			{/snippet}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="end" class="w-72">
+			<DropdownMenu.Item>
+				{#snippet child({ props })}
+					<a {...props} href={resolve('/(app)/contabilita/spesa')}>
+						<span class="flex flex-col">
+							<span>{m.ledger_new_expense()}</span>
+							<span class="text-xs text-muted-foreground">{m.ledger_kind_expense_hint()}</span>
+						</span>
+					</a>
+				{/snippet}
+			</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => startEntry()}>
+				<span class="flex flex-col">
+					<span>{m.ledger_new_entry()}</span>
+					<span class="text-xs text-muted-foreground">{m.ledger_kind_entry_hint()}</span>
+				</span>
+			</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => (chargeOpen = true)}>
+				<span class="flex flex-col">
+					<span>{m.charge_manual_new()}</span>
+					<span class="text-xs text-muted-foreground">{m.ledger_kind_charge_hint()}</span>
+				</span>
+			</DropdownMenu.Item>
+			{#if active.length > 1}
+				<DropdownMenu.Item onSelect={startTransfer}>
+					<span class="flex flex-col">
+						<span>{m.ledger_new_transfer()}</span>
+						<span class="text-xs text-muted-foreground">{m.ledger_kind_transfer_hint()}</span>
+					</span>
+				</DropdownMenu.Item>
+			{/if}
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
 	<Field.Field orientation="horizontal" class="w-fit">
 		<Switch id="ledger-advanced" checked={advanced} onCheckedChange={toggleAdvanced} />
 		<Field.FieldLabel for="ledger-advanced">{m.ledger_advanced()}</Field.FieldLabel>
@@ -249,11 +298,55 @@
 
 <AccountsCard accounts={data.accounts} entities={data.entities} />
 
+{#snippet rowMenu(mv: Schemas['Movement'])}
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger>
+			{#snippet child({ props })}
+				<Button
+					{...props}
+					variant="ghost"
+					size="icon-sm"
+					aria-label={m.pay_actions({ name: mv.counterpart ?? mv.description })}
+				>
+					<EllipsisIcon />
+				</Button>
+			{/snippet}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="end">
+			<DropdownMenu.Item>
+				{#snippet child({ props })}
+					<a {...props} href={detail(mv)}>{m.ledger_open()}</a>
+				{/snippet}
+			</DropdownMenu.Item>
+			{#if mv.source === 'expense'}
+				<DropdownMenu.Item>
+					{#snippet child({ props })}
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pagina da resolve() più il parametro -->
+						<a {...props} href={`${resolve('/(app)/contabilita/spesa')}?modifica=${mv.source_id}`}
+							>{m.ledger_edit()}</a
+						>
+					{/snippet}
+				</DropdownMenu.Item>
+			{:else if mv.source === 'cash_entry'}
+				<DropdownMenu.Item onSelect={() => startEntry(mv)}>{m.ledger_edit()}</DropdownMenu.Item>
+			{/if}
+			{#if removable[mv.source]}
+				<DropdownMenu.Separator />
+				<DropdownMenu.Item
+					variant="destructive"
+					onSelect={() => ((removing = mv), (removeOpen = true))}
+					>{m.ledger_delete()}</DropdownMenu.Item
+				>
+			{/if}
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
+{/snippet}
+
 <PageSection title={m.ledger_movements()}>
 	{#snippet description()}{m.ledger_totals({
 			in: money(totals.in),
 			out: money(totals.out)
-		})}{/snippet}
+		})} · {m.ledger_balance({ amount: money(totals.in - totals.out) })}{/snippet}
 	{#snippet action()}<ExportLink
 			list="movements"
 			params={{
@@ -366,18 +459,29 @@
 			{/if}
 		</div>
 
-		{#if data.movements.length === 0}
+		<div role="group" aria-label={m.ledger_direction()} class="flex flex-wrap gap-1">
+			{#each directions as [value, label] (value)}
+				<Button
+					size="sm"
+					variant={direction === value ? 'secondary' : 'ghost'}
+					aria-pressed={direction === value}
+					onclick={() => (direction = value)}>{label()}</Button
+				>
+			{/each}
+		</div>
+
+		{#if rows.length === 0}
 			<p class="text-sm text-muted-foreground">{m.ledger_no_movements()}</p>
 		{:else}
-			<div class="overflow-hidden rounded-xl border bg-card">
+			<div class="hidden overflow-hidden rounded-xl border bg-card md:block">
 				<Table.Root>
 					<Table.Header>
 						<Table.Row>
 							<Table.Head class="w-10">
 								<Checkbox
 									aria-label={m.ledger_select_all()}
-									checked={selected.length > 0 && selected.length >= data.movements.length}
-									onCheckedChange={(on) => (selected = on ? data.movements.map(key) : [])}
+									checked={selected.length > 0 && selected.length >= rows.length}
+									onCheckedChange={(on) => (selected = on ? rows.map(key) : [])}
 								/>
 							</Table.Head>
 							<Table.Head>{m.ledger_date()}</Table.Head>
@@ -385,10 +489,11 @@
 							<Table.Head>{m.ledger_what()}</Table.Head>
 							<Table.Head>{m.ledger_classification()}</Table.Head>
 							<Table.Head class="text-right">{m.ledger_amount()}</Table.Head>
+							<Table.Head class="w-10"><span class="sr-only">{m.person_more()}</span></Table.Head>
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>
-						{#each data.movements as mv, i (`${key(mv)}:${i}`)}
+						{#each rows as mv, i (`${key(mv)}:${i}`)}
 							<Table.Row>
 								<Table.Cell>
 									<Checkbox
@@ -458,11 +563,46 @@
 								>
 									{money(mv.amount_cents)}
 								</Table.Cell>
+								<Table.Cell>{@render rowMenu(mv)}</Table.Cell>
 							</Table.Row>
 						{/each}
 					</Table.Body>
 				</Table.Root>
 			</div>
+			<ul class="flex flex-col gap-2 md:hidden">
+				{#each rows as mv, i (`${key(mv)}:${i}`)}
+					<li class="flex items-start gap-2 rounded-xl border bg-card p-3 text-sm">
+						<Checkbox
+							class="mt-0.5"
+							aria-label={m.ledger_select()}
+							checked={selected.includes(key(mv))}
+							onCheckedChange={(on) =>
+								(selected = on ? [...selected, key(mv)] : selected.filter((k) => k !== key(mv)))}
+						/>
+						<a class="flex min-w-0 flex-1 flex-col gap-0.5" href={detail(mv)}>
+							<span class="font-medium">{mv.counterpart ?? sources[mv.source]?.()}</span>
+							<span class="text-muted-foreground">
+								{[day(mv.day), mv.cash_account_name, mv.description].filter(Boolean).join(' · ')}
+							</span>
+							{#if mv.tags.length || mv.cost_center_name}
+								<span class="flex flex-wrap gap-1">
+									{#if mv.cost_center_name}<Badge variant="secondary">{mv.cost_center_name}</Badge
+										>{/if}
+									{#each mv.tags as t (t)}<Badge variant="outline">{t}</Badge>{/each}
+								</span>
+							{/if}
+						</a>
+						<span
+							class={cn(
+								'font-semibold tabular-nums',
+								mv.transfer && 'text-muted-foreground',
+								!mv.transfer && mv.amount_cents < 0 && 'text-destructive'
+							)}>{money(mv.amount_cents)}</span
+						>
+						{@render rowMenu(mv)}
+					</li>
+				{/each}
+			</ul>
 		{/if}
 		<SelectionBar
 			count={new Set(selected).size}
@@ -563,55 +703,9 @@
 	</Field.Field>
 </FormDialog>
 
-<FormDialog
-	bind:open={entryOpen}
-	title={m.ledger_new_entry()}
-	description={m.ledger_entry_hint()}
-	onsubmit={saveEntry}
->
-	<Field.FieldGroup>
-		<Field.Field>
-			<Field.FieldLabel for="en-desc">{m.ledger_description_label()}</Field.FieldLabel>
-			<Input id="en-desc" required bind:value={entry.description} />
-		</Field.Field>
-		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="en-account">{m.ledger_account()}</Field.FieldLabel>
-				<Choice
-					id="en-account"
-					items={active.map((a) => ({ value: a.id, label: a.name }))}
-					bind:value={entry.account}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="en-dir">{m.ledger_direction()}</Field.FieldLabel>
-				<Choice
-					id="en-dir"
-					items={[
-						{ value: 'out', label: m.ledger_out() },
-						{ value: 'in', label: m.ledger_in() }
-					]}
-					bind:value={entry.direction}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="en-amount">{m.ledger_amount()}</Field.FieldLabel>
-				<Input
-					id="en-amount"
-					type="number"
-					min="0.01"
-					step="0.01"
-					required
-					bind:value={entry.euros}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="en-on">{m.ledger_date()}</Field.FieldLabel>
-				<DatePicker id="en-on" required bind:value={entry.on} />
-			</Field.Field>
-		</div>
-	</Field.FieldGroup>
-</FormDialog>
+<EntryDialog bind:open={entryOpen} accounts={active} editing={entryEditing} />
+<ChargeDialog bind:open={chargeOpen} />
+<MovementDeleteDialog bind:open={removeOpen} movement={removing} />
 
 <FormDialog bind:open={tagOpen} title={m.ledger_new_tag()} onsubmit={saveTag}>
 	<Field.FieldGroup>

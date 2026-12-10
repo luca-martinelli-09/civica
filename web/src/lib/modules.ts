@@ -124,6 +124,7 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 		label: m.nav_accounting,
 		tabs: [
 			{ route: '/(app)/contabilita', label: m.nav_ledger },
+			{ route: '/(app)/contabilita/documenti', label: m.nav_documents },
 			{ route: '/(app)/scadenze', label: m.nav_due },
 			{ route: '/(app)/banca', label: m.nav_bank },
 			{ route: '/(app)/cassa', label: m.nav_cash },

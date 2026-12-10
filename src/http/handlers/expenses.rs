@@ -1,6 +1,7 @@
 //! Spese pagate da un conto.
 
 use crate::http::Valid;
+use crate::sql::Fetch as _;
 use laravel::http::{Created, Json, NoContent};
 use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
@@ -139,28 +140,27 @@ pub async fn destroy(
 pub struct Expense {
     pub id: Uuid,
     pub has_attachment: bool,
+    /// Il fornitore in anagrafica, per modificare la spesa.
+    pub party_id: Option<Uuid>,
+    /// Il fornitore senza scheda.
+    pub supplier: Option<String>,
 }
 
-/// Quali spese hanno il giustificativo. Permesso `ledger.manage`.
+/// Le spese, con il fornitore e se hanno il giustificativo. Permesso `ledger.manage`.
 #[utoipa::path(get, path = "/expenses", tag = "ledger", security(("session" = [])),
     responses((status = 200, body = Vec<Expense>)))]
 pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<Expense>>> {
     current.authorize(LedgerPolicy::manage, ()).await?;
-    let rows: Vec<(Uuid, bool)> = db::table("expense as e")
-        .left_join(
-            "media as x",
-            col("x.tenant_id").eq(col("e.tenant_id"))
-                & col("x.model_type").eq(Collection::ExpenseAttachment.model_type())
-                & col("x.model_id").eq(col("e.id"))
-                & col("x.collection").eq(Collection::ExpenseAttachment.name()),
-        )
-        .select(("e.id", db::raw!("x.id is not null").alias("has_attachment")))
-        .order_by(col("e.paid_on").desc())
-        .get()
-        .await?;
-    Ok(Json(
-        rows.into_iter()
-            .map(|(id, has_attachment)| Expense { id, has_attachment })
-            .collect(),
-    ))
+    // SQL: il giustificativo è una riga di media della spesa
+    let rows = crate::sql::query(
+        "select e.id, exists (select 1 from media x where x.model_type = $1 and x.model_id = e.id
+                              and x.collection = $2) as has_attachment,
+                e.party_id, e.supplier
+         from expense e order by e.paid_on desc",
+    )
+    .bind(Collection::ExpenseAttachment.model_type())
+    .bind(Collection::ExpenseAttachment.name())
+    .all()
+    .await?;
+    Ok(Json(rows))
 }
