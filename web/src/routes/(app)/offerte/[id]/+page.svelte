@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { page } from '$app/state';
+	import BackLink from '#lib/components/app/back-link.svelte';
+	import Chip from '#lib/components/app/chip.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import OfferDialog from '../offer-dialog.svelte';
 	import { offerStatus } from '../status.js';
 	import AddonsCard from './addons-card.svelte';
 	import AssignmentDialog from './assignment-dialog.svelte';
@@ -21,48 +21,71 @@
 
 	let { data }: PageProps = $props();
 	const offer = $derived(data.detail.offer);
-	let editing = $state(false);
+	const tabs = [
+		{ id: 'iscrizioni', label: m.offer_tab_enrollments() },
+		{ id: 'programma', label: m.offer_tab_schedule() },
+		{ id: 'prezzi', label: m.offer_tab_prices() },
+		{ id: 'regole', label: m.offer_tab_rules() }
+	];
+	const tab = $derived(
+		tabs.find((t) => t.id === page.url.searchParams.get('sezione'))?.id ?? 'iscrizioni'
+	);
 	let assigning = $state<{ id: string; name: string } | null>(null);
 </script>
 
 <svelte:head><title>{offer.name} · {m.offers_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-col gap-2">
-	<Button variant="ghost" size="sm" class="self-start" href={resolve('/(app)/offerte')}>
-		<ArrowLeftIcon data-icon="inline-start" />
-		{m.offers_back()}
-	</Button>
-	<div class="flex flex-wrap items-end justify-between gap-3">
-		<div class="flex flex-col gap-1">
-			<h1 class="text-2xl leading-tight font-semibold tracking-tight">{offer.name}</h1>
-			<div class="flex flex-wrap items-center gap-2 text-muted-foreground">
-				<Badge variant={offer.status === 'published' ? 'secondary' : 'outline'}>
-					{offerStatus[offer.status]?.() ?? offer.status}
-				</Badge>
-				{offer.type_name ?? ''} ·
-				{offer.capacity
-					? m.offers_taken_of({ taken: offer.taken, capacity: offer.capacity })
-					: m.offers_taken({ taken: offer.taken })}
-				{#if offer.waitlisted > 0}· {m.offers_waitlisted({ count: offer.waitlisted })}{/if}
-			</div>
-		</div>
-		<Button variant="outline" onclick={() => (editing = true)}>
-			<PencilIcon data-icon="inline-start" />
-			{m.offers_edit()}
-		</Button>
+<BackLink href={resolve('/(app)/offerte')} label={m.offers_title()} />
+<header class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+		<h1 class="text-2xl leading-tight font-semibold tracking-tight">{offer.name}</h1>
+		<Chip tone={offer.status === 'published' ? 'accent' : 'muted'}>
+			{offerStatus[offer.status]?.() ?? offer.status}
+		</Chip>
+		{#if offer.type_name}<Chip tone="muted">{offer.type_name}</Chip>{/if}
+		<Chip tone="muted">
+			{offer.capacity
+				? m.offers_taken_of({ taken: offer.taken, capacity: offer.capacity })
+				: m.offers_taken({ taken: offer.taken })}
+		</Chip>
+		{#if offer.waitlisted > 0}
+			<Chip tone="warning">{m.offers_waitlisted({ count: offer.waitlisted })}</Chip>
+		{/if}
 	</div>
+	<Button variant="outline" href={resolve('/(app)/offerte/[id]/modifica', { id: offer.id })}>
+		<PencilIcon data-icon="inline-start" />
+		{m.offers_edit()}
+	</Button>
 </header>
 
-<div class="grid max-w-6xl gap-4 xl:grid-cols-2">
-	<div class="flex flex-col gap-4">
-		<EnrollmentsCard
-			offer={offer.id}
-			options={data.detail.options}
-			enrollments={data.enrollments}
-			addons={data.addons}
-			offers={data.offers}
-			onassign={(e) => (assigning = { id: e.id, name: `${e.first_name} ${e.last_name}` })}
-		/>
+<nav aria-label={m.person_tabs()} class="flex flex-wrap items-center gap-1 border-b pb-2">
+	{#each tabs as t (t.id)}
+		<Button
+			size="sm"
+			variant={tab === t.id ? 'secondary' : 'ghost'}
+			href={`?sezione=${t.id}`}
+			aria-current={tab === t.id ? 'page' : undefined}
+			data-sveltekit-noscroll
+			data-sveltekit-replacestate
+		>
+			{t.label}
+		</Button>
+	{/each}
+</nav>
+
+<div class="grid items-start gap-4 xl:grid-cols-2">
+	{#if tab === 'iscrizioni'}
+		<div class="col-span-full">
+			<EnrollmentsCard
+				offer={offer.id}
+				options={data.detail.options}
+				enrollments={data.enrollments}
+				addons={data.addons}
+				offers={data.offers}
+				onassign={(e) => (assigning = { id: e.id, name: `${e.first_name} ${e.last_name}` })}
+			/>
+		</div>
+	{:else if tab === 'programma'}
 		<TeachersCard offer={offer.id} teachers={data.teachers} />
 		<SchedulesCard
 			offer={offer.id}
@@ -70,36 +93,30 @@
 			schedules={data.schedules}
 			spaces={data.spaces}
 		/>
-		<RequirementsCard offer={offer.id} requirements={data.detail.requirements} />
-	</div>
-	<div class="flex flex-col gap-4">
-		<PricesCard
-			offer={offer.id}
-			prices={data.prices}
-			natures={data.natures}
-			categories={data.categories}
-			plans={data.plans}
-			units={data.units}
-			membershipTypes={data.membershipTypes.filter((t) => t.active)}
-		/>
-		<OptionsCard offer={offer.id} options={data.detail.options} />
+	{:else if tab === 'prezzi'}
+		<div class="col-span-full">
+			<PricesCard
+				offer={offer.id}
+				prices={data.prices}
+				natures={data.natures}
+				categories={data.categories}
+				plans={data.plans}
+				units={data.units}
+				membershipTypes={data.membershipTypes.filter((t) => t.active)}
+			/>
+		</div>
 		<PassCard offer={offer.id} rule={data.passRule} spaces={data.spaces} />
 		<AddonsCard offer={offer.id} addons={data.addons} offers={data.offers} />
+	{:else if tab === 'regole'}
+		<OptionsCard offer={offer.id} options={data.detail.options} />
+		<RequirementsCard offer={offer.id} requirements={data.detail.requirements} />
 		<LoanKitCard
 			offer={offer.id}
 			kit={data.loanKit}
 			pending={data.kitPending}
 			categories={data.assetCategories}
 		/>
-	</div>
+	{/if}
 </div>
 
 <AssignmentDialog bind:enrollment={assigning} spaces={data.spaces} />
-
-<OfferDialog
-	bind:open={editing}
-	{offer}
-	types={data.types}
-	units={data.units}
-	seasons={data.seasons}
-/>

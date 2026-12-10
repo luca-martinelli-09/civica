@@ -97,7 +97,7 @@
 	</Button>
 </PageHeader>
 
-<Card.Root class="max-w-6xl">
+<Card.Root>
 	<Card.Content class="flex flex-col gap-4">
 		<div class="grid gap-3 sm:grid-cols-3">
 			<Field.Field>

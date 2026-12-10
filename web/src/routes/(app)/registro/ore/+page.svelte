@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import BackLink from '#lib/components/app/back-link.svelte';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { goto } from '$app/navigation';
@@ -29,15 +29,12 @@
 <svelte:head><title>{m.hours_title()} · {m.app_name()}</title></svelte:head>
 
 <header class="flex flex-col gap-2">
-	<Button variant="ghost" size="sm" class="self-start" href={resolve('/(app)/registro')}>
-		<ArrowLeftIcon data-icon="inline-start" />
-		{m.register_title()}
-	</Button>
+	<BackLink href={resolve('/(app)/registro')} label={m.register_title()} />
 	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.hours_title()}</h1>
 	<p class="max-w-3xl text-sm text-muted-foreground">{m.hours_description()}</p>
 </header>
 
-<div class="flex max-w-3xl flex-col gap-4">
+<div class="flex flex-col gap-4">
 	<div class="flex items-center gap-2">
 		<Button variant="outline" size="icon" aria-label={m.hours_previous()} onclick={() => shift(-1)}>
 			<ChevronLeftIcon />

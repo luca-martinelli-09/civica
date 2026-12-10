@@ -10,12 +10,10 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import OfferDialog from './offer-dialog.svelte';
 	import { offerStatus } from './status.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	let open = $state(false);
 	// con più stagioni l'elenco parte da quella aperta più recente; le offerte senza stagione restano
 	// svelte-ignore state_referenced_locally
 	let season = $state(data.seasons.find((s) => s.status === 'open')?.id ?? '');
@@ -28,7 +26,7 @@
 
 <svelte:head><title>{m.offers_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader title={m.offers_title()} description={m.offers_description()}>
+<PageHeader title={m.offers_title()} count={offers.length} description={m.offers_description()}>
 	{#if data.seasons.length > 1}
 		<Choice
 			id="offers-season"
@@ -41,7 +39,8 @@
 		/>
 	{/if}
 	<Button
-		onclick={() => (open = true)}
+		size="sm"
+		href={resolve('/(app)/offerte/nuova')}
 		disabled={data.types.length === 0 || data.units.length === 0}
 	>
 		<PlusIcon data-icon="inline-start" />
@@ -72,7 +71,7 @@
 					<Table.Row>
 						<Table.Cell>
 							<a
-								class="font-medium hover:underline"
+								class="font-semibold underline-offset-4 hover:underline"
 								href={resolve('/(app)/offerte/[id]', { id: o.id })}
 							>
 								{o.name}
@@ -101,5 +100,3 @@
 		</Table.Root>
 	</Card.Root>
 {/if}
-
-<OfferDialog bind:open types={data.types} units={data.units} seasons={data.seasons} />

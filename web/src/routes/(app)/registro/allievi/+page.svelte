@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import BackLink from '#lib/components/app/back-link.svelte';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -58,10 +58,7 @@
 <svelte:head><title>{m.teaching_title()} · {m.app_name()}</title></svelte:head>
 
 <header class="flex flex-col gap-2">
-	<Button variant="ghost" size="sm" class="self-start" href={resolve('/(app)/registro')}>
-		<ArrowLeftIcon data-icon="inline-start" />
-		{m.register_title()}
-	</Button>
+	<BackLink href={resolve('/(app)/registro')} label={m.register_title()} />
 	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.teaching_title()}</h1>
 	<p class="max-w-3xl text-sm text-muted-foreground">{m.teaching_description()}</p>
 </header>
@@ -72,7 +69,7 @@
 	</Empty.Root>
 {/if}
 
-<div class="grid max-w-5xl gap-4 lg:grid-cols-2">
+<div class="grid items-start gap-4 xl:grid-cols-2">
 	{#if t.pupils.length}
 		<Card.Root>
 			<Card.Header><Card.Title><h2>{m.teaching_pupils()}</h2></Card.Title></Card.Header>

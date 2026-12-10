@@ -53,15 +53,34 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 	]);
 	// il tesseramento: senza il permesso dei soci la sezione non c'è
 	// shortcut: l'API non filtra per persona, si scaricano tutte le adesioni; un filtro person_id se gli enti crescono
-	const membership = await Promise.all([
-		api<Schemas['Member'][]>('/memberships?include_ended=true', { fetch }),
-		api<Schemas['MembershipType'][]>('/membership-types', { fetch })
-	])
-		.then(([all, types]) => ({ members: all.filter((s) => s.person_id === params.id), types }))
-		.catch((e) => {
-			if (e instanceof ApiError && e.status === 403) return null;
-			throw e;
-		});
+	const membership = me.hidden_modules.includes('members')
+		? null
+		: await Promise.all([
+				api<Schemas['Member'][]>('/memberships?include_ended=true', { fetch }),
+				api<Schemas['MembershipType'][]>('/membership-types', { fetch })
+			])
+				.then(([all, types]) => ({ members: all.filter((s) => s.person_id === params.id), types }))
+				.catch((e) => {
+					if (e instanceof ApiError && e.status === 403) return null;
+					throw e;
+				});
+	// le prenotazioni di un anno prima e uno dopo; senza il modulo o il permesso nessuna
+	const year = 365 * 86_400_000;
+	const bookings = me.hidden_modules.includes('bookings')
+		? []
+		: await api<Schemas['Booking'][]>(
+				`/bookings?${new URLSearchParams({
+					from: new Date(Date.now() - year).toISOString(),
+					to: new Date(Date.now() + year).toISOString(),
+					person_id: params.id,
+					closed: 'true'
+				})}`,
+				{ fetch }
+			).catch((e) => {
+				if (e instanceof ApiError && e.status === 403) return [];
+				throw e;
+			});
+	const passes = await get<Schemas['Pass'][]>('/passes');
 	// le cose da fare: senza il modulo o il permesso la scheda non c'è
 	const tasks = me.hidden_modules.includes('projects')
 		? null
@@ -70,6 +89,8 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 				throw e;
 			});
 	return {
+		bookings,
+		passes,
 		membership,
 		tasks,
 		person,

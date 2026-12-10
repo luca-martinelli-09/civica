@@ -43,6 +43,8 @@
 	import RelationsCard from './relations-card.svelte';
 	import RelationshipsCard from './relationships-card.svelte';
 	import MembershipCard from './membership-card.svelte';
+	import BookingsCard from './bookings-card.svelte';
+	import PassesCard from './passes-card.svelte';
 	import TasksCard from './tasks-card.svelte';
 	import TimelineCard from './timeline-card.svelte';
 	import type { PageProps } from './$types';
@@ -98,7 +100,13 @@
 	const customGroups = $derived(data.groups.filter((g) => g.fields.some((f) => f.active)));
 	const tabs = $derived([
 		{ id: 'panoramica', label: m.person_tab_overview() },
-		{ id: 'tesseramento', label: m.person_tab_membership() },
+		...(data.membership || data.cards.length > 0
+			? [{ id: 'tesseramento', label: m.person_tab_membership() }]
+			: []),
+		...(data.standingGroups.length > 0 || data.passes.length > 0
+			? [{ id: 'attivita', label: m.nav_activities() }]
+			: []),
+		...(data.bookings.length > 0 ? [{ id: 'prenotazioni', label: m.bookings_title() }] : []),
 		{ id: 'pagamenti', label: m.person_tab_payments() },
 		{ id: 'documenti', label: m.person_tab_documents() },
 		{ id: 'famiglia', label: m.person_tab_family() },
@@ -372,7 +380,6 @@
 			<div class="col-span-full">
 				<ContactPointsCard owner={{ person_id: p.id }} points={data.points} />
 			</div>
-			<GroupsCard groups={data.standingGroups} />
 		{:else if tab === 'tesseramento'}
 			{#if data.membership}
 				{@const types = data.membership.types}
@@ -390,6 +397,11 @@
 				{/each}
 			{/if}
 			<CardsCard cards={data.cards} />
+		{:else if tab === 'attivita'}
+			{#if data.standingGroups.length > 0}<GroupsCard groups={data.standingGroups} />{/if}
+			{#if data.passes.length > 0}<PassesCard passes={data.passes} />{/if}
+		{:else if tab === 'prenotazioni'}
+			<div class="col-span-full"><BookingsCard bookings={data.bookings} /></div>
 		{:else if tab === 'pagamenti'}
 			<div class="col-span-full">
 				<ChargesCard

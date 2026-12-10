@@ -57,7 +57,7 @@
 	<p class="max-w-3xl text-sm text-muted-foreground">{m.booking_entry_description()}</p>
 </header>
 
-<Card.Root class="max-w-3xl">
+<Card.Root>
 	<Card.Content class="flex flex-col gap-4">
 		{#if data.lists.length === 0}
 			<p class="text-sm text-muted-foreground">

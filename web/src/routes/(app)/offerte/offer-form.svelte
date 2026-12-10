@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
-	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import FormPage from '#lib/components/app/form-page.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -11,22 +11,22 @@
 	import { slug } from '#lib/slug.js';
 	import { offerStatus } from './status.js';
 
+	/** Nuova offerta o modifica di una, su una pagina sua. */
 	let {
-		open = $bindable(false),
 		offer = null,
 		types,
 		units,
 		seasons
 	}: {
-		open: boolean;
 		offer?: Schemas['Offer'] | null;
 		types: Schemas['OfferType'][];
 		units: Schemas['Unit'][];
 		seasons: Schemas['Season'][];
 	} = $props();
 
-	let codeTouched = $state(false);
-	let form = $state(blank());
+	// svelte-ignore state_referenced_locally
+	let codeTouched = $state(!!offer);
+	let form = $state(start());
 
 	function blank() {
 		return {
@@ -46,11 +46,9 @@
 		};
 	}
 
-	// a ogni apertura il modulo riparte dall'offerta (o vuoto)
-	$effect(() => {
-		if (!open) return;
-		codeTouched = !!offer;
-		form = offer
+	// il modulo parte dall'offerta (o vuoto)
+	function start() {
+		return offer
 			? {
 					code: offer.code ?? '',
 					name: offer.name,
@@ -73,7 +71,7 @@
 					// una nuova offerta va nella stagione aperta più recente
 					season_id: seasons.find((s) => s.status === 'open')?.id ?? ''
 				};
-	});
+	}
 
 	async function save() {
 		const body = {
@@ -86,16 +84,17 @@
 			season_id: form.season_id || null,
 			enrollment_windows: offer?.enrollment_windows ?? []
 		} satisfies Schemas['OfferInput'];
-		if (offer) {
-			await api(`/offers/${offer.id}`, { method: 'PUT', body });
-		} else {
-			const { id } = await api<Schemas['Saved']>('/offers', { method: 'POST', body });
-			await goto(resolve('/(app)/offerte/[id]', { id }));
-		}
+		const id = offer
+			? (await api(`/offers/${offer.id}`, { method: 'PUT', body }), offer.id)
+			: (await api<Schemas['Saved']>('/offers', { method: 'POST', body })).id;
+		await goto(resolve('/(app)/offerte/[id]', { id }), { invalidateAll: true });
 	}
 </script>
 
-<FormDialog bind:open title={offer ? m.offers_edit() : m.offers_new()} onsubmit={save}>
+<FormPage
+	cancelHref={offer ? resolve('/(app)/offerte/[id]', { id: offer.id }) : resolve('/(app)/offerte')}
+	onsubmit={save}
+>
 	<Field.FieldGroup>
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
@@ -212,4 +211,4 @@
 			<Switch id="offer-approval" bind:checked={form.requires_approval} />
 		</Field.Field>
 	</Field.FieldGroup>
-</FormDialog>
+</FormPage>

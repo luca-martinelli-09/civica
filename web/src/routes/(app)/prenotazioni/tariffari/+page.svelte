@@ -59,11 +59,11 @@
 
 {#if error}<ErrorAlert message={error} />{/if}
 {#if data.lists.length === 0}
-	<Card.Root class="max-w-5xl">
+	<Card.Root>
 		<Card.Content><p class="text-sm text-muted-foreground">{m.price_list_none()}</p></Card.Content>
 	</Card.Root>
 {:else}
-	<div class="grid max-w-5xl gap-4 md:grid-cols-2">
+	<div class="grid gap-4 md:grid-cols-2">
 		{#each data.lists as l (l.id)}
 			<Card.Root>
 				<Card.Header>

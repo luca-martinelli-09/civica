@@ -6,14 +6,12 @@
 	import { resolve } from '$app/paths';
 	import type { Schemas } from '#lib/api.js';
 	import BookingManage from './booking-manage.svelte';
-	import DeskBooking from './desk-booking.svelte';
 	import { bookingStatus, spaceKinds } from '#lib/booking.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -67,7 +65,6 @@
 			return out;
 		}, [])
 	);
-	let deskOpen = $state(false);
 	let managed = $state<Schemas['Booking'] | null>(null);
 	let manageOpen = $state(false);
 	function manage(b: Schemas['Booking']) {
@@ -78,22 +75,20 @@
 
 <svelte:head><title>{m.bookings_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader title={m.bookings_title()} description={m.bookings_description()}>
-	<div class="flex items-end gap-2">
-		{#if data.spaces.length}
-			<ExportLink
-				list="bookings"
-				params={{ space_id: where || data.spaces[0].id, from: data.from, to: data.to }}
-			/>
-		{/if}
-		<Button onclick={() => (deskOpen = true)}>
-			<PlusIcon data-icon="inline-start" />
-			{m.bookings_new()}
-		</Button>
-	</div>
+<PageHeader title={m.bookings_title()} count={listed.length} description={m.bookings_description()}>
+	{#if data.spaces.length}
+		<ExportLink
+			list="bookings"
+			params={{ space_id: where || data.spaces[0].id, from: data.from, to: data.to }}
+		/>
+	{/if}
+	<Button size="sm" href={`${resolve('/(app)/prenotazioni/nuova')}?giorno=${data.from}`}>
+		<PlusIcon data-icon="inline-start" />
+		{m.bookings_new()}
+	</Button>
 </PageHeader>
 
-<Card.Root class="max-w-6xl">
+<Card.Root>
 	<Card.Content class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
 		<Field.Field>
 			<Field.FieldLabel for="bookings-from">{m.period_from()}</Field.FieldLabel>
@@ -154,7 +149,7 @@
 	</Card.Content>
 </Card.Root>
 
-<Card.Root class="max-w-6xl">
+<Card.Root>
 	<Card.Content class="flex flex-col gap-4">
 		{#if days.length === 0}
 			<p class="text-sm text-muted-foreground">{m.bookings_none_period()}</p>
@@ -169,9 +164,10 @@
 								<span class="font-medium">
 									{time(b.starts_at)}–{time(b.ends_at)} · {b.space_name}
 								</span>
+								<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
 								<a
 									class="text-sm text-muted-foreground underline-offset-2 hover:underline"
-									href={resolve('/(app)/persone/[id]', { id: b.person_id })}
+									href={`${resolve('/(app)/persone/[id]', { id: b.person_id })}?sezione=prenotazioni`}
 								>
 									{b.person_name}{b.amount_cents && !CLOSED.includes(b.status)
 										? ` · ${money(b.amount_cents)} · ${b.paid ? m.booking_share_paid() : m.booking_share_due()}`
@@ -225,15 +221,6 @@
 		{/each}
 	</Card.Content>
 </Card.Root>
-
-<Sheet.Root bind:open={deskOpen}>
-	<Sheet.Content class="w-full overflow-y-auto sm:max-w-xl">
-		<Sheet.Header><Sheet.Title>{m.bookings_new()}</Sheet.Title></Sheet.Header>
-		<div class="flex flex-col gap-4 px-4 pb-6">
-			<DeskBooking spaces={data.spaces} onbooked={() => (deskOpen = false)} />
-		</div>
-	</Sheet.Content>
-</Sheet.Root>
 
 <BookingManage
 	bind:open={manageOpen}

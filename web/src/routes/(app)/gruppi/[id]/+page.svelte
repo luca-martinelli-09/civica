@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
@@ -15,7 +14,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import GroupDialog from '../group-dialog.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -25,8 +24,6 @@
 	const positionsOf = (group: Schemas['StandingGroup'] | undefined) =>
 		data.lists.find((l) => l.id === group?.position_list_id)?.items.filter((i) => i.active) ?? [];
 	const positions = $derived(positionsOf(data.group));
-
-	let editing = $state(false);
 
 	// aggiunta
 	let adding = $state(false);
@@ -74,21 +71,18 @@
 
 <svelte:head><title>{data.group.name} · {m.groups_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-col gap-2">
-	<Button variant="ghost" size="sm" class="self-start" href={resolve('/(app)/gruppi')}>
-		<ArrowLeftIcon data-icon="inline-start" />
-		{m.groups_back()}
+<PageHeader
+	back={{ href: resolve('/(app)/gruppi'), label: m.groups_title() }}
+	title={data.group.name}
+	count={data.members.length}
+>
+	<Button variant="outline" href={resolve('/(app)/gruppi/[id]/modifica', { id: data.group.id })}>
+		<PencilIcon data-icon="inline-start" />
+		{m.groups_edit()}
 	</Button>
-	<div class="flex flex-wrap items-end justify-between gap-3">
-		<h1 class="text-2xl leading-tight font-semibold tracking-tight">{data.group.name}</h1>
-		<Button variant="outline" onclick={() => (editing = true)}>
-			<PencilIcon data-icon="inline-start" />
-			{m.groups_edit()}
-		</Button>
-	</div>
-</header>
+</PageHeader>
 
-<Card.Root class="max-w-4xl">
+<Card.Root>
 	<Card.Header>
 		<Card.Title><h2>{m.groups_members()}</h2></Card.Title>
 		<Field.Field orientation="horizontal" class="w-fit">
@@ -104,9 +98,10 @@
 				{#each data.members as g (g.id)}
 					<li class="flex flex-wrap items-center gap-3 px-3 py-2" class:opacity-60={g.valid_to}>
 						<div class="flex min-w-0 flex-1 flex-col">
+							<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
 							<a
 								class="font-medium hover:underline"
-								href={resolve('/(app)/persone/[id]', { id: g.person_id })}
+								href={`${resolve('/(app)/persone/[id]', { id: g.person_id })}?sezione=attivita`}
 							>
 								{g.last_name}
 								{g.first_name}
@@ -152,8 +147,6 @@
 		</Button>
 	</Card.Footer>
 </Card.Root>
-
-<GroupDialog bind:open={editing} group={data.group} units={data.units} lists={data.lists} />
 
 <FormDialog bind:open={adding} title={m.groups_add()} onsubmit={add}>
 	<Field.FieldGroup>

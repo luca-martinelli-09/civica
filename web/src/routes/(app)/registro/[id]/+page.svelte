@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import BackLink from '#lib/components/app/back-link.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.js';
@@ -123,11 +123,8 @@
 <svelte:head><title>{o.offer_name} · {m.register_title()} · {m.app_name()}</title></svelte:head>
 
 <header class="flex flex-col gap-2">
-	<Button variant="ghost" size="sm" class="self-start" href={resolve('/(app)/registro')}>
-		<ArrowLeftIcon data-icon="inline-start" />
-		{m.register_title()}
-	</Button>
-	<h1 class="text-2xl font-[650] tracking-[-0.02em]">
+	<BackLink href={resolve('/(app)/registro')} label={m.register_title()} />
+	<h1 class="text-2xl leading-tight font-semibold tracking-tight">
 		{[o.offer_name, o.pupil_name].filter(Boolean).join(' · ')}
 	</h1>
 	{#if o.origin === 'extra'}
@@ -164,10 +161,10 @@
 </header>
 
 {#if d.can_record && d.open_credits > 0}
-	<div class="max-w-2xl"><RecoveryCard occurrence={o} credits={d.open_credits} /></div>
+	<div><RecoveryCard occurrence={o} credits={d.open_credits} /></div>
 {/if}
 
-<form class="flex max-w-2xl flex-col gap-4" onsubmit={save}>
+<form class="flex flex-col gap-4" onsubmit={save}>
 	<fieldset disabled={!d.can_record} class="contents">
 		<Card.Root>
 			<Card.Header><Card.Title><h2>{m.register_state()}</h2></Card.Title></Card.Header>

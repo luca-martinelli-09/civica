@@ -112,7 +112,7 @@
 	<p class="max-w-3xl text-sm text-muted-foreground">{m.register_description()}</p>
 </header>
 
-<div class={grid ? 'flex flex-col gap-4' : 'flex max-w-3xl flex-col gap-4'}>
+<div class="flex flex-col gap-4">
 	<div class="flex flex-wrap items-center gap-2">
 		<div role="group" aria-label={m.register_view()} class="flex rounded-md border p-0.5">
 			{#each VIEWS as v (v)}
