@@ -75,7 +75,7 @@
 	{/if}
 </PageHeader>
 
-<div class="grid max-w-5xl gap-4 lg:grid-cols-2">
+<div class="grid gap-4 lg:grid-cols-2">
 	<Card.Root>
 		<Card.Header>
 			<Card.Title><h2>{m.cash_open()}</h2></Card.Title>
@@ -141,7 +141,7 @@
 </div>
 
 {#if data.closings.length}
-	<Card.Root class="max-w-5xl py-0">
+	<Card.Root class="py-0">
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>

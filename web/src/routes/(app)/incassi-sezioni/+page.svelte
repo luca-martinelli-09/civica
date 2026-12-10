@@ -83,7 +83,7 @@
 		</Empty.Header>
 	</Empty.Root>
 {:else}
-	<Card.Root class="max-w-4xl py-0">
+	<Card.Root class="py-0">
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
@@ -119,7 +119,7 @@
 			</Table.Body>
 		</Table.Root>
 	</Card.Root>
-	<Card.Root class="max-w-4xl">
+	<Card.Root>
 		<Card.Header>
 			<Card.Title><h2>{m.section_revenue_check()}</h2></Card.Title>
 			<Card.Description>{m.section_revenue_check_hint()}</Card.Description>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
@@ -14,7 +15,6 @@
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
@@ -108,10 +108,7 @@
 
 <svelte:head><title>{m.exp_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.exp_title()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.exp_description()}</p>
-</header>
+<PageHeader title={m.exp_title()} description={m.exp_description()} />
 
 <div class="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
 	<Field.Field class="lg:hidden">
@@ -158,7 +155,13 @@
 							: m.exp_pick_filters()}
 					</Card.Description>
 					<Card.Action class="flex flex-wrap gap-2">
-						<Button size="sm" variant="ghost" onclick={() => (columnsOpen = true)}>
+						<Button
+							size="sm"
+							variant={columnsOpen ? 'secondary' : 'ghost'}
+							aria-expanded={columnsOpen}
+							disabled={!data.preview.table}
+							onclick={() => (columnsOpen = !columnsOpen)}
+						>
 							<Columns3Icon data-icon="inline-start" />
 							{m.exp_columns_and_sort()}
 						</Button>
@@ -194,6 +197,23 @@
 					</div>
 				</Card.Content>
 			</Card.Root>
+
+			{#if data.preview.table && columnsOpen}
+				<Card.Root>
+					<Card.Header>
+						<Card.Title><h2>{m.exp_columns_and_sort()}</h2></Card.Title>
+						<Card.Description>{m.exp_columns_hint()}</Card.Description>
+					</Card.Header>
+					<Card.Content>
+						<Columns
+							all={data.preview.table.all_headers}
+							columns={data.params.columns ?? ''}
+							sort={data.params.sort ?? ''}
+							onchange={change}
+						/>
+					</Card.Content>
+				</Card.Root>
+			{/if}
 
 			{#if data.preview.table}
 				{@const t = data.preview.table}
@@ -254,25 +274,6 @@
 		{/if}
 	</div>
 </div>
-
-{#if data.preview.table}
-	<Sheet.Root bind:open={columnsOpen}>
-		<Sheet.Content class="overflow-y-auto">
-			<Sheet.Header>
-				<Sheet.Title>{m.exp_columns_and_sort()}</Sheet.Title>
-				<Sheet.Description>{m.exp_columns_hint()}</Sheet.Description>
-			</Sheet.Header>
-			<div class="px-4 pb-4">
-				<Columns
-					all={data.preview.table.all_headers}
-					columns={data.params.columns ?? ''}
-					sort={data.params.sort ?? ''}
-					onchange={change}
-				/>
-			</div>
-		</Sheet.Content>
-	</Sheet.Root>
-{/if}
 
 <FormDialog
 	bind:open={saving}

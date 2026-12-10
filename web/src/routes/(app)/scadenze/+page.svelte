@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -89,19 +90,20 @@
 
 <svelte:head><title>{m.due_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="text-2xl leading-tight font-semibold tracking-tight">{m.due_title()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">
-		{late.length ? m.due_summary({ count: late.length, amount: money(total) }) : m.due_none()}
-	</p>
-</header>
+<PageHeader
+	title={m.due_title()}
+	count={data.due.length}
+	description={late.length
+		? m.due_summary({ count: late.length, amount: money(total) })
+		: m.due_none()}
+/>
 
 {#if data.due.length === 0}
 	<Empty.Root>
 		<Empty.Header><Empty.Title>{m.due_empty()}</Empty.Title></Empty.Header>
 	</Empty.Root>
 {:else}
-	<Card.Root class="max-w-5xl py-0">
+	<Card.Root class="py-0">
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
@@ -115,9 +117,10 @@
 				{#each data.due as d (d.id)}
 					<Table.Row>
 						<Table.Cell>
+							<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
 							<a
 								class="font-medium hover:underline"
-								href={resolve('/(app)/persone/[id]', { id: d.person_id })}
+								href={`${resolve('/(app)/persone/[id]', { id: d.person_id })}?sezione=pagamenti`}
 							>
 								{d.person_name}
 							</a>
@@ -139,7 +142,7 @@
 	</Card.Root>
 {/if}
 
-<Card.Root class="max-w-4xl">
+<Card.Root>
 	<Card.Header>
 		<Card.Title><h2>{m.due_policy()}</h2></Card.Title>
 		<Card.Description>

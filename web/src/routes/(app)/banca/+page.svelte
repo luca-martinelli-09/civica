@@ -107,7 +107,7 @@
 </PageHeader>
 
 {#if report}
-	<Alert.Root class="max-w-4xl">
+	<Alert.Root>
 		<CircleCheckIcon />
 		<Alert.Title>
 			{m.bank_report({
@@ -139,7 +139,7 @@
 	</Empty.Root>
 {:else}
 	<p class="text-sm text-muted-foreground">{m.bank_open({ count: open.length })}</p>
-	<Card.Root class="max-w-6xl py-0">
+	<Card.Root class="py-0">
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
