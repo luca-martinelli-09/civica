@@ -81,7 +81,6 @@
 	"nav_group_resources": "Ressourcen",
 	"nav_group_admin": "Verwaltung",
 	"nav_expand": "{section} auf- oder zuklappen",
-	"people_count": "Personen: {count}",
 	"people_name": "Name",
 	"people_birth_date": "Geburt",
 	"people_tax_code": "Steuernummer",
@@ -3306,5 +3305,11 @@
 	"unsaved_title": "Ohne Speichern verlassen?",
 	"unsaved_hint": "Die Änderungen hier sind noch nicht gespeichert und gehen verloren.",
 	"unsaved_stay": "Bleiben",
-	"unsaved_leave": "Ohne Speichern verlassen"
+	"unsaved_leave": "Ohne Speichern verlassen",
+	"person_empty_activities": "Keine Anmeldungen, Stunden oder Gruppen für diese Person.",
+	"person_empty_activities_action": "Zu den Aktivitäten",
+	"person_empty_bookings": "Keine Buchungen auf den Namen dieser Person.",
+	"person_empty_bookings_action": "Zu den Buchungen",
+	"person_empty_staff": "Keine Aufträge, Vergütungen oder Erstattungen für diese Person.",
+	"person_empty_staff_action": "Zu den Mitarbeitenden"
 }

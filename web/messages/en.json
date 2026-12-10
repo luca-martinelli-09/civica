@@ -81,7 +81,6 @@
 	"nav_group_resources": "Resources",
 	"nav_group_admin": "Administration",
 	"nav_expand": "Expand or collapse {section}",
-	"people_count": "People: {count}",
 	"people_name": "Name",
 	"people_birth_date": "Born",
 	"people_tax_code": "Tax code",
@@ -3306,5 +3305,11 @@
 	"unsaved_title": "Leave without saving?",
 	"unsaved_hint": "Your changes here are not saved yet and will be lost.",
 	"unsaved_stay": "Stay",
-	"unsaved_leave": "Leave without saving"
+	"unsaved_leave": "Leave without saving",
+	"person_empty_activities": "No enrolments, lessons or groups for this person.",
+	"person_empty_activities_action": "Go to activities",
+	"person_empty_bookings": "No bookings in this person's name.",
+	"person_empty_bookings_action": "Go to bookings",
+	"person_empty_staff": "No engagements, fees or expense claims for this person.",
+	"person_empty_staff_action": "Go to staff"
 }

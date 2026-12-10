@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
+	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -103,28 +104,46 @@
 	}
 	const listSearch = $derived(searchWith(null));
 	const customGroups = $derived(data.groups.filter((g) => g.fields.some((f) => f.active)));
-	const tabs = $derived([
+	// ordine fisso: le sezioni senza dati restano, attenuate; spariscono solo i moduli spenti o
+	// non permessi. Accanto al nome quante cose ci sono.
+	type Tab = { id: string; label: string; count?: number };
+	const tabs = $derived<Tab[]>([
 		{ id: 'panoramica', label: m.person_tab_overview() },
 		...(data.membership || data.cards.length > 0
-			? [{ id: 'tesseramento', label: m.person_tab_membership() }]
+			? [{ id: 'tesseramento', label: m.person_tab_membership(), count: data.cards.length }]
 			: []),
-		...(data.standingGroups.length > 0 ||
-		data.passes.length > 0 ||
-		data.enrollments.length > 0 ||
-		data.lessons.length > 0
-			? [{ id: 'attivita', label: m.nav_activities() }]
-			: []),
-		...(data.bookings.length > 0 ? [{ id: 'prenotazioni', label: m.bookings_title() }] : []),
+		{
+			id: 'attivita',
+			label: m.nav_activities(),
+			count:
+				data.standingGroups.length +
+				data.passes.length +
+				data.enrollments.length +
+				data.lessons.length
+		},
+		{ id: 'prenotazioni', label: m.bookings_title(), count: data.bookings.length },
 		...(data.me.hidden_modules.includes('inventory')
 			? []
 			: [{ id: 'inventario', label: m.nav_inventory() }]),
-		...(data.staff &&
-		(data.staff.engagements.length || data.staff.compensations.length || data.staff.claims.length)
-			? [{ id: 'collaborazioni', label: m.person_tab_staff() }]
+		...(data.staff
+			? [
+					{
+						id: 'collaborazioni',
+						label: m.person_tab_staff(),
+						count:
+							data.staff.engagements.length +
+							data.staff.compensations.length +
+							data.staff.claims.length
+					}
+				]
 			: []),
-		{ id: 'pagamenti', label: m.person_tab_payments() },
-		{ id: 'documenti', label: m.person_tab_documents() },
-		{ id: 'famiglia', label: m.person_tab_family() },
+		{ id: 'pagamenti', label: m.person_tab_payments(), count: data.charges.length },
+		{ id: 'documenti', label: m.person_tab_documents(), count: data.documents.length },
+		{
+			id: 'famiglia',
+			label: m.person_tab_family(),
+			count: data.family.guardians.length + data.family.wards.length + data.relationships.length
+		},
 		...(customGroups.length > 0 ? [{ id: 'campi', label: m.person_tab_custom() }] : []),
 		{ id: 'accesso', label: m.person_tab_access() },
 		{ id: 'storico', label: m.person_tab_history() }
@@ -140,6 +159,18 @@
 			.join(', ')
 	);
 </script>
+
+{#snippet sectionEmpty(text: string, href: string, label: string)}
+	<Empty.Root class="col-span-full rounded-2xl border bg-card">
+		<Empty.Header>
+			<Empty.Description>{text}</Empty.Description>
+		</Empty.Header>
+		<Empty.Content>
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- href da resolve() -->
+			<Button variant="outline" size="sm" {href}>{label}</Button>
+		</Empty.Content>
+	</Empty.Root>
+{/snippet}
 
 <svelte:head>
 	<title>{p.last_name} {p.first_name} · {m.app_name()}</title>
@@ -315,17 +346,23 @@
 		onsubmit={moveToTrash}
 	/>
 
-	<nav aria-label={m.person_tabs()} class="flex flex-wrap items-center gap-1 border-b pb-2">
+	<!-- sul telefono le sezioni scorrono di lato invece di andare a capo su più righe -->
+	<nav
+		aria-label={m.person_tabs()}
+		class="-mx-4 flex items-center gap-1 overflow-x-auto border-b px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+	>
 		{#each tabs as t (t.id)}
 			<Button
 				size="sm"
 				variant={tab === t.id ? 'secondary' : 'ghost'}
+				class={['shrink-0', t.count === 0 && tab !== t.id && 'text-muted-foreground']}
 				href={tabHref(t.id)}
 				aria-current={tab === t.id ? 'page' : undefined}
 				data-sveltekit-noscroll
 				data-sveltekit-replacestate
 			>
 				{t.label}
+				{#if t.count}<span class="text-xs text-muted-foreground tabular-nums">{t.count}</span>{/if}
 			</Button>
 		{/each}
 	</nav>
@@ -436,16 +473,39 @@
 			{/if}
 			<CardsCard cards={data.cards} />
 		{:else if tab === 'attivita'}
+			{#if tabs.find((t) => t.id === 'attivita')?.count === 0}
+				{@render sectionEmpty(
+					m.person_empty_activities(),
+					resolve('/(app)/offerte'),
+					m.person_empty_activities_action()
+				)}
+			{/if}
 			{#if data.enrollments.length > 0}<EnrollmentsCard enrollments={data.enrollments} />{/if}
 			{#if data.lessons.length > 0}<LessonsCard lessons={data.lessons} />{/if}
 			{#if data.standingGroups.length > 0}<GroupsCard groups={data.standingGroups} />{/if}
 			{#if data.passes.length > 0}<PassesCard passes={data.passes} />{/if}
 		{:else if tab === 'prenotazioni'}
-			<div class="col-span-full"><BookingsCard bookings={data.bookings} /></div>
+			{#if data.bookings.length === 0}
+				{@render sectionEmpty(
+					m.person_empty_bookings(),
+					resolve('/(app)/prenotazioni'),
+					m.person_empty_bookings_action()
+				)}
+			{:else}
+				<div class="col-span-full"><BookingsCard bookings={data.bookings} /></div>
+			{/if}
 		{:else if tab === 'inventario'}
 			<div class="col-span-full"><LoansCard person={p.id} /></div>
 		{:else if tab === 'collaborazioni' && data.staff}
-			<StaffCard {...data.staff} />
+			{#if tabs.find((t) => t.id === 'collaborazioni')?.count === 0}
+				{@render sectionEmpty(
+					m.person_empty_staff(),
+					resolve('/(app)/staff'),
+					m.person_empty_staff_action()
+				)}
+			{:else}
+				<StaffCard {...data.staff} />
+			{/if}
 		{:else if tab === 'pagamenti'}
 			<div class="col-span-full">
 				<ChargesCard

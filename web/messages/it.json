@@ -81,7 +81,6 @@
 	"nav_group_resources": "Risorse",
 	"nav_group_admin": "Amministrazione",
 	"nav_expand": "Apri o chiudi {section}",
-	"people_count": "Persone: {count}",
 	"people_name": "Nome",
 	"people_birth_date": "Nascita",
 	"people_tax_code": "Codice fiscale",
@@ -3306,5 +3305,11 @@
 	"unsaved_title": "Uscire senza salvare?",
 	"unsaved_hint": "Le modifiche fatte qui non sono ancora salvate e andranno perse.",
 	"unsaved_stay": "Resta",
-	"unsaved_leave": "Esci senza salvare"
+	"unsaved_leave": "Esci senza salvare",
+	"person_empty_activities": "Nessuna iscrizione, lezione o gruppo per questa persona.",
+	"person_empty_activities_action": "Vai alle attività",
+	"person_empty_bookings": "Nessuna prenotazione a nome di questa persona.",
+	"person_empty_bookings_action": "Vai alle prenotazioni",
+	"person_empty_staff": "Nessun incarico, compenso o rimborso per questa persona.",
+	"person_empty_staff_action": "Vai ai collaboratori"
 }

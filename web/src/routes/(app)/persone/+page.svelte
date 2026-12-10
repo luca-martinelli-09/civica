@@ -9,6 +9,7 @@
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import Chip from '#lib/components/app/chip.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import DataTable, { type Column } from '#lib/components/data-table/data-table.svelte';
@@ -48,10 +49,7 @@
 <!-- eslint-disable svelte/no-navigation-without-resolve -- withSearch parte da resolve() -->
 <svelte:window {onkeydown} />
 
-<header class="flex items-center gap-3">
-	<h1 class="type-page">{m.nav_people()}</h1>
-	<Chip tone="muted" class="tabular-nums">{data.people.total}</Chip>
-</header>
+<PageHeader title={m.nav_people()} count={data.people.total} />
 
 <DataTable
 	{columns}
@@ -135,5 +133,4 @@
 		<kbd class="rounded border bg-card px-1.5 font-mono text-xs">Shift</kbd>
 		<kbd class="rounded border bg-card px-1.5 font-mono text-xs">N</kbd>
 	</span>
-	<span class="ml-auto tabular-nums">{m.people_count({ count: data.people.total })}</span>
 </footer>
