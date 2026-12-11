@@ -12,8 +12,15 @@
 	let {
 		list = $bindable(),
 		fields,
-		id
-	}: { list: Condition[]; fields: FieldOption[]; id: string } = $props();
+		id,
+		add = true
+	}: {
+		list: Condition[];
+		fields: FieldOption[];
+		id: string;
+		/** Il pulsante per aggiungere una condizione; senza, sta nell'intestazione della card. */
+		add?: boolean;
+	} = $props();
 
 	const labels: Record<Op, () => string> = {
 		eq: m.qx_op_eq,
@@ -101,14 +108,16 @@
 			</Button>
 		</div>
 	{/each}
-	<Button
-		variant="outline"
-		size="sm"
-		class="w-fit"
-		disabled={fields.length === 0}
-		onclick={() => (list = [...list, { path: '', op: 'eq', value: '' }])}
-	>
-		<PlusIcon data-icon="inline-start" />
-		{m.qx_add_condition()}
-	</Button>
+	{#if add}
+		<Button
+			variant="ghost"
+			size="sm"
+			class="w-fit"
+			disabled={fields.length === 0}
+			onclick={() => (list = [...list, { path: '', op: 'eq', value: '' }])}
+		>
+			<PlusIcon data-icon="inline-start" />
+			{m.qx_add_condition()}
+		</Button>
+	{/if}
 </div>

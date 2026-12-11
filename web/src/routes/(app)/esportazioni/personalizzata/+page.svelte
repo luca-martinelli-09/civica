@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -17,6 +18,7 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -163,27 +165,38 @@
 				{data.template ? m.exp_update() : m.exp_save()}
 			</Button>
 		{/if}
-		{#each [['xlsx', 'Excel'], ['csv', 'CSV'], ['pdf', 'PDF']] as [format, name] (format)}
-			<Button
-				variant={format === 'xlsx' ? 'default' : 'outline'}
-				href={data.preview.table ? fileUrl(format) : undefined}
-				disabled={!data.preview.table}
-				download
-			>
-				<FileDownIcon data-icon="inline-start" />
-				{name}
-			</Button>
-		{/each}
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger disabled={!data.preview.table}>
+				{#snippet child({ props })}
+					<Button {...props}>
+						<FileDownIcon data-icon="inline-start" />
+						{m.qx_download()}
+						<ChevronDownIcon data-icon="inline-end" />
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end">
+				{#each [['xlsx', 'Excel'], ['csv', 'CSV'], ['pdf', 'PDF']] as [format, name] (format)}
+					<DropdownMenu.Item>
+						{#snippet child({ props })}
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- file dell'API, non una pagina -->
+							<a {...props} href={fileUrl(format)} download>{name}</a>
+						{/snippet}
+					</DropdownMenu.Item>
+				{/each}
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
 	</PageHeader>
 
-	<div class="flex gap-1 border-b" role="group" aria-label={m.qx_mode()}>
+	<div
+		class="flex flex-wrap items-center gap-1 border-b pb-2"
+		role="group"
+		aria-label={m.qx_mode()}
+	>
 		{#each [['builder', m.qx_builder()], ['text', m.qx_text()]] as [value, name] (value)}
 			<Button
-				variant="ghost"
-				class={cn(
-					'-mb-px rounded-b-none border-b-2 border-transparent',
-					mode === value && 'border-primary text-foreground'
-				)}
+				size="sm"
+				variant={mode === value ? 'secondary' : 'ghost'}
 				aria-pressed={mode === value}
 				onclick={() => (mode = value as 'builder' | 'text')}
 			>
@@ -194,7 +207,7 @@
 
 	{#if mode === 'text'}
 		<form
-			class="flex flex-col gap-3"
+			class="flex flex-col gap-4 rounded-xl bg-card p-5 ring-1 ring-foreground/10 md:p-6"
 			onsubmit={(e) => {
 				e.preventDefault();
 				go(text.trim());
@@ -221,19 +234,18 @@
 	{:else if textOnly}
 		<p class="text-sm text-muted-foreground">{m.qx_text_only()}</p>
 	{:else}
-		<div class="flex flex-col gap-6">
-			<Field.Field class="max-w-sm">
-				<Field.FieldLabel for="qx-entity">{m.qx_entity()}</Field.FieldLabel>
-				<Choice
-					id="qx-entity"
-					items={roots.map((r) => ({ value: r.name, label: r.label }))}
-					value={form.entity}
-					onchange={(v) => (form = emptyForm(v))}
-				/>
-			</Field.Field>
-
+		<div class="grid gap-6 2xl:grid-cols-2">
 			<PageSection title={m.qx_columns()}>
 				{#snippet description()}{m.qx_columns_hint()}{/snippet}
+				<Field.Field class="max-w-sm">
+					<Field.FieldLabel for="qx-entity">{m.qx_entity()}</Field.FieldLabel>
+					<Choice
+						id="qx-entity"
+						items={roots.map((r) => ({ value: r.name, label: r.label }))}
+						value={form.entity}
+						onchange={(v) => (form = emptyForm(v))}
+					/>
+				</Field.Field>
 				{#if form.select.length}
 					<ol class="flex flex-col gap-1">
 						{#each form.select as path, i (path)}
@@ -279,11 +291,35 @@
 
 			<PageSection title={m.qx_filters()}>
 				{#snippet description()}{m.qx_filters_hint()}{/snippet}
-				<Conditions id="qx-where" fields={own} bind:list={form.where} />
+				{#snippet action()}
+					<Button
+						variant="outline"
+						size="sm"
+						onclick={() => (form.where = [...form.where, { path: '', op: 'eq', value: '' }])}
+					>
+						<PlusIcon data-icon="inline-start" />
+						{m.qx_add_condition()}
+					</Button>
+				{/snippet}
+				{#if form.where.length}
+					<Conditions id="qx-where" fields={own} bind:list={form.where} add={false} />
+				{/if}
 			</PageSection>
 
 			<PageSection title={m.qx_links()}>
 				{#snippet description()}{m.qx_links_hint()}{/snippet}
+				{#snippet action()}
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={navs.length === 0}
+						onclick={() =>
+							(form.links = [...form.links, { nav: navs[0].name, none: false, where: [] }])}
+					>
+						<PlusIcon data-icon="inline-start" />
+						{m.qx_add_link()}
+					</Button>
+				{/snippet}
 				{#each form.links as link, i (i)}
 					<div class="flex flex-col gap-2 rounded-md border p-3">
 						<div class="flex flex-wrap items-center gap-2">
@@ -319,21 +355,25 @@
 						/>
 					</div>
 				{/each}
-				<Button
-					variant="outline"
-					size="sm"
-					class="w-fit"
-					disabled={navs.length === 0}
-					onclick={() =>
-						(form.links = [...form.links, { nav: navs[0].name, none: false, where: [] }])}
-				>
-					<PlusIcon data-icon="inline-start" />
-					{m.qx_add_link()}
-				</Button>
 			</PageSection>
 
 			<PageSection title={m.qx_compute()}>
 				{#snippet description()}{m.qx_compute_hint()}{/snippet}
+				{#snippet action()}
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={navs.length === 0}
+						onclick={() =>
+							(form.compute = [
+								...form.compute,
+								{ nav: navs[0].name, func: 'count', field: '', where: [], alias: navs[0].label }
+							])}
+					>
+						<PlusIcon data-icon="inline-start" />
+						{m.qx_add_compute()}
+					</Button>
+				{/snippet}
 				{#each form.compute as c, i (i)}
 					{@const target = fields(data.catalog, navTarget(c.nav))}
 					<div class="flex flex-col gap-2 rounded-md border p-3">
@@ -383,23 +423,21 @@
 						<Conditions id="qx-compute-{i}" fields={target} bind:list={form.compute[i].where} />
 					</div>
 				{/each}
-				<Button
-					variant="outline"
-					size="sm"
-					class="w-fit"
-					disabled={navs.length === 0}
-					onclick={() =>
-						(form.compute = [
-							...form.compute,
-							{ nav: navs[0].name, func: 'count', field: '', where: [], alias: navs[0].label }
-						])}
-				>
-					<PlusIcon data-icon="inline-start" />
-					{m.qx_add_compute()}
-				</Button>
 			</PageSection>
 
-			<PageSection title={m.qx_order()}>
+			<PageSection title={m.qx_order()} class="2xl:col-span-2">
+				{#snippet action()}
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={sortKeys.length === 0}
+						onclick={() =>
+							(form.orderby = [...form.orderby, { key: sortKeys[0].value, desc: false }])}
+					>
+						<PlusIcon data-icon="inline-start" />
+						{m.qx_add_order()}
+					</Button>
+				{/snippet}
 				{#each form.orderby as o, i (i)}
 					<div class="flex flex-wrap items-center gap-2">
 						<SearchChoice
@@ -429,55 +467,42 @@
 						>
 					</div>
 				{/each}
-				<div class="flex flex-wrap items-end gap-4">
-					<Button
-						variant="outline"
-						size="sm"
-						disabled={sortKeys.length === 0}
-						onclick={() =>
-							(form.orderby = [...form.orderby, { key: sortKeys[0].value, desc: false }])}
-					>
-						<PlusIcon data-icon="inline-start" />
-						{m.qx_add_order()}
-					</Button>
-					<Field.Field class="w-40">
-						<Field.FieldLabel for="qx-top">{m.qx_top()}</Field.FieldLabel>
-						<Input id="qx-top" inputmode="numeric" bind:value={form.top} />
-					</Field.Field>
-				</div>
+				<Field.Field class="w-40">
+					<Field.FieldLabel for="qx-top">{m.qx_top()}</Field.FieldLabel>
+					<Input id="qx-top" inputmode="numeric" bind:value={form.top} />
+				</Field.Field>
 			</PageSection>
 		</div>
 	{/if}
 
-	<section class="flex flex-col gap-3" aria-labelledby="qx-preview">
-		<h2 id="qx-preview" class="type-section">
-			{data.preview.table ? m.exp_rows({ count: data.preview.table.total }) : m.qx_preview()}
-		</h2>
+	<PageSection bare title={m.qx_preview()} count={data.preview.table?.total}>
 		{#if data.preview.error}<ErrorAlert message={data.preview.error} />{/if}
 		{#if data.preview.table}
 			{@const t = data.preview.table}
 			{#if t.rows.length === 0}
 				<p class="text-sm text-muted-foreground">{m.exp_empty()}</p>
 			{:else}
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							{#each t.headers as h, i (i)}<Table.Head>{h}</Table.Head>{/each}
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each t.rows as row, i (i)}
+				<div class="overflow-x-auto rounded-xl border bg-card">
+					<Table.Root>
+						<Table.Header>
 							<Table.Row>
-								{#each row as cell, j (j)}
-									<Table.Cell
-										class={cn(/^-?[\d.]+(,\d+)?$/.test(cell) && 'text-right tabular-nums')}
-										>{cell}</Table.Cell
-									>
-								{/each}
+								{#each t.headers as h, i (i)}<Table.Head>{h}</Table.Head>{/each}
 							</Table.Row>
-						{/each}
-					</Table.Body>
-				</Table.Root>
+						</Table.Header>
+						<Table.Body>
+							{#each t.rows as row, i (i)}
+								<Table.Row>
+									{#each row as cell, j (j)}
+										<Table.Cell
+											class={cn(/^-?[\d.]+(,\d+)?$/.test(cell) && 'text-right tabular-nums')}
+											>{cell}</Table.Cell
+										>
+									{/each}
+								</Table.Row>
+							{/each}
+						</Table.Body>
+					</Table.Root>
+				</div>
 				{#if t.total > t.rows.length}
 					<p class="text-xs text-muted-foreground">
 						{m.exp_preview_more({ shown: t.rows.length, total: t.total })}
@@ -485,7 +510,7 @@
 				{/if}
 			{/if}
 		{/if}
-	</section>
+	</PageSection>
 </div>
 
 <FormDialog
