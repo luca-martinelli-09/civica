@@ -54,39 +54,42 @@
 }
 
 .dark {
-	--background: #23211e;
-	--foreground: #dad5cd;
-	--card: #2a2724;
-	--card-foreground: #dad5cd;
-	--popover: #2a2724;
-	--popover-foreground: #dad5cd;
-	--primary: #7aaaea;
+	/* "Carta" di notte: seppia scura, mai grigio-blu. Superfici a gradini dal più scuro al più chiaro:
+	   menu (--sidebar), elenco (--surface-list), pagina (--background), card, popover e menu.
+	   Testo, muted, primario e errore ≥ 4.5:1 su ogni superficie; bordi dei campi e focus ≥ 3:1. */
+	--background: #24201b;
+	--foreground: #ece5d8;
+	--card: #2f2a24;
+	--card-foreground: #ece5d8;
+	--popover: #3a342c;
+	--popover-foreground: #ece5d8;
+	--primary: #93b8f2;
 	--primary-foreground: #10100e;
-	--secondary: #312d29;
-	--secondary-foreground: #dad5cd;
-	--muted: #2e2b27;
-	--muted-foreground: #a8a194;
-	--accent: #35312c;
-	--accent-foreground: #dad5cd;
-	--destructive: #f58a8b;
-	--border: #36322d;
-	--input: #7a7266;
-	--ring: #7aaaea;
+	--secondary: #3a332b;
+	--secondary-foreground: #ece5d8;
+	--muted: #352f28;
+	--muted-foreground: #b8ad9b;
+	--accent: #40382f;
+	--accent-foreground: #ece5d8;
+	--destructive: #ff9f96;
+	--border: #4a4138;
+	--input: #918674;
+	--ring: #93b8f2;
 	--chart-1: #cdb8f5;
 	--chart-2: #f8af8f;
 	--chart-3: #aecbf4;
 	--chart-4: #bfe3c8;
 	--chart-5: #f6c1d9;
-	--sidebar: #181614;
-	--sidebar-foreground: #dad5cd;
-	--sidebar-primary: #7aaaea;
+	--sidebar: #12100d;
+	--sidebar-foreground: #ece5d8;
+	--sidebar-primary: #93b8f2;
 	--sidebar-primary-foreground: #10100e;
-	--sidebar-accent: #2a2723;
-	--sidebar-accent-foreground: #dad5cd;
-	--sidebar-border: #2f2b27;
-	--sidebar-ring: #7aaaea;
-	--surface-list: #1d1b19;
-	--selected: #2c2925;
+	--sidebar-accent: #2b2620;
+	--sidebar-accent-foreground: #ece5d8;
+	--sidebar-border: #2c2620;
+	--sidebar-ring: #93b8f2;
+	--surface-list: #1b1815;
+	--selected: #3f3528;
 }
 
 @theme inline {
