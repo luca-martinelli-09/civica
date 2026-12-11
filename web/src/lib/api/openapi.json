@@ -8987,6 +8987,69 @@
         ]
       }
     },
+    "/fiscal-documents/archive": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "I PDF/A di più documenti fiscali in un unico zip, per scaricare le ricevute scelte in prima\nnota o nella scheda. Permesso `person.read`.",
+        "operationId": "fiscal_documents.archive",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "Gli id dei documenti, separati da virgole (al massimo 100).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "zip dei PDF/A",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`pdf.unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/fiscal-documents/{fiscal_document}/credit-note": {
       "post": {
         "tags": [
@@ -13908,7 +13971,7 @@
         "tags": [
           "ledger"
         ],
-        "summary": "Tag e centro di costo su più movimenti insieme. Permesso `ledger.manage`.",
+        "summary": "Tag, centro di costo e conto (degli incassi) su più movimenti insieme. Permesso `ledger.manage`.",
         "operationId": "movements.classify",
         "requestBody": {
           "content": {
@@ -18076,6 +18139,53 @@
       }
     },
     "/payments": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Incassi ricevuti nel periodo, con ricevuta, note di credito e cosa se ne può fare: le azioni\ndella prima nota sono le stesse della scheda. Permesso `ledger.manage`.",
+        "operationId": "payments.index",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PersonPayment"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "money"
@@ -34485,6 +34595,14 @@
               "format": "uuid"
             },
             "description": "Tag da aggiungere."
+          },
+          "cash_account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Conto su cui è arrivato l'incasso: solo per gli incassi fuori da una chiusura di cassa e non\nriscontrati in banca."
           },
           "clear_cost_center": {
             "type": "boolean"

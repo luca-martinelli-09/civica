@@ -15,7 +15,16 @@ export const load: PageLoad = async ({ fetch, params }) => {
 			: Promise.resolve([])
 	]);
 	if (movements.length === 0) error(404);
+	// l'incasso con ricevuta e azioni, per correggerlo da qui come dalla scheda
+	const day = movements[0].day;
+	const payment =
+		params.source === 'payment'
+			? ((await api<Schemas['PersonPayment'][]>(`/payments?from=${day}&to=${day}`, { fetch })).find(
+					(p) => p.id === params.id
+				) ?? null)
+			: null;
 	return {
+		payment,
 		movements,
 		accounts,
 		expense: expenses.find((e) => e.id === params.id) ?? null

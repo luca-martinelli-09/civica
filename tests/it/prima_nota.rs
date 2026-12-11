@@ -341,6 +341,55 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
     )
     .await);
     assert!(by_tag.as_array().unwrap().is_empty());
+
+    // gli incassi del periodo, con le azioni come nella scheda
+    let payments = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/payments?from=2026-02-01&to=2026-02-28",
+        None,
+    )
+    .await);
+    let payments = payments.as_array().unwrap();
+    assert_eq!(payments.len(), 3);
+    let assegno = payments.iter().find(|p| p["method"] == "check").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(payments.iter().all(|p| p["can_void"].is_boolean()));
+
+    // il conto si assegna a un incasso, non a una spesa
+    let r = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/movements/classify",
+        Some(json!({"movements": [{"source": "expense", "source_id": spesa}], "cash_account_id": cassa})),
+    )
+    .await;
+    assert_eq!(r.status, 400);
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/movements/classify",
+        Some(json!({"movements": [{"source": "payment", "source_id": assegno}], "cash_account_id": banca})),
+    )
+    .await);
+    let balances = ok(call(&ctx, &c, "GET", "/api/cash-accounts?on=2026-03-31", None).await);
+    assert_eq!(balances["unassigned"], 0, "l'assegno ora è sulla banca");
+
+    // le ricevute in uno zip: senza servizio PDF nei test la richiesta è valida ma non si compone
+    let r = call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/fiscal-documents/archive?ids=non-un-id",
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 400);
 }
 
 /// Un filtro che non si legge è un 400, non un filtro tolto: altrimenti l'elenco (o l'export)

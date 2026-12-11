@@ -2743,6 +2743,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/fiscal-documents/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * I PDF/A di più documenti fiscali in un unico zip, per scaricare le ricevute scelte in prima
+         *     nota o nella scheda. Permesso `person.read`.
+         */
+        get: operations["fiscal_documents.archive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fiscal-documents/{fiscal_document}/credit-note": {
         parameters: {
             query?: never;
@@ -4158,7 +4178,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Tag e centro di costo su più movimenti insieme. Permesso `ledger.manage`. */
+        /** Tag, centro di costo e conto (degli incassi) su più movimenti insieme. Permesso `ledger.manage`. */
         post: operations["movements.classify"];
         delete?: never;
         options?: never;
@@ -5281,7 +5301,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Incassi ricevuti nel periodo, con ricevuta, note di credito e cosa se ne può fare: le azioni
+         *     della prima nota sono le stesse della scheda. Permesso `ledger.manage`.
+         */
+        get: operations["payments.index"];
         put?: never;
         /**
          * Registra un incasso manuale e lo ripartisce sulle rate scelte, dalla più vecchia.
@@ -10447,6 +10471,12 @@ export interface components {
         ClassifyInput: {
             /** @description Tag da aggiungere. */
             add_tag_ids?: string[];
+            /**
+             * Format: uuid
+             * @description Conto su cui è arrivato l'incasso: solo per gli incassi fuori da una chiusura di cassa e non
+             *     riscontrati in banca.
+             */
+            cash_account_id?: string | null;
             clear_cost_center?: boolean;
             /**
              * Format: uuid
@@ -21970,6 +22000,54 @@ export interface operations {
             };
         };
     };
+    "fiscal_documents.archive": {
+        parameters: {
+            query: {
+                /** @description Gli id dei documenti, separati da virgole (al massimo 100). */
+                ids: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description zip dei PDF/A */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `pdf.unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "fiscal_credit_notes.store": {
         parameters: {
             query?: never;
@@ -27536,6 +27614,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "payments.index": {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonPayment"][];
                 };
             };
         };

@@ -22,13 +22,14 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	if (filters.source) query.set('source', filters.source);
 	if (filters.method) query.set('method', filters.method);
 	if (filters.q) query.set('q', filters.q);
-	const [accounts, movements, tags, centers, entities, expenses] = await Promise.all([
+	const [accounts, movements, tags, centers, entities, expenses, payments] = await Promise.all([
 		api<Schemas['CashAccounts']>(`/cash-accounts?on=${filters.to}`, { fetch }),
 		api<Schemas['Movement'][]>(`/movements?${query}`, { fetch }),
 		api<Schemas['Tag'][]>('/tags', { fetch }),
 		api<Schemas['CostCenter'][]>('/cost-centers', { fetch }),
 		api<Schemas['Branding'][]>('/branding', { fetch }),
-		api<Schemas['Expense'][]>('/expenses', { fetch })
+		api<Schemas['Expense'][]>('/expenses', { fetch }),
+		api<Schemas['PersonPayment'][]>(`/payments?from=${filters.from}&to=${filters.to}`, { fetch })
 	]);
 	return {
 		filters,
@@ -38,6 +39,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		tags,
 		centers,
 		expenses,
+		payments,
 		entities: entities.map((e) => ({ id: e.legal_entity_id, name: e.name }))
 	};
 };

@@ -98,9 +98,42 @@ pub(crate) async fn allocate_to(payment: Uuid, parts: &[(Uuid, i64)]) -> laravel
 
 /// Incassi che riguardano un soggetto (persona o ente socio): dal back-office o dal portale.
 pub(crate) async fn list(person: Uuid) -> Result<Vec<PersonPayment>, AppError> {
-    // SQL: ricevuta e ultima nota di credito (`lateral`), residuo e rimborsi per incasso
-    Ok(crate::sql::query(
-        "select p.id, p.method, p.amount_cents, p.received_on, p.status,
+    // SQL: l'elenco comune con il filtro sul soggetto
+    Ok(crate::sql::query_built(&format!(
+        "{PAYMENTS}
+         where p.payer_party_id = $1
+            -- pagati dai tutori: un incasso liberato da un ritiro non ha più ripartizioni sulla persona
+            or p.payer_person_id in (select guardian_id from guardianship where ward_id = $1)
+            or exists (select 1 from payment_allocation pa
+                       join installment i on i.tenant_id = pa.tenant_id and i.id = pa.installment_id
+                       join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
+                       where pa.payment_id = p.id and c.party_id = $1)
+         order by p.received_on desc nulls last, p.created_at desc"
+    ))
+    .bind(person)
+    .all()
+    .await?)
+}
+
+/// Incassi ricevuti in un periodo, per le azioni della prima nota.
+pub(crate) async fn in_period(
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<Vec<PersonPayment>, AppError> {
+    // SQL: l'elenco comune con il filtro sul periodo
+    Ok(crate::sql::query_built(&format!(
+        "{PAYMENTS} where p.received_on between $1 and $2
+         order by p.received_on desc nulls last, p.created_at desc"
+    ))
+    .bind(from)
+    .bind(to)
+    .all()
+    .await?)
+}
+
+/// Ricevuta e ultima nota di credito (`lateral`), residuo e rimborsi per incasso; il filtro lo
+/// aggiunge chi la usa.
+const PAYMENTS: &str = "select p.id, p.method, p.amount_cents, p.received_on, p.status,
                 coalesce(payer.first_name || ' ' || payer.last_name,
                          (select o.name from organization o where o.id = p.payer_organization_id)) as payer_name,
                 p.note, p.created_at,
@@ -122,19 +155,7 @@ pub(crate) async fn list(person: Uuid) -> Result<Vec<PersonPayment>, AppError> {
          left join fiscal_document d on d.tenant_id = p.tenant_id and d.payment_id = p.id and d.kind in ('receipt', 'donation_receipt') and not exists (select 1 from fiscal_document r where r.tenant_id = d.tenant_id and r.related_document_id = d.id and r.kind = 'receipt')
          left join lateral (select x.id, x.year, x.number from fiscal_document x
                             where x.related_document_id = d.id and x.kind = 'credit_note'
-                            order by x.created_at desc limit 1) n on true
-         where p.payer_party_id = $1
-            -- pagati dai tutori: un incasso liberato da un ritiro non ha più ripartizioni sulla persona
-            or p.payer_person_id in (select guardian_id from guardianship where ward_id = $1)
-            or exists (select 1 from payment_allocation pa
-                       join installment i on i.tenant_id = pa.tenant_id and i.id = pa.installment_id
-                       join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
-                       where pa.payment_id = p.id and c.party_id = $1)
-         order by p.received_on desc nulls last, p.created_at desc",
-    )
-    .bind(person).all()
-    .await?)
-}
+                            order by x.created_at desc limit 1) n on true";
 
 #[cfg(test)]
 mod tests {

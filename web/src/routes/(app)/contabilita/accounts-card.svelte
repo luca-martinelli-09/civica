@@ -92,14 +92,21 @@
 			>{m.ledger_new_account()}</Button
 		>{/snippet}
 	<div class="flex flex-col gap-3">
-		{#if accounts.unassigned > 0}
+		{#if accounts.accounts.length === 0 || accounts.unassigned > 0}
+			<!-- un solo avviso: senza conti, o con movimenti che nessun conto raccoglie -->
 			<Alert.Root>
-				<Alert.Title>{m.ledger_unassigned({ count: accounts.unassigned })}</Alert.Title>
-				<Alert.Description>{m.ledger_unassigned_hint()}</Alert.Description>
+				<Alert.Title>
+					{accounts.accounts.length === 0
+						? m.ledger_no_accounts_title()
+						: m.ledger_unassigned({ count: accounts.unassigned })}
+				</Alert.Title>
+				<Alert.Description class="flex flex-col items-start gap-2">
+					<span>
+						{accounts.accounts.length === 0 ? m.ledger_no_accounts() : m.ledger_unassigned_hint()}
+					</span>
+					<Button size="sm" onclick={() => start(null)}>{m.ledger_new_account()}</Button>
+				</Alert.Description>
 			</Alert.Root>
-		{/if}
-		{#if accounts.accounts.length === 0}
-			<p class="text-sm text-muted-foreground">{m.ledger_no_accounts()}</p>
 		{/if}
 		<ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
 			{#each accounts.accounts as a (a.id)}

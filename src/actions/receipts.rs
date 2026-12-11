@@ -269,6 +269,26 @@ pub(crate) async fn issue_replacing(
 
 /// PDF/A di un documento fiscale, ricomposto dai dati conservati: dal back-office o dal portale.
 pub(crate) async fn document_pdf(state: &AppState, id: Uuid) -> Result<Response, AppError> {
+    let (bytes, name) = document_file(state, id).await?;
+    let mut res = bytes.into_response();
+    let headers = res.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/pdf"),
+    );
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!("attachment; filename=\"{name}\""))
+            .map_err(|e| AppError::Internal(e.to_string()))?,
+    );
+    Ok(res)
+}
+
+/// Il PDF/A di un documento fiscale e il nome del file.
+pub(crate) async fn document_file(
+    state: &AppState,
+    id: Uuid,
+) -> Result<(Vec<u8>, String), AppError> {
     // la nota di credito non ha un modello dell'ente: usa quello interno
     // la nota di credito e la ricevuta per erogazione liberale stanno sulla carta intestata
     // SQL: il modello del documento con le scelte predefinite (join e `case`)
@@ -303,20 +323,7 @@ pub(crate) async fn document_pdf(state: &AppState, id: Uuid) -> Result<Response,
     };
     let (html, paper) = crate::layouts::compose(source, &data, Some(created_at)).await?;
     let bytes = pdf::render(state.pdf_service.as_deref(), html, paper, true).await?;
-    let mut res = bytes.into_response();
-    let headers = res.headers_mut();
-    headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/pdf"),
-    );
-    headers.insert(
-        header::CONTENT_DISPOSITION,
-        HeaderValue::from_str(&format!(
-            "attachment; filename=\"ricevuta-{year}-{number:04}.pdf\""
-        ))
-        .map_err(|e| AppError::Internal(e.to_string()))?,
-    );
-    Ok(res)
+    Ok((bytes, format!("ricevuta-{year}-{number:04}.pdf")))
 }
 
 /// Modello interno della ricevuta per erogazione liberale.

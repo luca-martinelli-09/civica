@@ -2,7 +2,7 @@
 //! dalla più vecchia (analisi M6, M7). Il vincolo differito del database impedisce di coprire una
 //! rata o di ripartire un incasso oltre il suo importo; gli incassi online arrivano con i provider.
 
-use crate::http::Valid;
+use crate::http::{Query, Valid};
 use crate::sql::Fetch as _;
 use laravel::http::Created;
 use laravel::prelude::{Authorizable as _, Inject};
@@ -53,6 +53,31 @@ pub struct PaymentSaved {
     pub receipt: Option<crate::actions::receipts::Receipt>,
     /// Rate pagate per intero con questo incasso.
     pub settled: usize,
+}
+
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PaymentPeriod {
+    #[param(value_type = NaiveDate)]
+    pub from: laravel::time::civil::Date,
+    #[param(value_type = NaiveDate)]
+    pub to: laravel::time::civil::Date,
+}
+
+/// Incassi ricevuti nel periodo, con ricevuta, note di credito e cosa se ne può fare: le azioni
+/// della prima nota sono le stesse della scheda. Permesso `ledger.manage`.
+#[utoipa::path(get, path = "/payments", tag = "money", params(PaymentPeriod), security(("session" = [])),
+    responses((status = 200, body = Vec<crate::actions::payments::PersonPayment>)))]
+pub async fn index(
+    current: CurrentAccount,
+    Query(q): Query<PaymentPeriod>,
+) -> laravel::Result<laravel::http::Json<Vec<crate::actions::payments::PersonPayment>>> {
+    current
+        .authorize(crate::models::LedgerPolicy::manage, ())
+        .await?;
+    let rows = crate::actions::payments::in_period(to_naive(q.from), to_naive(q.to)).await?;
+    Ok(laravel::http::Json(rows))
 }
 
 /// Registra un incasso manuale e lo ripartisce sulle rate scelte, dalla più vecchia.

@@ -1,21 +1,22 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import { invalidateAll } from '$app/navigation';
 	import BanknoteIcon from '@lucide/svelte/icons/banknote';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
-	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { resolve } from '$app/paths';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
 	import * as Empty from '#lib/components/ui/empty/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import MoneyTable, { type MoneyRow } from '#lib/components/accounting/money-table.svelte';
+	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
+	import PaymentMenu from '#lib/components/accounting/payment-menu.svelte';
+	import BulkDialog, { type BulkItem } from '#lib/components/accounting/bulk-dialog.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import { day, methodLabel, paymentState, type State } from '#lib/movements.js';
+	import { downloadCsv, euros } from '#lib/csv.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -23,7 +24,6 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import Combobox, { type ComboItem } from '#lib/components/app/combobox.svelte';
 	import { searchOrganizations } from '#lib/search.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
@@ -48,7 +48,6 @@
 		payers: { id: string; name: string }[];
 	} = $props();
 
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 	const today = new Date().toISOString().slice(0, 10);
 	const methods: Record<string, () => string> = {
 		cash: m.payment_method_cash,
@@ -59,34 +58,11 @@
 		voucher: m.payment_method_voucher,
 		other: m.payment_method_other
 	};
-	// in elenco anche i metodi dei provider, che non si registrano a mano
 	// la piattaforma dell'incasso online (`payment.provider`)
 	const providers: Record<string, string> = { stripe: 'Stripe', fake: m.payments_provider_fake() };
-	const methodLabels: Record<string, () => string> = {
-		...methods,
-		card: m.payment_method_card,
-		sepa_debit: m.payment_method_sepa
-	};
-	const statuses: Record<string, () => string> = {
-		pending: m.payment_status_pending,
-		failed: m.payment_status_failed,
-		cancelled: m.payment_status_cancelled
-	};
 	const creditTotal = $derived(credit.reduce((s, c) => s + c.balance_cents, 0));
 
-	// rimborso della parte libera di un incasso: contanti, bonifico o credito
-	let refunding = $state<Schemas['PersonPayment'] | null>(null);
-	let refundOpen = $state(false);
-	let refundForm = $state({ euros: 0, method: 'credit', reason: '' });
-	const refund = () =>
-		api(`/payments/${refunding!.id}/refund`, {
-			method: 'POST',
-			body: {
-				amount_cents: Math.round(refundForm.euros * 100),
-				method: refundForm.method,
-				reason: refundForm.reason
-			} satisfies Schemas['RefundInput']
-		});
+	let actions = $state<PaymentActions>();
 
 	type Open = Schemas['Installment'] & { label: string; left: number; charge: string };
 	// rate ancora da pagare, dalla più vecchia
@@ -158,10 +134,6 @@
 			};
 		})
 	);
-	// gli incassi che non vanno su questi addebiti: erogazioni, pagamenti per altri, somme libere
-	const otherPayments = $derived(
-		payments.filter((p) => !rows.some((r) => r.payments.some((x) => x.id === p.id)))
-	);
 	const years = $derived([...new Set(rows.map((r) => r.year))].sort().reverse());
 	const statusFilters: [string, () => string][] = [
 		['all', m.pay_filter_all],
@@ -193,7 +165,7 @@
 		overdue: m.pay_status_overdue,
 		cancelled: m.pay_status_cancelled
 	};
-	const statusVariant = (s: Status) =>
+	const statusVariant = (s: Status): State['variant'] =>
 		s === 'overdue' ? 'destructive' : s === 'paid' ? 'secondary' : 'outline';
 	const sources: Record<string, () => string> = {
 		enrollment: m.pay_source_enrollment,
@@ -206,18 +178,191 @@
 		ticket: m.pay_source_ticket
 	};
 	const methodsOf = (r: Row) =>
-		[...new Set(r.payments.map((p) => methodLabels[p.method]?.() ?? p.method))].join(', ');
-	let expanded = $state<string[]>([]);
-	const toggleRow = (id: string) =>
-		(expanded = expanded.includes(id) ? expanded.filter((x) => x !== id) : [...expanded, id]);
-	const expandable = (r: Row) => r.live.length > 1 || r.payments.length > 0;
+		[...new Set(r.payments.map((p) => methodLabel(p.method)))].join(', ');
+	const sourceOf = (c: Schemas['Charge']) =>
+		[
+			c.offer_name ?? sources[c.source]?.() ?? c.source,
+			c.revenue_name,
+			c.adjustments_cents !== 0
+				? m.charges_adjusted({
+						list: money(c.list_amount_cents),
+						adjustments: money(c.adjustments_cents)
+					})
+				: null
+		]
+			.filter(Boolean)
+			.join(' · ');
+
+	// le due tabelle, nella forma comune: addebiti (cosa si deve) e incassi (cosa è arrivato)
+	const chargeRows = $derived(
+		shown.map((r): MoneyRow<Row> => ({
+			key: r.charge.id,
+			item: r,
+			date: r.due,
+			title: r.charge.description,
+			subtitle: sourceOf(r.charge),
+			method: methodsOf(r),
+			state: { label: statusLabel[r.status](), variant: statusVariant(r.status) },
+			amount: r.amount,
+			muted: r.status === 'cancelled'
+		}))
+	);
+	const chargeName = $derived(
+		new Map(charges.flatMap((c) => c.installments.map((i) => [i.id, c.description] as const)))
+	);
+	const paymentTitle = (p: Schemas['PersonPayment']) =>
+		[...new Set(p.allocations.map((a) => chargeName.get(a.installment_id)).filter(Boolean))].join(
+			', '
+		) || (p.available_cents > 0 ? m.pay_free_amount() : m.ledger_source_payment());
+	const paymentRows = $derived(
+		payments.map((p): MoneyRow<Schemas['PersonPayment']> => ({
+			key: p.id,
+			item: p,
+			date: p.received_on ?? p.created_at,
+			title: paymentTitle(p),
+			subtitle: [
+				p.payer_name,
+				p.provider ? (providers[p.provider] ?? p.provider) : null,
+				p.fee_cents ? m.payments_fee({ amount: money(p.fee_cents) }) : null,
+				p.void_reason,
+				p.note
+			]
+				.filter(Boolean)
+				.join(' · '),
+			method: methodLabel(p.method),
+			state: paymentState(p),
+			receipt: p.receipt_id
+				? { number: p.receipt_number ?? '', href: `/api/fiscal-documents/${p.receipt_id}/pdf` }
+				: null,
+			amount: p.amount_cents,
+			muted: !!p.void_reason || p.status !== 'succeeded'
+		}))
+	);
+
+	// azioni massive: sulle righe spuntate, con il riepilogo prima e l'esito per riga dopo
+	let pickedCharges = $state<string[]>([]);
+	let pickedPayments = $state<string[]>([]);
+	type Bulk = {
+		title: string;
+		action: string;
+		destructive?: boolean;
+		reason?: boolean;
+		items: BulkItem[];
+		run: (key: string, reason: string) => Promise<unknown>;
+	};
+	let bulk = $state<Bulk | null>(null);
+	let bulkOpen = $state(false);
+	const startBulk = (b: Bulk) => ((bulk = b), (bulkOpen = true));
+	const chosenPayments = $derived(payments.filter((p) => pickedPayments.includes(p.id)));
+	const paymentLabel = (p: Schemas['PersonPayment']) =>
+		`${p.received_on ? day(p.received_on) : ''} · ${paymentTitle(p)} · ${money(p.amount_cents)}`;
+	function bulkVoid() {
+		startBulk({
+			title: m.bulk_void_title(),
+			action: m.void_action(),
+			destructive: true,
+			reason: true,
+			items: chosenPayments.map((p) => ({
+				key: p.id,
+				label: paymentLabel(p),
+				skip: p.can_void ? undefined : m.money_void_blocked()
+			})),
+			run: (id, reason) =>
+				api(`/payments/${id}/void`, {
+					method: 'POST',
+					body: { reason } satisfies Schemas['VoidInput']
+				})
+		});
+	}
+	function bulkReverse() {
+		startBulk({
+			title: m.bulk_reverse_title(),
+			action: m.credit_note_action(),
+			destructive: true,
+			reason: true,
+			items: chosenPayments.map((p) => ({
+				key: p.receipt_id ?? p.id,
+				label: paymentLabel(p),
+				skip: !p.receipt_id
+					? m.bulk_no_receipt()
+					: p.reversed_cents >= p.amount_cents
+						? m.pay_status_reversed()
+						: undefined
+			})),
+			run: (receipt, reason) =>
+				api(`/fiscal-documents/${receipt}/credit-note`, {
+					method: 'POST',
+					body: { reason, amount_cents: null } satisfies Schemas['CreditNoteInput']
+				})
+		});
+	}
+	const receiptIds = $derived(chosenPayments.flatMap((p) => (p.receipt_id ? [p.receipt_id] : [])));
+	function exportPayments() {
+		downloadCsv('incassi.csv', [
+			[
+				m.pay_col_date(),
+				m.pay_col_description(),
+				m.payments_payer(),
+				m.pay_col_method(),
+				m.pay_col_status(),
+				m.pay_col_receipt(),
+				m.pay_col_amount()
+			],
+			...chosenPayments.map((p) => [
+				p.received_on ?? '',
+				paymentTitle(p),
+				p.payer_name ?? '',
+				methodLabel(p.method),
+				paymentState(p).label,
+				p.receipt_number ?? '',
+				euros(p.amount_cents)
+			])
+		]);
+	}
+	const chosenCharges = $derived(rows.filter((r) => pickedCharges.includes(r.charge.id)));
+	function bulkCancelCharges() {
+		startBulk({
+			title: m.bulk_cancel_charges_title(),
+			action: m.charge_cancel(),
+			destructive: true,
+			reason: true,
+			items: chosenCharges.map((r) => ({
+				key: r.charge.id,
+				label: `${r.charge.description} · ${money(r.amount)}`,
+				skip: cancellable(r) ? undefined : m.bulk_charge_not_cancellable()
+			})),
+			run: (id, reason) =>
+				api(`/charges/${id}/cancellation`, {
+					method: 'POST',
+					body: { reason } satisfies Schemas['ChargeCancellationInput']
+				})
+		});
+	}
+	function exportCharges() {
+		downloadCsv('addebiti.csv', [
+			[
+				m.pay_col_due(),
+				m.pay_col_description(),
+				m.pay_col_status(),
+				m.pay_col_amount(),
+				m.pay_col_paid(),
+				m.pay_col_left()
+			],
+			...chosenCharges.map((r) => [
+				r.due ?? '',
+				r.charge.description,
+				statusLabel[r.status](),
+				euros(r.amount),
+				euros(r.paid),
+				euros(r.left)
+			])
+		]);
+	}
 
 	let dialog = $state(false);
 	let picked = $state<string[]>([]);
 	let form = $state({ payer: '', method: 'cash', euros: 0, on: today, note: '', receipt: true });
-	let error = $state<string | null>(null);
 
-	// storno di una ricevuta: nota di credito numerata, il denaro si rimborsa a parte
 	// erogazione liberale della persona: ricevuta a parte, detraibile se tracciabile
 	let donateOpen = $state(false);
 	let entities = $state<{ id: string; name: string }[]>([]);
@@ -263,58 +408,15 @@
 		r.paid === 0 &&
 		['manual', 'late_fee', 'import'].includes(r.charge.source);
 
-	// annullo di un incasso registrato per errore: le rate tornano da pagare, la ricevuta si storna
-	let voiding = $state<Schemas['PersonPayment'] | null>(null);
-	let voidOpen = $state(false);
-	let voidReason = $state('');
-	let voidWarning = $state<string | null>(null);
-	const voidPayment = () =>
-		api<Schemas['Voided']>(`/payments/${voiding!.id}/void`, {
-			method: 'POST',
-			body: { reason: voidReason } satisfies Schemas['VoidInput']
-		}).then((v) => (voidWarning = v.warning ?? null));
-
-	let reversing = $state<Schemas['PersonPayment'] | null>(null);
-	let reverseOpen = $state(false);
-	let reverseReason = $state('');
-	let reverseEuros = $state<number | null>(null);
-	const reverse = () =>
-		api(`/fiscal-documents/${reversing!.receipt_id}/credit-note`, {
-			method: 'POST',
-			body: {
-				reason: reverseReason,
-				amount_cents: reverseEuros ? Math.round(reverseEuros * 100) : null
-			} satisfies Schemas['CreditNoteInput']
-		});
-
-	// riemissione: storna la ricevuta e ne emette una ricalcolata (es. con la detrazione)
-	let reissuing = $state<Schemas['PersonPayment'] | null>(null);
-	let reissueOpen = $state(false);
-	let reissueReason = $state('');
-	const reissue = () =>
-		api(`/fiscal-documents/${reissuing!.receipt_id}/reissue`, {
-			method: 'POST',
-			body: { reason: reissueReason } satisfies Schemas['ReissueInput']
-		});
-
-	async function issueReceipt(payment: string) {
-		error = null;
-		try {
-			await api(`/payments/${payment}/receipt`, { method: 'POST' });
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
 	const pickedLeft = $derived(
 		open.filter((i) => picked.includes(i.id)).reduce((s, i) => s + i.left, 0)
 	);
 
-	function start(charge?: string) {
-		// proposte: le rate dell'addebito scelto, oppure le scadute e la prossima
+	function start(chosen?: string[]) {
+		// proposte: le rate degli addebiti scelti, oppure le scadute e la prossima
 		const next = open.find((i) => i.due_date >= today);
-		picked = charge
-			? open.filter((i) => i.charge === charge).map((i) => i.id)
+		picked = chosen?.length
+			? open.filter((i) => chosen.includes(i.charge)).map((i) => i.id)
 			: open.filter((i) => i.due_date < today || i.id === next?.id).map((i) => i.id);
 		form = {
 			payer: payers[0]?.id ?? person,
@@ -367,7 +469,8 @@
 				});
 </script>
 
-{#snippet paymentMenu(p: Schemas['PersonPayment'])}
+{#snippet chargeMenu(row: MoneyRow<Row>)}
+	{@const r = row.item}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
@@ -375,176 +478,82 @@
 					{...props}
 					variant="ghost"
 					size="icon-sm"
-					aria-label={m.pay_actions({
-						name: m.pay_payment_row({ date: p.received_on ? date(p.received_on) : '' })
-					})}
+					aria-label={m.pay_actions({ name: r.charge.description })}
 				>
 					<EllipsisIcon />
 				</Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end">
-			{#if p.receipt_id}
+			{#if r.charge.offer_id}
 				<DropdownMenu.Item>
 					{#snippet child({ props })}
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- PDF dell'API -->
-						<a {...props} href="/api/fiscal-documents/{p.receipt_id}/pdf" download>
-							<FileDownIcon />{m.pay_receipt_download({ number: p.receipt_number ?? '' })}
-						</a>
-					{/snippet}
-				</DropdownMenu.Item>
-			{:else if p.status === 'succeeded' && p.method !== 'credit'}
-				<DropdownMenu.Item onSelect={() => issueReceipt(p.id)}
-					>{m.receipts_issue()}</DropdownMenu.Item
-				>
-			{/if}
-			{#if p.credit_note_id}
-				<DropdownMenu.Item>
-					{#snippet child({ props })}
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- PDF dell'API -->
-						<a {...props} href="/api/fiscal-documents/{p.credit_note_id}/pdf" download>
-							<FileDownIcon />{m.credit_note_number({ number: p.credit_note_number ?? '' })}
-						</a>
+						<a {...props} href={resolve('/(app)/offerte/[id]', { id: r.charge.offer_id! })}
+							>{m.money_open_offer({ name: r.charge.offer_name ?? '' })}</a
+						>
 					{/snippet}
 				</DropdownMenu.Item>
 			{/if}
-			{#if p.available_cents > 0}
-				<DropdownMenu.Item
-					onSelect={() => (
-						(refunding = p),
-						(refundForm = { euros: p.available_cents / 100, method: 'credit', reason: '' }),
-						(refundOpen = true)
-					)}
-				>
-					{m.refund_action({ amount: money(p.available_cents) })}
+			{#if r.left > 0}
+				<DropdownMenu.Item onSelect={() => start([r.charge.id])}>
+					<BanknoteIcon />{m.pay_record_for()}
 				</DropdownMenu.Item>
 			{/if}
-			{#if p.receipt_id && p.reversed_cents === 0}
-				<DropdownMenu.Item
-					onSelect={() => (
-						(reissuing = p),
-						(reissueReason = m.reissue_reason_default()),
-						(reissueOpen = true)
-					)}
-				>
-					{m.reissue_action()}
-				</DropdownMenu.Item>
-			{/if}
-			{#if (p.receipt_id && p.reversed_cents < p.amount_cents) || p.can_void}
+			{#if cancellable(r)}
 				<DropdownMenu.Separator />
-			{/if}
-			{#if p.receipt_id && p.reversed_cents < p.amount_cents}
 				<DropdownMenu.Item
 					variant="destructive"
-					onSelect={() => (
-						(reversing = p),
-						(reverseReason = ''),
-						(reverseEuros = null),
-						(reverseOpen = true)
-					)}
+					onSelect={() => ((cancelling = r.charge), (cancelReason = ''), (cancelOpen = true))}
 				>
-					{m.credit_note_action()}
+					{m.charge_cancel()}
 				</DropdownMenu.Item>
-			{/if}
-			{#if p.can_void}
-				<DropdownMenu.Item
-					variant="destructive"
-					onSelect={() => ((voiding = p), (voidReason = ''), (voidOpen = true))}
-				>
-					{m.void_action()}
+			{:else if r.status !== 'cancelled'}
+				<DropdownMenu.Separator />
+				<DropdownMenu.Item disabled>
+					<span class="text-xs whitespace-normal">{m.bulk_charge_not_cancellable()}</span>
 				</DropdownMenu.Item>
 			{/if}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 {/snippet}
 
-{#snippet chargeMenu(r: Row)}
-	{#if r.left > 0 || cancellable(r)}
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger>
-				{#snippet child({ props })}
-					<Button
-						{...props}
-						variant="ghost"
-						size="icon-sm"
-						aria-label={m.pay_actions({ name: r.charge.description })}
+{#snippet chargeDetails(row: MoneyRow<Row>)}
+	{@const r = row.item}
+	<ul class="flex flex-col divide-y rounded-md border bg-card">
+		{#if r.live.length > 1}
+			{#each r.live as i, n (i.id)}
+				<li class="flex items-center justify-between gap-2 px-3 py-1.5">
+					<span>{m.pay_installment({ seq: n + 1 })} · {day(i.due_date)}</span>
+					<span class="tabular-nums"
+						>{money(Math.min(i.paid_cents, i.amount_cents))} / {money(i.amount_cents)}</span
 					>
-						<EllipsisIcon />
-					</Button>
-				{/snippet}
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Content align="end">
-				{#if r.left > 0}
-					<DropdownMenu.Item onSelect={() => start(r.charge.id)}>
-						<BanknoteIcon />{m.pay_record_for()}
-					</DropdownMenu.Item>
-				{/if}
-				{#if cancellable(r)}
-					<DropdownMenu.Separator />
-					<DropdownMenu.Item
-						variant="destructive"
-						onSelect={() => ((cancelling = r.charge), (cancelReason = ''), (cancelOpen = true))}
-					>
-						{m.charge_cancel()}
-					</DropdownMenu.Item>
-				{/if}
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
-	{/if}
+				</li>
+			{/each}
+		{/if}
+		{#each r.payments as p (p.id)}
+			<li class="flex items-center gap-2 px-3 py-1">
+				<span class="min-w-0 flex-1 text-muted-foreground">
+					{p.received_on ? day(p.received_on) : ''} · {methodLabel(p.method)}
+					{#if p.payer_name}· {p.payer_name}{/if}
+					{#if p.receipt_number}· {p.receipt_number}{/if}
+				</span>
+				<span class="tabular-nums">{money(p.share)}</span>
+				{#if actions}<PaymentMenu payment={p} {actions} label={paymentLabel(p)} />{/if}
+			</li>
+		{/each}
+	</ul>
 {/snippet}
 
-{#snippet description(r: Row)}
-	<span class="flex min-w-0 flex-col">
-		<span class="font-medium">{r.charge.description}</span>
-		<span class="text-xs text-muted-foreground">
-			{#if r.charge.offer_id && r.charge.offer_name}
-				<a
-					class="underline-offset-4 hover:underline"
-					href={resolve('/(app)/offerte/[id]', { id: r.charge.offer_id })}>{r.charge.offer_name}</a
-				>
-			{:else}
-				{sources[r.charge.source]?.() ?? r.charge.source}
-			{/if}
-			{#if r.charge.revenue_name}· {r.charge.revenue_name}{/if}
-			{#if r.charge.adjustments_cents !== 0}
-				· {m.charges_adjusted({
-					list: money(r.charge.list_amount_cents),
-					adjustments: money(r.charge.adjustments_cents)
-				})}
-			{/if}
-		</span>
-	</span>
-{/snippet}
+{#snippet paid(row: MoneyRow<Row>)}{money(row.item.paid)}{/snippet}
+{#snippet left(row: MoneyRow<Row>)}<span class="font-medium">{money(row.item.left)}</span>{/snippet}
 
-{#snippet receipts(r: Row)}
-	{#each r.payments.filter((p) => p.receipt_id) as p (p.id)}
-		<Button
-			variant="link"
-			class="block h-auto p-0 text-xs whitespace-nowrap"
-			href="/api/fiscal-documents/{p.receipt_id}/pdf"
-			download
-			aria-label={m.pay_receipt_download({ number: p.receipt_number ?? '' })}
-			>{p.receipt_number}</Button
-		>
-	{/each}
-{/snippet}
-
-{#snippet paymentLine(p: Schemas['PersonPayment'])}
-	{p.received_on ? date(p.received_on) : ''} · {methodLabels[p.method]?.() ?? p.method}
-	{#if p.provider}· {providers[p.provider] ?? p.provider}{/if}
-	{#if p.payer_name}· {p.payer_name}{/if}
-	{#if p.status !== 'succeeded'}
-		<Badge variant="outline">{statuses[p.status]?.() ?? p.status}</Badge>
-	{/if}
-	{#if p.void_reason}<Badge variant="outline">{m.pay_status_cancelled()}</Badge>
-		{p.void_reason}{/if}
-	{#if p.reversed_cents > 0}<Badge variant="outline">{m.pay_status_refunded()}</Badge>{/if}
-	{#if p.fee_cents}· {m.payments_fee({ amount: money(p.fee_cents) })}{/if}
+{#snippet paymentMenu(row: MoneyRow<Schemas['PersonPayment']>)}
+	{#if actions}<PaymentMenu payment={row.item} {actions} label={paymentLabel(row.item)} />{/if}
 {/snippet}
 
 <section class="flex flex-col gap-4" aria-labelledby="pay-title">
 	<div class="flex flex-wrap items-start justify-between gap-3">
-		<h2 id="pay-title" class="text-lg font-semibold">{m.charges_title()}</h2>
+		<h2 id="pay-title" class="text-lg font-semibold">{m.money_section_title()}</h2>
 		<div class="flex items-center gap-2">
 			{#if open.length > 0}
 				<Button size="sm" onclick={() => start()}>
@@ -607,10 +616,6 @@
 		</dl>
 	{/if}
 
-	{#if error}<ErrorAlert message={error} />{/if}
-	{#if voidWarning}
-		<p class="text-xs text-muted-foreground">{m.void_done({ warning: voidWarning })}</p>
-	{/if}
 	{#if link}
 		<Alert.Root>
 			<Alert.Title>{m.online_link({ amount: money(link.amount_cents) })}</Alert.Title>
@@ -628,7 +633,7 @@
 		</Alert.Root>
 	{/if}
 
-	{#if charges.length === 0}
+	{#if charges.length === 0 && payments.length === 0}
 		<Empty.Root class="rounded-2xl border bg-card">
 			<Empty.Header>
 				<Empty.Title>{m.pay_empty_title()}</Empty.Title>
@@ -642,238 +647,140 @@
 			</Empty.Content>
 		</Empty.Root>
 	{:else}
-		<div class="flex flex-wrap items-center justify-between gap-2">
-			<div role="group" aria-label={m.pay_filter()} class="tabs-scroll flex flex-wrap gap-1">
-				{#each statusFilters as [value, label] (value)}
-					<Button
-						size="sm"
-						variant={filter === value ? 'secondary' : 'ghost'}
-						aria-pressed={filter === value}
-						onclick={() => (filter = value)}>{label()}</Button
-					>
-				{/each}
-			</div>
-			{#if years.length > 1}
-				<div class="w-40">
-					<Choice
-						id="pay-year"
-						aria-label={m.pay_filter_year()}
-						items={[
-							{ value: '', label: m.pay_filter_all_years() },
-							...years.map((y) => ({ value: y, label: y }))
-						]}
-						bind:value={year}
-					/>
+		<div class="flex flex-col gap-3">
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<h3 class="font-semibold">{m.money_charges()}</h3>
+				<div class="flex flex-wrap items-center gap-2">
+					<div role="group" aria-label={m.pay_filter()} class="tabs-scroll flex flex-wrap gap-1">
+						{#each statusFilters as [value, label] (value)}
+							<Button
+								size="sm"
+								variant={filter === value ? 'secondary' : 'ghost'}
+								aria-pressed={filter === value}
+								onclick={() => (filter = value)}>{label()}</Button
+							>
+						{/each}
+					</div>
+					{#if years.length > 1}
+						<div class="w-40">
+							<Choice
+								id="pay-year"
+								aria-label={m.pay_filter_year()}
+								items={[
+									{ value: '', label: m.pay_filter_all_years() },
+									...years.map((y) => ({ value: y, label: y }))
+								]}
+								bind:value={year}
+							/>
+						</div>
+					{/if}
 				</div>
+			</div>
+			{#if chargeRows.length === 0}
+				<p class="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
+					{charges.length ? m.pay_none_filtered() : m.money_no_charges()}
+				</p>
+			{:else}
+				<MoneyTable
+					rows={chargeRows}
+					label={m.money_charges()}
+					bind:selected={pickedCharges}
+					extras={[
+						{
+							label: m.pay_col_paid(),
+							cell: paid,
+							right: true,
+							from: 'lg',
+							total: money(totals.paid)
+						},
+						{ label: m.pay_col_left(), cell: left, right: true, total: money(totals.left) }
+					]}
+					menu={chargeMenu}
+					details={chargeDetails}
+					hasDetails={(r) => r.item.live.length > 1 || r.item.payments.length > 0}
+					total={totals.amount}
+				/>
 			{/if}
 		</div>
 
-		{#if shown.length === 0}
-			<p class="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
-				{m.pay_none_filtered()}
-			</p>
-		{:else}
-			<!-- da tablet in su la tabella; sul telefono un elenco a schede -->
-			<div class="hidden overflow-hidden rounded-xl border bg-card md:block">
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							<Table.Head class="w-8"><span class="sr-only">{m.pay_details()}</span></Table.Head>
-							<Table.Head class="hidden xl:table-cell">{m.pay_col_date()}</Table.Head>
-							<Table.Head>{m.pay_col_description()}</Table.Head>
-							<Table.Head>{m.pay_col_due()}</Table.Head>
-							<Table.Head class="text-right">{m.pay_col_amount()}</Table.Head>
-							<Table.Head class="hidden text-right lg:table-cell">{m.pay_col_paid()}</Table.Head>
-							<Table.Head class="text-right">{m.pay_col_left()}</Table.Head>
-							<Table.Head>{m.pay_col_status()}</Table.Head>
-							<Table.Head class="hidden xl:table-cell">{m.pay_col_method()}</Table.Head>
-							<Table.Head class="hidden lg:table-cell">{m.pay_col_receipt()}</Table.Head>
-							<Table.Head class="w-10"><span class="sr-only">{m.person_more()}</span></Table.Head>
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each shown as r (r.charge.id)}
-							{@const isOpen = expanded.includes(r.charge.id)}
-							<Table.Row class={[r.status === 'cancelled' && 'text-muted-foreground']}>
-								<Table.Cell class="pr-0">
-									{#if expandable(r)}
-										<Button
-											variant="ghost"
-											size="icon-sm"
-											aria-expanded={isOpen}
-											aria-label={m.pay_expand({ name: r.charge.description })}
-											onclick={() => toggleRow(r.charge.id)}
-										>
-											<ChevronRightIcon class={['transition-transform', isOpen && 'rotate-90']} />
-										</Button>
-									{/if}
-								</Table.Cell>
-								<Table.Cell class="hidden tabular-nums xl:table-cell"
-									>{date(r.charge.created_at)}</Table.Cell
-								>
-								<Table.Cell class="whitespace-normal">{@render description(r)}</Table.Cell>
-								<Table.Cell class="tabular-nums">{r.due ? date(r.due) : '—'}</Table.Cell>
-								<Table.Cell class="text-right tabular-nums">{money(r.amount)}</Table.Cell>
-								<Table.Cell class="hidden text-right tabular-nums lg:table-cell"
-									>{money(r.paid)}</Table.Cell
-								>
-								<Table.Cell class="text-right font-medium tabular-nums">{money(r.left)}</Table.Cell>
-								<Table.Cell>
-									<Badge variant={statusVariant(r.status)}>{statusLabel[r.status]()}</Badge>
-								</Table.Cell>
-								<Table.Cell class="hidden xl:table-cell">{methodsOf(r)}</Table.Cell>
-								<Table.Cell class="hidden lg:table-cell">{@render receipts(r)}</Table.Cell>
-								<Table.Cell>{@render chargeMenu(r)}</Table.Cell>
-							</Table.Row>
-							{#if isOpen}
-								{#if r.live.length > 1}
-									{#each r.live as i, n (i.id)}
-										<Table.Row class="bg-muted/40 text-xs">
-											<Table.Cell></Table.Cell>
-											<Table.Cell class="hidden xl:table-cell"></Table.Cell>
-											<Table.Cell class="pl-4">{m.pay_installment({ seq: n + 1 })}</Table.Cell>
-											<Table.Cell class="tabular-nums">{date(i.due_date)}</Table.Cell>
-											<Table.Cell class="text-right tabular-nums"
-												>{money(i.amount_cents)}</Table.Cell
-											>
-											<Table.Cell class="hidden text-right tabular-nums lg:table-cell"
-												>{money(Math.min(i.paid_cents, i.amount_cents))}</Table.Cell
-											>
-											<Table.Cell class="text-right tabular-nums"
-												>{money(Math.max(i.amount_cents - i.paid_cents, 0))}</Table.Cell
-											>
-											<Table.Cell colspan={4}></Table.Cell>
-										</Table.Row>
-									{/each}
-								{/if}
-								{#each r.payments as p (p.id)}
-									<Table.Row class="bg-muted/40 text-xs">
-										<Table.Cell></Table.Cell>
-										<Table.Cell class="hidden xl:table-cell"></Table.Cell>
-										<Table.Cell class="pl-4 whitespace-normal" colspan={3}>
-											<span class="text-muted-foreground">{@render paymentLine(p)}</span>
-										</Table.Cell>
-										<Table.Cell class="hidden text-right tabular-nums lg:table-cell"
-											>{money(p.share)}</Table.Cell
-										>
-										<Table.Cell colspan={2}></Table.Cell>
-										<Table.Cell class="hidden xl:table-cell"></Table.Cell>
-										<Table.Cell class="hidden lg:table-cell">
-											{#if p.receipt_number}{p.receipt_number}{/if}
-										</Table.Cell>
-										<Table.Cell>{@render paymentMenu(p)}</Table.Cell>
-									</Table.Row>
-								{/each}
-							{/if}
-						{/each}
-					</Table.Body>
-					<Table.Footer>
-						<Table.Row>
-							<Table.Cell></Table.Cell>
-							<Table.Cell class="hidden xl:table-cell"></Table.Cell>
-							<Table.Cell colspan={2} class="font-medium">{m.pay_total_row()}</Table.Cell>
-							<Table.Cell class="text-right font-medium tabular-nums"
-								>{money(totals.amount)}</Table.Cell
-							>
-							<Table.Cell class="hidden text-right font-medium tabular-nums lg:table-cell"
-								>{money(totals.paid)}</Table.Cell
-							>
-							<Table.Cell class="text-right font-medium tabular-nums"
-								>{money(totals.left)}</Table.Cell
-							>
-							<Table.Cell colspan={2} class="hidden xl:table-cell"></Table.Cell>
-							<Table.Cell class="xl:hidden"></Table.Cell>
-							<Table.Cell class="hidden lg:table-cell"></Table.Cell>
-							<Table.Cell></Table.Cell>
-						</Table.Row>
-					</Table.Footer>
-				</Table.Root>
+		<div class="flex flex-col gap-3">
+			<div class="flex flex-col gap-1">
+				<h3 class="font-semibold">{m.money_payments()}</h3>
+				<p class="text-xs text-muted-foreground">{m.money_payments_hint()}</p>
 			</div>
-
-			<ul class="flex flex-col gap-2 md:hidden">
-				{#each shown as r (r.charge.id)}
-					{@const isOpen = expanded.includes(r.charge.id)}
-					<li class="flex flex-col gap-2 rounded-xl border bg-card p-3 text-sm">
-						<div class="flex items-start gap-2">
-							<div class="min-w-0 flex-1">{@render description(r)}</div>
-							{@render chargeMenu(r)}
-						</div>
-						<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-							<Badge variant={statusVariant(r.status)}>{statusLabel[r.status]()}</Badge>
-							{#if r.due}<span class="text-muted-foreground">{m.pay_col_due()} {date(r.due)}</span
-								>{/if}
-							<span class="ml-auto text-right tabular-nums">
-								<span class="font-semibold">{money(r.left > 0 ? r.left : r.amount)}</span>
-								{#if r.left > 0 && r.left !== r.amount}
-									<span class="text-xs text-muted-foreground">/ {money(r.amount)}</span>
-								{/if}
-							</span>
-						</div>
-						{#if expandable(r)}
-							<Button
-								variant="ghost"
-								size="sm"
-								class="-mx-2 self-start"
-								aria-expanded={isOpen}
-								onclick={() => toggleRow(r.charge.id)}
-							>
-								<ChevronRightIcon class={['transition-transform', isOpen && 'rotate-90']} />
-								{m.pay_details()}
-							</Button>
-							{#if isOpen}
-								<ul class="flex flex-col divide-y rounded-md border text-xs">
-									{#if r.live.length > 1}
-										{#each r.live as i, n (i.id)}
-											<li class="flex items-center justify-between gap-2 px-2 py-1.5">
-												<span>{m.pay_installment({ seq: n + 1 })} · {date(i.due_date)}</span>
-												<span class="tabular-nums"
-													>{money(Math.min(i.paid_cents, i.amount_cents))} / {money(
-														i.amount_cents
-													)}</span
-												>
-											</li>
-										{/each}
-									{/if}
-									{#each r.payments as p (p.id)}
-										<li class="flex items-center gap-2 px-2 py-1">
-											<span class="min-w-0 flex-1 text-muted-foreground"
-												>{@render paymentLine(p)}</span
-											>
-											<span class="tabular-nums">{money(p.share)}</span>
-											{@render paymentMenu(p)}
-										</li>
-									{/each}
-								</ul>
-							{/if}
-						{/if}
-					</li>
-				{/each}
-				<li class="flex justify-between px-3 text-sm font-medium">
-					<span>{m.pay_total_row()} · {m.pay_col_left()}</span>
-					<span class="tabular-nums">{money(totals.left)}</span>
-				</li>
-			</ul>
-		{/if}
-	{/if}
-
-	{#if otherPayments.length > 0}
-		<div class="flex flex-col gap-2">
-			<h3 class="text-sm font-semibold">{m.pay_other_payments()}</h3>
-			<p class="text-xs text-muted-foreground">{m.pay_other_payments_hint()}</p>
-			<ul class="flex flex-col divide-y rounded-xl border bg-card text-sm">
-				{#each otherPayments as p (p.id)}
-					<li class="flex items-center gap-2 px-3 py-2">
-						<span class="min-w-0 flex-1 text-muted-foreground">{@render paymentLine(p)}</span>
-						{#if p.receipt_number}<span class="hidden text-xs sm:inline">{p.receipt_number}</span
-							>{/if}
-						<span class="tabular-nums">{money(p.amount_cents)}</span>
-						{@render paymentMenu(p)}
-					</li>
-				{/each}
-			</ul>
+			{#if paymentRows.length === 0}
+				<p class="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
+					{m.money_no_payments()}
+				</p>
+			{:else}
+				<MoneyTable
+					rows={paymentRows}
+					label={m.money_payments()}
+					receipt
+					bind:selected={pickedPayments}
+					menu={paymentMenu}
+				/>
+			{/if}
 		</div>
 	{/if}
 </section>
+
+<SelectionBar
+	count={pickedCharges.length}
+	label={m.money_selected({ count: pickedCharges.length })}
+	onclear={() => (pickedCharges = [])}
+>
+	{#if chosenCharges.some((r) => r.left > 0)}
+		<Button size="sm" onclick={() => start(pickedCharges)}>{m.pay_record_for()}</Button>
+	{/if}
+	<Button size="sm" variant="outline" onclick={exportCharges}>{m.money_export()}</Button>
+	<Button size="sm" variant="destructive" onclick={bulkCancelCharges}>{m.charge_cancel()}</Button>
+</SelectionBar>
+
+<SelectionBar
+	count={pickedPayments.length}
+	label={m.money_selected({ count: pickedPayments.length })}
+	onclear={() => (pickedPayments = [])}
+>
+	{#if receiptIds.length}
+		<Button
+			size="sm"
+			variant="outline"
+			href="/api/fiscal-documents/archive?ids={receiptIds.join(',')}"
+			download>{m.money_download_receipts({ count: receiptIds.length })}</Button
+		>
+	{/if}
+	<Button size="sm" variant="outline" onclick={exportPayments}>{m.money_export()}</Button>
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger>
+			{#snippet child({ props })}
+				<Button {...props} size="sm" variant="outline">{m.bulk_more()}</Button>
+			{/snippet}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="end">
+			<DropdownMenu.Item variant="destructive" onSelect={bulkReverse}
+				>{m.credit_note_action()}</DropdownMenu.Item
+			>
+			<DropdownMenu.Item variant="destructive" onSelect={bulkVoid}
+				>{m.void_action()}</DropdownMenu.Item
+			>
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
+</SelectionBar>
+
+<PaymentActions bind:this={actions} />
+{#if bulk}
+	<BulkDialog
+		bind:open={bulkOpen}
+		title={bulk.title}
+		actionLabel={bulk.action}
+		destructive={bulk.destructive}
+		reason={bulk.reason}
+		items={bulk.items}
+		run={bulk.run}
+		ondone={() => ((pickedCharges = []), (pickedPayments = []))}
+	/>
+{/if}
 
 <ChargeDialog bind:open={chargeOpen} {person} {organization} />
 
@@ -921,7 +828,7 @@
 					id="gift-method"
 					items={['bank_transfer', 'pos', 'check', 'cash'].map((method) => ({
 						value: method,
-						label: methodLabels[method]?.() ?? method
+						label: methodLabel(method)
 					}))}
 					bind:value={gift.method}
 				/>
@@ -947,7 +854,7 @@
 						onCheckedChange={(v) => toggle(i.id, v)}
 					/>
 					<Field.FieldLabel for="pay-{i.id}" class="flex-1 font-normal">
-						<span class="flex-1">{i.label} · {date(i.due_date)}</span>
+						<span class="flex-1">{i.label} · {day(i.due_date)}</span>
 						<span class="tabular-nums">{money(i.left)}</span>
 					</Field.FieldLabel>
 				</Field.Field>
@@ -1014,98 +921,4 @@
 			>
 		</Field.Field>
 	</Field.FieldGroup>
-</FormDialog>
-
-<FormDialog
-	bind:open={voidOpen}
-	title={voiding ? m.void_title({ amount: money(voiding.amount_cents) }) : ''}
-	submitLabel={m.void_action()}
-	destructive
-	onsubmit={voidPayment}
->
-	<Field.Field>
-		<Field.FieldLabel for="void-reason">{m.enrollments_reason()}</Field.FieldLabel>
-		<Input id="void-reason" required bind:value={voidReason} />
-		<Field.FieldDescription>{m.void_hint()}</Field.FieldDescription>
-	</Field.Field>
-</FormDialog>
-
-<FormDialog bind:open={refundOpen} title={m.refund_title()} onsubmit={refund}>
-	<Field.FieldGroup>
-		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.FieldLabel for="refund-amount">{m.prices_amount()}</Field.FieldLabel>
-				<Input
-					id="refund-amount"
-					type="number"
-					min="0.01"
-					step="0.01"
-					required
-					bind:value={refundForm.euros}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="refund-method">{m.payments_method()}</Field.FieldLabel>
-				<Choice
-					id="refund-method"
-					items={[
-						{ value: 'credit', label: m.refund_to_credit() },
-						...(refunding?.method !== 'credit'
-							? [
-									{ value: 'bank_transfer', label: m.payment_method_bank_transfer() },
-									{ value: 'cash', label: m.payment_method_cash() }
-								]
-							: [])
-					]}
-					bind:value={refundForm.method}
-				/>
-				{#if refundForm.method !== 'credit' && refunding?.receipt_id}
-					<Field.FieldDescription>{m.refund_credit_note_hint()}</Field.FieldDescription>
-				{/if}
-			</Field.Field>
-		</div>
-		<Field.Field>
-			<Field.FieldLabel for="refund-reason">{m.enrollments_reason()}</Field.FieldLabel>
-			<Input id="refund-reason" required bind:value={refundForm.reason} />
-		</Field.Field>
-	</Field.FieldGroup>
-</FormDialog>
-
-<FormDialog
-	bind:open={reverseOpen}
-	title={reversing ? m.credit_note_title({ number: reversing.receipt_number ?? '' }) : ''}
-	submitLabel={m.credit_note_action()}
-	destructive
-	onsubmit={reverse}
->
-	<Field.Field>
-		<Field.FieldLabel for="reverse-reason">{m.enrollments_reason()}</Field.FieldLabel>
-		<Input id="reverse-reason" required bind:value={reverseReason} />
-	</Field.Field>
-	<Field.Field>
-		<Field.FieldLabel for="reverse-amount">{m.credit_note_amount()}</Field.FieldLabel>
-		<Input
-			id="reverse-amount"
-			type="number"
-			min="0.01"
-			step="0.01"
-			max={reversing ? (reversing.amount_cents - reversing.reversed_cents) / 100 : undefined}
-			placeholder={reversing ? money(reversing.amount_cents - reversing.reversed_cents) : ''}
-			bind:value={reverseEuros}
-		/>
-		<Field.FieldDescription>{m.credit_note_hint()}</Field.FieldDescription>
-	</Field.Field>
-</FormDialog>
-
-<FormDialog
-	bind:open={reissueOpen}
-	title={reissuing ? m.reissue_title({ number: reissuing.receipt_number ?? '' }) : ''}
-	description={m.reissue_hint()}
-	submitLabel={m.reissue_action()}
-	onsubmit={reissue}
->
-	<Field.Field>
-		<Field.FieldLabel for="reissue-reason">{m.enrollments_reason()}</Field.FieldLabel>
-		<Input id="reissue-reason" required bind:value={reissueReason} />
-	</Field.Field>
 </FormDialog>

@@ -7,6 +7,9 @@
 	} from '#lib/components/accounting/movement-delete-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
+	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
+	import PaymentMenu from '#lib/components/accounting/payment-menu.svelte';
+	import { elsewhere, methodLabel, paymentState } from '#lib/movements.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -31,18 +34,15 @@
 		cash_entry: m.ledger_source_entry,
 		cash_transfer: m.ledger_source_transfer
 	};
-	// dove si corregge quello che non nasce qui
-	const elsewhere: Record<string, () => string> = {
-		payment: m.ledger_fix_payment,
-		payment_fee: m.ledger_fix_payment,
-		refund: m.ledger_fix_payment,
-		compensation: m.ledger_fix_staff,
-		expense_claim: m.ledger_fix_staff,
-		cash_transfer: m.ledger_fix_transfer
-	};
 	const active = $derived(data.accounts.accounts.filter((a) => a.active));
 	let entryOpen = $state(false);
 	let removeOpen = $state(false);
+	let actions = $state<PaymentActions>();
+	const personHref = $derived(
+		mv.person_id
+			? `${resolve('/(app)/persone/[id]', { id: mv.person_id })}?sezione=pagamenti`
+			: null
+	);
 </script>
 
 <svelte:head><title>{sources[mv.source]?.() ?? mv.source} · {m.app_name()}</title></svelte:head>
@@ -64,21 +64,14 @@
 	{#if removable[mv.source]}
 		<Button variant="destructive" onclick={() => (removeOpen = true)}>{m.ledger_delete()}</Button>
 	{/if}
+	{#if data.payment && actions}
+		<PaymentMenu payment={data.payment} {actions} label={mv.counterpart ?? mv.description} />
+	{/if}
 </PageHeader>
 
 {#if elsewhere[mv.source]}
 	<Alert.Root>
-		<Alert.Description>
-			{elsewhere[mv.source]()}
-			{#if mv.person_id}
-				<Button
-					variant="link"
-					class="h-auto p-0"
-					href={`${resolve('/(app)/persone/[id]', { id: mv.person_id })}?sezione=pagamenti`}
-					>{m.ledger_open_person()}</Button
-				>
-			{/if}
-		</Alert.Description>
+		<Alert.Description>{elsewhere[mv.source]()}</Alert.Description>
 	</Alert.Root>
 {/if}
 
@@ -110,8 +103,41 @@
 		{#if mv.counterpart}
 			<div>
 				<dt class="text-muted-foreground">{m.ledger_counterpart()}</dt>
-				<dd>{mv.counterpart}</dd>
+				<dd>
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
+					{#if personHref}<a class="underline-offset-4 hover:underline" href={personHref}
+							>{mv.counterpart}</a
+						>{:else}{mv.counterpart}{/if}
+				</dd>
 			</div>
+		{/if}
+		{#if data.payment}
+			{@const p = data.payment}
+			{@const state = paymentState(p)}
+			<div>
+				<dt class="text-muted-foreground">{m.pay_col_status()}</dt>
+				<dd><Badge variant={state.variant}>{state.label}</Badge></dd>
+			</div>
+			<div>
+				<dt class="text-muted-foreground">{m.pay_col_method()}</dt>
+				<dd>{methodLabel(p.method)}</dd>
+			</div>
+			{#if p.receipt_id}
+				<div>
+					<dt class="text-muted-foreground">{m.pay_col_receipt()}</dt>
+					<dd>
+						<Button
+							variant="link"
+							class="h-auto p-0"
+							href="/api/fiscal-documents/{p.receipt_id}/pdf"
+							download>{p.receipt_number}</Button
+						>
+						{#if p.credit_note_number}· {m.credit_note_number({
+								number: p.credit_note_number
+							})}{/if}
+					</dd>
+				</div>
+			{/if}
 		{/if}
 		<div class="sm:col-span-2 lg:col-span-3">
 			<dt class="text-muted-foreground">{m.ledger_description_label()}</dt>
@@ -155,3 +181,4 @@
 
 <EntryDialog bind:open={entryOpen} accounts={active} editing={mv} />
 <MovementDeleteDialog bind:open={removeOpen} movement={mv} ondone={() => goto(back)} />
+<PaymentActions bind:this={actions} />
