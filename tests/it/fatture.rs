@@ -401,3 +401,168 @@ async fn nota_di_credito_elettronica(app: laravel::Application) {
     .await;
     assert_eq!(r.status, 404);
 }
+
+#[laravel::test]
+async fn invio_del_pdf_per_email(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let (c, entity, bar) = issuer(&ctx).await;
+    let mail = laravel::mail::fake();
+    let body = |to: &str| json!({"recipient": to, "subject": "La fattura", "body": "Buongiorno,\n\nin allegato."});
+
+    // la bozza non si invia
+    let d = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/invoice-drafts",
+        Some(json!({"legal_entity_id": entity, "party_id": bar, "lines": lines()})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/fiscal-documents/{d}/email"),
+        Some(body("bar@example.org")),
+    )
+    .await;
+    assert_eq!(r.body["error"]["code"], "invoice.invalid", "{}", r.body);
+
+    let invoice = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/invoice-drafts/{d}/issue"),
+        None,
+    )
+    .await);
+    let number = invoice["number"].as_str().unwrap().to_owned();
+    let proposed = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/fiscal-documents/{d}/email"),
+        None,
+    )
+    .await);
+    assert_eq!(proposed["recipient"], "bar@example.org");
+    assert!(
+        proposed["subject"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("Fattura {number}")),
+        "{proposed}"
+    );
+    let r = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/fiscal-documents/{d}/email"),
+        Some(body("non-una-email")),
+    )
+    .await;
+    assert_eq!(r.body["error"]["code"], "contact.email_invalid");
+
+    let r = call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/fiscal-documents/{d}/email"),
+        Some(body("Amministrazione@Bar.example")),
+    )
+    .await;
+    if r.status == 503 {
+        return; // senza servizio PDF non c'è niente da allegare
+    }
+    assert_eq!(r.status, 201, "{}", r.body);
+    crate::common::send_queued(ctx.tenant(&ctx.a).await).await;
+    mail.assert_sent_where::<app::delivery::TenantEmail>(|sent| {
+        sent.has_to("amministrazione@bar.example")
+            && sent.subject() == "La fattura"
+            && sent.mailable().attachment.is_some()
+    });
+    let listed = ok(call(&ctx, &c, "GET", "/api/invoices", None).await);
+    assert_eq!(listed[0]["emailed_to"], "amministrazione@bar.example");
+    assert!(listed[0]["emailed_at"].is_string());
+    let log = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!(
+            "/api/parties/{}/activity?category=documents",
+            bar.as_str().unwrap()
+        ),
+        None,
+    )
+    .await);
+    let sent = log["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["entity"] == "document_email")
+        .expect("nel registro");
+    assert!(
+        sent["changes"]
+            .to_string()
+            .contains("amministrazione@bar.example"),
+        "{sent}"
+    );
+
+    // anche il preventivo
+    let estimate = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/estimates",
+        Some(json!({"legal_entity_id": entity, "party_id": bar, "lines": lines()})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        &format!("/api/estimates/{estimate}/email"),
+        Some(body("bar@example.org")),
+    )
+    .await);
+    let e = ok(call(&ctx, &c, "GET", "/api/estimates", None).await);
+    assert_eq!(e[0]["emailed_to"], "bar@example.org");
+
+    // senza `payment.record` non si invia; da un altro ente il documento non c'è
+    let senza = crate::soci::limited(&ctx, &c, "lettore", &["person.read"]).await;
+    let r = send(
+        &ctx.app,
+        "POST",
+        &ctx.a,
+        &format!("/api/fiscal-documents/{d}/email"),
+        Some(&senza),
+        Some(body("x@example.org")),
+    )
+    .await;
+    assert_eq!(r.status, 403);
+    let other = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    for path in [
+        format!("/api/fiscal-documents/{d}/email"),
+        format!("/api/estimates/{estimate}/email"),
+    ] {
+        let r = send(
+            &ctx.app,
+            "POST",
+            &ctx.b,
+            &path,
+            Some(&other),
+            Some(body("x@example.org")),
+        )
+        .await;
+        assert_eq!(r.status, 404, "{path}");
+    }
+}

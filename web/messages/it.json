@@ -3911,5 +3911,19 @@
 	"invoice_credit_note_amount": "Un importo",
 	"invoice_credit_note_lines": "Alcune righe",
 	"invoice_credit_note_amount_hint": "IVA compresa. Per una fattura con più aliquote scegli le righe.",
-	"invoice_credit_note_done": "Nota di credito emessa"
+	"invoice_credit_note_done": "Nota di credito emessa",
+	"doc_email_action": "Invia per email",
+	"doc_email_title": "Invia {name}",
+	"doc_email_hint": "Parte un'email col PDF allegato; l'invio resta registrato nel documento e nel registro delle modifiche.",
+	"doc_email_send": "Invia",
+	"doc_email_sent": "Email in partenza",
+	"doc_email_to": "Destinatario",
+	"doc_email_no_address": "Il destinatario non ha un'email in anagrafica: scrivila qui.",
+	"doc_email_subject": "Oggetto",
+	"doc_email_body": "Testo",
+	"doc_email_last": "Inviata a {to} il {date}",
+	"activity_entity_document_email": "Invio di un documento",
+	"activity_f_document": "Documento",
+	"activity_f_recipient": "Destinatario",
+	"activity_f_subject": "Oggetto"
 }

@@ -69,14 +69,20 @@ pub struct Estimate {
     pub invoice_id: Option<Uuid>,
     /// Numero della fattura che ne è nata.
     pub invoice_number: Option<String>,
+    /// L'ultimo invio per email: quando e a chi.
+    pub emailed_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub emailed_to: Option<String>,
 }
 
 pub(crate) const ESTIMATES: &str = "select x.id, x.legal_entity_id, x.party_id,
             (select s.display_name from party s where s.id = x.party_id) as party_name, x.organization_id,
             'P' || x.year || '/' || lpad(x.number::text, 4, '0') as number, x.issued_on, x.valid_until,
             x.lines, x.notes, x.total_cents, x.status, x.invoice_id,
-            (select d.year || '/' || lpad(d.number::text, 4, '0') from fiscal_document d where d.id = x.invoice_id) as invoice_number
-     from estimate x";
+            (select d.year || '/' || lpad(d.number::text, 4, '0') from fiscal_document d where d.id = x.invoice_id) as invoice_number,
+            m.sent_at at time zone 'UTC' as emailed_at, m.recipient as emailed_to
+     from estimate x
+     left join lateral (select e.sent_at, e.recipient from document_email e where e.estimate_id = x.id
+                        order by e.sent_at desc limit 1) m on true";
 
 fn notes(e: &EstimateInput) -> Option<String> {
     e.notes
@@ -318,9 +324,29 @@ pub async fn pdf(
     Params(id): Params<Uuid>,
 ) -> Result<Response, AppError> {
     current.authorize(PaymentPolicy::view_any, ()).await?;
+    let (bytes, name) = file(&state, &current.tenant, id).await?;
+    let mut res = bytes.into_response();
+    res.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/pdf"),
+    );
+    res.headers_mut().insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!("inline; filename=\"{name}\""))
+            .map_err(|err| AppError::Internal(err.to_string()))?,
+    );
+    Ok(res)
+}
+
+/// Il PDF del preventivo sulla carta intestata dell'entità, col nome del file.
+pub(crate) async fn file(
+    state: &AppState,
+    tenant: &crate::tenancy::Tenant,
+    id: Uuid,
+) -> Result<(Vec<u8>, String), AppError> {
     let e = one(id).await?;
     let mut data = crate::actions::document_templates::context_for(
-        &current.tenant,
+        tenant,
         "estimate",
         None,
         Some(e.legal_entity_id),
@@ -366,18 +392,8 @@ pub async fn pdf(
     data["recipient"] = recipient;
     let (html, paper) = crate::layouts::on_letterhead(ESTIMATE_HTML, &data, None).await?;
     let bytes = crate::pdf::render(state.pdf_service.as_deref(), html, paper, false).await?;
-    let mut res = bytes.into_response();
-    res.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/pdf"),
-    );
-    let name = format!(
-        "inline; filename=\"preventivo-{}.pdf\"",
-        e.number.replace('/', "-")
-    );
-    res.headers_mut().insert(
-        header::CONTENT_DISPOSITION,
-        HeaderValue::from_str(&name).map_err(|err| AppError::Internal(err.to_string()))?,
-    );
-    Ok(res)
+    Ok((
+        bytes,
+        format!("preventivo-{}.pdf", e.number.replace('/', "-")),
+    ))
 }

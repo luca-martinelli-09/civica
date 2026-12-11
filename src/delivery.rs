@@ -1,7 +1,8 @@
 //! L'invio dei messaggi accodati (job `SendMessage`): si compongono col modello dell'ente e
 //! partono come `TenantEmail`, un mailable di Laravel.
 
-use laravel::mail::{Mailable, Message};
+use base64::Engine as _;
+use laravel::mail::{Attachment, Mailable, Message};
 use uuid::Uuid;
 
 use laravel::db::{self, values};
@@ -18,7 +19,14 @@ pub struct TenantEmail {
     pub text: String,
     pub html: Option<String>,
     pub unsubscribe: Option<String>,
+    /// Il PDF di un documento inviato (fattura, nota di credito, preventivo).
+    pub attachment: Option<Attachment>,
 }
+
+/// La chiave del payload col PDF allegato, in base64: un segreto, tolto dopo l'invio.
+pub const ATTACHMENT: &str = "secret_attachment";
+/// La chiave del payload col nome del file allegato.
+pub const ATTACHMENT_NAME: &str = "attachment_name";
 
 impl Mailable for TenantEmail {
     fn build(&self) -> laravel::Result<Message> {
@@ -27,6 +35,9 @@ impl Mailable for TenantEmail {
             .text(self.text.as_str());
         if let Some(html) = &self.html {
             message = message.html(html.as_str());
+        }
+        if let Some(file) = &self.attachment {
+            message = message.attach(file.clone());
         }
         if let Some(url) = &self.unsubscribe {
             message = message
@@ -92,12 +103,28 @@ pub async fn send_message(tenant: Uuid, id: Uuid) -> laravel::Result<()> {
     let unsubscribe = payload["secret_unsubscribe"]
         .as_str()
         .map(|page| page.replace("/disiscrizione/", "/api/public/unsubscribe/"));
+    let attachment = match payload[ATTACHMENT].as_str() {
+        Some(encoded) => Some(
+            Attachment::from_bytes(
+                base64::engine::general_purpose::STANDARD
+                    .decode(encoded)
+                    .map_err(|e| laravel::Error::msg(e.to_string()))?,
+                payload[ATTACHMENT_NAME]
+                    .as_str()
+                    .unwrap_or("documento.pdf")
+                    .to_owned(),
+            )
+            .content_type("application/pdf"),
+        ),
+        None => None,
+    };
     let sent = laravel::mail::to(recipient.as_str())
         .send(TenantEmail {
             subject,
             text,
             html,
             unsubscribe,
+            attachment,
         })
         .await?;
     mark_message(tenant, id, "sent", sent.id(), None)

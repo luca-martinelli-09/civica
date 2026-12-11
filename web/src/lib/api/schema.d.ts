@@ -2524,6 +2524,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/estimates/{estimate}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Destinatario (l'email in anagrafica), oggetto e testo proposti per l'invio. Permesso `person.read`. */
+        get: operations["estimate_emails.show"];
+        put?: never;
+        /** Invia il documento col PDF allegato e registra l'invio. Permesso `payment.record`. */
+        post: operations["estimate_emails.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/estimates/{estimate}/invoice": {
         parameters: {
             query?: never;
@@ -2819,6 +2837,24 @@ export interface paths {
          *     Permesso `refund.approve`.
          */
         post: operations["fiscal_credit_notes.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fiscal-documents/{fiscal_document}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Destinatario (l'email in anagrafica), oggetto e testo proposti per l'invio. Permesso `person.read`. */
+        get: operations["fiscal_document_emails.show"];
+        put?: never;
+        /** Invia il documento col PDF allegato e registra l'invio. Permesso `payment.record`. */
+        post: operations["fiscal_document_emails.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11013,6 +11049,25 @@ export interface components {
             rule: string;
             rule_name: string;
         };
+        /** @description Un invio registrato. */
+        DocumentEmail: {
+            /** Format: uuid */
+            id: string;
+            recipient: string;
+            subject: string;
+        };
+        /** @description Destinatario, oggetto e testo proposti, da correggere prima di inviare. */
+        DocumentEmailDraft: {
+            body: string;
+            /** @description L'email del destinatario in anagrafica, se c'è. */
+            recipient?: string | null;
+            subject: string;
+        };
+        DocumentEmailInput: {
+            body: string;
+            recipient: string;
+            subject: string;
+        };
         DocumentInput: {
             /** @description Dati del tipo: sport, medico o centro, numero… */
             attrs?: unknown;
@@ -11374,6 +11429,12 @@ export interface components {
             } | null;
         };
         Estimate: {
+            /**
+             * Format: date-time
+             * @description L'ultimo invio per email: quando e a chi.
+             */
+            emailed_at?: string | null;
+            emailed_to?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -12226,6 +12287,12 @@ export interface components {
              * @description Per una fattura: quanto ne è già stornato con note di credito.
              */
             credited_cents: number;
+            /**
+             * Format: date-time
+             * @description L'ultimo invio per email: quando e a chi.
+             */
+            emailed_at?: string | null;
+            emailed_to?: string | null;
             /**
              * Format: uuid
              * @description Il preventivo da cui è nata.
@@ -21806,6 +21873,95 @@ export interface operations {
             };
         };
     };
+    "estimate_emails.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                estimate: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEmailDraft"];
+                };
+            };
+            /** @description `invoice.invalid`: è una bozza */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "estimate_emails.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                estimate: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentEmailInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEmail"];
+                };
+            };
+            /** @description `contact.email_invalid`, `request.invalid`, `invoice.invalid` (bozza) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `pdf.unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "estimates.invoice": {
         parameters: {
             query?: never;
@@ -22447,6 +22603,95 @@ export interface operations {
             };
             /** @description `receipt.exists`: già stornata del tutto */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "fiscal_document_emails.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fiscal_document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEmailDraft"];
+                };
+            };
+            /** @description `invoice.invalid`: è una bozza */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "fiscal_document_emails.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fiscal_document: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentEmailInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEmail"];
+                };
+            };
+            /** @description `contact.email_invalid`, `request.invalid`, `invoice.invalid` (bozza) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `pdf.unavailable` */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

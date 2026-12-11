@@ -3911,5 +3911,19 @@
 	"invoice_credit_note_amount": "Einen Betrag",
 	"invoice_credit_note_lines": "Einige Positionen",
 	"invoice_credit_note_amount_hint": "Inklusive MwSt. Bei einer Rechnung mit mehreren Steuersätzen die Positionen wählen.",
-	"invoice_credit_note_done": "Gutschrift ausgestellt"
+	"invoice_credit_note_done": "Gutschrift ausgestellt",
+	"doc_email_action": "Per E-Mail senden",
+	"doc_email_title": "{name} senden",
+	"doc_email_hint": "Es wird eine E-Mail mit dem PDF im Anhang gesendet; der Versand wird beim Dokument und im Änderungsprotokoll vermerkt.",
+	"doc_email_send": "Senden",
+	"doc_email_sent": "E-Mail wird gesendet",
+	"doc_email_to": "Empfänger",
+	"doc_email_no_address": "Der Empfänger hat keine gespeicherte E-Mail: hier eingeben.",
+	"doc_email_subject": "Betreff",
+	"doc_email_body": "Text",
+	"doc_email_last": "An {to} gesendet am {date}",
+	"activity_entity_document_email": "Dokument gesendet",
+	"activity_f_document": "Dokument",
+	"activity_f_recipient": "Empfänger",
+	"activity_f_subject": "Betreff"
 }

@@ -8265,6 +8265,138 @@
         ]
       }
     },
+    "/estimates/{estimate}/email": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Destinatario (l'email in anagrafica), oggetto e testo proposti per l'invio. Permesso `person.read`.",
+        "operationId": "estimate_emails.show",
+        "parameters": [
+          {
+            "name": "estimate",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentEmailDraft"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invoice.invalid`: è una bozza",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Invia il documento col PDF allegato e registra l'invio. Permesso `payment.record`.",
+        "operationId": "estimate_emails.store",
+        "parameters": [
+          {
+            "name": "estimate",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentEmailInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentEmail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`contact.email_invalid`, `request.invalid`, `invoice.invalid` (bozza)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`pdf.unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/estimates/{estimate}/invoice": {
       "post": {
         "tags": [
@@ -9267,6 +9399,138 @@
           },
           "409": {
             "description": "`receipt.exists`: già stornata del tutto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/fiscal-documents/{fiscal_document}/email": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Destinatario (l'email in anagrafica), oggetto e testo proposti per l'invio. Permesso `person.read`.",
+        "operationId": "fiscal_document_emails.show",
+        "parameters": [
+          {
+            "name": "fiscal_document",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentEmailDraft"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invoice.invalid`: è una bozza",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Invia il documento col PDF allegato e registra l'invio. Permesso `payment.record`.",
+        "operationId": "fiscal_document_emails.store",
+        "parameters": [
+          {
+            "name": "fiscal_document",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentEmailInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentEmail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`contact.email_invalid`, `request.invalid`, `invoice.invalid` (bozza)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`pdf.unavailable`",
             "content": {
               "application/json": {
                 "schema": {
@@ -36419,6 +36683,69 @@
           }
         }
       },
+      "DocumentEmail": {
+        "type": "object",
+        "description": "Un invio registrato.",
+        "required": [
+          "id",
+          "recipient",
+          "subject"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
+      "DocumentEmailDraft": {
+        "type": "object",
+        "description": "Destinatario, oggetto e testo proposti, da correggere prima di inviare.",
+        "required": [
+          "subject",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "L'email del destinatario in anagrafica, se c'è."
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
+      "DocumentEmailInput": {
+        "type": "object",
+        "required": [
+          "recipient",
+          "subject",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
       "DocumentInput": {
         "type": "object",
         "required": [
@@ -37510,6 +37837,20 @@
           "status"
         ],
         "properties": {
+          "emailed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "L'ultimo invio per email: quando e a chi."
+          },
+          "emailed_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -40091,6 +40432,20 @@
             "type": "integer",
             "format": "int64",
             "description": "Per una fattura: quanto ne è già stornato con note di credito."
+          },
+          "emailed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "L'ultimo invio per email: quando e a chi."
+          },
+          "emailed_to": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "estimate_id": {
             "type": [

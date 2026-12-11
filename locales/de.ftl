@@ -301,3 +301,10 @@ email-arg-code = der Buchungscode
 email-arg-status = der Status: held (zu bezahlen), pending, waitlist, rejected, cancelled oder bestätigt
 email-arg-org = die Organisation: org.name, org.address, org.tax_code, org.primary_color, org.secondary_color
 email-arg-subject = der Betreff der E-Mail, bereits zusammengesetzt
+
+# Invio di un documento (fattura, nota di credito, preventivo): oggetto e testo li scrive chi invia
+document-email-subject = { $subject }
+document-email-body = { $body }
+notice-document-email-name = Versand eines Dokuments
+notice-document-email-description = An den Empfänger einer Rechnung, Gutschrift oder eines Angebots, mit dem PDF im Anhang: Betreff und Text schreibt der Absender.
+email-arg-body = der vom Absender geschriebene Text

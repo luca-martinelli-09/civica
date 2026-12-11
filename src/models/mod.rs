@@ -17,6 +17,7 @@ mod consent;
 mod contact_log;
 mod contact_point;
 mod custom_field_group;
+mod document_email;
 mod document_request;
 mod document_template;
 mod engagement;
@@ -108,6 +109,7 @@ pub use consent::{Consent, ConsentPolicy};
 pub use contact_log::{ContactLog, ContactLogParty};
 pub use contact_point::{ContactPoint, ContactPointFactory, ContactPolicy};
 pub use custom_field_group::{CustomFieldGroup, CustomFieldGroupPolicy};
+pub use document_email::DocumentEmail;
 pub use document_request::{DocumentRequest, DocumentRequestPolicy, RequestKind, RequestStatus};
 pub use document_template::{DocumentTemplate, DocumentTemplatePolicy};
 pub use engagement::{

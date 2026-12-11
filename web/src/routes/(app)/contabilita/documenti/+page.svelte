@@ -4,6 +4,9 @@
 	import { page } from '$app/state';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import DocumentDialog from '#lib/components/accounting/document-dialog.svelte';
+	import DocumentEmailDialog, {
+		type EmailTarget
+	} from '#lib/components/accounting/document-email-dialog.svelte';
 	import InvoiceCreditNoteDialog from '#lib/components/accounting/invoice-credit-note-dialog.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
@@ -14,7 +17,7 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { date } from '#lib/format.js';
+	import { date, dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { toast } from '#lib/toast.svelte.js';
@@ -35,7 +38,10 @@
 		estimate: Schemas['Estimate'] | null;
 		draft: Schemas['InvoiceDraft'] | null;
 		invoice: Schemas['InvoiceSummary'] | null;
+		/** L'ultimo invio per email. */
+		emailed: { at: string; to: string } | null;
 	};
+	const emailed = (at?: string | null, to?: string | null) => (at && to ? { at, to } : null);
 	const rows = $derived<Row[]>(
 		[
 			...data.invoices.map((i): Row => ({
@@ -55,7 +61,8 @@
 							: null,
 				estimate: null,
 				draft: null,
-				invoice: i
+				invoice: i,
+				emailed: emailed(i.emailed_at, i.emailed_to)
 			})),
 			...data.drafts.map((d): Row => ({
 				id: d.id,
@@ -68,7 +75,8 @@
 				note: null,
 				estimate: null,
 				draft: d,
-				invoice: null
+				invoice: null,
+				emailed: null
 			})),
 			...data.estimates.map((e): Row => ({
 				id: e.id,
@@ -81,7 +89,8 @@
 				note: e.invoice_number ? m.estimate_became({ number: e.invoice_number }) : null,
 				estimate: e,
 				draft: null,
-				invoice: null
+				invoice: null,
+				emailed: emailed(e.emailed_at, e.emailed_to)
 			}))
 			// le bozze, senza data, in cima
 		].sort((a, b) => ((a.issued_on || '9') < (b.issued_on || '9') ? 1 : -1))
@@ -161,6 +170,13 @@
 
 	let error = $state<string | null>(null);
 	let crediting = $state<Schemas['InvoiceSummary'] | null>(null);
+	let emailing = $state<EmailTarget | null>(null);
+	const kindName = (r: Row) =>
+		r.kind === 'invoice'
+			? m.docs_history_invoice()
+			: r.kind === 'credit_note'
+				? m.invoice_credit_note()
+				: m.docs_history_estimate();
 	async function act(path: string, body?: Schemas['EstimateStatus']) {
 		error = null;
 		try {
@@ -177,6 +193,15 @@
 
 	function actionsOf(r: Row): RowAction[] {
 		const items: RowAction[] = [{ label: m.docs_open_pdf(), href: pdf(r) }];
+		if (!r.draft)
+			items.push({
+				label: m.doc_email_action(),
+				onselect: () =>
+					(emailing = {
+						path: r.estimate ? `/estimates/${r.id}` : `/fiscal-documents/${r.id}`,
+						name: `${kindName(r)} ${r.number}`
+					})
+			});
 		if (r.draft) {
 			const d = r.draft;
 			items.push(
@@ -256,14 +281,13 @@
 
 {#snippet documentCell(r: Row)}
 	<span class="font-medium"
-		>{r.kind === 'invoice'
-			? m.docs_history_invoice()
-			: r.kind === 'credit_note'
-				? m.invoice_credit_note()
-				: m.docs_history_estimate()}
+		>{kindName(r)}
 		{r.number || m.invoice_draft_unnumbered()}</span
 	>
 	{#if r.note}<span class="block text-xs text-muted-foreground">{r.note}</span>{/if}
+	{#if r.emailed}<span class="block text-xs text-muted-foreground"
+			>{m.doc_email_last({ to: r.emailed.to, date: dateTime(r.emailed.at) })}</span
+		>{/if}
 {/snippet}
 {#snippet dateCell(r: Row)}{r.issued_on ? date(r.issued_on) : '—'}{/snippet}
 {#snippet partyCell(r: Row)}{r.party}{/snippet}
@@ -318,3 +342,4 @@
 />
 
 <InvoiceCreditNoteDialog bind:invoice={crediting} />
+<DocumentEmailDialog bind:target={emailing} />

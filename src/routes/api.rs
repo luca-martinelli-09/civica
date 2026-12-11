@@ -24,28 +24,29 @@ use crate::http::handlers::{
     engagement_letters, engagements, enrollment_acceptances, enrollment_approvals,
     enrollment_assignments, enrollment_choices, enrollment_signatures, enrollment_suspensions,
     enrollment_transfers, enrollment_withdrawal_previews, enrollment_withdrawals, enrollments,
-    estimates, expense_attachments, expense_claim_decisions, expense_claims, expenses, export_runs,
-    export_templates, exports, fake_checkouts, fake_webhooks, family_signups, fiscal_credit_notes,
-    fiscal_documents, governance_catalog, governance_warnings, guardianships, handoffs, holidays,
-    home, home_layout, import_mappings, imports, inbound_hook_calls, inbound_hooks,
-    installment_plans, insurance_policies, inventory_sessions, invoice_drafts, invoices,
-    issued_document_signatures, issued_documents, lapsing_memberships, legal_entities, lists,
-    loan_requests, login_failures, magic_links, me, membership_applications, membership_book,
-    membership_categories, membership_fees, membership_periods, membership_ratifications,
-    membership_renewals, membership_status_rules, membership_types, memberships, merges, movements,
-    my_locale, national_holidays, network_invitations, network_memberships, networks,
-    not_duplicates, notes, notices, notification_preferences, notifications, oauth,
-    oauth_authorizations, oauth_grants, occurrence_recoveries, occurrences, offer_addons,
-    offer_enrollment_bulk, offer_enrollments, offer_loan_kits, offer_occurrences, offer_options,
-    offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews, offer_schedules,
-    offer_teachers, offer_type_requirements, offer_types, offers, office_role_grants, offices,
-    online_payments, option_lists, organization_charges, organization_estimates,
-    organization_invoices, organization_photos, organization_relations, organizations, parties,
-    party_activity, party_estimates, party_invoices, passkey_logins, passkeys, password_resets,
-    payee_accounts, payment_receipts, payment_refunds, payment_voids, payments, payout_batches,
-    person_access, person_anonymizations, person_cards, person_charges, person_checks,
-    person_conditions, person_consents, person_credit, person_custom_values, person_data_exports,
-    person_documents, person_enrollments, person_expense_claims, person_exports, person_imports,
+    estimate_emails, estimates, expense_attachments, expense_claim_decisions, expense_claims,
+    expenses, export_runs, export_templates, exports, fake_checkouts, fake_webhooks,
+    family_signups, fiscal_credit_notes, fiscal_document_emails, fiscal_documents,
+    governance_catalog, governance_warnings, guardianships, handoffs, holidays, home, home_layout,
+    import_mappings, imports, inbound_hook_calls, inbound_hooks, installment_plans,
+    insurance_policies, inventory_sessions, invoice_drafts, invoices, issued_document_signatures,
+    issued_documents, lapsing_memberships, legal_entities, lists, loan_requests, login_failures,
+    magic_links, me, membership_applications, membership_book, membership_categories,
+    membership_fees, membership_periods, membership_ratifications, membership_renewals,
+    membership_status_rules, membership_types, memberships, merges, movements, my_locale,
+    national_holidays, network_invitations, network_memberships, networks, not_duplicates, notes,
+    notices, notification_preferences, notifications, oauth, oauth_authorizations, oauth_grants,
+    occurrence_recoveries, occurrences, offer_addons, offer_enrollment_bulk, offer_enrollments,
+    offer_loan_kits, offer_occurrences, offer_options, offer_pass_rules, offer_prices,
+    offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
+    offer_type_requirements, offer_types, offers, office_role_grants, offices, online_payments,
+    option_lists, organization_charges, organization_estimates, organization_invoices,
+    organization_photos, organization_relations, organizations, parties, party_activity,
+    party_estimates, party_invoices, passkey_logins, passkeys, password_resets, payee_accounts,
+    payment_receipts, payment_refunds, payment_voids, payments, payout_batches, person_access,
+    person_anonymizations, person_cards, person_charges, person_checks, person_conditions,
+    person_consents, person_credit, person_custom_values, person_data_exports, person_documents,
+    person_enrollments, person_expense_claims, person_exports, person_imports,
     person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
     person_photos, person_register, person_relations, person_relationships, person_standing_groups,
     person_tax_summary, persons, places, platform_sessions, platform_tenant_accounts,
@@ -636,6 +637,11 @@ fn routes_4() -> Api {
         .routes(routes!(organization_charges::payments))
         .routes(routes!(organization_estimates::index))
         .routes(routes!(estimates::pdf))
+        .routes(routes!(estimate_emails::show, estimate_emails::store))
+        .routes(routes!(
+            fiscal_document_emails::show,
+            fiscal_document_emails::store
+        ))
         .routes(routes!(invoices::xml))
         .routes(routes!(bank_accounts::index))
         .routes(routes!(bank_transactions::import))

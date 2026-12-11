@@ -1,6 +1,6 @@
 //! Registro delle modifiche di un soggetto, persona o organizzazione: le righe dell'audit della
 //! scheda e delle tabelle collegate (contatti, tesseramento, pagamenti, consensi, documenti,
-//! iscrizioni, tutele), dalla più recente, campo per campo.
+//! iscrizioni, tutele, invii dei documenti), dalla più recente, campo per campo.
 
 use chrono::{DateTime, Utc};
 use laravel::http::Json;
@@ -49,6 +49,11 @@ const NOISE: &[&str] = &[
     "recorded_by_account_id",
     "voided_by_account_id",
     "deleted_by_account_id",
+    "sent_by_account_id",
+    "fiscal_document_id",
+    "estimate_id",
+    "message_id",
+    "sent_at",
 ];
 /// Le chiavi che si mostrano col nome di ciò a cui puntano (la tabella del nome in `names`).
 const REFERENCES: &[&str] = &[
@@ -94,7 +99,7 @@ impl ActivityCategory {
             "membership" | "card" => Self::Membership,
             "charge" | "payment" => Self::Payments,
             "consent" => Self::Consents,
-            "person_document" => Self::Documents,
+            "person_document" | "document_email" => Self::Documents,
             "enrollment" => Self::Activities,
             _ => Self::Registry,
         }
@@ -113,7 +118,7 @@ impl ActivityCategory {
             Self::Membership => &["membership", "card"],
             Self::Payments => &["charge", "payment"],
             Self::Consents => &["consent"],
-            Self::Documents => &["person_document"],
+            Self::Documents => &["person_document", "document_email"],
             Self::Activities => &["enrollment"],
         }
     }
@@ -230,6 +235,7 @@ pub async fn index(
              union all select 'guardianship', id from guardianship where $1 in (guardian_id, ward_id)
              union all select 'person_relationship', id from person_relationship where person_id = $1
              union all select 'person_note', id from person_note where party_id = $1
+             union all select 'document_email', id from document_email where party_id = $1
              union all select l.entity, l.entity_id from audit_log l
               where l.action = 'delete' and l.entity <> all ('{person,organization}')
                 and $1::text in (l.before ->> 'person_id', l.before ->> 'organization_id', l.before ->> 'payer_person_id',

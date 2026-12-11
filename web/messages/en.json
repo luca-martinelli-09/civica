@@ -3911,5 +3911,19 @@
 	"invoice_credit_note_amount": "An amount",
 	"invoice_credit_note_lines": "Some lines",
 	"invoice_credit_note_amount_hint": "VAT included. For an invoice with several VAT rates, choose the lines.",
-	"invoice_credit_note_done": "Credit note issued"
+	"invoice_credit_note_done": "Credit note issued",
+	"doc_email_action": "Send by email",
+	"doc_email_title": "Send {name}",
+	"doc_email_hint": "An email is sent with the PDF attached; the sending is recorded on the document and in the change log.",
+	"doc_email_send": "Send",
+	"doc_email_sent": "Email on its way",
+	"doc_email_to": "Recipient",
+	"doc_email_no_address": "The recipient has no email on file: type it here.",
+	"doc_email_subject": "Subject",
+	"doc_email_body": "Message",
+	"doc_email_last": "Sent to {to} on {date}",
+	"activity_entity_document_email": "Document sent",
+	"activity_f_document": "Document",
+	"activity_f_recipient": "Recipient",
+	"activity_f_subject": "Subject"
 }
