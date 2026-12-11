@@ -101,3 +101,19 @@ export function cleared(params: Params, fields: FilterField[], extra: string[] =
 export const filtering = (params: Params, fields: FilterField[], extra: string[] = []) =>
 	fields.some((f) => !f.fixed && paramsOf(f).some((p) => params.get(p))) ||
 	extra.some((k) => params.get(k));
+
+/** Le scelte di righe per pagina negli elenchi paginati (`?righe=`). */
+export const PAGE_SIZES = [25, 50, 100] as const;
+
+/**
+ * Pagina e righe per pagina dall'indirizzo (`?pagina=`, `?righe=`), nei nomi dell'API
+ * (`page`, `per_page`), da aggiungere alla query: `&page=2&per_page=50`.
+ */
+export function pageParams(url: URL): string {
+	const page = Number(url.searchParams.get('pagina'));
+	const size = Number(url.searchParams.get('righe'));
+	return (
+		(page > 1 ? `&page=${page}` : '') +
+		((PAGE_SIZES as readonly number[]).includes(size) ? `&per_page=${size}` : '')
+	);
+}

@@ -4109,5 +4109,9 @@
 	"offers_places_waitlist": "Mit Warteliste",
 	"activity_entity_enrollment_option": "Auswahl der Anmeldung",
 	"activity_entity_enrollment_suspension": "Unterbrechung",
-	"activity_entity_assignment": "Zuweisung"
+	"activity_entity_assignment": "Zuweisung",
+	"table_per_page": "Zeilen pro Seite",
+	"table_per_page_value": "{count} pro Seite",
+	"table_select_matching": "Alle {count} auswählen",
+	"table_selected_matching": "Alle {count} ausgewählt"
 }

@@ -4,9 +4,14 @@
 	import { goto } from '$app/navigation';
 	import { page as current } from '$app/state';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Select from '#lib/components/ui/select/index.js';
+	import { PAGE_SIZES } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	/** Le pagine sotto un elenco paginato (`Page` dell'API): la pagina corrente sta in `?pagina=`. */
+	/**
+	 * Le pagine sotto un elenco paginato (`Page` dell'API): la pagina sta in `?pagina=`, le righe
+	 * per pagina in `?righe=` (25, 50, 100; il load le passa all'API con `pageParams`).
+	 */
 	let { total, perPage }: { total: number; perPage: number } = $props();
 
 	const at = $derived(Math.max(1, Number(current.url.searchParams.get('pagina')) || 1));
@@ -14,10 +19,12 @@
 	const from = $derived(total === 0 ? 0 : (at - 1) * perPage + 1);
 	const to = $derived(Math.min(total, at * perPage));
 
-	function go(n: number) {
+	function go(n: number, size = perPage) {
 		const q = new URLSearchParams(current.url.search); // eslint-disable-line svelte/prefer-svelte-reactivity
 		if (n <= 1) q.delete('pagina');
 		else q.set('pagina', String(n));
+		if (size === PAGE_SIZES[0]) q.delete('righe');
+		else q.set('righe', String(size));
 		const s = q.toString();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
 		goto(`${current.url.pathname}${s ? `?${s}` : ''}`, { reset: false, replace: true });
@@ -28,6 +35,16 @@
 	<nav class="flex items-center justify-between gap-3 text-sm" aria-label={m.table_pages()}>
 		<p class="text-muted-foreground" aria-live="polite">{m.table_range({ from, to, total })}</p>
 		<div class="flex items-center gap-2">
+			<Select.Root type="single" value={String(perPage)} onValueChange={(v) => go(1, Number(v))}>
+				<Select.Trigger size="sm" class="w-auto" aria-label={m.table_per_page()}>
+					{m.table_per_page_value({ count: perPage })}
+				</Select.Trigger>
+				<Select.Content>
+					{#each PAGE_SIZES as n (n)}
+						<Select.Item value={String(n)}>{m.table_per_page_value({ count: n })}</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
 			<Button
 				variant="outline"
 				size="icon-sm"

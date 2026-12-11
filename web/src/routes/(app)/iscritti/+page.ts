@@ -1,5 +1,6 @@
 import { api, type Schemas } from '#lib/api.js';
 import { apiParams, STATUS_GROUPS } from '#lib/components/enrollments/enrollments.js';
+import { pageParams } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 /** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */
@@ -26,11 +27,9 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const ordine = get('ordine') ?? '';
 	const sort = SORTS[ordine.replace(/^-/, '')];
 	if (sort) query.set('sort', `${ordine.startsWith('-') ? '-' : ''}${sort}`);
-	const n = Number(get('pagina'));
-	if (n > 1) query.set('page', String(n));
 	const offer = get('offerta');
 	const [enrollments, offers, seasons, types, units, facets, detail] = await Promise.all([
-		api<Schemas['Page_EnrollmentRow']>(`/enrollments?${query}`, { fetch }),
+		api<Schemas['Page_EnrollmentRow']>(`/enrollments?${query}${pageParams(url)}`, { fetch }),
 		api<Schemas['Offer'][]>('/offers', { fetch }),
 		api<Schemas['Season'][]>('/seasons', { fetch }),
 		api<Schemas['OfferType'][]>('/offer-types', { fetch }),

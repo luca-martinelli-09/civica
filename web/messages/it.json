@@ -4109,5 +4109,9 @@
 	"offers_places_waitlist": "Con lista d'attesa",
 	"activity_entity_enrollment_option": "Scelta dell'iscrizione",
 	"activity_entity_enrollment_suspension": "Sospensione",
-	"activity_entity_assignment": "Assegnazione"
+	"activity_entity_assignment": "Assegnazione",
+	"table_per_page": "Righe per pagina",
+	"table_per_page_value": "{count} per pagina",
+	"table_select_matching": "Seleziona tutti i {count}",
+	"table_selected_matching": "Selezionati tutti i {count}"
 }

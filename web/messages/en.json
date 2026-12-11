@@ -4109,5 +4109,9 @@
 	"offers_places_waitlist": "With waiting list",
 	"activity_entity_enrollment_option": "Enrolment choice",
 	"activity_entity_enrollment_suspension": "Suspension",
-	"activity_entity_assignment": "Assignment"
+	"activity_entity_assignment": "Assignment",
+	"table_per_page": "Rows per page",
+	"table_per_page_value": "{count} per page",
+	"table_select_matching": "Select all {count}",
+	"table_selected_matching": "All {count} selected"
 }

@@ -1,12 +1,7 @@
 import { api, ApiError, type Schemas } from '#lib/api.js';
 import type { PageLoad } from './$types';
+import { pageParams } from '#lib/filters.js';
 import { apiFilters, type FilterData } from './filters.js';
-
-/** La pagina dell'elenco sta in `pagina` (come nelle altre liste): all'API va come `page`. */
-const paged = (url: URL) => {
-	const n = Number(url.searchParams.get('pagina'));
-	return n > 1 ? `&page=${n}` : '';
-};
 
 /** Le scelte di un filtro: senza permesso (o senza il modulo) il filtro non c'è. */
 const optional = <T>(promise: Promise<T[]>) =>
@@ -53,9 +48,12 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	// ogni tipo ha il suo elenco, con le sue colonne; «Tutti» è l'elenco unico
 	if (tipo === 'persone') {
 		const [people, filters] = await Promise.all([
-			api<Schemas['Page_PersonRow']>(`/persons?${query}${sortOf(url, PERSON_SORT)}${paged(url)}`, {
-				fetch
-			}),
+			api<Schemas['Page_PersonRow']>(
+				`/persons?${query}${sortOf(url, PERSON_SORT)}${pageParams(url)}`,
+				{
+					fetch
+				}
+			),
 			options
 		]);
 		return { kind: 'person' as const, people, filters };
@@ -69,7 +67,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	}
 	const [parties, filters] = await Promise.all([
 		api<Schemas['Page_PartyRow']>(
-			`/parties?${query}${sortOf(url, { nome: 'name' })}${paged(url)}`,
+			`/parties?${query}${sortOf(url, { nome: 'name' })}${pageParams(url)}`,
 			{
 				fetch
 			}
