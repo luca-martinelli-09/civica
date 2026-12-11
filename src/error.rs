@@ -587,32 +587,8 @@ impl AppError {
     /// Il campo dell'input a cui si riferisce l'errore, se è uno solo: il web lo mostra sotto il
     /// campo (`fields` della risposta) invece che in cima al modulo.
     pub fn field(&self) -> Option<&'static str> {
-        Some(match self {
-            Self::TaxCodeInvalid
-            | Self::TaxCodeMismatch
-            | Self::TaxCodeTaken
-            | Self::EntityTaxCodeInvalid => "tax_code",
-            Self::VatNumberInvalid => "vat_number",
-            Self::PhoneInvalid => "phone",
-            Self::EmailInvalid => "email",
-            Self::PasswordTooShort => "password",
-            Self::DomainInvalid | Self::DomainTaken => "host",
-            Self::CodeInvalid | Self::CodeTaken => "code",
-            Self::NameRequired => "name",
-            Self::BirthDateRequired => "birth_date",
-            Self::ContactEmailInvalid
-            | Self::ContactPhoneInvalid
-            | Self::ContactUrlInvalid
-            | Self::ContactValueRequired => "value",
-            Self::ContactSubjectRequired => "subject",
-            Self::ProjectColorInvalid => "color",
-            Self::ProjectIconInvalid => "icon",
-            Self::ExpiryRequired => "expires_on",
-            Self::LinkInvalid => "link_url",
-            Self::MemberNumberTaken => "member_number",
-            Self::RepresentativeRequired => "representative_person_id",
-            _ => return None,
-        })
+        let code = self.code();
+        FIELDS.iter().find(|(c, _)| *c == code).map(|(_, f)| *f)
     }
 
     fn status(&self) -> StatusCode {
@@ -807,6 +783,38 @@ pub struct ErrorCode {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fields: Option<BTreeMap<String, String>>,
 }
+
+/// Codice dell'errore di dominio → campo dell'input (vedi `AppError::field`).
+const FIELDS: &[(&str, &str)] = &[
+    ("person.tax_code_invalid", "tax_code"),
+    ("person.tax_code_mismatch", "tax_code"),
+    ("person.tax_code_taken", "tax_code"),
+    ("legal_entity.tax_code_invalid", "tax_code"),
+    ("legal_entity.vat_number_invalid", "vat_number"),
+    ("person.phone_invalid", "phone"),
+    ("person.email_invalid", "email"),
+    ("auth.password_too_short", "password"),
+    ("domain.invalid", "host"),
+    ("domain.taken", "host"),
+    ("structure.code_invalid", "code"),
+    ("structure.code_taken", "code"),
+    ("structure.name_required", "name"),
+    ("relationship.birth_date_required", "birth_date"),
+    ("contact.email_invalid", "value"),
+    ("contact.phone_invalid", "value"),
+    ("contact.url_invalid", "value"),
+    ("contact.value_required", "value"),
+    ("contact.subject_required", "subject"),
+    ("project.color_invalid", "color"),
+    ("project.icon_invalid", "icon"),
+    ("document.expiry_required", "expires_on"),
+    ("document.link_invalid", "link_url"),
+    ("membership.number_taken", "member_number"),
+    (
+        "membership.representative_required",
+        "representative_person_id",
+    ),
+];
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
