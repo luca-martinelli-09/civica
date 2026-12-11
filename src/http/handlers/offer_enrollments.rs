@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::actions::enrollments::{EnrollInput, EnrollOutcome, enroll};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
+use crate::http::handlers::enrollments::MONEY;
 use crate::models::EnrollmentPolicy;
 
 /// Iscrive una persona allo sportello. Permesso `enrollment.write`.
@@ -52,6 +53,12 @@ pub struct Enrollment {
     pub choices: Vec<String>,
     /// Le stesse scelte, per modificarle.
     pub choice_ids: Vec<Uuid>,
+    /// Dovuto, pagato e ancora da pagare, in centesimi.
+    pub due_cents: i64,
+    pub paid_cents: i64,
+    pub open_cents: i64,
+    /// Almeno una rata scaduta e non pagata.
+    pub overdue: bool,
 }
 
 /// Iscrizioni di un'offerta: prima chi ha il posto, poi la lista d'attesa in ordine.
@@ -64,8 +71,8 @@ pub async fn index(
 ) -> laravel::Result<Json<Vec<Enrollment>>> {
     let offer = offer.id;
     current.authorize(EnrollmentPolicy::view_any, ()).await?;
-    // SQL: add-on e scelte come array (`array`, `array_agg`) di sottoquery correlate
-    let rows = crate::sql::query(
+    // SQL: dovuto e pagato dalla sottoquery laterale, add-on e scelte come array (`array`, `array_agg`) di sottoquery correlate
+    let rows = crate::sql::query_built(&format!(
         "select e.id, e.person_id, p.first_name, p.last_name, e.status, e.channel, e.participant_category,
                 e.created_at, e.waitlisted_at, e.place_offered_until,
                 array(select coalesce(ao.name_i18n ->> $2, ao.name_i18n ->> 'it') from enrollment ae
@@ -76,14 +83,16 @@ pub async fn index(
                           from enrollment_option x
                           join offer_option_choice c on c.tenant_id = x.tenant_id and c.id = x.offer_option_choice_id
                           join offer_option o on o.tenant_id = c.tenant_id and o.id = c.offer_option_id
-                          where x.enrollment_id = e.id and x.removed_at is null), '{}') as choices,
+                          where x.enrollment_id = e.id and x.removed_at is null), '{{}}') as choices,
                 array(select x.offer_option_choice_id from enrollment_option x
-                      where x.enrollment_id = e.id and x.removed_at is null) as choice_ids
+                      where x.enrollment_id = e.id and x.removed_at is null) as choice_ids,
+                m.due_cents, m.paid_cents, m.open_cents, m.overdue
          from enrollment e join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
+         left join lateral ({MONEY}) m on true
          where e.offer_id = $1
          order by e.status = 'waitlisted', e.status in ('withdrawn', 'rejected', 'transferred'),
-                  e.waitlisted_at, p.last_name, p.first_name",
-    )
+                  e.waitlisted_at, p.last_name, p.first_name"
+    ))
     .bind(offer)
     .bind(&current.tenant.default_locale).all()
     .await?;

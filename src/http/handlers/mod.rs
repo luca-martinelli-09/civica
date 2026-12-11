@@ -80,6 +80,7 @@ pub mod enrollment_suspensions;
 pub mod enrollment_transfers;
 pub mod enrollment_withdrawal_previews;
 pub mod enrollment_withdrawals;
+pub mod enrollments;
 pub mod estimates;
 pub mod expense_attachments;
 pub mod expense_claim_decisions;

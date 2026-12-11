@@ -4768,3 +4768,96 @@ async fn stagione_chiusa_non_prende_iscrizioni(app: laravel::Application) {
     ok(call(&ctx, &c, "PUT", &path, Some(season_body("open"))).await);
     ok(call(&ctx, &c, "POST", &enroll, Some(json!({"person_id": kid}))).await);
 }
+
+#[laravel::test]
+async fn iscritti_di_tutte_le_offerte_col_dovuto(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, kind) = structure(&ctx, &c).await;
+    let mut offers = Vec::new();
+    for code in ["solfeggio", "coro"] {
+        let id = ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/offers",
+            Some(json!({"code": code, "name": code,
+            "offer_type_id": kind, "section_id": unit, "status": "published"})),
+        )
+        .await)["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        offers.push(id);
+    }
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/offers/{}/prices", offers[0]),
+        Some(json!([{"code": "retta",
+        "label": "Retta", "amount_cents": 3000, "revenue_nature": "specific_consideration"}])),
+    )
+    .await);
+    let ada = person(&ctx, &c, "Ada", "1990-01-01").await;
+    let bea = person(&ctx, &c, "Bea", "1991-01-01").await;
+    for (offer, who) in [(&offers[0], &ada), (&offers[1], &ada), (&offers[1], &bea)] {
+        ok(call(
+            &ctx,
+            &c,
+            "POST",
+            &format!("/api/offers/{offer}/enrollments"),
+            Some(json!({"person_id": who})),
+        )
+        .await);
+    }
+    let (ctx, c) = (&ctx, &c);
+    let list = |q: &'static str| async move {
+        ok(call(ctx, c, "GET", &format!("/api/enrollments{q}"), None).await)
+    };
+
+    let all = list("").await;
+    assert_eq!(all["total"], 3);
+    let paying: Vec<&Value> = all["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["due_cents"] == 3000)
+        .collect();
+    assert_eq!(paying.len(), 1);
+    assert_eq!(
+        (
+            paying[0]["open_cents"].as_i64(),
+            paying[0]["paid_cents"].as_i64()
+        ),
+        (Some(3000), Some(0))
+    );
+    assert_eq!(list("?q=bea").await["total"], 1);
+    assert_eq!(list("?payment=open").await["total"], 1);
+    assert_eq!(list("?status=withdrawn,rejected").await["total"], 0);
+    let one = format!("/api/enrollments?offer={}", offers[1]);
+    assert_eq!(ok(call(ctx, c, "GET", &one, None).await)["total"], 2);
+    let paged = list("?per_page=2&page=2").await;
+    assert_eq!(
+        (
+            paged["total"].as_i64(),
+            paged["items"].as_array().unwrap().len()
+        ),
+        (Some(3), 1)
+    );
+    // la stessa somma nell'elenco dell'offerta
+    let of = ok(call(
+        ctx,
+        c,
+        "GET",
+        &format!("/api/offers/{}/enrollments", offers[0]),
+        None,
+    )
+    .await);
+    assert_eq!(of[0]["due_cents"], 3000);
+    let bad = call(ctx, c, "GET", "/api/enrollments?offer=x", None).await;
+    assert_eq!(bad.status, 400);
+}

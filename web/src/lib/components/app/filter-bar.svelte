@@ -261,12 +261,17 @@
 			<!-- con un valore predefinito, «Tutti» va scritto: `tutti` -->
 			{@const all = quick.default ? 'tutti' : ''}
 			{@const current = params.get(quick.key) ?? quick.default?.[0] ?? ''}
-			<div role="group" aria-label={quick.label} class="flex items-center gap-1">
+			<div
+				role="group"
+				aria-label={quick.label}
+				class="-mx-1 flex max-w-full min-w-0 items-center gap-1 overflow-x-auto px-1"
+			>
 				{#each [{ value: all, label: m.filters_any() }, ...(quick.options ?? [])] as o (o.value)}
 					<Button
 						size="sm"
 						variant={current === o.value ? 'secondary' : 'ghost'}
 						aria-pressed={current === o.value}
+						class="shrink-0"
 						onclick={() => set(quick, [o.value])}>{o.label}</Button
 					>
 				{/each}

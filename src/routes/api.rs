@@ -23,8 +23,8 @@ use crate::http::handlers::{
     dunning_policies, duplicates, email_bounces, email_notices, engagement_compensations,
     engagement_letters, engagements, enrollment_acceptances, enrollment_approvals,
     enrollment_assignments, enrollment_choices, enrollment_signatures, enrollment_suspensions,
-    enrollment_transfers, enrollment_withdrawal_previews, enrollment_withdrawals, estimates,
-    expense_attachments, expense_claim_decisions, expense_claims, expenses, export_runs,
+    enrollment_transfers, enrollment_withdrawal_previews, enrollment_withdrawals, enrollments,
+    estimates, expense_attachments, expense_claim_decisions, expense_claims, expenses, export_runs,
     export_templates, exports, fake_checkouts, fake_webhooks, family_signups, fiscal_credit_notes,
     fiscal_documents, governance_catalog, governance_warnings, guardianships, handoffs, holidays,
     home, home_layout, import_mappings, imports, inbound_hook_calls, inbound_hooks,
@@ -659,6 +659,7 @@ fn routes_4() -> Api {
         .routes(routes!(offer_requirements::update))
         .routes(routes!(offer_rule_previews::store))
         .routes(routes!(offer_type_requirements::update))
+        .routes(routes!(enrollments::index))
         .routes(routes!(offer_enrollments::index, offer_enrollments::store))
         .routes(routes!(enrollment_withdrawals::store))
         .routes(routes!(enrollment_withdrawal_previews::show))

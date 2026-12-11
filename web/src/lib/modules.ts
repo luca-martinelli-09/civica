@@ -99,6 +99,7 @@ export const sections: { label: () => string; tabs: Tab[]; also?: string[] }[] =
 		label: m.nav_activities,
 		tabs: [
 			{ route: '/(app)/offerte', label: m.nav_offers },
+			{ route: '/(app)/iscritti', label: m.nav_enrolled },
 			{ route: '/(app)/gruppi', label: m.nav_groups },
 			{ route: '/(app)/registro', label: m.nav_register }
 		]

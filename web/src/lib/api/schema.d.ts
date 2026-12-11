@@ -2257,6 +2257,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Iscrizioni di tutte le offerte, per cognome; gli add-on compaiono come iscrizioni a sé.
+         *     Permesso `person.read`.
+         */
+        get: operations["enrollments.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enrollments/{enrollment}/acceptance": {
         parameters: {
             query?: never;
@@ -11162,10 +11182,21 @@ export interface components {
             choices: string[];
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: int64
+             * @description Dovuto, pagato e ancora da pagare, in centesimi.
+             */
+            due_cents: number;
             first_name: string;
             /** Format: uuid */
             id: string;
             last_name: string;
+            /** Format: int64 */
+            open_cents: number;
+            /** @description Almeno una rata scaduta e non pagata. */
+            overdue: boolean;
+            /** Format: int64 */
+            paid_cents: number;
             participant_category?: string | null;
             /** Format: uuid */
             person_id: string;
@@ -11182,6 +11213,35 @@ export interface components {
             data: components["schemas"]["ApiEnrollment"][];
             /** @description Da passare come `cursor` per la pagina successiva; assente all'ultima. */
             next_cursor?: string | null;
+        };
+        EnrollmentRow: {
+            channel: string;
+            /** @description Etichette delle scelte. */
+            choices: string[];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: int64
+             * @description Dovuto, pagato e ancora da pagare, in centesimi.
+             */
+            due_cents: number;
+            first_name: string;
+            /** Format: uuid */
+            id: string;
+            last_name: string;
+            /** Format: uuid */
+            offer_id: string;
+            offer_name: string;
+            /** Format: int64 */
+            open_cents: number;
+            /** @description Almeno una rata scaduta e non pagata. */
+            overdue: boolean;
+            /** Format: int64 */
+            paid_cents: number;
+            participant_category?: string | null;
+            /** Format: uuid */
+            person_id: string;
+            status: string;
         };
         EntitySafeguarding: {
             code?: null | components["schemas"]["ConductCode"];
@@ -13476,6 +13536,46 @@ export interface components {
             id?: string | null;
             level: components["schemas"]["Level"];
             name: string;
+        };
+        Page_EnrollmentRow: {
+            items: {
+                channel: string;
+                /** @description Etichette delle scelte. */
+                choices: string[];
+                /** Format: date-time */
+                created_at: string;
+                /**
+                 * Format: int64
+                 * @description Dovuto, pagato e ancora da pagare, in centesimi.
+                 */
+                due_cents: number;
+                first_name: string;
+                /** Format: uuid */
+                id: string;
+                last_name: string;
+                /** Format: uuid */
+                offer_id: string;
+                offer_name: string;
+                /** Format: int64 */
+                open_cents: number;
+                /** @description Almeno una rata scaduta e non pagata. */
+                overdue: boolean;
+                /** Format: int64 */
+                paid_cents: number;
+                participant_category?: string | null;
+                /** Format: uuid */
+                person_id: string;
+                status: string;
+            }[];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
         };
         Page_PartyRow: {
             items: {
@@ -20942,6 +21042,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "enrollments.index": {
+        parameters: {
+            query?: {
+                /** @description Cerca nel nome e cognome dell'iscritto. */
+                q?: string;
+                /** @description Stati separati da virgola (es. `active,trial`); assente = tutti. */
+                status?: string;
+                offer?: string;
+                /** @description La stagione dell'offerta. */
+                season?: string;
+                /** @description Solo chi ha ancora qualcosa da pagare (`open`) o una rata scaduta (`overdue`). */
+                payment?: string;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_EnrollmentRow"];
                 };
             };
         };

@@ -1,8 +1,13 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import RowMenu, { type RowAction } from '#lib/components/app/row-menu.svelte';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { cleared, filtering, type FilterField } from '#lib/filters.js';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -285,6 +290,8 @@
 	const alive = (e: Schemas['Enrollment']) =>
 		!['withdrawn', 'rejected', 'transferred'].includes(e.status);
 	let picked = $state<string[]>([]);
+	// solo le spuntate ancora visibili: un filtro cambiato non agisce su righe nascoste
+	const inView = $derived(picked.filter((id) => listed.some((e) => e.id === id)));
 	let bulkNotice = $state<string | null>(null);
 	let bulkWithdrawOpen = $state(false);
 	let bulkReason = $state('');
@@ -293,7 +300,7 @@
 		const done = await api<Schemas['BulkOutcome']>(`/offers/${offer}/enrollments/bulk`, {
 			method: 'POST',
 			body: {
-				enrollment_ids: picked,
+				enrollment_ids: inView,
 				action,
 				reason: action === 'withdraw' ? bulkReason : ''
 			} satisfies Schemas['BulkInput']
@@ -316,6 +323,122 @@
 		}
 	}
 
+	// filtri: le righe sono già tutte caricate, si filtrano qui; lo stato resta nell'indirizzo
+	const GROUPS: Record<string, string[]> = {
+		active: ['active', 'trial', 'suspended'],
+		pending: ['pending_approval', 'pending_payment', 'pending_signature'],
+		waitlist: ['waitlisted', 'place_offered'],
+		closed: ['withdrawn', 'rejected', 'transferred']
+	};
+	const statusField: FilterField = {
+		key: 'stato',
+		label: m.offers_status(),
+		kind: 'select',
+		options: [
+			{ value: 'active', label: m.enrollments_seg_active() },
+			{ value: 'pending', label: m.enrollments_seg_pending() },
+			{ value: 'waitlist', label: m.offers_waitlist() },
+			{ value: 'closed', label: m.enrollments_seg_closed() }
+		]
+	};
+	const filterFields: FilterField[] = [
+		{
+			key: 'pagamento',
+			label: m.enrollments_payment(),
+			kind: 'select',
+			options: [
+				{ value: 'open', label: m.pay_sum_open() },
+				{ value: 'overdue', label: m.pay_status_overdue() }
+			]
+		}
+	];
+	const q = $derived(page.url.searchParams);
+	const listed = $derived.by(() => {
+		const group = GROUPS[q.get('stato') ?? ''];
+		const pay = q.get('pagamento');
+		const words = (q.get('cerca') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+		return enrollments.filter((e) => {
+			const name = `${e.first_name} ${e.last_name}`.toLowerCase();
+			return (
+				(!group || group.includes(e.status)) &&
+				(pay !== 'open' || e.open_cents > 0) &&
+				(pay !== 'overdue' || e.overdue) &&
+				words.every((w) => name.includes(w))
+			);
+		});
+	});
+	function clearFilters() {
+		const next = cleared(q, filterFields, ['stato', 'cerca']);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${next}`, { reset: false });
+	}
+
+	const channels: Record<string, () => string> = {
+		online: m.enrollments_channel_online,
+		desk: m.enrollments_channel_desk,
+		import: m.enrollments_channel_import
+	};
+	const day = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
+	const payments = (e: Schemas['Enrollment']) =>
+		`${resolve('/(app)/persone/[id]', { id: e.person_id })}?sezione=pagamenti`;
+
+	const columns: Column<Schemas['Enrollment']>[] = [
+		{ label: m.people_name(), cell: who, primary: true },
+		{
+			label: m.enrollments_choices(),
+			cell: choiceList,
+			from: 'lg',
+			has: (e) => !!e.choices.length
+		},
+		{ label: m.offers_status(), cell: statusCell, end: true },
+		{ label: m.pay_sum_open(), cell: openCell, right: true }
+	];
+
+	// azioni della riga: quella che sblocca la riga resta visibile, le altre vanno nel menu ⋯
+	const when = (c: unknown, a: RowAction): RowAction[] => (c ? [a] : []);
+	function actionsOf(e: Schemas['Enrollment']): RowAction[] {
+		const s = e.status;
+		const live = alive(e);
+		return [
+			...when(s === 'waitlisted', { label: m.enrollments_assign(), onselect: () => accept(e.id) }),
+			...when(addons.length && live && s !== 'waitlisted', {
+				label: m.addons_add(),
+				onselect: () => ((addonFor = e), (addonOffer = addons[0].offer_id), (addonOpen = true))
+			}),
+			...when(targets.length && live && !['waitlisted', 'place_offered'].includes(s), {
+				label: m.transfer_action(),
+				onselect: () => (
+					(moving = e),
+					(moveForm = { offer: targets[0].id, on: new Date().toISOString().slice(0, 10) }),
+					(moveOpen = true)
+				)
+			}),
+			...when(options.length && live && s !== 'waitlisted', {
+				label: m.choices_change(),
+				onselect: () => startChange(e)
+			}),
+			...when(onassign && ['active', 'trial'].includes(s), {
+				label: m.assignment_action(),
+				onselect: () => onassign?.(e)
+			}),
+			...when(s === 'suspended', { label: m.suspension_resume(), onselect: () => resume(e.id) }),
+			...when(
+				['active', 'pending_approval', 'pending_signature', 'pending_payment', 'trial'].includes(s),
+				{ label: m.suspension_action(), onselect: () => startPause(e) }
+			),
+			{ label: m.person_tab_payments(), href: payments(e) },
+			...when(live, {
+				label: m.enrollments_withdraw(),
+				onselect: () => (
+					(withdrawing = e),
+					(reason = ''),
+					(effectiveOn = new Date().toISOString().slice(0, 10)),
+					(withdrawOpen = true)
+				)
+			})
+		];
+	}
+
 	const variant = (s: string) =>
 		s === 'active'
 			? 'secondary'
@@ -324,9 +447,107 @@
 				: 'outline';
 </script>
 
+{#snippet who(e: Schemas['Enrollment'])}
+	<span class="flex flex-col">
+		<a
+			class="font-medium underline-offset-2 hover:underline"
+			href={resolve('/(app)/persone/[id]', { id: e.person_id })}
+		>
+			{e.last_name}
+			{e.first_name}
+		</a>
+		{#if e.status === 'place_offered' && e.place_offered_until}
+			<span class="text-xs text-muted-foreground">
+				{m.enrollments_offered_until({ date: until(e.place_offered_until) })}
+			</span>
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet choiceList(e: Schemas['Enrollment'])}
+	<span class="text-sm">{e.choices.join(' · ')}</span>
+{/snippet}
+
+{#snippet statusCell(e: Schemas['Enrollment'])}
+	<Badge variant={variant(e.status)}>{enrollmentStatus[e.status]?.() ?? e.status}</Badge>
+{/snippet}
+
+{#snippet openCell(e: Schemas['Enrollment'])}
+	{#if e.due_cents === 0}
+		<span class="text-muted-foreground">—</span>
+	{:else if e.open_cents === 0}
+		<span class="text-muted-foreground">{m.pay_status_paid()}</span>
+	{:else}
+		<span class={e.overdue ? 'font-medium text-destructive' : ''}>{money(e.open_cents)}</span>
+	{/if}
+{/snippet}
+
+{#snippet item(label: string, value: string, tone = '')}
+	<div class="flex flex-col">
+		<dt class="text-muted-foreground">{label}</dt>
+		<dd class={tone}>{value}</dd>
+	</div>
+{/snippet}
+
+{#snippet details(e: Schemas['Enrollment'])}
+	<div class="flex flex-col gap-3 text-sm">
+		<dl class="grid gap-x-6 gap-y-2 sm:grid-cols-3 lg:grid-cols-4">
+			{@render item(m.pay_sum_total(), money(e.due_cents), 'tabular-nums')}
+			{@render item(m.pay_sum_paid(), money(e.paid_cents), 'tabular-nums')}
+			{@render item(
+				m.pay_sum_open(),
+				e.overdue ? `${money(e.open_cents)} · ${m.pay_status_overdue()}` : money(e.open_cents),
+				e.overdue ? 'font-medium text-destructive tabular-nums' : 'tabular-nums'
+			)}
+			{#if e.choices.length}{@render item(m.enrollments_choices(), e.choices.join(' · '))}{/if}
+			{#if e.addons.length}{@render item(m.addons_title(), e.addons.join(' · '))}{/if}
+			{@render item(m.activity_f_channel(), channels[e.channel]?.() ?? e.channel)}
+			{#if e.participant_category}
+				{@render item(m.enrollments_category(), e.participant_category)}
+			{/if}
+			{@render item(m.enrollments_enrolled_on(), day(e.created_at))}
+			{#if e.status === 'place_offered' && e.place_offered_until}
+				{@render item(
+					m.enrollment_status_place_offered(),
+					m.enrollments_offered_until({ date: until(e.place_offered_until) })
+				)}
+			{/if}
+		</dl>
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
+		<a class="self-start underline underline-offset-2" href={payments(e)}>
+			{m.person_tab_payments()}
+		</a>
+	</div>
+{/snippet}
+
+{#snippet rowMenu(e: Schemas['Enrollment'])}
+	<span class="flex items-center justify-end gap-1">
+		{#if e.status === 'pending_signature'}
+			<Button size="sm" onclick={() => startSigning(e)}>{m.signatures_sign()}</Button>
+		{:else if e.status === 'place_offered'}
+			<Button size="sm" onclick={() => accept(e.id)}>{m.enrollments_accept()}</Button>
+		{:else if e.status === 'pending_approval'}
+			<Button size="sm" onclick={() => approve(e.id)}>{m.enrollments_approve()}</Button>
+		{/if}
+		<RowMenu name={`${e.first_name} ${e.last_name}`} actions={actionsOf(e)} />
+	</span>
+{/snippet}
+
 <PageSection title={m.enrollments_title()}>
-	{#snippet description()}{#if enrollments.length === 0}{m.enrollments_empty()}{/if}{/snippet}
 	<div class="flex flex-col gap-3">
+		<FilterBar
+			fields={filterFields}
+			quick={statusField}
+			searchLabel={m.enrollments_search()}
+			views={false}
+		>
+			{#snippet actions()}
+				<Button size="sm" onclick={start}>
+					<PlusIcon data-icon="inline-start" />
+					{m.enrollments_new()}
+				</Button>
+			{/snippet}
+		</FilterBar>
 		{#if outcome}
 			<Alert.Root>
 				<CircleCheckIcon />
@@ -380,123 +601,23 @@
 				<Alert.Title>{bulkNotice}</Alert.Title>
 			</Alert.Root>
 		{/if}
-		{#if enrollments.length > 0}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each enrollments as e (e.id)}
-					<li class="flex flex-wrap items-center gap-3 px-3 py-2">
-						{#if alive(e)}
-							<Checkbox
-								aria-label={m.bulk_select({ name: `${e.first_name} ${e.last_name}` })}
-								checked={picked.includes(e.id)}
-								onCheckedChange={(v) =>
-									(picked = v ? [...picked, e.id] : picked.filter((x) => x !== e.id))}
-							/>
-						{:else}
-							<span class="size-4"></span>
-						{/if}
-						<div class="flex min-w-0 flex-1 flex-col">
-							<a
-								class="font-medium hover:underline"
-								href={resolve('/(app)/persone/[id]', { id: e.person_id })}
-							>
-								{e.last_name}
-								{e.first_name}
-							</a>
-							{#if e.choices.length}
-								<span class="text-xs text-muted-foreground">{e.choices.join(' · ')}</span>
-							{/if}
-							{#if e.addons.length}
-								<span class="text-xs text-muted-foreground">+ {e.addons.join(' · ')}</span>
-							{/if}
-							{#if e.status === 'place_offered' && e.place_offered_until}
-								<span class="text-xs text-muted-foreground">
-									{m.enrollments_offered_until({ date: until(e.place_offered_until) })}
-								</span>
-							{/if}
-						</div>
-						<Badge variant={variant(e.status)}>{enrollmentStatus[e.status]?.() ?? e.status}</Badge>
-						{#if e.status === 'pending_signature'}
-							<Button size="sm" onclick={() => startSigning(e)}>{m.signatures_sign()}</Button>
-						{/if}
-						{#if e.status === 'place_offered'}
-							<Button size="sm" onclick={() => accept(e.id)}>{m.enrollments_accept()}</Button>
-						{:else if e.status === 'waitlisted'}
-							<Button size="sm" variant="outline" onclick={() => accept(e.id)}>
-								{m.enrollments_assign()}
-							</Button>
-						{/if}
-						{#if addons.length && alive(e) && e.status !== 'waitlisted'}
-							<Button
-								size="sm"
-								variant="outline"
-								onclick={() => (
-									(addonFor = e),
-									(addonOffer = addons[0].offer_id),
-									(addonOpen = true)
-								)}
-							>
-								{m.addons_add()}
-							</Button>
-						{/if}
-						{#if targets.length && alive(e) && !['waitlisted', 'place_offered'].includes(e.status)}
-							<Button
-								size="sm"
-								variant="ghost"
-								onclick={() => (
-									(moving = e),
-									(moveForm = {
-										offer: targets[0].id,
-										on: new Date().toISOString().slice(0, 10)
-									}),
-									(moveOpen = true)
-								)}
-							>
-								{m.transfer_action()}
-							</Button>
-						{/if}
-						{#if options.length && alive(e) && e.status !== 'waitlisted'}
-							<Button size="sm" variant="ghost" onclick={() => startChange(e)}>
-								{m.choices_change()}
-							</Button>
-						{/if}
-						{#if onassign && ['active', 'trial'].includes(e.status)}
-							<Button size="sm" variant="ghost" onclick={() => onassign(e)}>
-								{m.assignment_action()}
-							</Button>
-						{/if}
-						{#if e.status === 'suspended'}
-							<Button size="sm" variant="outline" onclick={() => resume(e.id)}>
-								{m.suspension_resume()}
-							</Button>
-						{:else if ['active', 'pending_approval', 'pending_signature', 'pending_payment', 'trial'].includes(e.status)}
-							<Button size="sm" variant="ghost" onclick={() => startPause(e)}>
-								{m.suspension_action()}
-							</Button>
-						{/if}
-						{#if e.status === 'pending_approval'}
-							<Button size="sm" onclick={() => approve(e.id)}>{m.enrollments_approve()}</Button>
-						{/if}
-						{#if !['withdrawn', 'rejected', 'transferred'].includes(e.status)}
-							<Button
-								size="sm"
-								variant="ghost"
-								onclick={() => (
-									(withdrawing = e),
-									(reason = ''),
-									(effectiveOn = new Date().toISOString().slice(0, 10)),
-									(withdrawOpen = true)
-								)}
-							>
-								{m.enrollments_withdraw()}
-							</Button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
+		<DataTable
+			rows={listed}
+			key={(e) => e.id}
+			label={m.enrollments_title()}
+			{columns}
+			bind:selected={picked}
+			menu={rowMenu}
+			{details}
+			muted={(e) => !alive(e)}
+			name={(e) => `${e.first_name} ${e.last_name}`}
+			empty={{ title: m.enrollments_empty() }}
+			filtered={filtering(q, filterFields, ['stato', 'cerca'])}
+			onclear={clearFilters}
+		/>
 		<SelectionBar
-			count={picked.length}
-			label={m.enrollments_selected({ count: picked.length })}
+			count={inView.length}
+			label={m.enrollments_selected({ count: inView.length })}
 			onclear={() => (picked = [])}
 		>
 			<Button size="sm" onclick={bulkApprove}>{m.enrollments_approve()}</Button>
@@ -508,12 +629,6 @@
 				{m.enrollments_withdraw()}
 			</Button>
 		</SelectionBar>
-	</div>
-	<div class="flex flex-wrap items-center gap-2">
-		<Button onclick={start}>
-			<PlusIcon data-icon="inline-start" />
-			{m.enrollments_new()}
-		</Button>
 	</div>
 </PageSection>
 
@@ -707,7 +822,7 @@
 
 <FormDialog
 	bind:open={bulkWithdrawOpen}
-	title={m.enrollments_bulk_withdraw_title({ count: picked.length })}
+	title={m.enrollments_bulk_withdraw_title({ count: inView.length })}
 	destructive
 	onsubmit={() => bulk('withdraw')}
 >

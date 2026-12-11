@@ -26,12 +26,18 @@
 
 	const sidebar = useSidebar();
 
-	// finché la barra è aperta, il focus da tastiera non finisce sotto di lei
+	// finché la barra è aperta, il focus da tastiera non finisce sotto di lei e le ultime righe
+	// restano raggiungibili: spazio in fondo al contenuto, non in mezzo alla pagina
 	$effect(() => {
 		if (count === 0) return;
 		const root = document.documentElement;
+		const content = document.getElementById('contenuto');
 		root.style.scrollPaddingBottom = '6rem';
-		return () => root.style.removeProperty('scroll-padding-bottom');
+		content?.style.setProperty('padding-bottom', '6rem');
+		return () => {
+			root.style.removeProperty('scroll-padding-bottom');
+			content?.style.removeProperty('padding-bottom');
+		};
 	});
 </script>
 
@@ -39,8 +45,6 @@
 <span class="sr-only" aria-live="polite">{count > 0 ? label : ''}</span>
 
 {#if count > 0}
-	<!-- lo spazio in fondo perché la barra non copra le ultime righe -->
-	<div class="h-16 shrink-0" aria-hidden="true"></div>
 	<div
 		role="toolbar"
 		aria-label={label}
