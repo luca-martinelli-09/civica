@@ -3996,6 +3996,7 @@
 	"qx_op_startswith": "comincia con",
 	"qx_op_null": "è vuoto",
 	"qx_op_notnull": "è compilato",
+	"qx_download": "Scarica",
 	"qx_list": "Personalizzata",
 	"table_sort_by": "Ordina per",
 	"person_docs_title": "Documenti",

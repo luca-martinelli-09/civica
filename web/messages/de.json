@@ -3996,6 +3996,7 @@
 	"qx_op_startswith": "beginnt mit",
 	"qx_op_null": "ist leer",
 	"qx_op_notnull": "ist ausgefüllt",
+	"qx_download": "Herunterladen",
 	"qx_list": "Individuell",
 	"table_sort_by": "Sortieren nach",
 	"person_docs_title": "Dokumente",

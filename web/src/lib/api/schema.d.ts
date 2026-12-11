@@ -12878,7 +12878,12 @@ export interface components {
             all_headers: string[];
             /** @description Le intestazioni scelte. */
             headers: string[];
-            /** @description Le prime righe, già cercate, ordinate e con le colonne scelte. */
+            /**
+             * Format: int32
+             * @description Righe per pagina.
+             */
+            per_page: number;
+            /** @description Le righe della pagina, già cercate, ordinate e con le colonne scelte. */
             rows: string[][];
             /** @description Quante righe ha il file. */
             total: number;
@@ -26017,6 +26022,10 @@ export interface operations {
                 columns?: string;
                 /** @description Intestazione della colonna per l'ordine; `-` davanti per l'ordine inverso. */
                 sort?: string;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
             };
             header?: never;
             path: {

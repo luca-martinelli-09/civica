@@ -14291,6 +14291,28 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -44296,6 +44318,7 @@
           "all_headers",
           "headers",
           "rows",
+          "per_page",
           "total"
         ],
         "properties": {
@@ -44313,6 +44336,12 @@
             },
             "description": "Le intestazioni scelte."
           },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Righe per pagina.",
+            "minimum": 0
+          },
           "rows": {
             "type": "array",
             "items": {
@@ -44321,7 +44350,7 @@
                 "type": "string"
               }
             },
-            "description": "Le prime righe, già cercate, ordinate e con le colonne scelte."
+            "description": "Le righe della pagina, già cercate, ordinate e con le colonne scelte."
           },
           "total": {
             "type": "integer",

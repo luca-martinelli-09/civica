@@ -133,7 +133,8 @@
 			<Card.Description>{m.exp_backup_moved()}</Card.Description>
 		</Card.Header>
 		<Card.Footer class="flex flex-wrap gap-2">
-			<Button variant="outline" href={resolve('/(app)/esportazioni')}>
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve() -->
+			<Button variant="outline" href={`${resolve('/(app)/esportazioni')}?vista=backup`}>
 				<DownloadIcon data-icon="inline-start" />
 				{m.exp_title()}
 			</Button>

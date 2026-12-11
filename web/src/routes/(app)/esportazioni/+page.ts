@@ -17,8 +17,10 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const params: Partial<Record<ListKey, string>> = {};
 	for (const key of LIST_KEYS) {
 		const value = url.searchParams.get(key);
-		if (value) params[key] = value;
+		// gli interruttori della barra dei filtri scrivono 1, l'API vuole true
+		if (value) params[key] = value === '1' && key === 'volunteer_engagements' ? 'true' : value;
 	}
+	const page = url.searchParams.get('pagina') ?? '1';
 	const needs = (filter: string) => list?.filters.includes(filter) ?? false;
 	const [spaces, bodies, accounts, tags, centers, relationshipTypes, preview] = await Promise.all([
 		needs('space') ? optional<Schemas['Space'][]>('/spaces', []) : [],
@@ -31,10 +33,13 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		needs('relationship_type')
 			? optional<Schemas['RelationshipType'][]>('/relationship-types', [])
 			: [],
-		list
-			? api<Schemas['ListPreview']>(`/lists/${code}/preview?${new URLSearchParams(params)}`, {
-					fetch
-				})
+		list && !url.searchParams.get('vista')
+			? api<Schemas['ListPreview']>(
+					`/lists/${code}/preview?${new URLSearchParams({ ...params, page, per_page: '25' })}`,
+					{
+						fetch
+					}
+				)
 					.then((p) => ({ table: p, error: null }))
 					.catch((e) => ({
 						table: null,
@@ -50,6 +55,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		exports,
 		structure,
 		options: { spaces, bodies, accounts, tags, centers, relationshipTypes },
-		template: url.searchParams.get('modello') ?? ''
+		template: url.searchParams.get('modello') ?? '',
+		view: url.searchParams.get('vista') ?? ''
 	};
 };

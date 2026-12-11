@@ -255,6 +255,20 @@ async fn elenchi_con_filtri_colonne_e_ordine(app: laravel::Application) {
         .map(|r| r[0].as_str().unwrap())
         .collect();
     assert_eq!(names, ["Ada", "Bice", "Zeno"]);
+    // l'anteprima a pagine: la seconda riga sola, col totale di tutte
+    let second = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/lists/people/preview?columns=Nome&sort=Nome&q=elenco&page=2&per_page=1",
+        None,
+    )
+    .await);
+    assert_eq!(second["rows"], json!([["Bice"]]));
+    assert_eq!(
+        (second["total"].as_u64(), second["per_page"].as_u64()),
+        (Some(3), Some(1))
+    );
 
     // un filtro obbligatorio che manca, poi il file in Excel
     let missing = call(&ctx, &c, "GET", "/api/lists/section_revenue/preview", None).await;
