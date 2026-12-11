@@ -1413,6 +1413,17 @@ async fn soci_enti(app: laravel::Application) {
         StatusCode::CONFLICT,
         "un solo rapporto aperto per soggetto"
     );
+    // le regole di stato si cambiano anche con un ente fra i soci, che compare col suo nome
+    let changed = ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/legal-entities/{entity}/membership-status-rules"),
+        Some(json!({"preview": true, "rules": [{"code": "active", "label": "Attivo", "start_anchor": "admission",
+            "counts_as_member": true}]})),
+    )
+    .await);
+    assert!(changed.to_string().contains("Coro Voci APS"), "{changed}");
 
     // nel libro col nome dell'ente e il rappresentante; nella scheda della persona che lo rappresenta
     let book = ok(call(&ctx, &c, "GET", "/api/memberships", None).await);

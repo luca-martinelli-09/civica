@@ -216,6 +216,21 @@ pub async fn build(
             "period_kind": "fixed", "duration_months": 12, "fixed_start": "01-01", "rollover_day": "10-01",
             "categories": [{"code": "ordinario", "name": "Ordinario"}], "admission_mode": "board_resolution"})))
         .await?)?;
+    // senza regole lo stato dei soci resta vuoto
+    api.ok(
+        "PUT",
+        &format!("/legal-entities/{entity}/membership-status-rules"),
+        Some(json!({"preview": false, "rules": [
+            {"code": "new", "label": "Nuovo", "start_anchor": "admission", "end_anchor": "admission",
+             "end_offset": {"months": 1, "days": 0}, "counts_as_member": true, "portal_access": true, "sort": 1},
+            {"code": "current", "label": "In regola", "start_anchor": "period_start", "end_anchor": "period_end",
+             "counts_as_member": true, "can_vote": true, "portal_access": true, "card_valid": true, "sort": 2},
+            {"code": "grace", "label": "Tolleranza", "start_anchor": "period_end", "end_anchor": "period_end",
+             "end_offset": {"months": 3, "days": 0}, "counts_as_member": true, "sort": 3},
+            {"code": "expired", "label": "Scaduto", "start_anchor": "period_end", "start_offset": {"months": 3, "days": 0}, "sort": 4}
+        ]})),
+    )
+    .await?;
     for p in [&persons[0], &persons[3]] {
         api.ok(
             "POST",

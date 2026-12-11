@@ -164,16 +164,28 @@ pub struct ChangedMember {
 async fn describe(changes: &[StatusChange]) -> Result<Vec<ChangedMember>, AppError> {
     let mut out = Vec::with_capacity(changes.len());
     for c in changes {
-        let (member_number, first_name, last_name): (i32, String, String) =
-            db::table("membership as m")
-                .join(
-                    "person as p",
-                    col("p.tenant_id").eq(col("m.tenant_id")) & col("p.id").eq(col("m.person_id")),
-                )
-                .select(["m.member_number", "p.first_name", "p.last_name"])
-                .filter(col("m.id").eq(c.membership_id))
-                .sole()
-                .await?;
+        // un socio può essere una persona o un ente: dell'ente si mostra il nome come cognome
+        let (member_number, first_name, last_name, org_name): (
+            i32,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        ) = db::table("membership as m")
+            .left_join(
+                "person as p",
+                col("p.tenant_id").eq(col("m.tenant_id")) & col("p.id").eq(col("m.person_id")),
+            )
+            .left_join(
+                "organization as o",
+                col("o.tenant_id").eq(col("m.tenant_id"))
+                    & col("o.id").eq(col("m.organization_id")),
+            )
+            .select(["m.member_number", "p.first_name", "p.last_name", "o.name"])
+            .filter(col("m.id").eq(c.membership_id))
+            .sole()
+            .await?;
+        let first_name = first_name.unwrap_or_default();
+        let last_name = last_name.or(org_name).unwrap_or_default();
         out.push(ChangedMember {
             membership_id: c.membership_id,
             member_number,
