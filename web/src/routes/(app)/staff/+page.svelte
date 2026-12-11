@@ -72,11 +72,14 @@
 	$effect(() => {
 		if (!paying || !period.from || !period.to) return;
 		previewError = null;
+		// cambiando periodo, l'anteprima del periodo di prima non scrive più
+		let stale = false;
 		api<Schemas['CompensationPreview']>(
 			`/engagements/${paying.id}/compensation-preview?${new URLSearchParams({ from: period.from, to: period.to })}`
 		)
-			.then((p) => (preview = p))
-			.catch((e) => ((preview = null), (previewError = failed(e))));
+			.then((p) => !stale && (preview = p))
+			.catch((e) => !stale && ((preview = null), (previewError = failed(e))));
+		return () => (stale = true);
 	});
 	const compensate = () =>
 		api(`/engagements/${paying!.id}/compensations`, {
