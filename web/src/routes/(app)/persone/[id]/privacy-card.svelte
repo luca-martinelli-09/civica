@@ -1,10 +1,10 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -49,12 +49,9 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.privacy_title()}</h2></Card.Title>
-		<Card.Description>{m.privacy_hint()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
+<PageSection title={m.privacy_title()}>
+	{#snippet description()}{m.privacy_hint()}{/snippet}
+	<div class="flex flex-col gap-3">
 		{#if report}
 			<Alert.Root>
 				<Alert.Title>{m.privacy_done()}</Alert.Title>
@@ -73,8 +70,8 @@
 				>{m.privacy_anonymize()}</Button
 			>
 		</div>
-	</Card.Content>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog
 	bind:open

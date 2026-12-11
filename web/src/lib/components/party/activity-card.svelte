@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -9,7 +10,6 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { money } from '#lib/revenue.js';
 	import { date, dateTime, number, time } from '#lib/format.js';
@@ -130,12 +130,9 @@
 	});
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.activity_title()}</h2></Card.Title>
-		<Card.Description>{m.activity_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-4">
+<PageSection title={m.activity_title()}>
+	{#snippet description()}{m.activity_description()}{/snippet}
+	<div class="flex flex-col gap-4">
 		<FilterBar {fields} {quick} search={false} views={false} />
 		{#if error}<ErrorAlert message={error} />{/if}
 		{#if items.length === 0 && !loading && !error}
@@ -192,5 +189,5 @@
 				{m.activity_load_more()}
 			</Button>
 		{/if}
-	</Card.Content>
-</Card.Root>
+	</div>
+</PageSection>

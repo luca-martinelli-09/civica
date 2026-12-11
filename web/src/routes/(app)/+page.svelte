@@ -127,7 +127,9 @@
 	{/if}
 </nav>
 
-<div class="grid items-start gap-x-10 gap-y-6 lg:grid-cols-2 2xl:grid-cols-3">
+<div
+	class="grid items-stretch gap-4 lg:grid-cols-2 2xl:grid-cols-3 lg:[&>:last-child:nth-child(odd)]:col-span-2 2xl:[&>:last-child:nth-child(odd)]:col-span-1"
+>
 	{#each home.widgets as w (w)}
 		{#if w === 'lessons'}
 			<PageSection title={m.home_widget_lessons()}>

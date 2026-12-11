@@ -7,7 +7,7 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -107,171 +107,167 @@
 		draft.find((r) => r.code === code)?.label ?? code ?? '—';
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.ms_rules()}</h2></Card.Title>
-		<Card.Description>{m.ms_rules_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
-		<ol class="flex flex-col gap-3">
-			{#each draft as r, i (i)}
-				<li class="flex flex-col gap-3 rounded-md border p-3">
-					<div class="flex flex-wrap items-center gap-2">
-						<Input
-							class="w-32 font-mono"
-							aria-label={m.states_code()}
-							placeholder={m.states_code()}
-							bind:value={r.code}
-						/>
-						<Input
-							class="min-w-40 flex-1"
-							aria-label={m.states_label()}
-							placeholder={m.states_label()}
-							bind:value={r.label}
-						/>
-						<Field.Field orientation="horizontal" class="w-auto">
-							<Checkbox
-								id="rule-{i}-manual"
-								checked={r.is_manual}
-								onCheckedChange={(on) => setManual(r, on)}
-							/>
-							<Field.FieldLabel for="rule-{i}-manual" class="font-normal">
-								{m.ms_rule_manual()}
-							</Field.FieldLabel>
-						</Field.Field>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.ms_rule_remove({ label: r.label || r.code })}
-							onclick={() => (draft = draft.filter((_, j) => j !== i))}
-						>
-							<XIcon />
-						</Button>
-					</div>
-					{#if types.length > 1}
-						<Choice
-							class="w-full sm:w-64"
-							aria-label={m.ms_rule_type()}
-							items={[
-								{ value: '', label: m.ms_rule_all_types() },
-								...types.map((t) => ({ value: t.id, label: t.name }))
-							]}
-							value={r.membership_type_id ?? ''}
-							onchange={(v) => (r.membership_type_id = v || null)}
-						/>
-					{/if}
-					{#if !r.is_manual}
-						<div class="flex flex-col gap-3">
-							{#each [['start', m.ms_rule_from()], ['end', m.ms_rule_to()]] as [side, title] (side)}
-								{@const key = side === 'start' ? 'start_anchor' : 'end_anchor'}
-								{@const off = side === 'start' ? r.start_offset : r.end_offset}
-								<Field.FieldSet>
-									<Field.FieldLegend variant="label">{title}</Field.FieldLegend>
-									<Choice
-										aria-label={title}
-										items={[
-											...(side === 'end' ? [{ value: '', label: m.ms_rule_open() }] : []),
-											...Object.entries(anchors).map(([code, text]) => ({
-												value: code,
-												label: text()
-											}))
-										]}
-										value={r[key] ?? ''}
-										onchange={(v) => (r[key] = v || null)}
-									/>
-									<div class="flex flex-wrap items-center gap-2 text-sm">
-										+
-										<Input
-											type="number"
-											class="w-20"
-											aria-label={`${title} · ${m.ms_rule_months()}`}
-											bind:value={off.months}
-										/>
-										{m.ms_rule_months()}
-										<Input
-											type="number"
-											class="w-20"
-											aria-label={`${title} · ${m.ms_rule_days()}`}
-											bind:value={off.days}
-										/>
-										{m.ms_rule_days()}
-									</div>
-								</Field.FieldSet>
-							{/each}
-						</div>
-					{/if}
-					<div class="flex flex-wrap gap-x-4 gap-y-2">
-						{#each effects as f (f.key)}
-							<Field.Field orientation="horizontal" class="w-auto">
-								<Checkbox
-									id="rule-{i}-{f.key}"
-									checked={r[f.key] === true}
-									onCheckedChange={(on) => (r[f.key] = on)}
-								/>
-								<Field.FieldLabel for="rule-{i}-{f.key}" class="font-normal">
-									{f.label()}
-								</Field.FieldLabel>
-							</Field.Field>
-						{/each}
-						{#if r.is_manual}
-							<Field.Field orientation="horizontal" class="w-auto">
-								<Checkbox
-									id="rule-{i}-ends"
-									checked={r.ends_membership}
-									onCheckedChange={(on) => (r.ends_membership = on)}
-								/>
-								<Field.FieldLabel for="rule-{i}-ends" class="font-normal">
-									{m.effect_ends_membership()}
-								</Field.FieldLabel>
-							</Field.Field>
-							{#if r.ends_membership}
-								<Input
-									class="w-40 font-mono"
-									aria-label={m.ms_end_reason()}
-									placeholder={m.ms_end_reason()}
-									bind:value={r.end_reason_code}
-								/>
-							{/if}
-						{/if}
-					</div>
-				</li>
-			{/each}
-		</ol>
-		<Button variant="outline" class="w-fit" onclick={() => (draft = [...draft, blank()])}>
+<PageSection title={m.ms_rules()}>
+	{#snippet description()}{m.ms_rules_description()}{/snippet}
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={() => (draft = [...draft, blank()])}>
 			<PlusIcon data-icon="inline-start" />
 			{m.ms_rule_add()}
 		</Button>
-
-		{#if error}<ErrorAlert message={error} />{/if}
-		{#if saved}
-			<Alert.Root>
-				<CircleCheckIcon />
-				<Alert.Title>{m.ms_saved()}</Alert.Title>
-			</Alert.Root>
-		{/if}
-		{#if preview && previewed}
-			<Alert.Root>
-				<Alert.Title>
-					{preview.changes.length === 0
-						? m.ms_preview_none()
-						: m.ms_preview_some({ count: preview.changes.length })}
-				</Alert.Title>
-				{#if preview.changes.length}
-					<Alert.Description>
-						<ul class="flex flex-col gap-1">
-							{#each preview.changes as c (c.membership_id)}
-								<li>
-									{c.member_number} · {c.last_name}
-									{c.first_name}: {label(c.from_code)} → {label(c.to_code)}
-								</li>
-							{/each}
-						</ul>
-					</Alert.Description>
+	{/snippet}
+	<ol class="flex flex-col gap-3">
+		{#each draft as r, i (i)}
+			<li class="flex flex-col gap-3 rounded-md border p-3">
+				<div class="flex flex-wrap items-center gap-2">
+					<Input
+						class="w-32 font-mono"
+						aria-label={m.states_code()}
+						placeholder={m.states_code()}
+						bind:value={r.code}
+					/>
+					<Input
+						class="min-w-40 flex-1"
+						aria-label={m.states_label()}
+						placeholder={m.states_label()}
+						bind:value={r.label}
+					/>
+					<Field.Field orientation="horizontal" class="w-auto">
+						<Checkbox
+							id="rule-{i}-manual"
+							checked={r.is_manual}
+							onCheckedChange={(on) => setManual(r, on)}
+						/>
+						<Field.FieldLabel for="rule-{i}-manual" class="font-normal">
+							{m.ms_rule_manual()}
+						</Field.FieldLabel>
+					</Field.Field>
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={m.ms_rule_remove({ label: r.label || r.code })}
+						onclick={() => (draft = draft.filter((_, j) => j !== i))}
+					>
+						<XIcon />
+					</Button>
+				</div>
+				{#if types.length > 1}
+					<Choice
+						class="w-full sm:w-64"
+						aria-label={m.ms_rule_type()}
+						items={[
+							{ value: '', label: m.ms_rule_all_types() },
+							...types.map((t) => ({ value: t.id, label: t.name }))
+						]}
+						value={r.membership_type_id ?? ''}
+						onchange={(v) => (r.membership_type_id = v || null)}
+					/>
 				{/if}
-			</Alert.Root>
-		{/if}
-	</Card.Content>
-	<Card.Footer class="flex flex-wrap items-center gap-2">
+				{#if !r.is_manual}
+					<div class="flex flex-col gap-3">
+						{#each [['start', m.ms_rule_from()], ['end', m.ms_rule_to()]] as [side, title] (side)}
+							{@const key = side === 'start' ? 'start_anchor' : 'end_anchor'}
+							{@const off = side === 'start' ? r.start_offset : r.end_offset}
+							<Field.FieldSet>
+								<Field.FieldLegend variant="label">{title}</Field.FieldLegend>
+								<Choice
+									aria-label={title}
+									items={[
+										...(side === 'end' ? [{ value: '', label: m.ms_rule_open() }] : []),
+										...Object.entries(anchors).map(([code, text]) => ({
+											value: code,
+											label: text()
+										}))
+									]}
+									value={r[key] ?? ''}
+									onchange={(v) => (r[key] = v || null)}
+								/>
+								<div class="flex flex-wrap items-center gap-2 text-sm">
+									+
+									<Input
+										type="number"
+										class="w-20"
+										aria-label={`${title} · ${m.ms_rule_months()}`}
+										bind:value={off.months}
+									/>
+									{m.ms_rule_months()}
+									<Input
+										type="number"
+										class="w-20"
+										aria-label={`${title} · ${m.ms_rule_days()}`}
+										bind:value={off.days}
+									/>
+									{m.ms_rule_days()}
+								</div>
+							</Field.FieldSet>
+						{/each}
+					</div>
+				{/if}
+				<div class="flex flex-wrap gap-x-4 gap-y-2">
+					{#each effects as f (f.key)}
+						<Field.Field orientation="horizontal" class="w-auto">
+							<Checkbox
+								id="rule-{i}-{f.key}"
+								checked={r[f.key] === true}
+								onCheckedChange={(on) => (r[f.key] = on)}
+							/>
+							<Field.FieldLabel for="rule-{i}-{f.key}" class="font-normal">
+								{f.label()}
+							</Field.FieldLabel>
+						</Field.Field>
+					{/each}
+					{#if r.is_manual}
+						<Field.Field orientation="horizontal" class="w-auto">
+							<Checkbox
+								id="rule-{i}-ends"
+								checked={r.ends_membership}
+								onCheckedChange={(on) => (r.ends_membership = on)}
+							/>
+							<Field.FieldLabel for="rule-{i}-ends" class="font-normal">
+								{m.effect_ends_membership()}
+							</Field.FieldLabel>
+						</Field.Field>
+						{#if r.ends_membership}
+							<Input
+								class="w-40 font-mono"
+								aria-label={m.ms_end_reason()}
+								placeholder={m.ms_end_reason()}
+								bind:value={r.end_reason_code}
+							/>
+						{/if}
+					{/if}
+				</div>
+			</li>
+		{/each}
+	</ol>
+	{#if error}<ErrorAlert message={error} />{/if}
+	{#if saved}
+		<Alert.Root>
+			<CircleCheckIcon />
+			<Alert.Title>{m.ms_saved()}</Alert.Title>
+		</Alert.Root>
+	{/if}
+	{#if preview && previewed}
+		<Alert.Root>
+			<Alert.Title>
+				{preview.changes.length === 0
+					? m.ms_preview_none()
+					: m.ms_preview_some({ count: preview.changes.length })}
+			</Alert.Title>
+			{#if preview.changes.length}
+				<Alert.Description>
+					<ul class="flex flex-col gap-1">
+						{#each preview.changes as c (c.membership_id)}
+							<li>
+								{c.member_number} · {c.last_name}
+								{c.first_name}: {label(c.from_code)} → {label(c.to_code)}
+							</li>
+						{/each}
+					</ul>
+				</Alert.Description>
+			{/if}
+		</Alert.Root>
+	{/if}
+	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="outline" disabled={!entity} onclick={() => send(true)}>
 			{m.ms_preview()}
 		</Button>
@@ -279,5 +275,5 @@
 		{#if !previewed}
 			<span class="text-xs text-muted-foreground">{m.ms_preview_first()}</span>
 		{/if}
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>

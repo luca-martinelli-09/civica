@@ -2,7 +2,6 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import PaperclipIcon from '@lucide/svelte/icons/paperclip';
-	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -191,18 +190,18 @@
 	cancelHref={back}
 	onsubmit={save}
 >
-	{#snippet extra()}
+	{#snippet header()}
 		{#if d}
-			<Button
-				type="button"
-				variant="ghost"
-				class="text-destructive"
-				disabled={archived}
-				onclick={() => (ask = { title: m.tasks_delete(), detail: title, run: remove })}
-			>
-				<Trash2Icon data-icon="inline-start" />
-				{m.tasks_delete()}
-			</Button>
+			<RowMenu
+				name={d.title}
+				actions={[
+					{
+						label: m.tasks_delete(),
+						disabled: archived,
+						onselect: () => (ask = { title: m.tasks_delete(), detail: title, run: remove })
+					}
+				]}
+			/>
 		{/if}
 	{/snippet}
 	{#if error}<ErrorAlert message={error} />{/if}

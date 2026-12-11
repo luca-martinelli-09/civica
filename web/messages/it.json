@@ -3874,5 +3874,14 @@
 	"tasks_files_none": "Nessun allegato",
 	"tasks_logs_none": "Nessun contatto registrato",
 	"groups_members_none": "Nessuno nel gruppo",
-	"trash_col_deleted": "Eliminata"
+	"trash_col_deleted": "Eliminata",
+	"person_overview_not_member": "Non socio",
+	"person_overview_no_activities": "Nessuna attività in corso",
+	"person_overview_no_bookings": "Nessuna prenotazione in arrivo",
+	"notes_title": "Note",
+	"notes_new": "Nuova nota",
+	"notes_edit": "Modifica la nota",
+	"notes_empty": "Nessuna nota.",
+	"notes_unpin": "Sgancia dalla cima",
+	"contacts_log_by": "Operatore"
 }

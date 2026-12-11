@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import FormLayout from '#lib/components/app/form-layout.svelte';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -22,7 +23,9 @@
 	crumbs={[{ label: m.bank_title(), href: back }]}
 >
 	{#if t.assigned}
-		<p class="text-sm text-muted-foreground">{t.matched_label}</p>
+		<PageSection title={m.bank_matched()}>
+			<p class="text-sm">{t.matched_label}</p>
+		</PageSection>
 	{:else}
 		{#key t.id}
 			<AssignForm

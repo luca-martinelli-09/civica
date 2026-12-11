@@ -95,7 +95,7 @@
 	<PlansCard plans={data.plans} />
 	<RulesCard rules={data.rules} catalog={data.catalog} />
 
-	<PageSection title={m.revenue_natures()}>
+	<PageSection title={m.revenue_natures()} class="lg:col-span-2">
 		{#snippet description()}{m.revenue_natures_description()}{/snippet}
 		<DataTable
 			rows={data.natures}

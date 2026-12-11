@@ -77,7 +77,7 @@
 	{/each}
 </nav>
 
-<div class="grid items-start gap-x-10 gap-y-6 xl:grid-cols-2">
+<div class="grid items-stretch gap-4 xl:grid-cols-2">
 	{#if tab === 'iscrizioni'}
 		<div class="col-span-full">
 			<EnrollmentsCard
@@ -114,12 +114,14 @@
 	{:else if tab === 'regole'}
 		<OptionsCard offer={offer.id} options={data.detail.options} />
 		<RequirementsCard offer={offer.id} requirements={data.detail.requirements} />
-		<LoanKitCard
-			offer={offer.id}
-			kit={data.loanKit}
-			pending={data.kitPending}
-			categories={data.assetCategories}
-		/>
+		<div class="col-span-full">
+			<LoanKitCard
+				offer={offer.id}
+				kit={data.loanKit}
+				pending={data.kitPending}
+				categories={data.assetCategories}
+			/>
+		</div>
 	{/if}
 </div>
 

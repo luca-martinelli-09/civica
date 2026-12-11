@@ -99,13 +99,8 @@
 						? m.ledger_no_accounts_title()
 						: m.ledger_unassigned({ count: accounts.unassigned })}
 				</Alert.Title>
-				<Alert.Description class="flex flex-col items-start gap-2">
-					<span>
-						{accounts.accounts.length === 0 ? m.ledger_no_accounts() : m.ledger_unassigned_hint()}
-					</span>
-					<Button size="sm" variant="outline" onclick={() => start(null)}
-						>{m.ledger_new_account()}</Button
-					>
+				<Alert.Description>
+					{accounts.accounts.length === 0 ? m.ledger_no_accounts() : m.ledger_unassigned_hint()}
 				</Alert.Description>
 			</Alert.Root>
 		{/if}

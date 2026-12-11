@@ -6,6 +6,7 @@
 		removable
 	} from '#lib/components/accounting/movement-delete-dialog.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
@@ -78,7 +79,7 @@
 	</Alert.Root>
 {/if}
 
-<section class="rounded-2xl border bg-card p-4 sm:p-6" aria-label={m.ledger_detail()}>
+<PageSection title={m.ledger_detail()}>
 	<p
 		class={cn(
 			'text-3xl font-semibold tabular-nums',
@@ -88,7 +89,7 @@
 	>
 		{money(data.movements.reduce((s, x) => s + x.amount_cents, 0))}
 	</p>
-	<dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+	<dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
 		<div>
 			<dt class="text-muted-foreground">{m.ledger_date()}</dt>
 			<dd>{date(mv.day)}</dd>
@@ -180,7 +181,7 @@
 			</div>
 		{/if}
 	</dl>
-</section>
+</PageSection>
 
 <EntryDialog bind:open={entryOpen} accounts={active} editing={mv} />
 <MovementDeleteDialog bind:open={removeOpen} movement={mv} ondone={() => goto(back)} />

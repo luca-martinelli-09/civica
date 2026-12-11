@@ -26,7 +26,8 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		charges,
 		payments,
 		credit,
-		points
+		points,
+		logs
 	] = await Promise.all([
 		get<Schemas['Person']>(''),
 		get<Schemas['Family']>('/family'),
@@ -49,7 +50,8 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		get<Schemas['Charge'][]>('/charges'),
 		get<Schemas['PersonPayment'][]>('/payments'),
 		get<Schemas['Credit'][]>('/credit'),
-		get<Schemas['ContactPoint'][]>('/contact-points')
+		get<Schemas['ContactPoint'][]>('/contact-points'),
+		api<Schemas['ContactLog'][]>(`/contact-logs?person_id=${params.id}`, { fetch })
 	]);
 	// il tesseramento: senza il permesso dei soci la sezione non c'è
 	const membership = me.hidden_modules.includes('members')
@@ -128,6 +130,7 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		passes,
 		membership,
 		tasks,
+		logs,
 		person,
 		family,
 		access,

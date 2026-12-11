@@ -3874,5 +3874,14 @@
 	"tasks_files_none": "Keine Anhänge",
 	"tasks_logs_none": "Keine Kontakte erfasst",
 	"groups_members_none": "Niemand in der Gruppe",
-	"trash_col_deleted": "Gelöscht"
+	"trash_col_deleted": "Gelöscht",
+	"person_overview_not_member": "Kein Mitglied",
+	"person_overview_no_activities": "Keine laufenden Aktivitäten",
+	"person_overview_no_bookings": "Keine anstehenden Buchungen",
+	"notes_title": "Notizen",
+	"notes_new": "Neue Notiz",
+	"notes_edit": "Notiz bearbeiten",
+	"notes_empty": "Keine Notizen.",
+	"notes_unpin": "Lösen",
+	"contacts_log_by": "Mitarbeiter"
 }

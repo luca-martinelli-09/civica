@@ -14,9 +14,7 @@
 
 	const b = $derived(data.booking);
 	const day = $derived(new Date(b.starts_at).toLocaleDateString('sv'));
-	const when = $derived(
-		`${weekdayDate(b.starts_at)} · ${time(b.starts_at)}–${time(b.ends_at)}`
-	);
+	const when = $derived(`${weekdayDate(b.starts_at)} · ${time(b.starts_at)}–${time(b.ends_at)}`);
 </script>
 
 <svelte:head><title>{b.person_name} · {b.space_name} · {m.app_name()}</title></svelte:head>

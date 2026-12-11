@@ -10,7 +10,6 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -88,52 +87,47 @@
 
 <PageHeader title={m.nav_rules()} description={m.rules_description()} />
 
-<div class="grid gap-4 lg:grid-cols-[1fr_20rem]">
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.rules_try()}</h2></Card.Title>
-			<Card.Description>{m.rules_try_description()}</Card.Description>
-		</Card.Header>
-		<Card.Content class="flex flex-col gap-4">
-			<Field.Field>
-				<Field.FieldLabel for="rule-json">{m.rules_condition()}</Field.FieldLabel>
-				<Textarea id="rule-json" rows={10} class="font-mono text-xs" bind:value={text} />
-			</Field.Field>
-			<PersonPicker id="rule-person" label={m.rules_person()} bind:person />
-			<Button class="self-start" disabled={pending} onclick={check}>
-				{#if pending}<Spinner data-icon="inline-start" />{/if}
-				{person ? m.rules_check_person() : m.rules_check()}
-			</Button>
+<div class="grid gap-4 lg:grid-cols-[3fr_2fr]">
+	<PageSection title={m.rules_try()}>
+		{#snippet description()}{m.rules_try_description()}{/snippet}
+		<Field.Field>
+			<Field.FieldLabel for="rule-json">{m.rules_condition()}</Field.FieldLabel>
+			<Textarea id="rule-json" rows={10} class="font-mono text-xs" bind:value={text} />
+		</Field.Field>
+		<PersonPicker id="rule-person" label={m.rules_person()} bind:person />
+		<Button class="self-start" disabled={pending} onclick={check}>
+			{#if pending}<Spinner data-icon="inline-start" />{/if}
+			{person ? m.rules_check_person() : m.rules_check()}
+		</Button>
 
-			{#if error}<ErrorAlert message={error} />{/if}
-			{#if outcome?.error}
-				<ErrorAlert
-					title={m.rules_invalid()}
-					message={`${outcome.error.path || '—'}: ${reasons[outcome.error.code]?.() ?? outcome.error.code}`}
-				/>
-			{:else if outcome}
-				<Alert.Root>
-					{#if outcome.result === false}<CircleXIcon />{:else}<CircleCheckIcon />{/if}
-					<Alert.Title>
-						{outcome.result == null
-							? m.rules_valid()
-							: outcome.result
-								? m.rules_true()
-								: m.rules_false()}
-					</Alert.Title>
-					{#if outcome.result != null}
-						<Alert.Description>
-							<pre class="w-full overflow-x-auto text-xs">{JSON.stringify(
-									outcome.facts,
-									null,
-									2
-								)}</pre>
-						</Alert.Description>
-					{/if}
-				</Alert.Root>
-			{/if}
-		</Card.Content>
-	</Card.Root>
+		{#if error}<ErrorAlert message={error} />{/if}
+		{#if outcome?.error}
+			<ErrorAlert
+				title={m.rules_invalid()}
+				message={`${outcome.error.path || '—'}: ${reasons[outcome.error.code]?.() ?? outcome.error.code}`}
+			/>
+		{:else if outcome}
+			<Alert.Root>
+				{#if outcome.result === false}<CircleXIcon />{:else}<CircleCheckIcon />{/if}
+				<Alert.Title>
+					{outcome.result == null
+						? m.rules_valid()
+						: outcome.result
+							? m.rules_true()
+							: m.rules_false()}
+				</Alert.Title>
+				{#if outcome.result != null}
+					<Alert.Description>
+						<pre class="w-full overflow-x-auto text-xs">{JSON.stringify(
+								outcome.facts,
+								null,
+								2
+							)}</pre>
+					</Alert.Description>
+				{/if}
+			</Alert.Root>
+		{/if}
+	</PageSection>
 
 	<PageSection title={m.rules_fields()}>
 		<DataTable
@@ -145,6 +139,4 @@
 	</PageSection>
 </div>
 
-<div class="">
-	<ChecksCard checks={data.checks} />
-</div>
+<ChecksCard checks={data.checks} />

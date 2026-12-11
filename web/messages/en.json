@@ -3874,5 +3874,14 @@
 	"tasks_files_none": "No attachments",
 	"tasks_logs_none": "No contacts logged",
 	"groups_members_none": "Nobody in the group",
-	"trash_col_deleted": "Deleted"
+	"trash_col_deleted": "Deleted",
+	"person_overview_not_member": "Not a member",
+	"person_overview_no_activities": "No current activities",
+	"person_overview_no_bookings": "No upcoming bookings",
+	"notes_title": "Notes",
+	"notes_new": "New note",
+	"notes_edit": "Edit note",
+	"notes_empty": "No notes.",
+	"notes_unpin": "Unpin",
+	"contacts_log_by": "Staff member"
 }

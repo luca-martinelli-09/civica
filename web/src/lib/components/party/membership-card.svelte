@@ -377,8 +377,9 @@
 </PageSection>
 
 {#if detail}
-	<div class="grid items-start gap-x-8 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-		<PageSection title={m.ms_fees()} class="xl:border-b-0">
+	<!-- quote due terzi, storico un terzo, della stessa altezza -->
+	<div class="grid items-stretch gap-4 lg:grid-cols-3">
+		<PageSection title={m.ms_fees()} class="lg:col-span-2">
 			{#snippet description()}{m.ms_fees_hint()}{/snippet}
 			<DataTable
 				rows={detail.periods}
@@ -402,7 +403,7 @@
 						<li class="relative">
 							<span
 								class={[
-									'absolute top-1.5 -left-[1.5625rem] size-2.5 rounded-full ring-4 ring-background',
+									'absolute top-1.5 -left-[1.5625rem] size-2.5 rounded-full ring-4 ring-card',
 									dot[e.tone]
 								]}
 								aria-hidden="true"

@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { setContext } from 'svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -16,12 +16,14 @@
 	let {
 		owner,
 		points,
-		primary = {}
+		primary = {},
+		class: className
 	}: {
 		owner: { person_id: string } | { organization_id: string };
 		points: Schemas['ContactPoint'][];
 		/** Email e telefono della scheda: in cima, si cambiano da «Modifica». */
 		primary?: { email?: string | null; phone?: string | null; emailSuppressed?: boolean };
+		class?: string;
 	} = $props();
 	const main = $derived(
 		[
@@ -85,8 +87,6 @@
 		{ label: m.contacts_point_kind(), cell: kindCell },
 		{ label: m.contacts_point_value(), cell: valueCell, primary: true }
 	];
-	// una sotto-sezione della panoramica: lo stato vuoto è la riga compatta
-	setContext('in-card', true);
 </script>
 
 {#snippet value(p: { kind: string; value: string })}
@@ -127,15 +127,14 @@
 	{/if}
 {/snippet}
 
-<!-- una sezione della panoramica, come Identità e Indirizzo -->
-<section class="flex flex-col gap-2">
-	<div class="flex items-center justify-between gap-2">
-		<h2 class="text-sm font-semibold">{m.contacts_points_title()}</h2>
-		<Button variant="outline" size="sm" class="-my-1.5" onclick={() => edit()}>
+<!-- una card della panoramica, accanto ad Anagrafica e Residenza -->
+<PageSection title={m.contacts_points_title()} class={className}>
+	{#snippet action()}
+		<Button variant="outline" size="sm" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
 			{m.contacts_point_add()}
 		</Button>
-	</div>
+	{/snippet}
 	<DataTable
 		{rows}
 		key={(r) => r.id}
@@ -145,7 +144,7 @@
 		{menu}
 		empty={{ title: m.contacts_points_empty() }}
 	/>
-</section>
+</PageSection>
 
 <FormDialog
 	bind:open

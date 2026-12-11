@@ -8,7 +8,7 @@
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { ACCEPT, uploadFile } from '#lib/document-files.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -54,56 +54,9 @@
 	let ask = $state<Confirmation | null>(null);
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.inventory_files()}</h2></Card.Title>
-		<Card.Description>{m.inventory_files_hint()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
-		{#if error}<ErrorAlert message={error} />{/if}
-		{#if files.length}
-			<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-				{#each files as f (f.id)}
-					<li class="group relative overflow-hidden rounded-md border">
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- file dell'API -->
-						<a href="/api/asset-files/{f.id}" target="_blank" rel="noopener" class="block">
-							{#if f.content_type.startsWith('image/') && f.content_type !== 'image/heic'}
-								<img
-									src="/api/asset-files/{f.id}"
-									alt={f.file_name}
-									loading="lazy"
-									class="aspect-square w-full object-cover"
-								/>
-							{:else}
-								<span
-									class="flex aspect-square flex-col items-center justify-center gap-2 p-2 text-center text-xs text-muted-foreground"
-								>
-									<FileTextIcon class="size-8" />
-									<span class="line-clamp-2 break-all">{f.file_name}</span>
-								</span>
-							{/if}
-						</a>
-						<Button
-							variant="secondary"
-							size="icon"
-							class="absolute top-1 right-1 size-7"
-							aria-label={m.inventory_file_remove({ name: f.file_name })}
-							onclick={() =>
-								(ask = {
-									title: m.inventory_file_remove({ name: f.file_name }),
-									run: () => remove(f)
-								})}
-						>
-							<XIcon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<EmptyState compact title={m.inventory_files_empty()} />
-		{/if}
-	</Card.Content>
-	<Card.Footer>
+<PageSection title={m.inventory_files()}>
+	{#snippet description()}{m.inventory_files_hint()}{/snippet}
+	{#snippet action()}
 		<input
 			bind:this={input}
 			type="file"
@@ -112,13 +65,55 @@
 			class="hidden"
 			onchange={picked}
 		/>
-		<Button variant="outline" disabled={busy} onclick={() => input?.click()}>
+		<Button size="sm" variant="outline" disabled={busy} onclick={() => input?.click()}>
 			{#if busy}<Spinner data-icon="inline-start" />{:else}<PlusIcon
 					data-icon="inline-start"
 				/>{/if}
 			{m.inventory_files_add()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	{/snippet}
+	{#if error}<ErrorAlert message={error} />{/if}
+	{#if files.length}
+		<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+			{#each files as f (f.id)}
+				<li class="group relative overflow-hidden rounded-md border">
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- file dell'API -->
+					<a href="/api/asset-files/{f.id}" target="_blank" rel="noopener" class="block">
+						{#if f.content_type.startsWith('image/') && f.content_type !== 'image/heic'}
+							<img
+								src="/api/asset-files/{f.id}"
+								alt={f.file_name}
+								loading="lazy"
+								class="aspect-square w-full object-cover"
+							/>
+						{:else}
+							<span
+								class="flex aspect-square flex-col items-center justify-center gap-2 p-2 text-center text-xs text-muted-foreground"
+							>
+								<FileTextIcon class="size-8" />
+								<span class="line-clamp-2 break-all">{f.file_name}</span>
+							</span>
+						{/if}
+					</a>
+					<Button
+						variant="secondary"
+						size="icon"
+						class="absolute top-1 right-1 size-7"
+						aria-label={m.inventory_file_remove({ name: f.file_name })}
+						onclick={() =>
+							(ask = {
+								title: m.inventory_file_remove({ name: f.file_name }),
+								run: () => remove(f)
+							})}
+					>
+						<XIcon />
+					</Button>
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<EmptyState compact title={m.inventory_files_empty()} />
+	{/if}
+</PageSection>
 
 <ConfirmDialog bind:confirmation={ask} />

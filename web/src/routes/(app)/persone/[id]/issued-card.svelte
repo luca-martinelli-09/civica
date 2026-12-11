@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, apiRaw, ApiError, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
@@ -8,7 +9,6 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -154,17 +154,12 @@
 	/>
 {/snippet}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.issued_title()}</h2></Card.Title>
-		<Card.Action>
-			<Button size="sm" variant="outline" onclick={add}>
-				<PlusIcon data-icon="inline-start" />
-				{m.issued_new()}
-			</Button>
-		</Card.Action>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
+<PageSection title={m.issued_title()}>
+	{#snippet action()}<Button size="sm" variant="outline" onclick={add}>
+			<PlusIcon data-icon="inline-start" />
+			{m.issued_new()}
+		</Button>{/snippet}
+	<div class="flex flex-col gap-3">
 		{#if error}<ErrorAlert message={error} />{/if}
 		{#if issued.length === 0}
 			<EmptyState compact title={m.issued_empty()} />
@@ -178,8 +173,8 @@
 				{menu}
 			/>
 		{/if}
-	</Card.Content>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog bind:open wide title={m.issued_new()} submitLabel={m.issued_submit()} onsubmit={issue}>
 	<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">

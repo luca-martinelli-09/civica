@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -11,7 +12,6 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -177,17 +177,12 @@
 	{/if}
 {/snippet}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.rel_title()}</h2></Card.Title>
-		<Card.Action>
-			<Button size="sm" variant="outline" onclick={add}>
-				<PlusIcon data-icon="inline-start" />
-				{m.rel_add()}
-			</Button>
-		</Card.Action>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
+<PageSection title={m.rel_title()}>
+	{#snippet action()}<Button size="sm" variant="outline" onclick={add}>
+			<PlusIcon data-icon="inline-start" />
+			{m.rel_add()}
+		</Button>{/snippet}
+	<div class="flex flex-col gap-3">
 		{#if error}<ErrorAlert message={error} />{/if}
 		{#if relationships.length === 0}
 			<EmptyState compact title={m.rel_empty()} />
@@ -202,8 +197,8 @@
 				{menu}
 			/>
 		{/if}
-	</Card.Content>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog
 	bind:open

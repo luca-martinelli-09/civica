@@ -22,7 +22,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { countryName } from '#lib/countries.js';
-	import { longDate as date } from '#lib/format.js';
+	import { longDate as date, date as shortDate, dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { severityLabel, severityVariant } from '#lib/severity.js';
 	import AccessCard from './access-card.svelte';
@@ -50,8 +50,15 @@
 	import BookingsCard from './bookings-card.svelte';
 	import PassesCard from './passes-card.svelte';
 	import TasksCard from './tasks-card.svelte';
-	import TimelineCard from './timeline-card.svelte';
+	import ContactsCard from '#lib/components/party/contacts-card.svelte';
+	import NotesCard from '#lib/components/party/notes-card.svelte';
 	import ActivityCard from '#lib/components/party/activity-card.svelte';
+	import DescList from '#lib/components/app/desc-list.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import PartySummary, {
+		moneyTile,
+		type SummaryTile
+	} from '#lib/components/party/party-summary.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -156,17 +163,66 @@
 			.filter(Boolean)
 			.join(', ')
 	);
+	const locality = $derived(
+		[p.postal_code, p.city, p.province && `(${p.province})`].filter(Boolean).join(' ')
+	);
+
+	// il riassunto della panoramica: un riquadro per sezione, con i dati già caricati
+	const summary = $derived.by<SummaryTile[]>(() => {
+		const out: SummaryTile[] = [];
+		const has = (id: string) => tabs.some((t) => t.id === id);
+		if (data.membership) {
+			const active = data.membership.members.find((x) => !x.ended_on);
+			const covered = active?.covered_until;
+			const expired = !!covered && covered < new Date().toLocaleDateString('sv');
+			out.push({
+				label: m.person_tab_membership(),
+				value: active
+					? (active.status_label ?? active.type_name ?? m.members_title())
+					: m.person_overview_not_member(),
+				sub: covered ? `${m.members_covered()} ${shortDate(covered)}` : undefined,
+				alert: expired,
+				href: tabHref('tesseramento')
+			});
+		}
+		const running = [
+			...data.enrollments.filter((e) => e.status === 'active').map((e) => e.offer_name),
+			...data.standingGroups.filter((g) => !g.valid_to).map((g) => g.group_name)
+		];
+		out.push({
+			label: m.nav_activities(),
+			value:
+				running.length > 0 ? [...new Set(running)].join(', ') : m.person_overview_no_activities(),
+			empty: running.length === 0,
+			href: tabHref('attivita')
+		});
+		out.push(moneyTile(data.charges, tabHref('pagamenti')));
+		if (has('prenotazioni')) {
+			const now = new Date().toISOString();
+			const next = data.bookings
+				.filter((b) => b.starts_at > now && b.status !== 'cancelled')
+				.sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+			out.push({
+				label: m.bookings_title(),
+				value: next ? dateTime(next.starts_at) : m.person_overview_no_bookings(),
+				empty: !next,
+				sub: next?.space_name,
+				href: tabHref('prenotazioni')
+			});
+		}
+		return out;
+	});
 </script>
 
-{#snippet sectionEmpty(text: string, href: string, label: string)}
-	<div class="col-span-full">
+{#snippet sectionEmpty(title: string, text: string, href: string, label: string)}
+	<PageSection {title}>
 		<EmptyState title={text}>
 			{#snippet action()}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- href da resolve() -->
 				<Button variant="outline" size="sm" {href}>{label}</Button>
 			{/snippet}
 		</EmptyState>
-	</div>
+	</PageSection>
 {/snippet}
 
 <svelte:head>
@@ -309,9 +365,8 @@
 
 	<PartyTabs {tabs} current={tab} href={tabHref} />
 
-	<div
-		class="grid items-start gap-4 xl:grid-cols-2 {tab === 'panoramica' ? '2xl:grid-cols-3' : ''}"
-	>
+	<!-- una colonna: ogni sezione dispone le sue card in righe di pari altezza -->
+	<div class="grid gap-4">
 		{#if tab === 'panoramica'}
 			{#if data.checks.length > 0}
 				<Alert.Root class="col-span-full">
@@ -329,90 +384,101 @@
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
-			<!-- dati da leggere, senza azioni proprie: sezioni, non una card -->
-			<div class="col-span-full grid gap-6 border-b pb-6 lg:grid-cols-3">
-				<section class="flex flex-col gap-2">
-					<h2 class="text-sm font-semibold">
-						{m.person_section_identity()}
-					</h2>
-					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-						<dt class="text-muted-foreground">{m.people_tax_code()}</dt>
-						<dd class="flex flex-wrap items-center gap-2">
-							<span class="font-mono">{p.tax_code ?? '—'}</span>
-							{#if p.tax_code_status === 'to_verify'}
-								<Badge variant="destructive">{m.person_tax_code_to_verify()}</Badge>
-							{/if}
-						</dd>
-						<dt class="text-muted-foreground">{m.person_birth_date()}</dt>
-						<dd>{p.birth_date ? date(p.birth_date) : '—'}</dd>
-						<dt class="text-muted-foreground">{m.person_birth_place()}</dt>
-						<dd>
-							{[
-								p.birth_place,
-								p.birth_country && p.birth_country !== 'IT' && countryName(p.birth_country)
-							]
-								.filter(Boolean)
-								.join(', ') || '—'}
-						</dd>
-						<dt class="text-muted-foreground">{m.person_citizenship()}</dt>
-						<dd>{countryName(p.citizenship) || '—'}</dd>
-					</dl>
-				</section>
+			<!-- i dati di testa in tre card, poi il riassunto delle altre sezioni -->
+			<div class="grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
+				<PageSection title={m.person_section_identity()}>
+					{#snippet action()}
+						{#if p.tax_code_status === 'to_verify'}
+							<Badge variant="destructive">
+								{m.people_tax_code()}: {m.person_tax_code_to_verify().toLowerCase()}
+							</Badge>
+						{/if}
+					{/snippet}
+					<DescList
+						items={[
+							{ label: m.people_tax_code(), value: p.tax_code },
+							{ label: m.person_birth_date(), value: p.birth_date && date(p.birth_date) },
+							{
+								label: m.person_birth_place(),
+								value: [
+									p.birth_place,
+									p.birth_country && p.birth_country !== 'IT' && countryName(p.birth_country)
+								]
+									.filter(Boolean)
+									.join(', ')
+							},
+							{ label: m.person_citizenship(), value: countryName(p.citizenship) }
+						]}
+					/>
+				</PageSection>
 				<ContactPointsCard
+					class="md:order-last md:col-span-2 xl:order-none xl:col-span-1"
 					owner={{ person_id: p.id }}
 					points={data.points}
 					primary={{ email: p.email, phone: p.phone, emailSuppressed: p.email_suppressed }}
 				/>
-				<section class="flex flex-col gap-2">
-					<h2 class="text-sm font-semibold">
-						{m.person_section_address()}
-					</h2>
-					<p class="text-sm">
-						{address || '—'}{#if p.country !== 'IT'}<br />{countryName(p.country)}{/if}
-					</p>
-				</section>
+				<PageSection title={m.person_section_address()}>
+					{#if address}
+						<address class="text-sm not-italic">
+							{#if p.street}{p.street}<br />{/if}{locality}{#if p.country !== 'IT'}<br
+								/>{countryName(p.country)}{/if}
+						</address>
+					{:else}
+						<p class="text-sm text-muted-foreground">—</p>
+					{/if}
+				</PageSection>
 			</div>
+			{#if !p.deleted_at && !p.merged_into_person_id}
+				<PartySummary party={p.id} tiles={summary} changesHref={tabHref('registro')} />
+			{/if}
 		{:else if tab === 'tesseramento'}
 			{#if data.membership}
 				{@const types = data.membership.types}
 				{#each data.membership.members as member (member.id)}
-					<div class="col-span-full flex flex-col gap-6">
-						<MembershipCard {member} {types} />
-					</div>
+					<MembershipCard {member} {types} />
 				{:else}
-					<div class="col-span-full">
+					<PageSection title={m.person_tab_membership()}>
 						<EmptyState title={m.person_not_member()} />
-					</div>
+					</PageSection>
 				{/each}
 			{/if}
 			<CardsCard cards={data.cards} />
 		{:else if tab === 'attivita'}
 			{#if tabs.find((t) => t.id === 'attivita')?.count === 0}
 				{@render sectionEmpty(
+					m.nav_activities(),
 					m.person_empty_activities(),
 					resolve('/(app)/offerte'),
 					m.person_empty_activities_action()
 				)}
+			{:else}
+				<!-- due per riga; l'ultima, se dispari, prende tutta la riga -->
+				<div
+					class="grid items-stretch gap-4 xl:grid-cols-2 xl:[&>*:last-child:nth-child(odd)]:col-span-2"
+				>
+					{#if data.enrollments.length > 0}<EnrollmentsCard enrollments={data.enrollments} />{/if}
+					{#if data.lessons.length > 0}<LessonsCard lessons={data.lessons} />{/if}
+					{#if data.standingGroups.length > 0}<GroupsCard groups={data.standingGroups} />{/if}
+					{#if data.passes.length > 0}<PassesCard passes={data.passes} />{/if}
+				</div>
 			{/if}
-			{#if data.enrollments.length > 0}<EnrollmentsCard enrollments={data.enrollments} />{/if}
-			{#if data.lessons.length > 0}<LessonsCard lessons={data.lessons} />{/if}
-			{#if data.standingGroups.length > 0}<GroupsCard groups={data.standingGroups} />{/if}
-			{#if data.passes.length > 0}<PassesCard passes={data.passes} />{/if}
 		{:else if tab === 'prenotazioni'}
 			{#if data.bookings.length === 0}
 				{@render sectionEmpty(
+					m.bookings_title(),
 					m.person_empty_bookings(),
 					resolve('/(app)/prenotazioni'),
 					m.person_empty_bookings_action()
 				)}
 			{:else}
-				<div class="col-span-full"><BookingsCard bookings={data.bookings} /></div>
+				<BookingsCard bookings={data.bookings} />
 			{/if}
 		{:else if tab === 'inventario'}
-			<div class="col-span-full"><LoansCard person={p.id} /></div>
+			<LoansCard person={p.id} />
 		{:else if tab === 'collaborazioni' && data.staff}
 			{#if tabs.find((t) => t.id === 'collaborazioni')?.count === 0}
 				{@render sectionEmpty(
+					m.person_tab_staff(),
 					m.person_empty_staff(),
 					resolve('/(app)/staff'),
 					m.person_empty_staff_action()
@@ -421,71 +487,78 @@
 				<StaffCard {...data.staff} />
 			{/if}
 		{:else if tab === 'pagamenti'}
-			<div class="col-span-full">
-				<ChargesCard
-					person={p.id}
-					charges={data.charges}
-					payments={data.payments}
-					credit={data.credit}
-					payers={[
-						{ id: p.id, name: `${p.first_name} ${p.last_name}` },
-						...data.family.guardians
-							.filter((g) => g.can_pay && !g.valid_to)
-							.map((g) => ({ id: g.person_id, name: `${g.first_name} ${g.last_name}` }))
-					]}
-				/>
+			<ChargesCard
+				person={p.id}
+				charges={data.charges}
+				payments={data.payments}
+				credit={data.credit}
+				payers={[
+					{ id: p.id, name: `${p.first_name} ${p.last_name}` },
+					...data.family.guardians
+						.filter((g) => g.can_pay && !g.valid_to)
+						.map((g) => ({ id: g.person_id, name: `${g.first_name} ${g.last_name}` }))
+				]}
+			/>
+			<div class="grid items-stretch gap-4 lg:grid-cols-2">
+				<TaxSummaryCard person={p.id} />
+				<PayeeCard person={p.id} />
 			</div>
-			<TaxSummaryCard person={p.id} />
-			<PayeeCard person={p.id} />
-			<div class="col-span-full"><DocumentsHistory party={p.id} /></div>
+			<DocumentsHistory party={p.id} />
 		{:else if tab === 'documenti'}
-			<DocumentsCard personId={p.id} documents={data.documents} />
-			<IssuedCard personId={p.id} issued={data.issued} />
+			<div class="grid items-stretch gap-4 lg:grid-cols-2">
+				<DocumentsCard personId={p.id} documents={data.documents} />
+				<IssuedCard personId={p.id} issued={data.issued} />
+			</div>
 			<ConsentsCard personId={p.id} consents={data.consents} kinds={data.kinds} />
 		{:else if tab === 'famiglia'}
-			<FamilyCard person={p} family={data.family} />
-			<RelationshipsCard
-				person={p}
-				relationships={data.relationships}
-				guardians={data.family.guardians}
-				fieldGroups={data.relationshipFields}
-				lists={data.lists}
-			/>
-			<div class="col-span-full">
+			<div class="grid items-stretch gap-4 xl:grid-cols-3">
+				<FamilyCard person={p} family={data.family} />
+				<RelationshipsCard
+					person={p}
+					relationships={data.relationships}
+					guardians={data.family.guardians}
+					fieldGroups={data.relationshipFields}
+					lists={data.lists}
+				/>
 				<RelationsCard person={p} relations={data.relations} />
 			</div>
 		{:else if tab === 'campi'}
-			{#each customGroups as group (group.id)}
-				<CustomFieldsCard
-					{group}
-					values={data.custom.values as Record<string, unknown>}
-					hidden={data.custom.hidden}
-					lists={data.lists}
-					save={(values) =>
-						api(`/persons/${p.id}/custom`, {
-							method: 'PUT',
-							body: { values }
-						})}
-				/>
-			{/each}
+			<div
+				class="grid items-stretch gap-4 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2"
+			>
+				{#each customGroups as group (group.id)}
+					<CustomFieldsCard
+						{group}
+						values={data.custom.values as Record<string, unknown>}
+						hidden={data.custom.hidden}
+						lists={data.lists}
+						save={(values) =>
+							api(`/persons/${p.id}/custom`, {
+								method: 'PUT',
+								body: { values }
+							})}
+					/>
+				{/each}
+			</div>
 		{:else if tab === 'accesso'}
-			<AccessCard person={p} access={data.access} />
-			<PrivacyCard person={p} />
+			<div class="grid items-stretch gap-4 lg:grid-cols-2">
+				<AccessCard person={p} access={data.access} />
+				<PrivacyCard person={p} />
+			</div>
 		{:else if tab === 'storico'}
-			{#if data.tasks}
-				<div class="col-span-full">
-					<TasksCard person={{ id: p.id }} tasks={data.tasks} />
+			{#if data.tasks}<TasksCard person={{ id: p.id }} tasks={data.tasks} />{/if}
+			<!-- i contatti in tabella hanno bisogno di larghezza, le note sono un elenco stretto -->
+			<div class="grid items-stretch gap-4 lg:grid-cols-3">
+				<div class="grid lg:col-span-2">
+					<ContactsCard
+						party={{ kind: 'person', id: p.id, name: `${p.first_name} ${p.last_name}` }}
+						logs={data.logs}
+					/>
 				</div>
-			{/if}
-			<div class="col-span-full">
-				<TimelineCard
-					personId={p.id}
-					personName={`${p.first_name} ${p.last_name}`}
-					items={data.timeline}
-				/>
+				<NotesCard personId={p.id} notes={data.timeline.filter((i) => i.body)} />
 			</div>
 		{:else if tab === 'registro'}
-			<div class="col-span-full"><ActivityCard party={p.id} /></div>
+			<ActivityCard party={p.id} />
 		{/if}
 	</div>
 </div>

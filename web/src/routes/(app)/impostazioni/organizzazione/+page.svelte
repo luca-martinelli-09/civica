@@ -39,13 +39,15 @@
 
 <PageSections label={m.settings_sections()} {tabs} bind:current={tab} />
 
-<div class="grid items-start gap-x-10 gap-y-6 xl:grid-cols-2">
+<div class="grid items-stretch gap-4 xl:grid-cols-2">
 	{#if tab === 'ente'}
 		<div class="col-span-full"><LegalEntitiesCard structure={data.structure} /></div>
-		<BrandingCard branding={data.branding} />
-		<div class="flex flex-col gap-6">
-			<LanguageCard language={data.language} />
+		<div class="flex flex-col gap-4">
+			<BrandingCard branding={data.branding} />
 			<FamilySignupCard enabled={data.site.family_signup} />
+		</div>
+		<div class="flex flex-col gap-4">
+			<LanguageCard language={data.language} />
 			<ModulesCard hidden={data.me.hidden_modules} />
 		</div>
 	{:else if tab === 'struttura'}
@@ -60,7 +62,9 @@
 		<div class="col-span-full">
 			<OfferTypesCard types={data.offerTypes} />
 		</div>
-		{#if data.taskStatuses}<TaskStatusesCard statuses={data.taskStatuses} />{/if}
+		{#if data.taskStatuses}
+			<div class="col-span-full"><TaskStatusesCard statuses={data.taskStatuses} /></div>
+		{/if}
 	{:else if tab === 'anagrafica'}
 		<RelationshipTypesCard types={data.relationshipTypes} />
 		<RelationTypesCard types={data.relationTypes} />

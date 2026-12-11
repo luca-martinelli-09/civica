@@ -7,6 +7,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import { cleared, type FilterField } from '#lib/filters.js';
 	import { goto } from '$app/navigation';
@@ -577,37 +578,8 @@
 	{#if actions}<PaymentMenu payment={row.item} {actions} label={paymentLabel(row.item)} />{/if}
 {/snippet}
 
-<section class="flex flex-col gap-4" aria-labelledby="pay-title">
-	<div class="flex flex-wrap items-start justify-between gap-3">
-		<h2 id="pay-title" class="text-lg font-semibold">{m.money_section_title()}</h2>
-		<div class="flex items-center gap-2">
-			{#if open.length > 0}
-				<Button size="sm" onclick={() => start()}>
-					<BanknoteIcon data-icon="inline-start" />
-					{m.payments_new()}
-				</Button>
-			{/if}
-			<Button size="sm" variant="outline" onclick={startCharge}>
-				<PlusIcon data-icon="inline-start" />
-				{m.charge_manual_new()}
-			</Button>
-			{#if !organization}
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger>
-						{#snippet child({ props })}
-							<Button {...props} size="icon-sm" variant="outline" aria-label={m.pay_more()}>
-								<EllipsisIcon />
-							</Button>
-						{/snippet}
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="end">
-						<DropdownMenu.Item onSelect={startDonation}>{m.donation_new()}</DropdownMenu.Item>
-					</DropdownMenu.Content>
-				</DropdownMenu.Root>
-			{/if}
-		</div>
-	</div>
-
+<!-- i totali in cima, poi addebiti e incassi in due card: le azioni del denaro nell'intestazione degli addebiti -->
+<div class="flex flex-col gap-4">
 	{#if charges.length > 0}
 		<dl class={['grid grid-cols-2 gap-3', organization ? 'sm:grid-cols-3' : 'sm:grid-cols-4']}>
 			<div class="rounded-xl border bg-card p-3">
@@ -659,18 +631,36 @@
 		</Alert.Root>
 	{/if}
 
-	{#if charges.length === 0 && payments.length === 0}
-		<EmptyState title={m.pay_empty_title()} description={m.pay_empty_description()}>
-			{#snippet action()}
-				<Button size="sm" onclick={startCharge}>
-					<PlusIcon data-icon="inline-start" />
-					{m.charge_manual_new()}
+	<PageSection title={m.money_charges()}>
+		{#snippet action()}
+			{#if open.length > 0}
+				<Button size="sm" onclick={() => start()}>
+					<BanknoteIcon data-icon="inline-start" />
+					{m.payments_new()}
 				</Button>
-			{/snippet}
-		</EmptyState>
-	{:else}
-		<div class="flex flex-col gap-3">
-			<h3 class="font-semibold">{m.money_charges()}</h3>
+			{/if}
+			<Button size="sm" variant="outline" onclick={startCharge}>
+				<PlusIcon data-icon="inline-start" />
+				{m.charge_manual_new()}
+			</Button>
+			{#if !organization}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button {...props} size="icon-sm" variant="outline" aria-label={m.pay_more()}>
+								<EllipsisIcon />
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end">
+						<DropdownMenu.Item onSelect={startDonation}>{m.donation_new()}</DropdownMenu.Item>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			{/if}
+		{/snippet}
+		{#if charges.length === 0 && payments.length === 0}
+			<EmptyState title={m.pay_empty_title()} />
+		{:else}
 			<FilterBar fields={yearFields} quick={statusField} search={false} views={false} />
 			<MoneyTable
 				rows={chargeRows}
@@ -694,13 +684,12 @@
 				filtered={charges.length > 0}
 				onclear={clearFilters}
 			/>
-		</div>
+		{/if}
+	</PageSection>
 
-		<div class="flex flex-col gap-3">
-			<div class="flex flex-col gap-1">
-				<h3 class="font-semibold">{m.money_payments()}</h3>
-				<p class="text-xs text-muted-foreground">{m.money_payments_hint()}</p>
-			</div>
+	{#if charges.length > 0 || payments.length > 0}
+		<PageSection title={m.money_payments()}>
+			{#snippet description()}{m.money_payments_hint()}{/snippet}
 			<MoneyTable
 				rows={paymentRows}
 				label={m.money_payments()}
@@ -709,9 +698,9 @@
 				menu={paymentMenu}
 				empty={{ title: m.money_no_payments() }}
 			/>
-		</div>
+		</PageSection>
 	{/if}
-</section>
+</div>
 
 <SelectionBar
 	count={pickedCharges.length}

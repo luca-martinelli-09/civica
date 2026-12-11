@@ -6,11 +6,17 @@
 	import Chip from '#lib/components/app/chip.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
+	import DescList from '#lib/components/app/desc-list.svelte';
+	import PartySummary, {
+		moneyTile,
+		type SummaryTile
+	} from '#lib/components/party/party-summary.svelte';
+	import { date } from '#lib/format.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import ContactLogCard from './contact-log-card.svelte';
+	import ContactsCard from '#lib/components/party/contacts-card.svelte';
 	import ActivityCard from '#lib/components/party/activity-card.svelte';
 	import CustomFieldsCard from '#lib/components/party/custom-fields-card.svelte';
 	import DocumentsHistory from '#lib/components/party/documents-history.svelte';
@@ -48,12 +54,43 @@
 	const tabHref = (t: string) =>
 		`${resolve('/(app)/organizzazioni/[id]', { id })}${t === 'panoramica' ? '' : `?sezione=${t}`}`;
 	const identity = $derived([
-		[m.orgs_kind(), o.kind],
-		[m.people_tax_code(), o.tax_code],
-		[m.org_vat_number(), o.vat_number],
-		[m.orgs_sdi(), o.sdi_code],
-		[m.orgs_pec(), o.pec]
+		{ label: m.orgs_kind(), value: o.kind },
+		{ label: m.people_tax_code(), value: o.tax_code },
+		{ label: m.org_vat_number(), value: o.vat_number },
+		{ label: m.orgs_sdi(), value: o.sdi_code },
+		{ label: m.orgs_pec(), value: o.pec }
 	]);
+	// il riassunto della panoramica, come nella scheda della persona
+	const summary = $derived.by<SummaryTile[]>(() => {
+		const active = data.members.find((x) => !x.ended_on);
+		const related = data.relations.filter((r) => r.active).map((r) => r.other_name);
+		return [
+			...(data.members.length > 0
+				? [
+						{
+							label: m.person_tab_membership(),
+							value: active
+								? (active.status_label ?? active.type_name ?? m.members_title())
+								: m.person_overview_not_member(),
+							sub: active?.covered_until
+								? `${m.members_covered()} ${date(active.covered_until)}`
+								: undefined,
+							alert:
+								!!active?.covered_until &&
+								active.covered_until < new Date().toLocaleDateString('sv'),
+							href: tabHref('tesseramento')
+						}
+					]
+				: []),
+			moneyTile(data.charges, tabHref('pagamenti')),
+			{
+				label: m.relations_title(),
+				value: related.length > 0 ? related.join(', ') : m.orgs_relations_empty(),
+				empty: related.length === 0,
+				href: tabHref('relazioni')
+			}
+		];
+	});
 	/** Salva i campi personalizzati: l'organizzazione si aggiorna tutta, con solo i campi cambiati. */
 	const saveCustom = (custom: Record<string, unknown>) =>
 		api(`/organizations/${id}`, { method: 'PUT', body: { ...o, custom } });
@@ -111,73 +148,57 @@
 <div class="flex w-full flex-col gap-4 [&_[data-slot=card]]:[--card-spacing:--spacing(4)]">
 	<PartyTabs {tabs} current={tab} href={tabHref} />
 
-	<div class="grid items-start gap-4 xl:grid-cols-2">
+	<!-- una colonna: ogni sezione dispone le sue card in righe di pari altezza -->
+	<div class="grid gap-4">
 		{#if tab === 'panoramica'}
-			<!-- dati da leggere, senza azioni proprie: sezioni, non una card -->
-			<div class="col-span-full grid gap-6 border-b pb-6 lg:grid-cols-3">
-				<section class="flex flex-col gap-2">
-					<h2 class="text-sm font-semibold">{m.person_section_identity()}</h2>
-					<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-						{#each identity as [label, value] (label)}
-							<dt class="text-muted-foreground">{label}</dt>
-							<dd>{value || '—'}</dd>
-						{/each}
-					</dl>
-				</section>
+			<!-- i dati di testa in tre card, poi il riassunto delle altre sezioni -->
+			<div class="grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
+				<PageSection title={m.person_section_identity()}>
+					<DescList items={identity} />
+				</PageSection>
 				<ContactPointsCard
+					class="md:order-last md:col-span-2 xl:order-none xl:col-span-1"
 					owner={{ organization_id: id }}
 					points={data.points}
 					primary={{ email: o.email, phone: o.phone }}
 				/>
-				<section class="flex flex-col gap-2">
-					<h2 class="text-sm font-semibold">{m.org_address()}</h2>
-					<p class="text-sm">{o.address || '—'}</p>
-				</section>
+				<PageSection title={m.org_address()}>
+					<p class={['text-sm whitespace-pre-line', !o.address && 'text-muted-foreground']}>
+						{o.address || '—'}
+					</p>
+				</PageSection>
 			</div>
+			<PartySummary party={id} tiles={summary} changesHref={tabHref('registro')} />
 		{:else if tab === 'tesseramento'}
 			{#each data.members as member (member.id)}
-				<div class="col-span-full flex flex-col gap-6">
-					<MembershipCard {member} types={data.types} />
-				</div>
+				<MembershipCard {member} types={data.types} />
 			{/each}
 		{:else if tab === 'pagamenti'}
-			<div class="col-span-full">
-				<ChargesCard
-					person={id}
-					organization
-					charges={data.charges}
-					payments={data.payments}
-					credit={[]}
-					payers={[{ id, name: o.name }]}
-				/>
-			</div>
-			<div class="col-span-full"><DocumentsHistory party={id} /></div>
+			<ChargesCard
+				person={id}
+				organization
+				charges={data.charges}
+				payments={data.payments}
+				credit={[]}
+				payers={[{ id, name: o.name }]}
+			/>
+			<DocumentsHistory party={id} />
 		{:else if tab === 'relazioni'}
-			<div class="col-span-full">
-				<RelationsCard organization={o} relations={data.relations} />
-			</div>
+			<RelationsCard organization={o} relations={data.relations} />
 		{:else if tab === 'campi'}
-			{#each customGroups as group (group.id)}
-				<CustomFieldsCard
-					{group}
-					values={(o.custom ?? {}) as Record<string, unknown>}
-					lists={data.lists}
-					save={saveCustom}
-				/>
-			{/each}
-		{:else if tab === 'storico'}
-			<div class="col-span-full"><ContactLogCard organization={o} logs={data.logs} /></div>
-			{#if data.practices.length > 0}
-				<PageSection title={m.orgs_practices()}>
-					<DataTable
-						rows={data.practices}
-						key={(p) => p.id}
-						name={(p) => p.title}
-						label={m.orgs_practices()}
-						columns={practiceColumns}
+			<div
+				class="grid items-stretch gap-4 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2"
+			>
+				{#each customGroups as group (group.id)}
+					<CustomFieldsCard
+						{group}
+						values={(o.custom ?? {}) as Record<string, unknown>}
+						lists={data.lists}
+						save={saveCustom}
 					/>
-				</PageSection>
-			{/if}
+				{/each}
+			</div>
+		{:else if tab === 'storico'}
 			{#if data.tasks.length > 0}
 				<PageSection title={m.orgs_tasks()}>
 					<DataTable
@@ -190,8 +211,20 @@
 					/>
 				</PageSection>
 			{/if}
+			<ContactsCard party={{ kind: 'organization', id, name: o.name }} logs={data.logs} />
+			{#if data.practices.length > 0}
+				<PageSection title={m.orgs_practices()}>
+					<DataTable
+						rows={data.practices}
+						key={(p) => p.id}
+						name={(p) => p.title}
+						label={m.orgs_practices()}
+						columns={practiceColumns}
+					/>
+				</PageSection>
+			{/if}
 		{:else if tab === 'registro'}
-			<div class="col-span-full"><ActivityCard party={id} /></div>
+			<ActivityCard party={id} />
 		{/if}
 	</div>
 </div>

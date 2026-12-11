@@ -6,7 +6,7 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { changedValues } from '#lib/components/party/custom-field-sections.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { customValue } from '#lib/custom-fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -44,36 +44,31 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{group.name}</h2></Card.Title>
-	</Card.Header>
-	<Card.Content>
-		<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-			{#each fields as f (f.id)}
-				<dt class="text-muted-foreground">{f.label}</dt>
-				<dd class="whitespace-pre-line">
-					{#if hidden.includes(f.key)}
-						<span class="inline-flex items-center gap-1 text-muted-foreground">
-							<LockIcon class="size-3" />
-							{m.field_hidden()}
-						</span>
-					{:else}
-						{show(f)}
-					{/if}
-				</dd>
-			{/each}
-		</dl>
-	</Card.Content>
-	{#if fields.some((f) => !hidden.includes(f.key))}
-		<Card.Footer>
-			<Button variant="outline" onclick={edit}>
+<PageSection title={group.name}>
+	{#snippet action()}
+		{#if fields.some((f) => !hidden.includes(f.key))}
+			<Button size="sm" variant="outline" onclick={edit}>
 				<PencilIcon data-icon="inline-start" />
 				{m.edit()}
 			</Button>
-		</Card.Footer>
-	{/if}
-</Card.Root>
+		{/if}
+	{/snippet}
+	<dl class="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-6 gap-y-2 text-sm">
+		{#each fields as f (f.id)}
+			<dt class="text-muted-foreground">{f.label}</dt>
+			<dd class="whitespace-pre-line">
+				{#if hidden.includes(f.key)}
+					<span class="inline-flex items-center gap-1 text-muted-foreground">
+						<LockIcon class="size-3" />
+						{m.field_hidden()}
+					</span>
+				{:else}
+					{show(f)}
+				{/if}
+			</dd>
+		{/each}
+	</dl>
+</PageSection>
 
 <FormDialog bind:open title={group.name} onsubmit={() => save(changedValues(form, values))}>
 	<CustomFieldInputs fields={fields.filter((f) => !hidden.includes(f.key))} {lists} bind:form />

@@ -51146,12 +51146,20 @@
           "pinned": {
             "type": "boolean"
           },
+          "role_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Ruolo che vede la nota, per `visibility = role`."
+          },
           "role_name": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Ruolo che vede la nota, per `visibility = role`."
+            "description": "Il nome di quel ruolo."
           },
           "visibility": {
             "oneOf": [

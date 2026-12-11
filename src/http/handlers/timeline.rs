@@ -34,6 +34,8 @@ pub struct TimelineItem {
     pub body: Option<String>,
     pub visibility: Option<Visibility>,
     /// Ruolo che vede la nota, per `visibility = role`.
+    pub role_id: Option<Uuid>,
+    /// Il nome di quel ruolo.
     pub role_name: Option<String>,
     pub pinned: bool,
     /// La nota è dell'account corrente: la può modificare o togliere.
@@ -63,7 +65,7 @@ pub async fn index(
     let items = crate::sql::query_built(&format!(
         "select * from (
              select n.id, n.created_at as at, {} as author, null::text as event_type, n.body,
-                    n.visibility,
+                    n.visibility, n.role_id,
                     (select coalesce(r.name_i18n ->> $3, r.name_i18n ->> 'it') from role r
                      where r.tenant_id = n.tenant_id and r.id = n.role_id) as role_name,
                     n.pinned, n.author_account_id is not distinct from $2 as mine,
@@ -75,7 +77,7 @@ pub async fn index(
                         select 1 from role_assignment ra where ra.account_id = $2 and ra.role_id = n.role_id
                           and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to))))
              union all
-             select e.id, e.occurred_at, {}, e.type, null, null, null, false, false, null
+             select e.id, e.occurred_at, {}, e.type, null, null, null, null, false, false, null
              from domain_event e
              where (e.subject_table = 'person' and e.subject_id = $1)
                 or (e.subject_table = 'guardianship'
@@ -86,7 +88,7 @@ pub async fn index(
                     -- chi ha fatto il contatto; chi l'ha scritto solo se manca (anonimizzato)
                     coalesce((select p.first_name || ' ' || p.last_name from person p
                               where p.tenant_id = l.tenant_id and p.id = l.by_person_id), {}),
-                    'contact.logged', null, null, null, false, false,
+                    'contact.logged', null, null, null, null, false, false,
                     jsonb_build_object('channel_label',
                         coalesce((select coalesce(i.label_i18n ->> $3, i.label_i18n ->> 'it')
                                   from option_item i join option_list ol on ol.tenant_id = i.tenant_id and ol.id = i.option_list_id

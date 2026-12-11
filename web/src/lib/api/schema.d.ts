@@ -15891,7 +15891,12 @@ export interface components {
             /** @description La nota è dell'account corrente: la può modificare o togliere. */
             mine: boolean;
             pinned: boolean;
-            /** @description Ruolo che vede la nota, per `visibility = role`. */
+            /**
+             * Format: uuid
+             * @description Ruolo che vede la nota, per `visibility = role`.
+             */
+            role_id?: string | null;
+            /** @description Il nome di quel ruolo. */
             role_name?: string | null;
             visibility?: null | components["schemas"]["Visibility"];
         };

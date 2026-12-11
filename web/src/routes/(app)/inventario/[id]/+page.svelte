@@ -12,7 +12,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -232,10 +232,9 @@
 	{/if}
 </PageHeader>
 
-<div class="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
-	<Card.Root>
-		<Card.Header><Card.Title><h2>{m.inventory_data()}</h2></Card.Title></Card.Header>
-		<Card.Content>
+<div class="grid items-start gap-4 lg:grid-cols-3">
+	<div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
+		<PageSection title={m.inventory_data()}>
 			<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
 				{#each facts as [k, v] (k)}
 					<dt class="text-muted-foreground">{k}</dt>
@@ -316,27 +315,10 @@
 					</div>
 				</div>
 			{/if}
-		</Card.Content>
-	</Card.Root>
+		</PageSection>
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.inventory_qr()}</h2></Card.Title>
-			<Card.Description>{m.inventory_qr_hint()}</Card.Description>
-		</Card.Header>
-		<Card.Content class="flex flex-col items-center gap-2">
-			<div class="size-40 rounded-md bg-white p-2 [&_svg]:size-full">
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG del QR generato dal server, senza testo dell'utente -->
-				{@html data.detail.qr_svg}
-			</div>
-			<span class="font-mono">{a.code}</span>
-		</Card.Content>
-	</Card.Root>
-
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.inventory_maintenance()}</h2></Card.Title>
-			<Card.Action>
+		<PageSection title={m.inventory_maintenance()}>
+			{#snippet action()}
 				<Button
 					size="sm"
 					variant="outline"
@@ -353,9 +335,7 @@
 				>
 					{m.inventory_maintenance_add()}
 				</Button>
-			</Card.Action>
-		</Card.Header>
-		<Card.Content>
+			{/snippet}
 			<DataTable
 				rows={data.detail.maintenance}
 				key={(x) => x.id}
@@ -363,14 +343,9 @@
 				columns={maintColumns}
 				empty={{ title: m.inventory_maintenance_none() }}
 			/>
-		</Card.Content>
-	</Card.Root>
+		</PageSection>
 
-	<FilesCard asset={data.detail.asset.id} files={data.files} />
-
-	<Card.Root>
-		<Card.Header><Card.Title><h2>{m.inventory_history()}</h2></Card.Title></Card.Header>
-		<Card.Content>
+		<PageSection title={m.inventory_history()}>
 			<DataTable
 				rows={data.detail.loans}
 				key={(l) => l.id}
@@ -380,8 +355,22 @@
 				menu={loanMenu}
 				empty={{ title: m.inventory_history_none() }}
 			/>
-		</Card.Content>
-	</Card.Root>
+		</PageSection>
+	</div>
+
+	<div class="flex min-w-0 flex-col gap-4">
+		<PageSection title={m.inventory_qr()}>
+			{#snippet description()}{m.inventory_qr_hint()}{/snippet}
+			<div class="flex flex-col items-center gap-2">
+				<div class="size-40 rounded-md bg-white p-2 [&_svg]:size-full">
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG del QR generato dal server, senza testo dell'utente -->
+					{@html data.detail.qr_svg}
+				</div>
+				<span class="font-mono">{a.code}</span>
+			</div>
+		</PageSection>
+		<FilesCard asset={data.detail.asset.id} files={data.files} />
+	</div>
 </div>
 
 <FormDialog bind:open={maintOpen} title={m.inventory_maintenance_add()} onsubmit={saveMaintenance}>

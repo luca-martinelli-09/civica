@@ -147,7 +147,7 @@
 
 <ConfirmDialog bind:confirmation={ask} />
 
-<div class="grid items-start gap-4 xl:grid-cols-2">
+<div class="grid items-stretch gap-4 xl:grid-cols-2">
 	<Card.Root>
 		<Card.Header>
 			<Card.Title><h2>{m.booking_manage_status()}</h2></Card.Title>

@@ -344,7 +344,9 @@ async fn nota_visibile_a_un_ruolo(app: laravel::Application) {
             .as_array()
             .unwrap()
             .iter()
-            .any(|i| i["role_name"] == "Segreteria")
+            .any(|i| i["role_name"] == "Segreteria" && i["role_id"] == segreteria.as_str()),
+        "il ruolo, per modificare la nota: {}",
+        seen.body
     );
     let hidden = call(
         &ctx,
