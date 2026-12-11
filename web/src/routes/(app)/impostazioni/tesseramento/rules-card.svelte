@@ -11,6 +11,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -51,6 +52,7 @@
 	let preview = $state<{ json: string; changes: Schemas['ChangedMember'][] } | null>(null);
 	let saved = $state(false);
 	let error = $state<string | null>(null);
+	let pending = $state<'preview' | 'save' | null>(null);
 	const current = $derived(JSON.stringify(draft));
 	const previewed = $derived(preview?.json === current);
 
@@ -81,6 +83,7 @@
 	async function send(previewOnly: boolean) {
 		error = null;
 		saved = false;
+		pending = previewOnly ? 'preview' : 'save';
 		try {
 			const changes = await api<Schemas['ChangedMember'][]>(
 				`/legal-entities/${entity}/membership-status-rules`,
@@ -100,6 +103,8 @@
 			}
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
+		} finally {
+			pending = null;
 		}
 	}
 
@@ -268,10 +273,14 @@
 		</Alert.Root>
 	{/if}
 	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="outline" disabled={!entity} onclick={() => send(true)}>
+		<Button variant="outline" disabled={!entity || !!pending} onclick={() => send(true)}>
+			{#if pending === 'preview'}<Spinner data-icon="inline-start" />{/if}
 			{m.ms_preview()}
 		</Button>
-		<Button disabled={!previewed} onclick={() => send(false)}>{m.ms_save()}</Button>
+		<Button disabled={!previewed || !!pending} onclick={() => send(false)}>
+			{#if pending === 'save'}<Spinner data-icon="inline-start" />{/if}
+			{m.ms_save()}
+		</Button>
 		{#if !previewed}
 			<span class="text-xs text-muted-foreground">{m.ms_preview_first()}</span>
 		{/if}
