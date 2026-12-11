@@ -23,7 +23,7 @@
 </script>
 
 {#if crumbs}
-	<div class="-mb-2">
+	<div class="-mb-1">
 		<Crumbs items={crumbs} current={current ?? title} />
 	</div>
 {/if}

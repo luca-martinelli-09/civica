@@ -27,7 +27,7 @@
 			<Breadcrumb.Separator class="hidden md:list-item" />
 		{/each}
 		<Breadcrumb.Item class="hidden min-w-0 md:inline-flex">
-			<Breadcrumb.Page class="truncate">{current}</Breadcrumb.Page>
+			<Breadcrumb.Page class="truncate text-muted-foreground">{current}</Breadcrumb.Page>
 		</Breadcrumb.Item>
 	</Breadcrumb.List>
 </Breadcrumb.Root>

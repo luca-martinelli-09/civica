@@ -28,9 +28,9 @@
 </script>
 
 <header
-	class="sticky top-0 z-10 -mb-2 flex flex-wrap items-end justify-between gap-3 border-b bg-background/95 pb-3 backdrop-blur"
+	class="sticky top-0 z-10 flex flex-wrap items-end justify-between gap-3 border-b bg-background/95 pb-4 backdrop-blur"
 >
-	<div class="flex min-w-0 flex-col gap-1.5">
+	<div class="flex min-w-0 flex-col gap-4">
 		<Crumbs items={crumbs} current={name} />
 		<div class="flex min-w-0 items-center gap-4">
 			{#if photoPath}
