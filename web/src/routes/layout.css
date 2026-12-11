@@ -68,7 +68,7 @@
 	--secondary: #3a332b;
 	--secondary-foreground: #ece5d8;
 	--muted: #352f28;
-	--muted-foreground: #b8ad9b;
+	--muted-foreground: #c0b5a3; /* 4.6:1 anche sul campo in una card (input/30 su card) */
 	--accent: #40382f;
 	--accent-foreground: #ece5d8;
 	--destructive: #ff9f96;
