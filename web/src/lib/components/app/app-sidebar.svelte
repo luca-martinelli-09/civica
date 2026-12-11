@@ -185,7 +185,9 @@
 				aria-hidden="true">{orgName.slice(0, 1)}</span
 			>
 			<div class="flex min-w-0 flex-1 flex-col">
-				<span class="truncate text-[15px] leading-tight font-semibold text-primary">{orgName}</span>
+				<span class="truncate text-[15px] leading-tight font-semibold text-primary" title={orgName}
+					>{orgName}</span
+				>
 				<span class="truncate text-xs text-muted-foreground">{m.app_name()}</span>
 			</div>
 			<NotificationBell />
@@ -232,8 +234,12 @@
 									<Avatar.Fallback>{initials}</Avatar.Fallback>
 								</Avatar.Root>
 								<div class="grid flex-1 text-left text-sm leading-tight">
-									<span class="truncate font-medium">{me.first_name} {me.last_name}</span>
-									<span class="truncate text-xs text-muted-foreground">{me.email}</span>
+									<span class="truncate font-medium" title="{me.first_name} {me.last_name}"
+										>{me.first_name} {me.last_name}</span
+									>
+									<span class="truncate text-xs text-muted-foreground" title={me.email}
+										>{me.email}</span
+									>
 								</div>
 								<ChevronsUpDownIcon class="ml-auto" />
 							</Sidebar.MenuButton>

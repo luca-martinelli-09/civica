@@ -51,7 +51,10 @@
 				<PersonAvatar person={subject} size={64} class="shrink-0" />
 			{/if}
 			<div class="flex min-w-0 flex-col gap-2">
-				<h1 class="truncate type-page md:text-[2.25rem]">{name}</h1>
+				<!-- su due righe, poi il nome intero nel title -->
+				<h1 class="line-clamp-2 type-page wrap-break-word md:text-[2.25rem]" title={name}>
+					{name}
+				</h1>
 				{#if chips}
 					<div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">{@render chips()}</div>
 				{/if}
