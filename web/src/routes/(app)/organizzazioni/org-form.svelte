@@ -2,7 +2,9 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
-	import CustomFieldInputs from '#lib/components/app/custom-field-inputs.svelte';
+	import CustomFieldSections, {
+		changedValues
+	} from '#lib/components/party/custom-field-sections.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
 	import type { Crumb } from '#lib/components/app/crumbs.svelte';
@@ -41,44 +43,31 @@
 					address: ''
 				}
 	);
-	const fields = [
-		['kind', m.orgs_kind],
-		['tax_code', m.people_tax_code],
-		['vat_number', m.org_vat_number],
-		['sdi_code', m.orgs_sdi],
-		['pec', m.orgs_pec],
-		['email', m.login_email],
-		['phone', m.person_phone],
-		['address', m.person_street]
-	] as const;
+	type TextKey = 'kind' | 'tax_code' | 'vat_number' | 'sdi_code' | 'pec' | 'email' | 'phone';
+	const field = (key: TextKey, label: () => string, type = 'text') => ({
+		key,
+		label,
+		type
+	});
+	const identity = [
+		field('kind', m.orgs_kind),
+		field('tax_code', m.people_tax_code),
+		field('vat_number', m.org_vat_number),
+		field('sdi_code', m.orgs_sdi)
+	];
+	const contacts = [
+		field('email', m.login_email, 'email'),
+		field('phone', m.person_phone, 'tel'),
+		field('pec', m.orgs_pec, 'email')
+	];
 
-	// i campi personalizzati delle organizzazioni, se l'ente ne ha
-	let groups = $state<Schemas['FieldGroup'][]>([]);
-	let lists = $state<Schemas['OptionList'][]>([]);
+	// i campi personalizzati delle organizzazioni e quelli «per entrambe»
 	// svelte-ignore state_referenced_locally
 	const saved: Record<string, unknown> = { ...(organization?.custom ?? {}) };
 	let custom = $state<Record<string, unknown>>({ ...saved });
-	$effect(() => {
-		Promise.all([
-			api<Schemas['FieldGroup'][]>('/custom-fields?entity=organization'),
-			api<Schemas['OptionList'][]>('/option-lists')
-		])
-			.then(([g, l]) => {
-				groups = g.filter((x) => x.fields.some((f) => f.active));
-				lists = l;
-			})
-			// senza il permesso di leggerli il modulo resta senza campi personalizzati
-			.catch(() => (groups = []));
-	});
 
 	async function save() {
-		/** Solo i campi cambiati; i testi vuoti tolgono il valore. */
-		const changed = Object.fromEntries(
-			Object.entries(custom)
-				.map(([k, v]) => [k, v === '' ? null : v])
-				.filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(saved[k as string] ?? null))
-		);
-		const body = { ...form, custom: changed };
+		const body = { ...form, custom: changedValues(custom, saved) };
 		const id = form.id
 			? (await api(`/organizations/${form.id}`, { method: 'PUT', body }), form.id)
 			: (
@@ -91,6 +80,21 @@
 	}
 </script>
 
+{#snippet inputs(list: typeof identity)}
+	{#each list as { key, label, type } (key)}
+		<Field.Field>
+			<Field.FieldLabel for="org-{key}">{label()}</Field.FieldLabel>
+			<Input
+				id="org-{key}"
+				{type}
+				autocomplete="off"
+				value={form[key] ?? ''}
+				oninput={(e) => (form[key] = e.currentTarget.value)}
+			/>
+		</Field.Field>
+	{/each}
+{/snippet}
+
 <FormPage
 	{title}
 	{crumbs}
@@ -100,30 +104,21 @@
 		: `${resolve('/(app)/anagrafica')}?tipo=organizzazioni`}
 	onsubmit={save}
 >
-	<FormSection title={m.offers_section_general()}>
+	<FormSection title={m.person_section_identity()}>
 		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="org-name">{m.org_name()}</Field.FieldLabel>
-			<Input id="org-name" required bind:value={form.name} />
+			<Input id="org-name" required autocomplete="off" bind:value={form.name} />
 		</Field.Field>
-		{#each fields as [key, label] (key)}
-			<Field.Field>
-				<Field.FieldLabel for="org-{key}">{label()}</Field.FieldLabel>
-				<Input
-					id="org-{key}"
-					value={form[key] ?? ''}
-					oninput={(e) => (form[key] = e.currentTarget.value)}
-				/>
-			</Field.Field>
-		{/each}
+		{@render inputs(identity)}
 	</FormSection>
-	{#each groups as g (g.id)}
-		<FormSection title={g.name} columns={1}>
-			<CustomFieldInputs
-				fields={g.fields.filter((f) => f.active)}
-				{lists}
-				bind:form={custom}
-				prefix="org-cf"
-			/>
-		</FormSection>
-	{/each}
+	<FormSection title={m.person_section_contacts()}>
+		{@render inputs(contacts)}
+	</FormSection>
+	<FormSection title={m.org_address()}>
+		<Field.Field class="md:col-span-2">
+			<Field.FieldLabel for="org-address">{m.person_street()}</Field.FieldLabel>
+			<Input id="org-address" bind:value={form.address} />
+		</Field.Field>
+	</FormSection>
+	<CustomFieldSections entity="organization" bind:form={custom} />
 </FormPage>

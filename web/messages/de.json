@@ -557,8 +557,6 @@
 	"error_sso_no_account": "Kein Konto dieser Körperschaft verwendet diese E-Mail-Adresse. Bitten Sie das Sekretariat um eine Einladung.",
 	"nav_fields": "Felder",
 	"fields_page_description": "Zusätzliche Informationen zu den Personen (Größe, Schwimmniveau, Gesundheitsbogen) und die Listen zur Auswahl.",
-	"fields_title": "Felder der Personen",
-	"fields_description": "In Gruppen zusammengefasst, die in der Karteikarte der Person erscheinen.",
 	"fields_empty": "Keine Feldgruppe.",
 	"fields_new": "Feld hinzufügen",
 	"fields_group_new": "Neue Feldgruppe",
@@ -3400,8 +3398,6 @@
 	"ms_expired": "Abgelaufen",
 	"ledger_supplier_party": "Lieferant im Verzeichnis",
 	"ledger_supplier_party_help": "Wenn der Lieferant bereits eine Person oder Organisation des Vereins ist; sonst den Namen im Feld Lieferant eingeben.",
-	"fields_organization_title": "Felder der Organisationen",
-	"fields_organization_description": "Sie erscheinen in Datenblatt und Formular jeder Organisation: zum Beispiel Mitgliedsnummer, interner Ansprechpartner oder Bereich.",
 	"party_tab_changes": "Änderungsprotokoll",
 	"activity_title": "Änderungsprotokoll",
 	"activity_description": "Wer was wann geändert hat: der Datensatz und die zugehörigen Daten.",
@@ -3845,5 +3841,13 @@
 	"enrollments_enrolled_on": "Anmeldedatum",
 	"enrollments_channel_online": "Online",
 	"enrollments_channel_desk": "Am Schalter",
-	"enrollments_channel_import": "Importiert"
+	"enrollments_channel_import": "Importiert",
+	"fields_party_title": "Felder des Stammdatensatzes",
+	"fields_party_description": "Erscheinen in Datenblatt und Formular von Personen und Organisationen. Jede Gruppe gilt für Personen, Organisationen oder beide; besondere Daten nur für Personen.",
+	"fields_applies_to": "Gilt für",
+	"fields_applies_to_action": "Gilt für…",
+	"fields_applies_person": "Personen",
+	"fields_applies_organization": "Organisationen",
+	"fields_applies_party": "Personen und Organisationen",
+	"fields_applies_special": "Die Gruppe hat Felder mit besonderen Daten: sie gilt nur für Personen."
 }

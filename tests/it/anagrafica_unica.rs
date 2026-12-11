@@ -605,6 +605,23 @@ async fn registro_delle_modifiche_del_soggetto(app: Application) {
     )
     .await;
     assert_eq!(bad.status, 400);
+    // per periodo: nel futuro non c'è niente, da ieri tutto
+    let future = call(
+        "GET",
+        format!("/api/parties/{ada}/activity?from=2999-01-01"),
+        None,
+        admin.clone(),
+    )
+    .await;
+    assert_eq!(future.body["items"], json!([]));
+    let since = call(
+        "GET",
+        format!("/api/parties/{ada}/activity?from=2000-01-01&to=2999-12-31"),
+        None,
+        admin.clone(),
+    )
+    .await;
+    assert!(!since.body["items"].as_array().unwrap().is_empty());
 
     // senza `person.read` niente registro; dall'altro ente il soggetto non esiste
     let senza = crate::soci::limited(&ctx, &admin, "contabile", &["payment.record"]).await;

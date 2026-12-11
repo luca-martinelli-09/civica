@@ -9,7 +9,7 @@ use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::actions::custom_fields::{FieldDef, FieldType, PrivacyClass, db_error, defs_of};
+use crate::actions::custom_fields::{FieldDef, FieldType, PrivacyClass, db_error, defs_of, scope};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, CustomFieldGroupPolicy};
@@ -26,6 +26,8 @@ pub struct FieldGroup {
     pub id: Uuid,
     pub code: String,
     pub name: String,
+    /// A chi vale: `person`, `organization`, `party` (entrambi), `relationship` o `asset`.
+    pub entity: String,
     /// Solo per i beni: il codice della categoria a cui vale il gruppo; assente = tutte.
     pub asset_category: Option<String>,
     pub fields: Vec<FieldDef>,
@@ -35,7 +37,9 @@ pub struct FieldGroup {
 #[derive(utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct EntityQuery {
-    /// `person` (predefinito), `relationship` o `asset`.
+    /// `person` (predefinito), `organization`, `relationship` o `asset`; con `person` e
+    /// `organization` anche i gruppi che valgono per entrambi; `party` = tutti quelli
+    /// dell'anagrafica.
     #[param(nullable)]
     pub entity: Option<String>,
 }
@@ -56,24 +60,26 @@ pub async fn index(
     let category = db::table("asset_category as c")
         .select(["c.code"])
         .filter(col("c.id").eq(col("custom_field_group.asset_category_id")));
-    let groups: Vec<(Uuid, String, String, Option<String>)> = db::table("custom_field_group")
-        .select(["id", "code"])
-        .add_select([models::name_in(locale).alias("name")])
-        .add_select([category.alias("asset_category")])
-        .filter(col("entity").eq(&entity) & col("active").eq(true))
-        .order_by("sort")
-        .order_by("name")
-        .get()
-        .await?;
+    let groups: Vec<(Uuid, String, String, String, Option<String>)> =
+        db::table("custom_field_group")
+            .select(["id", "code", "entity"])
+            .add_select([models::name_in(locale).alias("name")])
+            .add_select([category.alias("asset_category")])
+            .filter(col("entity").is_in(scope(&entity)) & col("active").eq(true))
+            .order_by("sort")
+            .order_by("name")
+            .get()
+            .await?;
     let all = defs_of(locale, &entity).await?;
     Ok(Json(
         groups
             .into_iter()
-            .map(|(id, code, name, asset_category)| FieldGroup {
+            .map(|(id, code, entity, name, asset_category)| FieldGroup {
                 fields: all.iter().filter(|f| f.group_id == id).cloned().collect(),
                 id,
                 code,
                 name,
+                entity,
                 asset_category,
             })
             .collect(),

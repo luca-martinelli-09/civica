@@ -117,7 +117,18 @@ pub(crate) async fn defs(locale: &str) -> Result<Vec<FieldDef>, AppError> {
     defs_of(locale, "person").await
 }
 
-/// I campi di un'entità: `person`, `relationship` (i rapporti con l'ente) o `asset` (i beni).
+/// Le entità dei gruppi che valgono per `entity`: i gruppi `party` valgono per persone e
+/// organizzazioni, e chiedendo `party` si hanno tutti e tre (la scheda dell'anagrafica).
+pub(crate) fn scope(entity: &str) -> Vec<&str> {
+    match entity {
+        "person" | "organization" => vec![entity, "party"],
+        "party" => vec!["person", "organization", "party"],
+        other => vec![other],
+    }
+}
+
+/// I campi di un'entità: `person`, `organization`, `party` (vedi [`scope`]), `relationship` (i
+/// rapporti con l'ente) o `asset` (i beni).
 pub(crate) async fn defs_of(locale: &str, entity: &str) -> Result<Vec<FieldDef>, AppError> {
     // SQL: il query builder non legge il jsonb in un `Vec`
     Ok(crate::sql::query_built(&format!(
@@ -125,11 +136,11 @@ pub(crate) async fn defs_of(locale: &str, entity: &str) -> Result<Vec<FieldDef>,
                 coalesce(d.help_i18n ->> $1, d.help_i18n ->> 'it') as help, d.type, d.option_list_id, d.required,
                 d.privacy_class, d.read_roles, d.active
          from custom_field_def d join custom_field_group g on g.tenant_id = d.tenant_id and g.id = d.group_id
-         where g.entity = $2
+         where g.entity = any($2)
          order by d.sort, d.key"
     ))
     .bind(locale)
-    .bind(entity).all()
+    .bind(scope(entity)).all()
     .await?)
 }
 

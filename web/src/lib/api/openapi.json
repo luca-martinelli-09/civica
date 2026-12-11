@@ -5682,6 +5682,66 @@
         ]
       }
     },
+    "/custom-field-groups/{group}/applies-to": {
+      "put": {
+        "tags": [
+          "structure"
+        ],
+        "summary": "A chi vale un gruppo dell'anagrafica: persone, organizzazioni o entrambe. I dati particolari\nstanno solo sulle persone: un gruppo che ne ha resta delle persone. Permesso `structure.manage`.",
+        "operationId": "custom_field_groups.update",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppliesToInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Salvato"
+          },
+          "400": {
+            "description": "`custom.value_invalid`: entità non ammessa o gruppo con dati particolari",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/custom-fields": {
       "get": {
         "tags": [
@@ -5693,7 +5753,7 @@
           {
             "name": "entity",
             "in": "query",
-            "description": "`person` (predefinito), `relationship` o `asset`.",
+            "description": "`person` (predefinito), `organization`, `relationship` o `asset`; con `person` e\n`organization` anche i gruppi che valgono per entrambi; `party` = tutti quelli\ndell'anagrafica.",
             "required": false,
             "schema": {
               "type": [
@@ -18042,6 +18102,32 @@
                 "null"
               ],
               "format": "int64"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Dal giorno (italiano), compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Fino al giorno (italiano), compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
             }
           }
         ],
@@ -31815,6 +31901,18 @@
           }
         }
       },
+      "AppliesToInput": {
+        "type": "object",
+        "required": [
+          "entity"
+        ],
+        "properties": {
+          "entity": {
+            "type": "string",
+            "description": "`person`, `organization` o `party` (entrambe)."
+          }
+        }
+      },
       "AssetCategory": {
         "type": "object",
         "required": [
@@ -37980,6 +38078,7 @@
           "id",
           "code",
           "name",
+          "entity",
           "fields"
         ],
         "properties": {
@@ -37992,6 +38091,10 @@
           },
           "code": {
             "type": "string"
+          },
+          "entity": {
+            "type": "string",
+            "description": "A chi vale: `person`, `organization`, `party` (entrambi), `relationship` o `asset`."
           },
           "fields": {
             "type": "array",
@@ -38027,7 +38130,7 @@
           },
           "entity": {
             "type": "string",
-            "description": "`person` (predefinito), `organization`, `relationship` o `asset`."
+            "description": "`person` (predefinito), `organization`, `party` (persone e organizzazioni), `relationship`\no `asset`."
           },
           "name": {
             "type": "string"

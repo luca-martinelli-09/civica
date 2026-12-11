@@ -5,7 +5,8 @@ use laravel::str::Uuid;
 use crate::auth::CurrentAccount;
 use crate::permissions::{PERSON_READ, STRUCTURE_MANAGE};
 
-/// Gruppo di campi personalizzati di un'entità (`person`, `relationship`, `asset`).
+/// Gruppo di campi personalizzati di un'entità (`person`, `organization`, `party` = entrambe,
+/// `relationship`, `asset`).
 // i campi (`custom_field_def`) restano in SQL: `read_roles` è un array di testo, che i modelli non hanno
 #[model(table = "custom_field_group")]
 pub struct CustomFieldGroup {
@@ -33,6 +34,10 @@ impl CustomFieldGroupPolicy {
     }
 
     pub async fn create(account: &CurrentAccount) -> laravel::Result<Access> {
+        account.permits(STRUCTURE_MANAGE).await
+    }
+
+    pub async fn update(account: &CurrentAccount) -> laravel::Result<Access> {
         account.permits(STRUCTURE_MANAGE).await
     }
 }

@@ -718,6 +718,7 @@ fn routes_5() -> Api {
         .routes(routes!(custom_fields::index, custom_fields::store))
         .routes(routes!(custom_fields::update))
         .routes(routes!(custom_field_groups::store))
+        .routes(routes!(custom_field_groups::update))
         .routes(routes!(
             person_custom_values::show,
             person_custom_values::update

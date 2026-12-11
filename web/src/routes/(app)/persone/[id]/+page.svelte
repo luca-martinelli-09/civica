@@ -1,11 +1,8 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import * as Empty from '#lib/components/ui/empty/index.js';
-	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import Crumbs from '#lib/components/app/crumbs.svelte';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import FlowerIcon from '@lucide/svelte/icons/flower';
@@ -15,7 +12,6 @@
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { api, ApiError } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
-	import PhotoField from '#lib/components/app/photo-field.svelte';
 	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { page } from '$app/state';
@@ -31,7 +27,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { severityLabel, severityVariant } from '#lib/severity.js';
 	import AccessCard from './access-card.svelte';
-	import CustomFieldsCard from './custom-fields-card.svelte';
+	import CustomFieldsCard from '#lib/components/party/custom-fields-card.svelte';
+	import PartyHeader from '#lib/components/party/party-header.svelte';
+	import PartyTabs, { type PartyTab } from '#lib/components/party/party-tabs.svelte';
 	import DocumentsCard from './documents-card.svelte';
 	import IssuedCard from './issued-card.svelte';
 	import FamilyCard from './family-card.svelte';
@@ -50,7 +48,6 @@
 	import RelationshipsCard from './relationships-card.svelte';
 	import MembershipCard from '#lib/components/party/membership-card.svelte';
 	import DocumentsHistory from '#lib/components/party/documents-history.svelte';
-	import { currentTabInView } from '#lib/tabs.svelte.js';
 	import BookingsCard from './bookings-card.svelte';
 	import PassesCard from './passes-card.svelte';
 	import TasksCard from './tasks-card.svelte';
@@ -110,8 +107,7 @@
 	const customGroups = $derived(data.groups.filter((g) => g.fields.some((f) => f.active)));
 	// ordine fisso: le sezioni senza dati restano, attenuate; spariscono solo i moduli spenti o
 	// non permessi. Accanto al nome quante cose ci sono.
-	type Tab = { id: string; label: string; count?: number };
-	const tabs = $derived<Tab[]>([
+	const tabs = $derived<PartyTab[]>([
 		{ id: 'panoramica', label: m.person_tab_overview() },
 		...(data.membership || data.cards.length > 0
 			? [{ id: 'tesseramento', label: m.person_tab_membership(), count: data.cards.length }]
@@ -181,91 +177,60 @@
 	<title>{p.last_name} {p.first_name} · {m.app_name()}</title>
 </svelte:head>
 
-<header
-	class="sticky top-0 z-10 -mb-2 flex flex-wrap items-end justify-between gap-3 border-b bg-background/95 pb-3 backdrop-blur"
+<PartyHeader
+	crumbs={[{ label: m.nav_parties(), href: `${resolve('/(app)/anagrafica')}${listSearch}` }]}
+	name={`${p.first_name} ${p.last_name}`}
+	subject={p}
+	photoPath={p.deleted_at || p.merged_into_person_id ? undefined : `/persons/${p.id}/photo`}
 >
-	<div class="flex min-w-0 flex-col gap-1.5">
-		<Crumbs
-			items={[{ label: m.nav_parties(), href: `${resolve('/(app)/anagrafica')}${listSearch}` }]}
-			current={`${p.first_name} ${p.last_name}`}
-		/>
-		<div class="flex min-w-0 items-center gap-4">
-			{#if p.deleted_at || p.merged_into_person_id}
-				<PersonAvatar person={p} size={64} class="shrink-0" />
-			{:else}
-				<!-- la foto si cambia dall'avatar della testata -->
-				<Popover.Root>
-					<Popover.Trigger
-						class="shrink-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-						aria-label={m.photo_change()}
-						title={m.photo_change()}
-					>
-						<PersonAvatar person={p} size={64} />
-					</Popover.Trigger>
-					<Popover.Content align="start" class="w-auto">
-						<PhotoField subject={p} path={`/persons/${p.id}/photo`} />
-					</Popover.Content>
-				</Popover.Root>
-			{/if}
-			<div class="flex min-w-0 flex-col gap-2">
-				<h1 class="truncate type-page md:text-[2.25rem]">
-					{p.first_name}
-					{p.last_name}
-				</h1>
-				<div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-					{#if p.birth_date}<Chip tone="muted">{m.person_age({ age: age(p.birth_date) })}</Chip
-						>{/if}
-					{#if p.city}<Chip tone="muted">{p.city}</Chip>{/if}
-					{#if p.account_status === 'active'}<Chip>{m.person_has_account()}</Chip>{/if}
-					{#if p.deleted_at}<Chip tone="danger"><Trash2Icon />{m.person_in_trash()}</Chip>{/if}
-					{#if p.email}<a
-							class="truncate text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-							href="mailto:{p.email}">{p.email}</a
-						>{/if}
-					{#if p.phone}<a
-							class="text-sm text-muted-foreground tabular-nums underline-offset-4 hover:text-foreground hover:underline"
-							href="tel:{p.phone}">{p.phone}</a
-						>{/if}
-				</div>
-			</div>
-		</div>
-	</div>
+	{#snippet chips()}
+		{#if p.birth_date}<Chip tone="muted">{m.person_age({ age: age(p.birth_date) })}</Chip>{/if}
+		{#if p.city}<Chip tone="muted">{p.city}</Chip>{/if}
+		{#if p.account_status === 'active'}<Chip>{m.person_has_account()}</Chip>{/if}
+		{#if p.deleted_at}<Chip tone="danger"><Trash2Icon />{m.person_in_trash()}</Chip>{/if}
+		{#if p.email}<a
+				class="truncate text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+				href="mailto:{p.email}">{p.email}</a
+			>{/if}
+		{#if p.phone}<a
+				class="text-sm text-muted-foreground tabular-nums underline-offset-4 hover:text-foreground hover:underline"
+				href="tel:{p.phone}">{p.phone}</a
+			>{/if}
+	{/snippet}
 	{#if !p.deleted_at && !p.merged_into_person_id}
-		<div class="flex gap-2">
-			<Button variant="outline" href={resolve('/(app)/persone/[id]/modifica', { id: p.id })}>
-				<PencilIcon data-icon="inline-start" />
-				{m.edit()}
-			</Button>
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button {...props} variant="outline" size="icon" aria-label={m.person_more()}>
-							<EllipsisIcon />
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end">
-					<DropdownMenu.Group>
-						<DropdownMenu.Item onSelect={() => goto(resolve('/(app)/persone/doppioni'))}>
-							<CopyIcon />
-							{m.dup_title()}
+		<Button variant="outline" href={resolve('/(app)/persone/[id]/modifica', { id: p.id })}>
+			<PencilIcon data-icon="inline-start" />
+			{m.edit()}
+		</Button>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button {...props} variant="outline" size="icon" aria-label={m.person_more()}>
+						<EllipsisIcon />
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end">
+				<DropdownMenu.Group>
+					<DropdownMenu.Item onSelect={() => goto(resolve('/(app)/persone/doppioni'))}>
+						<CopyIcon />
+						{m.dup_title()}
+					</DropdownMenu.Item>
+					{#if !p.deceased_on}
+						<DropdownMenu.Item onSelect={() => (deceasedOpen = true)}>
+							<FlowerIcon />
+							{m.deceased_record()}
 						</DropdownMenu.Item>
-						{#if !p.deceased_on}
-							<DropdownMenu.Item onSelect={() => (deceasedOpen = true)}>
-								<FlowerIcon />
-								{m.deceased_record()}
-							</DropdownMenu.Item>
-						{/if}
-						<DropdownMenu.Item variant="destructive" onSelect={() => (confirmDelete = true)}>
-							<Trash2Icon />
-							{m.person_trash()}
-						</DropdownMenu.Item>
-					</DropdownMenu.Group>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
-		</div>
+					{/if}
+					<DropdownMenu.Item variant="destructive" onSelect={() => (confirmDelete = true)}>
+						<Trash2Icon />
+						{m.person_trash()}
+					</DropdownMenu.Item>
+				</DropdownMenu.Group>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
 	{/if}
-</header>
+</PartyHeader>
 
 <div class="flex w-full flex-col gap-4 [&_[data-slot=card]]:[--card-spacing:--spacing(4)]">
 	{#if p.merged_into_person_id}
@@ -346,26 +311,7 @@
 		onsubmit={moveToTrash}
 	/>
 
-	<nav
-		aria-label={m.person_tabs()}
-		class="tabs-scroll flex flex-wrap items-center gap-1 border-b pb-2"
-		{@attach currentTabInView}
-	>
-		{#each tabs as t (t.id)}
-			<Button
-				size="sm"
-				variant={tab === t.id ? 'secondary' : 'ghost'}
-				class={['shrink-0', tab !== t.id && 'text-muted-foreground']}
-				href={tabHref(t.id)}
-				aria-current={tab === t.id ? 'page' : undefined}
-				data-sveltekit-reset={false}
-				data-sveltekit-replacestate
-			>
-				{t.label}
-				{#if t.count}<span class="text-xs text-muted-foreground tabular-nums">{t.count}</span>{/if}
-			</Button>
-		{/each}
-	</nav>
+	<PartyTabs {tabs} current={tab} href={tabHref} />
 
 	<div
 		class="grid items-start gap-4 xl:grid-cols-2 {tab === 'panoramica' ? '2xl:grid-cols-3' : ''}"
@@ -517,7 +463,17 @@
 			</div>
 		{:else if tab === 'campi'}
 			{#each customGroups as group (group.id)}
-				<CustomFieldsCard personId={p.id} {group} custom={data.custom} lists={data.lists} />
+				<CustomFieldsCard
+					{group}
+					values={data.custom.values as Record<string, unknown>}
+					hidden={data.custom.hidden}
+					lists={data.lists}
+					save={(values) =>
+						api(`/persons/${p.id}/custom`, {
+							method: 'PUT',
+							body: { values }
+						})}
+				/>
 			{/each}
 		{:else if tab === 'accesso'}
 			<AccessCard person={p} access={data.access} />

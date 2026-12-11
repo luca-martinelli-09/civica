@@ -9,6 +9,9 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import FormSection from '#lib/components/app/form-section.svelte';
 	import FormActions from '#lib/components/app/form-actions.svelte';
+	import CustomFieldSections, {
+		changedValues
+	} from '#lib/components/party/custom-field-sections.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -21,14 +24,20 @@
 	/** Scheda anagrafica, uguale per creazione e modifica: i controlli veri li fa l'API. */
 	let {
 		initial,
+		custom: saved = {},
+		hidden,
 		submitLabel,
 		cancelHref,
 		onsubmit
 	}: {
 		initial?: Partial<Schemas['Person']>;
+		/** I valori dei campi personalizzati e quelli che l'account non legge (`GET /persons/{id}/custom`). */
+		custom?: Record<string, unknown>;
+		hidden?: string[];
 		submitLabel: string;
 		cancelHref: string;
-		onsubmit: (input: PersonInput) => Promise<void>;
+		/** Salva la persona e poi, se ce ne sono, i campi personalizzati cambiati. */
+		onsubmit: (input: PersonInput, custom: Record<string, unknown>) => Promise<void>;
 	} = $props();
 
 	const text = (v: string | null | undefined) => v ?? '';
@@ -50,6 +59,8 @@
 		province: text(initial?.province),
 		country: initial?.country ?? 'IT'
 	});
+	// svelte-ignore state_referenced_locally
+	let custom = $state<Record<string, unknown>>({ ...saved });
 	let pending = $state(false);
 	let dirty = $state(false);
 	let error = $state<string | null>(null);
@@ -102,24 +113,27 @@
 		error = null;
 		try {
 			dirty = false;
-			await onsubmit({
-				first_name: form.first_name,
-				last_name: form.last_name,
-				tax_code: orNull(form.tax_code),
-				birth_date: orNull(form.birth_date),
-				sex: (orNull(form.sex) as Schemas['Sex'] | null) ?? null,
-				birth_place: orNull(form.birth_place),
-				birth_country: orNull(form.birth_country),
-				citizenship: orNull(form.citizenship),
-				email: orNull(form.email),
-				phone: orNull(form.phone),
-				street: orNull(form.street),
-				postal_code: orNull(form.postal_code),
-				city: orNull(form.city),
-				province: orNull(form.province),
-				country: form.country,
-				preferred_locale: initial?.preferred_locale ?? null
-			});
+			await onsubmit(
+				{
+					first_name: form.first_name,
+					last_name: form.last_name,
+					tax_code: orNull(form.tax_code),
+					birth_date: orNull(form.birth_date),
+					sex: (orNull(form.sex) as Schemas['Sex'] | null) ?? null,
+					birth_place: orNull(form.birth_place),
+					birth_country: orNull(form.birth_country),
+					citizenship: orNull(form.citizenship),
+					email: orNull(form.email),
+					phone: orNull(form.phone),
+					street: orNull(form.street),
+					postal_code: orNull(form.postal_code),
+					city: orNull(form.city),
+					province: orNull(form.province),
+					country: form.country,
+					preferred_locale: initial?.preferred_locale ?? null
+				},
+				changedValues(custom, saved)
+			);
 			toast(m.saved());
 		} catch (e) {
 			dirty = true;
@@ -255,6 +269,8 @@
 			</Field.Field>
 		</Field.FieldGroup>
 	</FormSection>
+
+	<CustomFieldSections entity="person" {hidden} bind:form={custom} />
 
 	<FormActions {pending} {submitLabel} {cancelHref} />
 </form>

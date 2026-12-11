@@ -557,8 +557,6 @@
 	"error_sso_no_account": "Nessun account di questo ente usa quell'indirizzo email. Chiedi un invito alla segreteria.",
 	"nav_fields": "Campi",
 	"fields_page_description": "Informazioni in più sulle persone (taglia, livello di nuoto, scheda sanitaria) e gli elenchi da cui scegliere.",
-	"fields_title": "Campi delle persone",
-	"fields_description": "Raggruppati in schede che compaiono nella scheda della persona.",
 	"fields_empty": "Nessun gruppo di campi.",
 	"fields_new": "Aggiungi un campo",
 	"fields_group_new": "Nuovo gruppo di campi",
@@ -3400,8 +3398,6 @@
 	"ms_expired": "Scaduta",
 	"ledger_supplier_party": "Fornitore in anagrafica",
 	"ledger_supplier_party_help": "Se il fornitore è già una persona o un'organizzazione dell'ente; altrimenti scrivi il nome nel campo Fornitore.",
-	"fields_organization_title": "Campi delle organizzazioni",
-	"fields_organization_description": "Compaiono nella scheda e nel modulo di ogni organizzazione: ad esempio numero di affiliazione, referente interno o settore.",
 	"party_tab_changes": "Registro modifiche",
 	"activity_title": "Registro modifiche",
 	"activity_description": "Chi ha cambiato che cosa, e quando: la scheda e i dati collegati.",
@@ -3845,5 +3841,13 @@
 	"enrollments_enrolled_on": "Data d'iscrizione",
 	"enrollments_channel_online": "Online",
 	"enrollments_channel_desk": "In segreteria",
-	"enrollments_channel_import": "Importata"
+	"enrollments_channel_import": "Importata",
+	"fields_party_title": "Campi dell'anagrafica",
+	"fields_party_description": "Compaiono nella scheda e nel modulo di persone e organizzazioni. Ogni gruppo vale per le persone, per le organizzazioni o per entrambe; i dati particolari solo per le persone.",
+	"fields_applies_to": "Si applica a",
+	"fields_applies_to_action": "Si applica a…",
+	"fields_applies_person": "Persone",
+	"fields_applies_organization": "Organizzazioni",
+	"fields_applies_party": "Persone e organizzazioni",
+	"fields_applies_special": "Il gruppo ha campi con dati particolari: vale solo per le persone."
 }

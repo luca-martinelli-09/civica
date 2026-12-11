@@ -1782,6 +1782,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/custom-field-groups/{group}/applies-to": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * A chi vale un gruppo dell'anagrafica: persone, organizzazioni o entrambe. I dati particolari
+         *     stanno solo sulle persone: un gruppo che ne ha resta delle persone. Permesso `structure.manage`.
+         */
+        put: operations["custom_field_groups.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/custom-fields": {
         parameters: {
             query?: never;
@@ -9493,6 +9513,10 @@ export interface components {
              */
             representative_person_id?: string | null;
         };
+        AppliesToInput: {
+            /** @description `person`, `organization` o `party` (entrambe). */
+            entity: string;
+        };
         AssetCategory: {
             active?: boolean;
             code: string;
@@ -11597,6 +11621,8 @@ export interface components {
             /** @description Solo per i beni: il codice della categoria a cui vale il gruppo; assente = tutte. */
             asset_category?: string | null;
             code: string;
+            /** @description A chi vale: `person`, `organization`, `party` (entrambi), `relationship` o `asset`. */
+            entity: string;
             fields: components["schemas"]["FieldDef"][];
             /** Format: uuid */
             id: string;
@@ -11606,7 +11632,10 @@ export interface components {
             /** @description Solo per i beni: il codice della categoria a cui vale il gruppo; assente = tutte. */
             asset_category?: string | null;
             code: string;
-            /** @description `person` (predefinito), `organization`, `relationship` o `asset`. */
+            /**
+             * @description `person` (predefinito), `organization`, `party` (persone e organizzazioni), `relationship`
+             *     o `asset`.
+             */
             entity?: string;
             name: string;
         };
@@ -19967,10 +19996,56 @@ export interface operations {
             };
         };
     };
+    "custom_field_groups.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppliesToInput"];
+            };
+        };
+        responses: {
+            /** @description Salvato */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `custom.value_invalid`: entità non ammessa o gruppo con dati particolari */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "custom_fields.index": {
         parameters: {
             query?: {
-                /** @description `person` (predefinito), `relationship` o `asset`. */
+                /**
+                 * @description `person` (predefinito), `organization`, `relationship` o `asset`; con `person` e
+                 *     `organization` anche i gruppi che valgono per entrambi; `party` = tutti quelli
+                 *     dell'anagrafica.
+                 */
                 entity?: string | null;
             };
             header?: never;
@@ -27621,6 +27696,10 @@ export interface operations {
                 category?: null | components["schemas"]["ActivityCategory"];
                 /** @description Le voci più vecchie di questa (il `next` della pagina prima). */
                 before?: number | null;
+                /** @description Dal giorno (italiano), compreso. */
+                from?: string | null;
+                /** @description Fino al giorno (italiano), compreso. */
+                to?: string | null;
             };
             header?: never;
             path: {

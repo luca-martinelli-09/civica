@@ -1,7 +1,7 @@
 <script lang="ts">
 	import LockIcon from '@lucide/svelte/icons/lock';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
@@ -19,21 +19,26 @@
 		groups,
 		lists,
 		roles,
-		entity = 'person',
+		entity = 'party',
 		categories = []
 	}: {
 		groups: Schemas['FieldGroup'][];
 		lists: Schemas['OptionList'][];
 		roles: Schemas['Role'][];
-		/** `person`, `relationship` o `asset`: i dati particolari stanno solo sulle persone. */
-		entity?: 'person' | 'organization' | 'relationship' | 'asset';
+		/** `party` (persone e organizzazioni), `relationship` o `asset`: i dati particolari stanno solo sulle persone. */
+		entity?: 'party' | 'relationship' | 'asset';
 		/** Per i beni: le categorie a cui si può legare un gruppo. */
 		categories?: Schemas['AssetCategory'][];
 	} = $props();
-	const people = $derived(entity === 'person');
+	type Target = 'person' | 'organization' | 'party';
+	const targets: [Target, () => string][] = [
+		['person', m.fields_applies_person],
+		['organization', m.fields_applies_organization],
+		['party', m.fields_applies_party]
+	];
+	const targetLabel = (t: string) => targets.find(([k]) => k === t)?.[1]() ?? t;
 	const titles = {
-		person: [m.fields_title, m.fields_description],
-		organization: [m.fields_organization_title, m.fields_organization_description],
+		party: [m.fields_party_title, m.fields_party_description],
 		relationship: [m.fields_relationship_title, m.fields_relationship_description],
 		asset: [m.fields_asset_title, m.fields_asset_description]
 	};
@@ -57,19 +62,30 @@
 		['restricted', m.privacy_restricted],
 		['special', m.privacy_special]
 	];
-	const classes = $derived(people ? allClasses : allClasses.filter(([k]) => k !== 'special'));
+	// i dati particolari stanno solo sulle persone: nei gruppi delle sole persone
+	const peopleOnly = (groupId: string) =>
+		entity === 'party' && groups.find((g) => g.id === groupId)?.entity === 'person';
 	// la piattaforma propone "particolare" per i nomi tipici dei dati sanitari (art. 9 GDPR)
 	const SENSITIVE = /allerg|farmac|diet|disabil|patolog|sanitar|medic|salute|intolleran|terapi/i;
 
 	let groupOpen = $state(false);
 	let groupName = $state('');
 	let groupCategory = $state('');
+	let groupTarget = $state<Target>('person');
+	let applies = $state<{ open: boolean; id: string; entity: Target }>({
+		open: false,
+		id: '',
+		entity: 'person'
+	});
 	let open = $state(false);
 	let editing = $state<string | null>(null);
 	let keyTouched = $state(false);
 	let classTouched = $state(false);
 	type Form = Schemas['FieldInput'] & { read_roles: string[] };
 	let form = $state<Form>(blank(''));
+	const classes = $derived(
+		peopleOnly(form.group_id) ? allClasses : allClasses.filter(([k]) => k !== 'special')
+	);
 
 	function blank(group_id: string): Form {
 		return {
@@ -98,7 +114,8 @@
 			form.key = slug(form.label)
 				.replaceAll('-', '_')
 				.replace(/^[0-9_]+/, '');
-		if (people && !classTouched && SENSITIVE.test(form.label)) form.privacy_class = 'special';
+		if (peopleOnly(form.group_id) && !classTouched && SENSITIVE.test(form.label))
+			form.privacy_class = 'special';
 	}
 
 	function toggleRole(key: string, on: boolean) {
@@ -154,15 +171,31 @@
 		{#each groups as group (group.id)}
 			<div class="flex flex-col gap-2">
 				<div class="flex items-center justify-between gap-2">
-					<h3 class="text-sm font-medium text-muted-foreground">
+					<h3 class="flex flex-wrap items-center gap-2 text-sm font-medium text-muted-foreground">
 						{entity === 'asset'
 							? `${group.name} · ${categoryName(group.asset_category)}`
 							: group.name}
+						{#if entity === 'party'}<Badge variant="outline">{targetLabel(group.entity)}</Badge
+							>{/if}
 					</h3>
-					<Button size="sm" variant="outline" onclick={() => edit(group.id)}>
-						<PlusIcon data-icon="inline-start" />
-						{m.fields_new()}
-					</Button>
+					<div class="flex items-center gap-1">
+						<Button size="sm" variant="outline" onclick={() => edit(group.id)}>
+							<PlusIcon data-icon="inline-start" />
+							{m.fields_new()}
+						</Button>
+						{#if entity === 'party'}
+							<RowMenu
+								name={group.name}
+								actions={[
+									{
+										label: m.fields_applies_to_action(),
+										onselect: () =>
+											(applies = { open: true, id: group.id, entity: group.entity as Target })
+									}
+								]}
+							/>
+						{/if}
+					</div>
 				</div>
 				{#if group.fields.length}
 					<DataTable
@@ -183,7 +216,12 @@
 	<Card.Footer>
 		<Button
 			variant="outline"
-			onclick={() => ((groupName = ''), (groupCategory = ''), (groupOpen = true))}
+			onclick={() => (
+				(groupName = ''),
+				(groupCategory = ''),
+				(groupTarget = 'person'),
+				(groupOpen = true)
+			)}
 		>
 			<PlusIcon data-icon="inline-start" />
 			{m.fields_group_new()}
@@ -200,7 +238,7 @@
 			body: {
 				code: slug(groupName),
 				name: groupName,
-				entity,
+				entity: entity === 'party' ? groupTarget : entity,
 				asset_category: groupCategory || null
 			} satisfies Schemas['FieldGroupInput']
 		})}
@@ -216,6 +254,16 @@
 			bind:value={groupName}
 		/>
 	</Field.Field>
+	{#if entity === 'party'}
+		<Field.Field>
+			<Field.FieldLabel for="group-target">{m.fields_applies_to()}</Field.FieldLabel>
+			<Choice
+				id="group-target"
+				items={targets.map(([value, label]) => ({ value, label: label() }))}
+				bind:value={groupTarget}
+			/>
+		</Field.Field>
+	{/if}
 	{#if entity === 'asset'}
 		<Field.Field>
 			<Field.FieldLabel for="asset-group-category">{m.inventory_category()}</Field.FieldLabel>
@@ -230,6 +278,30 @@
 			<Field.FieldDescription>{m.fields_group_category_hint()}</Field.FieldDescription>
 		</Field.Field>
 	{/if}
+</FormDialog>
+
+<FormDialog
+	bind:open={applies.open}
+	title={m.fields_applies_to_action()}
+	onsubmit={() =>
+		api(`/custom-field-groups/${applies.id}/applies-to`, {
+			method: 'PUT',
+			body: { entity: applies.entity }
+		}).catch((e) => {
+			// un gruppo con dati particolari resta delle persone
+			if (e instanceof ApiError && e.code === 'custom.value_invalid')
+				throw new UserError(m.fields_applies_special());
+			throw e;
+		})}
+>
+	<Field.Field>
+		<Field.FieldLabel for="group-applies">{m.fields_applies_to()}</Field.FieldLabel>
+		<Choice
+			id="group-applies"
+			items={targets.map(([value, label]) => ({ value, label: label() }))}
+			bind:value={applies.entity}
+		/>
+	</Field.Field>
 </FormDialog>
 
 <FormDialog bind:open title={editing ? form.label : m.fields_new()} onsubmit={save}>

@@ -3,7 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { defaultRights } from '#lib/components/person/guardian-rights.svelte';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { toast } from '#lib/toast.svelte.js';
 	import FormLayout from '#lib/components/app/form-layout.svelte';
 	import PersonForm from '#lib/components/person/person-form.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -12,8 +13,22 @@
 	const wardOf = page.url.searchParams.get('tutore_di');
 	const guardianOf = page.url.searchParams.get('minore_di');
 
-	async function create(input: Schemas['PersonInput']) {
+	async function create(input: Schemas['PersonInput'], values: Record<string, unknown>) {
 		const person = await api<Schemas['Person']>('/persons', { method: 'POST', body: input });
+		if (Object.keys(values).length > 0) {
+			// la persona c'è già: se i campi personalizzati non si salvano si va alla sua scheda per
+			// ricompilarli, invece di restare qui e crearla due volte
+			try {
+				await api(`/persons/${person.id}/custom`, {
+					method: 'PUT',
+					body: { values }
+				});
+			} catch (e) {
+				toast(e instanceof ApiError ? e.message : m.error_internal());
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- parte da resolve()
+				return goto(`${resolve('/(app)/persone/[id]', { id: person.id })}?sezione=campi`);
+			}
+		}
 		const [guardian_id, ward_id] = wardOf ? [person.id, wardOf] : [guardianOf, person.id];
 		if (guardian_id && ward_id) {
 			await api('/guardianships', {

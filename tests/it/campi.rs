@@ -267,3 +267,110 @@ async fn campi_personalizzati_e_dati_particolari(app: laravel::Application) {
         "i dati particolari non si esportano"
     );
 }
+
+/// Un gruppo dell'anagrafica vale per persone, organizzazioni o entrambe; i dati particolari
+/// restano delle sole persone.
+#[laravel::test]
+async fn gruppi_per_persone_e_organizzazioni(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let admin = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let a = admin.as_str();
+    let ctx = &ctx;
+    let contatti = id(&call(
+        ctx,
+        a,
+        "POST",
+        "/api/custom-field-groups",
+        Some(json!({"code": "contatti", "name": "Contatti", "entity": "party"})),
+    )
+    .await);
+    id(&call(
+        ctx,
+        a,
+        "POST",
+        "/api/custom-fields",
+        Some(json!({"group_id": contatti, "key": "referente",
+        "label": "Referente", "type": "text", "privacy_class": "common", "read_roles": []})),
+    )
+    .await);
+    let special = call(
+        ctx,
+        a,
+        "POST",
+        "/api/custom-fields",
+        Some(json!({"group_id": contatti, "key": "salute",
+        "label": "Salute", "type": "text", "privacy_class": "special", "read_roles": ["admin"]})),
+    )
+    .await;
+    assert_eq!(special.status, StatusCode::BAD_REQUEST, "{}", special.body);
+    let groups = |entity: &'static str| {
+        let path = format!("/api/custom-fields?entity={entity}");
+        async move {
+            let r = call(ctx, a, "GET", &path, None).await;
+            r.body
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|g| g["code"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        }
+    };
+    assert!(
+        groups("organization")
+            .await
+            .contains(&"contatti".to_owned())
+    );
+    assert!(groups("person").await.contains(&"contatti".to_owned()));
+    let org = id(&call(
+        ctx,
+        a,
+        "POST",
+        "/api/organizations",
+        Some(json!({"name": "Bocciofila", "custom": {"referente": "Gino"}})),
+    )
+    .await);
+    let saved = call(ctx, a, "GET", &format!("/api/organizations/{org}"), None).await;
+    assert_eq!(saved.body["custom"]["referente"], "Gino");
+
+    let path = format!("/api/custom-field-groups/{contatti}/applies-to");
+    let r = call(ctx, a, "PUT", &path, Some(json!({"entity": "person"}))).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    assert!(
+        !groups("organization")
+            .await
+            .contains(&"contatti".to_owned())
+    );
+    assert!(groups("party").await.contains(&"contatti".to_owned()));
+    let r = call(ctx, a, "PUT", &path, Some(json!({"entity": "asset"}))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    // un gruppo con dati particolari non passa alle organizzazioni
+    let salute = id(&call(
+        ctx,
+        a,
+        "POST",
+        "/api/custom-field-groups",
+        Some(json!({"code": "salute", "name": "Salute"})),
+    )
+    .await);
+    id(&call(
+        ctx,
+        a,
+        "POST",
+        "/api/custom-fields",
+        Some(json!({"group_id": salute, "key": "allergie",
+        "label": "Allergie", "type": "text", "privacy_class": "special", "read_roles": ["admin"]})),
+    )
+    .await);
+    let r = call(
+        ctx,
+        a,
+        "PUT",
+        &format!("/api/custom-field-groups/{salute}/applies-to"),
+        Some(json!({"entity": "party"})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+}

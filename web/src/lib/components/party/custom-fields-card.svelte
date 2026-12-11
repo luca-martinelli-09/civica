@@ -1,28 +1,33 @@
 <script lang="ts">
 	import LockIcon from '@lucide/svelte/icons/lock';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import { api, type Schemas } from '#lib/api.js';
+	import type { Schemas } from '#lib/api.js';
 	import CustomFieldInputs from '#lib/components/app/custom-field-inputs.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import { changedValues } from '#lib/components/party/custom-field-sections.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { customValue } from '#lib/custom-fields.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type Values = Record<string, unknown>;
+	/** Un gruppo di campi personalizzati nella scheda di una persona o di un'organizzazione. */
 	let {
-		personId,
 		group,
-		custom,
-		lists
+		values,
+		hidden = [],
+		lists,
+		save
 	}: {
-		personId: string;
 		group: Schemas['FieldGroup'];
-		custom: Schemas['CustomValues'];
+		values: Values;
+		/** I campi che l'account non legge. */
+		hidden?: string[];
 		lists: Schemas['OptionList'][];
+		/** Salva solo i campi cambiati (`null` toglie il valore). */
+		save: (changed: Values) => Promise<unknown>;
 	} = $props();
 
-	const values = $derived(custom.values as Values);
 	const fields = $derived(group.fields.filter((f) => f.active));
 	let open = $state(false);
 	let form = $state<Values>({});
@@ -32,23 +37,10 @@
 	function edit() {
 		form = Object.fromEntries(
 			fields
-				.filter((f) => !custom.hidden.includes(f.key))
+				.filter((f) => !hidden.includes(f.key))
 				.map((f) => [f.key, values[f.key] ?? (f.type === 'multi_choice' ? [] : null)])
 		);
 		open = true;
-	}
-
-	/** Solo i campi cambiati; i testi vuoti tolgono il valore. */
-	function save() {
-		const changed = Object.fromEntries(
-			Object.entries(form)
-				.map(([k, v]) => [k, v === '' ? null : v])
-				.filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(values[k as string] ?? null))
-		);
-		return api(`/persons/${personId}/custom`, {
-			method: 'PUT',
-			body: { values: changed } satisfies Schemas['CustomUpdate']
-		});
 	}
 </script>
 
@@ -61,7 +53,7 @@
 			{#each fields as f (f.id)}
 				<dt class="text-muted-foreground">{f.label}</dt>
 				<dd class="whitespace-pre-line">
-					{#if custom.hidden.includes(f.key)}
+					{#if hidden.includes(f.key)}
 						<span class="inline-flex items-center gap-1 text-muted-foreground">
 							<LockIcon class="size-3" />
 							{m.field_hidden()}
@@ -73,7 +65,7 @@
 			{/each}
 		</dl>
 	</Card.Content>
-	{#if fields.some((f) => !custom.hidden.includes(f.key))}
+	{#if fields.some((f) => !hidden.includes(f.key))}
 		<Card.Footer>
 			<Button variant="outline" onclick={edit}>
 				<PencilIcon data-icon="inline-start" />
@@ -83,10 +75,6 @@
 	{/if}
 </Card.Root>
 
-<FormDialog bind:open title={group.name} onsubmit={save}>
-	<CustomFieldInputs
-		fields={fields.filter((f) => !custom.hidden.includes(f.key))}
-		{lists}
-		bind:form
-	/>
+<FormDialog bind:open title={group.name} onsubmit={() => save(changedValues(form, values))}>
+	<CustomFieldInputs fields={fields.filter((f) => !hidden.includes(f.key))} {lists} bind:form />
 </FormDialog>

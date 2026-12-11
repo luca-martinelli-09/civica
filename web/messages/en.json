@@ -557,8 +557,6 @@
 	"error_sso_no_account": "No account of this organisation uses that email address. Ask the office for an invitation.",
 	"nav_fields": "Fields",
 	"fields_page_description": "Extra information about people (size, swimming level, medical sheet) and the lists to choose from.",
-	"fields_title": "People fields",
-	"fields_description": "Grouped in cards shown on the person's record.",
 	"fields_empty": "No field groups.",
 	"fields_new": "Add a field",
 	"fields_group_new": "New field group",
@@ -3400,8 +3398,6 @@
 	"ms_expired": "Expired",
 	"ledger_supplier_party": "Supplier in the registry",
 	"ledger_supplier_party_help": "If the supplier is already a person or organisation of yours; otherwise type the name in the Supplier field.",
-	"fields_organization_title": "Organisation fields",
-	"fields_organization_description": "They appear on each organisation's record and form: for example affiliation number, internal contact or sector.",
 	"party_tab_changes": "Change log",
 	"activity_title": "Change log",
 	"activity_description": "Who changed what, and when: the record and its related data.",
@@ -3845,5 +3841,13 @@
 	"enrollments_enrolled_on": "Enrollment date",
 	"enrollments_channel_online": "Online",
 	"enrollments_channel_desk": "At the desk",
-	"enrollments_channel_import": "Imported"
+	"enrollments_channel_import": "Imported",
+	"fields_party_title": "Registry fields",
+	"fields_party_description": "Shown on the page and form of people and organisations. Each group applies to people, organisations or both; special-category data only to people.",
+	"fields_applies_to": "Applies to",
+	"fields_applies_to_action": "Applies to…",
+	"fields_applies_person": "People",
+	"fields_applies_organization": "Organisations",
+	"fields_applies_party": "People and organisations",
+	"fields_applies_special": "The group has special-category fields: it can only apply to people."
 }

@@ -126,6 +126,12 @@ pub struct ActivityQuery {
     /// Le voci più vecchie di questa (il `next` della pagina prima).
     #[param(nullable)]
     pub before: Option<i64>,
+    /// Dal giorno (italiano), compreso.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub from: Option<laravel::time::civil::Date>,
+    /// Fino al giorno (italiano), compreso.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub to: Option<laravel::time::civil::Date>,
 }
 
 /// Un campo cambiato. Per le creazioni c'è solo `after`, per le eliminazioni solo `before`.
@@ -232,6 +238,8 @@ pub async fn index(
          where l.entity = any ($2)
            and l.action in ('create', 'update', 'delete', 'restore', 'merge', 'undo', 'purge')
            and ($3::bigint is null or l.id < $3)
+           and ($5::date is null or ((l.at at time zone 'UTC') at time zone 'Europe/Rome')::date >= $5)
+           and ($6::date is null or ((l.at at time zone 'UTC') at time zone 'Europe/Rome')::date <= $6)
            and ((l.entity in ('person', 'organization') and l.entity_id = $1)
                 or (l.entity, l.entity_id) in (select entity, id from owned))
          order by l.id desc
@@ -241,6 +249,8 @@ pub async fn index(
     .bind(&entities)
     .bind(query.before)
     .bind(PAGE + 1)
+    .bind(query.from.map(crate::support::time::to_naive))
+    .bind(query.to.map(crate::support::time::to_naive))
     .all()
     .await?;
 

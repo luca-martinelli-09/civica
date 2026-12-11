@@ -1,5 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import { cleared, type FilterField } from '#lib/filters.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -14,8 +19,7 @@
 	let { party }: { party: string } = $props();
 
 	type Category = Schemas['ActivityCategory'];
-	const categories: [Category | null, () => string][] = [
-		[null, m.activity_cat_all],
+	const categories: [Category, () => string][] = [
 		['registry', m.activity_cat_registry],
 		['membership', m.activity_cat_membership],
 		['payments', m.activity_cat_payments],
@@ -23,8 +27,26 @@
 		['documents', m.activity_cat_documents],
 		['activities', m.activity_cat_activities]
 	];
+	// filtri nell'indirizzo, come in ogni lista; `sezione` è della scheda e non si tocca
+	const quick: FilterField = {
+		key: 'categoria',
+		label: m.activity_filter(),
+		kind: 'select',
+		options: categories.map(([value, label]) => ({ value, label: label() }))
+	};
+	const fields: FilterField[] = [
+		{ key: 'periodo', label: m.ledger_period(), kind: 'date-range', params: ['dal', 'al'] }
+	];
+	const category = $derived(page.url.searchParams.get('categoria') ?? '');
+	const from = $derived(page.url.searchParams.get('dal') ?? '');
+	const to = $derived(page.url.searchParams.get('al') ?? '');
+	const filtered = $derived(!!(category || from || to));
+	function clearFilters() {
+		const q = cleared(page.url.searchParams, fields, ['categoria']);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+		goto(`${page.url.pathname}?${q}`, { reset: false });
+	}
 
-	let category = $state<Category | null>(null);
 	let items = $state<Schemas['ActivityEntry'][]>([]);
 	let next = $state<number | null>(null);
 	let loading = $state(false);
@@ -35,6 +57,8 @@
 		error = null;
 		const query = [
 			category && `category=${category}`,
+			from && `from=${from}`,
+			to && `to=${to}`,
 			more && next !== null && `before=${next}`
 		].filter(Boolean);
 		try {
@@ -51,7 +75,7 @@
 	}
 
 	$effect(() => {
-		void [party, category];
+		void [party, category, from, to];
 		untrack(() => load());
 	});
 
@@ -120,21 +144,10 @@
 		<Card.Description>{m.activity_description()}</Card.Description>
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-4">
-		<div role="group" aria-label={m.activity_filter()} class="tabs-scroll flex flex-wrap gap-1">
-			{#each categories as [value, label] (value ?? 'all')}
-				<Button
-					size="sm"
-					variant={category === value ? 'secondary' : 'ghost'}
-					aria-pressed={category === value}
-					onclick={() => (category = value)}
-				>
-					{label()}
-				</Button>
-			{/each}
-		</div>
+		<FilterBar {fields} {quick} search={false} views={false} />
 		{#if error}<ErrorAlert message={error} />{/if}
-		{#if items.length === 0 && !loading}
-			<p class="text-sm text-muted-foreground">{m.activity_empty()}</p>
+		{#if items.length === 0 && !loading && !error}
+			<EmptyState title={m.activity_empty()} {filtered} onclear={clearFilters} />
 		{/if}
 		{#each days as day (day.key)}
 			<section class="flex flex-col gap-2">

@@ -1,0 +1,62 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import Crumbs, { type Crumb } from '#lib/components/app/crumbs.svelte';
+	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
+	import PhotoField from '#lib/components/app/photo-field.svelte';
+	import * as Popover from '#lib/components/ui/popover/index.js';
+	import { m } from '#lib/paraglide/messages.js';
+
+	/** La testata della scheda di una persona o di un'organizzazione: foto, nome, etichette e azioni. */
+	let {
+		crumbs,
+		name,
+		subject,
+		photoPath,
+		chips,
+		children
+	}: {
+		crumbs: Crumb[];
+		name: string;
+		subject: { first_name?: string; last_name?: string; name?: string; photo_url?: string | null };
+		/** Dove si carica la foto; senza, la foto non si cambia (cestino, fusione). */
+		photoPath?: string;
+		/** Età, comune, tipo, recapiti… sotto il nome. */
+		chips?: Snippet;
+		/** Le azioni a destra: Modifica e il menu ⋯. */
+		children?: Snippet;
+	} = $props();
+</script>
+
+<header
+	class="sticky top-0 z-10 -mb-2 flex flex-wrap items-end justify-between gap-3 border-b bg-background/95 pb-3 backdrop-blur"
+>
+	<div class="flex min-w-0 flex-col gap-1.5">
+		<Crumbs items={crumbs} current={name} />
+		<div class="flex min-w-0 items-center gap-4">
+			{#if photoPath}
+				<!-- la foto si cambia dall'avatar della testata -->
+				<Popover.Root>
+					<Popover.Trigger
+						class="shrink-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+						aria-label={m.photo_change()}
+						title={m.photo_change()}
+					>
+						<PersonAvatar person={subject} size={64} />
+					</Popover.Trigger>
+					<Popover.Content align="start" class="w-auto">
+						<PhotoField {subject} path={photoPath} />
+					</Popover.Content>
+				</Popover.Root>
+			{:else}
+				<PersonAvatar person={subject} size={64} class="shrink-0" />
+			{/if}
+			<div class="flex min-w-0 flex-col gap-2">
+				<h1 class="truncate type-page md:text-[2.25rem]">{name}</h1>
+				{#if chips}
+					<div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">{@render chips()}</div>
+				{/if}
+			</div>
+		</div>
+	</div>
+	{#if children}<div class="flex gap-2">{@render children()}</div>{/if}
+</header>
