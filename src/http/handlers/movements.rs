@@ -23,7 +23,10 @@ use crate::support::time::to_naive;
 /// Excel per il commercialista (il file ha sempre tutti i filtrati, senza pagine). Permesso
 /// `ledger.manage`.
 #[utoipa::path(get, path = "/movements", tag = "ledger", params(MovementQuery, PageQuery), security(("session" = [])),
-    responses((status = 200, body = MovementPage)))]
+    responses((status = 200, description = "La pagina in JSON; con `format` il file di tutti i filtrati",
+               content((MovementPage = "application/json"), (Vec<u8> = "application/octet-stream"))),
+              (status = 400, body = ErrorBody, description = "`request.invalid`: un filtro o un ordine che non si legge"),
+              (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]
 pub async fn index(
     state: Inject<AppState>,
     current: CurrentAccount,

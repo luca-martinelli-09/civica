@@ -58,6 +58,7 @@ pub struct PersonQuery {
 /// Elenco delle persone. Permesso `person.read`.
 #[utoipa::path(get, path = "/persons", tag = "persons", params(PersonQuery, PartyFilters, PageQuery), security(("session" = [])),
     responses((status = 200, body = Page<PersonRow>),
+              (status = 400, body = ErrorBody, description = "`request.invalid`: un filtro o un ordine che non si legge"),
               (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn index(
     current: CurrentAccount,

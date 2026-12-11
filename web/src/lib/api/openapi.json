@@ -17013,11 +17013,41 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "La pagina in JSON; con `format` il file di tutti i filtrati",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MovementPage"
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro o un ordine che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`pdf.unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -20790,6 +20820,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro o un ordine che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -23145,6 +23185,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Page_PersonRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro o un ordine che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }

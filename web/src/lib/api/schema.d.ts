@@ -27531,12 +27531,32 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description La pagina in JSON; con `format` il file di tutti i filtrati */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["MovementPage"];
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description `request.invalid`: un filtro o un ordine che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `pdf.unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -29801,6 +29821,15 @@ export interface operations {
                     "application/json": components["schemas"]["Page_Organization"];
                 };
             };
+            /** @description `request.invalid`: un filtro o un ordine che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     "organizations.store": {
@@ -31057,6 +31086,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_PersonRow"];
+                };
+            };
+            /** @description `request.invalid`: un filtro o un ordine che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description `auth.forbidden` */

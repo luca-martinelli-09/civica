@@ -59,7 +59,8 @@ pub struct OrganizationQuery {
 
 /// Organizzazioni dell'ente, cercate per nome o codice fiscale. Permesso `person.read`.
 #[utoipa::path(get, path = "/organizations", tag = "persons", params(OrganizationQuery, PartyFilters, PageQuery),
-    security(("session" = [])), responses((status = 200, body = Page<Organization>)))]
+    security(("session" = [])), responses((status = 200, body = Page<Organization>),
+              (status = 400, body = ErrorBody, description = "`request.invalid`: un filtro o un ordine che non si legge")))]
 pub async fn index(
     current: CurrentAccount,
     Query(q): Query<OrganizationQuery>,
