@@ -25,7 +25,7 @@
 </script>
 
 <div
-	class="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-t-xl border-t bg-background/95 px-1 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+	class="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-t-xl bg-background/95 px-1 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80"
 >
 	{#if extra}<div class="flex items-center gap-2">{@render extra()}</div>{/if}
 	<div class="ml-auto flex items-center gap-2">

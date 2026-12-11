@@ -264,7 +264,7 @@
 					</Field.Field>
 				</Field.FieldGroup>
 			</Card.Content>
-			<Card.Footer class="justify-end border-t">
+			<Card.Footer class="justify-end">
 				<Button disabled={busy} onclick={save}>
 					{#if busy}<Spinner data-icon="inline-start" />{/if}
 					{m.booking_manage_save()}

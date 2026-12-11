@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { setContext, type Snippet } from 'svelte';
+	import { setContext, untrack, type Snippet } from 'svelte';
 	import Chip from '#lib/components/app/chip.svelte';
 	import { cn } from '#lib/utils.js';
 
@@ -7,6 +7,8 @@
 	 * Una sezione della pagina: una card bianca con l'intestazione (titolo, conteggio, descrizione e
 	 * l'azione a destra) e il contenuto sotto. È il contenitore di ogni blocco di dati nelle schede,
 	 * nelle pagine di dettaglio e nelle dashboard; lo sfondo beige resta solo alla pagina.
+	 * Con `bare` la sezione è una tabella: stessa intestazione, niente card intorno (la tabella ha
+	 * già il suo bordo e il suo fondo).
 	 */
 	let {
 		title,
@@ -14,6 +16,7 @@
 		description,
 		action,
 		children,
+		bare = false,
 		class: className
 	}: {
 		title: string;
@@ -21,17 +24,22 @@
 		description?: Snippet;
 		action?: Snippet;
 		children?: Snippet;
+		bare?: boolean;
 		class?: string;
 	} = $props();
 
 	// dentro una card gli stati vuoti sono compatti (EmptyState lo legge)
-	setContext('in-card', true);
+	setContext(
+		'in-card',
+		untrack(() => !bare)
+	);
 </script>
 
 <section
 	data-slot="page-section"
 	class={cn(
-		'flex min-w-0 flex-col gap-4 rounded-xl bg-card p-5 text-card-foreground ring-1 ring-foreground/10 md:p-6',
+		'flex min-w-0 flex-col gap-4',
+		!bare && 'rounded-xl bg-card p-5 text-card-foreground ring-1 ring-foreground/10 md:p-6',
 		className
 	)}
 >
@@ -45,5 +53,7 @@
 		</div>
 		{#if action}<div class="flex shrink-0 items-center gap-2">{@render action()}</div>{/if}
 	</header>
-	{#if children}<div class="flex min-w-0 flex-col gap-5">{@render children()}</div>{/if}
+	{#if children}<div class={cn('flex min-w-0 flex-col', bare ? 'gap-3' : 'gap-5')}>
+			{@render children()}
+		</div>{/if}
 </section>

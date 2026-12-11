@@ -52,7 +52,7 @@
 		});
 </script>
 
-<div class="flex flex-wrap gap-2 border-t px-4 py-3">
+<div class="flex flex-wrap gap-2 px-4 py-3">
 	<Button variant="outline" size="sm" onclick={openChild}>
 		<UserPlusIcon data-icon="inline-start" />
 		{m.family_portal_add_child()}

@@ -120,6 +120,7 @@
 
 	/** Primo clic crescente, secondo decrescente, terzo torna all'ordine di partenza. */
 	function sortOn(c: Column<T>) {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- copia usata una volta per l'indirizzo
 		const next = new URLSearchParams(page.url.search);
 		const value = sortKey !== c.sort ? c.sort! : desc ? '' : `-${c.sort}`;
 		if (value && value !== defaultSort) next.set(sortParam, value);
@@ -127,6 +128,7 @@
 		else next.delete(sortParam);
 		next.delete('pagina');
 		const q = next.toString();
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina corrente
 		goto(`${page.url.pathname}${q ? `?${q}` : ''}`, { reset: false, replace: true });
 	}
 	const ariaSort = (c: Column<T>) =>

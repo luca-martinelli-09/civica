@@ -13,6 +13,10 @@ export type FilterField = {
 	/** Il parametro dell'indirizzo (per gli intervalli, la radice se `params` manca). */
 	key: string;
 	label: string;
+	/** L'icona Lucide del campo nel pannello del filtro. */
+	icon?: import('svelte').Component;
+	/** Il gruppo del campo nel pannello (es. Anagrafica, Pagamenti), quando i campi sono tanti. */
+	group?: string;
 	kind: 'select' | 'multi' | 'date-range' | 'amount-range' | 'bool';
 	options?: FilterOption[];
 	/** Gli intervalli usano due parametri: per esempio `['dal', 'al']`. */
