@@ -5,14 +5,14 @@ use crate::sql::Fetch as _;
 use laravel::http::{Created, Json};
 use laravel::prelude::{Authorizable as _, Params};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::actions::enrollments::{EnrollInput, EnrollOutcome, enroll};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
-use crate::http::handlers::enrollments::MONEY;
+use crate::http::handlers::enrollments::{FLAGS, LESSON, MONEY};
 use crate::models::EnrollmentPolicy;
 
 /// Iscrive una persona allo sportello. Permesso `enrollment.write`.
@@ -59,6 +59,21 @@ pub struct Enrollment {
     pub open_cents: i64,
     /// Almeno una rata scaduta e non pagata.
     pub overdue: bool,
+    /// Chi insegna: l'insegnante assegnato, o quelli degli orari dell'offerta.
+    pub teacher_ids: Vec<Uuid>,
+    pub teacher_name: Option<String>,
+    /// Giorni della settimana delle lezioni (1 = lunedì).
+    pub weekdays: Vec<i32>,
+    /// Prima lezione dell'assegnazione in corso, in ora locale, con durata e ripetizione.
+    pub lesson_at: Option<NaiveDateTime>,
+    pub lesson_minutes: Option<i32>,
+    pub lesson_rrule: Option<String>,
+    pub minor: bool,
+    /// Socio in regola di almeno un'entità.
+    pub member: bool,
+    pub city: Option<String>,
+    /// Cosa manca: `certificate`, `consents`, `kit`, `signature`.
+    pub missing: Vec<String>,
 }
 
 /// Iscrizioni di un'offerta: prima chi ha il posto, poi la lista d'attesa in ordine.
@@ -71,7 +86,7 @@ pub async fn index(
 ) -> laravel::Result<Json<Vec<Enrollment>>> {
     let offer = offer.id;
     current.authorize(EnrollmentPolicy::view_any, ()).await?;
-    // SQL: dovuto e pagato dalla sottoquery laterale, add-on e scelte come array (`array`, `array_agg`) di sottoquery correlate
+    // SQL: dovuto, insegnante e mancanze dalle sottoquery laterali, add-on e scelte come array (`array`, `array_agg`) di sottoquery correlate
     let rows = crate::sql::query_built(&format!(
         "select e.id, e.person_id, p.first_name, p.last_name, e.status, e.channel, e.participant_category,
                 e.created_at, e.waitlisted_at, e.place_offered_until,
@@ -86,9 +101,13 @@ pub async fn index(
                           where x.enrollment_id = e.id and x.removed_at is null), '{{}}') as choices,
                 array(select x.offer_option_choice_id from enrollment_option x
                       where x.enrollment_id = e.id and x.removed_at is null) as choice_ids,
-                m.due_cents, m.paid_cents, m.open_cents, m.overdue
+                m.due_cents, m.paid_cents, m.open_cents, m.overdue,
+                t.teacher_ids, t.teacher_name, t.weekdays, t.lesson_at, t.lesson_minutes, t.lesson_rrule,
+                f.minor, f.member, p.city, f.missing
          from enrollment e join person p on p.tenant_id = e.tenant_id and p.id = e.person_id
          left join lateral ({MONEY}) m on true
+         left join lateral ({LESSON}) t on true
+         left join lateral ({FLAGS}) f on true
          where e.offer_id = $1
          order by e.status = 'waitlisted', e.status in ('withdrawn', 'rejected', 'transferred'),
                   e.waitlisted_at, p.last_name, p.first_name"

@@ -322,7 +322,10 @@ fn hide_private_note(
 
 /// Al posto degli id di `REFERENCES`, il nome di ciò a cui puntano (tipo di tessera, stagione,
 /// persona…); un id che non si trova più, o fuori dalla portata, resta com'è.
-async fn name_references(items: &mut [ActivityEntry], locale: &str) -> laravel::Result<()> {
+pub(crate) async fn name_references(
+    items: &mut [ActivityEntry],
+    locale: &str,
+) -> laravel::Result<()> {
     let ids: Vec<Uuid> = items
         .iter()
         .flat_map(|e| &e.changes)
@@ -372,13 +375,13 @@ async fn name_references(items: &mut [ActivityEntry], locale: &str) -> laravel::
 }
 
 /// Etichetta e riservatezza dei campi personalizzati, per chiave.
-struct CustomLabel {
+pub(crate) struct CustomLabel {
     key: String,
     label: String,
     masked: bool,
 }
 
-async fn custom_labels(locale: &str) -> laravel::Result<Vec<CustomLabel>> {
+pub(crate) async fn custom_labels(locale: &str) -> laravel::Result<Vec<CustomLabel>> {
     let rows: Vec<(String, String, bool)> = crate::sql::query(
         "select key, coalesce(label_i18n ->> $1, label_i18n ->> 'it', key), privacy_class <> 'common'
          from custom_field_def",
@@ -393,7 +396,7 @@ async fn custom_labels(locale: &str) -> laravel::Result<Vec<CustomLabel>> {
 }
 
 /// I campi cambiati, nell'ordine delle colonne; i campi personalizzati uno per uno.
-fn changes(
+pub(crate) fn changes(
     before: Option<Map<String, Value>>,
     after: Option<Map<String, Value>>,
     labels: &[CustomLabel],

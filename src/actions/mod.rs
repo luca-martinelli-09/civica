@@ -46,6 +46,7 @@ pub mod odata;
 pub mod offer_types;
 pub mod offers;
 pub mod parties;
+pub mod party_filters;
 pub mod passes;
 pub mod passkeys;
 pub mod payments;

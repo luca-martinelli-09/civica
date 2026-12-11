@@ -5,12 +5,13 @@ use std::collections::HashMap;
 
 use crate::http::Query;
 use laravel::db;
-use laravel::http::Json;
+use laravel::http::{Json, StatusCode};
 use laravel::prelude::Authorizable;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::actions::media::{self, Collection};
+use crate::actions::party_filters::{PartyFilters, conditions};
 use crate::actions::persons::like_escape;
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
@@ -57,19 +58,33 @@ pub struct PartyQuery {
     /// Solo persone o solo organizzazioni; assente = tutti.
     #[param(nullable)]
     pub kind: Option<PartyKind>,
+    /// `name` (predefinito) o `-name` per l'ordine inverso.
+    #[param(nullable)]
+    pub sort: Option<String>,
 }
 
 /// Anagrafica unica: persone (non archiviate, non nel cestino, non unite) e organizzazioni, per
 /// nome. Permesso `person.read`; le persone fuori dalla portata dell'operatore non compaiono.
-#[utoipa::path(get, path = "/parties", tag = "persons", params(PartyQuery, PageQuery), security(("session" = [])),
+#[utoipa::path(get, path = "/parties", tag = "persons", params(PartyQuery, PartyFilters, PageQuery), security(("session" = [])),
     responses((status = 200, body = Page<PartyRow>),
               (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn index(
     current: CurrentAccount,
     Query(query): Query<PartyQuery>,
+    Query(filters): Query<PartyFilters>,
     Query(page): Query<PageQuery>,
 ) -> laravel::Result<Json<Page<PartyRow>>> {
     current.authorize(PersonPolicy::view_any, ()).await?;
+    let desc = match query.sort.as_deref() {
+        None | Some("name") => false,
+        Some("-name") => true,
+        Some(_) => {
+            return Err(laravel::abort_with(
+                StatusCode::BAD_REQUEST,
+                "request.invalid",
+            ));
+        }
+    };
     let mut found = models::Party::query()
         .filter(models::Party::archived_at.is_null() & models::Party::deleted_at.is_null())
         .filter(db::raw!(
@@ -88,9 +103,13 @@ pub async fn index(
                 | models::Party::phone.contains(word),
         );
     }
+    for c in conditions(&current, &filters).await? {
+        found = found.filter(c);
+    }
     let total = found.count().await?;
+    let name = db::raw!("lower(display_name)");
     let rows = found
-        .order_by(db::raw!("lower(display_name)").asc())
+        .order_by(if desc { name.desc() } else { name.asc() })
         .order_by(models::Party::id.asc())
         .limit(page.per_page().into())
         .offset(u64::try_from(page.offset()).unwrap_or_default())
@@ -129,4 +148,24 @@ pub async fn index(
 async fn photos(rows: &[models::Party]) -> laravel::Result<HashMap<Uuid, Uuid>> {
     let ids: Vec<Uuid> = rows.iter().map(|p| p.id).collect();
     media::latest_ids(Collection::PartyPhoto, &ids).await
+}
+
+/// I comuni di residenza delle persone, per il filtro dell'anagrafica: quelli scritti, senza
+/// badare alle maiuscole, dal più frequente. Permesso `person.read`.
+#[utoipa::path(get, path = "/parties/cities", tag = "persons", security(("session" = [])),
+    responses((status = 200, body = Vec<String>),
+              (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
+pub async fn cities(current: CurrentAccount) -> laravel::Result<Json<Vec<String>>> {
+    current.authorize(PersonPolicy::view_any, ()).await?;
+    // SQL: raggruppa su un'espressione
+    use crate::sql::Fetch;
+    let rows: Vec<(String,)> = crate::sql::query(
+        "select min(trim(city)) from person
+          where deleted_at is null and merged_into_person_id is null and archived_at is null
+            and coalesce(trim(city), '') <> ''
+          group by lower(trim(city)) order by count(*) desc, min(trim(city)) limit 500",
+    )
+    .all()
+    .await?;
+    Ok(Json(rows.into_iter().map(|(c,)| c).collect()))
 }

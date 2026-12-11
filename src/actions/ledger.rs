@@ -25,19 +25,21 @@ const MOVEMENTS: &str = "with mv as (
     select 'payment' as source, p.id as source_id, p.legal_entity_id, p.received_on as day, p.method,
            p.amount_cents, false as transfer, p.cash_account_id as account_id, p.id as payment_id,
            coalesce(pp.first_name || ' ' || pp.last_name, po.name) as counterpart,
-           coalesce(p.note, '') as description, null::text as section_name, p.payer_person_id as person_id
+           coalesce(p.note, '') as description, null::text as section_name, p.payer_person_id as person_id,
+           coalesce(p.payer_person_id, p.payer_organization_id) as party_id
     from payment p
     left join person pp on pp.tenant_id = p.tenant_id and pp.id = p.payer_person_id
     left join organization po on po.tenant_id = p.tenant_id and po.id = p.payer_organization_id
     where p.status = 'succeeded' and p.method <> 'credit'
     union all
     select 'payment_fee', p.id, p.legal_entity_id, p.received_on, p.method, -p.fee_cents, false, p.cash_account_id, p.id,
-           null, '', null, null
+           null, '', null, null, null
     from payment p where p.status = 'succeeded' and p.fee_cents > 0 and p.method <> 'credit'
     union all
     select 'refund', r.id, p.legal_entity_id, r.refunded_on,
            case r.method when 'provider' then p.method else r.method end, -r.amount_cents, false, null, p.id,
-           coalesce(pp.first_name || ' ' || pp.last_name, po.name), r.reason, null, p.payer_person_id
+           coalesce(pp.first_name || ' ' || pp.last_name, po.name), r.reason, null, p.payer_person_id,
+           coalesce(p.payer_person_id, p.payer_organization_id)
     from refund r join payment p on p.tenant_id = r.tenant_id and p.id = r.payment_id
     left join person pp on pp.tenant_id = p.tenant_id and pp.id = p.payer_person_id
     left join organization po on po.tenant_id = p.tenant_id and po.id = p.payer_organization_id
@@ -46,7 +48,7 @@ const MOVEMENTS: &str = "with mv as (
     select 'compensation', c.id, b.legal_entity_id, b.execution_date, 'bank_transfer', -c.amount_cents, false, null, null,
            cp.first_name || ' ' || cp.last_name,
            'compenso ' || to_char(c.period_start, 'DD/MM/YYYY') || ' – ' || to_char(c.period_end, 'DD/MM/YYYY'),
-           coalesce(u.name_i18n ->> $1, u.name_i18n ->> 'it'), g.person_id
+           coalesce(u.name_i18n ->> $1, u.name_i18n ->> 'it'), g.person_id, g.person_id
     from compensation c
     join payout_batch b on b.tenant_id = c.tenant_id and b.id = c.payout_batch_id
     join engagement g on g.tenant_id = c.tenant_id and g.id = c.engagement_id
@@ -55,35 +57,35 @@ const MOVEMENTS: &str = "with mv as (
     where c.amount_cents > 0
     union all
     select 'expense_claim', x.id, x.legal_entity_id, b.execution_date, 'bank_transfer', -x.amount_cents, false, null, null,
-           xp.first_name || ' ' || xp.last_name, 'rimborso spese: ' || x.description, null, x.person_id
+           xp.first_name || ' ' || xp.last_name, 'rimborso spese: ' || x.description, null, x.person_id, x.person_id
     from expense_claim x
     join payout_batch b on b.tenant_id = x.tenant_id and b.id = x.payout_batch_id
     join person xp on xp.tenant_id = x.tenant_id and xp.id = x.person_id
     union all
     select 'expense', e.id, a.legal_entity_id, e.paid_on, null, -e.amount_cents, false, e.cash_account_id, null,
-           coalesce(o.display_name, e.supplier), e.description, null, null
+           coalesce(o.display_name, e.supplier), e.description, null, null, e.party_id
     from expense e join cash_account a on a.tenant_id = e.tenant_id and a.id = e.cash_account_id
     left join party o on o.tenant_id = e.tenant_id and o.id = e.party_id
     union all
     select 'cash_entry', n.id, a.legal_entity_id, n.entry_date, null, n.amount_cents, false, n.cash_account_id, null,
-           null, n.description, null, null
+           null, n.description, null, null, null
     from cash_entry n join cash_account a on a.tenant_id = n.tenant_id and a.id = n.cash_account_id
     union all
     select 'cash_transfer', t.id, a.legal_entity_id, t.transferred_on, null, -t.amount_cents, true, t.from_cash_account_id, null,
-           d.name, coalesce(t.note, ''), null, null
+           d.name, coalesce(t.note, ''), null, null, null
     from cash_transfer t
     join cash_account a on a.tenant_id = t.tenant_id and a.id = t.from_cash_account_id
     join cash_account d on d.tenant_id = t.tenant_id and d.id = t.to_cash_account_id
     union all
     select 'cash_transfer', t.id, d.legal_entity_id, t.transferred_on, null, t.amount_cents, true, t.to_cash_account_id, null,
-           a.name, coalesce(t.note, ''), null, null
+           a.name, coalesce(t.note, ''), null, null, null
     from cash_transfer t
     join cash_account a on a.tenant_id = t.tenant_id and a.id = t.from_cash_account_id
     join cash_account d on d.tenant_id = t.tenant_id and d.id = t.to_cash_account_id
 
 )
 select m.source, m.source_id, m.legal_entity_id, ca.id as cash_account_id, ca.name as cash_account_name, m.day, m.method,
-       m.amount_cents, m.transfer, m.counterpart, m.person_id, m.description,
+       m.amount_cents, m.transfer, m.counterpart, m.person_id, m.party_id, m.description,
        pn.nature, coalesce(m.section_name, pn.sections) as sections,
        cc.id as cost_center_id, cc.name as cost_center_name,
        coalesce(tg.tags, '{}') as tags, coalesce(tg.tag_ids, '{}') as tag_ids, tg.report_lines
@@ -95,10 +97,12 @@ left join lateral (
     order by a.id = m.account_id desc, a.active desc, a.id limit 1) ca on true
 left join lateral (
     select string_agg(distinct coalesce(n.name_i18n ->> $1, n.name_i18n ->> 'it'), ', ') as nature,
-           string_agg(distinct coalesce(s.name_i18n ->> $1, s.name_i18n ->> 'it'), ', ') as sections
+           string_agg(distinct coalesce(s.name_i18n ->> $1, s.name_i18n ->> 'it'), ', ') as sections,
+           array_agg(distinct rc.code) filter (where rc.code is not null) as category_codes
     from payment_allocation pa
     join installment i on i.tenant_id = pa.tenant_id and i.id = pa.installment_id
     join charge c on c.tenant_id = i.tenant_id and c.id = i.charge_id
+    left join revenue_category rc on rc.tenant_id = c.tenant_id and rc.id = c.revenue_category_id
     left join platform.revenue_nature n on n.code = c.revenue_nature_code
     left join section s on s.tenant_id = c.tenant_id and s.id = c.section_id
     where pa.payment_id = m.payment_id) pn on m.payment_id is not null
@@ -131,6 +135,8 @@ pub struct Movement {
     pub counterpart: Option<String>,
     /// La persona dietro il movimento (chi paga, chi riceve il compenso), per aprirne la scheda.
     pub person_id: Option<Uuid>,
+    /// Il soggetto dietro il movimento (persona od organizzazione), per filtrare.
+    pub party_id: Option<Uuid>,
     pub description: String,
     /// Natura dell'entrata, dagli addebiti pagati.
     pub nature: Option<String>,
@@ -171,16 +177,90 @@ pub struct MovementQuery {
     /// Solo il movimento con questo id d'origine (con `source`, per aprirne il dettaglio).
     #[param(nullable)]
     pub source_id: Option<Uuid>,
+    /// `in` entrate, `out` uscite, `transfer` giroconti.
+    #[param(nullable)]
+    pub direction: Option<String>,
+    /// Solo i movimenti di questo soggetto (persona od organizzazione).
+    #[param(nullable)]
+    pub party_id: Option<Uuid>,
+    /// Solo gli incassi di addebiti con questa voce d'entrata (`RevenueCategory.code`).
+    #[param(nullable)]
+    pub category: Option<String>,
+    /// Importo minimo in centesimi, entrate e uscite insieme (valore assoluto).
+    #[param(nullable)]
+    pub amount_min: Option<i64>,
+    /// Importo massimo in centesimi (valore assoluto).
+    #[param(nullable)]
+    pub amount_max: Option<i64>,
+    /// Abbinati (o no) a una riga dell'estratto conto.
+    #[param(nullable)]
+    pub matched: Option<bool>,
+    /// Incassi con (o senza) ricevuta o fattura.
+    #[param(nullable)]
+    pub has_document: Option<bool>,
+    /// `date` (predefinito), `subject`, `description`, `account`, `amount` (in valore assoluto);
+    /// `-` davanti per l'ordine inverso.
+    #[param(nullable)]
+    pub sort: Option<String>,
     /// `csv`, `xlsx` o `pdf`; senza, JSON.
     #[param(nullable, value_type = Option<String>)]
     pub format: Option<FileFormat>,
+}
+
+/// L'`order by` di un elenco da `?sort=` (`campo` o `-campo`) fra quelli ammessi, con `tie` in
+/// fondo per un ordine stabile. Un ordine che non c'è è un 400, come ogni valore che non si legge.
+pub(crate) fn order_by(
+    sort: Option<&str>,
+    default: &str,
+    allowed: &[(&str, &str)],
+    tie: &str,
+) -> laravel::Result<String> {
+    let sort = sort.filter(|s| !s.is_empty()).unwrap_or(default);
+    let (name, dir) = match sort.strip_prefix('-') {
+        Some(name) => (name, "desc"),
+        None => (sort, "asc"),
+    };
+    let expr = allowed
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, e)| *e)
+        .ok_or_else(|| {
+            laravel::abort_with(axum::http::StatusCode::BAD_REQUEST, "request.invalid")
+        })?;
+    Ok(format!("{expr} {dir} nulls last, {tie}"))
+}
+
+/// Un valore fuori dall'elenco ammesso è un 400, come quelli che non si leggono.
+pub(crate) fn one_of(value: Option<&str>, allowed: &[&str]) -> laravel::Result<()> {
+    match value {
+        Some(v) if !v.is_empty() && !allowed.contains(&v) => Err(laravel::abort_with(
+            axum::http::StatusCode::BAD_REQUEST,
+            "request.invalid",
+        )),
+        _ => Ok(()),
+    }
 }
 
 pub(crate) async fn movements_of(
     locale: &str,
     q: &MovementQuery,
 ) -> laravel::Result<Vec<Movement>> {
-    // SQL: CTE di tutte le origini dei movimenti, coi filtri sugli array dei tag
+    one_of(q.direction.as_deref(), &["in", "out", "transfer"])?;
+    let order = order_by(
+        q.sort.as_deref(),
+        "date",
+        &[
+            ("date", "m.day"),
+            ("subject", "lower(m.counterpart)"),
+            ("description", "lower(m.description)"),
+            ("account", "lower(ca.name)"),
+            // come il filtro: l'importo in valore assoluto, entrate e uscite insieme
+            ("amount", "abs(m.amount_cents)"),
+        ],
+        "m.day, m.source, m.source_id, m.amount_cents",
+    )?;
+    // SQL: CTE di tutte le origini dei movimenti, coi filtri sugli array dei tag; l'ordine viene
+    // dall'elenco ammesso di `order_by`, mai dalla richiesta
     crate::sql::query_built(&format!(
         "{MOVEMENTS}
          where m.day >= coalesce($2, '-infinity'::date) and m.day <= coalesce($3, 'infinity'::date)
@@ -192,7 +272,23 @@ pub(crate) async fn movements_of(
            and ($9::text is null or concat_ws(' ', m.counterpart, m.description) ilike '%' || $9 || '%')
            and ($10::text is null or m.method = $10)
            and ($11::uuid is null or m.source_id = $11)
-         order by m.day, m.source, m.source_id, m.amount_cents"
+           and ($12::text is null or case $12 when 'transfer' then m.transfer
+                                              when 'in' then not m.transfer and m.amount_cents > 0
+                                              else not m.transfer and m.amount_cents < 0 end)
+           and ($13::uuid is null or m.party_id = $13)
+           and ($14::text is null or $14 = any(pn.category_codes))
+           and ($15::bigint is null or abs(m.amount_cents) >= $15)
+           and ($16::bigint is null or abs(m.amount_cents) <= $16)
+           and ($17::bool is null or $17 = exists (
+                 select 1 from bank_transaction b
+                 where (m.source = 'payment' and b.payment_id = m.source_id)
+                    or (m.source = 'expense' and b.expense_id = m.source_id)
+                    or (m.source = 'cash_entry' and b.cash_entry_id = m.source_id)
+                    or (m.source = 'cash_transfer' and b.cash_transfer_id = m.source_id)))
+           and ($18::bool is null or $18 = (m.source = 'payment' and exists (
+                 select 1 from fiscal_document d
+                 where d.payment_id = m.source_id and d.kind <> 'credit_note')))
+         order by {order}"
     ))
     .bind(locale)
     .bind(q.from.map(to_naive))
@@ -205,6 +301,13 @@ pub(crate) async fn movements_of(
     .bind(q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()))
     .bind(q.method.as_deref().filter(|m| !m.is_empty()))
     .bind(q.source_id)
+    .bind(q.direction.as_deref().filter(|d| !d.is_empty()))
+    .bind(q.party_id)
+    .bind(q.category.as_deref().filter(|c| !c.is_empty()))
+    .bind(q.amount_min)
+    .bind(q.amount_max)
+    .bind(q.matched)
+    .bind(q.has_document)
     .all()
     .await
 }

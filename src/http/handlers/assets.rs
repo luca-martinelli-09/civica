@@ -83,6 +83,19 @@ pub struct AssetQuery {
     /// Solo i beni con la revisione entro 30 giorni o già passata.
     #[serde(default)]
     pub due: bool,
+    #[param(nullable)]
+    pub condition: Option<String>,
+    #[param(nullable)]
+    pub section_id: Option<Uuid>,
+    /// Consegnati (o no) a qualcuno.
+    #[param(nullable)]
+    pub on_loan: Option<bool>,
+    /// Dismessi (o no).
+    #[param(nullable)]
+    pub disposed: Option<bool>,
+    /// `code` (predefinito), `name`, `location`, `status`, `holder`; `-` davanti per l'inverso.
+    #[param(nullable)]
+    pub sort: Option<String>,
 }
 
 /// I beni singoli, con chi li ha in consegna. Permesso `person.read`.
@@ -93,7 +106,23 @@ pub async fn index(
     Query(q): Query<AssetQuery>,
 ) -> laravel::Result<Json<Vec<AssetRow>>> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
-    // SQL: la revisione dall'ultima manutenzione (sottoquery ordinata) e le date del contratto
+    let order = crate::actions::ledger::order_by(
+        q.sort.as_deref(),
+        "code",
+        &[
+            ("code", "a.code"),
+            ("name", "lower(a.name)"),
+            ("location", "lower(a.location)"),
+            ("status", "a.status"),
+            (
+                "holder",
+                "lower(coalesce(p.last_name || ' ' || p.first_name, o.name))",
+            ),
+        ],
+        "a.code, a.id",
+    )?;
+    // SQL: la revisione dall'ultima manutenzione (sottoquery ordinata) e le date del contratto;
+    // l'ordine viene dall'elenco ammesso di `order_by`
     let rows = crate::sql::query_built(&format!(
         "{ASSETS} where ($2::text is null or a.code ilike '%' || $2 || '%' or a.name ilike '%' || $2 || '%'
                           or a.serial_number ilike '%' || $2 || '%')
@@ -101,7 +130,11 @@ pub async fn index(
                     and ($5::text is null or a.status = $5)
                     and (not $6 or (a.disposed_on is null
                          and (select m.next_due from asset_maintenance m where m.asset_id = a.id order by m.done_on desc, m.id desc limit 1) <= (now() at time zone 'Europe/Rome')::date + 30))
-         order by a.code"
+                    and ($7::text is null or a.condition = $7)
+                    and ($8::uuid is null or a.section_id = $8)
+                    and ($9::bool is null or $9 = (l.id is not null))
+                    and ($10::bool is null or $10 = (a.disposed_on is not null))
+         order by {order}"
     ))
     .bind(&current.tenant.default_locale)
     .bind(
@@ -113,7 +146,12 @@ pub async fn index(
     .bind(q.location.as_deref().filter(|s| !s.is_empty()))
     .bind(q.category.as_deref().filter(|s| !s.is_empty()))
     .bind(q.status.as_deref().filter(|s| !s.is_empty()))
-    .bind(q.due).all()
+    .bind(q.due)
+    .bind(q.condition.as_deref().filter(|s| !s.is_empty()))
+    .bind(q.section_id)
+    .bind(q.on_loan)
+    .bind(q.disposed)
+    .all()
     .await?;
     let visible = custom_fields::visible_values(&current, ENTITY).await?;
     Ok(Json(

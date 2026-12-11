@@ -72,6 +72,7 @@ pub mod engagement_compensations;
 pub mod engagement_letters;
 pub mod engagements;
 pub mod enrollment_acceptances;
+pub mod enrollment_activity;
 pub mod enrollment_approvals;
 pub mod enrollment_assignments;
 pub mod enrollment_choices;

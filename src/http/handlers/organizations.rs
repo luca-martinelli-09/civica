@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::actions::custom_fields;
 use crate::actions::media::{self, Collection};
+use crate::actions::party_filters::{PartyFilters, conditions};
 use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::http::handlers::person_relations::{RelationSaved, trim};
@@ -52,14 +53,18 @@ pub struct OrganizationQuery {
 }
 
 /// Organizzazioni dell'ente, cercate per nome o codice fiscale. Permesso `person.read`.
-#[utoipa::path(get, path = "/organizations", tag = "persons", params(OrganizationQuery),
+#[utoipa::path(get, path = "/organizations", tag = "persons", params(OrganizationQuery, PartyFilters),
     security(("session" = [])), responses((status = 200, body = Vec<Organization>)))]
 pub async fn index(
     current: CurrentAccount,
     Query(q): Query<OrganizationQuery>,
+    Query(filters): Query<PartyFilters>,
 ) -> laravel::Result<Json<Vec<Organization>>> {
     current.authorize(OrganizationPolicy::view_any, ()).await?;
     let mut found = models::Organization::query();
+    for c in conditions(&current, &filters).await? {
+        found = found.filter(c);
+    }
     for word in q.q.as_deref().unwrap_or_default().split_whitespace() {
         found = found.filter(
             models::Organization::name.contains(word)

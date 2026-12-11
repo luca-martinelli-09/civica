@@ -1,0 +1,241 @@
+//! I filtri dell'anagrafica, gli stessi per `/parties`, `/persons` e `/organizations`: ogni filtro
+//! è una condizione `id in (…)` sul soggetto, così vale per la tabella di ognuno dei tre elenchi.
+//! I valori sono sempre parametri; la RLS fa il resto.
+
+use laravel::db::{self, Condition, Raw};
+use laravel::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::actions::custom_fields::{FieldType, PrivacyClass, defs_of, readable};
+use crate::auth::CurrentAccount;
+
+#[derive(
+    Clone, Copy, PartialEq, Eq, Serialize, Deserialize, laravel::prelude::Enum, utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum AgeGroup {
+    Minor,
+    Adult,
+}
+
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PartyFilters {
+    /// Solo i soci (un rapporto non cessato) o, con `false`, solo chi non lo è.
+    #[param(nullable)]
+    pub member: Option<bool>,
+    /// Lo stato del socio (codice), fra i rapporti non cessati.
+    #[param(nullable)]
+    pub member_status: Option<String>,
+    /// La categoria del socio, fra i rapporti non cessati.
+    #[param(nullable)]
+    pub member_category: Option<String>,
+    /// Minorenni o maggiorenni oggi (solo persone con la data di nascita).
+    #[param(nullable, inline)]
+    pub age: Option<AgeGroup>,
+    /// Il comune di residenza (solo persone), senza badare alle maiuscole.
+    #[param(nullable)]
+    pub city: Option<String>,
+    /// Iscritti a questa attività (iscrizioni non ritirate, trasferite o rifiutate).
+    #[param(nullable)]
+    pub offer: Option<Uuid>,
+    /// Con almeno una rata ancora da pagare (`false`: nessuna).
+    #[param(nullable)]
+    pub balance_due: Option<bool>,
+    /// Con l'ultimo consenso di questo tipo (codice del tipo) dato.
+    #[param(nullable)]
+    pub consent_given: Option<String>,
+    /// Senza un consenso dato di questo tipo (codice del tipo).
+    #[param(nullable)]
+    pub consent_missing: Option<String>,
+    /// Nel gruppo stabile, oggi.
+    #[param(nullable)]
+    pub group: Option<Uuid>,
+    /// Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti
+    /// devono valere). Solo i campi che l'account può leggere, niente dati particolari.
+    #[param(nullable)]
+    pub custom: Option<String>,
+    /// Inserito dal giorno (italiano), compreso.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub created_from: Option<laravel::time::civil::Date>,
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub created_to: Option<laravel::time::civil::Date>,
+    /// Modificato dal giorno (italiano), compreso: dal registro delle modifiche.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub changed_from: Option<laravel::time::civil::Date>,
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub changed_to: Option<laravel::time::civil::Date>,
+    /// Senza email (`false`: con l'email).
+    #[param(nullable)]
+    pub without_email: Option<bool>,
+    /// Senza telefono (`false`: con il telefono).
+    #[param(nullable)]
+    pub without_phone: Option<bool>,
+}
+
+/// Un valore che non si usa (un campo personalizzato che non c'è o non si legge) è un 400 come
+/// gli altri valori illeggibili della query.
+fn invalid() -> laravel::Error {
+    laravel::abort_with(StatusCode::BAD_REQUEST, "request.invalid")
+}
+
+/// La condizione `id in (…)` com'è, o negata (le sottoquery non danno mai `null`).
+fn within(yes: bool, cond: Raw) -> Condition {
+    if yes { cond.into() } else { !cond }
+}
+
+/// Le condizioni da aggiungere alla query dell'elenco, sulla colonna `id` del soggetto.
+pub async fn conditions(
+    current: &CurrentAccount,
+    f: &PartyFilters,
+) -> laravel::Result<Vec<Condition>> {
+    let mut out: Vec<Condition> = vec![];
+    if let Some(yes) = f.member {
+        out.push(within(
+            yes,
+            db::raw!("id in (select m.party_id from membership m where m.ended_on is null)"),
+        ));
+    }
+    if let Some(code) = &f.member_status {
+        out.push(db::raw!(
+            "id in (select m.party_id from membership m where m.ended_on is null and m.status_code = {code})"
+        ).into());
+    }
+    if let Some(cat) = &f.member_category {
+        out.push(db::raw!(
+            "id in (select m.party_id from membership m where m.ended_on is null and m.category = {cat})"
+        ).into());
+    }
+    if let Some(age) = f.age {
+        // il giorno italiano di oggi: chi compie 18 anni oggi è maggiorenne
+        out.push(Condition::from(match age {
+            AgeGroup::Minor => db::raw!(
+                "id in (select p.id from person p where p.birth_date > ((now() at time zone 'Europe/Rome')::date - interval '18 years'))"
+            ),
+            AgeGroup::Adult => db::raw!(
+                "id in (select p.id from person p where p.birth_date <= ((now() at time zone 'Europe/Rome')::date - interval '18 years'))"
+            ),
+        }));
+    }
+    if let Some(city) = f.city.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+        out.push(
+            db::raw!("id in (select p.id from person p where lower(p.city) = lower({city}))")
+                .into(),
+        );
+    }
+    if let Some(offer) = f.offer {
+        out.push(
+            db::raw!(
+                "id in (select e.person_id from enrollment e where e.offer_id = {offer}
+                    and e.status not in ('withdrawn', 'transferred', 'rejected'))"
+            )
+            .into(),
+        );
+    }
+    if let Some(yes) = f.balance_due {
+        out.push(within(
+            yes,
+            db::raw!(
+                "id in (select coalesce(c.person_id, c.organization_id) from installment_status s
+                 join installment i on i.tenant_id = s.tenant_id and i.id = s.id and i.cancelled_at is null
+                 join charge c on c.tenant_id = s.tenant_id and c.id = s.charge_id
+                 where s.open_cents > 0 and coalesce(c.person_id, c.organization_id) is not null)"
+            ),
+        ));
+    }
+    // l'ultimo consenso di ogni persona per il tipo, su qualunque versione dell'informativa
+    let given = |kind: &String| {
+        db::raw!(
+            "id in (select x.person_id from (select distinct on (c.person_id) c.person_id, c.granted
+               from consent c join notice n on n.tenant_id = c.tenant_id and n.id = c.notice_id
+              where n.kind = {kind} order by c.person_id, c.recorded_at desc) x where x.granted)"
+        )
+    };
+    if let Some(kind) = &f.consent_given {
+        out.push(within(true, given(kind)));
+    }
+    if let Some(kind) = &f.consent_missing {
+        // le organizzazioni non danno consensi: restano fuori
+        out.push(db::raw!("id in (select p.id from person p)").into());
+        out.push(within(false, given(kind)));
+    }
+    if let Some(group) = f.group {
+        out.push(db::raw!(
+            "id in (select g.person_id from standing_group_membership g where g.standing_group_id = {group}
+                    and g.valid_from <= (now() at time zone 'Europe/Rome')::date
+                    and (g.valid_to is null or g.valid_to >= (now() at time zone 'Europe/Rome')::date))"
+        ).into());
+    }
+    if let Some(custom) = f.custom.as_deref().filter(|c| !c.is_empty()) {
+        for want in custom_values(current, custom).await? {
+            out.push(
+                db::raw!(
+                    "id in (select p.id from person p where p.custom @> {want}::jsonb
+                        union all select o.id from organization o where o.custom @> {want}::jsonb)"
+                )
+                .into(),
+            );
+        }
+    }
+    if f.created_from.is_some() || f.created_to.is_some() {
+        let (from, to) = (f.created_from, f.created_to);
+        out.push(db::raw!(
+            "id in (select pa.id from party pa
+                    where ({from}::date is null or ((pa.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date >= {from}::date)
+                      and ({to}::date is null or ((pa.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date <= {to}::date))"
+        ).into());
+    }
+    if f.changed_from.is_some() || f.changed_to.is_some() {
+        let (from, to) = (f.changed_from, f.changed_to);
+        out.push(db::raw!(
+            "id in (select a.entity_id from audit_log a
+                    where a.entity in ('person', 'organization') and a.action in ('create', 'update')
+                      and ({from}::date is null or ((a.at at time zone 'UTC') at time zone 'Europe/Rome')::date >= {from}::date)
+                      and ({to}::date is null or ((a.at at time zone 'UTC') at time zone 'Europe/Rome')::date <= {to}::date))"
+        ).into());
+    }
+    if let Some(yes) = f.without_email {
+        out.push(within(
+            yes,
+            db::raw!("id in (select pa.id from party pa where coalesce(pa.email, '') = '')"),
+        ));
+    }
+    if let Some(yes) = f.without_phone {
+        out.push(within(
+            yes,
+            db::raw!("id in (select pa.id from party pa where coalesce(pa.phone, '') = '')"),
+        ));
+    }
+    Ok(out)
+}
+
+/// Da `chiave:valore,…` ai valori jsonb da cercare in `custom`, solo per i campi a scelta o sì/no
+/// che l'account legge.
+async fn custom_values(current: &CurrentAccount, custom: &str) -> laravel::Result<Vec<Value>> {
+    let all = defs_of(&current.tenant.default_locale, "party").await?;
+    let fields = readable(current, all).await?;
+    custom
+        .split(',')
+        .map(|pair| {
+            let (key, value) = pair.split_once(':').ok_or_else(invalid)?;
+            let f = fields
+                .iter()
+                .find(|f| f.key == key && f.privacy_class != PrivacyClass::Special)
+                .ok_or_else(invalid)?;
+            let v = match f.field_type {
+                FieldType::Choice => json!(value),
+                FieldType::MultiChoice => json!([value]),
+                FieldType::Boolean => match value {
+                    "true" => json!(true),
+                    "false" => json!(false),
+                    _ => return Err(invalid()),
+                },
+                _ => return Err(invalid()),
+            };
+            Ok(json!({ key: v }))
+        })
+        .collect()
+}

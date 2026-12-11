@@ -2302,6 +2302,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/enrollments/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** I valori dei filtri delle iscrizioni: insegnanti, categorie e comuni. Permesso `person.read`. */
+        get: operations["enrollments.facets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enrollments/{enrollment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Un'iscrizione con ciò che la riguarda: offerta, insegnante, scelte, requisiti, kit,
+         *     sospensioni, presenze e addebiti. Permesso `person.read`.
+         */
+        get: operations["enrollments.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enrollments/{enrollment}/acceptance": {
         parameters: {
             query?: never;
@@ -2316,6 +2353,23 @@ export interface paths {
          *     Permesso `enrollment.write`.
          */
         post: operations["enrollment_acceptances.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/enrollments/{enrollment}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Registro delle modifiche di un'iscrizione, le ultime 200 voci. Permesso `person.read`. */
+        get: operations["enrollment_activity.index"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5416,6 +5470,26 @@ export interface paths {
          *     nome. Permesso `person.read`; le persone fuori dalla portata dell'operatore non compaiono.
          */
         get: operations["parties.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/parties/cities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * I comuni di residenza delle persone, per il filtro dell'anagrafica: quelli scritti, senza
+         *     badare alle maiuscole, dal più frequente. Permesso `person.read`.
+         */
+        get: operations["parties.cities"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9916,6 +9990,14 @@ export interface components {
             /** Format: uuid */
             staff_person_id: string;
         };
+        /** @description Le presenze registrate per uno stato del registro. */
+        AttendanceCount: {
+            /** Format: int64 */
+            count: number;
+            /** @description L'etichetta dello stato nel tipo di offerta, se c'è. */
+            label?: string | null;
+            status: string;
+        };
         AttendanceInput: {
             note?: string | null;
             /** Format: uuid */
@@ -10713,6 +10795,18 @@ export interface components {
             /** @description Tutte le scelte dell'iscrizione dopo la modifica. */
             choices: string[];
         };
+        /** @description Una scelta in corso, con l'opzione a cui appartiene. */
+        ChosenChoice: {
+            choice: string;
+            /** Format: uuid */
+            id: string;
+            option: string;
+            /**
+             * Format: int64
+             * @description Supplemento (o riduzione) della scelta.
+             */
+            price_cents: number;
+        };
         ClaimDecision: {
             approve: boolean;
             /** @description Obbligatorio per respingere. */
@@ -11446,6 +11540,7 @@ export interface components {
             choice_ids: string[];
             /** @description Etichette delle scelte. */
             choices: string[];
+            city?: string | null;
             /** Format: date-time */
             created_at: string;
             /**
@@ -11457,6 +11552,19 @@ export interface components {
             /** Format: uuid */
             id: string;
             last_name: string;
+            /**
+             * Format: date-time
+             * @description Prima lezione dell'assegnazione in corso, in ora locale, con durata e ripetizione.
+             */
+            lesson_at?: string | null;
+            /** Format: int32 */
+            lesson_minutes?: number | null;
+            lesson_rrule?: string | null;
+            /** @description Socio in regola di almeno un'entità. */
+            member: boolean;
+            minor: boolean;
+            /** @description Cosa manca: `certificate`, `consents`, `kit`, `signature`. */
+            missing: string[];
             /** Format: int64 */
             open_cents: number;
             /** @description Almeno una rata scaduta e non pagata. */
@@ -11472,18 +11580,83 @@ export interface components {
              */
             place_offered_until?: string | null;
             status: string;
+            /** @description Chi insegna: l'insegnante assegnato, o quelli degli orari dell'offerta. */
+            teacher_ids: string[];
+            teacher_name?: string | null;
             /** Format: date-time */
             waitlisted_at?: string | null;
+            /** @description Giorni della settimana delle lezioni (1 = lunedì). */
+            weekdays: number[];
+        };
+        EnrollmentDetail: {
+            addons: components["schemas"]["EnrollmentRef"][];
+            attendance: components["schemas"]["AttendanceCount"][];
+            /** @description Gli addebiti dell'iscrizione (anche annullati), da mostrare con i pagamenti della persona. */
+            charge_ids: string[];
+            choices: components["schemas"]["ChosenChoice"][];
+            enrollment: components["schemas"]["EnrollmentRow"];
+            facts: components["schemas"]["EnrollmentFacts"];
+            /** @description Le categorie del kit ancora da consegnare. */
+            kit_missing: string[];
+            parent?: null | components["schemas"]["EnrollmentRef"];
+            requirements: components["schemas"]["RequirementCheck"][];
+            suspensions: components["schemas"]["EnrollmentSuspensionRow"][];
+            transferred_from?: null | components["schemas"]["EnrollmentRef"];
+        };
+        /** @description I valori che i filtri delle iscrizioni propongono, presi dai dati. */
+        EnrollmentFacets: {
+            /** @description Le categorie di partecipante usate nelle iscrizioni. */
+            categories: string[];
+            /** @description I comuni degli iscritti. */
+            cities: string[];
+            /** @description Chi insegna: assegnati alle iscrizioni, negli orari o fra gli insegnanti delle offerte. */
+            teachers: components["schemas"]["Teacher"][];
+        };
+        /** @description I dati dell'iscrizione che l'elenco non porta. */
+        EnrollmentFacts: {
+            /** Format: date-time */
+            activated_at?: string | null;
+            /** Format: date */
+            birth_date?: string | null;
+            /** @description `group`, `individual`, `shifts`, `membership`. */
+            delivery?: string | null;
+            /** Format: date */
+            ended_on?: string | null;
+            /** @description Chi l'ha registrata, se dallo sportello. */
+            enrolled_by?: string | null;
+            offer_type_name?: string | null;
+            /** Format: date-time */
+            place_offered_until?: string | null;
+            promo_code?: string | null;
+            season_code?: string | null;
+            /** Format: uuid */
+            season_id?: string | null;
+            section_name: string;
+            /** Format: date-time */
+            waitlisted_at?: string | null;
+            withdrawal_reason?: string | null;
+            /** Format: date-time */
+            withdrawn_at?: string | null;
         };
         EnrollmentPage: {
             data: components["schemas"]["ApiEnrollment"][];
             /** @description Da passare come `cursor` per la pagina successiva; assente all'ultima. */
             next_cursor?: string | null;
         };
+        /** @description Un'altra iscrizione collegata: la principale di un add-on, gli add-on, l'origine di un trasferimento. */
+        EnrollmentRef: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            offer_id: string;
+            offer_name: string;
+            status: string;
+        };
         EnrollmentRow: {
             channel: string;
             /** @description Etichette delle scelte. */
             choices: string[];
+            city?: string | null;
             /** Format: date-time */
             created_at: string;
             /**
@@ -11495,6 +11668,19 @@ export interface components {
             /** Format: uuid */
             id: string;
             last_name: string;
+            /**
+             * Format: date-time
+             * @description Prima lezione dell'assegnazione in corso, in ora locale, con durata e ripetizione.
+             */
+            lesson_at?: string | null;
+            /** Format: int32 */
+            lesson_minutes?: number | null;
+            lesson_rrule?: string | null;
+            /** @description Socio in regola di almeno un'entità. */
+            member: boolean;
+            minor: boolean;
+            /** @description Cosa manca: `certificate`, `consents`, `kit`, `signature`. */
+            missing: string[];
             /** Format: uuid */
             offer_id: string;
             offer_name: string;
@@ -11508,6 +11694,24 @@ export interface components {
             /** Format: uuid */
             person_id: string;
             status: string;
+            /** @description Chi insegna: l'insegnante assegnato, o quelli degli orari dell'offerta. */
+            teacher_ids: string[];
+            teacher_name?: string | null;
+            /** @description Giorni della settimana delle lezioni (1 = lunedì). */
+            weekdays: number[];
+        };
+        EnrollmentSuspensionRow: {
+            /** @description `shift`, `due`, `reduce`. */
+            effect: string;
+            /** Format: date */
+            ends_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            reason: string;
+            /** Format: date-time */
+            resumed_at?: string | null;
+            /** Format: date */
+            starts_on: string;
         };
         EntitySafeguarding: {
             code?: null | components["schemas"]["ConductCode"];
@@ -13071,6 +13275,11 @@ export interface components {
             nature?: string | null;
             /**
              * Format: uuid
+             * @description Il soggetto dietro il movimento (persona od organizzazione), per filtrare.
+             */
+            party_id?: string | null;
+            /**
+             * Format: uuid
              * @description La persona dietro il movimento (chi paga, chi riceve il compenso), per aprirne la scheda.
              */
             person_id?: string | null;
@@ -13937,6 +14146,7 @@ export interface components {
                 channel: string;
                 /** @description Etichette delle scelte. */
                 choices: string[];
+                city?: string | null;
                 /** Format: date-time */
                 created_at: string;
                 /**
@@ -13948,6 +14158,19 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 last_name: string;
+                /**
+                 * Format: date-time
+                 * @description Prima lezione dell'assegnazione in corso, in ora locale, con durata e ripetizione.
+                 */
+                lesson_at?: string | null;
+                /** Format: int32 */
+                lesson_minutes?: number | null;
+                lesson_rrule?: string | null;
+                /** @description Socio in regola di almeno un'entità. */
+                member: boolean;
+                minor: boolean;
+                /** @description Cosa manca: `certificate`, `consents`, `kit`, `signature`. */
+                missing: string[];
                 /** Format: uuid */
                 offer_id: string;
                 offer_name: string;
@@ -13961,6 +14184,11 @@ export interface components {
                 /** Format: uuid */
                 person_id: string;
                 status: string;
+                /** @description Chi insegna: l'insegnante assegnato, o quelli degli orari dell'offerta. */
+                teacher_ids: string[];
+                teacher_name?: string | null;
+                /** @description Giorni della settimana delle lezioni (1 = lunedì). */
+                weekdays: number[];
             }[];
             /** Format: int32 */
             page: number;
@@ -15245,6 +15473,13 @@ export interface components {
             severity?: string;
             /** Format: int32 */
             sort?: number;
+        };
+        /** @description Un requisito dell'offerta provato oggi sull'iscritto. */
+        RequirementCheck: {
+            met: boolean;
+            name: string;
+            /** @description `info`, `warn`, `approval`, `waitlist`, `block`. */
+            severity: string;
         };
         RequirementsInput: {
             requirements: components["schemas"]["Requirement"][];
@@ -17330,6 +17565,14 @@ export interface operations {
                 status?: string | null;
                 /** @description Solo i beni con la revisione entro 30 giorni o già passata. */
                 due?: boolean;
+                condition?: string | null;
+                section_id?: string | null;
+                /** @description Consegnati (o no) a qualcuno. */
+                on_loan?: boolean | null;
+                /** @description Dismessi (o no). */
+                disposed?: boolean | null;
+                /** @description `code` (predefinito), `name`, `location`, `status`, `holder`; `-` davanti per l'inverso. */
+                sort?: string | null;
             };
             header?: never;
             path?: never;
@@ -21584,8 +21827,39 @@ export interface operations {
                 offer?: string;
                 /** @description La stagione dell'offerta. */
                 season?: string;
-                /** @description Solo chi ha ancora qualcosa da pagare (`open`) o una rata scaduta (`overdue`). */
-                payment?: string;
+                /** @description Il tipo dell'offerta. */
+                offer_type?: string;
+                /** @description La sezione dell'offerta. */
+                section?: string;
+                /** @description Lo stato dei pagamenti dell'iscrizione. */
+                payment?: null | ("settled" | "open" | "overdue");
+                /** @description Residuo da pagare, da (centesimi, compreso). */
+                open_min?: number;
+                /** @description Residuo da pagare, fino a (centesimi, compreso). */
+                open_max?: number;
+                /** @description L'insegnante assegnato o degli orari dell'offerta. */
+                teacher?: string;
+                /** @description Giorno delle lezioni, da 1 (lunedì) a 7. */
+                weekday?: number;
+                /** @description Una scelta fra le opzioni dell'offerta. */
+                choice?: string;
+                channel?: null | ("online" | "desk" | "import");
+                /** @description Iscritti dal giorno (italiano), compreso. */
+                from?: string | null;
+                /** @description Iscritti fino al giorno (italiano), compreso. */
+                to?: string | null;
+                /** @description Solo minorenni (`true`) o maggiorenni (`false`). */
+                minor?: boolean;
+                /** @description Categoria del partecipante. */
+                category?: string;
+                /** @description Solo soci in regola (`true`) o non soci (`false`). */
+                member?: boolean;
+                /** @description Cosa manca all'iscrizione. */
+                missing?: null | ("certificate" | "consents" | "kit" | "signature");
+                /** @description Comune di residenza (uguale, senza maiuscole). */
+                city?: string;
+                /** @description Ordine; predefinito `name`. */
+                sort?: null | ("name" | "-name" | "offer" | "-offer" | "since" | "-since" | "open" | "-open");
                 /** @description Da 1 (predefinito 1). */
                 page?: number;
                 /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
@@ -21603,6 +21877,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_EnrollmentRow"];
+                };
+            };
+            /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "enrollments.facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrollmentFacets"];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "enrollments.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrollmentDetail"];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -21637,6 +21986,44 @@ export interface operations {
             };
             /** @description `offer.full`: posto non più disponibile */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "enrollment_activity.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enrollment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityEntry"][];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26033,6 +26420,25 @@ export interface operations {
                 method?: string | null;
                 /** @description Solo il movimento con questo id d'origine (con `source`, per aprirne il dettaglio). */
                 source_id?: string | null;
+                /** @description `in` entrate, `out` uscite, `transfer` giroconti. */
+                direction?: string | null;
+                /** @description Solo i movimenti di questo soggetto (persona od organizzazione). */
+                party_id?: string | null;
+                /** @description Solo gli incassi di addebiti con questa voce d'entrata (`RevenueCategory.code`). */
+                category?: string | null;
+                /** @description Importo minimo in centesimi, entrate e uscite insieme (valore assoluto). */
+                amount_min?: number | null;
+                /** @description Importo massimo in centesimi (valore assoluto). */
+                amount_max?: number | null;
+                /** @description Abbinati (o no) a una riga dell'estratto conto. */
+                matched?: boolean | null;
+                /** @description Incassi con (o senza) ricevuta o fattura. */
+                has_document?: boolean | null;
+                /**
+                 * @description `date` (predefinito), `subject`, `description`, `account`, `amount` (in valore assoluto);
+                 *     `-` davanti per l'ordine inverso.
+                 */
+                sort?: string | null;
                 /** @description `csv`, `xlsx` o `pdf`; senza, JSON. */
                 format?: string | null;
             };
@@ -28214,6 +28620,41 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                /** @description Solo i soci (un rapporto non cessato) o, con `false`, solo chi non lo è. */
+                member?: boolean | null;
+                /** @description Lo stato del socio (codice), fra i rapporti non cessati. */
+                member_status?: string | null;
+                /** @description La categoria del socio, fra i rapporti non cessati. */
+                member_category?: string | null;
+                /** @description Minorenni o maggiorenni oggi (solo persone con la data di nascita). */
+                age?: null | ("minor" | "adult");
+                /** @description Il comune di residenza (solo persone), senza badare alle maiuscole. */
+                city?: string | null;
+                /** @description Iscritti a questa attività (iscrizioni non ritirate, trasferite o rifiutate). */
+                offer?: string | null;
+                /** @description Con almeno una rata ancora da pagare (`false`: nessuna). */
+                balance_due?: boolean | null;
+                /** @description Con l'ultimo consenso di questo tipo (codice del tipo) dato. */
+                consent_given?: string | null;
+                /** @description Senza un consenso dato di questo tipo (codice del tipo). */
+                consent_missing?: string | null;
+                /** @description Nel gruppo stabile, oggi. */
+                group?: string | null;
+                /**
+                 * @description Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti
+                 *     devono valere). Solo i campi che l'account può leggere, niente dati particolari.
+                 */
+                custom?: string | null;
+                /** @description Inserito dal giorno (italiano), compreso. */
+                created_from?: string | null;
+                created_to?: string | null;
+                /** @description Modificato dal giorno (italiano), compreso: dal registro delle modifiche. */
+                changed_from?: string | null;
+                changed_to?: string | null;
+                /** @description Senza email (`false`: con l'email). */
+                without_email?: boolean | null;
+                /** @description Senza telefono (`false`: con il telefono). */
+                without_phone?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -28636,6 +29077,43 @@ export interface operations {
                 q?: string;
                 /** @description Solo persone o solo organizzazioni; assente = tutti. */
                 kind?: null | components["schemas"]["PartyKind"];
+                /** @description `name` (predefinito) o `-name` per l'ordine inverso. */
+                sort?: string | null;
+                /** @description Solo i soci (un rapporto non cessato) o, con `false`, solo chi non lo è. */
+                member?: boolean | null;
+                /** @description Lo stato del socio (codice), fra i rapporti non cessati. */
+                member_status?: string | null;
+                /** @description La categoria del socio, fra i rapporti non cessati. */
+                member_category?: string | null;
+                /** @description Minorenni o maggiorenni oggi (solo persone con la data di nascita). */
+                age?: null | ("minor" | "adult");
+                /** @description Il comune di residenza (solo persone), senza badare alle maiuscole. */
+                city?: string | null;
+                /** @description Iscritti a questa attività (iscrizioni non ritirate, trasferite o rifiutate). */
+                offer?: string | null;
+                /** @description Con almeno una rata ancora da pagare (`false`: nessuna). */
+                balance_due?: boolean | null;
+                /** @description Con l'ultimo consenso di questo tipo (codice del tipo) dato. */
+                consent_given?: string | null;
+                /** @description Senza un consenso dato di questo tipo (codice del tipo). */
+                consent_missing?: string | null;
+                /** @description Nel gruppo stabile, oggi. */
+                group?: string | null;
+                /**
+                 * @description Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti
+                 *     devono valere). Solo i campi che l'account può leggere, niente dati particolari.
+                 */
+                custom?: string | null;
+                /** @description Inserito dal giorno (italiano), compreso. */
+                created_from?: string | null;
+                created_to?: string | null;
+                /** @description Modificato dal giorno (italiano), compreso: dal registro delle modifiche. */
+                changed_from?: string | null;
+                changed_to?: string | null;
+                /** @description Senza email (`false`: con l'email). */
+                without_email?: boolean | null;
+                /** @description Senza telefono (`false`: con il telefono). */
+                without_phone?: boolean | null;
                 /** @description Da 1 (predefinito 1). */
                 page?: number;
                 /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
@@ -28653,6 +29131,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_PartyRow"];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "parties.cities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
                 };
             };
             /** @description `auth.forbidden` */
@@ -29359,6 +29865,41 @@ export interface operations {
                 q?: string;
                 /** @description `last_name` (predefinito), `first_name`, `birth_date`, `city`; prefisso `-` per l'ordine inverso. */
                 sort?: string;
+                /** @description Solo i soci (un rapporto non cessato) o, con `false`, solo chi non lo è. */
+                member?: boolean | null;
+                /** @description Lo stato del socio (codice), fra i rapporti non cessati. */
+                member_status?: string | null;
+                /** @description La categoria del socio, fra i rapporti non cessati. */
+                member_category?: string | null;
+                /** @description Minorenni o maggiorenni oggi (solo persone con la data di nascita). */
+                age?: null | ("minor" | "adult");
+                /** @description Il comune di residenza (solo persone), senza badare alle maiuscole. */
+                city?: string | null;
+                /** @description Iscritti a questa attività (iscrizioni non ritirate, trasferite o rifiutate). */
+                offer?: string | null;
+                /** @description Con almeno una rata ancora da pagare (`false`: nessuna). */
+                balance_due?: boolean | null;
+                /** @description Con l'ultimo consenso di questo tipo (codice del tipo) dato. */
+                consent_given?: string | null;
+                /** @description Senza un consenso dato di questo tipo (codice del tipo). */
+                consent_missing?: string | null;
+                /** @description Nel gruppo stabile, oggi. */
+                group?: string | null;
+                /**
+                 * @description Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti
+                 *     devono valere). Solo i campi che l'account può leggere, niente dati particolari.
+                 */
+                custom?: string | null;
+                /** @description Inserito dal giorno (italiano), compreso. */
+                created_from?: string | null;
+                created_to?: string | null;
+                /** @description Modificato dal giorno (italiano), compreso: dal registro delle modifiche. */
+                changed_from?: string | null;
+                changed_to?: string | null;
+                /** @description Senza email (`false`: con l'email). */
+                without_email?: boolean | null;
+                /** @description Senza telefono (`false`: con il telefono). */
+                without_phone?: boolean | null;
                 /** @description Da 1 (predefinito 1). */
                 page?: number;
                 /** @description Righe per pagina, da 1 a 200 (predefinito 25). */

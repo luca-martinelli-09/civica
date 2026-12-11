@@ -84,8 +84,10 @@ async fn elenco_ricerca_ordine_e_pagine(app: Application) {
         .await
         .assert_json(json!({ "items": [{ "first_name": "Luca" }], "total": 2, "per_page": 1 }))
         .assert_json_count_at("items", 1);
-    // un ordinamento sconosciuto ricade su quello predefinito, senza errori
-    list("/api/persons?sort=password_hash").await.assert_ok();
+    // un ordinamento fuori elenco è un 400, come gli altri valori illeggibili della query
+    list("/api/persons?sort=password_hash")
+        .await
+        .assert_status(400);
 }
 
 #[laravel::test]

@@ -618,6 +618,49 @@ pub(crate) async fn waitlisted(offer: Uuid) -> laravel::Result<Vec<Uuid>> {
         .await
 }
 
+/// Un requisito dell'offerta provato oggi sull'iscritto.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct RequirementCheck {
+    pub name: String,
+    /// `info`, `warn`, `approval`, `waitlist`, `block`.
+    pub severity: String,
+    pub met: bool,
+}
+
+/// I requisiti dell'offerta che valgono per la categoria dell'iscrizione, con l'esito di oggi:
+/// la stessa prova dell'iscrizione, scelte comprese.
+pub(crate) async fn requirement_checks(
+    locale: &str,
+    enrollment: &models::Enrollment,
+) -> laravel::Result<Vec<RequirementCheck>> {
+    let today = crate::tenancy::today().await?;
+    let facts = conditions::person_facts(enrollment.person_id, today).await?;
+    let category = enrollment.participant_category.as_deref();
+    let rules: Vec<_> = requirements_of(locale, enrollment.offer_id)
+        .await?
+        .into_iter()
+        .filter(|r| r.category.as_deref().is_none_or(|c| Some(c) == category))
+        .collect();
+    let picked = if rules.iter().any(|r| r.script.is_some()) {
+        let options = options_of(locale, enrollment.offer_id).await?;
+        let chosen = chosen_choices(enrollment.id).await?;
+        crate::actions::enrollment_rules::picked(&options, &chosen)
+    } else {
+        vec![]
+    };
+    Ok(rules
+        .into_iter()
+        .map(|r| RequirementCheck {
+            met: match &r.script {
+                None => conditions::evaluate(&r.condition, &facts),
+                Some(_) => script_holds(&r, &facts, &picked),
+            },
+            name: r.name,
+            severity: r.severity,
+        })
+        .collect())
+}
+
 /// Le scelte in corso di un'iscrizione.
 pub(crate) async fn chosen_choices(id: Uuid) -> laravel::Result<Vec<Uuid>> {
     db::table("enrollment_option")

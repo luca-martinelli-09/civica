@@ -16,6 +16,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::actions::media::{self, Collection};
+use crate::actions::party_filters::{PartyFilters, conditions};
 use crate::actions::persons::{PersonInput, store as insert, tax_code_taken, validate};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
@@ -55,16 +56,23 @@ pub struct PersonQuery {
 }
 
 /// Elenco delle persone. Permesso `person.read`.
-#[utoipa::path(get, path = "/persons", tag = "persons", params(PersonQuery, PageQuery), security(("session" = [])),
+#[utoipa::path(get, path = "/persons", tag = "persons", params(PersonQuery, PartyFilters, PageQuery), security(("session" = [])),
     responses((status = 200, body = Page<PersonRow>),
               (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
 pub async fn index(
     current: CurrentAccount,
     Query(query): Query<PersonQuery>,
+    Query(filters): Query<PartyFilters>,
     Query(page): Query<PageQuery>,
 ) -> laravel::Result<Json<Page<PersonRow>>> {
     current.authorize(PersonPolicy::view_any, ()).await?;
+    let order = ordering(query.sort.as_deref()).ok_or_else(|| {
+        laravel::abort_with(laravel::http::StatusCode::BAD_REQUEST, "request.invalid")
+    })?;
     let mut people = models::Person::query().filter(models::Person::is_current());
+    for c in conditions(&current, &filters).await? {
+        people = people.filter(c);
+    }
     for word in query.q.as_deref().unwrap_or_default().split_whitespace() {
         people = people.filter(
             models::Person::first_name.contains(word)
@@ -75,10 +83,11 @@ pub async fn index(
         );
     }
     let total = people.count().await?;
-    for (expr, desc) in ordering(query.sort.as_deref()) {
+    for (expr, desc) in order {
         let expr = db::raw!(AssertSqlSafe(*expr));
         people = people.order_by(if *desc { expr.desc() } else { expr.asc() });
     }
+    people = people.order_by(models::Person::id.asc());
     let people = people
         .limit(page.per_page().into())
         .offset(u64::try_from(page.offset()).unwrap_or_default())
@@ -103,9 +112,10 @@ pub async fn index(
     ))
 }
 
-/// Come `order_by`, per il query builder: `nulls last` diventa un ordinamento su `is null`.
-fn ordering(sort: Option<&str>) -> &'static [(&'static str, bool)] {
-    match sort.unwrap_or("last_name") {
+/// Come `order_by`, per il query builder: `nulls last` diventa un ordinamento su `is null`. Un
+/// ordine fuori elenco è `None`; l'ultimo criterio è sempre l'`id`, per pagine stabili.
+fn ordering(sort: Option<&str>) -> Option<&'static [(&'static str, bool)]> {
+    Some(match sort.unwrap_or("last_name") {
         "first_name" => &[("lower(first_name)", false), ("lower(last_name)", false)],
         "-first_name" => &[("lower(first_name)", true), ("lower(last_name)", true)],
         "birth_date" => &[
@@ -129,8 +139,9 @@ fn ordering(sort: Option<&str>) -> &'static [(&'static str, bool)] {
             ("lower(last_name)", false),
         ],
         "-last_name" => &[("lower(last_name)", true), ("lower(first_name)", true)],
-        _ => &[("lower(last_name)", false), ("lower(first_name)", false)],
-    }
+        "last_name" => &[("lower(last_name)", false), ("lower(first_name)", false)],
+        _ => return None,
+    })
 }
 
 /// Il semaforo dei documenti di ogni persona della pagina.

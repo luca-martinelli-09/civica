@@ -1080,6 +1080,65 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "condition",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "section_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "on_loan",
+            "in": "query",
+            "description": "Consegnati (o no) a qualcuno.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "disposed",
+            "in": "query",
+            "description": "Dismessi (o no).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`code` (predefinito), `name`, `location`, `status`, `holder`; `-` davanti per l'inverso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -7476,12 +7535,225 @@
             }
           },
           {
+            "name": "offer_type",
+            "in": "query",
+            "description": "Il tipo dell'offerta.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "section",
+            "in": "query",
+            "description": "La sezione dell'offerta.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "payment",
             "in": "query",
-            "description": "Solo chi ha ancora qualcosa da pagare (`open`) o una rata scaduta (`overdue`).",
+            "description": "Lo stato dei pagamenti dell'iscrizione.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "settled",
+                    "open",
+                    "overdue"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "open_min",
+            "in": "query",
+            "description": "Residuo da pagare, da (centesimi, compreso).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "open_max",
+            "in": "query",
+            "description": "Residuo da pagare, fino a (centesimi, compreso).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "teacher",
+            "in": "query",
+            "description": "L'insegnante assegnato o degli orari dell'offerta.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "description": "Giorno delle lezioni, da 1 (lunedì) a 7.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "choice",
+            "in": "query",
+            "description": "Una scelta fra le opzioni dell'offerta.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "online",
+                    "desk",
+                    "import"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Iscritti dal giorno (italiano), compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Iscritti fino al giorno (italiano), compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "minor",
+            "in": "query",
+            "description": "Solo minorenni (`true`) o maggiorenni (`false`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Categoria del partecipante.",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "description": "Solo soci in regola (`true`) o non soci (`false`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "missing",
+            "in": "query",
+            "description": "Cosa manca all'iscrizione.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "certificate",
+                    "consents",
+                    "kit",
+                    "signature"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "description": "Comune di residenza (uguale, senza maiuscole).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Ordine; predefinito `name`.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "description": "L'ordine dell'elenco: `-` davanti per il decrescente.",
+                  "enum": [
+                    "name",
+                    "-name",
+                    "offer",
+                    "-offer",
+                    "since",
+                    "-since",
+                    "open",
+                    "-open"
+                  ]
+                }
+              ]
             }
           },
           {
@@ -7514,6 +7786,109 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Page_EnrollmentRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/enrollments/facets": {
+      "get": {
+        "tags": [
+          "offers"
+        ],
+        "summary": "I valori dei filtri delle iscrizioni: insegnanti, categorie e comuni. Permesso `person.read`.",
+        "operationId": "enrollments.facets",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentFacets"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/enrollments/{enrollment}": {
+      "get": {
+        "tags": [
+          "offers"
+        ],
+        "summary": "Un'iscrizione con ciò che la riguarda: offerta, insegnante, scelte, requisiti, kit,\nsospensioni, presenze e addebiti. Permesso `person.read`.",
+        "operationId": "enrollments.show",
+        "parameters": [
+          {
+            "name": "enrollment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -7567,6 +7942,66 @@
           },
           "409": {
             "description": "`offer.full`: posto non più disponibile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/enrollments/{enrollment}/activity": {
+      "get": {
+        "tags": [
+          "offers"
+        ],
+        "summary": "Registro delle modifiche di un'iscrizione, le ultime 200 voci. Permesso `person.read`.",
+        "operationId": "enrollment_activity.index",
+        "parameters": [
+          {
+            "name": "enrollment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityEntry"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -14728,6 +15163,105 @@
             }
           },
           {
+            "name": "direction",
+            "in": "query",
+            "description": "`in` entrate, `out` uscite, `transfer` giroconti.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "party_id",
+            "in": "query",
+            "description": "Solo i movimenti di questo soggetto (persona od organizzazione).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Solo gli incassi di addebiti con questa voce d'entrata (`RevenueCategory.code`).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "amount_min",
+            "in": "query",
+            "description": "Importo minimo in centesimi, entrate e uscite insieme (valore assoluto).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "amount_max",
+            "in": "query",
+            "description": "Importo massimo in centesimi (valore assoluto).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "matched",
+            "in": "query",
+            "description": "Abbinati (o no) a una riga dell'estratto conto.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "has_document",
+            "in": "query",
+            "description": "Incassi con (o senza) ricevuta o fattura.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`date` (predefinito), `subject`, `description`, `account`, `amount` (in valore assoluto);\n`-` davanti per l'ordine inverso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "format",
             "in": "query",
             "description": "`csv`, `xlsx` o `pdf`; senza, JSON.",
@@ -18139,6 +18673,222 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "description": "Solo i soci (un rapporto non cessato) o, con `false`, solo chi non lo è.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "member_status",
+            "in": "query",
+            "description": "Lo stato del socio (codice), fra i rapporti non cessati.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "member_category",
+            "in": "query",
+            "description": "La categoria del socio, fra i rapporti non cessati.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "age",
+            "in": "query",
+            "description": "Minorenni o maggiorenni oggi (solo persone con la data di nascita).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "minor",
+                    "adult"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "description": "Il comune di residenza (solo persone), senza badare alle maiuscole.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "offer",
+            "in": "query",
+            "description": "Iscritti a questa attività (iscrizioni non ritirate, trasferite o rifiutate).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "balance_due",
+            "in": "query",
+            "description": "Con almeno una rata ancora da pagare (`false`: nessuna).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "consent_given",
+            "in": "query",
+            "description": "Con l'ultimo consenso di questo tipo (codice del tipo) dato.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "consent_missing",
+            "in": "query",
+            "description": "Senza un consenso dato di questo tipo (codice del tipo).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "Nel gruppo stabile, oggi.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "custom",
+            "in": "query",
+            "description": "Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti\ndevono valere). Solo i campi che l'account può leggere, niente dati particolari.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "created_from",
+            "in": "query",
+            "description": "Inserito dal giorno (italiano), compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "created_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "changed_from",
+            "in": "query",
+            "description": "Modificato dal giorno (italiano), compreso: dal registro delle modifiche.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "changed_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "without_email",
+            "in": "query",
+            "description": "Senza email (`false`: con l'email).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "without_phone",
+            "in": "query",
+            "description": "Senza telefono (`false`: con il telefono).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -18834,6 +19584,234 @@
             }
           },
           {
+            "name": "sort",
+            "in": "query",
+            "description": "`name` (predefinito) o `-name` per l'ordine inverso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "description": "Solo i soci (un rapporto non cessato) o, con `false`, solo chi non lo è.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "member_status",
+            "in": "query",
+            "description": "Lo stato del socio (codice), fra i rapporti non cessati.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "member_category",
+            "in": "query",
+            "description": "La categoria del socio, fra i rapporti non cessati.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "age",
+            "in": "query",
+            "description": "Minorenni o maggiorenni oggi (solo persone con la data di nascita).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "minor",
+                    "adult"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "description": "Il comune di residenza (solo persone), senza badare alle maiuscole.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "offer",
+            "in": "query",
+            "description": "Iscritti a questa attività (iscrizioni non ritirate, trasferite o rifiutate).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "balance_due",
+            "in": "query",
+            "description": "Con almeno una rata ancora da pagare (`false`: nessuna).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "consent_given",
+            "in": "query",
+            "description": "Con l'ultimo consenso di questo tipo (codice del tipo) dato.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "consent_missing",
+            "in": "query",
+            "description": "Senza un consenso dato di questo tipo (codice del tipo).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "Nel gruppo stabile, oggi.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "custom",
+            "in": "query",
+            "description": "Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti\ndevono valere). Solo i campi che l'account può leggere, niente dati particolari.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "created_from",
+            "in": "query",
+            "description": "Inserito dal giorno (italiano), compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "created_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "changed_from",
+            "in": "query",
+            "description": "Modificato dal giorno (italiano), compreso: dal registro delle modifiche.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "changed_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "without_email",
+            "in": "query",
+            "description": "Senza email (`false`: con l'email).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "without_phone",
+            "in": "query",
+            "description": "Senza telefono (`false`: con il telefono).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "description": "Da 1 (predefinito 1).",
@@ -18863,6 +19841,45 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Page_PartyRow"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/parties/cities": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "I comuni di residenza delle persone, per il filtro dell'anagrafica: quelli scritti, senza\nbadare alle maiuscole, dal più frequente. Permesso `person.read`.",
+        "operationId": "parties.cities",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -19984,6 +21001,222 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "description": "Solo i soci (un rapporto non cessato) o, con `false`, solo chi non lo è.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "member_status",
+            "in": "query",
+            "description": "Lo stato del socio (codice), fra i rapporti non cessati.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "member_category",
+            "in": "query",
+            "description": "La categoria del socio, fra i rapporti non cessati.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "age",
+            "in": "query",
+            "description": "Minorenni o maggiorenni oggi (solo persone con la data di nascita).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "minor",
+                    "adult"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "description": "Il comune di residenza (solo persone), senza badare alle maiuscole.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "offer",
+            "in": "query",
+            "description": "Iscritti a questa attività (iscrizioni non ritirate, trasferite o rifiutate).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "balance_due",
+            "in": "query",
+            "description": "Con almeno una rata ancora da pagare (`false`: nessuna).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "consent_given",
+            "in": "query",
+            "description": "Con l'ultimo consenso di questo tipo (codice del tipo) dato.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "consent_missing",
+            "in": "query",
+            "description": "Senza un consenso dato di questo tipo (codice del tipo).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "Nel gruppo stabile, oggi.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "custom",
+            "in": "query",
+            "description": "Campi personalizzati a scelta o sì/no: `chiave:valore`, più d'uno separati da virgola (tutti\ndevono valere). Solo i campi che l'account può leggere, niente dati particolari.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "created_from",
+            "in": "query",
+            "description": "Inserito dal giorno (italiano), compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "created_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "changed_from",
+            "in": "query",
+            "description": "Modificato dal giorno (italiano), compreso: dal registro delle modifiche.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "changed_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "without_email",
+            "in": "query",
+            "description": "Senza email (`false`: con l'email).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "without_phone",
+            "in": "query",
+            "description": "Senza telefono (`false`: con il telefono).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
             }
           },
           {
@@ -33519,6 +34752,30 @@
           }
         }
       },
+      "AttendanceCount": {
+        "type": "object",
+        "description": "Le presenze registrate per uno stato del registro.",
+        "required": [
+          "status",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "L'etichetta dello stato nel tipo di offerta, se c'è."
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "AttendanceInput": {
         "type": "object",
         "required": [
@@ -35766,6 +37023,33 @@
           }
         }
       },
+      "ChosenChoice": {
+        "type": "object",
+        "description": "Una scelta in corso, con l'opzione a cui appartiene.",
+        "required": [
+          "id",
+          "option",
+          "choice",
+          "price_cents"
+        ],
+        "properties": {
+          "choice": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "option": {
+            "type": "string"
+          },
+          "price_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Supplemento (o riduzione) della scelta."
+          }
+        }
+      },
       "ClaimDecision": {
         "type": "object",
         "required": [
@@ -37960,7 +39244,12 @@
           "due_cents",
           "paid_cents",
           "open_cents",
-          "overdue"
+          "overdue",
+          "teacher_ids",
+          "weekdays",
+          "minor",
+          "member",
+          "missing"
         ],
         "properties": {
           "addons": {
@@ -37988,6 +39277,12 @@
             },
             "description": "Etichette delle scelte."
           },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -38006,6 +39301,41 @@
           },
           "last_name": {
             "type": "string"
+          },
+          "lesson_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Prima lezione dell'assegnazione in corso, in ora locale, con durata e ripetizione."
+          },
+          "lesson_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "lesson_rrule": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "member": {
+            "type": "boolean",
+            "description": "Socio in regola di almeno un'entità."
+          },
+          "minor": {
+            "type": "boolean"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Cosa manca: `certificate`, `consents`, `kit`, `signature`."
           },
           "open_cents": {
             "type": "integer",
@@ -38040,7 +39370,248 @@
           "status": {
             "type": "string"
           },
+          "teacher_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Chi insegna: l'insegnante assegnato, o quelli degli orari dell'offerta."
+          },
+          "teacher_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "waitlisted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Giorni della settimana delle lezioni (1 = lunedì)."
+          }
+        }
+      },
+      "EnrollmentDetail": {
+        "type": "object",
+        "required": [
+          "enrollment",
+          "facts",
+          "choices",
+          "addons",
+          "requirements",
+          "kit_missing",
+          "suspensions",
+          "attendance",
+          "charge_ids"
+        ],
+        "properties": {
+          "addons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnrollmentRef"
+            }
+          },
+          "attendance": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceCount"
+            }
+          },
+          "charge_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Gli addebiti dell'iscrizione (anche annullati), da mostrare con i pagamenti della persona."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChosenChoice"
+            }
+          },
+          "enrollment": {
+            "$ref": "#/components/schemas/EnrollmentRow"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/EnrollmentFacts"
+          },
+          "kit_missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Le categorie del kit ancora da consegnare."
+          },
+          "parent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EnrollmentRef",
+                "description": "La principale, se è un add-on."
+              }
+            ]
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementCheck"
+            }
+          },
+          "suspensions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnrollmentSuspensionRow"
+            }
+          },
+          "transferred_from": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EnrollmentRef"
+              }
+            ]
+          }
+        }
+      },
+      "EnrollmentFacets": {
+        "type": "object",
+        "description": "I valori che i filtri delle iscrizioni propongono, presi dai dati.",
+        "required": [
+          "teachers",
+          "categories",
+          "cities"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Le categorie di partecipante usate nelle iscrizioni."
+          },
+          "cities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "I comuni degli iscritti."
+          },
+          "teachers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Teacher"
+            },
+            "description": "Chi insegna: assegnati alle iscrizioni, negli orari o fra gli insegnanti delle offerte."
+          }
+        }
+      },
+      "EnrollmentFacts": {
+        "type": "object",
+        "description": "I dati dell'iscrizione che l'elenco non porta.",
+        "required": [
+          "section_name"
+        ],
+        "properties": {
+          "activated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "birth_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "delivery": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`group`, `individual`, `shifts`, `membership`."
+          },
+          "ended_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "enrolled_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Chi l'ha registrata, se dallo sportello."
+          },
+          "offer_type_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place_offered_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "promo_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "season_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "season_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "section_name": {
+            "type": "string"
+          },
+          "waitlisted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "withdrawal_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawn_at": {
             "type": [
               "string",
               "null"
@@ -38070,6 +39641,32 @@
           }
         }
       },
+      "EnrollmentRef": {
+        "type": "object",
+        "description": "Un'altra iscrizione collegata: la principale di un add-on, gli add-on, l'origine di un trasferimento.",
+        "required": [
+          "id",
+          "offer_id",
+          "offer_name",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offer_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "EnrollmentRow": {
         "type": "object",
         "required": [
@@ -38086,7 +39683,12 @@
           "due_cents",
           "paid_cents",
           "open_cents",
-          "overdue"
+          "overdue",
+          "teacher_ids",
+          "weekdays",
+          "minor",
+          "member",
+          "missing"
         ],
         "properties": {
           "channel": {
@@ -38098,6 +39700,12 @@
               "type": "string"
             },
             "description": "Etichette delle scelte."
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "created_at": {
             "type": "string",
@@ -38117,6 +39725,41 @@
           },
           "last_name": {
             "type": "string"
+          },
+          "lesson_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Prima lezione dell'assegnazione in corso, in ora locale, con durata e ripetizione."
+          },
+          "lesson_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "lesson_rrule": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "member": {
+            "type": "boolean",
+            "description": "Socio in regola di almeno un'entità."
+          },
+          "minor": {
+            "type": "boolean"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Cosa manca: `certificate`, `consents`, `kit`, `signature`."
           },
           "offer_id": {
             "type": "string",
@@ -38149,6 +39792,68 @@
           },
           "status": {
             "type": "string"
+          },
+          "teacher_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Chi insegna: l'insegnante assegnato, o quelli degli orari dell'offerta."
+          },
+          "teacher_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Giorni della settimana delle lezioni (1 = lunedì)."
+          }
+        }
+      },
+      "EnrollmentSuspensionRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "starts_on",
+          "reason",
+          "effect"
+        ],
+        "properties": {
+          "effect": {
+            "type": "string",
+            "description": "`shift`, `due`, `reduce`."
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resumed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -42914,6 +44619,14 @@
             ],
             "description": "Natura dell'entrata, dagli addebiti pagati."
           },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il soggetto dietro il movimento (persona od organizzazione), per filtrare."
+          },
           "person_id": {
             "type": [
               "string",
@@ -45577,7 +47290,12 @@
                 "due_cents",
                 "paid_cents",
                 "open_cents",
-                "overdue"
+                "overdue",
+                "teacher_ids",
+                "weekdays",
+                "minor",
+                "member",
+                "missing"
               ],
               "properties": {
                 "channel": {
@@ -45589,6 +47307,12 @@
                     "type": "string"
                   },
                   "description": "Etichette delle scelte."
+                },
+                "city": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "created_at": {
                   "type": "string",
@@ -45608,6 +47332,41 @@
                 },
                 "last_name": {
                   "type": "string"
+                },
+                "lesson_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "Prima lezione dell'assegnazione in corso, in ora locale, con durata e ripetizione."
+                },
+                "lesson_minutes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32"
+                },
+                "lesson_rrule": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "member": {
+                  "type": "boolean",
+                  "description": "Socio in regola di almeno un'entità."
+                },
+                "minor": {
+                  "type": "boolean"
+                },
+                "missing": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Cosa manca: `certificate`, `consents`, `kit`, `signature`."
                 },
                 "offer_id": {
                   "type": "string",
@@ -45640,6 +47399,28 @@
                 },
                 "status": {
                   "type": "string"
+                },
+                "teacher_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "description": "Chi insegna: l'insegnante assegnato, o quelli degli orari dell'offerta."
+                },
+                "teacher_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "weekdays": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32"
+                  },
+                  "description": "Giorni della settimana delle lezioni (1 = lunedì)."
                 }
               }
             }
@@ -49673,6 +51454,27 @@
           "sort": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "RequirementCheck": {
+        "type": "object",
+        "description": "Un requisito dell'offerta provato oggi sull'iscritto.",
+        "required": [
+          "name",
+          "severity",
+          "met"
+        ],
+        "properties": {
+          "met": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "description": "`info`, `warn`, `approval`, `waitlist`, `block`."
           }
         }
       },
