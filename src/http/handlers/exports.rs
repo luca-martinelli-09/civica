@@ -79,17 +79,21 @@ pub async fn index(
     .all()
     .await?;
     // SQL: il nome del modello da un'altra tabella, date del contratto, conteggio a finestra
-    let runs: Vec<CountedRun> = crate::sql::query(
+    let (runs, total) = page
+    .fetch(
+        |limit, offset| {
+    crate::sql::query(
         "select r.id, r.export_template_id, t.name as template_name, r.trigger, r.status, r.rows, r.file_name,
                 r.error, r.created_at, count(*) over () as total
          from export_run r join export_template t on t.tenant_id = r.tenant_id and t.id = r.export_template_id
          order by r.created_at desc, r.id limit $1 offset $2",
     )
-    .bind(page.limit())
-    .bind(page.offset())
-    .all()
+    .bind(limit)
+    .bind(offset)
+        },
+        |r: &CountedRun| r.total,
+    )
     .await?;
-    let total = runs.first().map_or(0, |r| r.total);
     Ok(Json(Exports {
         templates,
         runs: page.wrap(runs.into_iter().map(|r| r.run).collect(), total),

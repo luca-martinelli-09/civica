@@ -339,7 +339,10 @@ pub async fn index(
     let order = q.sort.unwrap_or(EnrollmentSort::Name).sql();
     // SQL: dovuto, insegnante e mancanze da sottoquery laterali, filtri facoltativi, conteggio a
     // finestra; l'ordine viene da un elenco fisso (`EnrollmentSort`)
-    let rows: Vec<Counted> = crate::sql::query_built(&format!(
+    let (rows, total) = page
+    .fetch(
+        |limit, offset| {
+    crate::sql::query_built(&format!(
         "select {ROW}, count(*) over () as total
          {FROM}
          left join lateral ({MONEY}) m on true
@@ -394,13 +397,13 @@ pub async fn index(
          limit $7 offset $8"
     ))
     .bind(&current.tenant.default_locale)
-    .bind(statuses)
+    .bind(statuses.clone())
     .bind(q.offer)
     .bind(q.season)
-    .bind(words)
+    .bind(words.clone())
     .bind(code(q.payment))
-    .bind(page.limit())
-    .bind(page.offset())
+    .bind(limit)
+    .bind(offset)
     .bind(q.offer_type)
     .bind(q.section)
     .bind(q.open_min)
@@ -412,17 +415,18 @@ pub async fn index(
     .bind(q.from.map(crate::support::time::to_naive))
     .bind(q.to.map(crate::support::time::to_naive))
     .bind(q.minor)
-    .bind(text(q.category))
+    .bind(text(q.category.clone()))
     .bind(q.member)
     .bind(code(q.missing))
-    .bind(text(q.city))
-    .bind(choices)
-    .bind(no_choices)
-    .bind(addons)
-    .bind(no_addons)
-    .all()
+    .bind(text(q.city.clone()))
+    .bind(choices.clone())
+    .bind(no_choices.clone())
+    .bind(addons.clone())
+    .bind(no_addons.clone())
+        },
+        |r: &Counted| r.total,
+    )
     .await?;
-    let total = rows.first().map_or(0, |r| r.total);
     Ok(Json(
         page.wrap(rows.into_iter().map(|r| r.row).collect(), total),
     ))

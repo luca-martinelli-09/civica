@@ -136,7 +136,10 @@ pub async fn index(
     );
     let day = |d: Option<laravel::time::civil::Date>| d.map(crate::support::time::to_naive);
     // SQL: le stesse join di `ROWS`, filtri facoltativi, conteggio a finestra, ordine da un elenco fisso
-    let rows: Vec<Counted> = crate::sql::query_built(&format!(
+    let (rows, total) = page
+    .fetch(
+        |limit, offset| {
+    crate::sql::query_built(&format!(
         "select x.*, count(*) over () as total from (
          {ROWS} where ($2::text is null or r.status = $2)
            and ($3::text is null or r.kind = $3)
@@ -152,11 +155,12 @@ pub async fn index(
     .bind(crate::actions::persons::search_words(q.q.as_deref()))
     .bind(day(q.from))
     .bind(day(q.to))
-    .bind(page.limit())
-    .bind(page.offset())
-    .all()
+    .bind(limit)
+    .bind(offset)
+        },
+        |r: &Counted| r.total,
+    )
     .await?;
-    let total = rows.first().map_or(0, |r| r.total);
     Ok(Json(
         page.wrap(rows.into_iter().map(|r| r.row).collect(), total),
     ))

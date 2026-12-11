@@ -27,6 +27,30 @@ impl PageQuery {
     pub fn offset(&self) -> i64 {
         i64::from(self.page() - 1) * self.limit()
     }
+    /// Le righe della pagina e gli aggregati di finestra (`count(*) over ()`…) letti dalla prima.
+    /// Oltre l'ultima pagina non c'è una riga da cui leggerli: si rilegge la prima riga in assoluto.
+    pub async fn fetch<T, A: Default>(
+        &self,
+        query: impl Fn(i64, i64) -> crate::sql::Query,
+        aggregates: impl Fn(&T) -> A,
+    ) -> laravel::Result<(Vec<T>, A)>
+    where
+        T: for<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow>,
+    {
+        use crate::sql::Fetch;
+        let rows: Vec<T> = query(self.limit(), self.offset()).all().await?;
+        let head = match rows.first() {
+            Some(row) => aggregates(row),
+            None if self.offset() > 0 => query(1, 0)
+                .all::<T>()
+                .await?
+                .first()
+                .map(&aggregates)
+                .unwrap_or_default(),
+            None => A::default(),
+        };
+        Ok((rows, head))
+    }
     pub fn wrap<T>(&self, items: Vec<T>, total: i64) -> Page<T> {
         Page {
             items,

@@ -130,7 +130,16 @@ async fn documenti_a_pagine_filtrati_e_ordinati(app: laravel::Application) {
         vec![json!("draft")],
         "le bozze in fondo, in ordine crescente"
     );
-    assert_eq!(field(&ok(list("page=9").await), "id").len(), 0);
+    let past = ok(list("page=9").await);
+    assert_eq!(
+        (
+            field(&past, "id").len(),
+            past["total"].clone(),
+            past["total_cents"].clone()
+        ),
+        (0, json!(5), all["total_cents"].clone()),
+        "oltre la fine il totale e la somma restano"
+    );
 
     // ogni filtro
     let count = |v: Value| v["total"].as_i64().unwrap();

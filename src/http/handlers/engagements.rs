@@ -101,7 +101,10 @@ pub async fn index(
     let text = |v: &Option<String>| v.as_deref().filter(|s| !s.is_empty()).map(str::to_owned);
     let locale = &current.tenant.default_locale;
     // SQL: `ENGAGEMENTS` con filtri facoltativi, conteggio a finestra, ordine da un elenco fisso
-    let rows: Vec<Counted> = crate::sql::query_built(&format!(
+    let (rows, total) = page
+    .fetch(
+        |limit, offset| {
+    crate::sql::query_built(&format!(
         "select x.*, count(*) over () as total from ({ENGAGEMENTS}) x
          where ($2::uuid is null or x.person_id = $2)
            and ($3::text is null or $3 = case when x.valid_to < (now() at time zone 'Europe/Rome')::date
@@ -123,9 +126,11 @@ pub async fn index(
     .bind(text(&q.classification))
     .bind(q.section_id)
     .bind(crate::actions::persons::search_words(q.q.as_deref()))
-    .bind(page.limit())
-    .bind(page.offset())
-    .all()
+    .bind(limit)
+    .bind(offset)
+        },
+        |r: &Counted| r.total,
+    )
     .await?;
     // SQL: le unità distinte degli incarichi, col nome nella lingua dell'ente
     let sections: Vec<FilterChoice> = crate::sql::query(
@@ -136,7 +141,6 @@ pub async fn index(
     .bind(locale)
     .all()
     .await?;
-    let total = rows.first().map_or(0, |r| r.total);
     Ok(Json(EngagementPage {
         items: rows.into_iter().map(|r| r.row).collect(),
         total,

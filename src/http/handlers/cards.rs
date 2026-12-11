@@ -158,7 +158,10 @@ pub async fn index(
         .map(str::trim)
         .filter(|t| !t.is_empty());
     // SQL: join con persona ed ente, filtri facoltativi, conteggio a finestra, ordine da un elenco fisso
-    let rows: Vec<Counted> = crate::sql::query_built(&format!(
+    let (rows, total) = page
+    .fetch(
+        |limit, offset| {
+    crate::sql::query_built(&format!(
         "with today as (select (now() at time zone 'Europe/Rome')::date as d)
          select x.*, count(*) over () as total from (
          {CARD_SELECT} where ($1::uuid is null or c.affiliation_body_id = $1) and ($2::uuid is null or c.season_id = $2)
@@ -183,11 +186,12 @@ pub async fn index(
     .bind(q.valid_to_from.map(to_naive))
     .bind(q.valid_to_to.map(to_naive))
     .bind(q.without_number)
-    .bind(page.limit())
-    .bind(page.offset())
-    .all()
+    .bind(limit)
+    .bind(offset)
+        },
+        |r: &Counted| r.total,
+    )
     .await?;
-    let total = rows.first().map_or(0, |r| r.total);
     Ok(Json(
         page.wrap(rows.into_iter().map(|r| r.row).collect(), total),
     ))

@@ -150,8 +150,11 @@ pub async fn index(
     })?;
     let locale = &current.tenant.default_locale;
     // SQL: nomi da tipo e controparte, filtri facoltativi, conteggio a finestra, ordine da un elenco fisso
-    let rows: Vec<Counted> = crate::sql::query_built(&format!(
-        "select x.*, count(*) over () as total from (
+    let (rows, total) = page
+        .fetch(
+            |limit, offset| {
+                crate::sql::query_built(&format!(
+                    "select x.*, count(*) over () as total from (
            select q.*, p.created_at from ({PRACTICES} where p.deleted_at is null) q
            join practice p on p.id = q.id) x
          where ($2::int is null or x.received_on is null
@@ -167,22 +170,24 @@ pub async fn index(
            and concat_ws(' ', x.title, x.type_name, x.party_name) ilike all($11::text[])
          order by {order}
          limit $12 offset $13"
-    ))
-    .bind(locale)
-    .bind(q.year)
-    .bind(q.state.as_deref().filter(|s| !s.is_empty()))
-    .bind(q.practice_type_id)
-    .bind(q.public_grant)
-    .bind(q.party_id)
-    .bind(q.due_from.map(to_naive))
-    .bind(q.due_to.map(to_naive))
-    .bind(q.amount_min)
-    .bind(q.amount_max)
-    .bind(crate::actions::persons::search_words(q.q.as_deref()))
-    .bind(page.limit())
-    .bind(page.offset())
-    .all()
-    .await?;
+                ))
+                .bind(locale)
+                .bind(q.year)
+                .bind(q.state.as_deref().filter(|s| !s.is_empty()))
+                .bind(q.practice_type_id)
+                .bind(q.public_grant)
+                .bind(q.party_id)
+                .bind(q.due_from.map(to_naive))
+                .bind(q.due_to.map(to_naive))
+                .bind(q.amount_min)
+                .bind(q.amount_max)
+                .bind(crate::actions::persons::search_words(q.q.as_deref()))
+                .bind(limit)
+                .bind(offset)
+            },
+            |r: &Counted| r.total,
+        )
+        .await?;
     // SQL: stati e tipi distinti delle pratiche, per i filtri
     let states: Vec<String> = crate::sql::query(
         "select distinct state from practice where deleted_at is null order by state",
@@ -198,7 +203,6 @@ pub async fn index(
     .bind(locale)
     .all()
     .await?;
-    let total = rows.first().map_or(0, |r| r.total);
     Ok(Json(PracticePage {
         items: rows.into_iter().map(|r| r.row).collect(),
         total,

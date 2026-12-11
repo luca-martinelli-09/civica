@@ -217,6 +217,11 @@ async fn estratto_conto_a_pagine_filtrato_e_ordinato(app: laravel::Application) 
             .await
         }
     };
+    assert_eq!(
+        ok(list("&page=9").await)["total"],
+        3,
+        "oltre la fine il totale resta"
+    );
     let page = ok(list("&per_page=2").await);
     assert_eq!(
         field(&page, "amount_cents"),

@@ -121,7 +121,15 @@ async fn pratiche_a_pagine(app: laravel::Application) {
         (col(&second, "title"), second["total"].as_i64()),
         (vec!["Contributo sagra"], Some(3))
     );
-    assert!(list("page=9").await["items"].as_array().unwrap().is_empty());
+    let past = list("page=9").await;
+    assert_eq!(
+        (
+            past["items"].as_array().unwrap().len(),
+            past["total"].as_i64()
+        ),
+        (0, Some(3)),
+        "oltre la fine il totale resta"
+    );
 
     // filtri
     let titles = |p: Value| {

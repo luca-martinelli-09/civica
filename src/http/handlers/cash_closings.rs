@@ -253,7 +253,10 @@ pub async fn index(
     let day = "((c.closed_at at time zone 'UTC') at time zone 'Europe/Rome')::date";
     // SQL: come sopra, per entità, con filtri facoltativi e conteggio a finestra; l'ordine viene
     // dall'elenco ammesso di `order_by`
-    let rows: Vec<CountedClosing> = crate::sql::query_built(&format!(
+    let (rows, total) = page
+    .fetch(
+        |limit, offset| {
+    crate::sql::query_built(&format!(
         "{} where c.legal_entity_id = $1
            and ($2::date is null or {day} >= $2)
            and ($3::date is null or {day} <= $3)
@@ -273,9 +276,11 @@ pub async fn index(
             .map(|t| like_escape(t.trim()))
             .filter(|t| !t.is_empty()),
     )
-    .bind(page.limit())
-    .bind(page.offset())
-    .all()
+    .bind(limit)
+    .bind(offset)
+        },
+        |r: &CountedClosing| r.total,
+    )
     .await?;
     // SQL: gli operatori dell'entità
     let operators: Vec<String> = crate::sql::query(
@@ -288,7 +293,6 @@ pub async fn index(
     .bind(q.legal_entity_id)
     .scalar_all()
     .await?;
-    let total = rows.first().map_or(0, |r| r.total);
     Ok(Json(ClosingPage {
         items: rows.into_iter().map(|r| r.row).collect(),
         total,

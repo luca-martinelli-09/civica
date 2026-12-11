@@ -337,7 +337,10 @@ pub async fn index(
     let entity = bank_entity(q.cash_account_id).await?;
     // SQL: sei join per dire cosa è diventata ogni riga (`TRANSACTIONS`), filtri facoltativi e
     // conteggio a finestra; l'ordine viene dall'elenco ammesso di `order_by`
-    let rows: Vec<CountedRow> = crate::sql::query_built(&format!(
+    let (rows, total) = page
+    .fetch(
+        |limit, offset| {
+    crate::sql::query_built(&format!(
         "{}
          where t.cash_account_id = $1
            and ($2::date is null or t.booked_on >= $2)
@@ -363,9 +366,11 @@ pub async fn index(
             .map(|t| like_escape(t.trim()))
             .filter(|t| !t.is_empty()),
     )
-    .bind(page.limit())
-    .bind(page.offset())
-    .all()
+    .bind(limit)
+    .bind(offset)
+        },
+        |r: &CountedRow| r.0,
+    )
     .await?;
     // SQL: le righe del conto ancora da abbinare
     let open: i64 = crate::sql::query(
@@ -375,7 +380,6 @@ pub async fn index(
     .bind(q.cash_account_id)
     .scalar_one()
     .await?;
-    let total = rows.first().map_or(0, |r| r.0);
     let mut out = vec![];
     for r in rows {
         out.push(described(entity, (r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8)).await?);

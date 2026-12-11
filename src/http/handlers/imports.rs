@@ -994,7 +994,10 @@ pub async fn index(
 ) -> laravel::Result<Json<Page<ImportRunSummary>>> {
     current.authorize(ImportPolicy::import, ()).await?;
     // SQL: la scadenza dell'annullo con `make_interval`, date del contratto, conteggio a finestra
-    let rows: Vec<CountedRun> = crate::sql::query(
+    let (rows, total) = page
+    .fetch(
+        |limit, offset| {
+    crate::sql::query(
         "select id, kind, file_name, status, created_at, imported_at, undone_at,
                 case when status = 'done' then imported_at + make_interval(days => $1) end as undo_until, report,
                 count(*) over () as total
@@ -1002,11 +1005,12 @@ pub async fn index(
          order by created_at desc, id limit $2 offset $3",
     )
     .bind(UNDO_DAYS as i32)
-    .bind(page.limit())
-    .bind(page.offset())
-    .all()
+    .bind(limit)
+    .bind(offset)
+        },
+        |r: &CountedRun| r.total,
+    )
     .await?;
-    let total = rows.first().map_or(0, |r| r.total);
     Ok(Json(
         page.wrap(rows.into_iter().map(|r| r.run).collect(), total),
     ))

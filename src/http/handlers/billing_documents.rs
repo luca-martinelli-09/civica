@@ -197,8 +197,11 @@ pub async fn index(
     })?;
     let text = |v: &Option<String>| v.as_deref().filter(|s| !s.is_empty()).map(str::to_owned);
     // SQL: unione delle tre tabelle, contata e sommata con una finestra, ordinata da un elenco fisso
-    let rows: Vec<Counted> = crate::sql::query_built(&format!(
-        "{DOCUMENTS}
+    let (rows, (total, total_cents)) = page
+        .fetch(
+            |limit, offset| {
+                crate::sql::query_built(&format!(
+                    "{DOCUMENTS}
          select x.*, count(*) over () as total, (sum(x.total_cents) over ())::bigint as sum_cents
          from docs x
          where ($2::text is null or x.kind = $2)
@@ -212,21 +215,23 @@ pub async fn index(
            and concat_ws(' ', x.number, x.party_name) ilike all($10::text[])
          order by {order}
          limit $11 offset $12"
-    ))
-    .bind(CREDIT_NOTE_SERIES)
-    .bind(text(&q.kind))
-    .bind(text(&q.status))
-    .bind(q.party_id)
-    .bind(q.from.map(to_naive))
-    .bind(q.to.map(to_naive))
-    .bind(q.amount_min)
-    .bind(q.amount_max)
-    .bind(q.emailed)
-    .bind(crate::actions::persons::search_words(q.q.as_deref()))
-    .bind(page.limit())
-    .bind(page.offset())
-    .all()
-    .await?;
+                ))
+                .bind(CREDIT_NOTE_SERIES)
+                .bind(text(&q.kind))
+                .bind(text(&q.status))
+                .bind(q.party_id)
+                .bind(q.from.map(to_naive))
+                .bind(q.to.map(to_naive))
+                .bind(q.amount_min)
+                .bind(q.amount_max)
+                .bind(q.emailed)
+                .bind(crate::actions::persons::search_words(q.q.as_deref()))
+                .bind(limit)
+                .bind(offset)
+            },
+            |r: &Counted| (r.total, r.sum_cents),
+        )
+        .await?;
     // SQL: i destinatari distinti di tutti i documenti, per nome
     let recipients: Vec<BillingRecipient> = crate::sql::query_built(&format!(
         "{DOCUMENTS}
@@ -237,7 +242,6 @@ pub async fn index(
     .bind(CREDIT_NOTE_SERIES)
     .all()
     .await?;
-    let (total, total_cents) = rows.first().map_or((0, 0), |r| (r.total, r.sum_cents));
     Ok(Json(BillingDocumentPage {
         items: rows.into_iter().map(|r| r.row).collect(),
         total,

@@ -125,27 +125,32 @@ pub async fn paged(
     );
     let (from, to) = (to_utc(q.from), to_utc(q.to));
     // SQL: le righe del registro (`ROWS`) filtrate, con il conteggio a finestra
-    let rows: Vec<Counted> = crate::sql::query_built(&format!(
-        "select x.*, count(*) over () as total from ({visible}) x
+    let (rows, total) = page
+        .fetch(
+            |limit, offset| {
+                crate::sql::query_built(&format!(
+                    "select x.*, count(*) over () as total from ({visible}) x
          where ($7::uuid is null or x.offer_id = $7)
            and ($8::uuid is null or x.staff_person_id = $8)
            and ($9::bool is null or $9 = (x.state is not null))
          order by x.starts_at, x.offer_name, x.id
          limit $10 offset $11"
-    ))
-    .bind(locale)
-    .bind(from)
-    .bind(to)
-    .bind(q.mine)
-    .bind(current.person_id)
-    .bind(all)
-    .bind(q.offer_id)
-    .bind(q.staff_person_id)
-    .bind(q.recorded)
-    .bind(page.limit())
-    .bind(page.offset())
-    .all()
-    .await?;
+                ))
+                .bind(locale)
+                .bind(from)
+                .bind(to)
+                .bind(q.mine)
+                .bind(current.person_id)
+                .bind(all)
+                .bind(q.offer_id)
+                .bind(q.staff_person_id)
+                .bind(q.recorded)
+                .bind(limit)
+                .bind(offset)
+            },
+            |r: &Counted| r.total,
+        )
+        .await?;
     // SQL: offerte e insegnanti distinti delle occorrenze visibili del periodo
     let choices = |id: &str, name: &str| {
         format!(
@@ -171,7 +176,6 @@ pub async fn paged(
     }
     let teachers = lists.pop().unwrap_or_default();
     let offers = lists.pop().unwrap_or_default();
-    let total = rows.first().map_or(0, |r| r.total);
     Ok(Json(OccurrencePage {
         items: with_labels(rows.into_iter().map(|r| r.row).collect()),
         total,

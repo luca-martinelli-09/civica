@@ -133,7 +133,10 @@ pub async fn index(
     )?;
     // SQL: la revisione dall'ultima manutenzione (sottoquery ordinata) e le date del contratto;
     // l'ordine viene dall'elenco ammesso di `order_by`; conteggio a finestra
-    let rows: Vec<CountedAsset> = crate::sql::query_built(&format!(
+    let (rows, total) = page
+    .fetch(
+        |limit, offset| {
+    crate::sql::query_built(&format!(
         "{} where ($2::text is null or a.code ilike '%' || $2 || '%' or a.name ilike '%' || $2 || '%'
                           or a.serial_number ilike '%' || $2 || '%')
                     and ($3::text is null or a.location = $3) and ($4::text is null or c.code = $4)
@@ -162,12 +165,13 @@ pub async fn index(
     .bind(q.section_id)
     .bind(q.on_loan)
     .bind(q.disposed)
-    .bind(page.limit())
-    .bind(page.offset())
-    .all()
+    .bind(limit)
+    .bind(offset)
+        },
+        |r: &CountedAsset| r.total,
+    )
     .await?;
     let visible = custom_fields::visible_values(&current, ENTITY).await?;
-    let total = rows.first().map_or(0, |r| r.total);
     Ok(Json(
         page.wrap(
             rows.into_iter()

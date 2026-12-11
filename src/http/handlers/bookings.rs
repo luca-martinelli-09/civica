@@ -420,7 +420,10 @@ pub async fn paged(
         .filter(|t| !t.is_empty());
     let (from, to) = (to_utc(q.from), to_utc(q.to));
     // SQL: la query delle prenotazioni del periodo, filtri sulle sue colonne, conteggio a finestra
-    let rows: Vec<Counted> = crate::sql::query_built(&format!(
+    let (rows, total) = page
+    .fetch(
+        |limit, offset| {
+    crate::sql::query_built(&format!(
         "select x.*, count(*) over () as total from (
            {} where b.starts_at < $3 and b.ends_at > $2) x
          where ($4::uuid is null or x.space_id = $4)
@@ -439,14 +442,16 @@ pub async fn paged(
     .bind(to)
     .bind(q.space_id)
     .bind(q.kind.as_deref().filter(|k| !k.is_empty()))
-    .bind(tag)
+    .bind(tag.clone())
     .bind(status)
     .bind(q.paid)
     .bind(q.checked_in)
     .bind(crate::actions::persons::search_words(q.q.as_deref()))
-    .bind(page.limit())
-    .bind(page.offset())
-    .all()
+    .bind(limit)
+    .bind(offset)
+        },
+        |r: &Counted| r.total,
+    )
     .await?;
     // SQL: tipologie e tag (jsonb) distinti del periodo, per i filtri
     let (kinds, tags): (Vec<String>, Vec<String>) = crate::sql::query(
@@ -466,7 +471,6 @@ pub async fn paged(
     )>()
     .await
     .map(|(k, t)| (k.0, t.0))?;
-    let total = rows.first().map_or(0, |r| r.total);
     Ok(Json(BookingPage {
         items: rows.into_iter().map(|r| r.row).collect(),
         total,

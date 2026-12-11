@@ -13,7 +13,6 @@ use crate::error::ErrorBody;
 use crate::http::handlers::memberships::{MEMBER_SELECT, Member};
 use crate::models::MembershipPolicy;
 use crate::pagination::{Page, PageQuery};
-use crate::sql::Fetch as _;
 
 /// L'ordine dell'elenco; `-` davanti per l'inverso.
 #[derive(
@@ -100,19 +99,27 @@ pub async fn index(
     current.authorize(MembershipPolicy::view_any, ()).await?;
     let order = q.sort.unwrap_or(MemberSort::Number).sql();
     // SQL: le righe di `MEMBER_SELECT` filtrate, contate con una finestra e ordinate da un elenco fisso
-    let query = crate::sql::query_built(&format!(
-        "select s.*, count(*) over () as total
+    let (rows, total) = page
+        .fetch(
+            |limit, offset| {
+                filters.bind(
+                    crate::sql::query_built(&format!(
+                        "select s.*, count(*) over () as total
          from ({MEMBER_SELECT} where ($2::uuid is null or m.legal_entity_id = $2) and {}) s
          order by {order}
          limit $3 offset $4",
-        MemberFilters::sql(5)
-    ))
-    .bind(&current.tenant.default_locale)
-    .bind(q.legal_entity_id)
-    .bind(page.limit())
-    .bind(page.offset());
-    let rows: Vec<Counted> = filters.bind(query, MemberRelation::Active).all().await?;
-    let total = rows.first().map_or(0, |r| r.total);
+                        MemberFilters::sql(5)
+                    ))
+                    .bind(&current.tenant.default_locale)
+                    .bind(q.legal_entity_id)
+                    .bind(limit)
+                    .bind(offset),
+                    MemberRelation::Active,
+                )
+            },
+            |r: &Counted| r.total,
+        )
+        .await?;
     Ok(Json(
         page.wrap(rows.into_iter().map(|r| r.row).collect(), total),
     ))

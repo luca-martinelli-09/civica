@@ -126,6 +126,11 @@ async fn libro_soci_a_pagine(app: laravel::Application) {
         "la seconda pagina ha il totale di tutte"
     );
     assert_eq!(
+        ok(get("page=9").await)["total"].as_i64(),
+        Some(2),
+        "oltre la fine il totale resta"
+    );
+    assert_eq!(
         names(&ok(get("relation=all").await)),
         ["Ada", "Bruno", "Carla"]
     );
