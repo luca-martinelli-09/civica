@@ -159,7 +159,7 @@ pub enum MemberRelation {
 /// I filtri del libro soci, gli stessi nell'elenco a pagine (`/members`) e nel libro da stampare
 /// (`/memberships/book`): ciò che si stampa è ciò che si vede filtrato, in tutte le pagine.
 #[laravel::query]
-#[derive(utoipa::IntoParams)]
+#[derive(utoipa::IntoParams, Default)]
 #[into_params(parameter_in = Query)]
 pub struct MemberFilters {
     /// Cerca in nome, cognome, nome dell'ente e numero socio (ogni parola).
@@ -261,17 +261,7 @@ pub(crate) async fn members_book_table(
         .await?
         .ok_or(AppError::NotFound)?;
     // SQL: persona o ente, col rappresentante dell'ente
-    let all = MemberFilters {
-        q: None,
-        relation: None,
-        status: None,
-        category: None,
-        fee_paid: None,
-        admitted_from: None,
-        admitted_to: None,
-        covered_from: None,
-        covered_to: None,
-    };
+    let all = MemberFilters::default();
     let query = crate::sql::query_built(&format!(
         "select m.member_number, coalesce(p.last_name, o.name) as last_name, p.first_name,
                 coalesce(p.tax_code, o.tax_code, o.vat_number) as tax_code, p.birth_date,
