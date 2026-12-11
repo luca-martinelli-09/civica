@@ -252,3 +252,152 @@ async fn bozze_senza_numero_ed_emissione(app: laravel::Application) {
     .await;
     assert_eq!(r.status, 404);
 }
+
+#[laravel::test]
+async fn nota_di_credito_elettronica(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let (c, entity, bar) = issuer(&ctx).await;
+    let issue = |lines: Value| json!({"legal_entity_id": entity, "party_id": bar, "lines": lines});
+    let mixed = ok(call(&ctx, &c, "POST", "/api/invoices", Some(issue(lines()))).await);
+    let (mixed_id, mixed_no) = (
+        mixed["id"].as_str().unwrap().to_owned(),
+        mixed["number"].as_str().unwrap().to_owned(),
+    );
+    let year = mixed_no[..4].to_owned();
+    let note = |id: &str, body: Value| {
+        let path = format!("/api/fiscal-documents/{id}/credit-note");
+        let ctx = &ctx;
+        let c = c.clone();
+        async move { call(ctx, &c, "POST", &path, Some(body)).await }
+    };
+
+    // con più aliquote l'importo non basta: servono le righe; oltre il residuo no
+    let r = note(&mixed_id, json!({"reason": "Sconto", "amount_cents": 1000})).await;
+    assert_eq!(r.body["error"]["code"], "invoice.invalid", "{}", r.body);
+    let r = note(
+        &mixed_id,
+        json!({"reason": "Sconto",
+        "lines": [{"description": "Troppo", "unit_cents": 90000, "vat_rate": 22}]}),
+    )
+    .await;
+    assert_eq!(r.body["error"]["code"], "invoice.invalid");
+    let first = ok(note(&mixed_id, json!({"reason": "Maglie non consegnate",
+        "lines": [{"description": "Sponsorizzazione maglie", "unit_cents": 10000, "vat_rate": 22}]})).await);
+    assert_eq!(first["number"], format!("NC{year}/0001"));
+    let first_id = first["id"].as_str().unwrap();
+
+    let xml = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/invoices/{first_id}/xml"),
+        None,
+    )
+    .await;
+    let text = String::from_utf8(xml.raw).unwrap();
+    for piece in [
+        "<TipoDocumento>TD04</TipoDocumento>".to_owned(),
+        format!("<Numero>NC{year}/0001</Numero>"),
+        "<ImportoTotaleDocumento>122.00</ImportoTotaleDocumento><Causale>Maglie non consegnate</Causale>".to_owned(),
+        format!("<DatiFattureCollegate><IdDocumento>{mixed_no}</IdDocumento><Data>{}</Data></DatiFattureCollegate>",
+                mixed["issued_on"].as_str().unwrap()),
+        "<CodiceDestinatario>ABC1234</CodiceDestinatario>".to_owned(),
+    ] {
+        assert!(text.contains(&piece), "{piece} in {text}");
+    }
+    let pdf = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/fiscal-documents/{first_id}/pdf"),
+        None,
+    )
+    .await;
+    assert!(is_pdf(&pdf), "{} {}", pdf.status, pdf.body);
+
+    // una sola aliquota: storno parziale per importo, poi il resto con le righe della fattura
+    let single = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/invoices",
+        Some(issue(json!([
+        {"description": "Affitto palestra", "unit_cents": 20000, "vat_rate": 22}]))),
+    )
+    .await);
+    let single_id = single["id"].as_str().unwrap().to_owned();
+    let part = ok(note(
+        &single_id,
+        json!({"reason": "Ora non usata", "amount_cents": 5000}),
+    )
+    .await);
+    assert_eq!(part["number"], format!("NC{year}/0002"));
+    let r = note(
+        &single_id,
+        json!({"reason": "Troppo", "amount_cents": 20000}),
+    )
+    .await;
+    assert_eq!(
+        r.body["error"]["code"], "invoice.invalid",
+        "oltre il residuo"
+    );
+    ok(note(&single_id, json!({"reason": "Annullata"})).await);
+    let r = note(&single_id, json!({"reason": "Ancora"})).await;
+    assert_eq!(
+        r.body["error"]["code"], "invoice.invalid",
+        "già stornata del tutto"
+    );
+
+    let list = ok(call(&ctx, &c, "GET", "/api/invoices", None).await);
+    let find = |id: &str| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        (
+            find(&single_id)["credited_cents"].as_i64(),
+            find(&mixed_id)["credited_cents"].as_i64()
+        ),
+        (Some(24400), Some(12200))
+    );
+    let n = find(first_id);
+    assert_eq!(
+        (
+            n["kind"].as_str(),
+            n["related_number"].as_str(),
+            n["total_cents"].as_i64()
+        ),
+        (Some("credit_note"), Some(mixed_no.as_str()), Some(12200))
+    );
+
+    // senza `refund.approve` no; da un altro ente la fattura non c'è
+    let senza = crate::soci::limited(&ctx, &c, "fatturista", &["payment.record"]).await;
+    let r = send(
+        &ctx.app,
+        "POST",
+        &ctx.a,
+        &format!("/api/fiscal-documents/{mixed_id}/credit-note"),
+        Some(&senza),
+        Some(json!({"reason": "x"})),
+    )
+    .await;
+    assert_eq!(r.status, 403);
+    let other = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    let r = send(
+        &ctx.app,
+        "POST",
+        &ctx.b,
+        &format!("/api/fiscal-documents/{mixed_id}/credit-note"),
+        Some(&other),
+        Some(json!({"reason": "x"})),
+    )
+    .await;
+    assert_eq!(r.status, 404);
+}

@@ -3564,8 +3564,6 @@
 	"docs_net": "Imponibile {amount}",
 	"docs_open_pdf": "Apri il PDF",
 	"docs_download_xml": "Scarica l'XML FatturaPA",
-	"docs_not_available": "Non ancora disponibile",
-	"docs_credit_note_missing": "La nota di credito di una fattura elettronica (TD04) non si emette ancora da qui: la fattura resta com'è. Per ora emettila dal tuo programma di fatturazione elettronica.",
 	"docs_empty_hint": "Le fatture e i preventivi emessi compaiono qui.",
 	"docs_none_filtered": "Nessun documento con questi filtri.",
 	"charge_pick_person": "Scegli la persona a cui addebitare.",
@@ -3901,5 +3899,17 @@
 	"invoice_issue_confirm": "Emettere la fattura a {party}?",
 	"invoice_issue_hint": "Prende il numero successivo e la data di oggi, e da lì non si modifica più: per correggerla serve una nota di credito.",
 	"invoice_issued": "Fattura emessa",
-	"error_invoice_issued": "La fattura è già emessa: si corregge con una nota di credito."
+	"error_invoice_issued": "La fattura è già emessa: si corregge con una nota di credito.",
+	"invoice_credit_note": "Nota di credito",
+	"invoice_credit_notes": "Note di credito",
+	"invoice_credit_note_of": "Storna la fattura {number}",
+	"invoice_credited": "Stornati {amount}",
+	"invoice_credit_note_title": "Nota di credito della fattura {number}",
+	"invoice_credit_note_hint": "Nasce una nota di credito elettronica (TD04) numerata, collegata alla fattura, con l'XML da caricare come quello della fattura. Resta da stornare {left}. Il rimborso o il credito si registrano a parte.",
+	"invoice_credit_note_what": "Cosa stornare",
+	"invoice_credit_note_all": "Tutto il residuo ({left})",
+	"invoice_credit_note_amount": "Un importo",
+	"invoice_credit_note_lines": "Alcune righe",
+	"invoice_credit_note_amount_hint": "IVA compresa. Per una fattura con più aliquote scegli le righe.",
+	"invoice_credit_note_done": "Nota di credito emessa"
 }

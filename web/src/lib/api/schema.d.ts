@@ -2813,8 +2813,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Storna una ricevuta, per intero o in parte, con una nota di credito. Il denaro non si muove qui:
-         *     il rimborso o il credito si registrano a parte. Permesso `refund.approve`.
+         * Storna una ricevuta o una fattura, per intero o in parte, con una nota di credito; quella di una
+         *     fattura è elettronica (TD04, sezionale `NC`, XML collegato alla fattura) e non supera quanto
+         *     resta da stornare. Il denaro non si muove qui: il rimborso o il credito si registrano a parte.
+         *     Permesso `refund.approve`.
          */
         post: operations["fiscal_credit_notes.store"];
         delete?: never;
@@ -3471,7 +3473,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tutte le fatture dell'ente, dalle più recenti. Permesso `person.read`. */
+        /** Tutte le fatture emesse dell'ente e le loro note di credito elettroniche, dalle più recenti. Permesso `person.read`. */
         get: operations["invoices.index"];
         put?: never;
         /** Emette una fattura elettronica a un'organizzazione. Permesso `payment.record`. */
@@ -3489,7 +3491,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** L'XML FatturaPA della fattura, col nome che vuole lo SdI. Permesso `person.read`. */
+        /** L'XML FatturaPA della fattura o della sua nota di credito (TD04), col nome che vuole lo SdI. Permesso `person.read`. */
         get: operations["invoices.xml"];
         put?: never;
         post?: never;
@@ -10952,9 +10954,11 @@ export interface components {
         CreditNoteInput: {
             /**
              * Format: int64
-             * @description Importo da stornare; senza, tutto quanto non è ancora stornato.
+             * @description Importo da stornare (per una fattura IVA compresa); senza, tutto quanto non è ancora stornato.
              */
             amount_cents?: number | null;
+            /** @description Solo per una fattura: le righe da stornare, al posto dell'importo. */
+            lines?: components["schemas"]["InvoiceLine"][] | null;
             reason: string;
         };
         CustomUpdate: {
@@ -12218,6 +12222,11 @@ export interface components {
         };
         InvoiceSummary: {
             /**
+             * Format: int64
+             * @description Per una fattura: quanto ne è già stornato con note di credito.
+             */
+            credited_cents: number;
+            /**
              * Format: uuid
              * @description Il preventivo da cui è nata.
              */
@@ -12226,8 +12235,12 @@ export interface components {
             id: string;
             /** Format: date */
             issued_on: string;
+            /** @description `invoice` o `credit_note` (nota di credito elettronica, TD04). */
+            kind: string;
             /** Format: uuid */
             legal_entity_id: string;
+            /** @description Le righe del documento. */
+            lines: components["schemas"]["InvoiceLine"][];
             number: string;
             /**
              * Format: uuid
@@ -12236,6 +12249,12 @@ export interface components {
             party_id?: string | null;
             /** @description Il nome del destinatario, dalla scheda o dalla copia sulla fattura. */
             party_name?: string | null;
+            /**
+             * Format: uuid
+             * @description Per una nota di credito: la fattura che storna e il suo numero.
+             */
+            related_id?: string | null;
+            related_number?: string | null;
             /** Format: int64 */
             total_cents: number;
         };
@@ -22409,7 +22428,7 @@ export interface operations {
                     "application/json": components["schemas"]["CreditNote"];
                 };
             };
-            /** @description `payment.invalid`: importo oltre il resto */
+            /** @description `payment.invalid`: importo oltre il resto; `invoice.invalid` (con `detail`) per una fattura */
             400: {
                 headers: {
                     [name: string]: unknown;

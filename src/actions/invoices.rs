@@ -2,6 +2,8 @@
 //! senza buchi per entità e anno, con righe e IVA; il documento conserva i dati di chi emette e di
 //! chi riceve e diventa l'XML FatturaPA tra privati (FPR12), da scaricare. L'invio automatico allo
 //! SdI tramite un intermediario non c'è (decisione del 3/11/2026): l'XML si carica a mano.
+//! Una fattura emessa non cambia: si storna con una nota di credito elettronica (TD04) nel suo
+//! sezionale (`NC2026/0001`), collegata alla fattura, per intero, per righe o per importo.
 //! [S] tracciato, regime fiscale e nature IVA da far rivedere a un commercialista.
 
 use crate::sql::Fetch as _;
@@ -148,10 +150,12 @@ fn sede(address: &str) -> Result<String, String> {
     ))
 }
 
-/// L'XML FatturaPA (FPR12) dai dati conservati nel documento.
+/// L'XML FatturaPA (FPR12) dai dati conservati nel documento: fattura (TD01) o nota di credito (TD04).
 pub fn fattura_pa(data: &Value) -> Result<String, String> {
     let issuer = &data["issuer"];
     let recipient = &data["recipient"];
+    // una nota di credito elettronica (TD04) porta la fattura che storna
+    let note = &data["credit_note"];
     let text = |v: &Value| xml_escape(v.as_str().unwrap_or_default());
     let lines: Vec<InvoiceLine> =
         serde_json::from_value(data["lines"].clone()).map_err(|e| e.to_string())?;
@@ -213,7 +217,7 @@ pub fn fattura_pa(data: &Value) -> Result<String, String> {
         });
     Ok(format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
-<p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><FatturaElettronicaHeader><DatiTrasmissione><IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>{issuer_cf}</IdCodice></IdTrasmittente><ProgressivoInvio>{progressive}</ProgressivoInvio><FormatoTrasmissione>FPR12</FormatoTrasmissione><CodiceDestinatario>{sdi}</CodiceDestinatario>{pec}</DatiTrasmissione><CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>{issuer_vat}</IdCodice></IdFiscaleIVA><CodiceFiscale>{issuer_cf}</CodiceFiscale><Anagrafica><Denominazione>{issuer_name}</Denominazione></Anagrafica><RegimeFiscale>{regime}</RegimeFiscale></DatiAnagrafici>{issuer_sede}</CedentePrestatore><CessionarioCommittente><DatiAnagrafici>{recipient_ids}<Anagrafica>{recipient_name}</Anagrafica></DatiAnagrafici>{recipient_sede}</CessionarioCommittente></FatturaElettronicaHeader><FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Divisa>EUR</Divisa><Data>{date}</Data><Numero>{number}</Numero>{stamp}<ImportoTotaleDocumento>{total}</ImportoTotaleDocumento></DatiGeneraliDocumento></DatiGenerali><DatiBeniServizi>{body}</DatiBeniServizi></FatturaElettronicaBody></p:FatturaElettronica>
+<p:FatturaElettronica versione="FPR12" xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><FatturaElettronicaHeader><DatiTrasmissione><IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>{issuer_cf}</IdCodice></IdTrasmittente><ProgressivoInvio>{progressive}</ProgressivoInvio><FormatoTrasmissione>FPR12</FormatoTrasmissione><CodiceDestinatario>{sdi}</CodiceDestinatario>{pec}</DatiTrasmissione><CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>{issuer_vat}</IdCodice></IdFiscaleIVA><CodiceFiscale>{issuer_cf}</CodiceFiscale><Anagrafica><Denominazione>{issuer_name}</Denominazione></Anagrafica><RegimeFiscale>{regime}</RegimeFiscale></DatiAnagrafici>{issuer_sede}</CedentePrestatore><CessionarioCommittente><DatiAnagrafici>{recipient_ids}<Anagrafica>{recipient_name}</Anagrafica></DatiAnagrafici>{recipient_sede}</CessionarioCommittente></FatturaElettronicaHeader><FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento><TipoDocumento>{kind}</TipoDocumento><Divisa>EUR</Divisa><Data>{date}</Data><Numero>{number}</Numero>{stamp}<ImportoTotaleDocumento>{total}</ImportoTotaleDocumento>{causale}</DatiGeneraliDocumento>{linked}</DatiGenerali><DatiBeniServizi>{body}</DatiBeniServizi></FatturaElettronicaBody></p:FatturaElettronica>
 "#,
         issuer_cf = text(&issuer["tax_code"]),
         issuer_vat = text(&issuer["vat_number"]),
@@ -240,6 +244,20 @@ pub fn fattura_pa(data: &Value) -> Result<String, String> {
         date = text(&data["invoice"]["date"]),
         number = text(&data["invoice"]["number"]),
         total = euros(data["invoice"]["total"].as_i64().unwrap_or(0)),
+        kind = if note.is_null() { "TD01" } else { "TD04" },
+        causale = note["reason"].as_str().map_or(String::new(), |r| format!(
+            "<Causale>{}</Causale>",
+            xml_escape(&r.chars().take(200).collect::<String>())
+        )),
+        linked = if note.is_null() {
+            String::new()
+        } else {
+            format!(
+                "<DatiFattureCollegate><IdDocumento>{}</IdDocumento><Data>{}</Data></DatiFattureCollegate>",
+                text(&note["invoice_number"]),
+                text(&note["invoice_date"])
+            )
+        },
     ))
 }
 
@@ -407,6 +425,141 @@ pub(crate) async fn issue(id: Option<Uuid>, i: InvoiceInput) -> Result<Invoice, 
         issued_on,
         total_cents: total,
     })
+}
+
+/// Quanto resta da stornare di una fattura: il totale meno le sue note di credito (negative).
+pub(crate) async fn left_to_credit(invoice: Uuid, total: i64) -> Result<i64, AppError> {
+    let credited = -laravel::db::table("fiscal_document")
+        .filter(
+            laravel::db::col("related_document_id").eq(invoice)
+                & laravel::db::col("kind").eq("credit_note"),
+        )
+        .sum::<i64>("total_cents")
+        .await?
+        .unwrap_or(0);
+    Ok(total - credited)
+}
+
+/// Le righe di uno storno parziale per importo (IVA compresa): una sola, con l'aliquota della
+/// fattura, che deve essere una.
+fn partial_line(
+    invoice_lines: &[InvoiceLine],
+    number: &str,
+    amount: i64,
+) -> Result<Vec<InvoiceLine>, AppError> {
+    let invalid = |d: &str| AppError::InvoiceInvalid(d.into());
+    let first = invoice_lines
+        .first()
+        .ok_or_else(|| invalid("fattura senza righe"))?;
+    if invoice_lines
+        .iter()
+        .any(|l| l.vat_rate != first.vat_rate || l.vat_nature != first.vat_nature)
+    {
+        return Err(invalid(
+            "fattura con più aliquote: indica le righe da stornare",
+        ));
+    }
+    // l'imponibile che, con l'IVA arrotondata, dà proprio l'importo
+    let guess = (amount as f64 * 100.0 / (100.0 + first.vat_rate)).round() as i64;
+    let line = |unit_cents| InvoiceLine {
+        description: format!("Storno parziale della fattura n. {number}"),
+        quantity: 1,
+        unit_cents,
+        vat_rate: first.vat_rate,
+        vat_nature: first.vat_nature.clone(),
+    };
+    (guess - 1..=guess + 1)
+        .map(|unit| vec![line(unit)])
+        .find(|lines| total(lines) == amount && lines[0].unit_cents > 0)
+        .ok_or_else(|| invalid("importo dello storno: con questa aliquota non torna al centesimo"))
+}
+
+/// Nota di credito elettronica (TD04) di una fattura emessa: tutta (le righe della fattura), per
+/// righe o per importo, mai oltre quanto resta da stornare. Numerata nel suo sezionale, con la data
+/// di oggi, collegata alla fattura nell'XML (`DatiFattureCollegate`). Nella transazione di chi
+/// chiama, che controlla il permesso.
+pub(crate) async fn credit_note(
+    invoice_id: Uuid,
+    amount: Option<i64>,
+    lines: Option<Vec<InvoiceLine>>,
+    reason: &str,
+) -> Result<crate::actions::fiscal::CreditNote, AppError> {
+    let invalid = |d: &str| AppError::InvoiceInvalid(d.into());
+    let reason = reason.trim();
+    if reason.is_empty() || reason.chars().count() > 200 {
+        return Err(invalid("motivo dello storno, al più 200 caratteri"));
+    }
+    let invoice = models::FiscalDocument::query()
+        .filter(models::FiscalDocument::id.eq(invoice_id))
+        .filter(models::FiscalDocument::kind.eq("invoice"))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let data = invoice.data.unwrap_or_default();
+    let invoice_lines: Vec<InvoiceLine> = serde_json::from_value(data["lines"].clone())
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+    let invoice_number = format!("{}/{:04}", invoice.year, invoice.number);
+    let left = left_to_credit(invoice_id, invoice.total_cents).await?;
+    if left <= 0 {
+        return Err(invalid("la fattura è già stornata del tutto"));
+    }
+    let lines = match (lines, amount) {
+        (Some(_), Some(_)) => return Err(invalid("righe o importo, non entrambi")),
+        (Some(lines), None) => {
+            check_lines(&lines)?;
+            lines
+        }
+        (None, Some(amount)) if amount <= 0 => return Err(invalid("importo dello storno")),
+        // tutto quanto, e nulla è ancora stornato: le righe della fattura
+        (None, Some(amount)) if amount == left && left == invoice.total_cents => invoice_lines,
+        (None, None) if left == invoice.total_cents => invoice_lines,
+        (None, amount) => partial_line(&invoice_lines, &invoice_number, amount.unwrap_or(left))?,
+    };
+    let note_total = total(&lines);
+    if note_total > left {
+        return Err(invalid("lo storno supera quanto resta della fattura"));
+    }
+    let today = crate::tenancy::today().await?;
+    let year = today.year() as i16;
+    // SQL: il numero successivo del sezionale da `next_document_number`, un upsert atomico
+    let number: i32 = crate::sql::query("select next_document_number($1, 'credit_note', $2, $3)")
+        .bind(invoice.legal_entity_id)
+        .bind(CREDIT_NOTE_SERIES)
+        .bind(year)
+        .scalar_one()
+        .await?;
+    let shown = format!("NC{year}/{number:04}");
+    let note = json!({
+        "issuer": data["issuer"],
+        "recipient": data["recipient"],
+        "lines": lines,
+        "invoice": {"number": shown, "date": today.to_string(), "total": note_total,
+                    "tax_regime": data["invoice"]["tax_regime"],
+                    "progressive": format!("N{:02}{number:05}", year % 100)},
+        "credit_note": {"invoice_number": invoice_number, "invoice_date": data["invoice"]["date"],
+                        "reason": reason},
+    });
+    fattura_pa(&note).map_err(AppError::InvoiceInvalid)?;
+    let id = create!(models::FiscalDocument {
+        legal_entity_id: invoice.legal_entity_id,
+        kind: "credit_note",
+        series: CREDIT_NOTE_SERIES,
+        year,
+        number,
+        issued_on: from_naive(today),
+        related_document_id: invoice_id,
+        issuer: &note["issuer"],
+        recipient: &note["recipient"],
+        recipient_party_id: invoice.recipient_party_id,
+        lines: &note["lines"],
+        // come le note di credito delle ricevute: il totale è negativo
+        total_cents: -note_total,
+        data: &note,
+    })
+    .await?
+    .id;
+    Ok(crate::actions::fiscal::CreditNote { id, number: shown })
 }
 
 /// Le copie di chi emette e di chi riceve, come le conserva la fattura, e il soggetto destinatario.

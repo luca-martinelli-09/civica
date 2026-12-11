@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import DocumentDialog from '#lib/components/accounting/document-dialog.svelte';
+	import InvoiceCreditNoteDialog from '#lib/components/accounting/invoice-credit-note-dialog.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -11,7 +12,6 @@
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { date } from '#lib/format.js';
@@ -24,7 +24,7 @@
 
 	type Row = {
 		id: string;
-		kind: 'invoice' | 'estimate';
+		kind: 'invoice' | 'credit_note' | 'estimate';
 		number: string;
 		issued_on: string;
 		party: string;
@@ -34,20 +34,28 @@
 		note: string | null;
 		estimate: Schemas['Estimate'] | null;
 		draft: Schemas['InvoiceDraft'] | null;
+		invoice: Schemas['InvoiceSummary'] | null;
 	};
 	const rows = $derived<Row[]>(
 		[
 			...data.invoices.map((i): Row => ({
 				id: i.id,
-				kind: 'invoice',
+				kind: i.kind === 'credit_note' ? 'credit_note' : 'invoice',
 				number: i.number,
 				issued_on: i.issued_on,
 				party: i.party_name ?? '—',
-				total_cents: i.total_cents,
+				// le note di credito tolgono dal totale
+				total_cents: i.kind === 'credit_note' ? -i.total_cents : i.total_cents,
 				status: 'issued',
-				note: null,
+				note:
+					i.kind === 'credit_note'
+						? m.invoice_credit_note_of({ number: i.related_number ?? '' })
+						: i.credited_cents > 0
+							? m.invoice_credited({ amount: money(i.credited_cents) })
+							: null,
 				estimate: null,
-				draft: null
+				draft: null,
+				invoice: i
 			})),
 			...data.drafts.map((d): Row => ({
 				id: d.id,
@@ -59,7 +67,8 @@
 				status: 'draft',
 				note: null,
 				estimate: null,
-				draft: d
+				draft: d,
+				invoice: null
 			})),
 			...data.estimates.map((e): Row => ({
 				id: e.id,
@@ -71,7 +80,8 @@
 				status: e.status,
 				note: e.invoice_number ? m.estimate_became({ number: e.invoice_number }) : null,
 				estimate: e,
-				draft: null
+				draft: null,
+				invoice: null
 			}))
 			// le bozze, senza data, in cima
 		].sort((a, b) => ((a.issued_on || '9') < (b.issued_on || '9') ? 1 : -1))
@@ -97,6 +107,7 @@
 		kind: 'select',
 		options: [
 			{ value: 'invoice', label: m.docs_tab_invoices() },
+			{ value: 'credit_note', label: m.invoice_credit_notes() },
 			{ value: 'estimate', label: m.docs_tab_estimates() }
 		]
 	});
@@ -149,7 +160,7 @@
 	}
 
 	let error = $state<string | null>(null);
-	let notice = $state<string | null>(null);
+	let crediting = $state<Schemas['InvoiceSummary'] | null>(null);
 	async function act(path: string, body?: Schemas['EstimateStatus']) {
 		error = null;
 		try {
@@ -175,11 +186,15 @@
 				},
 				{ label: m.invoice_issue(), onselect: () => (issuing = r) }
 			);
-		} else if (r.kind === 'invoice') {
-			items.push(
-				{ label: m.docs_download_xml(), href: `/api/invoices/${r.id}/xml` },
-				{ label: m.credit_note_action(), onselect: () => (notice = m.docs_credit_note_missing()) }
-			);
+		} else if (r.invoice) {
+			const i = r.invoice;
+			items.push({ label: m.docs_download_xml(), href: `/api/invoices/${r.id}/xml` });
+			if (r.kind === 'invoice')
+				items.push({
+					label: m.credit_note_action(),
+					disabled: i.credited_cents >= i.total_cents,
+					onselect: () => (crediting = i)
+				});
 		} else if (r.estimate) {
 			const e = r.estimate;
 			const to = (status: Schemas['EstimateStatus']['status']) => () =>
@@ -224,12 +239,6 @@
 </PageHeader>
 
 {#if error}<ErrorAlert message={error} />{/if}
-{#if notice}
-	<Alert.Root>
-		<Alert.Title>{m.docs_not_available()}</Alert.Title>
-		<Alert.Description>{notice}</Alert.Description>
-	</Alert.Root>
-{/if}
 
 {#snippet menu(r: Row)}
 	<RowMenu
@@ -247,7 +256,11 @@
 
 {#snippet documentCell(r: Row)}
 	<span class="font-medium"
-		>{r.kind === 'invoice' ? m.docs_history_invoice() : m.docs_history_estimate()}
+		>{r.kind === 'invoice'
+			? m.docs_history_invoice()
+			: r.kind === 'credit_note'
+				? m.invoice_credit_note()
+				: m.docs_history_estimate()}
 		{r.number || m.invoice_draft_unnumbered()}</span
 	>
 	{#if r.note}<span class="block text-xs text-muted-foreground">{r.note}</span>{/if}
@@ -303,3 +316,5 @@
 	doneMessage={m.invoice_issued()}
 	onsubmit={() => api(`/invoice-drafts/${issuing!.id}/issue`, { method: 'POST' })}
 />
+
+<InvoiceCreditNoteDialog bind:invoice={crediting} />

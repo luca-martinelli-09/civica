@@ -9211,7 +9211,7 @@
         "tags": [
           "money"
         ],
-        "summary": "Storna una ricevuta, per intero o in parte, con una nota di credito. Il denaro non si muove qui:\nil rimborso o il credito si registrano a parte. Permesso `refund.approve`.",
+        "summary": "Storna una ricevuta o una fattura, per intero o in parte, con una nota di credito; quella di una\nfattura è elettronica (TD04, sezionale `NC`, XML collegato alla fattura) e non supera quanto\nresta da stornare. Il denaro non si muove qui: il rimborso o il credito si registrano a parte.\nPermesso `refund.approve`.",
         "operationId": "fiscal_credit_notes.store",
         "parameters": [
           {
@@ -9246,7 +9246,7 @@
             }
           },
           "400": {
-            "description": "`payment.invalid`: importo oltre il resto",
+            "description": "`payment.invalid`: importo oltre il resto; `invoice.invalid` (con `detail`) per una fattura",
             "content": {
               "application/json": {
                 "schema": {
@@ -11440,7 +11440,7 @@
         "tags": [
           "money"
         ],
-        "summary": "Tutte le fatture dell'ente, dalle più recenti. Permesso `person.read`.",
+        "summary": "Tutte le fatture emesse dell'ente e le loro note di credito elettroniche, dalle più recenti. Permesso `person.read`.",
         "operationId": "invoices.index",
         "responses": {
           "200": {
@@ -11523,7 +11523,7 @@
         "tags": [
           "money"
         ],
-        "summary": "L'XML FatturaPA della fattura, col nome che vuole lo SdI. Permesso `person.read`.",
+        "summary": "L'XML FatturaPA della fattura o della sua nota di credito (TD04), col nome che vuole lo SdI. Permesso `person.read`.",
         "operationId": "invoices.xml",
         "parameters": [
           {
@@ -36245,7 +36245,17 @@
               "null"
             ],
             "format": "int64",
-            "description": "Importo da stornare; senza, tutto quanto non è ancora stornato."
+            "description": "Importo da stornare (per una fattura IVA compresa); senza, tutto quanto non è ancora stornato."
+          },
+          "lines": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            },
+            "description": "Solo per una fattura: le righe da stornare, al posto dell'importo."
           },
           "reason": {
             "type": "string"
@@ -40071,9 +40081,17 @@
           "legal_entity_id",
           "number",
           "issued_on",
-          "total_cents"
+          "total_cents",
+          "kind",
+          "credited_cents",
+          "lines"
         ],
         "properties": {
+          "credited_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Per una fattura: quanto ne è già stornato con note di credito."
+          },
           "estimate_id": {
             "type": [
               "string",
@@ -40090,9 +40108,20 @@
             "type": "string",
             "format": "date"
           },
+          "kind": {
+            "type": "string",
+            "description": "`invoice` o `credit_note` (nota di credito elettronica, TD04)."
+          },
           "legal_entity_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            },
+            "description": "Le righe del documento."
           },
           "number": {
             "type": "string"
@@ -40111,6 +40140,20 @@
               "null"
             ],
             "description": "Il nome del destinatario, dalla scheda o dalla copia sulla fattura."
+          },
+          "related_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Per una nota di credito: la fattura che storna e il suo numero."
+          },
+          "related_number": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "total_cents": {
             "type": "integer",

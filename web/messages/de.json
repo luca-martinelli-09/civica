@@ -3564,8 +3564,6 @@
 	"docs_net": "Netto {amount}",
 	"docs_open_pdf": "PDF öffnen",
 	"docs_download_xml": "FatturaPA-XML herunterladen",
-	"docs_not_available": "Noch nicht verfügbar",
-	"docs_credit_note_missing": "Gutschriften zu elektronischen Rechnungen (TD04) können hier noch nicht ausgestellt werden: Die Rechnung bleibt unverändert. Stelle sie vorerst in deiner E-Rechnungssoftware aus.",
 	"docs_empty_hint": "Ausgestellte Rechnungen und Angebote erscheinen hier.",
 	"docs_none_filtered": "Keine Dokumente für diese Filter.",
 	"charge_pick_person": "Wähle die zu belastende Person.",
@@ -3901,5 +3899,17 @@
 	"invoice_issue_confirm": "Rechnung an {party} ausstellen?",
 	"invoice_issue_hint": "Sie erhält die nächste Nummer und das heutige Datum und kann danach nicht mehr geändert werden: Zur Korrektur ist eine Gutschrift nötig.",
 	"invoice_issued": "Rechnung ausgestellt",
-	"error_invoice_issued": "Die Rechnung ist bereits ausgestellt: Korrektur per Gutschrift."
+	"error_invoice_issued": "Die Rechnung ist bereits ausgestellt: Korrektur per Gutschrift.",
+	"invoice_credit_note": "Gutschrift",
+	"invoice_credit_notes": "Gutschriften",
+	"invoice_credit_note_of": "Storniert Rechnung {number}",
+	"invoice_credited": "{amount} storniert",
+	"invoice_credit_note_title": "Gutschrift zur Rechnung {number}",
+	"invoice_credit_note_hint": "Es entsteht eine nummerierte elektronische Gutschrift (TD04), mit der Rechnung verknüpft, deren XML wie das der Rechnung hochgeladen wird. Noch stornierbar: {left}. Erstattung oder Guthaben werden separat erfasst.",
+	"invoice_credit_note_what": "Was stornieren",
+	"invoice_credit_note_all": "Den ganzen Rest ({left})",
+	"invoice_credit_note_amount": "Einen Betrag",
+	"invoice_credit_note_lines": "Einige Positionen",
+	"invoice_credit_note_amount_hint": "Inklusive MwSt. Bei einer Rechnung mit mehreren Steuersätzen die Positionen wählen.",
+	"invoice_credit_note_done": "Gutschrift ausgestellt"
 }

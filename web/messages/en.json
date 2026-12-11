@@ -3564,8 +3564,6 @@
 	"docs_net": "Taxable {amount}",
 	"docs_open_pdf": "Open PDF",
 	"docs_download_xml": "Download FatturaPA XML",
-	"docs_not_available": "Not available yet",
-	"docs_credit_note_missing": "Credit notes for electronic invoices (TD04) cannot be issued here yet: the invoice stays as it is. For now issue it from your e-invoicing software.",
 	"docs_empty_hint": "Issued invoices and estimates appear here.",
 	"docs_none_filtered": "No documents match these filters.",
 	"charge_pick_person": "Choose the person to charge.",
@@ -3901,5 +3899,17 @@
 	"invoice_issue_confirm": "Issue the invoice to {party}?",
 	"invoice_issue_hint": "It gets the next number and today's date, and from then on it cannot be changed: a credit note is needed to correct it.",
 	"invoice_issued": "Invoice issued",
-	"error_invoice_issued": "The invoice has already been issued: correct it with a credit note."
+	"error_invoice_issued": "The invoice has already been issued: correct it with a credit note.",
+	"invoice_credit_note": "Credit note",
+	"invoice_credit_notes": "Credit notes",
+	"invoice_credit_note_of": "Reverses invoice {number}",
+	"invoice_credited": "{amount} credited",
+	"invoice_credit_note_title": "Credit note for invoice {number}",
+	"invoice_credit_note_hint": "A numbered electronic credit note (TD04) is created, linked to the invoice, with its XML to upload like the invoice's. {left} is left to reverse. The refund or credit is recorded separately.",
+	"invoice_credit_note_what": "What to reverse",
+	"invoice_credit_note_all": "All that is left ({left})",
+	"invoice_credit_note_amount": "An amount",
+	"invoice_credit_note_lines": "Some lines",
+	"invoice_credit_note_amount_hint": "VAT included. For an invoice with several VAT rates, choose the lines.",
+	"invoice_credit_note_done": "Credit note issued"
 }
