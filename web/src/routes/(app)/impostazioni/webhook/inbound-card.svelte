@@ -97,7 +97,12 @@
 		<Alert.Root>
 			<Alert.Title>{m.inbound_created()}</Alert.Title>
 			<Alert.Description class="flex flex-col gap-2">
-				<Input readonly class="font-mono text-xs" value={created} />
+				<Input
+					readonly
+					class="font-mono text-xs"
+					aria-label={m.inbound_link_label()}
+					value={created}
+				/>
 				<span>{m.inbound_created_hint({ url: `${created}?code=…` })}</span>
 			</Alert.Description>
 		</Alert.Root>

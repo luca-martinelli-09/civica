@@ -143,7 +143,7 @@
 			<Field.FieldLabel for="org-address">{m.person_street()}</Field.FieldLabel>
 			<Input
 				id="org-address"
-				placeholder="Via Roma 1, 37060 Sona (VR)"
+				placeholder={m.org_address_placeholder()}
 				aria-invalid={addressInvalid || undefined}
 				aria-describedby="org-address-hint"
 				onblur={() => (addressLeft = true)}
