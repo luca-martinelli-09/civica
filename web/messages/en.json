@@ -4113,5 +4113,16 @@
 	"table_per_page": "Rows per page",
 	"table_per_page_value": "{count} per page",
 	"table_select_matching": "Select all {count}",
-	"table_selected_matching": "All {count} selected"
+	"table_selected_matching": "All {count} selected",
+	"attendance_present": "Present",
+	"attendance_absent": "Absent",
+	"attendance_justified": "Excused absence",
+	"attendance_late": "Late",
+	"enrolled_no_attendance": "No attendance recorded",
+	"members_book_pdf": "PDF to print",
+	"members_book_xlsx": "Excel (.xlsx)",
+	"members_book_csv": "CSV",
+	"members_book_filtered": "Members matching the filters, across all pages",
+	"members_book_whole": "All members, including former ones",
+	"enrolled_group_options": "Enrollment options"
 }

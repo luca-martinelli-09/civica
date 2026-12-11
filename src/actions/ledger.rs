@@ -312,6 +312,79 @@ pub(crate) async fn movements_of(
     .await
 }
 
+/// Un soggetto dei movimenti filtrati, per il filtro «Soggetto».
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct MovementSubject {
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// Una pagina della prima nota, con i totali e i soggetti di tutti i movimenti filtrati.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct MovementPage {
+    pub items: Vec<Movement>,
+    /// Movimenti in tutto, con i filtri applicati (le due righe di un giroconto contano due).
+    pub total: i64,
+    pub page: u32,
+    pub per_page: u32,
+    /// Entrate di tutti i filtrati, giroconti esclusi.
+    pub in_cents: i64,
+    /// Uscite di tutti i filtrati (positive), giroconti esclusi.
+    pub out_cents: i64,
+    /// Chi ha pagato o ricevuto nei movimenti filtrati, per nome.
+    pub subjects: Vec<MovementSubject>,
+}
+
+/// La prima nota a pagine: totali e soggetti su tutti i filtrati, le righe solo della pagina.
+// shortcut: legge tutti i filtrati e taglia in memoria (la CTE delle origini va calcolata
+// comunque per totali e conteggio); se un ente supera le decine di migliaia di righe l'anno,
+// spostare conteggio, somme e `limit/offset` nella query
+pub(crate) async fn movements_page(
+    locale: &str,
+    q: &MovementQuery,
+    page: &crate::pagination::PageQuery,
+) -> laravel::Result<MovementPage> {
+    let rows = movements_of(locale, q).await?;
+    let (in_cents, out_cents) = rows
+        .iter()
+        .filter(|m| !m.transfer)
+        .fold((0, 0), |(i, o), m| {
+            if m.amount_cents > 0 {
+                (i + m.amount_cents, o)
+            } else {
+                (i, o - m.amount_cents)
+            }
+        });
+    let mut subjects: Vec<MovementSubject> = rows
+        .iter()
+        .filter_map(|m| Some((m.party_id?, m.counterpart.clone()?)))
+        .collect::<std::collections::HashMap<_, _>>()
+        .into_iter()
+        .map(|(id, name)| MovementSubject { id, name })
+        .collect();
+    subjects.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then(a.id.cmp(&b.id))
+    });
+    let total = rows.len() as i64;
+    let items = rows
+        .into_iter()
+        .skip(usize::try_from(page.offset()).unwrap_or(usize::MAX))
+        .take(usize::try_from(page.limit()).unwrap_or(0))
+        .collect();
+    Ok(MovementPage {
+        items,
+        total,
+        page: page.page(),
+        per_page: page.per_page(),
+        in_cents,
+        out_cents,
+        subjects,
+    })
+}
+
 /// Il metodo di pagamento come si legge nel file.
 fn method_label(code: &str) -> String {
     match code {

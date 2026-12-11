@@ -66,7 +66,8 @@
 		name,
 		sortParam = 'ordine',
 		defaultSort,
-		href
+		href,
+		paged = false
 	}: {
 		rows: T[];
 		key: (r: T) => string;
@@ -96,7 +97,18 @@
 		defaultSort?: string;
 		/** La pagina di dettaglio della riga: il clic sulla riga la apre (non su pulsanti e link). */
 		href?: (r: T) => string;
+		/**
+		 * Elenco a pagine: la casella dell'intestazione spunta o toglie solo le righe della pagina,
+		 * e quelle scelte nelle altre pagine restano.
+		 */
+		paged?: boolean;
 	} = $props();
+
+	function pickPage(on: boolean) {
+		const page = rows.map(key);
+		const rest = paged ? (selected ?? []).filter((k) => !page.includes(k)) : [];
+		selected = on ? [...rest, ...page] : rest;
+	}
 
 	function open_(e: MouseEvent, r: T) {
 		if (!href) return;
@@ -199,7 +211,7 @@
 							<Checkbox
 								aria-label={m.money_select_all({ name: label })}
 								checked={allOn}
-								onCheckedChange={(on) => (selected = on ? rows.map(key) : [])}
+								onCheckedChange={pickPage}
 							/>
 						</Table.Head>
 					{/if}

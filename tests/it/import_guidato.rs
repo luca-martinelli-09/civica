@@ -126,7 +126,8 @@ async fn soci_rate_e_consegne_tornano_col_file_e_si_annullano(app: laravel::Appl
     );
     let up = ok(call(&ctx, &c, "GET", "/api/imports", None).await);
     assert!(
-        up.as_array()
+        up["items"]
+            .as_array()
             .unwrap()
             .iter()
             .any(|r| r["id"] == dry_id.as_str() && r["status"] == "ready")
@@ -230,7 +231,7 @@ async fn soci_rate_e_consegne_tornano_col_file_e_si_annullano(app: laravel::Appl
         assert_eq!(r.status, 204, "{}", r.body);
     }
     assert_eq!(counts(&ctx).await, before, "l'ente torna com'era");
-    let options = ok(call(&ctx, &c, "GET", "/api/assets?q=CLA-0001", None).await);
+    let options = ok(call(&ctx, &c, "GET", "/api/assets?q=CLA-0001", None).await)["items"].clone();
     assert_eq!(
         options.as_array().map(|a| a[0]["status"].clone()),
         Some(json!("available")),

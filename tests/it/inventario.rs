@@ -118,7 +118,8 @@ async fn clarinetti_e_giacche_per_taglia(app: laravel::Application) {
         "{row}"
     );
 
-    let list = ok(call(&ctx, &c, "GET", "/api/assets?location=Armadio%20A", None).await);
+    let list =
+        ok(call(&ctx, &c, "GET", "/api/assets?location=Armadio%20A", None).await)["items"].clone();
     let codes: Vec<&str> = list
         .as_array()
         .unwrap()
@@ -791,7 +792,7 @@ async fn revisione_in_arrivo_ricordata_una_volta(app: laravel::Application) {
         "outcome": "Rifatta", "next_due": (today + chrono::Duration::days(200)).to_string()})),
     )
     .await);
-    let due = ok(call(&ctx, &c, "GET", "/api/assets?due=true", None).await);
+    let due = ok(call(&ctx, &c, "GET", "/api/assets?due=true", None).await)["items"].clone();
     let names: Vec<&str> = due
         .as_array()
         .unwrap()

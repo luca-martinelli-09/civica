@@ -1,4 +1,5 @@
 import { api, ApiError, type Schemas } from '#lib/api.js';
+import { pageParams } from '#lib/filters.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { PageLoad } from './$types';
 import { LIST_KEYS, type ListKey } from './keys.js';
@@ -8,7 +9,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const optional = <T>(path: string, fallback: T) => api<T>(path, { fetch }).catch(() => fallback);
 	const [lists, exports, structure] = await Promise.all([
 		api<Schemas['ListInfo'][]>('/lists', { fetch }),
-		optional<Schemas['Exports'] | null>('/exports', null),
+		optional<Schemas['Exports'] | null>(`/exports?${pageParams(url).slice(1)}`, null),
 		api<Schemas['Structure']>('/structure', { fetch })
 	]);
 	const code = url.searchParams.get('elenco') ?? lists[0]?.code ?? '';

@@ -10,7 +10,9 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		api<Schemas['Tag'][]>('/tags', { fetch }),
 		api<Schemas['CostCenter'][]>('/cost-centers', { fetch }),
 		id
-			? api<Schemas['Movement'][]>(`/movements?source=expense&source_id=${id}`, { fetch })
+			? api<Schemas['MovementPage']>(`/movements?source=expense&source_id=${id}`, { fetch }).then(
+					(p) => p.items
+				)
 			: Promise.resolve([]),
 		id ? api<Schemas['Expense'][]>('/expenses', { fetch }) : Promise.resolve([])
 	]);

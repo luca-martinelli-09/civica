@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
@@ -30,7 +31,6 @@
 
 	let { data }: PageProps = $props();
 
-	const open = $derived(data.transactions.filter((t) => !t.assigned));
 	let unmatching = $state<Schemas['BankTransaction'] | null>(null);
 	// con più entità il nome del conto dice anche di chi è
 	const bankLabel = (a: Schemas['BankAccount']) =>
@@ -72,28 +72,7 @@
 		},
 		{ key: 'abbinata', label: m.lc_bank_assigned(), icon: LinkIcon, kind: 'bool' }
 	]);
-	const shown = $derived.by(() => {
-		const p = (k: string) => params.get(k) ?? '';
-		const [from, to, min, max, dir, done] = [
-			'dal',
-			'al',
-			'importo_da',
-			'importo_a',
-			'verso',
-			'abbinata'
-		].map(p);
-		const text = p('cerca').toLowerCase();
-		return data.transactions.filter(
-			(t) =>
-				(!from || t.booked_on >= from) &&
-				(!to || t.booked_on <= to) &&
-				(!min || Math.abs(t.amount_cents) >= Number(min) * 100) &&
-				(!max || Math.abs(t.amount_cents) <= Number(max) * 100) &&
-				(!dir || (dir === 'in') === t.amount_cents > 0) &&
-				(!done || t.assigned === (done === '1')) &&
-				(!text || `${t.description} ${t.counterparty ?? ''}`.toLowerCase().includes(text))
-		);
-	});
+	// filtri e ordine li applica l'API, su tutte le pagine
 	function clearFilters() {
 		const next = cleared(params, filterFields, ['cerca']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
@@ -238,35 +217,34 @@
 	/>
 {:else}
 	<FilterBar fields={filterFields} searchLabel={m.bank_search()}></FilterBar>
-	<p class="text-sm text-muted-foreground">{m.bank_open({ count: open.length })}</p>
+	<p class="text-sm text-muted-foreground">
+		{m.bank_open({ count: data.transactions?.open ?? 0 })}
+	</p>
 	<DataTable
-		rows={shown}
+		rows={data.transactions?.items ?? []}
 		key={(t) => t.id}
 		label={m.bank_title()}
 		name={(t) => t.description}
 		menu={rowMenu}
 		columns={[
-			{ label: m.bank_date(), cell: dateCell, sort: 'data', value: (t) => t.booked_on },
+			{ label: m.bank_date(), cell: dateCell, sort: 'data' },
 			{
 				label: m.bank_movement(),
 				cell: movementCell,
 				primary: true,
-				sort: 'movimento',
-				value: (t) => t.description
+				sort: 'movimento'
 			},
 			{
 				label: m.prices_amount(),
 				cell: amountCell,
 				right: true,
 				end: true,
-				sort: 'importo',
-				value: (t) => t.amount_cents
+				sort: 'importo'
 			},
 			{
 				label: m.bank_match(),
 				cell: matchCell,
-				sort: 'abbinamento',
-				value: (t) => t.matched_label ?? ''
+				sort: 'abbinamento'
 			}
 		] satisfies Column<Schemas['BankTransaction']>[]}
 		empty={{ title: m.bank_empty_title(), description: m.bank_empty_hint() }}
@@ -274,6 +252,7 @@
 		onclear={clearFilters}
 		defaultSort="-data"
 	/>
+	<Pagination total={data.transactions?.total ?? 0} perPage={data.transactions?.per_page ?? 25} />
 {/if}
 
 <FormDialog

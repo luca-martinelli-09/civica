@@ -10,24 +10,29 @@ use laravel::prelude::{Authorizable as _, Inject};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::actions::ledger::{Movement, MovementQuery, invalid, movements_of, movements_table};
+use crate::actions::ledger::{
+    MovementPage, MovementQuery, invalid, movements_page, movements_table,
+};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::LedgerPolicy;
+use crate::pagination::PageQuery;
 use crate::support::time::to_naive;
 
 /// La prima nota, filtrabile per periodo, entità, conto, tag, centro di costo, tipo e testo; in
-/// Excel per il commercialista. Permesso `ledger.manage`.
-#[utoipa::path(get, path = "/movements", tag = "ledger", params(MovementQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<Movement>)))]
+/// Excel per il commercialista (il file ha sempre tutti i filtrati, senza pagine). Permesso
+/// `ledger.manage`.
+#[utoipa::path(get, path = "/movements", tag = "ledger", params(MovementQuery, PageQuery), security(("session" = [])),
+    responses((status = 200, body = MovementPage)))]
 pub async fn index(
     state: Inject<AppState>,
     current: CurrentAccount,
     Query(q): Query<MovementQuery>,
+    Query(page): Query<PageQuery>,
 ) -> Result<Response, AppError> {
     current.authorize(LedgerPolicy::manage, ()).await?;
     let Some(format) = q.format else {
-        let rows = movements_of(&current.tenant.default_locale, &q).await?;
+        let rows = movements_page(&current.tenant.default_locale, &q, &page).await?;
         return Ok(Json(rows).into_response().into_http());
     };
     let table = movements_table(&current.tenant.default_locale, &q).await?;

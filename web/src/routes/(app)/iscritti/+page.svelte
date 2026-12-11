@@ -15,8 +15,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import {
 		channelLabels,
-		choiceOptions,
 		enrollmentFields,
+		optionFields,
 		lessonText,
 		missingLabels,
 		statusVariant
@@ -33,6 +33,7 @@
 	type Row = Schemas['EnrollmentRow'];
 
 	const offerGroup = m.enrolled_group_offer();
+	const offer = $derived(page.url.searchParams.get('offerta'));
 	const fields = $derived<FilterField[]>([
 		{
 			key: 'offerta',
@@ -68,11 +69,16 @@
 		},
 		...enrollmentFields({
 			teachers: data.facets.teachers.map((t) => ({ value: t.person_id, label: t.name })),
-			choices: choiceOptions(data.options),
 			categories: data.facets.categories,
 			cities: data.facets.cities,
 			statusDefault: 'active'
-		})
+		}),
+		// le opzioni dell'offerta scelta, o di tutte con il nome dell'offerta accanto
+		...optionFields(
+			data.facets.options.filter((o) => !offer || o.offer_id === offer),
+			data.facets.addons.filter((a) => !offer || a.offer_id === offer),
+			!offer
+		)
 	]);
 
 	const list = $derived(data.enrollments);

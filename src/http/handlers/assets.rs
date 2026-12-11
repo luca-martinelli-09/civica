@@ -21,6 +21,7 @@ use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
 use crate::models::{self, InventoryPolicy};
+use crate::pagination::{Page, PageQuery};
 use crate::sql::Fetch as _;
 use crate::support::time::to_naive;
 
@@ -98,13 +99,22 @@ pub struct AssetQuery {
     pub sort: Option<String>,
 }
 
-/// I beni singoli, con chi li ha in consegna. Permesso `person.read`.
-#[utoipa::path(get, path = "/assets", tag = "inventory", params(AssetQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<AssetRow>)))]
+#[derive(sqlx::FromRow)]
+struct CountedAsset {
+    #[sqlx(flatten)]
+    row: AssetRow,
+    total: i64,
+}
+
+/// I beni singoli, con chi li ha in consegna, a pagine. Permesso `person.read`.
+#[utoipa::path(get, path = "/assets", tag = "inventory", params(AssetQuery, PageQuery), security(("session" = [])),
+    responses((status = 200, body = Page<AssetRow>),
+              (status = 400, body = ErrorBody, description = "`request.invalid`: un filtro che non si legge")))]
 pub async fn index(
     current: CurrentAccount,
     Query(q): Query<AssetQuery>,
-) -> laravel::Result<Json<Vec<AssetRow>>> {
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<Page<AssetRow>>> {
     current.authorize(InventoryPolicy::view_any, ()).await?;
     let order = crate::actions::ledger::order_by(
         q.sort.as_deref(),
@@ -122,9 +132,9 @@ pub async fn index(
         "a.code, a.id",
     )?;
     // SQL: la revisione dall'ultima manutenzione (sottoquery ordinata) e le date del contratto;
-    // l'ordine viene dall'elenco ammesso di `order_by`
-    let rows = crate::sql::query_built(&format!(
-        "{ASSETS} where ($2::text is null or a.code ilike '%' || $2 || '%' or a.name ilike '%' || $2 || '%'
+    // l'ordine viene dall'elenco ammesso di `order_by`; conteggio a finestra
+    let rows: Vec<CountedAsset> = crate::sql::query_built(&format!(
+        "{} where ($2::text is null or a.code ilike '%' || $2 || '%' or a.name ilike '%' || $2 || '%'
                           or a.serial_number ilike '%' || $2 || '%')
                     and ($3::text is null or a.location = $3) and ($4::text is null or c.code = $4)
                     and ($5::text is null or a.status = $5)
@@ -134,7 +144,8 @@ pub async fn index(
                     and ($8::uuid is null or a.section_id = $8)
                     and ($9::bool is null or $9 = (l.id is not null))
                     and ($10::bool is null or $10 = (a.disposed_on is not null))
-         order by {order}"
+         order by {order} limit $11 offset $12",
+        ASSETS.replacen("select ", "select count(*) over () as total, ", 1)
     ))
     .bind(&current.tenant.default_locale)
     .bind(
@@ -151,13 +162,19 @@ pub async fn index(
     .bind(q.section_id)
     .bind(q.on_loan)
     .bind(q.disposed)
+    .bind(page.limit())
+    .bind(page.offset())
     .all()
     .await?;
     let visible = custom_fields::visible_values(&current, ENTITY).await?;
+    let total = rows.first().map_or(0, |r| r.total);
     Ok(Json(
-        rows.into_iter()
-            .map(|r| visible_custom(r, &visible))
-            .collect(),
+        page.wrap(
+            rows.into_iter()
+                .map(|r| visible_custom(r.row, &visible))
+                .collect(),
+            total,
+        ),
     ))
 }
 #[laravel::input]

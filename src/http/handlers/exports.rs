@@ -8,7 +8,9 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
+use crate::http::Query;
 use crate::models::ExportPolicy;
+use crate::pagination::{Page, PageQuery};
 use crate::sql::Fetch as _;
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -34,7 +36,15 @@ pub struct ExportTemplate {
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct Exports {
     pub templates: Vec<ExportTemplate>,
-    pub runs: Vec<ExportRun>,
+    /// Lo storico delle esportazioni, dalle più recenti, a pagine (`page`, `per_page`).
+    pub runs: Page<ExportRun>,
+}
+
+#[derive(sqlx::FromRow)]
+struct CountedRun {
+    #[sqlx(flatten)]
+    run: ExportRun,
+    total: i64,
 }
 
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -53,10 +63,13 @@ pub struct ExportRun {
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// Esportazioni salvate e ultime esportazioni. Permesso `export.manage`.
-#[utoipa::path(get, path = "/exports", tag = "exports", security(("session" = [])),
+/// Esportazioni salvate e una pagina dello storico. Permesso `export.manage`.
+#[utoipa::path(get, path = "/exports", tag = "exports", params(PageQuery), security(("session" = [])),
     responses((status = 200, body = Exports)))]
-pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Exports>> {
+pub async fn index(
+    current: CurrentAccount,
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<Exports>> {
     current.authorize(ExportPolicy::manage, ()).await?;
     // SQL: colonne e destinatari sono array jsonb, che il query builder non legge in un `Vec`
     let templates = crate::sql::query(
@@ -65,13 +78,20 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Exports>> {
     )
     .all()
     .await?;
-    // SQL: il nome del modello da un'altra tabella, date del contratto
-    let runs = crate::sql::query(
+    // SQL: il nome del modello da un'altra tabella, date del contratto, conteggio a finestra
+    let runs: Vec<CountedRun> = crate::sql::query(
         "select r.id, r.export_template_id, t.name as template_name, r.trigger, r.status, r.rows, r.file_name,
-                r.error, r.created_at
+                r.error, r.created_at, count(*) over () as total
          from export_run r join export_template t on t.tenant_id = r.tenant_id and t.id = r.export_template_id
-         order by r.created_at desc limit 30",
-    ).all()
+         order by r.created_at desc, r.id limit $1 offset $2",
+    )
+    .bind(page.limit())
+    .bind(page.offset())
+    .all()
     .await?;
-    Ok(Json(Exports { templates, runs }))
+    let total = runs.first().map_or(0, |r| r.total);
+    Ok(Json(Exports {
+        templates,
+        runs: page.wrap(runs.into_iter().map(|r| r.run).collect(), total),
+    }))
 }

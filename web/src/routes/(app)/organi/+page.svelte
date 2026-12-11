@@ -158,7 +158,8 @@
 
 <WarningsCard warnings={data.warnings} />
 
-<div class="grid items-start gap-4 xl:grid-cols-2">
+<!-- un organo per riga: le tabelle delle cariche a tutta larghezza -->
+<div class="flex flex-col gap-6">
 	{#each data.bodies as b (b.id)}
 		<PageSection bare title={b.name}>
 			{#snippet description()}{typeName(b.body_type)}{/snippet}

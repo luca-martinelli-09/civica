@@ -1024,7 +1024,7 @@
         "tags": [
           "inventory"
         ],
-        "summary": "I beni singoli, con chi li ha in consegna. Permesso `person.read`.",
+        "summary": "I beni singoli, con chi li ha in consegna, a pagine. Permesso `person.read`.",
         "operationId": "assets.index",
         "parameters": [
           {
@@ -1139,6 +1139,28 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -1147,10 +1169,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AssetRow"
-                  }
+                  "$ref": "#/components/schemas/Page_AssetRow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -2528,7 +2557,7 @@
         "tags": [
           "money"
         ],
-        "summary": "Movimenti dell'estratto conto, dai più recenti, con le proposte per le entrate da abbinare.\nPermesso `payment.record`.",
+        "summary": "Movimenti dell'estratto conto, dai più recenti e a pagine, con le proposte per le entrate da\nabbinare. Permesso `payment.record`.",
         "operationId": "bank_transactions.index",
         "parameters": [
           {
@@ -2539,6 +2568,128 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Contabilizzate dal giorno.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Contabilizzate fino al giorno.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "amount_min",
+            "in": "query",
+            "description": "Importo minimo in centesimi, entrate e uscite insieme (valore assoluto).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "amount_max",
+            "in": "query",
+            "description": "Importo massimo in centesimi (valore assoluto).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "`in` entrate, `out` uscite.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "assigned",
+            "in": "query",
+            "description": "Abbinate o assegnate (`true`) o ancora da fare (`false`).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Testo cercato in descrizione e controparte.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`date` (predefinito `-date`), `description`, `amount`, `match`; `-` davanti per l'inverso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -2547,10 +2698,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BankTransaction"
-                  }
+                  "$ref": "#/components/schemas/BankTransactionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -3478,7 +3636,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Tessere di affiliazione, filtrabili per ente, stagione e validità. Permesso `person.read`.",
+        "summary": "Tessere di affiliazione a pagine, con filtri e ordine. Permesso `person.read`.",
         "operationId": "cards.index",
         "parameters": [
           {
@@ -3517,6 +3675,130 @@
               ],
               "format": "date"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Cerca in nome, cognome e numero (ogni parola).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "card_type",
+            "in": "query",
+            "description": "Il tipo di tessera.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "validity",
+            "in": "query",
+            "description": "Valide oggi, scadute o future (giorno italiano).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "description": "Dove sta la tessera rispetto a oggi.",
+                  "enum": [
+                    "valid",
+                    "expired",
+                    "future"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "valid_to_from",
+            "in": "query",
+            "description": "Scadenza dal giorno, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "valid_to_to",
+            "in": "query",
+            "description": "Scadenza fino al giorno, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "without_number",
+            "in": "query",
+            "description": "Solo senza numero (`true`) o solo con (`false`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Ordine; predefinito `name` (per ente e cognome).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "description": "L'ordine dell'elenco; `-` davanti per l'inverso.",
+                  "enum": [
+                    "name",
+                    "-name",
+                    "number",
+                    "-number",
+                    "type",
+                    "-type",
+                    "valid_to",
+                    "-valid_to"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -3525,10 +3807,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Card"
-                  }
+                  "$ref": "#/components/schemas/Page_Card"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -3641,6 +3930,46 @@
             "description": "File",
             "content": {
               "application/octet-stream": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/cards/types": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "I tipi di tessera usati con un ente di affiliazione (le scelte del filtro). Permesso `person.read`.",
+        "operationId": "cards.types",
+        "parameters": [
+          {
+            "name": "affiliation_body_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
             }
           }
         },
@@ -4239,7 +4568,7 @@
         "tags": [
           "money"
         ],
-        "summary": "Chiusure di cassa dell'entità, di tutti gli operatori, dalle più recenti. Permesso `payment.record`.",
+        "summary": "Chiusure di cassa dell'entità, di tutti gli operatori, dalle più recenti e a pagine.\nPermesso `payment.record`.",
         "operationId": "cash_closings.index",
         "parameters": [
           {
@@ -4250,6 +4579,102 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Chiuse dal giorno (ora italiana).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Chiuse fino al giorno.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "operator",
+            "in": "query",
+            "description": "Solo le chiusure di questo operatore (`CashClosing.operator`).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "difference",
+            "in": "query",
+            "description": "Con (`true`) o senza differenza fra contato e atteso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Testo cercato in operatore e nota.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`closed_at` (predefinito `-closed_at`), `operator`, `expected`, `counted`; `-` per l'inverso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -4258,10 +4683,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CashClosing"
-                  }
+                  "$ref": "#/components/schemas/ClosingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -6001,7 +6433,7 @@
         "tags": [
           "documents"
         ],
-        "summary": "Le richieste di documenti. Permesso `person.read`.",
+        "summary": "Le richieste di documenti, a pagine. Permesso `person.read`.",
         "operationId": "document_requests.index",
         "parameters": [
           {
@@ -6015,6 +6447,97 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "`attendance` o `tax_summary`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Cerca nel nome della persona (ogni parola).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Richieste dal giorno (italiano), compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Richieste fino al giorno (italiano), compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Ordine; predefinito: quelle in attesa per prime, poi le più recenti.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "description": "L'ordine dell'elenco; `-` davanti per l'inverso.",
+                  "enum": [
+                    "person",
+                    "-person",
+                    "date",
+                    "-date",
+                    "status",
+                    "-status"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -6023,10 +6546,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/DocumentRequest"
-                  }
+                  "$ref": "#/components/schemas/Page_DocumentRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -7626,6 +8156,42 @@
             }
           },
           {
+            "name": "choices",
+            "in": "query",
+            "description": "Scelte separate da virgola: fra scelte della stessa opzione basta una, di opzioni diverse\nservono tutte. Una scelta che l'ente non ha è un 400.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "no_choices",
+            "in": "query",
+            "description": "Scelte che l'iscrizione non ha, separate da virgola: solo iscrizioni dell'offerta\ndell'opzione.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "addons",
+            "in": "query",
+            "description": "Offerte add-on (id) che l'iscrizione ha, vive, separate da virgola: servono tutte.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "no_addons",
+            "in": "query",
+            "description": "Offerte add-on che l'iscrizione non ha, separate da virgola: solo iscrizioni delle offerte\nche le propongono.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "channel",
             "in": "query",
             "required": false,
@@ -7813,7 +8379,7 @@
         "tags": [
           "offers"
         ],
-        "summary": "I valori dei filtri delle iscrizioni: insegnanti, categorie e comuni. Permesso `person.read`.",
+        "summary": "I valori dei filtri delle iscrizioni: insegnanti, categorie, comuni, opzioni e add-on delle\nofferte. Permesso `person.read`.",
         "operationId": "enrollments.facets",
         "responses": {
           "200": {
@@ -9737,8 +10303,32 @@
         "tags": [
           "exports"
         ],
-        "summary": "Esportazioni salvate e ultime esportazioni. Permesso `export.manage`.",
+        "summary": "Esportazioni salvate e una pagina dello storico. Permesso `export.manage`.",
         "operationId": "exports.index",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -11014,18 +11604,39 @@
         "tags": [
           "imports"
         ],
-        "summary": "Gli import dell'ente, dai più recenti. Permesso `data.import`.",
+        "summary": "Gli import dell'ente, dai più recenti, a pagine. Permesso `data.import`.",
         "operationId": "imports.index",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ImportRunSummary"
-                  }
+                  "$ref": "#/components/schemas/Page_ImportRunSummary"
                 }
               }
             }
@@ -11444,7 +12055,7 @@
         "tags": [
           "money"
         ],
-        "summary": "Rate da pagare: scadute e in scadenza, dalla più vecchia. Permesso `person.read`.",
+        "summary": "Rate da pagare: scadute e in scadenza, dalla più vecchia, a pagine. Permesso `person.read`.",
         "operationId": "due_installments.index",
         "parameters": [
           {
@@ -11459,6 +12070,136 @@
               ],
               "format": "int64"
             }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "`late` solo le scadute, `upcoming` solo quelle che devono ancora scadere.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "late",
+                    "upcoming"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Scadenza dal giorno.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Scadenza fino al giorno.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "left_min",
+            "in": "query",
+            "description": "Residuo minimo in centesimi.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "left_max",
+            "in": "query",
+            "description": "Residuo massimo in centesimi.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "escalated",
+            "in": "query",
+            "description": "Solo le rate da segnalare al responsabile (`true`) o le altre (`false`).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Testo cercato in nome e descrizione.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`due` (predefinito), `person`, `item`, `left`; `-` davanti per l'ordine inverso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -11467,10 +12208,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/DueInstallment"
-                  }
+                  "$ref": "#/components/schemas/DuePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -13738,6 +14486,219 @@
         ]
       }
     },
+    "/members": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Libro soci a pagine, coi filtri e l'ordine delle colonne. Permesso `person.read`.",
+        "operationId": "members.index",
+        "parameters": [
+          {
+            "name": "legal_entity_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Ordine; predefinito `number` (per entità e numero).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "description": "L'ordine dell'elenco; `-` davanti per l'inverso.",
+                  "enum": [
+                    "number",
+                    "-number",
+                    "name",
+                    "-name",
+                    "category",
+                    "-category",
+                    "status",
+                    "-status",
+                    "admitted",
+                    "-admitted",
+                    "covered",
+                    "-covered"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Cerca in nome, cognome, nome dell'ente e numero socio (ogni parola).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "relation",
+            "in": "query",
+            "description": "Rapporti: `active` (predefinito nell'elenco), `ended`, `all` (predefinito nel libro).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "description": "Quali rapporti: in corso, cessati o tutti.",
+                  "enum": [
+                    "active",
+                    "ended",
+                    "all"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Codice dello stato.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Codice della categoria.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fee_paid",
+            "in": "query",
+            "description": "Quota pagata: coperti oggi (`true`) o no (`false`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "admitted_from",
+            "in": "query",
+            "description": "Ammessi dal giorno, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "admitted_to",
+            "in": "query",
+            "description": "Ammessi fino al giorno, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "covered_from",
+            "in": "query",
+            "description": "Copertura della quota fino a un giorno da, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "covered_to",
+            "in": "query",
+            "description": "Copertura della quota fino a un giorno fino a, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Member"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/membership-applications": {
       "get": {
         "tags": [
@@ -14256,7 +15217,7 @@
         "tags": [
           "members"
         ],
-        "summary": "Libro soci da stampare o conservare: tutti i soci dell'entità, anche cessati, per numero.\nPermesso `person.read`.",
+        "summary": "Libro soci da stampare o conservare: tutti i soci dell'entità, anche cessati, per numero, o\nquelli dei filtri dell'elenco (`/members`). Permesso `person.read`.",
         "operationId": "membership_book.show",
         "parameters": [
           {
@@ -14287,6 +15248,116 @@
                   ]
                 }
               ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Cerca in nome, cognome, nome dell'ente e numero socio (ogni parola).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "relation",
+            "in": "query",
+            "description": "Rapporti: `active` (predefinito nell'elenco), `ended`, `all` (predefinito nel libro).",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "description": "Quali rapporti: in corso, cessati o tutti.",
+                  "enum": [
+                    "active",
+                    "ended",
+                    "all"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Codice dello stato.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Codice della categoria.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fee_paid",
+            "in": "query",
+            "description": "Quota pagata: coperti oggi (`true`) o no (`false`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "admitted_from",
+            "in": "query",
+            "description": "Ammessi dal giorno, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "admitted_to",
+            "in": "query",
+            "description": "Ammessi fino al giorno, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "covered_from",
+            "in": "query",
+            "description": "Copertura della quota fino a un giorno da, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "covered_to",
+            "in": "query",
+            "description": "Copertura della quota fino a un giorno fino a, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
             }
           }
         ],
@@ -15038,7 +16109,7 @@
         "tags": [
           "ledger"
         ],
-        "summary": "La prima nota, filtrabile per periodo, entità, conto, tag, centro di costo, tipo e testo; in\nExcel per il commercialista. Permesso `ledger.manage`.",
+        "summary": "La prima nota, filtrabile per periodo, entità, conto, tag, centro di costo, tipo e testo; in\nExcel per il commercialista (il file ha sempre tutti i filtrati, senza pagine). Permesso\n`ledger.manage`.",
         "operationId": "movements.index",
         "parameters": [
           {
@@ -15272,6 +16343,28 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -15280,10 +16373,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Movement"
-                  }
+                  "$ref": "#/components/schemas/MovementPage"
                 }
               }
             }
@@ -34413,7 +35503,8 @@
         "required": [
           "statuses",
           "conditions",
-          "loan_kinds"
+          "loan_kinds",
+          "locations"
         ],
         "properties": {
           "conditions": {
@@ -34427,6 +35518,13 @@
             "items": {
               "$ref": "#/components/schemas/AssetOption"
             }
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "I luoghi dei beni, per i filtri."
           },
           "statuses": {
             "type": "array",
@@ -35077,6 +36175,45 @@
               "$ref": "#/components/schemas/Suggestion"
             },
             "description": "Rate aperte con lo stesso residuo e il cognome nella causale."
+          }
+        }
+      },
+      "BankTransactionPage": {
+        "type": "object",
+        "description": "Una pagina dell'estratto conto.",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "open"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankTransaction"
+            }
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Righe del conto ancora da abbinare, senza i filtri."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Righe in tutto, con i filtri applicati."
           }
         }
       },
@@ -37200,6 +38337,47 @@
           }
         }
       },
+      "ClosingPage": {
+        "type": "object",
+        "description": "Una pagina dello storico delle chiusure.",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "operators"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashClosing"
+            }
+          },
+          "operators": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Gli operatori che hanno chiuso la cassa dell'entità, per il filtro."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Chiusure in tutto, con i filtri applicati."
+          }
+        }
+      },
       "ClosureInput": {
         "type": "object",
         "required": [
@@ -38922,6 +40100,51 @@
           }
         }
       },
+      "DuePage": {
+        "type": "object",
+        "description": "Una pagina dello scadenzario, col riepilogo delle scadute nell'intervallo.",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "late_count",
+          "late_cents"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DueInstallment"
+            }
+          },
+          "late_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Il loro residuo."
+          },
+          "late_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rate scadute nell'intervallo (`within_days`), senza gli altri filtri."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rate in tutto, con i filtri applicati."
+          }
+        }
+      },
       "DuplicatePair": {
         "type": "object",
         "required": [
@@ -39495,9 +40718,18 @@
         "required": [
           "teachers",
           "categories",
-          "cities"
+          "cities",
+          "options",
+          "addons"
         ],
         "properties": {
+          "addons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetAddon"
+            },
+            "description": "Gli add-on proposti dalle offerte con iscrizioni."
+          },
           "categories": {
             "type": "array",
             "items": {
@@ -39511,6 +40743,13 @@
               "type": "string"
             },
             "description": "I comuni degli iscritti."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetOption"
+            },
+            "description": "Le opzioni delle offerte con iscrizioni, con le loro scelte."
           },
           "teachers": {
             "type": "array",
@@ -40248,61 +41487,6 @@
           }
         }
       },
-      "ExportRun": {
-        "type": "object",
-        "required": [
-          "id",
-          "export_template_id",
-          "template_name",
-          "trigger",
-          "status",
-          "created_at"
-        ],
-        "properties": {
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "error": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "export_template_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "file_name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "rows": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
-          },
-          "status": {
-            "type": "string",
-            "description": "`queued`, `done`, `failed`."
-          },
-          "template_name": {
-            "type": "string"
-          },
-          "trigger": {
-            "type": "string",
-            "description": "`manual` o `schedule`."
-          }
-        }
-      },
       "ExportTemplate": {
         "type": "object",
         "required": [
@@ -40413,10 +41597,8 @@
         ],
         "properties": {
           "runs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ExportRun"
-            }
+            "$ref": "#/components/schemas/Page_ExportRun",
+            "description": "Lo storico delle esportazioni, dalle più recenti, a pagine (`page`, `per_page`)."
           },
           "templates": {
             "type": "array",
@@ -40464,6 +41646,81 @@
             "type": "string",
             "format": "date-time",
             "description": "Inizio, in ora locale."
+          }
+        }
+      },
+      "FacetAddon": {
+        "type": "object",
+        "description": "Un add-on proposto da un'offerta.",
+        "required": [
+          "offer_id",
+          "offer_name",
+          "addon_offer_id",
+          "name"
+        ],
+        "properties": {
+          "addon_offer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "offer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offer_name": {
+            "type": "string"
+          }
+        }
+      },
+      "FacetChoice": {
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "FacetOption": {
+        "type": "object",
+        "description": "Un'opzione di un'offerta, per il filtro delle scelte.",
+        "required": [
+          "id",
+          "offer_id",
+          "offer_name",
+          "label",
+          "choices"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetChoice"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "offer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offer_name": {
+            "type": "string"
           }
         }
       },
@@ -44780,6 +46037,59 @@
           }
         }
       },
+      "MovementPage": {
+        "type": "object",
+        "description": "Una pagina della prima nota, con i totali e i soggetti di tutti i movimenti filtrati.",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "in_cents",
+          "out_cents",
+          "subjects"
+        ],
+        "properties": {
+          "in_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Entrate di tutti i filtrati, giroconti esclusi."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Movement"
+            }
+          },
+          "out_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Uscite di tutti i filtrati (positive), giroconti esclusi."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovementSubject"
+            },
+            "description": "Chi ha pagato o ricevuto nei movimenti filtrati, per nome."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Movimenti in tutto, con i filtri applicati (le due righe di un giroconto contano due)."
+          }
+        }
+      },
       "MovementRef": {
         "type": "object",
         "required": [
@@ -44793,6 +46103,23 @@
           "source_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "MovementSubject": {
+        "type": "object",
+        "description": "Un soggetto dei movimenti filtrati, per il filtro «Soggetto».",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -47263,6 +48590,352 @@
           }
         }
       },
+      "Page_AssetRow": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "code",
+                "name",
+                "category",
+                "category_name",
+                "section_id",
+                "status",
+                "condition",
+                "custom",
+                "accessories"
+              ],
+              "properties": {
+                "accessories": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Accessori compresi, proposti a ogni consegna."
+                },
+                "acquisition": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "category": {
+                  "type": "string"
+                },
+                "category_name": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "condition": {
+                  "type": "string"
+                },
+                "custom": {
+                  "type": "object",
+                  "description": "Valori dei campi personalizzati che l'account può vedere, per chiave."
+                },
+                "disposal_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "disposed_on": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date"
+                },
+                "holder_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Chi lo ha in consegna adesso."
+                },
+                "holder_person_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "location": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "next_due": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date",
+                  "description": "Prossima revisione prevista: quella dell'ultima manutenzione registrata."
+                },
+                "section_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "serial_number": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": "string"
+                },
+                "value_cents": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Righe in tutto, con i filtri applicati."
+          }
+        }
+      },
+      "Page_Card": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "person_id",
+                "first_name",
+                "last_name",
+                "affiliation_body_id",
+                "body_name",
+                "valid_from",
+                "valid_to"
+              ],
+              "properties": {
+                "affiliation_body_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "body_name": {
+                  "type": "string"
+                },
+                "card_number": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "card_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "first_name": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "insurance": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_name": {
+                  "type": "string"
+                },
+                "person_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "season_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "section_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "valid_from": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "valid_to": {
+                  "type": "string",
+                  "format": "date"
+                }
+              }
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Righe in tutto, con i filtri applicati."
+          }
+        }
+      },
+      "Page_DocumentRequest": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "person_id",
+                "person_name",
+                "kind",
+                "status",
+                "created_at"
+              ],
+              "properties": {
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "issued_document_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "kind": {
+                  "type": "string",
+                  "description": "`attendance_certificate` o `tax_summary`."
+                },
+                "offer_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "person_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "person_name": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rejection_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "description": "`requested`, `approved`, `rejected`."
+                },
+                "year": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "description": "Anno del riepilogo per il 730."
+                }
+              }
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Righe in tutto, con i filtri applicati."
+          }
+        }
+      },
       "Page_EnrollmentRow": {
         "type": "object",
         "required": [
@@ -47421,6 +49094,365 @@
                     "format": "int32"
                   },
                   "description": "Giorni della settimana delle lezioni (1 = lunedì)."
+                }
+              }
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Righe in tutto, con i filtri applicati."
+          }
+        }
+      },
+      "Page_ExportRun": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "export_template_id",
+                "template_name",
+                "trigger",
+                "status",
+                "created_at"
+              ],
+              "properties": {
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "export_template_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "file_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "rows": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "`queued`, `done`, `failed`."
+                },
+                "template_name": {
+                  "type": "string"
+                },
+                "trigger": {
+                  "type": "string",
+                  "description": "`manual` o `schedule`."
+                }
+              }
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Righe in tutto, con i filtri applicati."
+          }
+        }
+      },
+      "Page_ImportRunSummary": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "kind",
+                "file_name",
+                "status",
+                "created_at"
+              ],
+              "properties": {
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "file_name": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "imported_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "report": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GuidedImportReport"
+                    }
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "description": "`ready`, `done`, `undone`."
+                },
+                "undo_until": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "Fino a quando si annulla."
+                },
+                "undone_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Righe in tutto, con i filtri applicati."
+          }
+        }
+      },
+      "Page_Member": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "legal_entity_id",
+                "party_id",
+                "name",
+                "member_number",
+                "category",
+                "status_is_manual",
+                "counts_as_member",
+                "can_vote"
+              ],
+              "properties": {
+                "admission_ref": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "admitted_on": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date"
+                },
+                "admitted_year": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32"
+                },
+                "can_vote": {
+                  "type": "boolean"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "counts_as_member": {
+                  "type": "boolean",
+                  "description": "Effetti dello stato."
+                },
+                "covered_until": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date",
+                  "description": "Fine dell'ultimo periodo coperto dalla quota."
+                },
+                "end_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ended_on": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date"
+                },
+                "first_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "last_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "legal_entity_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "member_number": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "membership_type_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Nome della persona o dell'ente."
+                },
+                "organization_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "party_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Il socio: la persona, o l'ente (`organization_id`) col suo rappresentante."
+                },
+                "person_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "representative_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "representative_person_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "status_code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status_is_manual": {
+                  "type": "boolean"
+                },
+                "status_label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               }
             }

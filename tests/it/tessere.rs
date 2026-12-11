@@ -59,7 +59,8 @@ async fn tessere_in_blocco_e_file_per_il_portale(app: laravel::Application) {
         "niente doppioni"
     );
 
-    let list = ok(call(&ctx, &c, "GET", "/api/cards?valid_on=2027-06-01", None).await);
+    let list =
+        ok(call(&ctx, &c, "GET", "/api/cards?valid_on=2027-06-01", None).await)["items"].clone();
     let card = list[0]["id"].as_str().unwrap();
     assert_eq!(
         call(

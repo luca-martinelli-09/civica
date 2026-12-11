@@ -26,12 +26,12 @@
 	import {
 		alive,
 		channelLabels,
-		choiceOptions,
 		distinct,
 		enrollmentFields,
 		lessonText,
 		matches,
 		missingLabels,
+		optionFields,
 		statusVariant,
 		teacherOptions
 	} from '#lib/components/enrollments/enrollments.js';
@@ -123,20 +123,23 @@
 	}
 
 	// filtri: le righe sono già tutte caricate, si filtrano qui; lo stato resta nell'indirizzo
-	const fields = $derived(
-		enrollmentFields({
+	const fields = $derived([
+		...enrollmentFields({
 			teachers: teacherOptions(enrollments, teachers),
-			choices: choiceOptions(options),
 			categories: distinct(enrollments.map((e) => e.participant_category)),
 			cities: distinct(enrollments.map((e) => e.city))
-		})
-	);
+		}),
+		...optionFields(
+			options,
+			addons.map((a) => ({ addon_offer_id: a.offer_id, name: a.name }))
+		)
+	]);
 	const q = $derived(page.url.searchParams);
 	const listed = $derived.by(() => {
 		const words = (q.get('cerca') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
 		return enrollments.filter((e) => {
 			const name = `${e.first_name} ${e.last_name}`.toLowerCase();
-			return matches(e, q) && words.every((w) => name.includes(w));
+			return matches(e, q, addons) && words.every((w) => name.includes(w));
 		});
 	});
 	function clearFilters() {

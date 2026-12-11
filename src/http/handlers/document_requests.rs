@@ -11,7 +11,7 @@ use laravel::db::{self, col};
 use laravel::http::{Json, NoContent};
 use laravel::model::update;
 use laravel::prelude::{Authorizable as _, Inject, Params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -20,6 +20,7 @@ use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::messages::{NewEmail, enqueue_email};
 use crate::models::{DocumentRequest as Request, DocumentRequestPolicy, RequestStatus};
+use crate::pagination::{Page, PageQuery};
 use crate::sql::Fetch as _;
 
 const TEMPLATE: &str = "attestato-frequenza";
@@ -55,6 +56,39 @@ pub(crate) const ROWS: &str = "select r.id, r.person_id, p.first_name || ' ' || 
      left join enrollment e on e.tenant_id = r.tenant_id and e.id = r.enrollment_id
      left join offer f on f.tenant_id = e.tenant_id and f.id = e.offer_id";
 
+/// L'ordine dell'elenco; `-` davanti per l'inverso.
+#[derive(
+    Clone, Copy, PartialEq, Eq, Serialize, Deserialize, laravel::prelude::Enum, utoipa::ToSchema,
+)]
+pub enum DocumentRequestSort {
+    #[serde(rename = "person")]
+    Person,
+    #[serde(rename = "-person")]
+    PersonDesc,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "-date")]
+    DateDesc,
+    #[serde(rename = "status")]
+    Status,
+    #[serde(rename = "-status")]
+    StatusDesc,
+}
+
+impl DocumentRequestSort {
+    /// Sulle colonne di `ROWS` (`x`), sempre chiuso da `x.id`, per pagine stabili.
+    fn sql(self) -> &'static str {
+        match self {
+            Self::Person => "lower(x.person_name), x.created_at desc, x.id",
+            Self::PersonDesc => "lower(x.person_name) desc, x.created_at desc, x.id",
+            Self::Date => "x.created_at, x.id",
+            Self::DateDesc => "x.created_at desc, x.id",
+            Self::Status => "x.status, x.created_at desc, x.id",
+            Self::StatusDesc => "x.status desc, x.created_at desc, x.id",
+        }
+    }
+}
+
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -62,28 +96,70 @@ pub struct DocumentRequestQuery {
     /// `requested`, `approved`, `rejected`; senza, tutte.
     #[param(nullable)]
     pub status: Option<String>,
+    /// `attendance` o `tax_summary`.
+    pub kind: Option<String>,
+    /// Cerca nel nome della persona (ogni parola).
+    pub q: Option<String>,
+    /// Richieste dal giorno (italiano), compreso.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub from: Option<laravel::time::civil::Date>,
+    /// Richieste fino al giorno (italiano), compreso.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub to: Option<laravel::time::civil::Date>,
+    /// Ordine; predefinito: quelle in attesa per prime, poi le più recenti.
+    #[param(nullable, inline)]
+    pub sort: Option<DocumentRequestSort>,
 }
 
-/// Le richieste di documenti. Permesso `person.read`.
-#[utoipa::path(get, path = "/document-requests", tag = "documents", params(DocumentRequestQuery),
-    security(("session" = [])), responses((status = 200, body = Vec<DocumentRequest>)))]
+#[derive(sqlx::FromRow)]
+struct Counted {
+    #[sqlx(flatten)]
+    row: DocumentRequest,
+    total: i64,
+}
+
+/// Le richieste di documenti, a pagine. Permesso `person.read`.
+#[utoipa::path(get, path = "/document-requests", tag = "documents", params(DocumentRequestQuery, PageQuery),
+    security(("session" = [])), responses((status = 200, body = Page<DocumentRequest>),
+              (status = 400, body = ErrorBody, description = "`request.invalid`: un filtro che non si legge")))]
 pub async fn index(
     current: CurrentAccount,
     Query(q): Query<DocumentRequestQuery>,
-) -> laravel::Result<Json<Vec<DocumentRequest>>> {
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<Page<DocumentRequest>>> {
     current
         .authorize(DocumentRequestPolicy::view_any, ())
         .await?;
-    // SQL: le stesse join di `ROWS`, con le richieste in attesa per prime
-    let rows = crate::sql::query_built(&format!(
-        "{ROWS} where ($2::text is null or r.status = $2)
-         order by r.status = 'requested' desc, r.created_at desc limit 200"
+    let order = q.sort.map_or(
+        "x.status = 'requested' desc, x.created_at desc, x.id",
+        DocumentRequestSort::sql,
+    );
+    let day = |d: Option<laravel::time::civil::Date>| d.map(crate::support::time::to_naive);
+    // SQL: le stesse join di `ROWS`, filtri facoltativi, conteggio a finestra, ordine da un elenco fisso
+    let rows: Vec<Counted> = crate::sql::query_built(&format!(
+        "select x.*, count(*) over () as total from (
+         {ROWS} where ($2::text is null or r.status = $2)
+           and ($3::text is null or r.kind = $3)
+           and (p.first_name || ' ' || p.last_name) ilike all($4::text[])
+           and ($5::date is null or ((r.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date >= $5)
+           and ($6::date is null or ((r.created_at at time zone 'UTC') at time zone 'Europe/Rome')::date <= $6)) x
+         order by {order}
+         limit $7 offset $8"
     ))
     .bind(&current.tenant.default_locale)
     .bind(&q.status)
+    .bind(&q.kind)
+    .bind(crate::actions::persons::search_words(q.q.as_deref()))
+    .bind(day(q.from))
+    .bind(day(q.to))
+    .bind(page.limit())
+    .bind(page.offset())
     .all()
     .await?;
-    Ok(Json(rows))
+    let total = rows.first().map_or(0, |r| r.total);
+    Ok(Json(
+        page.wrap(rows.into_iter().map(|r| r.row).collect(), total),
+    ))
 }
 
 #[laravel::input]

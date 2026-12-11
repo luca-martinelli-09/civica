@@ -1,26 +1,43 @@
 import { api, type Schemas } from '#lib/api.js';
+import { pageParams } from '#lib/filters.js';
+import { memberQuery, memberSort } from './members.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, url }) => {
-	// i rapporti cessati si caricano solo se il filtro «Rapporto» li chiede
-	const ended = ['cessati', 'tutti'].includes(url.searchParams.get('rapporto') ?? '');
 	// le entità vengono dall'identità visiva: basta il permesso di lettura delle persone
-	const [members, types, entities, applications, toRatify, lapsing, comingOfAge, bodies] =
+	const branding = api<Schemas['Branding'][]>('/branding', { fetch });
+	const [members, types, entities, applications, toRatify, lapsing, comingOfAge, bodies, rules] =
 		await Promise.all([
-			api<Schemas['Member'][]>(`/memberships?include_ended=${ended}`, { fetch }),
+			api<Schemas['Page_Member']>(
+				`/members?${memberQuery(url)}${memberSort(url)}${pageParams(url)}`,
+				{ fetch }
+			),
 			api<Schemas['MembershipType'][]>('/membership-types', { fetch }),
-			api<Schemas['Branding'][]>('/branding', { fetch }),
+			branding,
 			api<Schemas['Application'][]>('/membership-applications', { fetch }),
 			api<Schemas['Member'][]>('/memberships/to-ratify', { fetch }),
 			api<Schemas['Member'][]>('/memberships/lapsing', { fetch }),
 			api<Schemas['ComingOfAge'][]>('/memberships/coming-of-age', { fetch }),
-			api<Schemas['AffiliationBody'][]>('/affiliation-bodies', { fetch })
+			api<Schemas['AffiliationBody'][]>('/affiliation-bodies', { fetch }),
+			// gli stati del filtro: quelli delle regole di ogni entità
+			branding.then((list) =>
+				Promise.all(
+					list.map((e) =>
+						api<Schemas['StatusRule'][]>(
+							`/membership-status-rules?legal_entity_id=${e.legal_entity_id}`,
+							{ fetch }
+						)
+					)
+				)
+			)
 		]);
 	return {
 		members,
 		types,
 		entities: entities.map((e) => ({ id: e.legal_entity_id, name: e.name })),
-		ended,
+		statuses: [...new Map(rules.flat().map((r) => [r.code, r.label])).entries()].map(
+			([value, label]) => ({ value, label })
+		),
 		applications,
 		toRatify,
 		lapsing,

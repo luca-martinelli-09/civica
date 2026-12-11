@@ -1,6 +1,9 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import ExportLink from '#lib/components/app/export-link.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
+	import FileDownIcon from '@lucide/svelte/icons/file-down';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -13,7 +16,9 @@
 	import LayersIcon from '@lucide/svelte/icons/layers';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import WalletIcon from '@lucide/svelte/icons/wallet';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, apiRaw, downloadBlob, type Schemas } from '#lib/api.js';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { memberQuery } from './members.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
@@ -28,7 +33,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { allPages, cleared, filtering, type FilterField } from '#lib/filters.js';
 	import { date as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ApplicationsCard from './applications-card.svelte';
@@ -74,9 +79,23 @@
 			} satisfies Schemas['AdmitInput']
 		});
 
-	// azioni in blocco sui soci spuntati
+	const rows = $derived(data.members.items);
+	// i filtri nei nomi dell'API: cambiano → la selezione riparte
+	const query = $derived(memberQuery(page.url).toString());
+
+	// azioni in blocco sui soci spuntati, anche di altre pagine: le righe viste restano note
 	let picked = $state<string[]>([]);
-	const pickedMembers = $derived(data.members.filter((s) => picked.includes(s.id)));
+	const seen = new SvelteMap<string, Member>();
+	$effect(() => {
+		for (const s of rows) seen.set(s.id, s);
+	});
+	const pickedMembers = $derived(picked.flatMap((id) => seen.get(id) ?? []));
+	/** «Seleziona tutti i N»: i soci dei filtri in tutte le pagine. */
+	async function pickAll() {
+		const all = await allPages<Member>(`/members?${query}`);
+		for (const s of all) seen.set(s.id, s);
+		picked = all.map((s) => s.id);
+	}
 	let notice = $state<string | null>(null);
 	let renewOpen = $state(false);
 	let paidOn = $state('');
@@ -91,9 +110,7 @@
 		picked = [];
 	}
 
-	// i filtri sono nell'indirizzo: i soci già caricati si filtrano qui, i cessati li carica il server
-	const param = (k: string) => page.url.searchParams.get(k) ?? '';
-	const today = new Date().toLocaleDateString('sv');
+	// i filtri sono nell'indirizzo e li applica l'API (`/members`)
 	const fields = $derived<FilterField[]>([
 		{
 			key: 'rapporto',
@@ -111,13 +128,7 @@
 			label: m.members_status(),
 			icon: BadgeCheckIcon,
 			kind: 'select',
-			options: [
-				...new Map(
-					data.members.flatMap((s) =>
-						s.status_code ? [[s.status_code, s.status_label ?? s.status_code] as const] : []
-					)
-				).entries()
-			].map(([value, label]) => ({ value, label }))
+			options: data.statuses
 		},
 		{
 			key: 'categoria',
@@ -126,9 +137,7 @@
 			kind: 'select',
 			options: [
 				...new Map(
-					data.members.map(
-						(s) => [s.category, categoryName(data.types, s.category, s.membership_type_id)] as const
-					)
+					data.types.flatMap((t) => t.categories.map((c) => [c.code, c.name] as const))
 				).entries()
 			].map(([value, label]) => ({ value, label }))
 		},
@@ -159,31 +168,38 @@
 				]
 			: [])
 	]);
-	const NO_STATUS = '_nessuno';
-	/** Il giorno nell'intervallo `[da, a]` dei due parametri (una parte vuota non limita). */
-	const within = (day: string | null | undefined, from: string, to: string) =>
-		(!param(from) || (!!day && day >= param(from))) && (!param(to) || (!!day && day <= param(to)));
-	const rows = $derived(
-		data.members.filter(
-			(s) =>
-				(param('rapporto') !== 'cessati' || !!s.ended_on) &&
-				(!param('cerca') ||
-					`${s.name} ${s.member_number}`.toLowerCase().includes(param('cerca').toLowerCase())) &&
-				(!param('stato') ||
-					(param('stato') === NO_STATUS ? !s.status_code : s.status_code === param('stato'))) &&
-				(!param('categoria') || s.category === param('categoria')) &&
-				(!param('entita') || s.legal_entity_id === param('entita')) &&
-				(!param('quota') ||
-					(param('quota') === '1') === (!!s.covered_until && s.covered_until >= today)) &&
-				within(s.admitted_on, 'ammessi_dal', 'ammessi_al') &&
-				within(s.covered_until, 'coperti_dal', 'coperti_al')
+	// i filtri cambiati valgono per altri soci: la selezione non resta su quelli di prima
+	let lastQuery = '';
+	$effect(() => {
+		if (query === lastQuery) return;
+		lastQuery = query;
+		picked = [];
+	});
+	// il libro da stampare: con i filtri della pagina (tutte le pagine), intero senza
+	const BOOK_FORMATS = [
+		{ format: 'pdf', label: m.members_book_pdf },
+		{ format: 'xlsx', label: m.members_book_xlsx },
+		{ format: 'csv', label: m.members_book_csv }
+	];
+	const bookFiltered = $derived(filtering(page.url.searchParams, fields, ['cerca']));
+	const bookEntities = $derived(
+		data.entities.filter(
+			(e) => !page.url.searchParams.get('entita') || e.id === page.url.searchParams.get('entita')
 		)
 	);
-	// ciò che non si vede più non resta selezionato: le azioni in blocco agiscono solo su ciò che c'è
-	$effect(() => {
-		if (picked.some((id) => !rows.some((s) => s.id === id)))
-			picked = picked.filter((id) => rows.some((s) => s.id === id));
-	});
+	let bookError = $state<string | null>(null);
+	async function book(entity: string, format: string) {
+		bookError = null;
+		const q = memberQuery(page.url);
+		q.set('legal_entity_id', entity);
+		q.set('format', format);
+		try {
+			await downloadBlob(await apiRaw(`/memberships/book?${q}`), `libro-soci.${format}`);
+		} catch (e) {
+			bookError = e instanceof Error ? e.message : String(e);
+		}
+	}
+
 	function clearFilters() {
 		const q = cleared(page.url.searchParams, fields, ['cerca']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
@@ -195,43 +211,37 @@
 			label: m.members_number(),
 			cell: numberCell,
 			noMobile: true,
-			sort: 'numero',
-			value: (s) => s.member_number
+			sort: 'numero'
 		},
 		{
 			label: m.members_name(),
 			cell: memberName,
 			primary: true,
-			sort: 'nome',
-			value: (s) => (s.organization_id ? s.name : `${s.last_name} ${s.first_name}`)
+			sort: 'nome'
 		},
 		{
 			label: m.members_category(),
 			cell: categoryCell,
-			sort: 'categoria',
-			value: (s) => categoryName(data.types, s.category, s.membership_type_id)
+			sort: 'categoria'
 		},
 		{
 			label: m.members_status(),
 			cell: state,
 			end: true,
-			sort: 'stato',
-			value: (s) => s.status_label ?? s.status_code
+			sort: 'stato'
 		},
 		{
 			label: m.members_admitted_on(),
 			cell: admittedCell,
 			from: 'xl',
 			has: (s) => !!s.admitted_on,
-			sort: 'ammissione',
-			value: (s) => s.admitted_on
+			sort: 'ammissione'
 		},
 		{
 			label: m.members_covered(),
 			cell: coveredCell,
 			has: (s) => !!s.covered_until,
-			sort: 'scadenza',
-			value: (s) => s.covered_until
+			sort: 'scadenza'
 		},
 		...(data.entities.length > 1
 			? [{ label: m.members_entity(), cell: entityCell, from: 'lg' as const }]
@@ -241,7 +251,11 @@
 
 <svelte:head><title>{m.members_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader title={m.members_title()} count={rows.length} description={m.members_description()}>
+<PageHeader
+	title={m.members_title()}
+	count={data.members.total}
+	description={m.members_description()}
+>
 	{#if data.types.length > 0}
 		<Button size="sm" onclick={admit}>
 			<PlusIcon data-icon="inline-start" />
@@ -263,15 +277,34 @@
 
 <FilterBar {fields}>
 	{#snippet actions()}
-		{#each data.entities as e (e.id)}
-			<ExportLink
-				list="members_book"
-				params={{ legal_entity_id: e.id }}
-				label={`${m.members_book()}${data.entities.length > 1 ? ` · ${e.name}` : ''}`}
-			/>
-		{/each}
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button {...props} size="sm" variant="outline">
+						<FileDownIcon data-icon="inline-start" />
+						{m.members_book()}
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end">
+				<DropdownMenu.Label class="font-normal text-muted-foreground">
+					{bookFiltered ? m.members_book_filtered() : m.members_book_whole()}
+				</DropdownMenu.Label>
+				{#each bookEntities as e (e.id)}
+					{#if bookEntities.length > 1}
+						<DropdownMenu.Separator />
+						<DropdownMenu.Label>{e.name}</DropdownMenu.Label>
+					{/if}
+					{#each BOOK_FORMATS as f (f.format)}
+						<DropdownMenu.Item onSelect={() => book(e.id, f.format)}>{f.label()}</DropdownMenu.Item>
+					{/each}
+				{/each}
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
 	{/snippet}
 </FilterBar>
+
+{#if bookError}<ErrorAlert message={bookError} />{/if}
 
 {#if notice}
 	<Alert.Root>
@@ -286,6 +319,7 @@
 	label={m.nav_members()}
 	{columns}
 	bind:selected={picked}
+	paged
 	name={(s) => s.name}
 	{menu}
 	empty={{
@@ -297,6 +331,8 @@
 	onclear={clearFilters}
 	defaultSort="numero"
 />
+
+<Pagination total={data.members.total} perPage={data.members.per_page} />
 
 {#snippet numberCell(s: Member)}{s.member_number}{/snippet}
 {#snippet categoryCell(s: Member)}{categoryName(
@@ -350,6 +386,8 @@
 	count={picked.length}
 	label={m.bulk_selected({ count: picked.length })}
 	onclear={() => (picked = [])}
+	total={data.members.total}
+	onall={pickAll}
 >
 	<Button
 		size="sm"

@@ -54,6 +54,8 @@ mod movimenti;
 mod notifiche;
 mod offerte;
 mod organi;
+mod paginazione_anagrafica;
+mod paginazione_contabilita;
 mod passkey;
 mod persone;
 mod portale;

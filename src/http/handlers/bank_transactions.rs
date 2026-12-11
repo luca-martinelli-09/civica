@@ -17,9 +17,12 @@ use uuid::Uuid;
 use laravel::db::{self, col};
 
 use crate::actions::bank::parse_amount;
+use crate::actions::persons::like_escape;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::PaymentPolicy;
+use crate::pagination::PageQuery;
+use crate::support::time::to_naive;
 use crate::tabular::{Cell, parse_date, read};
 
 fn cell_text(c: Option<&Cell>) -> String {
@@ -269,31 +272,135 @@ const TRANSACTIONS: &str = "select t.id, t.booked_on, t.amount_cents, t.descript
 #[into_params(parameter_in = Query)]
 pub struct ListQuery {
     pub cash_account_id: Uuid,
+    /// Contabilizzate dal giorno.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub from: Option<laravel::time::civil::Date>,
+    /// Contabilizzate fino al giorno.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub to: Option<laravel::time::civil::Date>,
+    /// Importo minimo in centesimi, entrate e uscite insieme (valore assoluto).
+    #[param(nullable)]
+    pub amount_min: Option<i64>,
+    /// Importo massimo in centesimi (valore assoluto).
+    #[param(nullable)]
+    pub amount_max: Option<i64>,
+    /// `in` entrate, `out` uscite.
+    #[param(nullable)]
+    pub direction: Option<String>,
+    /// Abbinate o assegnate (`true`) o ancora da fare (`false`).
+    #[param(nullable)]
+    pub assigned: Option<bool>,
+    /// Testo cercato in descrizione e controparte.
+    #[param(nullable)]
+    pub q: Option<String>,
+    /// `date` (predefinito `-date`), `description`, `amount`, `match`; `-` davanti per l'inverso.
+    #[param(nullable)]
+    pub sort: Option<String>,
 }
 
-/// Movimenti dell'estratto conto, dai più recenti, con le proposte per le entrate da abbinare.
-/// Permesso `payment.record`.
-#[utoipa::path(get, path = "/bank/transactions", tag = "money", params(ListQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<BankTransaction>)))]
+/// Una pagina dell'estratto conto.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct BankTransactionPage {
+    pub items: Vec<BankTransaction>,
+    /// Righe in tutto, con i filtri applicati.
+    pub total: i64,
+    pub page: u32,
+    pub per_page: u32,
+    /// Righe del conto ancora da abbinare, senza i filtri.
+    pub open: i64,
+}
+
+/// Movimenti dell'estratto conto, dai più recenti e a pagine, con le proposte per le entrate da
+/// abbinare. Permesso `payment.record`.
+#[utoipa::path(get, path = "/bank/transactions", tag = "money", params(ListQuery, PageQuery), security(("session" = [])),
+    responses((status = 200, body = BankTransactionPage),
+              (status = 400, body = ErrorBody, description = "`request.invalid`: un filtro che non si legge")))]
 pub async fn index(
     current: CurrentAccount,
     Query(q): Query<ListQuery>,
-) -> laravel::Result<Json<Vec<BankTransaction>>> {
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<BankTransactionPage>> {
     current.authorize(PaymentPolicy::record, ()).await?;
+    crate::actions::ledger::one_of(q.direction.as_deref(), &["in", "out"])?;
+    let order = crate::actions::ledger::order_by(
+        q.sort.as_deref(),
+        "-date",
+        &[
+            ("date", "t.booked_on"),
+            ("description", "lower(t.description)"),
+            ("amount", "t.amount_cents"),
+            // l'etichetta dell'abbinamento: ottava colonna di `TRANSACTIONS`, nona col conteggio
+            ("match", "9"),
+        ],
+        "t.imported_at desc, t.id",
+    )?;
     let entity = bank_entity(q.cash_account_id).await?;
-    // SQL: sei join per dire cosa è diventata ogni riga (`TRANSACTIONS`)
-    let rows: Vec<TransactionRow> = crate::sql::query_built(&format!(
-        "{TRANSACTIONS} where t.cash_account_id = $1 order by t.booked_on desc, t.imported_at desc limit 300"
+    // SQL: sei join per dire cosa è diventata ogni riga (`TRANSACTIONS`), filtri facoltativi e
+    // conteggio a finestra; l'ordine viene dall'elenco ammesso di `order_by`
+    let rows: Vec<CountedRow> = crate::sql::query_built(&format!(
+        "{}
+         where t.cash_account_id = $1
+           and ($2::date is null or t.booked_on >= $2)
+           and ($3::date is null or t.booked_on <= $3)
+           and ($4::bigint is null or abs(t.amount_cents) >= $4)
+           and ($5::bigint is null or abs(t.amount_cents) <= $5)
+           and ($6::text is null or ($6 = 'in') = (t.amount_cents > 0))
+           and ($7::bool is null or $7 = (num_nonnulls(t.payment_id, t.expense_id, t.cash_entry_id, t.cash_transfer_id) > 0))
+           and ($8::text is null or concat_ws(' ', t.description, t.counterparty) ilike '%' || $8 || '%')
+         order by {order}
+         limit $9 offset $10",
+        TRANSACTIONS.replacen("select ", "select count(*) over (), ", 1)
     ))
     .bind(q.cash_account_id)
+    .bind(q.from.map(to_naive))
+    .bind(q.to.map(to_naive))
+    .bind(q.amount_min)
+    .bind(q.amount_max)
+    .bind(q.direction.as_deref().filter(|d| !d.is_empty()))
+    .bind(q.assigned)
+    .bind(
+        q.q.as_deref()
+            .map(|t| like_escape(t.trim()))
+            .filter(|t| !t.is_empty()),
+    )
+    .bind(page.limit())
+    .bind(page.offset())
     .all()
     .await?;
+    // SQL: le righe del conto ancora da abbinare
+    let open: i64 = crate::sql::query(
+        "select count(*) from bank_transaction t where t.cash_account_id = $1
+           and num_nonnulls(t.payment_id, t.expense_id, t.cash_entry_id, t.cash_transfer_id) = 0",
+    )
+    .bind(q.cash_account_id)
+    .scalar_one()
+    .await?;
+    let total = rows.first().map_or(0, |r| r.0);
     let mut out = vec![];
-    for row in rows {
-        out.push(described(entity, row).await?);
+    for r in rows {
+        out.push(described(entity, (r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8)).await?);
     }
-    Ok(Json(out))
+    Ok(Json(BankTransactionPage {
+        items: out,
+        total,
+        page: page.page(),
+        per_page: page.per_page(),
+        open,
+    }))
 }
+
+/// Il conteggio a finestra e una riga di `TRANSACTIONS`.
+type CountedRow = (
+    i64,
+    Uuid,
+    NaiveDate,
+    i64,
+    String,
+    Option<String>,
+    Option<Uuid>,
+    bool,
+    Option<String>,
+);
 
 /// Una riga dell'estratto, con le proposte se è un'entrata da abbinare: la pagina
 /// dell'abbinamento. Permesso `payment.record`.

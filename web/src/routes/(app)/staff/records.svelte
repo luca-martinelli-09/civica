@@ -180,7 +180,8 @@
 
 {#if error}<ErrorAlert message={error} />{/if}
 
-<div class="grid items-start gap-4 lg:grid-cols-2">
+<!-- tabelle una sotto l'altra, a tutta larghezza -->
+<div class="flex flex-col gap-6">
 	<PageSection bare title={m.staff_thresholds({ year })}>
 		{#snippet description()}{m.staff_thresholds_hint()}{/snippet}
 		<DataTable

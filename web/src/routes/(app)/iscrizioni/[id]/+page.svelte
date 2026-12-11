@@ -6,13 +6,16 @@
 	import UserIcon from '@lucide/svelte/icons/user';
 	import Chip from '#lib/components/app/chip.svelte';
 	import DescList from '#lib/components/app/desc-list.svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import ChargesCard from '#lib/components/party/charges-card.svelte';
+	import PartyTabs, { type PartyTab } from '#lib/components/party/party-tabs.svelte';
 	import EnrollmentActivity from '#lib/components/enrollments/enrollment-activity.svelte';
 	import EnrollmentActions from '#lib/components/enrollments/enrollment-actions.svelte';
 	import {
+		attendanceLabel,
 		channelLabels,
 		lessonText,
 		missingLabels
@@ -140,6 +143,25 @@
 	]);
 	const presences = $derived(d.attendance.reduce((n, a) => n + a.count, 0));
 
+	// le sezioni della pagina (`?sezione=`), come la scheda persona; una sconosciuta apre la panoramica
+	const tabs = $derived<PartyTab[]>([
+		{ id: 'panoramica', label: m.person_tab_overview() },
+		{ id: 'pagamenti', label: m.person_tab_payments(), count: data.charges.length },
+		{ id: 'presenze', label: m.enrolled_attendance_title(), count: presences },
+		{ id: 'storico', label: m.person_tab_history(), count: data.activity.length }
+	]);
+	const tab = $derived(
+		tabs.find((t) => t.id === page.url.searchParams.get('sezione'))?.id ?? 'panoramica'
+	);
+	// la sezione nell'URL, tenendo il resto della ricerca (`?da=iscritti` per le briciole)
+	function tabHref(id: string) {
+		const entries = [...page.url.searchParams].filter(([key]) => key !== 'sezione');
+		const query = new URLSearchParams(
+			id === 'panoramica' ? entries : [...entries, ['sezione', id]]
+		).toString();
+		return `${enrollmentHref(e.id)}${query ? `?${query}` : ''}`;
+	}
+
 	// storico dello stato: i cambi di stato dal registro e le sospensioni, dal più recente
 	type Step = { key: string; at: string; title: string; note?: string };
 	const history = $derived.by<Step[]>(() => {
@@ -182,7 +204,10 @@
 		{m.enrolled_open_person()}
 	</Button>
 	{#if primary}
-		<Button onclick={primary.onselect}>{primary.label}</Button>
+		<!-- nei Pagamenti il primario è «Registra pagamento»: uno solo per vista -->
+		<Button variant={tab === 'pagamenti' ? 'outline' : 'default'} onclick={primary.onselect}
+			>{primary.label}</Button
+		>
 	{/if}
 	<RowMenu {name} actions={menu} />
 </PageHeader>
@@ -196,126 +221,139 @@
 	onassign={assign}
 />
 
-<div class="grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
-	<PageSection title={m.enrolled_data_title()}>
-		<DescList items={dataItems} />
-	</PageSection>
+<PartyTabs {tabs} current={tab} href={tabHref} />
 
-	<PageSection title={m.enrolled_assignment_title()}>
-		{#snippet action()}
-			{#if canAssign}
-				<Button size="sm" variant="outline" onclick={assign}>{m.assignment_action()}</Button>
-			{/if}
-		{/snippet}
-		<DescList items={assignmentItems} />
-		{#if data.assignments.length > 1}
-			<ol class="flex flex-col gap-1 text-sm text-muted-foreground">
-				{#each data.assignments.filter((a) => a.valid_to) as a (a.id)}
-					<li>
-						{date(a.valid_from)} – {date(a.valid_to!)} · {a.staff_name}
-						{#if a.dtstart}· {daysOf(a.rrule).join(', ')}{/if}
-					</li>
-				{/each}
-			</ol>
-		{/if}
-	</PageSection>
-
-	<PageSection title={m.enrolled_choices_title()} count={d.choices.length + d.addons.length}>
-		{#snippet action()}
-			{#if data.offer.options.length && !['withdrawn', 'rejected', 'transferred', 'waitlisted'].includes(e.status)}
-				<Button size="sm" variant="outline" onclick={() => act?.startChange(target)}
-					>{m.choices_change()}</Button
-				>
-			{/if}
-		{/snippet}
-		{#if d.choices.length || d.addons.length}
-			<dl class="grid grid-cols-[minmax(7rem,auto)_1fr_auto] gap-x-4 gap-y-2 text-sm">
-				{#each d.choices as c (c.id)}
-					<dt class="text-muted-foreground">{c.option}</dt>
-					<dd>{c.choice}</dd>
-					<dd class="text-right text-muted-foreground tabular-nums">
-						{c.price_cents ? money(c.price_cents) : ''}
-					</dd>
-				{/each}
-				{#each d.addons as a (a.id)}
-					<dt class="text-muted-foreground">{m.addons_title()}</dt>
-					<dd>
-						<a class="underline-offset-4 hover:underline" href={enrollmentHref(a.id)}
-							>{a.offer_name}</a
-						>
-					</dd>
-					<dd class="text-right text-muted-foreground">{status(a.status)}</dd>
-				{/each}
-			</dl>
-		{:else}
-			<p class="text-sm text-muted-foreground">{m.enrolled_no_choices()}</p>
-		{/if}
-	</PageSection>
-
-	<PageSection title={m.enrolled_requirements_title()}>
-		<ul class="flex flex-col gap-2 text-sm">
-			{#each checks as c, i (i)}
-				<li class="flex items-start gap-2">
-					{#if c.met}
-						<CircleCheckIcon
-							class="mt-0.5 size-4 shrink-0 text-primary"
-							aria-label={m.enrolled_met()}
-						/>
-					{:else}
-						<CircleAlertIcon
-							class="mt-0.5 size-4 shrink-0 text-destructive"
-							aria-label={m.enrolled_not_met()}
-						/>
+<div class="grid gap-4">
+	{#if tab === 'panoramica'}
+		<div class="grid items-stretch gap-4 md:grid-cols-2">
+			<PageSection title={m.enrolled_data_title()}>
+				<DescList items={dataItems} />
+			</PageSection>
+			<PageSection title={m.enrolled_assignment_title()}>
+				{#snippet action()}
+					{#if canAssign}
+						<Button size="sm" variant="outline" onclick={assign}>{m.assignment_action()}</Button>
 					{/if}
-					<span class="flex min-w-0 flex-1 flex-col">
-						<span>{c.label}</span>
-						{#if c.note}<span class="text-xs text-muted-foreground">{c.note}</span>{/if}
-					</span>
-					{#if !c.met && c.action}
-						<Button size="sm" variant="outline" onclick={c.action}>{m.signatures_sign()}</Button>
-					{:else if !c.met && c.href}
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
-						<a class="shrink-0 underline underline-offset-4" href={c.href}
-							>{m.enrolled_complete()}</a
+				{/snippet}
+				<DescList items={assignmentItems} />
+				{#if data.assignments.length > 1}
+					<ol class="flex flex-col gap-1 text-sm text-muted-foreground">
+						{#each data.assignments.filter((a) => a.valid_to) as a (a.id)}
+							<li>
+								{date(a.valid_from)} – {date(a.valid_to!)} · {a.staff_name}
+								{#if a.dtstart}· {daysOf(a.rrule).join(', ')}{/if}
+							</li>
+						{/each}
+					</ol>
+				{/if}
+			</PageSection>
+			<PageSection title={m.enrolled_choices_title()} count={d.choices.length + d.addons.length}>
+				{#snippet action()}
+					{#if data.offer.options.length && !['withdrawn', 'rejected', 'transferred', 'waitlisted'].includes(e.status)}
+						<Button size="sm" variant="outline" onclick={() => act?.startChange(target)}
+							>{m.choices_change()}</Button
 						>
 					{/if}
-				</li>
-			{/each}
-		</ul>
-	</PageSection>
-
-	<PageSection title={m.enrolled_history_title()}>
-		<ol class="flex flex-col gap-2 text-sm">
-			{#each history as h (h.key)}
-				<li class="flex flex-wrap items-baseline gap-x-2">
-					<time class="text-muted-foreground tabular-nums" datetime={h.at}>{date(h.at)}</time>
-					<span class="font-medium">{h.title}</span>
-					{#if h.note}<span class="text-muted-foreground">{h.note}</span>{/if}
-				</li>
-			{/each}
-		</ol>
-	</PageSection>
-
-	{#if presences}
-		<PageSection title={m.enrolled_attendance_title()} count={presences}>
-			<DescList items={d.attendance.map((a) => ({ label: a.label ?? a.status, value: a.count }))} />
+				{/snippet}
+				{#if d.choices.length || d.addons.length}
+					<dl class="grid grid-cols-[minmax(7rem,auto)_1fr_auto] gap-x-4 gap-y-2 text-sm">
+						{#each d.choices as c (c.id)}
+							<dt class="text-muted-foreground">{c.option}</dt>
+							<dd>{c.choice}</dd>
+							<dd class="text-right text-muted-foreground tabular-nums">
+								{c.price_cents ? money(c.price_cents) : ''}
+							</dd>
+						{/each}
+						{#each d.addons as a (a.id)}
+							<dt class="text-muted-foreground">{m.addons_title()}</dt>
+							<dd>
+								<a class="underline-offset-4 hover:underline" href={enrollmentHref(a.id)}
+									>{a.offer_name}</a
+								>
+							</dd>
+							<dd class="text-right text-muted-foreground">{status(a.status)}</dd>
+						{/each}
+					</dl>
+				{:else}
+					<EmptyState title={m.enrolled_no_choices()} />
+				{/if}
+			</PageSection>
+			<PageSection title={m.enrolled_requirements_title()}>
+				<ul class="flex flex-col gap-2 text-sm">
+					{#each checks as c, i (i)}
+						<li class="flex items-start gap-2">
+							{#if c.met}
+								<CircleCheckIcon
+									class="mt-0.5 size-4 shrink-0 text-primary"
+									aria-label={m.enrolled_met()}
+								/>
+							{:else}
+								<CircleAlertIcon
+									class="mt-0.5 size-4 shrink-0 text-destructive"
+									aria-label={m.enrolled_not_met()}
+								/>
+							{/if}
+							<span class="flex min-w-0 flex-1 flex-col">
+								<span>{c.label}</span>
+								{#if c.note}<span class="text-xs text-muted-foreground">{c.note}</span>{/if}
+							</span>
+							{#if !c.met && c.action}
+								<Button size="sm" variant="outline" onclick={c.action}>{m.signatures_sign()}</Button
+								>
+							{:else if !c.met && c.href}
+								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
+								<a class="shrink-0 underline underline-offset-4" href={c.href}
+									>{m.enrolled_complete()}</a
+								>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</PageSection>
+		</div>
+	{:else if tab === 'pagamenti'}
+		<ChargesCard
+			person={e.person_id}
+			charges={data.charges}
+			payments={data.payments}
+			credit={data.credit}
+			payers={[
+				{ id: e.person_id, name },
+				...data.family.guardians
+					.filter((g) => g.can_pay && !g.valid_to)
+					.map((g) => ({ id: g.person_id, name: `${g.first_name} ${g.last_name}` }))
+			]}
+		/>
+	{:else if tab === 'presenze'}
+		<PageSection title={m.enrolled_attendance_title()} count={presences || undefined}>
+			{#if presences}
+				<DescList
+					items={d.attendance.map((a) => ({
+						label: attendanceLabel(a.status, a.label),
+						value: a.count
+					}))}
+				/>
+			{:else}
+				<EmptyState title={m.enrolled_no_attendance()} />
+			{/if}
 		</PageSection>
+	{:else}
+		<!-- 1/3 lo stato, 2/3 il registro delle modifiche -->
+		<div class="grid items-start gap-4 lg:grid-cols-3">
+			<PageSection title={m.enrolled_history_title()}>
+				<ol class="flex flex-col gap-2 text-sm">
+					{#each history as h (h.key)}
+						<li class="flex flex-wrap items-baseline gap-x-2">
+							<time class="text-muted-foreground tabular-nums" datetime={h.at}>{date(h.at)}</time>
+							<span class="font-medium">{h.title}</span>
+							{#if h.note}<span class="text-muted-foreground">{h.note}</span>{/if}
+						</li>
+					{/each}
+				</ol>
+			</PageSection>
+			<div class="lg:col-span-2"><EnrollmentActivity items={data.activity} /></div>
+		</div>
 	{/if}
 </div>
-
-<ChargesCard
-	person={e.person_id}
-	charges={data.charges}
-	payments={data.payments}
-	credit={data.credit}
-	payers={[
-		{ id: e.person_id, name },
-		...data.family.guardians
-			.filter((g) => g.can_pay && !g.valid_to)
-			.map((g) => ({ id: g.person_id, name: `${g.first_name} ${g.last_name}` }))
-	]}
-/>
-
-<EnrollmentActivity items={data.activity} />
 
 <AssignmentDialog bind:enrollment={assigning} spaces={data.spaces} />

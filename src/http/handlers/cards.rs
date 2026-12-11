@@ -9,7 +9,7 @@ use chrono::NaiveDate;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::{Authorizable as _, Inject};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
@@ -17,6 +17,7 @@ use crate::actions::affiliations::cards_table;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, CardPolicy};
+use crate::pagination::{Page, PageQuery};
 use crate::support::time::to_naive;
 use crate::tabular::FileFormat;
 
@@ -43,6 +44,60 @@ pub(crate) const CARD_SELECT: &str = "select c.id, c.person_id, p.first_name, p.
      join person p on p.tenant_id = c.tenant_id and p.id = c.person_id
      join affiliation_body b on b.tenant_id = c.tenant_id and b.id = c.affiliation_body_id";
 
+/// Dove sta la tessera rispetto a oggi.
+#[derive(
+    Clone, Copy, PartialEq, Eq, Serialize, Deserialize, laravel::prelude::Enum, utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum CardValidity {
+    Valid,
+    Expired,
+    Future,
+}
+
+/// L'ordine dell'elenco; `-` davanti per l'inverso.
+#[derive(
+    Clone, Copy, PartialEq, Eq, Serialize, Deserialize, laravel::prelude::Enum, utoipa::ToSchema,
+)]
+pub enum CardSort {
+    #[serde(rename = "name")]
+    Name,
+    #[serde(rename = "-name")]
+    NameDesc,
+    #[serde(rename = "number")]
+    Number,
+    #[serde(rename = "-number")]
+    NumberDesc,
+    #[serde(rename = "type")]
+    Type,
+    #[serde(rename = "-type")]
+    TypeDesc,
+    #[serde(rename = "valid_to")]
+    ValidTo,
+    #[serde(rename = "-valid_to")]
+    ValidToDesc,
+}
+
+impl CardSort {
+    /// Sulle colonne di `CARD_SELECT` (`x`), sempre chiuso da `x.id`, per pagine stabili.
+    fn sql(self) -> &'static str {
+        match self {
+            Self::Name => {
+                "x.body_name, lower(x.last_name), lower(x.first_name), x.valid_from desc, x.id"
+            }
+            Self::NameDesc => {
+                "x.body_name, lower(x.last_name) desc, lower(x.first_name) desc, x.valid_from desc, x.id"
+            }
+            Self::Number => "x.card_number nulls last, lower(x.last_name), x.id",
+            Self::NumberDesc => "x.card_number desc nulls last, lower(x.last_name), x.id",
+            Self::Type => "x.card_type nulls last, lower(x.last_name), x.id",
+            Self::TypeDesc => "x.card_type desc nulls last, lower(x.last_name), x.id",
+            Self::ValidTo => "x.valid_to, lower(x.last_name), x.id",
+            Self::ValidToDesc => "x.valid_to desc, lower(x.last_name), x.id",
+        }
+    }
+}
+
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -54,27 +109,113 @@ pub struct CardsQuery {
     /// Solo quelle valide in questo giorno.
     #[param(nullable, value_type = Option<NaiveDate>)]
     pub valid_on: Option<laravel::time::civil::Date>,
+    /// Cerca in nome, cognome e numero (ogni parola).
+    pub q: Option<String>,
+    /// Il tipo di tessera.
+    pub card_type: Option<String>,
+    /// Valide oggi, scadute o future (giorno italiano).
+    #[param(nullable, inline)]
+    pub validity: Option<CardValidity>,
+    /// Scadenza dal giorno, compreso.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub valid_to_from: Option<laravel::time::civil::Date>,
+    /// Scadenza fino al giorno, compreso.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub valid_to_to: Option<laravel::time::civil::Date>,
+    /// Solo senza numero (`true`) o solo con (`false`).
+    pub without_number: Option<bool>,
+    /// Ordine; predefinito `name` (per ente e cognome).
+    #[param(nullable, inline)]
+    pub sort: Option<CardSort>,
 }
 
-/// Tessere di affiliazione, filtrabili per ente, stagione e validità. Permesso `person.read`.
-#[utoipa::path(get, path = "/cards", tag = "persons", params(CardsQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<Card>)))]
+#[derive(sqlx::FromRow)]
+struct Counted {
+    #[sqlx(flatten)]
+    row: Card,
+    total: i64,
+}
+
+/// Tessere di affiliazione a pagine, con filtri e ordine. Permesso `person.read`.
+#[utoipa::path(get, path = "/cards", tag = "persons", params(CardsQuery, PageQuery), security(("session" = [])),
+    responses((status = 200, body = Page<Card>),
+              (status = 400, body = ErrorBody, description = "`request.invalid`: un filtro che non si legge")))]
 pub async fn index(
     current: CurrentAccount,
     Query(q): Query<CardsQuery>,
-) -> laravel::Result<Json<Vec<Card>>> {
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<Page<Card>>> {
     current.authorize(CardPolicy::view_any, ()).await?;
-    // SQL: join con persona ed ente, ordinate per i loro nomi
-    let rows = crate::sql::query_built(&format!(
-        "{CARD_SELECT} where ($1::uuid is null or c.affiliation_body_id = $1) and ($2::uuid is null or c.season_id = $2)
+    let order = q.sort.unwrap_or(CardSort::Name).sql();
+    let validity = q.validity.map(|v| match v {
+        CardValidity::Valid => "valid",
+        CardValidity::Expired => "expired",
+        CardValidity::Future => "future",
+    });
+    let card_type = q
+        .card_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty());
+    // SQL: join con persona ed ente, filtri facoltativi, conteggio a finestra, ordine da un elenco fisso
+    let rows: Vec<Counted> = crate::sql::query_built(&format!(
+        "with today as (select (now() at time zone 'Europe/Rome')::date as d)
+         select x.*, count(*) over () as total from (
+         {CARD_SELECT} where ($1::uuid is null or c.affiliation_body_id = $1) and ($2::uuid is null or c.season_id = $2)
            and ($3::date is null or $3 between c.valid_from and c.valid_to)
-         order by b.name, p.last_name, p.first_name, c.valid_from desc"
+           and concat_ws(' ', p.first_name, p.last_name, c.card_number) ilike all($4::text[])
+           and ($5::text is null or c.card_type = $5)
+           and case $6::text when 'valid' then (select d from today) between c.valid_from and c.valid_to
+                             when 'expired' then c.valid_to < (select d from today)
+                             when 'future' then c.valid_from > (select d from today) else true end
+           and ($7::date is null or c.valid_to >= $7)
+           and ($8::date is null or c.valid_to <= $8)
+           and ($9::bool is null or (c.card_number is null) = $9)) x
+         order by {order}
+         limit $10 offset $11"
     ))
     .bind(q.affiliation_body_id)
     .bind(q.season_id)
-    .bind(q.valid_on.map(to_naive)).all()
+    .bind(q.valid_on.map(to_naive))
+    .bind(crate::actions::persons::search_words(q.q.as_deref()))
+    .bind(card_type)
+    .bind(validity)
+    .bind(q.valid_to_from.map(to_naive))
+    .bind(q.valid_to_to.map(to_naive))
+    .bind(q.without_number)
+    .bind(page.limit())
+    .bind(page.offset())
+    .all()
     .await?;
-    Ok(Json(rows))
+    let total = rows.first().map_or(0, |r| r.total);
+    Ok(Json(
+        page.wrap(rows.into_iter().map(|r| r.row).collect(), total),
+    ))
+}
+
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct TypesQuery {
+    pub affiliation_body_id: Uuid,
+}
+
+/// I tipi di tessera usati con un ente di affiliazione (le scelte del filtro). Permesso `person.read`.
+#[utoipa::path(get, path = "/cards/types", tag = "persons", params(TypesQuery), security(("session" = [])),
+    responses((status = 200, body = Vec<String>)))]
+pub async fn types(
+    current: CurrentAccount,
+    Query(q): Query<TypesQuery>,
+) -> laravel::Result<Json<Vec<String>>> {
+    current.authorize(CardPolicy::view_any, ()).await?;
+    let rows: Vec<(String,)> = crate::sql::query(
+        "select distinct card_type from card
+         where affiliation_body_id = $1 and card_type is not null order by 1",
+    )
+    .bind(q.affiliation_body_id)
+    .all()
+    .await?;
+    Ok(Json(rows.into_iter().map(|(t,)| t).collect()))
 }
 
 #[laravel::input]

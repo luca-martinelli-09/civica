@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { allPages, cleared, filtering, type FilterField } from '#lib/filters.js';
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import { page } from '$app/state';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
@@ -111,18 +113,8 @@
 		subject: m.lc_group_subject(),
 		links: m.lc_group_links()
 	};
-	// i soggetti dei movimenti caricati: chi ha pagato o ricevuto nel periodo
-	const subjects = $derived(
-		[
-			...new Map(
-				data.movements.flatMap((mv) =>
-					mv.party_id && mv.counterpart ? [[mv.party_id, mv.counterpart] as const] : []
-				)
-			)
-		]
-			.map(([value, label]) => ({ value, label }))
-			.sort((a, b) => a.label.localeCompare(b.label))
-	);
+	// i soggetti di tutti i movimenti filtrati (l'API li dà con la pagina)
+	const subjects = $derived(data.movements.subjects.map((s) => ({ value: s.id, label: s.name })));
 	const filterFields = $derived<FilterField[]>([
 		{
 			key: 'periodo',
@@ -237,23 +229,33 @@
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
 		goto(`${page.url.pathname}?${q}`, { reset: false });
 	}
-	// entrate, uscite e giroconti li filtra l'API (`verso`)
-	const rows = $derived(data.movements);
-	const totals = $derived(
-		rows.reduce(
-			(t, mv) =>
-				mv.transfer
-					? t
-					: mv.amount_cents > 0
-						? { ...t, in: t.in + mv.amount_cents }
-						: { ...t, out: t.out - mv.amount_cents },
-			{ in: 0, out: 0 }
-		)
-	);
+	// entrate, uscite e giroconti li filtra l'API (`verso`); i totali sono di tutti i filtrati
+	const rows = $derived(data.movements.items);
+	const totals = $derived({ in: data.movements.in_cents, out: data.movements.out_cents });
 	const key = (mv: Schemas['Movement']) => `${mv.source}:${mv.source_id}`;
+	// una riga: un giroconto ha due righe con la stessa origine, su due conti e di segno opposto
+	const rowKey = (mv: Schemas['Movement']) =>
+		`${key(mv)}:${mv.cash_account_id ?? ''}:${mv.amount_cents}`;
 
-	// classificazione in blocco
+	// classificazione in blocco; le righe scelte restano scelte cambiando pagina
 	let selected = $state<string[]>([]);
+	// le righe viste (pagine aperte o «Seleziona tutti»), per agire anche su quelle fuori pagina
+	let seen = $state<Record<string, Schemas['Movement']>>({});
+	$effect.pre(() => {
+		const add = Object.fromEntries(rows.map((mv) => [rowKey(mv), mv]));
+		seen = { ...untrack(() => seen), ...add };
+	});
+	// cambiando i filtri la selezione si azzera: «tutti» vuol dire tutti i filtrati
+	const filterKey = $derived(data.query);
+	$effect.pre(() => {
+		void filterKey;
+		untrack(() => (selected = []));
+	});
+	async function selectAll() {
+		const all = await allPages<Schemas['Movement']>(`/movements?${data.query}`);
+		seen = { ...seen, ...Object.fromEntries(all.map((mv) => [rowKey(mv), mv])) };
+		selected = all.map(rowKey);
+	}
 	let bulkTag = $state('');
 	let bulkCenter = $state('');
 	async function classify(body: Partial<Schemas['ClassifyInput']>) {
@@ -290,11 +292,10 @@
 			? `${resolve('/(app)/persone/[id]', { id: mv.person_id })}?sezione=pagamenti`
 			: undefined;
 	const tableRows = $derived(
-		rows.map((mv, i): MoneyRow<Schemas['Movement']> => {
+		rows.map((mv): MoneyRow<Schemas['Movement']> => {
 			const p = mv.source === 'payment' ? paymentOf.get(mv.source_id) : undefined;
 			return {
-				// un giroconto ha due righe con la stessa origine
-				key: `${key(mv)}:${i}`,
+				key: rowKey(mv),
 				item: mv,
 				date: mv.day,
 				subject: mv.counterpart ? { name: mv.counterpart, href: subjectHref(mv) } : null,
@@ -316,7 +317,7 @@
 	let actions = $state<PaymentActions>();
 
 	// azioni massive: riepilogo prima, esito per riga dopo
-	const chosen = $derived(tableRows.filter((r) => selected.includes(r.key)).map((r) => r.item));
+	const chosen = $derived(selected.flatMap((k) => (seen[k] ? [seen[k]] : [])));
 	const chosenPayments = $derived(
 		chosen.flatMap((mv) => {
 			const p = mv.source === 'payment' ? paymentOf.get(mv.source_id) : undefined;
@@ -723,7 +724,7 @@
 	{/if}
 {/snippet}
 
-<PageSection bare title={m.ledger_movements()} count={rows.length}>
+<PageSection bare title={m.ledger_movements()} count={data.movements.total}>
 	{#snippet description()}{m.ledger_totals({
 			in: money(totals.in),
 			out: money(totals.out)
@@ -762,11 +763,15 @@
 			onclear={clearFilters}
 			sorting="server"
 			defaultSort="date"
+			paged
 		/>
+		<Pagination total={data.movements.total} perPage={data.movements.per_page} />
 		<SelectionBar
 			count={chosen.length}
 			label={m.ledger_selected({ count: chosen.length })}
 			onclear={() => (selected = [])}
+			total={data.movements.total}
+			onall={selectAll}
 		>
 			<Choice
 				class="w-fit"

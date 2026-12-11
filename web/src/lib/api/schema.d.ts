@@ -316,7 +316,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** I beni singoli, con chi li ha in consegna. Permesso `person.read`. */
+        /** I beni singoli, con chi li ha in consegna, a pagine. Permesso `person.read`. */
         get: operations["assets.index"];
         put?: never;
         /** Nuovo bene singolo. Permesso `inventory.manage`. */
@@ -823,8 +823,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Movimenti dell'estratto conto, dai più recenti, con le proposte per le entrate da abbinare.
-         *     Permesso `payment.record`.
+         * Movimenti dell'estratto conto, dai più recenti e a pagine, con le proposte per le entrate da
+         *     abbinare. Permesso `payment.record`.
          */
         get: operations["bank_transactions.index"];
         put?: never;
@@ -1100,7 +1100,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tessere di affiliazione, filtrabili per ente, stagione e validità. Permesso `person.read`. */
+        /** Tessere di affiliazione a pagine, con filtri e ordine. Permesso `person.read`. */
         get: operations["cards.index"];
         put?: never;
         /**
@@ -1126,6 +1126,23 @@ export interface paths {
          *     riga per tessera. Permesso `person.read`.
          */
         get: operations["cards.export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cards/types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** I tipi di tessera usati con un ente di affiliazione (le scelte del filtro). Permesso `person.read`. */
+        get: operations["cards.types"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1310,7 +1327,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Chiusure di cassa dell'entità, di tutti gli operatori, dalle più recenti. Permesso `payment.record`. */
+        /**
+         * Chiusure di cassa dell'entità, di tutti gli operatori, dalle più recenti e a pagine.
+         *     Permesso `payment.record`.
+         */
         get: operations["cash_closings.index"];
         put?: never;
         /**
@@ -1855,7 +1875,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Le richieste di documenti. Permesso `person.read`. */
+        /** Le richieste di documenti, a pagine. Permesso `person.read`. */
         get: operations["document_requests.index"];
         put?: never;
         post?: never;
@@ -2309,7 +2329,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** I valori dei filtri delle iscrizioni: insegnanti, categorie e comuni. Permesso `person.read`. */
+        /**
+         * I valori dei filtri delle iscrizioni: insegnanti, categorie, comuni, opzioni e add-on delle
+         *     offerte. Permesso `person.read`.
+         */
         get: operations["enrollments.facets"];
         put?: never;
         post?: never;
@@ -2850,7 +2873,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Esportazioni salvate e ultime esportazioni. Permesso `export.manage`. */
+        /** Esportazioni salvate e una pagina dello storico. Permesso `export.manage`. */
         get: operations["exports.index"];
         put?: never;
         post?: never;
@@ -3245,7 +3268,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Gli import dell'ente, dai più recenti. Permesso `data.import`. */
+        /** Gli import dell'ente, dai più recenti, a pagine. Permesso `data.import`. */
         get: operations["imports.index"];
         put?: never;
         /**
@@ -3367,7 +3390,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Rate da pagare: scadute e in scadenza, dalla più vecchia. Permesso `person.read`. */
+        /** Rate da pagare: scadute e in scadenza, dalla più vecchia, a pagine. Permesso `person.read`. */
         get: operations["due_installments.index"];
         put?: never;
         post?: never;
@@ -3951,6 +3974,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Libro soci a pagine, coi filtri e l'ordine delle colonne. Permesso `person.read`. */
+        get: operations["members.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/membership-applications": {
         parameters: {
             query?: never;
@@ -4091,8 +4131,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Libro soci da stampare o conservare: tutti i soci dell'entità, anche cessati, per numero.
-         *     Permesso `person.read`.
+         * Libro soci da stampare o conservare: tutti i soci dell'entità, anche cessati, per numero, o
+         *     quelli dei filtri dell'elenco (`/members`). Permesso `person.read`.
          */
         get: operations["membership_book.show"];
         put?: never;
@@ -4368,7 +4408,8 @@ export interface paths {
         };
         /**
          * La prima nota, filtrabile per periodo, entità, conto, tag, centro di costo, tipo e testo; in
-         *     Excel per il commercialista. Permesso `ledger.manage`.
+         *     Excel per il commercialista (il file ha sempre tutti i filtrati, senza pagine). Permesso
+         *     `ledger.manage`.
          */
         get: operations["movements.index"];
         put?: never;
@@ -9873,6 +9914,8 @@ export interface components {
         AssetOptions: {
             conditions: components["schemas"]["AssetOption"][];
             loan_kinds: components["schemas"]["AssetOption"][];
+            /** @description I luoghi dei beni, per i filtri. */
+            locations: string[];
             statuses: components["schemas"]["AssetOption"][];
         };
         AssetRow: {
@@ -10089,6 +10132,24 @@ export interface components {
             payment_id?: string | null;
             /** @description Rate aperte con lo stesso residuo e il cognome nella causale. */
             suggestions: components["schemas"]["Suggestion"][];
+        };
+        /** @description Una pagina dell'estratto conto. */
+        BankTransactionPage: {
+            items: components["schemas"]["BankTransaction"][];
+            /**
+             * Format: int64
+             * @description Righe del conto ancora da abbinare, senza i filtri.
+             */
+            open: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
         };
         Body: {
             body_type: string;
@@ -10863,6 +10924,21 @@ export interface components {
             legal_entity_id: string;
             note?: string | null;
         };
+        /** @description Una pagina dello storico delle chiusure. */
+        ClosingPage: {
+            items: components["schemas"]["CashClosing"][];
+            /** @description Gli operatori che hanno chiuso la cassa dell'entità, per il filtro. */
+            operators: string[];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Chiusure in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
         ClosureInput: {
             /** Format: date-time */
             ends_at: string;
@@ -11433,6 +11509,29 @@ export interface components {
             person_id: string;
             person_name: string;
         };
+        /** @description Una pagina dello scadenzario, col riepilogo delle scadute nell'intervallo. */
+        DuePage: {
+            items: components["schemas"]["DueInstallment"][];
+            /**
+             * Format: int64
+             * @description Il loro residuo.
+             */
+            late_cents: number;
+            /**
+             * Format: int64
+             * @description Rate scadute nell'intervallo (`within_days`), senza gli altri filtri.
+             */
+            late_count: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Rate in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
         DuplicatePair: {
             a: components["schemas"]["PersonRow"];
             b: components["schemas"]["PersonRow"];
@@ -11605,10 +11704,14 @@ export interface components {
         };
         /** @description I valori che i filtri delle iscrizioni propongono, presi dai dati. */
         EnrollmentFacets: {
+            /** @description Gli add-on proposti dalle offerte con iscrizioni. */
+            addons: components["schemas"]["FacetAddon"][];
             /** @description Le categorie di partecipante usate nelle iscrizioni. */
             categories: string[];
             /** @description I comuni degli iscritti. */
             cities: string[];
+            /** @description Le opzioni delle offerte con iscrizioni, con le loro scelte. */
+            options: components["schemas"]["FacetOption"][];
             /** @description Chi insegna: assegnati alle iscrizioni, negli orari o fra gli insegnanti delle offerte. */
             teachers: components["schemas"]["Teacher"][];
         };
@@ -11850,23 +11953,6 @@ export interface components {
             supplier?: string | null;
             tag_ids?: string[];
         };
-        ExportRun: {
-            /** Format: date-time */
-            created_at: string;
-            error?: string | null;
-            /** Format: uuid */
-            export_template_id: string;
-            file_name?: string | null;
-            /** Format: uuid */
-            id: string;
-            /** Format: int32 */
-            rows?: number | null;
-            /** @description `queued`, `done`, `failed`. */
-            status: string;
-            template_name: string;
-            /** @description `manual` o `schedule`. */
-            trigger: string;
-        };
         ExportTemplate: {
             /** @description Intestazioni delle colonne, in ordine. */
             columns: string[];
@@ -11898,7 +11984,8 @@ export interface components {
             schedule_day?: number | null;
         };
         Exports: {
-            runs: components["schemas"]["ExportRun"][];
+            /** @description Lo storico delle esportazioni, dalle più recenti, a pagine (`page`, `per_page`). */
+            runs: components["schemas"]["Page_ExportRun"];
             templates: components["schemas"]["ExportTemplate"][];
         };
         ExtraInput: {
@@ -11921,6 +12008,30 @@ export interface components {
              * @description Inizio, in ora locale.
              */
             starts_at: string;
+        };
+        /** @description Un add-on proposto da un'offerta. */
+        FacetAddon: {
+            /** Format: uuid */
+            addon_offer_id: string;
+            name: string;
+            /** Format: uuid */
+            offer_id: string;
+            offer_name: string;
+        };
+        FacetChoice: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
+        /** @description Un'opzione di un'offerta, per il filtro delle scelte. */
+        FacetOption: {
+            choices: components["schemas"]["FacetChoice"][];
+            /** Format: uuid */
+            id: string;
+            label: string;
+            /** Format: uuid */
+            offer_id: string;
+            offer_name: string;
         };
         FailureByIp: {
             /** Format: int64 */
@@ -13344,10 +13455,41 @@ export interface components {
             /** Format: uuid */
             source_id: string;
         };
+        /** @description Una pagina della prima nota, con i totali e i soggetti di tutti i movimenti filtrati. */
+        MovementPage: {
+            /**
+             * Format: int64
+             * @description Entrate di tutti i filtrati, giroconti esclusi.
+             */
+            in_cents: number;
+            items: components["schemas"]["Movement"][];
+            /**
+             * Format: int64
+             * @description Uscite di tutti i filtrati (positive), giroconti esclusi.
+             */
+            out_cents: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /** @description Chi ha pagato o ricevuto nei movimenti filtrati, per nome. */
+            subjects: components["schemas"]["MovementSubject"][];
+            /**
+             * Format: int64
+             * @description Movimenti in tutto, con i filtri applicati (le due righe di un giroconto contano due).
+             */
+            total: number;
+        };
         MovementRef: {
             source: string;
             /** Format: uuid */
             source_id: string;
+        };
+        /** @description Un soggetto dei movimenti filtrati, per il filtro «Soggetto». */
+        MovementSubject: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         MyRole: {
             /** Format: uuid */
@@ -14141,6 +14283,117 @@ export interface components {
             level: components["schemas"]["Level"];
             name: string;
         };
+        Page_AssetRow: {
+            items: {
+                /** @description Accessori compresi, proposti a ogni consegna. */
+                accessories: string[];
+                acquisition?: Record<string, never> | null;
+                category: string;
+                category_name: string;
+                code: string;
+                condition: string;
+                /** @description Valori dei campi personalizzati che l'account può vedere, per chiave. */
+                custom: Record<string, never>;
+                disposal_reason?: string | null;
+                /** Format: date */
+                disposed_on?: string | null;
+                /** @description Chi lo ha in consegna adesso. */
+                holder_name?: string | null;
+                /** Format: uuid */
+                holder_person_id?: string | null;
+                /** Format: uuid */
+                id: string;
+                location?: string | null;
+                name: string;
+                /**
+                 * Format: date
+                 * @description Prossima revisione prevista: quella dell'ultima manutenzione registrata.
+                 */
+                next_due?: string | null;
+                /** Format: uuid */
+                section_id: string;
+                serial_number?: string | null;
+                status: string;
+                /** Format: int64 */
+                value_cents?: number | null;
+            }[];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
+        Page_Card: {
+            items: {
+                /** Format: uuid */
+                affiliation_body_id: string;
+                body_name: string;
+                card_number?: string | null;
+                card_type?: string | null;
+                first_name: string;
+                /** Format: uuid */
+                id: string;
+                insurance?: string | null;
+                last_name: string;
+                /** Format: uuid */
+                person_id: string;
+                /** Format: uuid */
+                season_id?: string | null;
+                /** Format: uuid */
+                section_id?: string | null;
+                /** Format: date */
+                valid_from: string;
+                /** Format: date */
+                valid_to: string;
+            }[];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
+        Page_DocumentRequest: {
+            items: {
+                /** Format: date-time */
+                created_at: string;
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                issued_document_id?: string | null;
+                /** @description `attendance_certificate` o `tax_summary`. */
+                kind: string;
+                offer_name?: string | null;
+                /** Format: uuid */
+                person_id: string;
+                person_name: string;
+                purpose?: string | null;
+                rejection_reason?: string | null;
+                /** @description `requested`, `approved`, `rejected`. */
+                status: string;
+                /**
+                 * Format: int32
+                 * @description Anno del riepilogo per il 730.
+                 */
+                year?: number | null;
+            }[];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
         Page_EnrollmentRow: {
             items: {
                 channel: string;
@@ -14189,6 +14442,123 @@ export interface components {
                 teacher_name?: string | null;
                 /** @description Giorni della settimana delle lezioni (1 = lunedì). */
                 weekdays: number[];
+            }[];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
+        Page_ExportRun: {
+            items: {
+                /** Format: date-time */
+                created_at: string;
+                error?: string | null;
+                /** Format: uuid */
+                export_template_id: string;
+                file_name?: string | null;
+                /** Format: uuid */
+                id: string;
+                /** Format: int32 */
+                rows?: number | null;
+                /** @description `queued`, `done`, `failed`. */
+                status: string;
+                template_name: string;
+                /** @description `manual` o `schedule`. */
+                trigger: string;
+            }[];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
+        Page_ImportRunSummary: {
+            items: {
+                /** Format: date-time */
+                created_at: string;
+                file_name: string;
+                /** Format: uuid */
+                id: string;
+                /** Format: date-time */
+                imported_at?: string | null;
+                kind: string;
+                report?: null | components["schemas"]["GuidedImportReport"];
+                /** @description `ready`, `done`, `undone`. */
+                status: string;
+                /**
+                 * Format: date-time
+                 * @description Fino a quando si annulla.
+                 */
+                undo_until?: string | null;
+                /** Format: date-time */
+                undone_at?: string | null;
+            }[];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
+        Page_Member: {
+            items: {
+                admission_ref?: string | null;
+                /** Format: date */
+                admitted_on?: string | null;
+                /** Format: int32 */
+                admitted_year?: number | null;
+                can_vote: boolean;
+                category: string;
+                /** @description Effetti dello stato. */
+                counts_as_member: boolean;
+                /**
+                 * Format: date
+                 * @description Fine dell'ultimo periodo coperto dalla quota.
+                 */
+                covered_until?: string | null;
+                end_reason?: string | null;
+                /** Format: date */
+                ended_on?: string | null;
+                first_name?: string | null;
+                /** Format: uuid */
+                id: string;
+                last_name?: string | null;
+                /** Format: uuid */
+                legal_entity_id: string;
+                /** Format: int32 */
+                member_number: number;
+                /** Format: uuid */
+                membership_type_id?: string | null;
+                /** @description Nome della persona o dell'ente. */
+                name: string;
+                /** Format: uuid */
+                organization_id?: string | null;
+                /**
+                 * Format: uuid
+                 * @description Il socio: la persona, o l'ente (`organization_id`) col suo rappresentante.
+                 */
+                party_id: string;
+                /** Format: uuid */
+                person_id?: string | null;
+                representative_name?: string | null;
+                /** Format: uuid */
+                representative_person_id?: string | null;
+                status_code?: string | null;
+                status_is_manual: boolean;
+                status_label?: string | null;
+                type_name?: string | null;
             }[];
             /** Format: int32 */
             page: number;
@@ -17577,6 +17947,10 @@ export interface operations {
                 disposed?: boolean | null;
                 /** @description `code` (predefinito), `name`, `location`, `status`, `holder`; `-` davanti per l'inverso. */
                 sort?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
             };
             header?: never;
             path?: never;
@@ -17589,7 +17963,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AssetRow"][];
+                    "application/json": components["schemas"]["Page_AssetRow"];
+                };
+            };
+            /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -18617,6 +19000,26 @@ export interface operations {
         parameters: {
             query: {
                 cash_account_id: string;
+                /** @description Contabilizzate dal giorno. */
+                from?: string | null;
+                /** @description Contabilizzate fino al giorno. */
+                to?: string | null;
+                /** @description Importo minimo in centesimi, entrate e uscite insieme (valore assoluto). */
+                amount_min?: number | null;
+                /** @description Importo massimo in centesimi (valore assoluto). */
+                amount_max?: number | null;
+                /** @description `in` entrate, `out` uscite. */
+                direction?: string | null;
+                /** @description Abbinate o assegnate (`true`) o ancora da fare (`false`). */
+                assigned?: boolean | null;
+                /** @description Testo cercato in descrizione e controparte. */
+                q?: string | null;
+                /** @description `date` (predefinito `-date`), `description`, `amount`, `match`; `-` davanti per l'inverso. */
+                sort?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
             };
             header?: never;
             path?: never;
@@ -18629,7 +19032,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BankTransaction"][];
+                    "application/json": components["schemas"]["BankTransactionPage"];
+                };
+            };
+            /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -19204,6 +19616,24 @@ export interface operations {
                 season_id?: string | null;
                 /** @description Solo quelle valide in questo giorno. */
                 valid_on?: string | null;
+                /** @description Cerca in nome, cognome e numero (ogni parola). */
+                q?: string;
+                /** @description Il tipo di tessera. */
+                card_type?: string;
+                /** @description Valide oggi, scadute o future (giorno italiano). */
+                validity?: null | ("valid" | "expired" | "future");
+                /** @description Scadenza dal giorno, compreso. */
+                valid_to_from?: string | null;
+                /** @description Scadenza fino al giorno, compreso. */
+                valid_to_to?: string | null;
+                /** @description Solo senza numero (`true`) o solo con (`false`). */
+                without_number?: boolean;
+                /** @description Ordine; predefinito `name` (per ente e cognome). */
+                sort?: null | ("name" | "-name" | "number" | "-number" | "type" | "-type" | "valid_to" | "-valid_to");
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
             };
             header?: never;
             path?: never;
@@ -19216,7 +19646,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Card"][];
+                    "application/json": components["schemas"]["Page_Card"];
+                };
+            };
+            /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -19274,6 +19713,27 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": unknown;
+                };
+            };
+        };
+    };
+    "cards.types": {
+        parameters: {
+            query: {
+                affiliation_body_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
                 };
             };
         };
@@ -19675,6 +20135,22 @@ export interface operations {
         parameters: {
             query: {
                 legal_entity_id: string;
+                /** @description Chiuse dal giorno (ora italiana). */
+                from?: string | null;
+                /** @description Chiuse fino al giorno. */
+                to?: string | null;
+                /** @description Solo le chiusure di questo operatore (`CashClosing.operator`). */
+                operator?: string | null;
+                /** @description Con (`true`) o senza differenza fra contato e atteso. */
+                difference?: boolean | null;
+                /** @description Testo cercato in operatore e nota. */
+                q?: string | null;
+                /** @description `closed_at` (predefinito `-closed_at`), `operator`, `expected`, `counted`; `-` per l'inverso. */
+                sort?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
             };
             header?: never;
             path?: never;
@@ -19687,7 +20163,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CashClosing"][];
+                    "application/json": components["schemas"]["ClosingPage"];
+                };
+            };
+            /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -20843,6 +21328,20 @@ export interface operations {
             query?: {
                 /** @description `requested`, `approved`, `rejected`; senza, tutte. */
                 status?: string | null;
+                /** @description `attendance` o `tax_summary`. */
+                kind?: string;
+                /** @description Cerca nel nome della persona (ogni parola). */
+                q?: string;
+                /** @description Richieste dal giorno (italiano), compreso. */
+                from?: string | null;
+                /** @description Richieste fino al giorno (italiano), compreso. */
+                to?: string | null;
+                /** @description Ordine; predefinito: quelle in attesa per prime, poi le più recenti. */
+                sort?: null | ("person" | "-person" | "date" | "-date" | "status" | "-status");
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
             };
             header?: never;
             path?: never;
@@ -20855,7 +21354,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DocumentRequest"][];
+                    "application/json": components["schemas"]["Page_DocumentRequest"];
+                };
+            };
+            /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -21847,6 +22355,23 @@ export interface operations {
                 weekday?: number;
                 /** @description Una scelta fra le opzioni dell'offerta. */
                 choice?: string;
+                /**
+                 * @description Scelte separate da virgola: fra scelte della stessa opzione basta una, di opzioni diverse
+                 *     servono tutte. Una scelta che l'ente non ha è un 400.
+                 */
+                choices?: string;
+                /**
+                 * @description Scelte che l'iscrizione non ha, separate da virgola: solo iscrizioni dell'offerta
+                 *     dell'opzione.
+                 */
+                no_choices?: string;
+                /** @description Offerte add-on (id) che l'iscrizione ha, vive, separate da virgola: servono tutte. */
+                addons?: string;
+                /**
+                 * @description Offerte add-on che l'iscrizione non ha, separate da virgola: solo iscrizioni delle offerte
+                 *     che le propongono.
+                 */
+                no_addons?: string;
                 channel?: null | ("online" | "desk" | "import");
                 /** @description Iscritti dal giorno (italiano), compreso. */
                 from?: string | null;
@@ -23124,7 +23649,12 @@ export interface operations {
     };
     "exports.index": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -23953,7 +24483,12 @@ export interface operations {
     };
     "imports.index": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -23965,7 +24500,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ImportRunSummary"][];
+                    "application/json": components["schemas"]["Page_ImportRunSummary"];
                 };
             };
         };
@@ -24239,6 +24774,26 @@ export interface operations {
             query?: {
                 /** @description Anche le rate che scadono entro questi giorni (predefinito 30). */
                 within_days?: number | null;
+                /** @description `late` solo le scadute, `upcoming` solo quelle che devono ancora scadere. */
+                state?: null | ("late" | "upcoming");
+                /** @description Scadenza dal giorno. */
+                from?: string | null;
+                /** @description Scadenza fino al giorno. */
+                to?: string | null;
+                /** @description Residuo minimo in centesimi. */
+                left_min?: number | null;
+                /** @description Residuo massimo in centesimi. */
+                left_max?: number | null;
+                /** @description Solo le rate da segnalare al responsabile (`true`) o le altre (`false`). */
+                escalated?: boolean | null;
+                /** @description Testo cercato in nome e descrizione. */
+                q?: string | null;
+                /** @description `due` (predefinito), `person`, `item`, `left`; `-` davanti per l'ordine inverso. */
+                sort?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
             };
             header?: never;
             path?: never;
@@ -24251,7 +24806,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DueInstallment"][];
+                    "application/json": components["schemas"]["DuePage"];
+                };
+            };
+            /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -25597,6 +26161,60 @@ export interface operations {
             };
         };
     };
+    "members.index": {
+        parameters: {
+            query?: {
+                legal_entity_id?: string | null;
+                /** @description Ordine; predefinito `number` (per entità e numero). */
+                sort?: null | ("number" | "-number" | "name" | "-name" | "category" | "-category" | "status" | "-status" | "admitted" | "-admitted" | "covered" | "-covered");
+                /** @description Cerca in nome, cognome, nome dell'ente e numero socio (ogni parola). */
+                q?: string;
+                /** @description Rapporti: `active` (predefinito nell'elenco), `ended`, `all` (predefinito nel libro). */
+                relation?: null | ("active" | "ended" | "all");
+                /** @description Codice dello stato. */
+                status?: string;
+                /** @description Codice della categoria. */
+                category?: string;
+                /** @description Quota pagata: coperti oggi (`true`) o no (`false`). */
+                fee_paid?: boolean;
+                /** @description Ammessi dal giorno, compreso. */
+                admitted_from?: string | null;
+                /** @description Ammessi fino al giorno, compreso. */
+                admitted_to?: string | null;
+                /** @description Copertura della quota fino a un giorno da, compreso. */
+                covered_from?: string | null;
+                /** @description Copertura della quota fino a un giorno fino a, compreso. */
+                covered_to?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Member"];
+                };
+            };
+            /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "membership_applications.index": {
         parameters: {
             query?: {
@@ -25928,6 +26546,24 @@ export interface operations {
                 legal_entity_id: string;
                 /** @description `pdf` (predefinito), `xlsx` o `csv`. */
                 format?: null | ("csv" | "xlsx" | "pdf");
+                /** @description Cerca in nome, cognome, nome dell'ente e numero socio (ogni parola). */
+                q?: string;
+                /** @description Rapporti: `active` (predefinito nell'elenco), `ended`, `all` (predefinito nel libro). */
+                relation?: null | ("active" | "ended" | "all");
+                /** @description Codice dello stato. */
+                status?: string;
+                /** @description Codice della categoria. */
+                category?: string;
+                /** @description Quota pagata: coperti oggi (`true`) o no (`false`). */
+                fee_paid?: boolean;
+                /** @description Ammessi dal giorno, compreso. */
+                admitted_from?: string | null;
+                /** @description Ammessi fino al giorno, compreso. */
+                admitted_to?: string | null;
+                /** @description Copertura della quota fino a un giorno da, compreso. */
+                covered_from?: string | null;
+                /** @description Copertura della quota fino a un giorno fino a, compreso. */
+                covered_to?: string | null;
             };
             header?: never;
             path?: never;
@@ -26445,6 +27081,10 @@ export interface operations {
                 sort?: string | null;
                 /** @description `csv`, `xlsx` o `pdf`; senza, JSON. */
                 format?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
             };
             header?: never;
             path?: never;
@@ -26457,7 +27097,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Movement"][];
+                    "application/json": components["schemas"]["MovementPage"];
                 };
             };
         };

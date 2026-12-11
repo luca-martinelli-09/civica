@@ -27,16 +27,13 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const ordine = get('ordine') ?? '';
 	const sort = SORTS[ordine.replace(/^-/, '')];
 	if (sort) query.set('sort', `${ordine.startsWith('-') ? '-' : ''}${sort}`);
-	const offer = get('offerta');
-	const [enrollments, offers, seasons, types, units, facets, detail] = await Promise.all([
+	const [enrollments, offers, seasons, types, units, facets] = await Promise.all([
 		api<Schemas['Page_EnrollmentRow']>(`/enrollments?${query}${pageParams(url)}`, { fetch }),
 		api<Schemas['Offer'][]>('/offers', { fetch }),
 		api<Schemas['Season'][]>('/seasons', { fetch }),
 		api<Schemas['OfferType'][]>('/offer-types', { fetch }),
 		api<Schemas['Unit'][]>('/units', { fetch }),
-		api<Schemas['EnrollmentFacets']>('/enrollments/facets', { fetch }),
-		// le scelte si filtrano dentro un'offerta: le sue opzioni
-		offer ? api<Schemas['OfferDetail']>(`/offers/${offer}`, { fetch }) : null
+		api<Schemas['EnrollmentFacets']>('/enrollments/facets', { fetch })
 	]);
-	return { enrollments, offers, seasons, types, units, facets, options: detail?.options ?? [] };
+	return { enrollments, offers, seasons, types, units, facets };
 };

@@ -4,6 +4,8 @@
  * potrà produrre gli stessi dati più avanti.
  */
 
+import { api } from '#lib/api.js';
+
 /** I parametri dell'indirizzo, anche quelli in sola lettura di `page.url`. */
 export type Params = { get(name: string): string | null; toString(): string };
 
@@ -104,6 +106,8 @@ export const filtering = (params: Params, fields: FilterField[], extra: string[]
 
 /** Le scelte di righe per pagina negli elenchi paginati (`?righe=`). */
 export const PAGE_SIZES = [25, 50, 100] as const;
+/** Il massimo di righe per pagina che l'API accetta (`MAX_PER_PAGE`). */
+const MAX_PER_PAGE = 200;
 
 /**
  * Pagina e righe per pagina dall'indirizzo (`?pagina=`, `?righe=`), nei nomi dell'API
@@ -116,4 +120,21 @@ export function pageParams(url: URL): string {
 		(page > 1 ? `&page=${page}` : '') +
 		((PAGE_SIZES as readonly number[]).includes(size) ? `&per_page=${size}` : '')
 	);
+}
+
+/**
+ * Tutte le righe di un elenco a pagine dell'API (`path` con i suoi filtri, senza `page` né
+ * `per_page`): per le azioni su tutti i filtrati, non solo sulla pagina che si vede.
+ */
+export async function allPages<T>(path: string, init: { fetch?: typeof fetch } = {}): Promise<T[]> {
+	const sep = path.includes('?') ? '&' : '?';
+	const rows: T[] = [];
+	for (let page = 1; ; page++) {
+		const p = await api<{ items: T[]; total: number }>(
+			`${path}${sep}page=${page}&per_page=${MAX_PER_PAGE}`,
+			init
+		);
+		rows.push(...p.items);
+		if (p.items.length < MAX_PER_PAGE || rows.length >= p.total) return rows;
+	}
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
-	import type { Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { money } from '#lib/revenue.js';
 	import { date, dateTime, number } from '#lib/format.js';
@@ -23,8 +23,19 @@
 		effect: 'suspension_effect_',
 		source: 'pay_source_'
 	};
+	// la natura dell'entrata degli addebiti: il nome dal catalogo, letto solo se serve
+	let natures = $state<Record<string, string>>({});
+	$effect(() => {
+		if (!items.some((e) => e.changes.some((c) => c.field === 'revenue_nature_code'))) return;
+		api<Schemas['RevenueNature'][]>('/revenue-natures')
+			.then((list) => (natures = Object.fromEntries(list.map((n) => [n.code, n.name]))))
+			// senza il permesso resta il codice
+			.catch(() => {});
+	});
+
 	function show(field: string, v: unknown): string {
 		if (v === null || v === undefined || v === '') return '—';
+		if (field === 'revenue_nature_code' && typeof v === 'string') return natures[v] ?? v;
 		const prefix = valuePrefix[field];
 		if (prefix && typeof v === 'string') {
 			const text = message(`${prefix}${v.toLowerCase()}`);

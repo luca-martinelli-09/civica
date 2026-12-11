@@ -27,6 +27,7 @@ use crate::actions::person_io::{self, text};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, ImportPolicy, ImportRun as Upload};
+use crate::pagination::{Page, PageQuery};
 use crate::support::time::{from_naive, to_utc};
 use crate::tabular::{Cell, parse_date, read};
 
@@ -977,20 +978,38 @@ pub struct ImportRunSummary {
     pub report: Option<Value>,
 }
 
-/// Gli import dell'ente, dai più recenti. Permesso `data.import`.
-#[utoipa::path(get, path = "/imports", tag = "imports", security(("session" = [])),
-    responses((status = 200, body = Vec<ImportRunSummary>)))]
-pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<ImportRunSummary>>> {
+#[derive(sqlx::FromRow)]
+struct CountedRun {
+    #[sqlx(flatten)]
+    run: ImportRunSummary,
+    total: i64,
+}
+
+/// Gli import dell'ente, dai più recenti, a pagine. Permesso `data.import`.
+#[utoipa::path(get, path = "/imports", tag = "imports", params(PageQuery), security(("session" = [])),
+    responses((status = 200, body = Page<ImportRunSummary>)))]
+pub async fn index(
+    current: CurrentAccount,
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<Page<ImportRunSummary>>> {
     current.authorize(ImportPolicy::import, ()).await?;
-    // SQL: la scadenza dell'annullo con `make_interval`, date del contratto
-    let rows = crate::sql::query(
+    // SQL: la scadenza dell'annullo con `make_interval`, date del contratto, conteggio a finestra
+    let rows: Vec<CountedRun> = crate::sql::query(
         "select id, kind, file_name, status, created_at, imported_at, undone_at,
-                case when status = 'done' then imported_at + make_interval(days => $1) end as undo_until, report
-         from import_run where status <> 'ready' or report is not null order by created_at desc limit 50",
+                case when status = 'done' then imported_at + make_interval(days => $1) end as undo_until, report,
+                count(*) over () as total
+         from import_run where status <> 'ready' or report is not null
+         order by created_at desc, id limit $2 offset $3",
     )
-    .bind(UNDO_DAYS as i32).all()
+    .bind(UNDO_DAYS as i32)
+    .bind(page.limit())
+    .bind(page.offset())
+    .all()
     .await?;
-    Ok(Json(rows))
+    let total = rows.first().map_or(0, |r| r.total);
+    Ok(Json(
+        page.wrap(rows.into_iter().map(|r| r.run).collect(), total),
+    ))
 }
 
 #[cfg(test)]

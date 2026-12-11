@@ -141,13 +141,21 @@
 				} satisfies Schemas['BookingChange']
 			})
 		);
+	const cards = $derived(1 + Number(booking.amount_cents > 0) + Number(!!(live && space)));
 </script>
 
 {#if error}<ErrorAlert message={error} />{/if}
 
 <ConfirmDialog bind:confirmation={ask} />
 
-<div class="grid items-stretch gap-4 xl:grid-cols-2">
+<!-- tante colonne quante card: mai una card sola con il vuoto accanto -->
+<div
+	class={[
+		'grid items-stretch gap-4',
+		cards === 2 && 'xl:grid-cols-2',
+		cards === 3 && 'xl:grid-cols-3'
+	]}
+>
 	<Card.Root>
 		<Card.Header>
 			<Card.Title><h2>{m.booking_manage_status()}</h2></Card.Title>

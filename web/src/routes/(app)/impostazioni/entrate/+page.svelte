@@ -78,7 +78,7 @@
 	</Button>
 </PageHeader>
 
-<div class="grid gap-4 lg:grid-cols-2">
+<div class="flex flex-col gap-4">
 	<PageSection bare title={m.revenue_categories()}>
 		<DataTable
 			rows={data.categories}
@@ -95,7 +95,7 @@
 	<PlansCard plans={data.plans} />
 	<RulesCard rules={data.rules} catalog={data.catalog} />
 
-	<PageSection bare title={m.revenue_natures()} class="lg:col-span-2">
+	<PageSection bare title={m.revenue_natures()}>
 		{#snippet description()}{m.revenue_natures_description()}{/snippet}
 		<DataTable
 			rows={data.natures}

@@ -1216,7 +1216,7 @@ async fn promemoria_solleciti_e_scadenze(app: laravel::Application) {
         .map(|r| r["amount_cents"].as_i64().unwrap())
         .collect();
     assert_eq!(amounts, [4000, 500]);
-    let due = ok(call(&ctx, &c, "GET", "/api/installments/due", None).await);
+    let due = ok(call(&ctx, &c, "GET", "/api/installments/due", None).await)["items"].clone();
     let row = due
         .as_array()
         .unwrap()
@@ -1244,7 +1244,7 @@ async fn promemoria_solleciti_e_scadenze(app: laravel::Application) {
         "amount_cents": 4000, "received_on": "2026-11-02", "installment_ids": [id]})),
     )
     .await);
-    let due = ok(call(&ctx, &c, "GET", "/api/installments/due", None).await);
+    let due = ok(call(&ctx, &c, "GET", "/api/installments/due", None).await)["items"].clone();
     assert!(due.as_array().unwrap().iter().all(|r| r["id"] != id));
 }
 
@@ -3173,7 +3173,8 @@ async fn estratto_conto_abbinato_agli_incassi(app: laravel::Application) {
         &format!("/api/bank/transactions?cash_account_id={bank}"),
         None,
     )
-    .await);
+    .await)["items"]
+        .clone();
     let row = |text: &str| {
         list.as_array()
             .unwrap()
@@ -3452,7 +3453,11 @@ async fn chiusura_di_cassa_per_operatore(app: laravel::Application) {
         None,
     )
     .await);
-    assert_eq!(history.as_array().unwrap().len(), 2, "due chiusure");
+    assert_eq!(
+        history["items"].as_array().unwrap().len(),
+        2,
+        "due chiusure"
+    );
 }
 
 #[laravel::test]

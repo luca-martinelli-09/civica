@@ -1,4 +1,5 @@
 import { api, type Schemas } from '#lib/api.js';
+import { pageParams } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 /** Prima nota di un periodo (predefinito l'anno in corso) con i saldi dei conti alla fine. */
@@ -43,7 +44,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const [accounts, movements, tags, centers, entities, expenses, payments, categories] =
 		await Promise.all([
 			api<Schemas['CashAccounts']>(`/cash-accounts?on=${filters.to}`, { fetch }),
-			api<Schemas['Movement'][]>(`/movements?${query}`, { fetch }),
+			api<Schemas['MovementPage']>(`/movements?${query}${pageParams(url)}`, { fetch }),
 			api<Schemas['Tag'][]>('/tags', { fetch }),
 			api<Schemas['CostCenter'][]>('/cost-centers', { fetch }),
 			api<Schemas['Branding'][]>('/branding', { fetch }),

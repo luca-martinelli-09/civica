@@ -130,7 +130,8 @@ async fn incassi_corretti_e_tolti_dalla_prima_nota(app: laravel::Application) {
         &format!("/api/movements?source=payment&source_id={payment}"),
         None,
     )
-    .await);
+    .await)["items"]
+        .clone();
     assert_eq!(mv[0]["amount_cents"], 2000);
     assert_eq!(mv[0]["cash_account_id"], cassa.as_str());
     assert_eq!(
@@ -218,7 +219,8 @@ async fn incassi_corretti_e_tolti_dalla_prima_nota(app: laravel::Application) {
         &format!("/api/movements?source=cash_transfer&source_id={giro}"),
         None,
     )
-    .await);
+    .await)["items"]
+        .clone();
     assert!(
         mv.as_array()
             .unwrap()
@@ -256,7 +258,8 @@ async fn incassi_corretti_e_tolti_dalla_prima_nota(app: laravel::Application) {
         &format!("/api/movements?source=payment&source_id={payment}"),
         None,
     )
-    .await);
+    .await)["items"]
+        .clone();
     assert!(mv.as_array().unwrap().is_empty());
     assert_eq!(
         sql_i64("select open_cents::bigint from installment_status").await,

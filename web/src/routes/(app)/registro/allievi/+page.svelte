@@ -111,7 +111,8 @@
 	<EmptyState title={m.teaching_empty()} />
 {/if}
 
-<div class="grid items-start gap-4 xl:grid-cols-2">
+<!-- affiancate solo se ci sono entrambe: mai una colonna vuota accanto -->
+<div class={['grid items-start gap-4', t.pupils.length && t.courses.length && 'xl:grid-cols-2']}>
 	{#if t.pupils.length}
 		<PageSection bare title={m.teaching_pupils()}>
 			<DataTable

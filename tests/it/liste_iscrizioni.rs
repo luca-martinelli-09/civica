@@ -1,8 +1,9 @@
 //! Le iscrizioni come elenco filtrato (Iscritti) e come pagina di dettaglio: insegnante e giorno
-//! delle lezioni, minorenni, comune, scelte, pagamenti e ordine; valori non validi e altro ente.
+//! delle lezioni, minorenni, comune, scelte e add-on, pagamenti e ordine; valori non validi e
+//! altro ente.
 
 use crate::common::{login, send, setup};
-use crate::offerte::{call, ok, structure};
+use crate::offerte::{call, ok, person, structure};
 use serde_json::{Value, json};
 
 fn names(page: &Value) -> Vec<String> {
@@ -206,6 +207,180 @@ async fn filtri_e_dettaglio_delle_iscrizioni(app: laravel::Application) {
             .await
             .status,
         404
+    );
+    assert_eq!(get_b("/api/enrollments".to_owned()).await.body["total"], 0);
+}
+
+#[laravel::test]
+async fn filtri_per_scelte_e_add_on(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, kind) = structure(&ctx, &c).await;
+    let offer = |code: &'static str| {
+        let (ctx, c, unit, kind) = (&ctx, c.clone(), unit.clone(), kind.clone());
+        async move {
+            ok(call(
+                ctx,
+                &c,
+                "POST",
+                "/api/offers",
+                Some(json!({"code": code, "name": code, "offer_type_id": kind,
+                "section_id": unit, "status": "published"})),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let (course, theory) = (offer("chitarra").await, offer("teoria").await);
+    ok(call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/offers/{course}/options"),
+        Some(json!({"options": [
+            {"code": "strumento", "label": "Strumento", "min_choices": 0, "max_choices": 1,
+             "choices": [{"code": "classica", "label": "Classica"},
+                         {"code": "elettrica", "label": "Elettrica"}]},
+            {"code": "noleggio", "label": "Noleggio", "min_choices": 0, "max_choices": 1,
+             "choices": [{"code": "si", "label": "Sì"}]}]})),
+    )
+    .await);
+    let set = call(
+        &ctx,
+        &c,
+        "PUT",
+        &format!("/api/offers/{course}/addons"),
+        Some(json!({"addon_offer_ids": [theory]})),
+    )
+    .await;
+    assert_eq!(set.status, 204);
+    let detail = ok(call(&ctx, &c, "GET", &format!("/api/offers/{course}"), None).await);
+    let id = |o: usize, ch: usize| {
+        detail["options"][o]["choices"][ch]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (classica, elettrica, noleggio) = (id(0, 0), id(0, 1), id(1, 0));
+    let enroll = |offer: String, who: String, choices: Value, parent: Option<String>| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move {
+            ok(call(
+                ctx,
+                &c,
+                "POST",
+                &format!("/api/offers/{offer}/enrollments"),
+                Some(json!({"person_id": who, "choices": choices,
+                "parent_enrollment_id": parent})),
+            )
+            .await)["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+    let ada = person(&ctx, &c, "Ada", "1990-01-01").await;
+    let bruno = person(&ctx, &c, "Bruno", "1990-01-01").await;
+    let carla = person(&ctx, &c, "Carla", "1990-01-01").await;
+    let ada_e = enroll(
+        course.clone(),
+        ada.clone(),
+        json!([classica, noleggio]),
+        None,
+    )
+    .await;
+    enroll(theory.clone(), ada, json!([]), Some(ada_e)).await;
+    enroll(course.clone(), bruno, json!([elettrica]), None).await;
+    enroll(course.clone(), carla, json!([]), None).await;
+
+    let list = |query: String| {
+        let (ctx, c) = (&ctx, &c);
+        async move { call(ctx, c, "GET", &format!("/api/enrollments?{query}"), None).await }
+    };
+    let only = |query: String| {
+        let list = &list;
+        async move { names(&ok(list(query).await)) }
+    };
+    // fra le scelte della stessa opzione basta una, fra opzioni diverse servono tutte
+    assert_eq!(
+        only(format!("choices={classica},{elettrica}")).await,
+        ["Ada", "Bruno"]
+    );
+    assert_eq!(
+        only(format!("choices={elettrica},{noleggio}")).await,
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        only(format!("choices={classica},{noleggio}")).await,
+        ["Ada"]
+    );
+    // «no» vale fra le iscrizioni dell'offerta dell'opzione: l'add-on (teoria) resta fuori
+    assert_eq!(
+        only(format!("no_choices={noleggio}")).await,
+        ["Bruno", "Carla"]
+    );
+    assert_eq!(only(format!("addons={theory}")).await, ["Ada"]);
+    assert_eq!(
+        only(format!("no_addons={theory}")).await,
+        ["Bruno", "Carla"]
+    );
+    assert_eq!(
+        only(format!(
+            "offer={course}&no_addons={theory}&no_choices={noleggio}&choices={elettrica}"
+        ))
+        .await,
+        ["Bruno"]
+    );
+    let facets = ok(call(&ctx, &c, "GET", "/api/enrollments/facets", None).await);
+    let options = facets["options"].as_array().unwrap();
+    assert_eq!(options.len(), 2);
+    assert_eq!(options[0]["label"], "Strumento");
+    assert_eq!(options[0]["offer_id"], json!(course));
+    assert_eq!(options[0]["choices"][1]["label"], "Elettrica");
+    assert_eq!(facets["addons"][0]["addon_offer_id"], json!(theory));
+    assert_eq!(facets["addons"][0]["offer_id"], json!(course));
+
+    // un id che non si legge o che l'ente non ha è un 400; un add-on non è una scelta
+    let unknown = "01a2617a-2946-76d4-b010-000000000000";
+    for bad in [
+        "choices=boh".to_owned(),
+        format!("choices={classica},x"),
+        format!("no_choices={unknown}"),
+        format!("addons={unknown}"),
+        format!("no_addons={course}"),
+        format!("choices={theory}"),
+    ] {
+        assert_eq!(list(bad.clone()).await.status, 400, "{bad}");
+    }
+
+    // l'altro ente non vede le opzioni né può filtrare con le scelte di questo
+    let altro = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
+        .await
+        .session_cookie
+        .unwrap();
+    let get_b = |path: String| {
+        let (ctx, altro) = (&ctx, altro.clone());
+        async move { send(&ctx.app, "GET", &ctx.b, &path, Some(&altro), None).await }
+    };
+    let facets_b = get_b("/api/enrollments/facets".to_owned()).await;
+    assert_eq!(facets_b.body["options"], json!([]));
+    assert_eq!(facets_b.body["addons"], json!([]));
+    assert_eq!(
+        get_b(format!("/api/enrollments?choices={classica}"))
+            .await
+            .status,
+        400
+    );
+    assert_eq!(
+        get_b(format!("/api/enrollments?addons={theory}"))
+            .await
+            .status,
+        400
     );
     assert_eq!(get_b("/api/enrollments".to_owned()).await.body["total"], 0);
 }

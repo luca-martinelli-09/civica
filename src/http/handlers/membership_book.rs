@@ -6,7 +6,7 @@ use laravel::prelude::{Authorizable as _, Inject};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::actions::memberships::members_book_table;
+use crate::actions::memberships::{MemberFilters, members_book_table};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{LegalEntity, MembershipPolicy};
@@ -23,18 +23,24 @@ pub struct BookQuery {
     pub format: Option<FileFormat>,
 }
 
-/// Libro soci da stampare o conservare: tutti i soci dell'entità, anche cessati, per numero.
-/// Permesso `person.read`.
-#[utoipa::path(get, path = "/memberships/book", tag = "members", params(BookQuery), security(("session" = [])),
+/// Libro soci da stampare o conservare: tutti i soci dell'entità, anche cessati, per numero, o
+/// quelli dei filtri dell'elenco (`/members`). Permesso `person.read`.
+#[utoipa::path(get, path = "/memberships/book", tag = "members", params(BookQuery, MemberFilters), security(("session" = [])),
     responses((status = 200, description = "File", content_type = "application/octet-stream"),
               (status = 503, body = ErrorBody, description = "`pdf.unavailable`")))]
 pub async fn show(
     state: Inject<AppState>,
     current: CurrentAccount,
     Query(q): Query<BookQuery>,
+    Query(filters): Query<MemberFilters>,
 ) -> Result<Response, AppError> {
     current.authorize(MembershipPolicy::view_any, ()).await?;
-    let table = members_book_table(&current.tenant.default_locale, q.legal_entity_id).await?;
+    let table = members_book_table(
+        &current.tenant.default_locale,
+        q.legal_entity_id,
+        Some(&filters),
+    )
+    .await?;
     let entity = LegalEntity::find_or_fail(q.legal_entity_id).await?.name;
     table
         .download(

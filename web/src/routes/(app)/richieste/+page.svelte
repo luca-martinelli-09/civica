@@ -2,6 +2,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -53,7 +54,7 @@
 			body: { approve: false, reason } satisfies Schemas['DocumentRequestDecision']
 		});
 
-	// ricerca e stato nell'indirizzo; si filtrano le richieste già caricate
+	// ricerca e stato nell'indirizzo
 	const fields: FilterField[] = [
 		{
 			key: 'stato',
@@ -81,20 +82,8 @@
 		}
 	];
 	const q = $derived(page.url.searchParams);
-	const day = (iso: string) => new Date(iso).toLocaleDateString('sv');
-	const listed = $derived(
-		data.requests.filter((r) => {
-			const search = q.get('cerca')?.trim().toLowerCase();
-			return (
-				(!q.get('stato') || r.status === q.get('stato')) &&
-				(!q.get('documento') ||
-					(q.get('documento') === 'tax_summary') === (r.kind === 'tax_summary')) &&
-				(!q.get('dal') || day(r.created_at) >= q.get('dal')!) &&
-				(!q.get('al') || day(r.created_at) <= q.get('al')!) &&
-				(!search || r.person_name.toLowerCase().includes(search))
-			);
-		})
-	);
+	// filtri e ordine li applica l'API, una pagina per volta
+	const listed = $derived(data.requests.items);
 	function clearFilters() {
 		const next = cleared(q, fields, ['cerca']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
@@ -106,17 +95,15 @@
 			label: m.gov_person(),
 			cell: person,
 			primary: true,
-			sort: 'persona',
-			value: (r) => r.person_name
+			sort: 'persona'
 		},
 		{ label: m.req_kind(), cell: kind },
-		{ label: m.req_date(), cell: created, sort: 'data', value: (r) => r.created_at },
+		{ label: m.req_date(), cell: created, sort: 'data' },
 		{
 			label: m.req_status(),
 			cell: status,
 			end: true,
-			sort: 'stato',
-			value: (r) => statuses[r.status]?.() ?? r.status
+			sort: 'stato'
 		}
 	]);
 </script>
@@ -185,7 +172,7 @@
 
 <svelte:head><title>{m.req_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader title={m.req_title()} count={listed.length} description={m.req_description()} />
+<PageHeader title={m.req_title()} count={data.requests.total} description={m.req_description()} />
 
 {#if error}<ErrorAlert message={error} />{/if}
 
@@ -202,6 +189,7 @@
 		filtered={filtering(q, fields, ['cerca'])}
 		onclear={clearFilters}
 	/>
+	<Pagination total={data.requests.total} perPage={data.requests.per_page} />
 </div>
 
 <FormDialog bind:open title={m.req_reject()} onsubmit={reject}>

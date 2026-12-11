@@ -151,7 +151,7 @@ async fn elenco_per_l_assicurazione_ogni_mese(app: laravel::Application) {
     .await
     .unwrap();
     let overview = ok(call(&ctx, &c, "GET", "/api/exports", None).await);
-    let done = overview["runs"]
+    let done = overview["runs"]["items"]
         .as_array()
         .unwrap()
         .iter()

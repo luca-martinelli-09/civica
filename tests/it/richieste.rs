@@ -120,9 +120,27 @@ async fn attestato_richiesto_dal_portale_e_verificabile(app: laravel::Applicatio
         "/api/document-requests?status=requested",
         None,
     )
-    .await);
+    .await)["items"]
+        .clone();
     assert_eq!(open.as_array().unwrap().len(), 2);
     assert_eq!(open[0]["offer_name"], "Chitarra");
+    // a pagine, con i filtri dell'API (Richieste)
+    let get = |q: &'static str| {
+        let (ctx, c) = (&ctx, c.clone());
+        async move { call(ctx, &c, "GET", &format!("/api/document-requests?{q}"), None).await }
+    };
+    let second_page = ok(get("per_page=1&page=2&kind=attendance_certificate").await);
+    assert_eq!(
+        (
+            second_page["items"].as_array().unwrap().len(),
+            second_page["total"].as_i64()
+        ),
+        (1, Some(2))
+    );
+    assert_eq!(ok(get("kind=tax_summary").await)["total"], 0);
+    assert_eq!(ok(get("q=nessuno").await)["total"], 0);
+    assert_eq!(ok(get("from=2000-01-01&sort=-date").await)["total"], 2);
+    assert_eq!(get("sort=eta").await.status, 400);
 
     ok(call(
         &ctx,

@@ -260,6 +260,17 @@ pub struct EnrollmentsQuery {
     pub weekday: Option<i32>,
     /// Una scelta fra le opzioni dell'offerta.
     pub choice: Option<Uuid>,
+    /// Scelte separate da virgola: fra scelte della stessa opzione basta una, di opzioni diverse
+    /// servono tutte. Una scelta che l'ente non ha è un 400.
+    pub choices: Option<String>,
+    /// Scelte che l'iscrizione non ha, separate da virgola: solo iscrizioni dell'offerta
+    /// dell'opzione.
+    pub no_choices: Option<String>,
+    /// Offerte add-on (id) che l'iscrizione ha, vive, separate da virgola: servono tutte.
+    pub addons: Option<String>,
+    /// Offerte add-on che l'iscrizione non ha, separate da virgola: solo iscrizioni delle offerte
+    /// che le propongono.
+    pub no_addons: Option<String>,
     #[param(nullable, inline)]
     pub channel: Option<ChannelFilter>,
     /// Iscritti dal giorno (italiano), compreso.
@@ -302,6 +313,15 @@ pub async fn index(
             "request.invalid",
         ));
     }
+    let choices = uuid_list(q.choices.as_deref())?;
+    let no_choices = uuid_list(q.no_choices.as_deref())?;
+    let addons = uuid_list(q.addons.as_deref())?;
+    let no_addons = uuid_list(q.no_addons.as_deref())?;
+    known_options(
+        &[&choices[..], &no_choices[..]].concat(),
+        &[&addons[..], &no_addons[..]].concat(),
+    )
+    .await?;
     let statuses: Option<Vec<String>> = q.status.as_deref().map(|s| {
         s.split(',')
             .map(str::trim)
@@ -348,6 +368,28 @@ pub async fn index(
            and ($21::bool is null or f.member = $21)
            and ($22::text is null or $22 = any(f.missing))
            and ($23::text is null or lower(p.city) = lower($23))
+           and not exists (select 1 from offer_option_choice c where c.id = any($24)
+                           and not exists (select 1 from offer_option_choice c2
+                                           join enrollment_option x on x.tenant_id = c2.tenant_id
+                                                and x.offer_option_choice_id = c2.id
+                                           where c2.offer_option_id = c.offer_option_id and c2.id = any($24)
+                                             and x.enrollment_id = e.id and x.removed_at is null))
+           and not exists (select 1 from offer_option_choice c
+                           join offer_option oo on oo.tenant_id = c.tenant_id and oo.id = c.offer_option_id
+                           where c.id = any($25)
+                             and (oo.offer_id <> e.offer_id
+                                  or exists (select 1 from enrollment_option x where x.enrollment_id = e.id
+                                             and x.offer_option_choice_id = c.id and x.removed_at is null)))
+           and not exists (select 1 from unnest($26::uuid[]) a(id)
+                           where not exists (select 1 from enrollment ad where ad.parent_enrollment_id = e.id
+                                             and ad.offer_id = a.id
+                                             and ad.status not in ('withdrawn', 'rejected', 'transferred')))
+           and not exists (select 1 from unnest($27::uuid[]) a(id)
+                           where not exists (select 1 from offer_addon oa where oa.offer_id = e.offer_id
+                                             and oa.addon_offer_id = a.id)
+                              or exists (select 1 from enrollment ad where ad.parent_enrollment_id = e.id
+                                         and ad.offer_id = a.id
+                                         and ad.status not in ('withdrawn', 'rejected', 'transferred')))
          order by {order}
          limit $7 offset $8"
     ))
@@ -374,12 +416,53 @@ pub async fn index(
     .bind(q.member)
     .bind(code(q.missing))
     .bind(text(q.city))
+    .bind(choices)
+    .bind(no_choices)
+    .bind(addons)
+    .bind(no_addons)
     .all()
     .await?;
     let total = rows.first().map_or(0, |r| r.total);
     Ok(Json(
         page.wrap(rows.into_iter().map(|r| r.row).collect(), total),
     ))
+}
+
+/// Un elenco di uuid separati da virgola; uno che non si legge è un 400.
+fn uuid_list(raw: Option<&str>) -> laravel::Result<Vec<Uuid>> {
+    raw.unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            s.parse()
+                .map_err(|_| laravel::abort_with(StatusCode::BAD_REQUEST, "request.invalid"))
+        })
+        .collect()
+}
+
+/// Le scelte e gli add-on dei filtri devono esistere nell'ente (la RLS nasconde gli altri).
+async fn known_options(choices: &[Uuid], addons: &[Uuid]) -> laravel::Result<()> {
+    if choices.is_empty() && addons.is_empty() {
+        return Ok(());
+    }
+    // SQL: quanti degli id chiesti ci sono, contati senza doppioni
+    let (found_c, found_a): (i64, i64) = crate::sql::query(
+        "select (select count(*) from offer_option_choice where id = any($1)),
+                (select count(distinct addon_offer_id) from offer_addon where addon_offer_id = any($2))",
+    )
+    .bind(choices)
+    .bind(addons)
+    .one()
+    .await?;
+    let distinct = |v: &[Uuid]| v.iter().collect::<std::collections::HashSet<_>>().len() as i64;
+    if found_c != distinct(choices) || found_a != distinct(addons) {
+        return Err(laravel::abort_with(
+            StatusCode::BAD_REQUEST,
+            "request.invalid",
+        ));
+    }
+    Ok(())
 }
 
 #[derive(sqlx::FromRow)]
@@ -640,9 +723,49 @@ pub struct EnrollmentFacets {
     pub categories: Vec<String>,
     /// I comuni degli iscritti.
     pub cities: Vec<String>,
+    /// Le opzioni delle offerte con iscrizioni, con le loro scelte.
+    pub options: Vec<FacetOption>,
+    /// Gli add-on proposti dalle offerte con iscrizioni.
+    pub addons: Vec<FacetAddon>,
 }
 
-/// I valori dei filtri delle iscrizioni: insegnanti, categorie e comuni. Permesso `person.read`.
+/// Un'opzione di un'offerta, per il filtro delle scelte.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct FacetOption {
+    pub id: Uuid,
+    pub offer_id: Uuid,
+    pub offer_name: String,
+    pub label: String,
+    pub choices: Vec<FacetChoice>,
+}
+
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct FacetChoice {
+    pub id: Uuid,
+    pub label: String,
+}
+
+/// Un add-on proposto da un'offerta.
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct FacetAddon {
+    pub offer_id: Uuid,
+    pub offer_name: String,
+    pub addon_offer_id: Uuid,
+    pub name: String,
+}
+
+#[derive(sqlx::FromRow)]
+struct ChoiceFacetRow {
+    option_id: Uuid,
+    offer_id: Uuid,
+    offer_name: String,
+    option: String,
+    id: Uuid,
+    label: String,
+}
+
+/// I valori dei filtri delle iscrizioni: insegnanti, categorie, comuni, opzioni e add-on delle
+/// offerte. Permesso `person.read`.
 #[utoipa::path(get, path = "/enrollments/facets", tag = "offers", security(("session" = [])),
     responses((status = 200, body = EnrollmentFacets),
               (status = 403, body = ErrorBody, description = "`auth.forbidden`")))]
@@ -673,6 +796,53 @@ pub async fn facets(current: CurrentAccount) -> laravel::Result<Json<EnrollmentF
     )
     .scalar_all()
     .await?;
+    let locale = &current.tenant.default_locale;
+    // SQL: le scelte delle opzioni delle offerte con almeno un'iscrizione, in ordine di offerta,
+    // opzione e scelta
+    let rows: Vec<ChoiceFacetRow> = crate::sql::query(
+        "select oo.id as option_id, o.id as offer_id,
+                coalesce(o.name_i18n ->> $1, o.name_i18n ->> 'it') as offer_name,
+                coalesce(oo.label_i18n ->> $1, oo.label_i18n ->> 'it') as option,
+                c.id, coalesce(c.label_i18n ->> $1, c.label_i18n ->> 'it') as label
+         from offer o
+         join offer_option oo on oo.tenant_id = o.tenant_id and oo.offer_id = o.id
+         join offer_option_choice c on c.tenant_id = oo.tenant_id and c.offer_option_id = oo.id
+         where exists (select 1 from enrollment e where e.offer_id = o.id)
+         order by offer_name, o.id, oo.sort, oo.id, c.sort, c.id",
+    )
+    .bind(locale)
+    .all()
+    .await?;
+    let mut options: Vec<FacetOption> = Vec::new();
+    for r in rows {
+        if options.last().is_none_or(|o| o.id != r.option_id) {
+            options.push(FacetOption {
+                id: r.option_id,
+                offer_id: r.offer_id,
+                offer_name: r.offer_name,
+                label: r.option,
+                choices: Vec::new(),
+            });
+        }
+        if let Some(o) = options.last_mut() {
+            o.choices.push(FacetChoice {
+                id: r.id,
+                label: r.label,
+            });
+        }
+    }
+    let addons: Vec<FacetAddon> = crate::sql::query(
+        "select o.id as offer_id, coalesce(o.name_i18n ->> $1, o.name_i18n ->> 'it') as offer_name,
+                ad.id as addon_offer_id, coalesce(ad.name_i18n ->> $1, ad.name_i18n ->> 'it') as name
+         from offer_addon oa
+         join offer o on o.tenant_id = oa.tenant_id and o.id = oa.offer_id
+         join offer ad on ad.tenant_id = oa.tenant_id and ad.id = oa.addon_offer_id
+         where exists (select 1 from enrollment e where e.offer_id = o.id)
+         order by offer_name, o.id, name, ad.id",
+    )
+    .bind(locale)
+    .all()
+    .await?;
     Ok(Json(EnrollmentFacets {
         teachers: teachers
             .into_iter()
@@ -685,5 +855,7 @@ pub async fn facets(current: CurrentAccount) -> laravel::Result<Json<EnrollmentF
             .collect(),
         categories,
         cities,
+        options,
+        addons,
     }))
 }

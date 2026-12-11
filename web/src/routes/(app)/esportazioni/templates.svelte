@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -40,7 +41,7 @@
 	}
 
 	type T = Schemas['ExportTemplate'];
-	type R = Exports['runs'][number];
+	type R = Exports['runs']['items'][number];
 	const templateColumns: Column<T>[] = [
 		{ label: m.exp_name(), cell: templateCell, primary: true },
 		{ label: m.exp_format(), cell: formatCell, from: 'lg' }
@@ -116,11 +117,12 @@
 		<Button size="sm" variant="outline" onclick={() => invalidateAll()}>{m.exp_refresh()}</Button>
 	{/snippet}
 	<DataTable
-		rows={exports.runs}
+		rows={exports.runs.items}
 		key={(r) => r.id}
 		label={m.exp_runs()}
 		columns={runColumns}
 		menu={runMenu}
 		empty={{ title: m.exp_no_runs() }}
 	/>
+	<Pagination total={exports.runs.total} perPage={exports.runs.per_page} />
 </PageSection>

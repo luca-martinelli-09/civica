@@ -122,6 +122,7 @@ pub mod loan_requests;
 pub mod login_failures;
 pub mod magic_links;
 pub mod me;
+pub mod members;
 pub mod membership_applications;
 pub mod membership_book;
 pub mod membership_categories;

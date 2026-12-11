@@ -15,14 +15,32 @@
 		count,
 		label,
 		onclear,
-		children
+		children,
+		total,
+		onall
 	}: {
 		count: number;
 		/** Il conteggio da mostrare, es. «Soci selezionati: 2». */
 		label: string;
 		onclear: () => void;
 		children: Snippet;
+		/** Elenco a pagine: le righe che rispettano i filtri, in tutte le pagine. */
+		total?: number;
+		/** Seleziona tutte le righe filtrate (con `total`): «Seleziona tutti i N». */
+		onall?: () => void | Promise<void>;
 	} = $props();
+
+	const all = $derived(total !== undefined && total > 0 && count >= total);
+	const shown = $derived(all ? m.table_selected_matching({ count: total! }) : label);
+	let busy = $state(false);
+	async function selectAll() {
+		busy = true;
+		try {
+			await onall?.();
+		} finally {
+			busy = false;
+		}
+	}
 
 	const sidebar = useSidebar();
 
@@ -42,12 +60,12 @@
 </script>
 
 <!-- sempre presente, perché i lettori di schermo annuncino il conteggio quando cambia -->
-<span class="sr-only" aria-live="polite">{count > 0 ? label : ''}</span>
+<span class="sr-only" aria-live="polite">{count > 0 ? shown : ''}</span>
 
 {#if count > 0}
 	<div
 		role="toolbar"
-		aria-label={label}
+		aria-label={shown}
 		transition:fly={{ y: 16, duration: 150 }}
 		class={cn(
 			// sul telefono occupa la larghezza, con le azioni che scorrono di lato invece di impilarsi
@@ -55,7 +73,12 @@
 			sidebar.open && 'md:left-[calc(50%+var(--sidebar-width)/2)]'
 		)}
 	>
-		<span class="shrink-0 text-sm font-medium tabular-nums">{label}</span>
+		<span class="shrink-0 text-sm font-medium tabular-nums">{shown}</span>
+		{#if onall && total !== undefined && count < total}
+			<Button size="sm" variant="link" class="shrink-0 px-1" disabled={busy} onclick={selectAll}>
+				{m.table_select_matching({ count: total })}
+			</Button>
+		{/if}
 		<span class="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden="true"></span>
 		<div
 			class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible"

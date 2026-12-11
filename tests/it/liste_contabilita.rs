@@ -13,7 +13,8 @@ use uuid::Uuid;
 
 /// Gli importi dei movimenti di una risposta, nell'ordine dato.
 fn amounts(v: &Value) -> Vec<i64> {
-    v.as_array()
+    v["items"]
+        .as_array()
         .unwrap()
         .iter()
         .map(|m| m["amount_cents"].as_i64().unwrap())
@@ -236,7 +237,7 @@ async fn inventario_filtrato_e_ordinato(app: laravel::Application) {
     let names = |q: String| {
         let (ctx, c) = (&ctx, &c);
         async move {
-            ok(call(ctx, c, "GET", &format!("/api/assets?{q}"), None).await)
+            ok(call(ctx, c, "GET", &format!("/api/assets?{q}"), None).await)["items"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -273,6 +274,6 @@ async fn inventario_filtrato_e_ordinato(app: laravel::Application) {
     .await;
     assert!(r.status.is_success() || r.status == 403, "{}", r.status);
     if r.status.is_success() {
-        assert_eq!(r.body, json!([]), "l'altro ente non vede i beni");
+        assert_eq!(r.body["items"], json!([]), "l'altro ente non vede i beni");
     }
 }

@@ -13,9 +13,12 @@ use uuid::Uuid;
 
 use laravel::model::{create, update};
 
+use crate::actions::persons::like_escape;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, PaymentPolicy};
+use crate::pagination::PageQuery;
+use crate::support::time::to_naive;
 
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
@@ -178,20 +181,119 @@ const CLOSINGS: &str =
      join account a on a.tenant_id = c.tenant_id and a.id = c.account_id
      left join person pe on pe.tenant_id = a.tenant_id and pe.id = a.person_id";
 
-/// Chiusure di cassa dell'entità, di tutti gli operatori, dalle più recenti. Permesso `payment.record`.
-#[utoipa::path(get, path = "/cash/closings", tag = "money", params(EntityQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<CashClosing>)))]
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ClosingsQuery {
+    pub legal_entity_id: Uuid,
+    /// Chiuse dal giorno (ora italiana).
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub from: Option<laravel::time::civil::Date>,
+    /// Chiuse fino al giorno.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub to: Option<laravel::time::civil::Date>,
+    /// Solo le chiusure di questo operatore (`CashClosing.operator`).
+    #[param(nullable)]
+    pub operator: Option<String>,
+    /// Con (`true`) o senza differenza fra contato e atteso.
+    #[param(nullable)]
+    pub difference: Option<bool>,
+    /// Testo cercato in operatore e nota.
+    #[param(nullable)]
+    pub q: Option<String>,
+    /// `closed_at` (predefinito `-closed_at`), `operator`, `expected`, `counted`; `-` per l'inverso.
+    #[param(nullable)]
+    pub sort: Option<String>,
+}
+
+/// Una pagina dello storico delle chiusure.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct ClosingPage {
+    pub items: Vec<CashClosing>,
+    /// Chiusure in tutto, con i filtri applicati.
+    pub total: i64,
+    pub page: u32,
+    pub per_page: u32,
+    /// Gli operatori che hanno chiuso la cassa dell'entità, per il filtro.
+    pub operators: Vec<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct CountedClosing {
+    #[sqlx(flatten)]
+    row: CashClosing,
+    total: i64,
+}
+
+/// Chiusure di cassa dell'entità, di tutti gli operatori, dalle più recenti e a pagine.
+/// Permesso `payment.record`.
+#[utoipa::path(get, path = "/cash/closings", tag = "money", params(ClosingsQuery, PageQuery), security(("session" = [])),
+    responses((status = 200, body = ClosingPage),
+              (status = 400, body = ErrorBody, description = "`request.invalid`: un filtro che non si legge")))]
 pub async fn index(
     current: CurrentAccount,
-    Query(q): Query<EntityQuery>,
-) -> laravel::Result<Json<Vec<CashClosing>>> {
+    Query(q): Query<ClosingsQuery>,
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<ClosingPage>> {
     current.authorize(PaymentPolicy::record, ()).await?;
-    // SQL: come sopra, per entità
-    let rows = crate::sql::query_built(&format!(
-        "{CLOSINGS} where c.legal_entity_id = $1 order by c.closed_at desc limit 200"
+    let order = crate::actions::ledger::order_by(
+        q.sort.as_deref(),
+        "-closed_at",
+        &[
+            ("closed_at", "c.closed_at"),
+            (
+                "operator",
+                "lower(coalesce(pe.first_name || ' ' || pe.last_name, a.email))",
+            ),
+            ("expected", "c.expected_cents"),
+            ("counted", "c.counted_cents"),
+        ],
+        "c.id",
+    )?;
+    let day = "((c.closed_at at time zone 'UTC') at time zone 'Europe/Rome')::date";
+    // SQL: come sopra, per entità, con filtri facoltativi e conteggio a finestra; l'ordine viene
+    // dall'elenco ammesso di `order_by`
+    let rows: Vec<CountedClosing> = crate::sql::query_built(&format!(
+        "{} where c.legal_entity_id = $1
+           and ($2::date is null or {day} >= $2)
+           and ($3::date is null or {day} <= $3)
+           and ($4::text is null or coalesce(pe.first_name || ' ' || pe.last_name, a.email) = $4)
+           and ($5::bool is null or $5 = (c.counted_cents <> c.expected_cents))
+           and ($6::text is null or concat_ws(' ', pe.first_name, pe.last_name, a.email, c.note) ilike '%' || $6 || '%')
+         order by {order} limit $7 offset $8",
+        CLOSINGS.replacen("select ", "select count(*) over () as total, ", 1)
     ))
     .bind(q.legal_entity_id)
+    .bind(q.from.map(to_naive))
+    .bind(q.to.map(to_naive))
+    .bind(q.operator.as_deref().filter(|o| !o.is_empty()))
+    .bind(q.difference)
+    .bind(
+        q.q.as_deref()
+            .map(|t| like_escape(t.trim()))
+            .filter(|t| !t.is_empty()),
+    )
+    .bind(page.limit())
+    .bind(page.offset())
     .all()
     .await?;
-    Ok(Json(rows))
+    // SQL: gli operatori dell'entità
+    let operators: Vec<String> = crate::sql::query(
+        "select distinct coalesce(pe.first_name || ' ' || pe.last_name, a.email) as o
+         from cash_closing c
+         join account a on a.tenant_id = c.tenant_id and a.id = c.account_id
+         left join person pe on pe.tenant_id = a.tenant_id and pe.id = a.person_id
+         where c.legal_entity_id = $1 order by o",
+    )
+    .bind(q.legal_entity_id)
+    .scalar_all()
+    .await?;
+    let total = rows.first().map_or(0, |r| r.total);
+    Ok(Json(ClosingPage {
+        items: rows.into_iter().map(|r| r.row).collect(),
+        total,
+        page: page.page(),
+        per_page: page.per_page(),
+        operators,
+    }))
 }

@@ -5,10 +5,10 @@ import type { PageLoad } from './$types';
 /** Un movimento della prima nota, con i conti per correggerlo. */
 export const load: PageLoad = async ({ fetch, params }) => {
 	const [movements, accounts, expenses] = await Promise.all([
-		api<Schemas['Movement'][]>(
+		api<Schemas['MovementPage']>(
 			`/movements?source=${encodeURIComponent(params.source)}&source_id=${params.id}`,
 			{ fetch }
-		),
+		).then((p) => p.items),
 		api<Schemas['CashAccounts']>('/cash-accounts', { fetch }),
 		params.source === 'expense'
 			? api<Schemas['Expense'][]>('/expenses', { fetch })

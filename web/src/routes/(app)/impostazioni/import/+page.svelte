@@ -16,6 +16,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { columnLabel } from '#lib/person-columns.js';
@@ -379,17 +380,18 @@
 		</PageSection>
 	{/if}
 
-	{#if data.runs.length}
-		<PageSection bare title={m.imp_history()}>
+	{#if data.runs.total}
+		<PageSection bare title={m.imp_history()} count={data.runs.total}>
 			{#snippet description()}{m.imp_history_hint()}{/snippet}
 			<DataTable
-				rows={data.runs}
+				rows={data.runs.items}
 				key={(r) => r.id}
 				name={(r) => r.file_name}
 				label={m.imp_history()}
 				columns={runColumns}
 				menu={runMenu}
 			/>
+			<Pagination total={data.runs.total} perPage={data.runs.per_page} />
 		</PageSection>
 	{/if}
 </div>

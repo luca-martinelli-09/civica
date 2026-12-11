@@ -82,7 +82,8 @@ async fn righe_dell_estratto_assegnate_a_mano(app: laravel::Application) {
         &format!("/api/bank/transactions?cash_account_id={banca}"),
         None,
     )
-    .await);
+    .await)["items"]
+        .clone();
     let row = |text: &str| {
         rows.as_array()
             .unwrap()
@@ -198,7 +199,8 @@ async fn righe_dell_estratto_assegnate_a_mano(app: laravel::Application) {
         &format!("/api/bank/transactions?cash_account_id={banca}"),
         None,
     )
-    .await);
+    .await)["items"]
+        .clone();
     let labels: Vec<String> = rows
         .as_array()
         .unwrap()
@@ -225,6 +227,7 @@ async fn righe_dell_estratto_assegnate_a_mano(app: laravel::Application) {
             .await);
             list.as_array()
                 .or(list["movements"].as_array())
+                .or(list["items"].as_array())
                 .unwrap()
                 .iter()
                 .map(|m| m["amount_cents"].as_i64().unwrap())

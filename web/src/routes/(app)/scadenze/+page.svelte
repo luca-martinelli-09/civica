@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
 	import { goto } from '$app/navigation';
@@ -10,7 +11,7 @@
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import EuroIcon from '@lucide/svelte/icons/euro';
 	import SirenIcon from '@lucide/svelte/icons/siren';
-	import { api } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -26,8 +27,7 @@
 
 	let { data }: PageProps = $props();
 
-	const late = $derived(data.due.filter((d) => d.days_late > 0));
-	const total = $derived(late.reduce((s, d) => s + d.left_cents, 0));
+	type Due = Schemas['DueInstallment'];
 
 	const params = $derived(page.url.searchParams);
 	const filterFields: FilterField[] = [
@@ -62,29 +62,7 @@
 			{ value: 'upcoming', label: m.due_filter_upcoming() }
 		]
 	};
-	const shown = $derived.by(() => {
-		const p = (k: string) => params.get(k) ?? '';
-		const [state, from, to, min, max, esc] = [
-			'stato',
-			'dal',
-			'al',
-			'importo_da',
-			'importo_a',
-			'segnalata'
-		].map(p);
-		const text = p('cerca').toLowerCase();
-		return data.due.filter(
-			(d) =>
-				(state !== 'late' || d.days_late > 0) &&
-				(state !== 'upcoming' || d.days_late <= 0) &&
-				(!from || d.due_date >= from) &&
-				(!to || d.due_date <= to) &&
-				(!min || d.left_cents >= Number(min) * 100) &&
-				(!max || d.left_cents <= Number(max) * 100) &&
-				(!esc || d.escalated === (esc === '1')) &&
-				(!text || `${d.person_name} ${d.description}`.toLowerCase().includes(text))
-		);
-	});
+	// filtri e ordine li applica l'API, su tutte le pagine
 	function clearFilters() {
 		const next = cleared(params, filterFields, ['cerca', 'stato']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
@@ -156,7 +134,7 @@
 		});
 </script>
 
-{#snippet personCell(d: (typeof data.due)[number])}
+{#snippet personCell(d: Due)}
 	<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
 	<a
 		class="font-medium hover:underline"
@@ -165,8 +143,8 @@
 		{d.person_name}
 	</a>
 {/snippet}
-{#snippet itemCell(d: (typeof data.due)[number])}{d.description}{/snippet}
-{#snippet dateCell(d: (typeof data.due)[number])}
+{#snippet itemCell(d: Due)}{d.description}{/snippet}
+{#snippet dateCell(d: Due)}
 	{date(d.due_date)}
 	{#if d.days_late > 0}
 		<Badge variant={d.escalated ? 'default' : 'outline'}>
@@ -174,22 +152,22 @@
 		</Badge>
 	{/if}
 {/snippet}
-{#snippet leftCell(d: (typeof data.due)[number])}{money(d.left_cents)}{/snippet}
+{#snippet leftCell(d: Due)}{money(d.left_cents)}{/snippet}
 
 <svelte:head><title>{m.due_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader
 	title={m.due_title()}
-	count={data.due.length}
-	description={late.length
-		? m.due_summary({ count: late.length, amount: money(total) })
+	count={data.due.total}
+	description={data.due.late_count
+		? m.due_summary({ count: data.due.late_count, amount: money(data.due.late_cents) })
 		: m.due_none()}
 />
 
 <FilterBar fields={filterFields} quick={statusField} searchLabel={m.due_search()} />
 
 <DataTable
-	rows={shown}
+	rows={data.due.items}
 	key={(d) => d.id}
 	label={m.due_title()}
 	name={(d) => d.person_name}
@@ -198,25 +176,24 @@
 			label: m.members_name(),
 			cell: personCell,
 			primary: true,
-			sort: 'persona',
-			value: (d) => d.person_name
+			sort: 'persona'
 		},
-		{ label: m.due_item(), cell: itemCell, sort: 'voce', value: (d) => d.description },
-		{ label: m.due_date(), cell: dateCell, sort: 'scadenza', value: (d) => d.due_date },
+		{ label: m.due_item(), cell: itemCell, sort: 'voce' },
+		{ label: m.due_date(), cell: dateCell, sort: 'scadenza' },
 		{
 			label: m.due_left(),
 			cell: leftCell,
 			right: true,
 			end: true,
-			sort: 'importo',
-			value: (d) => d.left_cents
+			sort: 'importo'
 		}
-	] satisfies Column<(typeof data.due)[number]>[]}
+	] satisfies Column<Due>[]}
 	empty={{ title: m.due_empty_title(), description: m.due_empty() }}
 	filtered={filtering(params, filterFields, ['cerca', 'stato'])}
 	onclear={clearFilters}
 	defaultSort="scadenza"
 />
+<Pagination total={data.due.total} perPage={data.due.per_page} />
 
 <PageSection title={m.due_policy()}>
 	{#snippet description()}

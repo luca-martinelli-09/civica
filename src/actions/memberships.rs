@@ -3,6 +3,7 @@
 
 use crate::sql::Fetch as _;
 use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -144,16 +145,134 @@ struct BookRow {
     representative: Option<String>,
 }
 
-/// La tabella del libro soci dell'entità, senza permessi né transazione.
+/// Quali rapporti: in corso, cessati o tutti.
+#[derive(
+    Clone, Copy, PartialEq, Eq, Serialize, Deserialize, laravel::prelude::Enum, utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum MemberRelation {
+    Active,
+    Ended,
+    All,
+}
+
+/// I filtri del libro soci, gli stessi nell'elenco a pagine (`/members`) e nel libro da stampare
+/// (`/memberships/book`): ciò che si stampa è ciò che si vede filtrato, in tutte le pagine.
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct MemberFilters {
+    /// Cerca in nome, cognome, nome dell'ente e numero socio (ogni parola).
+    pub q: Option<String>,
+    /// Rapporti: `active` (predefinito nell'elenco), `ended`, `all` (predefinito nel libro).
+    #[param(nullable, inline)]
+    pub relation: Option<MemberRelation>,
+    /// Codice dello stato.
+    pub status: Option<String>,
+    /// Codice della categoria.
+    pub category: Option<String>,
+    /// Quota pagata: coperti oggi (`true`) o no (`false`).
+    pub fee_paid: Option<bool>,
+    /// Ammessi dal giorno, compreso.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub admitted_from: Option<laravel::time::civil::Date>,
+    /// Ammessi fino al giorno, compreso.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub admitted_to: Option<laravel::time::civil::Date>,
+    /// Copertura della quota fino a un giorno da, compreso.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub covered_from: Option<laravel::time::civil::Date>,
+    /// Copertura della quota fino a un giorno fino a, compreso.
+    #[param(nullable, value_type = Option<NaiveDate>)]
+    pub covered_to: Option<laravel::time::civil::Date>,
+}
+
+/// La fine dell'ultimo periodo coperto del socio `m`.
+const COVERED: &str = "(select max(ends_on) from membership_period x where x.tenant_id = m.tenant_id and x.membership_id = m.id)";
+
+impl MemberFilters {
+    /// Le condizioni sul socio `m` (con la persona `p` e l'ente `o`), legate da `bind` ai
+    /// parametri da `$from` a `$from + 8`.
+    pub(crate) fn sql(from: usize) -> String {
+        let n = |i: usize| from + i;
+        format!(
+            "concat_ws(' ', p.first_name, p.last_name, o.name, m.member_number::text) ilike all(${a}::text[])
+             and case ${b}::text when 'ended' then m.ended_on is not null when 'all' then true
+                                 else m.ended_on is null end
+             and (${c}::text is null or m.status_code = ${c})
+             and (${d}::text is null or m.category = ${d})
+             and (${e}::bool is null
+                  or coalesce({COVERED} >= (now() at time zone 'Europe/Rome')::date, false) = ${e})
+             and (${f}::date is null or m.admitted_on >= ${f})
+             and (${g}::date is null or m.admitted_on <= ${g})
+             and (${h}::date is null or {COVERED} >= ${h})
+             and (${i}::date is null or {COVERED} <= ${i})",
+            a = n(0),
+            b = n(1),
+            c = n(2),
+            d = n(3),
+            e = n(4),
+            f = n(5),
+            g = n(6),
+            h = n(7),
+            i = n(8),
+        )
+    }
+
+    /// I valori dei parametri di `sql`, in ordine; `relation` assente vale `default`.
+    pub(crate) fn bind(
+        &self,
+        query: crate::sql::Query,
+        default: MemberRelation,
+    ) -> crate::sql::Query {
+        let text = |v: &Option<String>| {
+            v.as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let day = |d: Option<laravel::time::civil::Date>| d.map(crate::support::time::to_naive);
+        let relation = match self.relation.unwrap_or(default) {
+            MemberRelation::Active => "active",
+            MemberRelation::Ended => "ended",
+            MemberRelation::All => "all",
+        };
+        query
+            .bind(crate::actions::persons::search_words(self.q.as_deref()))
+            .bind(relation)
+            .bind(text(&self.status))
+            .bind(text(&self.category))
+            .bind(self.fee_paid)
+            .bind(day(self.admitted_from))
+            .bind(day(self.admitted_to))
+            .bind(day(self.covered_from))
+            .bind(day(self.covered_to))
+    }
+}
+
+/// La tabella del libro soci dell'entità, senza permessi né transazione: tutti i soci, o quelli
+/// dei filtri.
 pub(crate) async fn members_book_table(
     _locale: &str,
     legal_entity_id: Uuid,
+    filters: Option<&MemberFilters>,
 ) -> Result<Table, AppError> {
     LegalEntity::find(legal_entity_id)
         .await?
         .ok_or(AppError::NotFound)?;
     // SQL: persona o ente, col rappresentante dell'ente
-    let members: Vec<BookRow> = crate::sql::query(
+    let all = MemberFilters {
+        q: None,
+        relation: None,
+        status: None,
+        category: None,
+        fee_paid: None,
+        admitted_from: None,
+        admitted_to: None,
+        covered_from: None,
+        covered_to: None,
+    };
+    let query = crate::sql::query_built(&format!(
         "select m.member_number, coalesce(p.last_name, o.name) as last_name, p.first_name,
                 coalesce(p.tax_code, o.tax_code, o.vat_number) as tax_code, p.birth_date,
                 m.admitted_on, m.admitted_year, m.admission_ref, m.category, m.ended_on, m.end_reason,
@@ -162,12 +281,16 @@ pub(crate) async fn members_book_table(
          left join person p on p.tenant_id = m.tenant_id and p.id = m.person_id
          left join organization o on o.tenant_id = m.tenant_id and o.id = m.organization_id
          left join person r on r.tenant_id = m.tenant_id and r.id = m.representative_person_id
-         where m.legal_entity_id = $1
+         where m.legal_entity_id = $1 and {}
          order by m.member_number",
-    )
-    .bind(legal_entity_id)
-    .all()
-    .await?;
+        MemberFilters::sql(2)
+    ))
+    .bind(legal_entity_id);
+    let members: Vec<BookRow> = filters
+        .unwrap_or(&all)
+        .bind(query, MemberRelation::All)
+        .all()
+        .await?;
     let text = |v: Option<String>| v.map_or(Cell::Empty, Cell::Text);
     let date = |d: Option<NaiveDate>| d.map_or(Cell::Empty, Cell::Date);
     Ok(Table {

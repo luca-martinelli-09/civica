@@ -1,5 +1,6 @@
 <script lang="ts">
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
@@ -33,9 +34,7 @@
 	let { data }: PageProps = $props();
 
 	let categoryOpen = $state(false);
-	const locations = $derived(
-		[...new Set(data.assets.map((a) => a.location).filter(Boolean))].sort() as string[]
-	);
+	const locations = $derived(data.options.locations);
 	// revisione entro 30 giorni o già passata
 	const today = new Date().toLocaleDateString('sv');
 	const soon = new Date(Date.now() + 30 * 86_400_000).toLocaleDateString('sv');
@@ -206,7 +205,11 @@
 
 <svelte:head><title>{m.inventory_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader title={m.inventory_title()} description={m.inventory_description()}>
+<PageHeader
+	title={m.inventory_title()}
+	count={data.assets.total}
+	description={m.inventory_description()}
+>
 	<Button variant="ghost" href={resolve('/(app)/inventario/giri')}>{m.stocktake_title()}</Button>
 	<Button variant="ghost" onclick={() => (categoryOpen = true)}>
 		{m.inventory_new_category()}
@@ -243,7 +246,7 @@
 
 	<FilterBar fields={filterFields} searchLabel={m.inventory_search()} search="q" />
 	<DataTable
-		rows={data.assets}
+		rows={data.assets.items}
 		key={(a) => a.id}
 		label={m.inventory_title()}
 		{columns}
@@ -258,6 +261,7 @@
 		onclear={clearFilters}
 		defaultSort="code"
 	/>
+	<Pagination total={data.assets.total} perPage={data.assets.per_page} />
 
 	<StockCard
 		stocks={data.stocks}

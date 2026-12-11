@@ -33,6 +33,19 @@ export const channelLabels = (): Record<string, string> => ({
 	import: m.enrollments_channel_import()
 });
 
+/** Lo stato di una presenza: l'etichetta del tipo di offerta, se c'è, o quella dei predefiniti. */
+export const attendanceLabel = (status: string, label?: string | null): string =>
+	label ??
+	(
+		{
+			present: m.attendance_present,
+			absent: m.attendance_absent,
+			justified: m.attendance_justified,
+			late: m.attendance_late
+		} as Record<string, (() => string) | undefined>
+	)[status]?.() ??
+	status;
+
 export const missingLabels = (): Record<string, string> => ({
 	certificate: m.enrolled_missing_certificate(),
 	consents: m.enrolled_missing_consents(),
@@ -74,6 +87,7 @@ import GlobeIcon from '@lucide/svelte/icons/globe';
 import GraduationCapIcon from '@lucide/svelte/icons/graduation-cap';
 import ListChecksIcon from '@lucide/svelte/icons/list-checks';
 import MapPinIcon from '@lucide/svelte/icons/map-pin';
+import PuzzleIcon from '@lucide/svelte/icons/puzzle';
 import TagIcon from '@lucide/svelte/icons/tag';
 import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 import WalletIcon from '@lucide/svelte/icons/wallet';
@@ -88,7 +102,6 @@ const opts = (labels: Record<string, string>): FilterOption[] =>
  */
 export function enrollmentFields(o: {
 	teachers: FilterOption[];
-	choices: FilterOption[];
 	categories: string[];
 	cities: string[];
 	statusDefault?: string;
@@ -129,18 +142,6 @@ export function enrollmentFields(o: {
 			kind: 'date-range',
 			params: ['dal', 'al']
 		},
-		...(o.choices.length
-			? [
-					{
-						key: 'scelta',
-						label: m.enrolled_choices(),
-						icon: ListChecksIcon,
-						group: g.enrollment,
-						kind: 'select',
-						options: o.choices
-					} satisfies FilterField
-				]
-			: []),
 		...(o.teachers.length
 			? [
 					{
@@ -224,6 +225,95 @@ export function enrollmentFields(o: {
 	return fields;
 }
 
+/** Un'opzione di un'offerta con le sue scelte, per i filtri (da `/enrollments/facets` o dall'offerta). */
+type OptionFacet = {
+	id?: string | null;
+	label: string;
+	offer_name?: string;
+	choices: { id?: string | null; label: string }[];
+};
+/** Un add-on proposto: l'offerta add-on e il suo nome. */
+type AddonFacet = { addon_offer_id: string; name: string; offer_name?: string };
+
+// i campi delle opzioni nell'indirizzo: più scelte (`scelte_<opzione>`), una sola scelta sì/no
+// (`scelta_<scelta>`), un add-on sì/no (`addon_<offerta add-on>`)
+const MULTI = 'scelte_';
+const SINGLE = 'scelta_';
+const ADDON = 'addon_';
+
+/**
+ * I campi del gruppo «Opzioni dell'iscrizione»: un'opzione con più scelte è un elenco, con una
+ * sola scelta (es. il noleggio) e un add-on sono sì/no. Con `offerName` il nome dell'offerta
+ * accanto, per distinguere opzioni di offerte diverse.
+ */
+export function optionFields(
+	options: OptionFacet[],
+	addons: AddonFacet[],
+	offerName = false
+): FilterField[] {
+	const group = m.enrolled_group_options();
+	const label = (text: string, offer?: string) =>
+		offerName && offer ? `${text} · ${offer}` : text;
+	const fields = options.flatMap<FilterField>((o) => {
+		const choices = o.choices.filter((c) => c.id);
+		if (!o.id || choices.length === 0) return [];
+		return choices.length === 1
+			? [
+					{
+						key: `${SINGLE}${choices[0].id}`,
+						label: label(o.label, o.offer_name),
+						icon: ListChecksIcon,
+						group,
+						kind: 'bool'
+					} satisfies FilterField
+				]
+			: [
+					{
+						key: `${MULTI}${o.id}`,
+						label: label(o.label, o.offer_name),
+						icon: ListChecksIcon,
+						group,
+						kind: 'multi',
+						options: choices.map((c) => ({ value: c.id!, label: c.label }))
+					} satisfies FilterField
+				];
+	});
+	// lo stesso add-on proposto da più offerte è un campo solo
+	const seen = new Set<string>();
+	for (const a of addons) {
+		if (seen.has(a.addon_offer_id)) continue;
+		seen.add(a.addon_offer_id);
+		fields.push({
+			key: `${ADDON}${a.addon_offer_id}`,
+			label: a.name,
+			icon: PuzzleIcon,
+			group,
+			kind: 'bool'
+		});
+	}
+	return fields;
+}
+
+/** I filtri delle opzioni letti dall'indirizzo. */
+function optionFilters(p: Params) {
+	const out = {
+		groups: [] as string[][],
+		yes: [] as string[],
+		no: [] as string[],
+		addonsYes: [] as string[],
+		addonsNo: [] as string[]
+	};
+	for (const [key, value] of new URLSearchParams(p.toString())) {
+		if (!value) continue;
+		if (key.startsWith(MULTI)) out.groups.push(value.split(',').filter(Boolean));
+		else if (key.startsWith(SINGLE))
+			(value === '1' ? out.yes : out.no).push(key.slice(SINGLE.length));
+		else if (key.startsWith(ADDON))
+			(value === '1' ? out.addonsYes : out.addonsNo).push(key.slice(ADDON.length));
+	}
+	return out;
+}
+
 /** Euro dell'indirizzo in centesimi; vuoto se non c'è. */
 export const cents = (v: string | null) =>
 	v && Number.isFinite(Number(v)) ? String(Math.round(Number(v) * 100)) : '';
@@ -234,7 +324,6 @@ export function apiParams(p: Params, query: URLSearchParams) {
 		['canale', 'channel'],
 		['dal', 'from'],
 		['al', 'to'],
-		['scelta', 'choice'],
 		['insegnante', 'teacher'],
 		['giorno', 'weekday'],
 		['pagamento', 'payment'],
@@ -250,6 +339,12 @@ export function apiParams(p: Params, query: URLSearchParams) {
 		if (p.get(k)) query.set(api, p.get(k) === '1' ? 'true' : 'false');
 	if (cents(p.get('residuo_da'))) query.set('open_min', cents(p.get('residuo_da')));
 	if (cents(p.get('residuo_a'))) query.set('open_max', cents(p.get('residuo_a')));
+	const o = optionFilters(p);
+	const choices = [...o.groups.flat(), ...o.yes];
+	if (choices.length) query.set('choices', choices.join(','));
+	if (o.no.length) query.set('no_choices', o.no.join(','));
+	if (o.addonsYes.length) query.set('addons', o.addonsYes.join(','));
+	if (o.addonsNo.length) query.set('no_addons', o.addonsNo.join(','));
 	return query;
 }
 
@@ -259,6 +354,8 @@ type Filterable = {
 	channel: string;
 	created_at: string;
 	choice_ids?: string[];
+	/** I nomi degli add-on vivi. */
+	addons?: string[];
 	teacher_ids: string[];
 	weekdays: number[];
 	open_cents: number;
@@ -270,8 +367,15 @@ type Filterable = {
 	city?: string | null;
 };
 
-/** I filtri dell'indirizzo provati su una riga già caricata (la tabella dell'offerta). */
-export function matches(r: Filterable, p: Params): boolean {
+/**
+ * I filtri dell'indirizzo provati su una riga già caricata (la tabella dell'offerta); gli add-on
+ * della riga sono nomi, `addons` dà il nome di ogni offerta add-on.
+ */
+export function matches(
+	r: Filterable,
+	p: Params,
+	addons: { offer_id: string; name: string }[] = []
+): boolean {
 	const get = (k: string) => p.get(k) ?? '';
 	const group = STATUS_GROUPS[get('stato')];
 	const day = r.created_at.slice(0, 10);
@@ -279,12 +383,22 @@ export function matches(r: Filterable, p: Params): boolean {
 	const min = cents(p.get('residuo_da'));
 	const max = cents(p.get('residuo_a'));
 	const flag = (k: string, v: boolean) => !get(k) || (get(k) === '1') === v;
+	const o = optionFilters(p);
+	const has = (id: string) => !!r.choice_ids?.includes(id);
+	const hasAddon = (id: string) => {
+		const name = addons.find((a) => a.offer_id === id)?.name;
+		return !!name && !!r.addons?.includes(name);
+	};
 	return (
+		o.groups.every((g) => g.some(has)) &&
+		o.yes.every(has) &&
+		!o.no.some(has) &&
+		o.addonsYes.every(hasAddon) &&
+		!o.addonsNo.some(hasAddon) &&
 		(!group || group.includes(r.status)) &&
 		(!get('canale') || r.channel === get('canale')) &&
 		(!get('dal') || day >= get('dal')) &&
 		(!get('al') || day <= get('al')) &&
-		(!get('scelta') || !!r.choice_ids?.includes(get('scelta'))) &&
 		(!get('insegnante') || r.teacher_ids.includes(get('insegnante'))) &&
 		(!get('giorno') || r.weekdays.includes(Number(get('giorno')))) &&
 		(pay !== 'settled' || r.open_cents === 0) &&
@@ -312,14 +426,6 @@ export function teacherOptions(
 		.map(([value, label]) => ({ value, label }))
 		.sort((a, b) => a.label.localeCompare(b.label));
 }
-
-/** Le opzioni del filtro Scelte: «Opzione: scelta». */
-export const choiceOptions = (
-	options: { label: string; choices: { id?: string | null; label: string }[] }[]
-): FilterOption[] =>
-	options.flatMap((o) =>
-		o.choices.filter((c) => c.id).map((c) => ({ value: c.id!, label: `${o.label}: ${c.label}` }))
-	);
 
 /** I valori distinti e ordinati di un campo testuale delle righe. */
 export const distinct = (values: (string | null | undefined)[]) =>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -61,9 +62,7 @@
 			label: m.cards_type(),
 			icon: ShapesIcon,
 			kind: 'select',
-			options: [...new Set(data.cards.flatMap((c) => (c.card_type ? [c.card_type] : [])))].map(
-				(t) => ({ value: t, label: t })
-			)
+			options: data.types.map((t) => ({ value: t, label: t }))
 		},
 		{
 			key: 'validita',
@@ -85,25 +84,8 @@
 		},
 		{ key: 'senza_numero', label: m.cards_without_number(), icon: HashIcon, kind: 'bool' }
 	]);
-	const today = new Date().toLocaleDateString('sv');
-	/** Dove sta la tessera rispetto a oggi. */
-	const phase = (c: Schemas['Card']) =>
-		c.valid_from > today ? 'future' : c.valid_to < today ? 'scadute' : 'valide';
-	const param = (k: string) => page.url.searchParams.get(k) ?? '';
-	const rows = $derived(
-		data.cards.filter(
-			(c) =>
-				(!param('tipo') || c.card_type === param('tipo')) &&
-				(!param('validita') || phase(c) === param('validita')) &&
-				(!param('scadenza_dal') || c.valid_to >= param('scadenza_dal')) &&
-				(!param('scadenza_al') || c.valid_to <= param('scadenza_al')) &&
-				(!param('senza_numero') || (param('senza_numero') === '1') === !c.card_number) &&
-				(!param('cerca') ||
-					`${c.last_name} ${c.first_name} ${c.card_number ?? ''}`
-						.toLowerCase()
-						.includes(param('cerca').toLowerCase()))
-		)
-	);
+	// i filtri e l'ordine li applica l'API, una pagina per volta
+	const rows = $derived(data.cards?.items ?? []);
 	function clearFilters() {
 		const q = cleared(page.url.searchParams, fields, ['cerca']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
@@ -142,18 +124,16 @@
 			label: m.members_name(),
 			cell: nameCell,
 			primary: true,
-			sort: 'nome',
-			value: (c) => `${c.last_name} ${c.first_name}`
+			sort: 'nome'
 		},
-		{ label: m.cards_number(), cell: numberCell, sort: 'numero', value: (c) => c.card_number },
+		{ label: m.cards_number(), cell: numberCell, sort: 'numero' },
 		{
 			label: m.cards_type(),
 			cell: typeCell,
 			has: (c) => !!c.card_type,
-			sort: 'tipo',
-			value: (c) => c.card_type
+			sort: 'tipo'
 		},
-		{ label: m.cards_validity(), cell: validityCell, sort: 'scadenza', value: (c) => c.valid_to }
+		{ label: m.cards_validity(), cell: validityCell, sort: 'scadenza' }
 	];
 	function setNumber(c: Card) {
 		numbering = c;
@@ -192,7 +172,11 @@
 
 <svelte:head><title>{m.cards_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader title={m.cards_title()} count={rows.length} description={m.cards_description()}>
+<PageHeader
+	title={m.cards_title()}
+	count={data.cards?.total ?? 0}
+	description={m.cards_description()}
+>
 	<Button
 		size="sm"
 		variant="outline"
@@ -241,6 +225,8 @@
 	onclear={clearFilters}
 	defaultSort="nome"
 />
+
+{#if data.cards}<Pagination total={data.cards.total} perPage={data.cards.per_page} />{/if}
 
 <CardDialog
 	bind:open={cardOpen}

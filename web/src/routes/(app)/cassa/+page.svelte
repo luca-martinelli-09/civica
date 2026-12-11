@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
@@ -47,35 +48,32 @@
 				]
 			: []
 	);
-	type Closing = (typeof data.closings)[number];
+	type Closing = Schemas['CashClosing'];
 	const columns: Column<Closing>[] = [
 		{
 			label: m.cash_closed_at(),
 			cell: closedAt,
 			primary: true,
-			sort: 'chiusura',
-			value: (c) => c.closed_at
+			sort: 'chiusura'
 		},
-		{ label: m.cash_operator(), cell: operator, sort: 'operatore', value: (c) => c.operator },
+		{ label: m.cash_operator(), cell: operator, sort: 'operatore' },
 		{
 			label: m.cash_expected_col(),
 			cell: expectedCell,
 			right: true,
-			sort: 'atteso',
-			value: (c) => c.expected_cents
+			sort: 'atteso'
 		},
 		{
 			label: m.cash_counted(),
 			cell: countedCell,
 			right: true,
 			end: true,
-			sort: 'contato',
-			value: (c) => c.counted_cents
+			sort: 'contato'
 		},
 		{ label: m.payments_note(), cell: noteCell, has: (c) => !!c.note }
 	];
 
-	// lo storico delle chiusure: periodo, operatore e differenze, sui dati già caricati
+	// lo storico delle chiusure: periodo, operatore e differenze, filtrati dall'API
 	const params = $derived(page.url.searchParams);
 	const closingFields = $derived<FilterField[]>([
 		{
@@ -90,25 +88,10 @@
 			label: m.cash_operator(),
 			icon: UserIcon,
 			kind: 'select',
-			options: [...new Set(data.closings.map((c) => c.operator))]
-				.sort()
-				.map((o) => ({ value: o, label: o }))
+			options: (data.closings?.operators ?? []).map((o) => ({ value: o, label: o }))
 		},
 		{ key: 'differenza', label: m.lc_cash_difference(), icon: ScaleIcon, kind: 'bool' }
 	]);
-	const closings = $derived.by(() => {
-		const p = (k: string) => params.get(k) ?? '';
-		const day = (c: Closing) => c.closed_at.slice(0, 10);
-		const text = p('cerca').toLowerCase();
-		return data.closings.filter(
-			(c) =>
-				(!p('dal') || day(c) >= p('dal')) &&
-				(!p('al') || day(c) <= p('al')) &&
-				(!p('operatore') || c.operator === p('operatore')) &&
-				(!p('differenza') || (c.difference_cents !== 0) === (p('differenza') === '1')) &&
-				(!text || `${c.operator} ${c.note ?? ''}`.toLowerCase().includes(text))
-		);
-	});
 	function clearClosings() {
 		const next = cleared(params, closingFields, ['cerca']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
@@ -225,10 +208,10 @@
 	</PageSection>
 </div>
 
-<PageSection bare title={m.cash_closings_title()} count={closings.length}>
+<PageSection bare title={m.cash_closings_title()} count={data.closings?.total ?? 0}>
 	<FilterBar fields={closingFields} searchLabel={m.lc_cash_search()} />
 	<DataTable
-		rows={closings}
+		rows={data.closings?.items ?? []}
 		key={(c) => c.id}
 		label={m.cash_closings_title()}
 		name={(c) => when(c.closed_at)}
@@ -238,4 +221,5 @@
 		onclear={clearClosings}
 		defaultSort="-chiusura"
 	/>
+	<Pagination total={data.closings?.total ?? 0} perPage={data.closings?.per_page ?? 25} />
 </PageSection>

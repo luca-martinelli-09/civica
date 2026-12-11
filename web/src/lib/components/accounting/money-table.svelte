@@ -64,7 +64,8 @@
 		filtered,
 		onclear,
 		sorting,
-		defaultSort
+		defaultSort,
+		paged = false
 	}: {
 		rows: MoneyRow<T>[];
 		label: string;
@@ -90,6 +91,8 @@
 		 */
 		sorting?: 'server' | 'local';
 		defaultSort?: string;
+		/** Elenco a pagine: la casella dell'intestazione tocca solo le righe della pagina. */
+		paged?: boolean;
 	} = $props();
 
 	type Sorted = Pick<Column<MoneyRow<T>>, 'sort' | 'value'>;
@@ -216,4 +219,5 @@
 	{filtered}
 	{onclear}
 	{defaultSort}
+	{paged}
 />

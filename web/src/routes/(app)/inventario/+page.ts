@@ -1,4 +1,5 @@
 import { api, type Schemas } from '#lib/api.js';
+import { pageParams } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, url }) => {
@@ -21,7 +22,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	);
 	const [assets, categories, options, stocks, structure, lists, alerts, requests, fieldGroups] =
 		await Promise.all([
-			api<Schemas['AssetRow'][]>(`/assets?${query}`, { fetch }),
+			api<Schemas['Page_AssetRow']>(`/assets?${query}${pageParams(url)}`, { fetch }),
 			api<Schemas['AssetCategory'][]>('/asset-categories', { fetch }),
 			api<Schemas['AssetOptions']>('/asset-options', { fetch }),
 			api<Schemas['StockRow'][]>('/asset-stocks', { fetch }),

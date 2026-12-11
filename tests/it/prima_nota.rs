@@ -243,7 +243,8 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
         &format!("/api/movements?from=2026-01-01&to=2026-12-31&tag_id={sagra}"),
         None,
     )
-    .await);
+    .await)["items"]
+        .clone();
     assert_eq!(by_tag.as_array().unwrap().len(), 1);
     assert_eq!(by_tag[0]["amount_cents"], 5000);
     assert_eq!(by_tag[0]["report_lines"], "C1 Raccolte fondi abituali");
@@ -254,7 +255,8 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
         &format!("/api/movements?from=2026-01-01&to=2026-12-31&cost_center_id={centro}"),
         None,
     )
-    .await);
+    .await)["items"]
+        .clone();
     let mut amounts: Vec<i64> = by_center
         .as_array()
         .unwrap()
@@ -270,7 +272,8 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
         "/api/movements?from=2026-01-01&to=2026-12-31",
         None,
     )
-    .await);
+    .await)["items"]
+        .clone();
     let transfers = all
         .as_array()
         .unwrap()
@@ -297,7 +300,8 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
         &format!("/api/movements?from=2026-01-01&to=2026-12-31&method={method}"),
         None,
     )
-    .await);
+    .await)["items"]
+        .clone();
     assert!(
         !only.as_array().unwrap().is_empty()
             && only
@@ -339,7 +343,8 @@ async fn saldi_come_l_estratto_ed_excel_filtrato(app: laravel::Application) {
         &format!("/api/movements?tag_id={sagra}"),
         None,
     )
-    .await);
+    .await)["items"]
+        .clone();
     assert!(by_tag.as_array().unwrap().is_empty());
 
     // gli incassi del periodo, con le azioni come nella scheda
@@ -465,7 +470,8 @@ async fn correzioni_della_prima_nota_e_annullo_addebiti(app: laravel::Applicatio
                 &format!("/api/movements?source={source}&source_id={sid}"),
                 None,
             )
-            .await)
+            .await)["items"]
+                .clone()
         }
     };
 

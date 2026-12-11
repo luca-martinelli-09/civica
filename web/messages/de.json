@@ -4113,5 +4113,16 @@
 	"table_per_page": "Zeilen pro Seite",
 	"table_per_page_value": "{count} pro Seite",
 	"table_select_matching": "Alle {count} auswählen",
-	"table_selected_matching": "Alle {count} ausgewählt"
+	"table_selected_matching": "Alle {count} ausgewählt",
+	"attendance_present": "Anwesend",
+	"attendance_absent": "Abwesend",
+	"attendance_justified": "Entschuldigt",
+	"attendance_late": "Verspätet",
+	"enrolled_no_attendance": "Keine Anwesenheit erfasst",
+	"members_book_pdf": "PDF zum Drucken",
+	"members_book_xlsx": "Excel (.xlsx)",
+	"members_book_csv": "CSV",
+	"members_book_filtered": "Mitglieder gemäß den Filtern, auf allen Seiten",
+	"members_book_whole": "Alle Mitglieder, auch ehemalige",
+	"enrolled_group_options": "Anmeldeoptionen"
 }

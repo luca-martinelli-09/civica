@@ -414,8 +414,11 @@ impl Ctx<'_> {
             }
             "overdue_installments" => {
                 let days = args["within_days"].as_i64().unwrap_or(0).clamp(0, 365);
-                self.get("/installments/due", &format!("within_days={days}"))
-                    .await
+                self.get(
+                    "/installments/due",
+                    &format!("within_days={days}&per_page=200"),
+                )
+                .await
             }
             "list_bookable_spaces" => self.get("/bookable-spaces", "").await,
             "query_catalog" => self.get("/queries/catalog", "").await,
