@@ -511,6 +511,7 @@ Regole del cestino:
 | `address` | `text` | Sede legale |
 | `fiscal_year_start_month` | `smallint` | Mese di inizio dell'esercizio |
 | `offer_defaults` ✱ | `jsonb` | Valori dell'entità per le regole dei tipi di offerta, ereditati dove tipo e offerta sono vuoti (§1.2): `refund_policy`, `suspension_policy`, `guardian_signature_rule`, `occurrence_states`, `occurrence_policy`, `attendance_states` (stessa forma delle colonne di `offer_type`) |
+| `admits_entity_members` ✱ | `boolean` | Lo statuto ammette enti come soci (art. 35 c. 3 CTS); spenta. Nessun controllo del limite numerico |
 | `dunning_policy` ✱ | `jsonb` | **Scadenzario delle rate** dell'entità, sovrascrivibile da tipo di offerta e offerta: promemoria `reminders: [ { days_before } ]`, solleciti `notices: [ { days_after } ]`, elenco al responsabile `escalate_after_days`, mora facoltativa `late_fee: { enabled: false, amount \| percent, after_days }` (genera una rettifica `charge_adjustment.kind = late_fee`). Il blocco dei servizi per rate scadute non sta qui: è un `consistency_check` (§5.2). Predefinita dal profilo |
 | ~~`kind`, `sport_registry_number`, `runts_number`~~ ✱ | | Sostituiti da `legal_form` e `legal_entity_registration` |
 
@@ -752,6 +753,21 @@ I profili portano i controlli tipici, tutti a `warn`: certificato scaduto (`enfo
 
 ### 5.3 Persone, organizzazioni, accessi
 
+**`party`** · `0003` (anagrafica unica, fasi 1–7, dicembre 2026) — Il soggetto: ogni persona e ogni organizzazione ha la sua riga, con lo **stesso `id`**. Non si scrive mai a mano: la tengono allineata i trigger `sync_party` di `person` e `organization` (inserimento, modifica, cancellazione). Serve da destinazione unica delle chiavi «persona oppure organizzazione», per l'elenco Anagrafica e per la ricerca.
+
+| Campo | Tipo | Descrizione |
+|---|---|---|
+| `kind` | `text` | `person` o `organization`; `(tenant_id, id, kind)` è unica e `person`/`organization` vi puntano con la colonna costante `party_kind` (`person_party_fkey`, `organization_party_fkey`): un soggetto ha un solo dettaglio, del suo tipo |
+| `display_name` | `text` | «Cognome Nome» o la denominazione; indice trigram `party_display_name_trgm` |
+| `tax_code`, `email`, `phone` | `text` | Copia dei campi del dettaglio (che restano la fonte) |
+| `created_at`, `archived_at`, `deleted_at` | `timestamp` | Creazione, archivio e cestino della persona (le organizzazioni non hanno archivio né cestino) |
+
+RLS: `tenant_isolation` più la policy `reach`: un operatore limitato a una sezione vede le persone della sua portata e tutte le organizzazioni. Senza trigger `audit` (è una copia: l'audit è sul dettaglio).
+
+Le coppie «persona oppure organizzazione» restano due colonne con `num_nonnulls(...)`, più una **colonna generata** `party_id = coalesce(person_id, organization_id)` con la chiave verso `party` e il suo indice: `contact_point`, `contact_log_party`, `task_contact`, `asset_loan`, `person_relation.related_party_id`, `payment.payer_party_id`, `expense`, `estimate`, `practice`, `membership`, `membership_application`, `charge`. Le colonne generate non sono nei modelli: si filtrano con `col("party_id")`. Nell'API il soggetto si dà solo come `party_id` (fase 7: tolte le vecchie `organization_id`/`person_id` dagli input di preventivi, fatture, spese, pratiche, soci e domande); le risposte hanno ancora le due colonne accanto a `party_id`.
+
+Restano della sola persona (per legge o per natura) account, tutele, consensi, documenti, iscrizioni, presenze, cariche, staff, safeguarding e le altre chiavi elencate nel documento di progetto (`docs/superpowers/specs/2026-12-10-anagrafica-unica-design.md`). Non cambiate per gli enti: `card` (tessere) e `prepaid_account` (credito), che restano della persona.
+
 **`person`** · `0001*` — Persona fisica, unica per ente.
 
 | Campo | Tipo | Descrizione |
@@ -941,7 +957,8 @@ Quali ruoli concede una carica lo dice l'elenco di opzioni delle cariche (`optio
 
 | Campo | Tipo | Descrizione |
 |---|---|---|
-| `legal_entity_id`, `person_id` | `uuid` | Entità e richiedente |
+| `legal_entity_id`, `person_id` | `uuid` | Entità e richiedente persona ✱ (facoltativa) |
+| `organization_id`, `representative_person_id` ✱ | `uuid` | Richiedente ente e il suo rappresentante (obbligatorio per un ente, vuoto per una persona); esattamente uno fra `person_id` e `organization_id`; `party_id` generata |
 | `submitted_at` | `timestamp` | |
 | `submitted_by_account_id` | `uuid` | Chi l'ha inviata (anche il tutore) |
 | `status` | `text` | `pending`, `approved`, `rejected`, `withdrawn` |
@@ -953,7 +970,8 @@ Quali ruoli concede una carica lo dice l'elenco di opzioni delle cariche (`optio
 
 | Campo | Tipo | Descrizione |
 |---|---|---|
-| `legal_entity_id`, `person_id` | `uuid` | Entità e socio |
+| `legal_entity_id`, `person_id` | `uuid` | Entità e socio persona ✱ (facoltativa) |
+| `organization_id`, `representative_person_id` ✱ | `uuid` | Socio ente, se l'entità ha `admits_entity_members`, e chi vota e firma per lui; esattamente uno fra `person_id` e `organization_id`; `party_id` generata, un solo rapporto aperto per soggetto ed entità (`membership_active`) |
 | `member_number` | `integer` | Numero socio, unico per entità |
 | `category` | `text` | Categoria (✱ da elenco di opzioni, non più valori fissi) |
 | `admitted_on` | `date` | Ammissione (✱ facoltativa dalla migrazione 0017: serve almeno l'anno) |
@@ -1211,7 +1229,7 @@ Come si applica: le rate interessate non si modificano, si annullano (`installme
 | `legal_entity_id` | `uuid` | Entità che incassa |
 | `section_id` | `uuid` | Unità (✱ `cost_center_id`) |
 | `person_id` ✱ | `uuid` | A chi si riferisce; diventa facoltativa (nella `0001` è `not null`) |
-| `organization_id` ✱ | `uuid` | Oppure organizzazione (servizi a terzi, prestiti). Vincolo: almeno uno fra `person_id` e `organization_id` |
+| `organization_id` ✱ | `uuid` | Oppure organizzazione (servizi a terzi, prestiti, quota dell'ente socio). Vincolo `charge_party_check`: esattamente uno fra `person_id` e `organization_id`; `party_id` generata. Gli addebiti degli enti restano fuori dai solleciti automatici |
 | `source` ✱ | `text` | `enrollment`, `booking`, `loan`, `practice`, `manual` (sostituisce `kind`) |
 | `enrollment_id` | `uuid` | Iscrizione d'origine |
 | `description` | `text` | In italiano: va sulla ricevuta |
@@ -1277,6 +1295,7 @@ Saldo calcolato dai movimenti, mai negativo (l'API blocca la riga del conto nell
 | `payment_id`, `related_document_id` | `uuid` | Incasso e documento stornato |
 | `refund_id` ✱ | `uuid` | Rimborso documentato da `refund_note` o `credit_note` |
 | `issuer`, `recipient`, `beneficiary` | `jsonb` | Copie dei dati al momento dell'emissione |
+| `recipient_party_id` ✱ | `uuid` | Il destinatario in anagrafica (persona o organizzazione); vuoto nei documenti emessi prima della fase 4 |
 | `lines` | `jsonb` | Righe |
 | `total_cents` | `bigint` | Totale |
 | `applied_rules` ✱ | `jsonb` | Regole fiscali applicate |
@@ -1572,7 +1591,7 @@ Voto segreto: in una transazione l'API registra il votante in `ballot_voter` e g
 
 **`task_assignee`**, **`task_contact`** · `0008` — Chi se ne occupa (`task_id`, `person_id`, unici per cosa da fare) e i contatti citati con il `@` (`task_id`, `person_id` oppure `organization_id`). Gli allegati sono in `media` (collezione `task`·`files`). Chi è assegnato vede e modifica la cosa da fare, con i recapiti dei contatti citati, anche senza `project.read` né `person.read`.
 
-**`media`** · `0010` — Allegati e immagini dei modelli, una riga per file, alla maniera di spatie/laravel-medialibrary: `model_type` e `model_id` del proprietario (senza chiave esterna: le righe le toglie il trigger `media_owner_deleted` quando si cancella il proprietario), `collection`, `file_name`, `content_type`, `size_bytes` (nulla nei giustificativi delle spese caricati prima di `media`) e `sha256` (nulla anche nei file di beni e cose da fare copiati dalle tabelle vecchie), `encrypted` (seconda cifratura dei documenti particolari), `custom_properties jsonb` (oggetto, `{}` se vuoto; la copia della foto in una fusione ha `merge_id`), `path` sul disco dell'ente, `uploaded_by_account_id`, `created_at`. Collezioni ammesse (`media_collection_check`): `person_document`·`file`, `asset`·`files`, `expense`·`attachment`, `task`·`files`, `project`·`avatar`, `person`·`photo`, `organization`·`photo`; tutte tranne `files` tengono un file solo (`media_single_key`, indice unico parziale). Fuori dall'audit; i file senza riga più vecchi di un giorno li toglie il lavoro notturno `media-orfani`.
+**`media`** · `0010` — Allegati e immagini dei modelli, una riga per file, alla maniera di spatie/laravel-medialibrary: `model_type` e `model_id` del proprietario (senza chiave esterna: le righe le toglie il trigger `media_owner_deleted` quando si cancella il proprietario), `collection`, `file_name`, `content_type`, `size_bytes` (nulla nei giustificativi delle spese caricati prima di `media`) e `sha256` (nulla anche nei file di beni e cose da fare copiati dalle tabelle vecchie), `encrypted` (seconda cifratura dei documenti particolari), `custom_properties jsonb` (oggetto, `{}` se vuoto; la copia della foto in una fusione ha `merge_id`), `path` sul disco dell'ente, `uploaded_by_account_id`, `created_at`. Collezioni ammesse (`media_collection_check`): `person_document`·`file`, `asset`·`files`, `expense`·`attachment`, `task`·`files`, `project`·`avatar`, `party`·`photo` (la foto di persone e organizzazioni, dalla fase 4); tutte tranne `files` tengono un file solo (`media_single_key`, indice unico parziale). Fuori dall'audit; i file senza riga più vecchi di un giorno li toglie il lavoro notturno `media-orfani`.
 
 ### 5.12 Staff, compensi, volontari, safeguarding
 
@@ -1626,7 +1645,7 @@ Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, ni
 
 **`cash_entry`** · `nuova` — Movimento di cassa o banca (prima nota): `legal_entity_id`, `cash_account_id uuid`, `entry_date date`, `amount_cents bigint` (positivo entrata, negativo uscita), `revenue_category_id uuid` (dall'origine, o scelta per i movimenti a mano), `cost_center_id uuid`, `source_table text` (`payment`, `refund`, `expense`, `expense_claim`, `compensation`, `cash_transfer`, oppure null per i movimenti inseriti a mano; esclusi pagamenti e rimborsi con metodo `credit`, che non muovono denaro), `source_id uuid`, `description text`. I tag sono quelli della riga d'origine; i movimenti a mano hanno i propri. Saldo di un conto = saldo iniziale dell'esercizio + movimenti. Lettura con il permesso `movement.read`.
 
-**`expense`** · `nuova` — Spesa: `legal_entity_id`, `organization_id uuid` (fornitore), `amount_cents bigint`, `paid_on date`, `cash_account_id`, `cost_center_id`, `attachment_id uuid`, `description text`.
+**`expense`** · `nuova` — Spesa: `legal_entity_id`, `person_id`/`organization_id uuid` (fornitore in anagrafica, al più uno; `party_id` generata), `amount_cents bigint`, `paid_on date`, `cash_account_id`, `cost_center_id`, `attachment_id uuid`, `description text`.
 
 **`bank_statement_line`** · `nuova` — Righe importate dall'estratto conto: `cash_account_id uuid`, `booked_on date`, `amount_cents bigint`, `description text`, `matched_payment_id uuid`.
 
@@ -1640,7 +1659,7 @@ Contabilità semplificata (analisi M12): niente piano dei conti obbligatorio, ni
 | `practice_type.states` | `jsonb` | Stati in ordine (es. richiesto → confermato → svolto → incassato) |
 | `practice_type.custom_field_group_id` | `uuid` | Campi propri (SIAE, trasporto, contropartita…) |
 | `practice.practice_type_id` | `uuid` | Tipo |
-| `practice.organization_id` | `uuid` | Controparte (committente, sponsor, ente pubblico) |
+| `practice.person_id`, `practice.organization_id` | `uuid` | Controparte (committente, sponsor, ente pubblico, anche una persona), al più una; `party_id` generata |
 | `practice.title` | `text` | Oggetto |
 | `practice.state` | `text` | Stato corrente |
 | `practice.amount_cents` | `bigint` | Importo concordato |

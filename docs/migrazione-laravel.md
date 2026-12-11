@@ -932,3 +932,41 @@ dal portale.
   `esempio-sport`: link non valido rifiutato e nuovo tentativo senza doppioni, link aperto in una
   scheda nuova con `noopener noreferrer`, documento nascosto assente nel portale della mamma (file
   404), documento visibile col link e senza caricamento.
+
+## Anagrafica unica: persone e organizzazioni come un soggetto (10–11/12/2026)
+
+Progetto in `docs/superpowers/specs/2026-12-10-anagrafica-unica-design.md`, schema in
+`docs/schema-dati.md` (§5.3, `party`). Strada scelta: supertipo `party` con `person` e
+`organization` come dettaglio, stesso `id`; i collegamenti «solo persona» restano verso `person`.
+
+- **Fasi** (ognuna con `ops/anagrafica-unica/faseN.sql` e `faseN-ritorno.sql`, come `app_owner`, in
+  una transazione; prima `ops/anagrafica-unica/backup.sh`, conteggi prima e dopo con
+  `ops/anagrafica-unica/conteggi.sql`, prova su una copia):
+  1. `party` riempito da persone e organizzazioni, `sync_party`, policy `reach` (le organizzazioni
+     le vedono tutti gli operatori);
+  2. `GET /parties`, ricerca e Ctrl K con le organizzazioni, elenco Anagrafica nel web (solo codice);
+  3. colonne generate `party_id` sulle coppie (recapiti, storico, cose da fare, prestiti, relazioni,
+     pagatore);
+  4. spese, preventivi, pratiche (anche a persone), `fiscal_document.recipient_party_id`, foto come
+     raccolta `party`·`photo`;
+  5. soci enti: `legal_entity.admits_entity_members`, `organization_id` e
+     `representative_person_id` su domande e rapporti, addebiti e pagamenti degli enti
+     (`/organizations/{id}/charges`, `/organizations/{id}/payments`);
+  6. esportazioni: elenco `parties`, enti fra i soci attivi (solo codice);
+  7. contratto: solo `party_id` negli input (tolte `organization_id` di preventivi, fatture, spese e
+     pratiche, `person_id` di ammissioni e domande; cambio non compatibile).
+- **Su `gestionale`**: applicate le fasi 1, 3 e 4 con l'ok dell'utente; la 5 aspetta l'ok (provata
+  su una copia: conteggi uguali, ritorno e riapplicazione riusciti). `gestionale_test` e
+  `gestionale_ui` hanno tutte le fasi. Fino alla fase 5 l'API di sviluppo (3110) non va riavviata
+  col codice di questo branch: le query sui soci usano colonne che `gestionale` non ha.
+- **Cosa non fanno gli enti**: niente solleciti automatici dei loro addebiti (lo scadenzario
+  guarda le persone), niente liste di invio ai soci enti (si scrivono ai loro recapiti), niente
+  credito prepagato (`prepaid_account`) né tessere (`card`), che restano della persona; il
+  rappresentante vota e firma, la quota la paga l'ente. Nessun controllo del limite dell'art. 35.
+- **Non fatto**: le colonne doppie di `person`/`organization` (codice fiscale, email, telefono)
+  restano la fonte e `party` ne è la copia tenuta dai trigger: toglierle significherebbe spostare
+  la scrittura su `party` in tutti gli handler, senza un guadagno per chi usa il gestionale.
+  Unione dei doppioni delle organizzazioni, archivio e cestino delle organizzazioni: dopo, se
+  servono.
+- **Dati d'esempio**: i codici fiscali degli enti d'esempio hanno ora la cifra di controllo
+  giusta (prima il salvataggio dell'ente dava `legal_entity.tax_code_invalid`).
