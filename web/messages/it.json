@@ -96,6 +96,8 @@
 	"table_page": "Pagina {page} di {pages}",
 	"table_previous": "Pagina precedente",
 	"table_next": "Pagina successiva",
+	"table_past_end": "La pagina {page} è oltre la fine: le righe sono {total}.",
+	"table_last_page": "Vai all'ultima pagina",
 	"nav_menu": "Apri o chiudi il menu",
 	"nav_domains": "Domini",
 	"domains_title": "Domini",

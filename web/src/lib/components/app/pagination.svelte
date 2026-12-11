@@ -33,9 +33,19 @@
 
 {#if total > 0}
 	<nav class="flex items-center justify-between gap-3 text-sm" aria-label={m.table_pages()}>
-		<p class="whitespace-nowrap text-muted-foreground" aria-live="polite">
-			{m.table_range({ from, to, total })}
-		</p>
+		{#if at > pages}
+			<!-- un indirizzo vecchio o filtri cambiati: niente «2451–131 di 131» -->
+			<p class="text-muted-foreground" aria-live="polite">
+				{m.table_past_end({ page: at, total })}
+				<Button variant="link" size="sm" class="h-auto p-0" onclick={() => go(pages)}>
+					{m.table_last_page()}
+				</Button>
+			</p>
+		{:else}
+			<p class="whitespace-nowrap text-muted-foreground" aria-live="polite">
+				{m.table_range({ from, to, total })}
+			</p>
+		{/if}
 		<div class="flex items-center gap-2">
 			<Select.Root type="single" value={String(perPage)} onValueChange={(v) => go(1, Number(v))}>
 				<Select.Trigger size="sm" class="w-auto" aria-label={m.table_per_page()}>

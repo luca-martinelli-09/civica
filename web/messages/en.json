@@ -96,6 +96,8 @@
 	"table_page": "Page {page} of {pages}",
 	"table_previous": "Previous page",
 	"table_next": "Next page",
+	"table_past_end": "Page {page} is past the end: there are {total} rows.",
+	"table_last_page": "Go to the last page",
 	"nav_menu": "Open or close the menu",
 	"nav_domains": "Domains",
 	"domains_title": "Domains",
