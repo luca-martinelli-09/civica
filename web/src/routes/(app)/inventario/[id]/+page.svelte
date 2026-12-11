@@ -16,6 +16,8 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -125,6 +127,16 @@
 				next_due: maint.next || null
 			} satisfies Schemas['MaintenanceInput']
 		});
+	const loanColumns: Column<Schemas['LoanHistory']>[] = [
+		{ label: m.inventory_holder(), cell: loanHolder, primary: true },
+		{ label: m.loan_kind(), cell: loanKind, from: 'lg' },
+		{ label: m.inventory_col_period(), cell: loanPeriod },
+		{
+			label: m.inventory_col_missing(),
+			cell: loanMissing,
+			has: (l) => l.accessories_missing.length > 0
+		}
+	];
 	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 	const label = (list: Schemas['AssetOption'][], code?: string | null) =>
 		code ? (list.find((x) => x.code === code)?.label ?? code) : '—';
@@ -156,6 +168,33 @@
 </script>
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- le schede vengono da resolve(), più la sezione -->
+
+{#snippet loanHolder(l: Schemas['LoanHistory'])}<span class="font-medium">{l.holder_name}</span
+	>{/snippet}
+{#snippet loanKind(l: Schemas['LoanHistory'])}{label(data.options.loan_kinds, l.kind)}{/snippet}
+{#snippet loanPeriod(l: Schemas['LoanHistory'])}
+	{day(l.starts_on)} – {l.returned_on ? day(l.returned_on) : m.inventory_still_out()}
+{/snippet}
+{#snippet loanMissing(l: Schemas['LoanHistory'])}
+	{#if l.accessories_missing.length}
+		<Badge variant="destructive">
+			{m.loan_missing_list({ list: l.accessories_missing.join(', ') })}
+		</Badge>
+	{/if}
+{/snippet}
+{#snippet loanMenu(l: Schemas['LoanHistory'])}
+	{#if l.accessories_missing.length}
+		<RowMenu
+			name={l.holder_name}
+			actions={[
+				{
+					label: m.loan_accessories_back(),
+					onselect: () => accessoriesBack(l.id, l.accessories_missing)
+				}
+			]}
+		/>
+	{/if}
+{/snippet}
 
 <svelte:head><title>{a.code} · {m.app_name()}</title></svelte:head>
 
@@ -333,31 +372,14 @@
 			{#if data.detail.loans.length === 0}
 				<p class="text-sm text-muted-foreground">{m.inventory_history_none()}</p>
 			{:else}
-				<ul class="flex flex-col divide-y text-sm">
-					{#each data.detail.loans as l (l.id)}
-						<li class="flex flex-col py-2 first:pt-0">
-							<span class="font-medium">{l.holder_name}</span>
-							<span class="text-muted-foreground">
-								{label(data.options.loan_kinds, l.kind)} · {day(l.starts_on)} –
-								{l.returned_on ? day(l.returned_on) : m.inventory_still_out()}
-							</span>
-							{#if l.accessories_missing.length}
-								<span class="flex flex-wrap items-center gap-2">
-									<Badge variant="destructive">
-										{m.loan_missing_list({ list: l.accessories_missing.join(', ') })}
-									</Badge>
-									<Button
-										size="sm"
-										variant="outline"
-										onclick={() => accessoriesBack(l.id, l.accessories_missing)}
-									>
-										{m.loan_accessories_back()}
-									</Button>
-								</span>
-							{/if}
-						</li>
-					{/each}
-				</ul>
+				<DataTable
+					rows={data.detail.loans}
+					key={(l) => l.id}
+					name={(l) => l.holder_name}
+					label={m.inventory_history()}
+					columns={loanColumns}
+					menu={loanMenu}
+				/>
 			{/if}
 		</Card.Content>
 	</Card.Root>

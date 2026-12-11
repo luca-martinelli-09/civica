@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
-	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
@@ -159,6 +159,11 @@
 			month: 'short',
 			...(yearly ? {} : { year: 'numeric' })
 		});
+	const periodColumns: Column<Schemas['SpacePeriod']>[] = [
+		{ label: m.org_name(), cell: periodName, primary: true },
+		{ label: m.economics_kind(), cell: periodKind_, from: 'lg' },
+		{ label: m.period_col_dates(), cell: periodDates }
+	];
 
 	const back = resolve('/(app)/prenotazioni/spazi');
 	const save = () =>
@@ -206,6 +211,34 @@
 			} satisfies Schemas['BookingSettings']
 		});
 </script>
+
+{#snippet periodName(p: Schemas['SpacePeriod'])}<span class="font-medium">{p.name}</span>{/snippet}
+{#snippet periodKind_(p: Schemas['SpacePeriod'])}
+	<Badge variant={p.kind === 'open' ? 'secondary' : 'outline'}>
+		{p.kind === 'open' ? m.period_kind_open() : m.period_kind_closed()}
+	</Badge>
+{/snippet}
+{#snippet periodDates(p: Schemas['SpacePeriod'])}
+	{shortDate(p.starts_on, !!p.yearly)} – {shortDate(p.ends_on, !!p.yearly)}{p.yearly
+		? ` · ${m.period_yearly()}`
+		: ''}
+{/snippet}
+{#snippet periodMenu(p: Schemas['SpacePeriod'])}
+	{@const i = periods.indexOf(p)}
+	<RowMenu
+		name={p.name}
+		actions={[
+			{ label: m.edit(), onselect: () => editPeriod(i) },
+			{ label: m.period_up(), disabled: i === 0, onselect: () => movePeriod(i, -1) },
+			{
+				label: m.period_down(),
+				disabled: i === periods.length - 1,
+				onselect: () => movePeriod(i, 1)
+			},
+			{ label: m.events_remove(), onselect: () => periods.splice(i, 1) }
+		]}
+	/>
+{/snippet}
 
 <svelte:head>
 	<title>{m.booking_settings_title({ name: data.space.name })} · {m.app_name()}</title>
@@ -377,50 +410,14 @@
 			</Button>
 		{/snippet}
 		{#if periods.length}
-			<ul class="flex max-w-3xl flex-col divide-y rounded-md border">
-				{#each periods as p, i (p.code)}
-					<li class="flex flex-wrap items-center gap-2 px-2 py-1.5 text-sm">
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.period_up()}
-							disabled={i === 0}
-							onclick={() => movePeriod(i, -1)}
-						>
-							<ArrowUpIcon />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.period_down()}
-							disabled={i === periods.length - 1}
-							onclick={() => movePeriod(i, 1)}
-						>
-							<ArrowDownIcon />
-						</Button>
-						<Badge variant={p.kind === 'open' ? 'secondary' : 'outline'}>
-							{p.kind === 'open' ? m.period_kind_open() : m.period_kind_closed()}
-						</Badge>
-						<span class="flex-1">
-							{p.name} · {shortDate(p.starts_on, !!p.yearly)} – {shortDate(
-								p.ends_on,
-								!!p.yearly
-							)}{p.yearly ? ` · ${m.period_yearly()}` : ''}
-						</span>
-						<Button variant="ghost" size="icon" aria-label={m.edit()} onclick={() => editPeriod(i)}>
-							<PencilIcon />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.events_remove()}
-							onclick={() => periods.splice(i, 1)}
-						>
-							<XIcon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
+			<DataTable
+				rows={periods}
+				key={(p) => p.code}
+				name={(p) => p.name}
+				label={m.period_title()}
+				columns={periodColumns}
+				menu={periodMenu}
+			/>
 		{/if}
 	</PageSection>
 

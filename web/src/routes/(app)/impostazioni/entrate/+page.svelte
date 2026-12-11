@@ -1,8 +1,9 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -43,7 +44,19 @@
 			method: 'PUT',
 			body: { ...form, code: form.code || slug(form.name) } satisfies Schemas['RevenueCategory']
 		});
+
+	type C = Schemas['RevenueCategory'];
+	const columns: Column<C>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.revenue_nature(), cell: natureCell }
+	];
 </script>
+
+{#snippet nameCell(c: C)}<span class="font-medium">{c.name}</span>{/snippet}
+{#snippet natureCell(c: C)}{nature(c.revenue_nature_code)?.name ?? c.revenue_nature_code}{/snippet}
+{#snippet menu(c: C)}
+	<RowMenu name={c.name} actions={[{ label: m.edit(), onselect: () => edit(c) }]} />
+{/snippet}
 
 <svelte:head><title>{m.revenue_title()} · {m.app_name()}</title></svelte:head>
 
@@ -64,26 +77,15 @@
 		</Card.Header>
 		{#if data.categories.length > 0}
 			<Card.Content>
-				<ul class="flex flex-col divide-y rounded-md border">
-					{#each data.categories as c (c.code)}
-						<li class={['flex items-center gap-3 px-3 py-2', !c.active && 'opacity-60']}>
-							<div class="flex min-w-0 flex-1 flex-col gap-1">
-								<span class="font-medium">{c.name}</span>
-								<span class="text-xs text-muted-foreground">
-									{nature(c.revenue_nature_code)?.name ?? c.revenue_nature_code}
-								</span>
-							</div>
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label={m.revenue_edit({ name: c.name })}
-								onclick={() => edit(c)}
-							>
-								<PencilIcon />
-							</Button>
-						</li>
-					{/each}
-				</ul>
+				<DataTable
+					rows={data.categories}
+					key={(c) => c.code}
+					name={(c) => c.name}
+					label={m.revenue_categories()}
+					{columns}
+					{menu}
+					muted={(c) => !c.active}
+				/>
 			</Card.Content>
 		{/if}
 	</Card.Root>

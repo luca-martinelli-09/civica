@@ -1,5 +1,6 @@
 <script lang="ts">
-	import CardList from '#lib/components/app/card-list.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -13,7 +14,6 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { inheritedPaper, kindLabel, paperLabel } from './labels.js';
 	import type { PageProps } from './$types';
@@ -103,81 +103,63 @@
 		});
 		await open(code);
 	}
+
+	type T = Schemas['TemplateSummary'];
+	type E = Schemas['EmailNotice'];
+	const editHref = (code: string) => resolve('/(app)/impostazioni/modelli/[code]', { code });
+	const kindColumn: Column<T> = { label: m.docs_type(), cell: kindCell };
+	const columns: Column<T>[] = [
+		{ label: m.tpl_name(), cell: nameCell, primary: true },
+		{ label: m.tpl_parent(), cell: parentCell, from: 'lg' },
+		{ label: m.tpl_paper(), cell: paperCell, from: 'lg' },
+		{ label: m.tpl_versions(), cell: versionCell, end: true }
+	];
+	const modelColumns = [columns[0], kindColumn, ...columns.slice(1)];
+	const emailColumns: Column<E>[] = [
+		{ label: m.tpl_name(), cell: emailNameCell, primary: true },
+		{ label: m.tpl_versions(), cell: emailVersionCell, end: true }
+	];
 </script>
 
 <svelte:head><title>{m.tpl_title()} · {m.app_name()}</title></svelte:head>
 
-{#snippet list(rows: Schemas['TemplateSummary'][], withKind: boolean)}
-	<div class="hidden md:block">
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{m.tpl_name()}</Table.Head>
-					{#if withKind}<Table.Head>{m.docs_type()}</Table.Head>{/if}
-					<Table.Head>{m.tpl_parent()}</Table.Head>
-					<Table.Head>{m.tpl_paper()}</Table.Head>
-					<Table.Head>{m.tpl_versions()}</Table.Head>
-					<Table.Head><span class="sr-only">{m.tpl_edit()}</span></Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each rows as t (t.code)}
-					<Table.Row>
-						<Table.Cell class="max-w-md whitespace-normal">
-							<span class="font-medium">{t.name}</span>
-							{#if t.description}
-								<p class="text-xs text-muted-foreground">{t.description}</p>
-							{/if}
-						</Table.Cell>
-						{#if withKind}<Table.Cell>{kindLabel[t.kind]?.() ?? t.kind}</Table.Cell>{/if}
-						<Table.Cell class="text-muted-foreground">
-							{t.parent_code ? nameOf(t.parent_code) : m.tpl_parent_none()}
-						</Table.Cell>
-						<Table.Cell>{paperOf(t)}</Table.Cell>
-						<Table.Cell>
-							<Badge variant="secondary">{m.tpl_version({ version: t.version })}</Badge>
-						</Table.Cell>
-						<Table.Cell class="text-right">
-							<Button
-								variant="outline"
-								size="sm"
-								href={resolve('/(app)/impostazioni/modelli/[code]', { code: t.code })}
-							>
-								{m.tpl_edit()}
-							</Button>
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	</div>
-	<CardList items={rows} key={(t) => t.code}>
-		{#snippet item(t)}
-			<div class="flex min-w-0 flex-1 flex-col gap-1">
-				<span class="flex items-start gap-2">
-					<span class="min-w-0 flex-1 font-medium">{t.name}</span>
-					<Badge variant="secondary">{m.tpl_version({ version: t.version })}</Badge>
-				</span>
-				{#if t.description}<span class="text-xs text-muted-foreground">{t.description}</span>{/if}
-				<span class="text-muted-foreground">
-					{[
-						withKind ? (kindLabel[t.kind]?.() ?? t.kind) : null,
-						paperOf(t),
-						t.parent_code ? nameOf(t.parent_code) : null
-					]
-						.filter(Boolean)
-						.join(' · ')}
-				</span>
-			</div>
-			<Button
-				variant="outline"
-				size="sm"
-				href={resolve('/(app)/impostazioni/modelli/[code]', { code: t.code })}
-			>
-				{m.tpl_edit()}
-			</Button>
-		{/snippet}
-	</CardList>
+{#snippet nameCell(t: T)}
+	<span class="flex flex-col">
+		<span class="font-medium">{t.name}</span>
+		{#if t.description}<span class="text-xs text-muted-foreground">{t.description}</span>{/if}
+	</span>
+{/snippet}
+{#snippet kindCell(t: T)}{kindLabel[t.kind]?.() ?? t.kind}{/snippet}
+{#snippet parentCell(t: T)}{t.parent_code ? nameOf(t.parent_code) : m.tpl_parent_none()}{/snippet}
+{#snippet paperCell(t: T)}{paperOf(t)}{/snippet}
+{#snippet versionCell(t: T)}
+	<Badge variant="secondary">{m.tpl_version({ version: t.version })}</Badge>
+{/snippet}
+{#snippet menu(t: T)}
+	<RowMenu name={t.name} actions={[{ label: m.tpl_edit(), href: editHref(t.code) }]} />
+{/snippet}
+{#snippet emailNameCell(n: E)}
+	<span class="flex flex-col">
+		<span class="font-medium">{n.name}</span>
+		<span class="text-xs text-muted-foreground">{n.description}</span>
+	</span>
+{/snippet}
+{#snippet emailVersionCell(n: E)}
+	{#if n.version}
+		<Badge variant="secondary">{m.tpl_version({ version: n.version })}</Badge>
+	{:else}
+		<span class="text-xs text-muted-foreground">{m.tpl_email_system()}</span>
+	{/if}
+{/snippet}
+{#snippet emailMenu(n: E)}
+	<RowMenu
+		name={n.name}
+		actions={[
+			n.version
+				? { label: m.tpl_edit(), href: editHref(n.code) }
+				: { label: m.tpl_email_customize(), onselect: () => customize(n.code) }
+		]}
+	/>
 {/snippet}
 
 <div class="flex flex-col gap-6">
@@ -188,13 +170,22 @@
 			<Card.Title><h2>{m.tpl_layouts_title()}</h2></Card.Title>
 			<Card.Description>{m.tpl_layouts_description({ token: '{{ content }}' })}</Card.Description>
 			<Card.Action>
-				<Button variant="outline" onclick={startLayout}>
+				<Button size="sm" variant="outline" onclick={startLayout}>
 					<PlusIcon data-icon="inline-start" />
 					{m.tpl_new_layout()}
 				</Button>
 			</Card.Action>
 		</Card.Header>
-		<Card.Content>{@render list(layouts, true)}</Card.Content>
+		<Card.Content
+			><DataTable
+				rows={layouts}
+				key={(t) => t.code}
+				name={(t) => t.name}
+				label={m.tpl_layouts_title()}
+				columns={modelColumns}
+				{menu}
+			/></Card.Content
+		>
 	</Card.Root>
 
 	<Card.Root>
@@ -202,13 +193,22 @@
 			<Card.Title><h2>{m.tpl_models_title()}</h2></Card.Title>
 			<Card.Description>{m.tpl_models_description()}</Card.Description>
 			<Card.Action>
-				<Button onclick={start}>
+				<Button size="sm" variant="outline" onclick={start}>
 					<PlusIcon data-icon="inline-start" />
 					{m.tpl_new()}
 				</Button>
 			</Card.Action>
 		</Card.Header>
-		<Card.Content>{@render list(models, true)}</Card.Content>
+		<Card.Content
+			><DataTable
+				rows={models}
+				key={(t) => t.code}
+				name={(t) => t.name}
+				label={m.tpl_models_title()}
+				columns={modelColumns}
+				{menu}
+			/></Card.Content
+		>
 	</Card.Root>
 
 	<Card.Root>
@@ -217,31 +217,14 @@
 			<Card.Description>{m.tpl_emails_description()}</Card.Description>
 		</Card.Header>
 		<Card.Content>
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each data.notices as n (n.code)}
-					<li class="flex flex-wrap items-center gap-3 px-3 py-2">
-						<div class="flex min-w-0 flex-1 flex-col">
-							<span class="font-medium">{n.name}</span>
-							<span class="text-xs text-muted-foreground">{n.description}</span>
-						</div>
-						{#if n.version}
-							<Badge variant="secondary">{m.tpl_version({ version: n.version })}</Badge>
-							<Button
-								variant="outline"
-								size="sm"
-								href={resolve('/(app)/impostazioni/modelli/[code]', { code: n.code })}
-							>
-								{m.tpl_edit()}
-							</Button>
-						{:else}
-							<span class="text-xs text-muted-foreground">{m.tpl_email_system()}</span>
-							<Button variant="outline" size="sm" onclick={() => customize(n.code)}>
-								{m.tpl_email_customize()}
-							</Button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
+			<DataTable
+				rows={data.notices}
+				key={(n) => n.code}
+				name={(n) => n.name}
+				label={m.tpl_emails_title()}
+				columns={emailColumns}
+				menu={emailMenu}
+			/>
 		</Card.Content>
 	</Card.Root>
 </div>

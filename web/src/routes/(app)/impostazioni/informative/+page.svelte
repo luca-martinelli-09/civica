@@ -2,9 +2,10 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -82,7 +83,43 @@
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
+
+	type N = Schemas['Notice'];
+	const columns: Column<N>[] = [
+		{ label: m.notices_title_label(), cell: titleCell, primary: true },
+		{ label: m.notices_version_label(), cell: versionCell },
+		{ label: m.notices_locale(), cell: localeCell, from: 'lg' },
+		{ label: m.set_col_status(), cell: statusCell, end: true }
+	];
+	const archived = (n: N) => !!data.kinds.find((k) => k.code === n.kind)?.archived;
+	const actions = (n: N) =>
+		!n.published_at
+			? [
+					{ label: m.edit(), onselect: () => edit(n) },
+					{ label: m.notices_publish(), onselect: () => publish(n) }
+				]
+			: !n.retired_at && !archived(n)
+				? [{ label: m.notices_new_version(), onselect: () => edit(n, true) }]
+				: [];
 </script>
+
+{#snippet titleCell(n: N)}<span class="font-medium">{n.title}</span>{/snippet}
+{#snippet versionCell(n: N)}{n.version}{/snippet}
+{#snippet localeCell(n: N)}{n.locale}{/snippet}
+{#snippet statusCell(n: N)}
+	{#if n.retired_at}
+		<span class="text-xs text-muted-foreground"
+			>{m.notices_retired({ date: date(n.retired_at) })}</span
+		>
+	{:else if n.published_at}
+		<Badge variant="secondary">{m.notices_published({ date: date(n.published_at) })}</Badge>
+	{:else}
+		<Badge>{m.notices_draft()}</Badge>
+	{/if}
+{/snippet}
+{#snippet menu(n: N)}
+	{#if actions(n).length}<RowMenu name={n.title} actions={actions(n)} />{/if}
+{/snippet}
 
 <svelte:head><title>{m.notices_title()} · {m.app_name()}</title></svelte:head>
 
@@ -114,45 +151,15 @@
 				<Card.Title><h2>{kindName(data.kinds, g.kind)}</h2></Card.Title>
 			</Card.Header>
 			<Card.Content>
-				<ul class="flex flex-col divide-y rounded-md border">
-					{#each g.notices as n (n.id)}
-						<li
-							class={['flex flex-wrap items-center gap-3 px-3 py-2', n.retired_at && 'opacity-60']}
-						>
-							<div class="flex min-w-0 flex-1 flex-col gap-1">
-								<span class="font-medium">{n.title}</span>
-								<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-									<Badge variant="outline">{m.notices_version({ version: n.version })}</Badge>
-									<Badge variant="outline">{n.locale}</Badge>
-									{#if n.retired_at}
-										<span>{m.notices_retired({ date: date(n.retired_at) })}</span>
-									{:else if n.published_at}
-										<Badge variant="secondary"
-											>{m.notices_published({ date: date(n.published_at) })}</Badge
-										>
-									{:else}
-										<Badge>{m.notices_draft()}</Badge>
-									{/if}
-								</div>
-							</div>
-							{#if !n.published_at}
-								<Button
-									variant="ghost"
-									size="icon"
-									aria-label={m.notices_edit({ title: n.title })}
-									onclick={() => edit(n)}
-								>
-									<PencilIcon />
-								</Button>
-								<Button size="sm" onclick={() => publish(n)}>{m.notices_publish()}</Button>
-							{:else if !n.retired_at && !data.kinds.find((k) => k.code === n.kind)?.archived}
-								<Button size="sm" variant="outline" onclick={() => edit(n, true)}>
-									{m.notices_new_version()}
-								</Button>
-							{/if}
-						</li>
-					{/each}
-				</ul>
+				<DataTable
+					rows={g.notices}
+					key={(n) => n.id}
+					name={(n) => n.title}
+					label={kindName(data.kinds, g.kind)}
+					{columns}
+					{menu}
+					muted={(n) => !!n.retired_at}
+				/>
 			</Card.Content>
 		</Card.Root>
 	{:else}

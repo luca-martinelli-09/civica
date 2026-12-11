@@ -1,8 +1,7 @@
 <script lang="ts">
-	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { invalidateAll } from '$app/navigation';
-	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
-	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -42,7 +41,7 @@
 		});
 	}
 
-	const remove = (id: string) => run(() => api(`/auth/passkeys/${id}`, { method: 'DELETE' }));
+	const remove = (id: string) => api(`/auth/passkeys/${id}`, { method: 'DELETE' });
 
 	const date = (iso: string) =>
 		new Date(iso).toLocaleDateString(getLocale(), {
@@ -50,8 +49,24 @@
 			month: 'short',
 			year: 'numeric'
 		});
-	let ask = $state<Confirmation | null>(null);
+	const columns: Column<Schemas['PasskeyInfo']>[] = [
+		{ label: m.passkeys_col_name(), cell: nameCell, primary: true },
+		{ label: m.passkeys_col_created(), cell: createdCell },
+		{ label: m.passkeys_col_used(), cell: usedCell, has: (p) => !!p.last_used_at }
+	];
 </script>
+
+{#snippet nameCell(p: Schemas['PasskeyInfo'])}<span class="font-medium">{p.name}</span>{/snippet}
+{#snippet createdCell(p: Schemas['PasskeyInfo'])}{date(p.created_at)}{/snippet}
+{#snippet usedCell(p: Schemas['PasskeyInfo'])}{p.last_used_at
+		? date(p.last_used_at)
+		: '—'}{/snippet}
+{#snippet menu(p: Schemas['PasskeyInfo'])}
+	<RowMenu
+		name={p.name}
+		remove={{ run: () => remove(p.id), label: m.passkeys_remove({ name: p.name }) }}
+	/>
+{/snippet}
 
 <Card.Root>
 	<Card.Header>
@@ -62,35 +77,14 @@
 		{#if error}<ErrorAlert message={error} />{/if}
 
 		{#if passkeys.length > 0}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each passkeys as passkey (passkey.id)}
-					<li class="flex items-center gap-3 px-3 py-2">
-						<KeyRoundIcon class="text-muted-foreground" />
-						<div class="flex min-w-0 flex-1 flex-col">
-							<span class="truncate font-medium">{passkey.name}</span>
-							<span class="text-xs text-muted-foreground">
-								{m.passkeys_created({ date: date(passkey.created_at) })}
-								{#if passkey.last_used_at}· {m.passkeys_used({
-										date: date(passkey.last_used_at)
-									})}{/if}
-							</span>
-						</div>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.passkeys_remove({ name: passkey.name })}
-							disabled={pending}
-							onclick={() =>
-								(ask = {
-									title: m.passkeys_remove({ name: passkey.name }),
-									run: () => remove(passkey.id)
-								})}
-						>
-							<Trash2Icon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
+			<DataTable
+				rows={passkeys}
+				key={(p) => p.id}
+				name={(p) => p.name}
+				label={m.passkeys_title()}
+				{columns}
+				{menu}
+			/>
 		{/if}
 
 		{#if supported}
@@ -114,5 +108,3 @@
 		{/if}
 	</Card.Content>
 </Card.Root>
-
-<ConfirmDialog bind:confirmation={ask} />

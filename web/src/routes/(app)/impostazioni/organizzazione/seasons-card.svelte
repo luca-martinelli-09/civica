@@ -1,7 +1,8 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -53,43 +54,46 @@
 		editing
 			? api(`/seasons/${editing}`, { method: 'PUT', body: form })
 			: api('/seasons', { method: 'POST', body: form });
+
+	type S = Schemas['Season'];
+	const columns: Column<S>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.seasons_col_period(), cell: periodCell },
+		{ label: m.season_status(), cell: statusCell, end: true }
+	];
 </script>
+
+{#snippet nameCell(s: S)}<span class="font-medium">{s.code}</span>{/snippet}
+{#snippet periodCell(s: S)}{date(s.starts_on)} – {date(s.ends_on)}{/snippet}
+{#snippet statusCell(s: S)}
+	<Badge variant={s.status === 'open' ? 'default' : 'secondary'}>
+		{statusLabel[s.status]?.() ?? s.status}
+	</Badge>
+{/snippet}
+{#snippet menu(s: S)}
+	<RowMenu name={s.code} actions={[{ label: m.edit(), onselect: () => edit(s) }]} />
+{/snippet}
 
 <PageSection title={m.org_seasons()}>
 	{#snippet description()}{m.org_seasons_description()}{/snippet}
-	{#if seasons.length === 0}
-		<p class="text-sm text-muted-foreground">{m.org_seasons_empty()}</p>
-	{:else}
-		<ul class="flex flex-col divide-y rounded-md border">
-			{#each seasons as season (season.id)}
-				<li class="flex items-center gap-3 px-3 py-2">
-					<div class="flex min-w-0 flex-1 flex-col gap-1">
-						<span class="font-medium">{season.code}</span>
-						<span class="text-xs text-muted-foreground">
-							{date(season.starts_on)} – {date(season.ends_on)}
-						</span>
-					</div>
-					<Badge variant={season.status === 'open' ? 'default' : 'secondary'}>
-						{statusLabel[season.status]?.() ?? season.status}
-					</Badge>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m.org_edit({ name: season.code })}
-						onclick={() => edit(season)}
-					>
-						<PencilIcon />
-					</Button>
-				</li>
-			{/each}
-		</ul>
-	{/if}
-	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="outline" onclick={() => edit()}>
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
 			{m.org_season_new()}
 		</Button>
-	</div>
+	{/snippet}
+	{#if seasons.length === 0}
+		<p class="text-sm text-muted-foreground">{m.org_seasons_empty()}</p>
+	{:else}
+		<DataTable
+			rows={seasons}
+			key={(s) => s.id}
+			name={(s) => s.code}
+			label={m.org_seasons()}
+			{columns}
+			{menu}
+		/>
+	{/if}
 </PageSection>
 
 <FormDialog bind:open title={editing ? form.code : m.org_season_new()} onsubmit={save}>

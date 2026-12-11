@@ -7,6 +7,8 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -92,7 +94,47 @@
 		approved: m.staff_claim_approved,
 		rejected: m.staff_claim_rejected
 	};
+	const claimColumns: Column<Schemas['ExpenseClaim']>[] = [
+		{ label: m.members_person(), cell: claimPerson, primary: true },
+		{ label: m.invoice_description(), cell: claimDescription },
+		{ label: m.economics_date(), cell: claimDate, from: 'lg' },
+		{ label: m.economics_kind(), cell: claimKind, from: 'lg' },
+		{ label: m.events_amount(), cell: claimAmount, right: true },
+		{ label: m.season_status(), cell: claimStatus, end: true }
+	];
 </script>
+
+{#snippet claimPerson(c: Schemas['ExpenseClaim'])}<span class="font-medium">{c.person_name}</span
+	>{/snippet}
+{#snippet claimDescription(c: Schemas['ExpenseClaim'])}
+	{c.description}{c.rejection_reason ? ` · ${c.rejection_reason}` : ''}
+{/snippet}
+{#snippet claimDate(c: Schemas['ExpenseClaim'])}{day(c.incurred_on)}{/snippet}
+{#snippet claimKind(c: Schemas['ExpenseClaim'])}
+	{c.kind === 'documented' ? m.staff_documented() : m.staff_self_certified()}
+{/snippet}
+{#snippet claimAmount(c: Schemas['ExpenseClaim'])}<span class="tabular-nums"
+		>{money(c.amount_cents)}</span
+	>{/snippet}
+{#snippet claimStatus(c: Schemas['ExpenseClaim'])}
+	<Badge variant={c.status === 'approved' ? 'secondary' : 'outline'}>
+		{c.paid ? m.staff_claim_paid() : statusLabel[c.status]?.()}
+	</Badge>
+{/snippet}
+{#snippet claimMenu(c: Schemas['ExpenseClaim'])}
+	{#if c.status === 'submitted'}
+		<RowMenu
+			name={c.person_name}
+			actions={[
+				{ label: m.staff_approve(), onselect: () => approve(c.id) },
+				{
+					label: m.staff_reject(),
+					onselect: () => ((rejecting = c.id), (reason = ''), (rejectOpen = true))
+				}
+			]}
+		/>
+	{/if}
+{/snippet}
 
 {#if error}<ErrorAlert message={error} />{/if}
 
@@ -142,36 +184,14 @@
 			{#if claims.length === 0}
 				<p class="text-sm text-muted-foreground">{m.staff_no_claims()}</p>
 			{:else}
-				<ul class="flex flex-col divide-y text-sm">
-					{#each claims as c (c.id)}
-						<li class="flex flex-wrap items-center gap-2 py-1.5">
-							<span class="flex flex-1 flex-col">
-								<span>{c.person_name} · {c.description}</span>
-								<span class="text-muted-foreground">
-									{day(c.incurred_on)} · {c.kind === 'documented'
-										? m.staff_documented()
-										: m.staff_self_certified()}
-									{c.rejection_reason ? ` · ${c.rejection_reason}` : ''}
-								</span>
-							</span>
-							<span class="tabular-nums">{money(c.amount_cents)}</span>
-							{#if c.status === 'submitted'}
-								<Button size="sm" onclick={() => approve(c.id)}>{m.staff_approve()}</Button>
-								<Button
-									size="sm"
-									variant="ghost"
-									onclick={() => ((rejecting = c.id), (reason = ''), (rejectOpen = true))}
-								>
-									{m.staff_reject()}
-								</Button>
-							{:else}
-								<Badge variant={c.status === 'approved' ? 'secondary' : 'outline'}>
-									{c.paid ? m.staff_claim_paid() : statusLabel[c.status]?.()}
-								</Badge>
-							{/if}
-						</li>
-					{/each}
-				</ul>
+				<DataTable
+					rows={claims}
+					key={(c) => c.id}
+					name={(c) => c.person_name}
+					label={m.staff_claims()}
+					columns={claimColumns}
+					menu={claimMenu}
+				/>
 			{/if}
 		</Card.Content>
 	</Card.Root>

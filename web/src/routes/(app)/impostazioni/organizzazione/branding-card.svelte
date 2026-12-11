@@ -1,7 +1,8 @@
 <script lang="ts">
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import ImageIcon from '@lucide/svelte/icons/image';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -89,41 +90,46 @@
 			else if (sig.remove) await api(`${path}/signatures/${role}`, { method: 'DELETE' });
 		}
 	}
+	type B = Schemas['Branding'];
+	const columns: Column<B>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.brand_col_colors(), cell: colorsCell, noMobile: true }
+	];
 </script>
+
+{#snippet nameCell(b: B)}
+	<span class="flex items-center gap-3">
+		<span class="flex size-10 shrink-0 items-center justify-center rounded-md border bg-white">
+			{#if b.logo}
+				<img src={b.logo} alt="" class="max-h-8 max-w-8 object-contain" />
+			{:else}
+				<ImageIcon class="text-muted-foreground" />
+			{/if}
+		</span>
+		<span class="font-medium">{b.name}</span>
+	</span>
+{/snippet}
+{#snippet colorsCell(b: B)}
+	<span class="flex gap-1" aria-hidden="true">
+		<span class="size-5 rounded-full border" style:background={b.primary_color}></span>
+		<span class="size-5 rounded-full border" style:background={b.secondary_color}></span>
+	</span>
+{/snippet}
+{#snippet menu(b: B)}
+	<RowMenu name={b.name} actions={[{ label: m.edit(), onselect: () => edit(b) }]} />
+{/snippet}
 
 <PageSection title={m.brand_title()}>
 	{#snippet description()}{m.brand_description()}{/snippet}
 	{#if branding.length > 0}
-		<div>
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each branding as b (b.legal_entity_id)}
-					<li class="flex items-center gap-3 px-3 py-2">
-						<div
-							class="flex size-10 shrink-0 items-center justify-center rounded-md border bg-white"
-						>
-							{#if b.logo}
-								<img src={b.logo} alt="" class="max-h-8 max-w-8 object-contain" />
-							{:else}
-								<ImageIcon class="text-muted-foreground" />
-							{/if}
-						</div>
-						<span class="min-w-0 flex-1 truncate font-medium">{b.name}</span>
-						<div class="flex gap-1" aria-hidden="true">
-							<span class="size-5 rounded-full border" style:background={b.primary_color}></span>
-							<span class="size-5 rounded-full border" style:background={b.secondary_color}></span>
-						</div>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.brand_edit({ name: b.name })}
-							onclick={() => edit(b)}
-						>
-							<PencilIcon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
-		</div>
+		<DataTable
+			rows={branding}
+			key={(b) => b.legal_entity_id}
+			name={(b) => b.name}
+			label={m.brand_title()}
+			{columns}
+			{menu}
+		/>
 	{/if}
 </PageSection>
 

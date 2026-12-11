@@ -3,6 +3,8 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -11,7 +13,6 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -61,15 +62,30 @@
 			fail(e);
 		}
 	}
-	// conferma nella finestra: l'errore resta lì, la finestra si chiude solo a cosa fatta
-	let removing = $state<Schemas['InboundHook'] | null>(null);
-	let removeOpen = $state(false);
-	function remove(x: Schemas['InboundHook']) {
-		removing = x;
-		removeOpen = true;
-	}
-	const confirmRemove = () => api(`/inbound-hooks/${removing!.id}`, { method: 'DELETE' });
+	type H = Schemas['InboundHook'];
+	const columns: Column<H>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.inbound_action(), cell: actionCell },
+		{ label: m.inbound_uses(), cell: usesCell, from: 'lg' },
+		{ label: m.wh_active(), cell: activeCell, end: true }
+	];
 </script>
+
+{#snippet nameCell(h: H)}<span class="font-medium">{h.name}</span>{/snippet}
+{#snippet actionCell(h: H)}{m.inbound_checkin({ list: h.target ?? '' })}{/snippet}
+{#snippet usesCell(h: H)}{h.uses}{h.last_used_at ? ` · ${when(h.last_used_at)}` : ''}{/snippet}
+{#snippet activeCell(h: H)}
+	<Switch aria-label={m.wh_active()} checked={h.active} onCheckedChange={(on) => toggle(h, on)} />
+{/snippet}
+{#snippet menu(h: H)}
+	<RowMenu
+		name={h.name}
+		remove={{
+			label: m.widget_remove(),
+			run: () => api(`/inbound-hooks/${h.id}`, { method: 'DELETE' })
+		}}
+	/>
+{/snippet}
 
 <Card.Root>
 	<Card.Header>
@@ -97,40 +113,14 @@
 		{:else if hooks.length === 0}
 			<p class="text-sm text-muted-foreground">{m.inbound_none()}</p>
 		{:else}
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head>{m.org_name()}</Table.Head>
-						<Table.Head>{m.inbound_action()}</Table.Head>
-						<Table.Head>{m.inbound_uses()}</Table.Head>
-						<Table.Head>{m.wh_active()}</Table.Head>
-						<Table.Head><span class="sr-only">{m.widget_actions()}</span></Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each hooks as h (h.id)}
-						<Table.Row>
-							<Table.Cell>{h.name}</Table.Cell>
-							<Table.Cell>{m.inbound_checkin({ list: h.target ?? '' })}</Table.Cell>
-							<Table.Cell class="text-muted-foreground">
-								{h.uses}{h.last_used_at ? ` · ${when(h.last_used_at)}` : ''}
-							</Table.Cell>
-							<Table.Cell>
-								<Switch
-									aria-label={m.wh_active()}
-									checked={h.active}
-									onCheckedChange={(on) => toggle(h, on)}
-								/>
-							</Table.Cell>
-							<Table.Cell class="text-right">
-								<Button variant="ghost" size="sm" onclick={() => remove(h)}>
-									{m.widget_remove()}
-								</Button>
-							</Table.Cell>
-						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
+			<DataTable
+				rows={hooks}
+				key={(h) => h.id}
+				name={(h) => h.name}
+				label={m.inbound_title()}
+				{columns}
+				{menu}
+			/>
 		{/if}
 		{#if error}<ErrorAlert message={error} />{/if}
 	</Card.Content>
@@ -153,11 +143,3 @@
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
-
-<FormDialog
-	bind:open={removeOpen}
-	title={removing ? m.inbound_remove_confirm({ name: removing.name }) : ''}
-	submitLabel={m.widget_remove()}
-	destructive
-	onsubmit={confirmRemove}
-/>

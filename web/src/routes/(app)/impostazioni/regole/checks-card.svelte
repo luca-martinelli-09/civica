@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import UsersIcon from '@lucide/svelte/icons/users';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -29,7 +29,36 @@
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
+
+	type C = Schemas['Check'];
+	const columns: Column<C>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.checks_severity(), cell: severityCell, end: true },
+		{ label: m.checks_enforce_on(), cell: enforceCell, from: 'lg' }
+	];
 </script>
+
+{#snippet nameCell(c: C)}<span class="font-medium">{c.name}</span>{/snippet}
+{#snippet severityCell(c: C)}
+	<span class="flex flex-wrap gap-1">
+		<Badge variant={severityVariant(c.severity)}>{severityLabel(c.severity)}</Badge>
+		{#if !c.active}<Badge variant="outline">{m.checks_inactive()}</Badge>{/if}
+	</span>
+{/snippet}
+{#snippet enforceCell(c: C)}
+	{c.enforce_on.length
+		? c.enforce_on.map((o) => operations[o]?.() ?? o).join(', ')
+		: m.checks_enforce_none()}
+{/snippet}
+{#snippet menu(c: C)}
+	<RowMenu
+		name={c.name}
+		actions={[
+			{ label: m.edit(), href: edit(c.id) },
+			{ label: m.checks_people_action(), onselect: () => people(c) }
+		]}
+	/>
+{/snippet}
 
 <Card.Root>
 	<Card.Header>
@@ -37,52 +66,27 @@
 		<Card.Description>
 			{checks.length === 0 ? m.checks_empty() : m.checks_description()}
 		</Card.Description>
+		<Card.Action>
+			<Button size="sm" variant="outline" href={edit('nuovo')}>
+				<PlusIcon data-icon="inline-start" />
+				{m.checks_new()}
+			</Button>
+		</Card.Action>
 	</Card.Header>
 	{#if checks.length > 0 || error}
 		<Card.Content class="flex flex-col gap-3">
 			{#if error}<ErrorAlert message={error} />{/if}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each checks as c (c.id)}
-					<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!c.active}>
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="font-medium">{c.name}</span>
-							<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-								<Badge variant={severityVariant(c.severity)}>{severityLabel(c.severity)}</Badge>
-								{#if !c.active}<Badge variant="outline">{m.checks_inactive()}</Badge>{/if}
-								<span>
-									{c.enforce_on.length
-										? c.enforce_on.map((o) => operations[o]?.() ?? o).join(', ')
-										: m.checks_enforce_none()}
-								</span>
-							</div>
-						</div>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.checks_people({ name: c.name })}
-							onclick={() => people(c)}
-						>
-							<UsersIcon />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.checks_edit({ name: c.name })}
-							href={edit(c.id)}
-						>
-							<PencilIcon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
+			<DataTable
+				rows={checks}
+				key={(c) => c.id}
+				name={(c) => c.name}
+				label={m.checks_title()}
+				{columns}
+				{menu}
+				muted={(c) => !c.active}
+			/>
 		</Card.Content>
 	{/if}
-	<Card.Footer>
-		<Button variant="outline" href={edit('nuovo')}>
-			<PlusIcon data-icon="inline-start" />
-			{m.checks_new()}
-		</Button>
-	</Card.Footer>
 </Card.Root>
 
 <Dialog.Root open={flagged !== null} onOpenChange={(o) => !o && (flagged = null)}>

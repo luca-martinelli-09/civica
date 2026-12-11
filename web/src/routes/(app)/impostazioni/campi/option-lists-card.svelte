@@ -1,9 +1,10 @@
 <script lang="ts">
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -43,47 +44,51 @@
 					body: { ...body, code: body.code || slug(body.name) }
 				});
 	}
+
+	type L = Schemas['OptionList'];
+	const columns: Column<L>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.fields_col_items(), cell: itemsCell }
+	];
 </script>
+
+{#snippet nameCell(list: L)}<span class="font-medium">{list.name}</span>{/snippet}
+{#snippet itemsCell(list: L)}
+	<span class="flex flex-wrap gap-1">
+		{#each list.items.filter((i) => i.active !== false) as item (item.code)}
+			<Badge variant="outline">{item.label}</Badge>
+		{/each}
+	</span>
+{/snippet}
+{#snippet menu(list: L)}
+	<RowMenu name={list.name} actions={[{ label: m.edit(), onselect: () => edit(list) }]} />
+{/snippet}
 
 <Card.Root>
 	<Card.Header>
 		<Card.Title><h2>{m.fields_lists()}</h2></Card.Title>
 		<Card.Description>{m.fields_lists_description()}</Card.Description>
+		<Card.Action>
+			<Button size="sm" variant="outline" onclick={() => edit()}>
+				<PlusIcon data-icon="inline-start" />
+				{m.fields_list_new()}
+			</Button>
+		</Card.Action>
 	</Card.Header>
 	<Card.Content>
 		{#if lists.length === 0}
 			<p class="text-sm text-muted-foreground">{m.fields_lists_empty()}</p>
 		{:else}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each lists as list (list.id)}
-					<li class="flex items-center gap-3 px-3 py-2">
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="font-medium">{list.name}</span>
-							<div class="flex flex-wrap gap-1">
-								{#each list.items.filter((i) => i.active !== false) as item (item.code)}
-									<Badge variant="outline">{item.label}</Badge>
-								{/each}
-							</div>
-						</div>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.org_edit({ name: list.name })}
-							onclick={() => edit(list)}
-						>
-							<PencilIcon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
+			<DataTable
+				rows={lists}
+				key={(l) => l.id}
+				name={(l) => l.name}
+				label={m.fields_lists()}
+				{columns}
+				{menu}
+			/>
 		{/if}
 	</Card.Content>
-	<Card.Footer>
-		<Button variant="outline" onclick={() => edit()}>
-			<PlusIcon data-icon="inline-start" />
-			{m.fields_list_new()}
-		</Button>
-	</Card.Footer>
 </Card.Root>
 
 <FormDialog bind:open title={editing ? form.name : m.fields_list_new()} onsubmit={save}>

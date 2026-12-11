@@ -1,9 +1,9 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -54,7 +54,6 @@
 				body: { year: Number(year) } satisfies Schemas['NationalInput']
 			})
 		);
-	const remove = (id: string) => act(() => api(`/holidays/${id}`, { method: 'DELETE' }));
 	async function save() {
 		await api('/holidays', {
 			method: 'POST',
@@ -73,57 +72,62 @@
 			day: 'numeric',
 			month: 'short'
 		});
-	let ask = $state<Confirmation | null>(null);
+
+	type H = Schemas['Holiday'];
+	const columns: Column<H>[] = [
+		{ label: m.holidays_col_period(), cell: periodCell, primary: true },
+		{ label: m.holidays_name(), cell: nameCell },
+		{ label: m.holidays_col_lessons(), cell: lessonsCell, end: true, has: (h) => !!h.lessons }
+	];
 </script>
+
+{#snippet periodCell(h: H)}
+	<span class="tabular-nums">
+		{h.starts_on === h.ends_on ? day(h.starts_on) : `${day(h.starts_on)} – ${day(h.ends_on)}`}
+	</span>
+{/snippet}
+{#snippet nameCell(h: H)}{h.name}{/snippet}
+{#snippet lessonsCell(h: H)}
+	{#if h.lessons}<Badge variant="secondary">{m.holidays_lessons({ count: h.lessons })}</Badge
+		>{:else}—{/if}
+{/snippet}
+{#snippet menu(h: H)}
+	<RowMenu name={h.name} remove={{ run: () => api(`/holidays/${h.id}`, { method: 'DELETE' }) }} />
+{/snippet}
 
 <PageSection title={m.holidays_title()}>
 	{#snippet description()}{m.holidays_hint()}{/snippet}
-	{#snippet action()}<Choice
+	{#snippet action()}
+		<Choice
 			class="w-fit"
 			aria-label={m.holidays_year()}
 			items={[now - 1, now, now + 1].map((y) => ({ value: String(y), label: String(y) }))}
 			bind:value={year}
-		/>{/snippet}
-	<div class="flex flex-col gap-3">
-		{#if error}<ErrorAlert message={error} />{/if}
-		{#if list.length}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each list as h (h.id)}
-					<li class="flex flex-wrap items-center gap-2 px-3 py-1.5 text-sm">
-						<span class="w-40 shrink-0 tabular-nums">
-							{h.starts_on === h.ends_on
-								? day(h.starts_on)
-								: `${day(h.starts_on)} – ${day(h.ends_on)}`}
-						</span>
-						<span class="flex-1">{h.name}</span>
-						{#if h.lessons}<Badge variant="secondary"
-								>{m.holidays_lessons({ count: h.lessons })}</Badge
-							>{/if}
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-label={m.holidays_remove({ name: h.name })}
-							onclick={() =>
-								(ask = { title: m.holidays_remove({ name: h.name }), run: () => remove(h.id) })}
-						>
-							<XIcon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="text-sm text-muted-foreground">{m.holidays_empty()}</p>
-		{/if}
-	</div>
-	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="outline" onclick={national}>{m.holidays_national({ year })}</Button>
+		/>
 		<Button
-			variant="ghost"
+			size="sm"
+			variant="outline"
 			onclick={() => ((form = { from: `${year}-12-23`, to: '', name: '' }), (open = true))}
 		>
 			<PlusIcon data-icon="inline-start" />
 			{m.holidays_new()}
 		</Button>
+	{/snippet}
+	{#if error}<ErrorAlert message={error} />{/if}
+	{#if list.length}
+		<DataTable
+			rows={list}
+			key={(h) => h.id}
+			name={(h) => h.name}
+			label={m.holidays_title()}
+			{columns}
+			{menu}
+		/>
+	{:else}
+		<p class="text-sm text-muted-foreground">{m.holidays_empty()}</p>
+	{/if}
+	<div class="flex flex-wrap items-center gap-2">
+		<Button variant="outline" onclick={national}>{m.holidays_national({ year })}</Button>
 	</div>
 </PageSection>
 
@@ -146,5 +150,3 @@
 		</div>
 	</Field.FieldGroup>
 </FormDialog>
-
-<ConfirmDialog bind:confirmation={ask} />

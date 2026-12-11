@@ -6,6 +6,8 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
@@ -149,16 +151,33 @@
 		}
 	}
 
-	async function detach(id: string) {
-		error = null;
-		try {
-			await api(`/task-files/${id}`, { method: 'DELETE' });
-			detail = await api<Schemas['TaskDetail']>(`/tasks/${detail!.id}`);
-		} catch (e) {
-			error = failed(e);
-		}
-	}
+	const detach = async (id: string) => {
+		await api(`/task-files/${id}`, { method: 'DELETE' });
+		detail = await api<Schemas['TaskDetail']>(`/tasks/${detail!.id}`);
+	};
+	const fileColumns: Column<Schemas['TaskFileInfo']>[] = [
+		{ label: m.tasks_file_col_name(), cell: fileCell, primary: true }
+	];
 </script>
+
+{#snippet fileCell(f: Schemas['TaskFileInfo'])}
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- file dell'API, non una pagina -->
+	<a
+		class="truncate underline-offset-4 hover:underline"
+		href="/api/task-files/{f.id}"
+		target="_blank"
+		rel="noopener">{f.file_name}</a
+	>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+{/snippet}
+{#snippet fileMenu(f: Schemas['TaskFileInfo'])}
+	{#if !archived}
+		<RowMenu
+			name={f.file_name}
+			remove={{ run: () => detach(f.id), label: m.tasks_file_remove({ name: f.file_name }) }}
+		/>
+	{/if}
+{/snippet}
 
 <svelte:head>
 	<title>{d?.title ?? m.tasks_new()} · {m.app_name()}</title>
@@ -274,34 +293,14 @@
 				{/if}
 			{/snippet}
 			{#if detail.files.length > 0}
-				<ul class="flex max-w-3xl flex-col gap-1 text-sm">
-					{#each detail.files as f (f.id)}
-						<li class="flex items-center gap-2">
-							<!-- eslint-disable svelte/no-navigation-without-resolve -- file dell'API, non una pagina -->
-							<a
-								class="flex-1 truncate underline-offset-4 hover:underline"
-								href="/api/task-files/{f.id}"
-								target="_blank"
-								rel="noopener">{f.file_name}</a
-							>
-							<!-- eslint-enable svelte/no-navigation-without-resolve -->
-							{#if !archived}
-								<Button
-									variant="ghost"
-									size="icon-sm"
-									aria-label={m.tasks_file_remove({ name: f.file_name })}
-									onclick={() =>
-										(ask = {
-											title: m.tasks_file_remove({ name: f.file_name }),
-											run: () => detach(f.id)
-										})}
-								>
-									<Trash2Icon />
-								</Button>
-							{/if}
-						</li>
-					{/each}
-				</ul>
+				<DataTable
+					rows={detail.files}
+					key={(f) => f.id}
+					name={(f) => f.file_name}
+					label={m.tasks_files()}
+					columns={fileColumns}
+					menu={fileMenu}
+				/>
 			{/if}
 		</PageSection>
 

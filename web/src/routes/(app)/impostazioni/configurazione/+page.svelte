@@ -4,6 +4,8 @@
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -75,7 +77,37 @@
 	const sectionsWithChanges = $derived(
 		report?.sections.filter((s) => s.added.length + s.changed.length + s.removed.length > 0) ?? []
 	);
+
+	type P = Schemas['ProfileInfo'];
+	const columns: Column<P>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.set_col_status(), cell: statusCell, end: true, has: (p) => !!p.applied_version }
+	];
 </script>
+
+{#snippet nameCell(p: P)}
+	<span class="flex flex-col">
+		<span class="font-medium">{p.name}</span>
+		<span class="text-sm text-muted-foreground">{p.description}</span>
+	</span>
+{/snippet}
+{#snippet statusCell(p: P)}
+	{#if p.applied_version}
+		<span class="flex flex-wrap gap-1">
+			<Badge variant="secondary">{m.profiles_applied({ version: p.applied_version })}</Badge>
+			{#if p.applied_version < p.version}<Badge>{m.profiles_update({ version: p.version })}</Badge
+				>{/if}
+		</span>
+	{:else}—{/if}
+{/snippet}
+{#snippet menu(p: P)}
+	<RowMenu
+		name={p.name}
+		actions={[
+			{ label: m.profiles_try({ name: p.name }), onselect: () => tryProfile(p), disabled: pending }
+		]}
+	/>
+{/snippet}
 
 <svelte:head><title>{m.config_title()} · {m.app_name()}</title></svelte:head>
 
@@ -88,29 +120,14 @@
 			<Card.Description>{m.profiles_description()}</Card.Description>
 		</Card.Header>
 		<Card.Content>
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each data.profiles as p (p.code)}
-					<li class="flex flex-wrap items-center gap-3 px-3 py-2">
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="font-medium">{p.name}</span>
-							<span class="text-sm text-muted-foreground">{p.description}</span>
-							{#if p.applied_version}
-								<div class="flex gap-1">
-									<Badge variant="secondary">
-										{m.profiles_applied({ version: p.applied_version })}
-									</Badge>
-									{#if p.applied_version < p.version}
-										<Badge>{m.profiles_update({ version: p.version })}</Badge>
-									{/if}
-								</div>
-							{/if}
-						</div>
-						<Button variant="outline" size="sm" disabled={pending} onclick={() => tryProfile(p)}>
-							{m.profiles_try({ name: p.name })}
-						</Button>
-					</li>
-				{/each}
-			</ul>
+			<DataTable
+				rows={data.profiles}
+				key={(p) => p.code}
+				name={(p) => p.name}
+				label={m.profiles_title()}
+				{columns}
+				{menu}
+			/>
 		</Card.Content>
 	</Card.Root>
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -54,40 +55,36 @@
 		type = { code: '', name: '' };
 		typeOpen = true;
 	}
+
+	type U = Schemas['Unit'];
+	const columns: Column<U>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.org_unit_type(), cell: typeCell, has: (u) => !!typeName(u.unit_type_id) },
+		{ label: m.org_unit_entity(), cell: entityCell }
+	];
 </script>
+
+{#snippet nameCell(u: U)}
+	<span class="flex flex-wrap items-center gap-1">
+		<span class="font-medium">{u.name}</span>
+		{#if !u.active}<Badge variant="outline">{m.org_inactive()}</Badge>{/if}
+	</span>
+{/snippet}
+{#snippet typeCell(u: U)}
+	{#if typeName(u.unit_type_id)}<Badge variant="secondary">{typeName(u.unit_type_id)}</Badge
+		>{:else}—{/if}
+{/snippet}
+{#snippet entityCell(u: U)}{entityName(u.legal_entity_id)}{/snippet}
+{#snippet menu(u: U)}
+	<RowMenu name={u.name} actions={[{ label: m.edit(), onselect: () => edit(u) }]} />
+{/snippet}
 
 <PageSection title={term(page.data.terms ?? [], 'section', { plural: true })}>
 	{#snippet description()}{m.org_units_description()}{/snippet}
-	{#if structure.units.length === 0}
-		<p class="text-sm text-muted-foreground">{m.org_units_empty()}</p>
-	{:else}
-		<ul class="flex flex-col divide-y rounded-md border">
-			{#each structure.units as unit (unit.id)}
-				<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!unit.active}>
-					<div class="flex min-w-0 flex-1 flex-col gap-1">
-						<span class="truncate font-medium">{unit.name}</span>
-						<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-							{#if typeName(unit.unit_type_id)}
-								<Badge variant="secondary">{typeName(unit.unit_type_id)}</Badge>
-							{/if}
-							{#if !unit.active}<Badge variant="outline">{m.org_inactive()}</Badge>{/if}
-							<span>{entityName(unit.legal_entity_id)}</span>
-						</div>
-					</div>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m.org_edit({ name: unit.name })}
-						onclick={() => edit(unit)}
-					>
-						<PencilIcon />
-					</Button>
-				</li>
-			{/each}
-		</ul>
-	{/if}
-	<div class="flex flex-wrap items-center gap-2">
+	{#snippet action()}
+		<Button variant="ghost" size="sm" onclick={newType}>{m.org_unit_type_new()}</Button>
 		<Button
+			size="sm"
 			variant="outline"
 			disabled={structure.legal_entities.length === 0}
 			onclick={() => edit()}
@@ -95,11 +92,23 @@
 			<PlusIcon data-icon="inline-start" />
 			{m.org_unit_new()}
 		</Button>
-		<Button variant="ghost" onclick={newType}>{m.org_unit_type_new()}</Button>
-		{#if structure.legal_entities.length === 0}
-			<p class="w-full text-sm text-muted-foreground">{m.org_units_need_entity()}</p>
-		{/if}
-	</div>
+	{/snippet}
+	{#if structure.units.length === 0}
+		<p class="text-sm text-muted-foreground">{m.org_units_empty()}</p>
+	{:else}
+		<DataTable
+			rows={structure.units}
+			key={(u) => u.id}
+			name={(u) => u.name}
+			label={term(page.data.terms ?? [], 'section', { plural: true })}
+			muted={(u) => !u.active}
+			{columns}
+			{menu}
+		/>
+	{/if}
+	{#if structure.legal_entities.length === 0}
+		<p class="text-sm text-muted-foreground">{m.org_units_need_entity()}</p>
+	{/if}
 </PageSection>
 
 <FormDialog bind:open title={editing ? form.name : m.org_unit_new()} onsubmit={save}>

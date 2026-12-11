@@ -3,10 +3,10 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
-	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
@@ -14,14 +14,7 @@
 	/** I tariffari degli spazi: più tariffe a scelta per chi prenota, come i biglietti di un museo. */
 	let { data }: PageProps = $props();
 
-	// conferma nella finestra: l'errore resta lì, la finestra si chiude solo a cosa fatta
-	let removing = $state<Schemas['PriceList'] | null>(null);
-	let removeOpen = $state(false);
-	function remove(x: Schemas['PriceList']) {
-		removing = x;
-		removeOpen = true;
-	}
-	const confirmRemove = () => api(`/price-lists/${removing!.id}`, { method: 'DELETE' });
+	const remove = (x: Schemas['PriceList']) => api(`/price-lists/${x.id}`, { method: 'DELETE' });
 	const who = (c: unknown) => {
 		const x = c as { field?: string; value?: unknown } | null;
 		if (!x) return null;
@@ -32,7 +25,37 @@
 			return data.offers.find((o) => o.code === x.value)?.name ?? String(x.value);
 		return m.price_list_who_other();
 	};
+	const columns: Column<Schemas['PriceList']>[] = [
+		{ label: m.price_list_col_name(), cell: nameCell, primary: true },
+		{ label: m.price_list_col_items(), cell: itemsCell },
+		{ label: m.price_list_col_spaces(), cell: spacesCell, right: true }
+	];
 </script>
+
+{#snippet nameCell(l: Schemas['PriceList'])}<span class="font-medium">{l.name}</span>{/snippet}
+{#snippet itemsCell(l: Schemas['PriceList'])}
+	<ul class="flex flex-col gap-1">
+		{#each l.items as i (i.code)}
+			<li class="flex flex-wrap items-center gap-2">
+				<span>
+					{i.label}{i.capacity ? ` · ${m.price_list_capacity_n({ count: i.capacity })}` : ''}
+				</span>
+				{#if who(i.condition)}<Badge variant="outline">{who(i.condition)}</Badge>{/if}
+				<span class="tabular-nums">{money(i.amount_cents)}</span>
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+{#snippet spacesCell(l: Schemas['PriceList'])}{l.spaces}{/snippet}
+{#snippet menu(l: Schemas['PriceList'])}
+	<RowMenu
+		name={l.name}
+		actions={[
+			{ label: m.edit(), href: resolve('/(app)/prenotazioni/tariffari/[id]', { id: l.id }) }
+		]}
+		remove={l.spaces > 0 ? undefined : { run: () => remove(l), label: m.widget_remove() }}
+	/>
+{/snippet}
 
 <svelte:head><title>{m.price_list_title()} · {m.app_name()}</title></svelte:head>
 
@@ -44,51 +67,14 @@
 </PageHeader>
 
 {#if data.lists.length === 0}
-	<Card.Root>
-		<Card.Content><p class="text-sm text-muted-foreground">{m.price_list_none()}</p></Card.Content>
-	</Card.Root>
+	<p class="text-sm text-muted-foreground">{m.price_list_none()}</p>
 {:else}
-	<div class="grid gap-4 md:grid-cols-2">
-		{#each data.lists as l (l.id)}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title><h2>{l.name}</h2></Card.Title>
-					<Card.Description>{m.price_list_used({ count: l.spaces })}</Card.Description>
-				</Card.Header>
-				<Card.Content>
-					<ul class="flex flex-col divide-y text-sm">
-						{#each l.items as i (i.code)}
-							<li class="flex flex-wrap items-center gap-2 py-1.5">
-								<span class="flex-1">
-									{i.label}{i.capacity
-										? ` · ${m.price_list_capacity_n({ count: i.capacity })}`
-										: ''}
-								</span>
-								{#if who(i.condition)}<Badge variant="outline">{who(i.condition)}</Badge>{/if}
-								<span class="tabular-nums">{money(i.amount_cents)}</span>
-							</li>
-						{/each}
-					</ul>
-				</Card.Content>
-				<Card.Footer class="flex gap-2">
-					<Button
-						variant="outline"
-						size="sm"
-						href={resolve('/(app)/prenotazioni/tariffari/[id]', { id: l.id })}>{m.edit()}</Button
-					>
-					<Button variant="ghost" size="sm" disabled={l.spaces > 0} onclick={() => remove(l)}>
-						{m.widget_remove()}
-					</Button>
-				</Card.Footer>
-			</Card.Root>
-		{/each}
-	</div>
+	<DataTable
+		rows={data.lists}
+		key={(l) => l.id}
+		name={(l) => l.name}
+		label={m.price_list_title()}
+		{columns}
+		{menu}
+	/>
 {/if}
-
-<FormDialog
-	bind:open={removeOpen}
-	title={removing ? m.price_list_remove_confirm({ name: removing.name }) : ''}
-	submitLabel={m.widget_remove()}
-	destructive
-	onsubmit={confirmRemove}
-/>

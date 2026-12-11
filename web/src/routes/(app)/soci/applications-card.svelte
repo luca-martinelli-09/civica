@@ -5,6 +5,8 @@
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import AdmitteeFields from '#lib/components/membership/admittee-fields.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -84,43 +86,49 @@
 		reject: m.apps_reject_title,
 		pay: m.apps_pay_title
 	};
+	const columns: Column<Schemas['Application']>[] = [
+		{ label: m.apps_col_applicant(), cell: nameCell, primary: true },
+		{ label: m.members_type(), cell: typeCell, has: (a) => !!a.type_name },
+		{ label: m.members_category(), cell: categoryCell, from: 'lg' },
+		{ label: m.apps_col_submitted(), cell: submittedCell, from: 'lg' }
+	];
 </script>
 
+{#snippet nameCell(a: Schemas['Application'])}<span class="font-medium">{name(a)}</span>{/snippet}
+{#snippet typeCell(a: Schemas['Application'])}{a.type_name ?? ''}{/snippet}
+{#snippet categoryCell(a: Schemas['Application'])}
+	{categoryName(types, a.category, a.membership_type_id)}
+{/snippet}
+{#snippet submittedCell(a: Schemas['Application'])}{date(a.submitted_at)}{/snippet}
+{#snippet menu(a: Schemas['Application'])}
+	<RowMenu
+		name={name(a)}
+		actions={[
+			a.admission_mode === 'on_payment_with_ratification'
+				? { label: m.apps_paid(), onselect: () => open(a, 'pay') }
+				: { label: m.apps_approve(), onselect: () => open(a, 'approve') },
+			{ label: m.apps_reject(), onselect: () => open(a, 'reject') }
+		]}
+	/>
+{/snippet}
+
 <PageSection title={m.apps_title()}>
-	{#if applications.length > 0}
-		<div>
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each applications as a (a.id)}
-					<li class="flex flex-wrap items-center gap-3 px-3 py-2">
-						<div class="flex min-w-0 flex-1 flex-col">
-							<span class="font-medium">{name(a)}</span>
-							<span class="text-xs text-muted-foreground">
-								{a.type_name ?? ''} · {categoryName(types, a.category, a.membership_type_id)} · {m.apps_submitted(
-									{
-										date: date(a.submitted_at)
-									}
-								)}
-							</span>
-						</div>
-						{#if a.admission_mode === 'on_payment_with_ratification'}
-							<Button size="sm" onclick={() => open(a, 'pay')}>{m.apps_paid()}</Button>
-						{:else}
-							<Button size="sm" onclick={() => open(a, 'approve')}>{m.apps_approve()}</Button>
-						{/if}
-						<Button size="sm" variant="ghost" onclick={() => open(a, 'reject')}>
-							{m.apps_reject()}
-						</Button>
-					</li>
-				{/each}
-			</ul>
-		</div>
-	{/if}
-	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="outline" onclick={create} disabled={types.length === 0}>
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={create} disabled={types.length === 0}>
 			<PlusIcon data-icon="inline-start" />
 			{m.apps_new()}
 		</Button>
-	</div>
+	{/snippet}
+	{#if applications.length > 0}
+		<DataTable
+			rows={applications}
+			key={(a) => a.id}
+			{name}
+			label={m.apps_title()}
+			{columns}
+			{menu}
+		/>
+	{/if}
 </PageSection>
 
 <FormDialog bind:open={creating} title={m.apps_new()} onsubmit={submit}>

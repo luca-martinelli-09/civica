@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -55,47 +56,48 @@
 			? api(`/document-types/${editing}`, { method: 'PUT', body })
 			: api('/document-types', { method: 'POST', body });
 	}
+
+	type T = Schemas['DocumentType'];
+	const columns: Column<T>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.doctypes_col_reminders(), cell: remindersCell, has: (t) => t.has_expiry },
+		{ label: m.field_privacy(), cell: privacyCell, has: (t) => t.privacy_class === 'special' }
+	];
 </script>
+
+{#snippet nameCell(t: T)}<span class="font-medium">{t.name}</span>{/snippet}
+{#snippet remindersCell(t: T)}{t.has_expiry
+		? m.doctypes_reminders({ days: t.reminder_days.join(', ') })
+		: '—'}{/snippet}
+{#snippet privacyCell(t: T)}
+	{#if t.privacy_class === 'special'}<Badge variant="outline">{m.privacy_special()}</Badge
+		>{:else}{m.privacy_common()}{/if}
+{/snippet}
+{#snippet menu(t: T)}
+	<RowMenu name={t.name} actions={[{ label: m.edit(), onselect: () => edit(t) }]} />
+{/snippet}
 
 <PageSection title={m.doctypes_title()}>
 	{#snippet description()}{m.doctypes_description()}{/snippet}
-	{#if types.length === 0}
-		<p class="text-sm text-muted-foreground">{m.doctypes_empty()}</p>
-	{:else}
-		<ul class="flex flex-col divide-y rounded-md border">
-			{#each types as t (t.id)}
-				<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!t.active}>
-					<div class="flex min-w-0 flex-1 flex-col gap-1">
-						<span class="font-medium">{t.name}</span>
-						<div class="flex flex-wrap gap-1">
-							{#if t.has_expiry}
-								<Badge variant="outline">
-									{m.doctypes_reminders({ days: t.reminder_days.join(', ') })}
-								</Badge>
-							{/if}
-							{#if t.privacy_class === 'special'}<Badge variant="outline"
-									>{m.privacy_special()}</Badge
-								>{/if}
-						</div>
-					</div>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m.org_edit({ name: t.name })}
-						onclick={() => edit(t)}
-					>
-						<PencilIcon />
-					</Button>
-				</li>
-			{/each}
-		</ul>
-	{/if}
-	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="outline" onclick={() => edit()}>
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
 			{m.doctypes_new()}
 		</Button>
-	</div>
+	{/snippet}
+	{#if types.length === 0}
+		<p class="text-sm text-muted-foreground">{m.doctypes_empty()}</p>
+	{:else}
+		<DataTable
+			rows={types}
+			key={(t) => t.id}
+			name={(t) => t.name}
+			label={m.doctypes_title()}
+			muted={(t) => !t.active}
+			{columns}
+			{menu}
+		/>
+	{/if}
 </PageSection>
 
 <FormDialog bind:open title={editing ? form.name : m.doctypes_new()} onsubmit={save}>

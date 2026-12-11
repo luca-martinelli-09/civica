@@ -5,6 +5,9 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import { resolve } from '$app/paths';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -24,14 +27,37 @@
 			method: 'PUT',
 			body: { addon_offer_ids: picked } satisfies Schemas['AddonsInput']
 		});
+	const remove = (id: string) =>
+		api(`/offers/${offer}/addons`, {
+			method: 'PUT',
+			body: {
+				addon_offer_ids: addons.map((a) => a.offer_id).filter((x) => x !== id)
+			} satisfies Schemas['AddonsInput']
+		});
+	const columns: Column<Schemas['Addon']>[] = [
+		{ label: m.addons_col_offer(), cell: nameCell, primary: true }
+	];
 </script>
 
+{#snippet nameCell(a: Schemas['Addon'])}
+	<a
+		class="font-medium underline-offset-4 hover:underline"
+		href={resolve('/(app)/offerte/[id]', { id: a.offer_id })}>{a.name}</a
+	>
+{/snippet}
+{#snippet menu(a: Schemas['Addon'])}
+	<RowMenu
+		name={a.name}
+		actions={[{ label: m.ledger_open(), href: resolve('/(app)/offerte/[id]', { id: a.offer_id }) }]}
+		remove={{ run: () => remove(a.offer_id), label: m.addons_remove(), hint: m.addons_remove_hint() }}
+	/>
+{/snippet}
+
 <PageSection title={m.addons_title()}>
-	{#snippet description()}{addons.length
-			? addons.map((a) => a.name).join(' · ')
-			: m.addons_empty()}{/snippet}
-	<div class="flex flex-wrap items-center gap-2">
+	{#snippet description()}{addons.length ? m.addons_description() : m.addons_empty()}{/snippet}
+	{#snippet action()}
 		<Button
+			size="sm"
 			variant="outline"
 			disabled={others.length === 0}
 			onclick={() => ((picked = addons.map((a) => a.offer_id)), (open = true))}
@@ -39,7 +65,17 @@
 			<PencilIcon data-icon="inline-start" />
 			{m.addons_edit()}
 		</Button>
-	</div>
+	{/snippet}
+	{#if addons.length}
+		<DataTable
+			rows={addons}
+			key={(a) => a.offer_id}
+			name={(a) => a.name}
+			label={m.addons_title()}
+			{columns}
+			{menu}
+		/>
+	{/if}
 </PageSection>
 
 <FormDialog bind:open title={m.addons_title()} onsubmit={save}>

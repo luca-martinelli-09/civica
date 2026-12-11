@@ -5,7 +5,8 @@
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -65,29 +66,53 @@
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
+	const ratifyColumns: Column<Schemas['Member']>[] = [
+		{ label: m.council_col_number(), cell: ratifyNumber, from: 'lg' },
+		{ label: m.members_person(), cell: ratifyName, primary: true },
+		{ label: m.council_col_admitted(), cell: ratifyAdmitted }
+	];
+	const comingColumns: Column<Schemas['ComingOfAge']>[] = [
+		{ label: m.members_person(), cell: comingName, primary: true },
+		{ label: m.council_col_birth(), cell: comingBirth },
+		{ label: m.members_category(), cell: comingCategory, from: 'lg' }
+	];
 </script>
+
+{#snippet ratifyNumber(s: Schemas['Member'])}{s.member_number}{/snippet}
+{#snippet ratifyName(s: Schemas['Member'])}{s.last_name} {s.first_name}{/snippet}
+{#snippet ratifyAdmitted(s: Schemas['Member'])}{date(s.admitted_on)}{/snippet}
+{#snippet comingName(c: Schemas['ComingOfAge'])}
+	<button type="button" class="text-left hover:underline" onclick={() => onopen(c.membership_id)}>
+		{c.member_number} · {c.last_name}
+		{c.first_name}
+	</button>
+{/snippet}
+{#snippet comingBirth(c: Schemas['ComingOfAge'])}{date(c.birth_date)}{/snippet}
+{#snippet comingCategory(c: Schemas['ComingOfAge'])}{categoryName(types, c.category)}{/snippet}
+{#snippet comingMenu(c: Schemas['ComingOfAge'])}
+	<RowMenu
+		name={`${c.last_name} ${c.first_name}`}
+		actions={[
+			{
+				label: m.coming_change({ category: categoryName(types, c.proposed_category) }),
+				onselect: () => promote(c)
+			}
+		]}
+	/>
+{/snippet}
 
 {#if toRatify.length > 0}
 	<PageSection title={m.ratify_title()}>
 		{#snippet description()}{m.ratify_description()}{/snippet}
 		<div class="flex flex-col gap-3">
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each toRatify as s (s.id)}
-					<li class="flex items-center gap-3 px-3 py-2">
-						<Checkbox
-							id="ratify-{s.id}"
-							checked={selected.includes(s.id)}
-							onCheckedChange={(v) =>
-								(selected = v ? [...selected, s.id] : selected.filter((x) => x !== s.id))}
-						/>
-						<label for="ratify-{s.id}" class="flex-1 text-sm">
-							{s.member_number} · {s.last_name}
-							{s.first_name}
-							<span class="text-muted-foreground">· {date(s.admitted_on)}</span>
-						</label>
-					</li>
-				{/each}
-			</ul>
+			<DataTable
+				rows={toRatify}
+				key={(s) => s.id}
+				name={(s) => `${s.last_name} ${s.first_name}`}
+				label={m.ratify_title()}
+				columns={ratifyColumns}
+				bind:selected
+			/>
 			<div class="grid gap-3 sm:grid-cols-2">
 				<Field.Field>
 					<Field.FieldLabel for="ratify-ref">{m.apps_ref()}</Field.FieldLabel>
@@ -136,26 +161,14 @@
 		{#snippet description()}{m.coming_description()}{/snippet}
 		<div class="flex flex-col gap-3">
 			{#if error}<ErrorAlert message={error} />{/if}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each comingOfAge as c (c.membership_id)}
-					<li class="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
-						<button
-							type="button"
-							class="flex-1 text-left hover:underline"
-							onclick={() => onopen(c.membership_id)}
-						>
-							{c.member_number} · {c.last_name}
-							{c.first_name}
-							<span class="text-muted-foreground"
-								>· {date(c.birth_date)} · {categoryName(types, c.category)}</span
-							>
-						</button>
-						<Button size="sm" variant="outline" onclick={() => promote(c)}>
-							{m.coming_change({ category: categoryName(types, c.proposed_category) })}
-						</Button>
-					</li>
-				{/each}
-			</ul>
+			<DataTable
+				rows={comingOfAge}
+				key={(c) => c.membership_id}
+				name={(c) => `${c.last_name} ${c.first_name}`}
+				label={m.coming_title()}
+				columns={comingColumns}
+				menu={comingMenu}
+			/>
 		</div>
 	</PageSection>
 {/if}

@@ -1,7 +1,8 @@
 <script lang="ts">
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -44,7 +45,27 @@
 						required: form.required
 					} satisfies Schemas['ConsentKindInput']
 				});
+
+	type K = Schemas['ConsentKind'];
+	const columns: Column<K>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.set_col_status(), cell: statusCell, has: (k) => k.required || k.archived }
+	];
 </script>
+
+{#snippet nameCell(k: K)}<span class="font-medium">{kindName(kinds, k.code)}</span>{/snippet}
+{#snippet statusCell(k: K)}
+	<span class="flex flex-wrap gap-1">
+		{#if k.required}<Badge variant="secondary">{m.consent_kinds_required()}</Badge>{/if}
+		{#if k.archived}<Badge variant="outline">{m.consent_kinds_archived()}</Badge>{/if}
+	</span>
+{/snippet}
+{#snippet menu(k: K)}
+	<RowMenu
+		name={kindName(kinds, k.code)}
+		actions={[{ label: m.edit(), onselect: () => edit(k) }]}
+	/>
+{/snippet}
 
 <Card.Root>
 	<Card.Header>
@@ -57,23 +78,15 @@
 		</Card.Action>
 	</Card.Header>
 	<Card.Content>
-		<ul class="flex flex-col divide-y rounded-md border">
-			{#each kinds as k (k.code)}
-				<li class={['flex flex-wrap items-center gap-3 px-3 py-2', k.archived && 'opacity-60']}>
-					<span class="flex-1 font-medium">{kindName(kinds, k.code)}</span>
-					{#if k.required}<Badge variant="secondary">{m.consent_kinds_required()}</Badge>{/if}
-					{#if k.archived}<Badge variant="outline">{m.consent_kinds_archived()}</Badge>{/if}
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m.consent_kinds_edit({ name: kindName(kinds, k.code) })}
-						onclick={() => edit(k)}
-					>
-						<PencilIcon />
-					</Button>
-				</li>
-			{/each}
-		</ul>
+		<DataTable
+			rows={kinds}
+			key={(k) => k.code}
+			name={(k) => kindName(kinds, k.code)}
+			label={m.consent_kinds_title()}
+			{columns}
+			{menu}
+			muted={(k) => k.archived}
+		/>
 	</Card.Content>
 </Card.Root>
 

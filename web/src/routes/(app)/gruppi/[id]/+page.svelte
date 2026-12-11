@@ -5,6 +5,8 @@
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -62,12 +64,57 @@
 		});
 	const name = (g: Schemas['GroupMember']) => `${g.first_name} ${g.last_name}`;
 
+	const columns: Column<Schemas['GroupMember']>[] = [
+		{ label: m.members_person(), cell: personCell, primary: true },
+		{
+			label: m.groups_position(),
+			cell: positionCell,
+			has: (g) => !!(g.position_label ?? g.position)
+		},
+		{ label: m.groups_from(), cell: fromCell, from: 'lg' },
+		{ label: m.groups_col_to(), cell: toCell, from: 'lg', has: (g) => !!g.valid_to }
+	];
+	const startChange = (g: Schemas['GroupMember']) => {
+		target = g;
+		move = { group: data.group.id, position: g.position ?? '', on: today() };
+		changing = true;
+	};
+
 	function toggleHistory(on: boolean) {
 		const url = resolve('/(app)/gruppi/[id]', { id: data.group.id });
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
 		goto(on ? `${url}?storico=1` : url, { reset: false });
 	}
 </script>
+
+{#snippet personCell(g: Schemas['GroupMember'])}
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
+	<a
+		class="font-medium hover:underline"
+		href={`${resolve('/(app)/persone/[id]', { id: g.person_id })}?sezione=attivita`}
+	>
+		{g.last_name}
+		{g.first_name}
+	</a>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+{/snippet}
+{#snippet positionCell(g: Schemas['GroupMember'])}{g.position_label ?? g.position ?? ''}{/snippet}
+{#snippet fromCell(g: Schemas['GroupMember'])}{date(g.valid_from)}{/snippet}
+{#snippet toCell(g: Schemas['GroupMember'])}{g.valid_to ? date(g.valid_to) : ''}{/snippet}
+{#snippet menu(g: Schemas['GroupMember'])}
+	{#if !g.valid_to}
+		<RowMenu
+			name={name(g)}
+			actions={[
+				{ label: m.groups_change(), onselect: () => startChange(g) },
+				{
+					label: m.groups_leave(),
+					onselect: () => ((target = g), (lastDay = today()), (leaving = true))
+				}
+			]}
+		/>
+	{/if}
+{/snippet}
 
 <svelte:head><title>{data.group.name} · {m.groups_title()} · {m.app_name()}</title></svelte:head>
 
@@ -91,61 +138,30 @@
 				>{m.groups_history()}</Field.FieldLabel
 			>
 		</Field.Field>
+		<Card.Action>
+			<Button
+				size="sm"
+				variant="outline"
+				onclick={() => ((person = null), (join = { position: '', from: today() }), (adding = true))}
+			>
+				<PlusIcon data-icon="inline-start" />
+				{m.groups_add()}
+			</Button>
+		</Card.Action>
 	</Card.Header>
 	{#if data.members.length > 0}
 		<Card.Content>
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each data.members as g (g.id)}
-					<li class="flex flex-wrap items-center gap-3 px-3 py-2" class:opacity-60={g.valid_to}>
-						<div class="flex min-w-0 flex-1 flex-col">
-							<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
-							<a
-								class="font-medium hover:underline"
-								href={`${resolve('/(app)/persone/[id]', { id: g.person_id })}?sezione=attivita`}
-							>
-								{g.last_name}
-								{g.first_name}
-							</a>
-							<span class="text-xs text-muted-foreground">
-								{g.position_label ?? g.position ?? ''}
-								{g.valid_to
-									? `${m.groups_since({ date: date(g.valid_from) })} ${m.groups_to({ date: date(g.valid_to) })}`
-									: m.groups_since({ date: date(g.valid_from) })}
-							</span>
-						</div>
-						{#if !g.valid_to}
-							<Button
-								size="sm"
-								variant="outline"
-								onclick={() => {
-									target = g;
-									move = { group: data.group.id, position: g.position ?? '', on: today() };
-									changing = true;
-								}}
-							>
-								{m.groups_change()}
-							</Button>
-							<Button
-								size="sm"
-								variant="ghost"
-								onclick={() => ((target = g), (lastDay = today()), (leaving = true))}
-							>
-								{m.groups_leave()}
-							</Button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
+			<DataTable
+				rows={data.members}
+				key={(g) => g.id}
+				{name}
+				label={m.groups_members()}
+				{columns}
+				{menu}
+				muted={(g) => !!g.valid_to}
+			/>
 		</Card.Content>
 	{/if}
-	<Card.Footer>
-		<Button
-			onclick={() => ((person = null), (join = { position: '', from: today() }), (adding = true))}
-		>
-			<PlusIcon data-icon="inline-start" />
-			{m.groups_add()}
-		</Button>
-	</Card.Footer>
 </Card.Root>
 
 <FormDialog bind:open={adding} title={m.groups_add()} onsubmit={add}>

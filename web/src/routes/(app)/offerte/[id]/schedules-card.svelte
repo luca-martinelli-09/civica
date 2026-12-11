@@ -1,9 +1,9 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import XIcon from '@lucide/svelte/icons/x';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -94,39 +94,53 @@
 				body: {} satisfies Schemas['GenerateInput']
 			});
 		});
-	const remove = (id: string) => run(() => api(`/offer-schedules/${id}`, { method: 'DELETE' }));
+	const remove = (id: string) => api(`/offer-schedules/${id}`, { method: 'DELETE' });
 	const skippedAt = (iso: string) =>
 		new Date(iso).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
-	let ask = $state<Confirmation | null>(null);
+	const columns: Column<Schemas['Schedule']>[] = [
+		{ label: m.schedules_col_when(), cell: whenCell, primary: true },
+		{ label: m.schedules_space(), cell: spaceCell, has: (s) => !!s.space_name },
+		{ label: m.schedules_staff(), cell: staffCell, from: 'lg', has: (s) => !!s.staff_name }
+	];
 </script>
+
+{#snippet whenCell(s: Schemas['Schedule'])}<span class="font-medium">{describe(s)}</span>{/snippet}
+{#snippet spaceCell(s: Schemas['Schedule'])}{s.space_name ?? '—'}{/snippet}
+{#snippet staffCell(s: Schemas['Schedule'])}{s.staff_name ?? '—'}{/snippet}
+{#snippet menu(s: Schemas['Schedule'])}
+	<RowMenu
+		name={describe(s)}
+		remove={{
+			run: () => remove(s.id),
+			label: m.schedules_remove_label(),
+			hint: m.schedules_remove()
+		}}
+	/>
+{/snippet}
 
 <PageSection title={m.schedules_title()}>
 	{#snippet description()}{m.schedules_description()}{/snippet}
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={add}>
+			<PlusIcon data-icon="inline-start" />
+			{m.schedules_new()}
+		</Button>
+		<Button size="sm" variant="ghost" disabled={busy || schedules.length === 0} onclick={generate}>
+			{m.schedules_generate()}
+		</Button>
+	{/snippet}
 	<div class="flex flex-col gap-3">
 		{#if schedules.length === 0}
 			<p class="text-sm text-muted-foreground">{m.schedules_empty()}</p>
 		{:else}
-			<ul class="flex flex-col divide-y rounded-md border text-sm">
-				{#each schedules as s (s.id)}
-					<li class="flex items-center gap-2 px-3 py-2">
-						<span class="flex flex-1 flex-col gap-0.5">
-							<span class="font-medium">{describe(s)}</span>
-							<span class="text-xs text-muted-foreground">
-								{[s.space_name, s.staff_name].filter(Boolean).join(' · ')}
-							</span>
-						</span>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.schedules_remove()}
-							disabled={busy}
-							onclick={() => (ask = { title: m.schedules_remove(), run: () => remove(s.id) })}
-						>
-							<XIcon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
+			<DataTable
+				rows={schedules}
+				key={(s) => s.id}
+				name={describe}
+				label={m.schedules_title()}
+				{columns}
+				{menu}
+			/>
 		{/if}
 		{#if outcome}
 			<p class="text-sm">{m.schedules_generated({ count: outcome.created })}</p>
@@ -144,15 +158,6 @@
 			{/if}
 		{/if}
 		{#if error}<ErrorAlert message={error} />{/if}
-	</div>
-	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="outline" onclick={add}>
-			<PlusIcon data-icon="inline-start" />
-			{m.schedules_new()}
-		</Button>
-		<Button variant="ghost" disabled={busy || schedules.length === 0} onclick={generate}>
-			{m.schedules_generate()}
-		</Button>
 	</div>
 </PageSection>
 
@@ -202,5 +207,3 @@
 		<PersonPicker id="schedule-staff" label={m.schedules_staff()} bind:person={staff} />
 	</Field.FieldGroup>
 </FormDialog>
-
-<ConfirmDialog bind:confirmation={ask} />

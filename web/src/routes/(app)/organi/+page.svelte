@@ -4,6 +4,8 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -82,7 +84,50 @@
 			method: 'POST',
 			body: { ended_on: end.on, end_reason: end.reason || null } satisfies Schemas['OfficeEnd']
 		});
+	const officeColumns: Column<Schemas['Office']>[] = [
+		{ label: m.gov_person(), cell: officePerson, primary: true },
+		{ label: m.gov_role(), cell: officeRole },
+		{ label: m.gov_from(), cell: officeFrom, from: 'lg' },
+		{ label: m.gov_term_ends(), cell: officeUntil, from: 'lg', has: (o) => !!o.term_ends_on },
+		{
+			label: m.gov_compensation(),
+			cell: officePay,
+			from: 'xl',
+			right: true,
+			has: (o) => o.compensation_cents != null
+		},
+		{ label: m.gov_appointed_by(), cell: officeBy, from: 'xl', has: (o) => !!o.appointed_by }
+	];
 </script>
+
+{#snippet officePerson(o: Schemas['Office'])}
+	<a
+		class="font-medium underline-offset-2 hover:underline"
+		href={resolve('/(app)/persone/[id]', { id: o.person_id })}>{o.person_name}</a
+	>
+{/snippet}
+{#snippet officeRole(o: Schemas['Office'])}{o.role_label}{/snippet}
+{#snippet officeFrom(o: Schemas['Office'])}{day(o.starts_on)}{/snippet}
+{#snippet officeUntil(o: Schemas['Office'])}{o.term_ends_on ? day(o.term_ends_on) : ''}{/snippet}
+{#snippet officePay(o: Schemas['Office'])}
+	{o.compensation_cents ? money(o.compensation_cents) : m.transparency_office_free()}
+{/snippet}
+{#snippet officeBy(o: Schemas['Office'])}{o.appointed_by ?? ''}{/snippet}
+{#snippet officeMenu(o: Schemas['Office'])}
+	<RowMenu
+		name={o.person_name}
+		actions={[
+			{
+				label: m.gov_end_office(),
+				onselect: () => (
+					(ending = o),
+					(end = { on: new Date().toLocaleDateString('sv'), reason: '' }),
+					(endOpen = true)
+				)
+			}
+		]}
+	/>
+{/snippet}
 
 <svelte:head><title>{m.gov_title()} · {m.app_name()}</title></svelte:head>
 
@@ -148,41 +193,14 @@
 				{#if b.offices.length === 0}
 					<p class="text-sm text-muted-foreground">{m.gov_no_offices()}</p>
 				{:else}
-					<ul class="flex flex-col divide-y text-sm">
-						{#each b.offices as o (o.id)}
-							<li class="flex flex-wrap items-center gap-2 py-2 first:pt-0 last:pb-0">
-								<span class="flex flex-1 flex-col">
-									<a
-										class="font-medium underline-offset-2 hover:underline"
-										href={resolve('/(app)/persone/[id]', { id: o.person_id })}>{o.person_name}</a
-									>
-									<span class="text-muted-foreground">
-										{o.role_label} · {m.gov_since({ date: day(o.starts_on) })}
-										{o.term_ends_on ? ` · ${m.gov_term_until({ date: day(o.term_ends_on) })}` : ''}
-										{o.compensation_cents != null
-											? ` · ${o.compensation_cents ? money(o.compensation_cents) : m.transparency_office_free()}`
-											: ''}
-									</span>
-									{#if o.appointed_by}
-										<span class="text-xs text-muted-foreground"
-											>{m.gov_appointed_by_line({ by: o.appointed_by })}</span
-										>
-									{/if}
-								</span>
-								<Button
-									size="sm"
-									variant="ghost"
-									onclick={() => (
-										(ending = o),
-										(end = { on: new Date().toLocaleDateString('sv'), reason: '' }),
-										(endOpen = true)
-									)}
-								>
-									{m.gov_end_office()}
-								</Button>
-							</li>
-						{/each}
-					</ul>
+					<DataTable
+						rows={b.offices}
+						key={(o) => o.id}
+						name={(o) => o.person_name}
+						label={b.name}
+						columns={officeColumns}
+						menu={officeMenu}
+					/>
 				{/if}
 				{#if b.past_offices.length}
 					<details class="mt-4 text-sm">

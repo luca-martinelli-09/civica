@@ -2,11 +2,11 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -48,87 +48,99 @@
 	const put = (list: Schemas['OfferPrice'][]) =>
 		api(`/offers/${offer}/prices`, { method: 'PUT', body: list });
 
-	async function remove(i: number) {
+	const remove = (code: string) => put(prices.filter((p) => p.code !== code));
+
+	// la copia ha un codice nuovo, libero nel listino
+	async function duplicate(p: Schemas['OfferPrice']) {
 		error = null;
+		let n = 2;
+		while (prices.some((x) => x.code === `${p.code}-${n}`)) n++;
 		try {
-			await put(prices.filter((_, j) => j !== i));
+			await put([...prices, { ...p, code: `${p.code}-${n}`, label: m.prices_copy_label({ name: p.label }) }]);
 			await invalidateAll();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
+	const editHref = (code: string) => resolve('/(app)/offerte/[id]/prezzi/[code]', { id: offer, code });
+	const mandatoryTotal = $derived(
+		prices.filter((p) => p.mandatory).reduce((s, p) => s + p.amount_cents, 0)
+	);
+	type P = Schemas['OfferPrice'];
+	const columns: Column<P>[] = [
+		{ label: m.prices_col_name(), cell: nameCell, primary: true },
+		{ label: m.pay_col_amount(), cell: amountCell, right: true, end: true },
+		{ label: m.prices_col_revenue(), cell: revenueCell },
+		{ label: m.prices_col_plan(), cell: planCell, from: 'lg', has: (p) => !!p.installment_plan },
+		{ label: m.prices_col_category(), cell: categoryCell, from: 'xl', has: (p) => !!p.participant_category },
+		{ label: m.prices_col_rules(), cell: rulesCell }
+	];
 </script>
 
-<PageSection title={m.prices_title()}>
-	{#snippet description()}{prices.length ? m.prices_description() : m.prices_empty()}{/snippet}
-	{#if prices.length > 0 || error}
-		<div class="flex flex-col gap-3">
-			{#if error}<ErrorAlert message={error} />{/if}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each prices as p, i (p.code)}
-					<li class="flex items-center gap-3 px-3 py-2">
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="font-medium">
-								{p.label}
-								<span class="font-normal tabular-nums">· {money(p.amount_cents)}</span>
-							</span>
-							<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-								<span>{revenueName(p)}</span>
-								{#if !p.mandatory}<Badge variant="outline">{m.prices_optional()}</Badge>{/if}
-								{#if p.participant_category}<Badge variant="outline">{p.participant_category}</Badge
-									>{/if}
-								{#if p.installment_plan}<Badge variant="outline"
-										>{plans.find((x) => x.code === p.installment_plan)?.name ??
-											p.installment_plan}</Badge
-									>{/if}
-								{#if !p.refundable}<Badge variant="outline">{m.prices_not_refundable()}</Badge>{/if}
-								{#if p.deductible}<Badge variant="outline">{m.prices_deductible_badge()}</Badge
-									>{/if}
-								{#if p.membership_type}<Badge variant="secondary"
-										>{m.prices_membership_badge({
-											name:
-												membershipTypes.find((t) => t.code === p.membership_type)?.name ??
-												p.membership_type
-										})}</Badge
-									>{/if}
-								{#if splitOf(p).length}<Badge variant="outline"
-										>{splitOf(p)
-											.map(
-												(s) =>
-													`${units.find((u) => u.code === s.section)?.name ?? s.section} ${s.percent}%`
-											)
-											.join(' · ')}</Badge
-									>{/if}
-							</div>
-						</div>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.prices_edit({ name: p.label })}
-							href={resolve('/(app)/offerte/[id]/prezzi/[code]', { id: offer, code: p.code })}
-						>
-							<PencilIcon />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.prices_delete({ name: p.label })}
-							onclick={() => remove(i)}
-						>
-							<Trash2Icon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
-		</div>
-	{/if}
-	<div class="flex flex-wrap items-center gap-2">
-		<Button
-			variant="outline"
-			href={resolve('/(app)/offerte/[id]/prezzi/[code]', { id: offer, code: 'nuova' })}
+{#snippet nameCell(p: Schemas['OfferPrice'])}
+	<span class="flex flex-col">
+		<span class="font-medium">{p.label}</span>
+		{#if p.membership_type}<span class="text-xs text-muted-foreground"
+				>{m.prices_membership_badge({
+					name: membershipTypes.find((t) => t.code === p.membership_type)?.name ?? p.membership_type
+				})}</span
+			>{/if}
+	</span>
+{/snippet}
+{#snippet amountCell(p: Schemas['OfferPrice'])}{money(p.amount_cents)}{/snippet}
+{#snippet revenueCell(p: Schemas['OfferPrice'])}
+	{revenueName(p)}
+	{#if splitOf(p).length}<span class="block text-xs text-muted-foreground"
+			>{splitOf(p)
+				.map((s) => `${units.find((u) => u.code === s.section)?.name ?? s.section} ${s.percent}%`)
+				.join(' · ')}</span
+		>{/if}
+{/snippet}
+{#snippet planCell(p: Schemas['OfferPrice'])}
+	{p.installment_plan
+		? (plans.find((x) => x.code === p.installment_plan)?.name ?? p.installment_plan)
+		: '—'}
+{/snippet}
+{#snippet categoryCell(p: Schemas['OfferPrice'])}{p.participant_category ?? '—'}{/snippet}
+{#snippet rulesCell(p: Schemas['OfferPrice'])}
+	<span class="flex flex-wrap gap-1">
+		<Badge variant={p.mandatory ? 'secondary' : 'outline'}
+			>{p.mandatory ? m.prices_mandatory() : m.prices_optional()}</Badge
 		>
+		{#if !p.refundable}<Badge variant="outline">{m.prices_not_refundable()}</Badge>{/if}
+		{#if p.deductible}<Badge variant="outline">{m.prices_deductible_badge()}</Badge>{/if}
+	</span>
+{/snippet}
+{#snippet menu(p: Schemas['OfferPrice'])}
+	<RowMenu
+		name={p.label}
+		actions={[
+			{ label: m.edit(), href: editHref(p.code) },
+			{ label: m.duplicate(), onselect: () => duplicate(p) }
+		]}
+		remove={{ run: () => remove(p.code) }}
+	/>
+{/snippet}
+
+<PageSection title={m.prices_title()}>
+	{#snippet description()}{prices.length
+			? `${m.prices_description()} ${m.prices_mandatory_total({ amount: money(mandatoryTotal) })}`
+			: m.prices_empty()}{/snippet}
+	{#snippet action()}
+		<Button size="sm" variant="outline" href={editHref('nuova')}>
 			<PlusIcon data-icon="inline-start" />
 			{m.prices_new()}
 		</Button>
-	</div>
+	{/snippet}
+	{#if error}<ErrorAlert message={error} />{/if}
+	{#if prices.length > 0}
+		<DataTable
+			rows={prices}
+			key={(p) => p.code}
+			name={(p) => p.label}
+			label={m.prices_title()}
+			{columns}
+			{menu}
+		/>
+	{/if}
 </PageSection>

@@ -1,17 +1,47 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reachLabel } from '#lib/permissions.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	type R = PageProps['data']['roles']['roles'][number];
+	const href = (id: string) => resolve('/(app)/impostazioni/ruoli/[id]', { id });
+	const columns: Column<R>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.roles_col_reach(), cell: reachCell },
+		{ label: m.roles_permissions(), cell: permsCell, from: 'lg' },
+		{ label: m.roles_col_holders(), cell: holdersCell, right: true }
+	];
 </script>
+
+{#snippet nameCell(r: R)}
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- l'indirizzo viene da resolve() -->
+	<a class="font-medium hover:text-primary" href={href(r.id)}>{r.name}</a>
+{/snippet}
+{#snippet reachCell(r: R)}
+	<Badge variant={r.reach === 'all' ? 'secondary' : 'outline'}>
+		{reachLabel[r.reach]?.() ?? r.reach}
+	</Badge>
+{/snippet}
+{#snippet permsCell(r: R)}
+	{r.is_system
+		? m.roles_all_permissions()
+		: r.permissions.length > 0
+			? m.role_permissions_count({ count: r.permissions.length })
+			: m.roles_no_permissions()}
+{/snippet}
+{#snippet holdersCell(r: R)}{m.roles_holders({ count: r.holders })}{/snippet}
+{#snippet menu(r: R)}
+	<RowMenu name={r.name} actions={[{ label: m.ledger_open(), href: href(r.id) }]} />
+{/snippet}
 
 <svelte:head>
 	<title>{m.nav_roles()} · {m.app_name()}</title>
@@ -24,37 +54,11 @@
 	</Button>
 </PageHeader>
 
-<Card.Root>
-	<Card.Content>
-		<ul class="flex flex-col divide-y">
-			{#each data.roles.roles as role (role.id)}
-				<li>
-					<a
-						class="flex items-center gap-3 py-3 hover:text-primary"
-						href={resolve('/(app)/impostazioni/ruoli/[id]', { id: role.id })}
-					>
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="font-medium">{role.name}</span>
-							<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-								<Badge variant={role.reach === 'all' ? 'secondary' : 'outline'}>
-									{reachLabel[role.reach]?.() ?? role.reach}
-								</Badge>
-								<span>
-									{role.is_system
-										? m.roles_all_permissions()
-										: role.permissions.length > 0
-											? m.role_permissions_count({ count: role.permissions.length })
-											: m.roles_no_permissions()}
-								</span>
-							</div>
-						</div>
-						<span class="text-sm whitespace-nowrap text-muted-foreground">
-							{m.roles_holders({ count: role.holders })}
-						</span>
-						<ChevronRightIcon class="text-muted-foreground" />
-					</a>
-				</li>
-			{/each}
-		</ul>
-	</Card.Content>
-</Card.Root>
+<DataTable
+	rows={data.roles.roles}
+	key={(r) => r.id}
+	name={(r) => r.name}
+	label={m.nav_roles()}
+	{columns}
+	{menu}
+/>

@@ -3,7 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -27,9 +28,44 @@
 		}
 	}
 	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
+	const columns: Column<Schemas['LoanRequest']>[] = [
+		{ label: m.loan_requests_col_person(), cell: personCell, primary: true },
+		{ label: m.loan_requests_col_category(), cell: categoryCell },
+		{ label: m.loan_requests_col_date(), cell: dateCell, from: 'lg' },
+		{ label: m.loan_requests_col_note(), cell: noteCell, from: 'lg', has: (r) => !!r.note },
+		{ label: m.loan_requests_answer(), cell: answerCell }
+	];
 </script>
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- le schede vengono da resolve(), più la sezione -->
+
+{#snippet personCell(r: Schemas['LoanRequest'])}
+	<a
+		class="font-medium underline-offset-2 hover:underline"
+		href={`${resolve('/(app)/persone/[id]', { id: r.person_id })}?sezione=inventario`}
+		>{r.person_name}</a
+	>
+{/snippet}
+{#snippet categoryCell(r: Schemas['LoanRequest'])}{r.category_name}{/snippet}
+{#snippet dateCell(r: Schemas['LoanRequest'])}{day(r.created_at)}{/snippet}
+{#snippet noteCell(r: Schemas['LoanRequest'])}{r.note ?? ''}{/snippet}
+{#snippet answerCell(r: Schemas['LoanRequest'])}
+	<Input
+		class="min-w-48"
+		aria-label={m.loan_requests_answer()}
+		placeholder={m.loan_requests_answer()}
+		bind:value={notes[r.id]}
+	/>
+{/snippet}
+{#snippet menu(r: Schemas['LoanRequest'])}
+	<RowMenu
+		name={r.person_name}
+		actions={[
+			{ label: m.loan_requests_fulfil(), onselect: () => decide(r, 'fulfilled') },
+			{ label: m.loan_requests_reject(), onselect: () => decide(r, 'rejected') }
+		]}
+	/>
+{/snippet}
 
 {#if requests.length}
 	<Card.Root>
@@ -39,35 +75,14 @@
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-3">
 			{#if error}<ErrorAlert message={error} />{/if}
-			<ul class="flex flex-col divide-y text-sm">
-				{#each requests as r (r.id)}
-					<li class="flex flex-col gap-2 py-2 first:pt-0 last:pb-0">
-						<span>
-							<a
-								class="font-medium underline-offset-2 hover:underline"
-								href={`${resolve('/(app)/persone/[id]', { id: r.person_id })}?sezione=inventario`}
-								>{r.person_name}</a
-							>
-							· {r.category_name} · {day(r.created_at)}
-						</span>
-						{#if r.note}<span class="text-muted-foreground">{r.note}</span>{/if}
-						<div class="flex flex-wrap items-center gap-2">
-							<Input
-								class="min-w-48 flex-1"
-								aria-label={m.loan_requests_answer()}
-								placeholder={m.loan_requests_answer()}
-								bind:value={notes[r.id]}
-							/>
-							<Button size="sm" onclick={() => decide(r, 'fulfilled')}>
-								{m.loan_requests_fulfil()}
-							</Button>
-							<Button size="sm" variant="ghost" onclick={() => decide(r, 'rejected')}>
-								{m.loan_requests_reject()}
-							</Button>
-						</div>
-					</li>
-				{/each}
-			</ul>
+			<DataTable
+				rows={requests}
+				key={(r) => r.id}
+				name={(r) => r.person_name}
+				label={m.loan_requests_title()}
+				{columns}
+				{menu}
+			/>
 		</Card.Content>
 	</Card.Root>
 {/if}

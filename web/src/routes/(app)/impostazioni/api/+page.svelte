@@ -5,11 +5,12 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -48,7 +49,35 @@
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
+
+	type K = Schemas['ApiKey'];
+	const columns: Column<K>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.apikey_col_key(), cell: prefixCell, from: 'lg' },
+		{ label: m.apikey_col_used(), cell: usedCell, from: 'lg' },
+		{ label: m.apikey_col_scopes(), cell: scopesCell },
+		{ label: m.set_col_status(), cell: statusCell, end: true, has: (k) => !!k.revoked_at }
+	];
 </script>
+
+{#snippet nameCell(k: K)}<span class="font-medium">{k.name}</span>{/snippet}
+{#snippet prefixCell(k: K)}<span class="font-mono text-xs">{k.prefix}…</span>{/snippet}
+{#snippet usedCell(k: K)}
+	{k.last_used_at ? when(k.last_used_at) : m.apikey_never_used()}
+{/snippet}
+{#snippet scopesCell(k: K)}
+	<span class="flex flex-wrap gap-1">
+		{#each k.scopes as s (s)}<Badge variant="outline">{scopeLabel(s)}</Badge>{/each}
+	</span>
+{/snippet}
+{#snippet statusCell(k: K)}
+	{#if k.revoked_at}<Badge variant="destructive">{m.apikey_revoked()}</Badge>{:else}—{/if}
+{/snippet}
+{#snippet menu(k: K)}
+	{#if !k.revoked_at}
+		<RowMenu name={k.name} actions={[{ label: m.apikey_revoke(), onselect: () => revoke(k.id) }]} />
+	{/if}
+{/snippet}
 
 <svelte:head><title>{m.apikey_title()} · {m.app_name()}</title></svelte:head>
 
@@ -77,37 +106,19 @@
 	</Alert.Root>
 {/if}
 
-<Card.Root>
-	<Card.Content>
-		{#if data.keys.length === 0}
-			<p class="text-sm text-muted-foreground">{m.apikey_none()}</p>
-		{:else}
-			<ul class="flex flex-col divide-y">
-				{#each data.keys as k (k.id)}
-					<li class="flex flex-wrap items-center gap-2 py-3 text-sm">
-						<span class="flex-1">
-							<span class="block font-medium">{k.name}</span>
-							<span class="font-mono text-xs text-muted-foreground">{k.prefix}…</span>
-							<span class="text-muted-foreground">
-								· {k.last_used_at
-									? m.apikey_used({ when: when(k.last_used_at) })
-									: m.apikey_never_used()}
-							</span>
-						</span>
-						{#each k.scopes as s (s)}<Badge variant="outline">{scopeLabel(s)}</Badge>{/each}
-						{#if k.revoked_at}
-							<Badge variant="destructive">{m.apikey_revoked()}</Badge>
-						{:else}
-							<Button size="sm" variant="ghost" onclick={() => revoke(k.id)}
-								>{m.apikey_revoke()}</Button
-							>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</Card.Content>
-</Card.Root>
+{#if data.keys.length === 0}
+	<p class="text-sm text-muted-foreground">{m.apikey_none()}</p>
+{:else}
+	<DataTable
+		rows={data.keys}
+		key={(k) => k.id}
+		name={(k) => k.name}
+		label={m.apikey_title()}
+		{columns}
+		{menu}
+		muted={(k) => !!k.revoked_at}
+	/>
+{/if}
 
 <FormDialog bind:open title={m.apikey_new()} description={m.apikey_new_hint()} onsubmit={create}>
 	<Field.FieldGroup>

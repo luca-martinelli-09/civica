@@ -1,9 +1,10 @@
 <script lang="ts">
 	import LockIcon from '@lucide/svelte/icons/lock';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -112,7 +113,37 @@
 			: api('/custom-fields', { method: 'POST', body });
 	};
 	const typeLabel = (t: string) => types.find(([k]) => k === t)?.[1]() ?? t;
+
+	// il gruppo di ogni campo, per aprirlo in modifica dal menu
+	const groupOf = (def: Def) => groups.find((g) => g.fields.some((f) => f.id === def.id))?.id ?? '';
+	const columns: Column<Def>[] = [
+		{ label: m.field_label(), cell: nameCell, primary: true },
+		{ label: m.field_type(), cell: typeCell },
+		{ label: m.field_privacy(), cell: privacyCell, has: (d) => d.privacy_class !== 'common' }
+	];
 </script>
+
+{#snippet nameCell(def: Def)}
+	<span class="flex flex-wrap items-center gap-2">
+		<span class="font-medium">{def.label}</span>
+		{#if def.required}<Badge variant="outline">{m.field_required()}</Badge>{/if}
+	</span>
+{/snippet}
+{#snippet typeCell(def: Def)}{typeLabel(def.type)}{/snippet}
+{#snippet privacyCell(def: Def)}
+	{#if def.privacy_class !== 'common'}
+		<Badge variant="outline">
+			<LockIcon />
+			{classes.find(([k]) => k === def.privacy_class)?.[1]()}
+		</Badge>
+	{:else}—{/if}
+{/snippet}
+{#snippet menu(def: Def)}
+	<RowMenu
+		name={def.label}
+		actions={[{ label: m.edit(), onselect: () => edit(groupOf(def), def) }]}
+	/>
+{/snippet}
 
 <Card.Root>
 	<Card.Header>
@@ -122,42 +153,28 @@
 	<Card.Content class="flex flex-col gap-4">
 		{#each groups as group (group.id)}
 			<div class="flex flex-col gap-2">
-				<h3 class="text-sm font-medium text-muted-foreground">
-					{entity === 'asset'
-						? `${group.name} · ${categoryName(group.asset_category)}`
-						: group.name}
-				</h3>
-				<ul class="flex flex-col divide-y rounded-md border">
-					{#each group.fields as def (def.id)}
-						<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!def.active}>
-							<div class="flex min-w-0 flex-1 flex-col gap-1">
-								<span class="font-medium">{def.label}</span>
-								<div class="flex flex-wrap gap-1">
-									<Badge variant="secondary">{typeLabel(def.type)}</Badge>
-									{#if def.privacy_class !== 'common'}
-										<Badge variant="outline">
-											<LockIcon />
-											{classes.find(([k]) => k === def.privacy_class)?.[1]()}
-										</Badge>
-									{/if}
-									{#if def.required}<Badge variant="outline">{m.field_required()}</Badge>{/if}
-								</div>
-							</div>
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label={m.org_edit({ name: def.label })}
-								onclick={() => edit(group.id, def)}
-							>
-								<PencilIcon />
-							</Button>
-						</li>
-					{/each}
-				</ul>
-				<Button variant="link" class="self-start px-0" onclick={() => edit(group.id)}>
-					<PlusIcon data-icon="inline-start" />
-					{m.fields_new()}
-				</Button>
+				<div class="flex items-center justify-between gap-2">
+					<h3 class="text-sm font-medium text-muted-foreground">
+						{entity === 'asset'
+							? `${group.name} · ${categoryName(group.asset_category)}`
+							: group.name}
+					</h3>
+					<Button size="sm" variant="outline" onclick={() => edit(group.id)}>
+						<PlusIcon data-icon="inline-start" />
+						{m.fields_new()}
+					</Button>
+				</div>
+				{#if group.fields.length}
+					<DataTable
+						rows={group.fields}
+						key={(d) => d.id}
+						name={(d) => d.label}
+						label={group.name}
+						{columns}
+						{menu}
+						muted={(d) => !d.active}
+					/>
+				{/if}
 			</div>
 		{:else}
 			<p class="text-sm text-muted-foreground">{m.fields_empty()}</p>

@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import CalendarIcon from '@lucide/svelte/icons/calendar-x';
-	import TicketIcon from '@lucide/svelte/icons/calendar-check';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -78,64 +77,69 @@
 			? api(`/spaces/${editing}`, { method: 'PUT', body })
 			: api('/spaces', { method: 'POST', body });
 	}
+
+	type Node = { space: Schemas['Space']; depth: number };
+	const columns: Column<Node>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.spaces_section(), cell: sectionCell },
+		{
+			label: m.spaces_capacity(),
+			cell: capacityCell,
+			right: true,
+			from: 'lg',
+			has: (n) => !!n.space.capacity
+		}
+	];
 </script>
+
+{#snippet nameCell({ space, depth }: Node)}
+	<span class="flex flex-wrap items-center gap-1" style:padding-left="{depth * 1.5}rem">
+		<span class="font-medium">{space.name}</span>
+		{#if !space.active}<Badge variant="outline">{m.org_inactive()}</Badge>{/if}
+	</span>
+{/snippet}
+{#snippet sectionCell({ space }: Node)}{unitName(space.section_id)}{/snippet}
+{#snippet capacityCell({ space }: Node)}{space.capacity ?? '—'}{/snippet}
+{#snippet menu({ space }: Node)}
+	<RowMenu
+		name={space.name}
+		actions={[
+			{ label: m.edit(), onselect: () => edit(space) },
+			{
+				label: m.spaces_bookings(),
+				href: resolve('/(app)/prenotazioni/spazi/[id]', { id: space.id })
+			},
+			{ label: m.spaces_occupancy(), onselect: () => (shown = space) }
+		]}
+	/>
+{/snippet}
 
 <PageSection title={m.spaces_title()}>
 	{#snippet description()}{m.spaces_description()}{/snippet}
-	{#if spaces.length === 0}
-		<p class="text-sm text-muted-foreground">{m.spaces_empty()}</p>
-	{:else}
-		<ul class="flex flex-col divide-y rounded-md border">
-			{#each tree as { space, depth } (space.id)}
-				<li
-					class="flex items-center gap-3 py-2 pr-3"
-					style:padding-left="{0.75 + depth * 1.5}rem"
-					class:opacity-60={!space.active}
-				>
-					<div class="flex min-w-0 flex-1 flex-col gap-1">
-						<span class="truncate font-medium">{space.name}</span>
-						<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-							{#if space.capacity}<Badge variant="secondary"
-									>{m.spaces_capacity_short({ n: space.capacity })}</Badge
-								>{/if}
-							{#if !space.active}<Badge variant="outline">{m.org_inactive()}</Badge>{/if}
-							<span>{unitName(space.section_id)}</span>
-						</div>
-					</div>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m.booking_settings_title({ name: space.name })}
-						href={resolve('/(app)/prenotazioni/spazi/[id]', { id: space.id })}
-					>
-						<TicketIcon />
-					</Button>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m.spaces_calendar({ name: space.name })}
-						onclick={() => (shown = space)}
-					>
-						<CalendarIcon />
-					</Button>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m.org_edit({ name: space.name })}
-						onclick={() => edit(space)}
-					>
-						<PencilIcon />
-					</Button>
-				</li>
-			{/each}
-		</ul>
-	{/if}
-	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="outline" disabled={structure.units.length === 0} onclick={() => edit()}>
+	{#snippet action()}
+		<Button
+			size="sm"
+			variant="outline"
+			disabled={structure.units.length === 0}
+			onclick={() => edit()}
+		>
 			<PlusIcon data-icon="inline-start" />
 			{m.spaces_new()}
 		</Button>
-	</div>
+	{/snippet}
+	{#if spaces.length === 0}
+		<p class="text-sm text-muted-foreground">{m.spaces_empty()}</p>
+	{:else}
+		<DataTable
+			rows={tree}
+			key={(n) => n.space.id}
+			name={(n) => n.space.name}
+			label={m.spaces_title()}
+			muted={(n) => !n.space.active}
+			{columns}
+			{menu}
+		/>
+	{/if}
 </PageSection>
 
 <FormDialog bind:open title={editing ? form.name : m.spaces_new()} onsubmit={save}>

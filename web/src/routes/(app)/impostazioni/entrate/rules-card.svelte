@@ -1,12 +1,9 @@
 <script lang="ts">
-	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
-	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import Trash2Icon from '@lucide/svelte/icons/trash-2';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -31,65 +28,50 @@
 
 	const edit = (code: string) => resolve('/(app)/impostazioni/entrate/regole/[code]', { code });
 
-	let error = $state<string | null>(null);
-	async function remove(code: string) {
-		error = null;
-		try {
-			await api(`/price-rules/${code}`, { method: 'DELETE' });
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
-	let ask = $state<Confirmation | null>(null);
+	type R = Schemas['PriceRule'];
+	const columns: Column<R>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.prule_col_effect(), cell: effectCell }
+	];
 </script>
+
+{#snippet nameCell(r: R)}
+	<span class="flex flex-wrap items-center gap-2">
+		<span class="font-medium">{r.name}</span>
+		{#if !r.combinable}<Badge variant="outline">{m.prule_not_combinable()}</Badge>{/if}
+	</span>
+{/snippet}
+{#snippet effectCell(r: R)}{describe(r.effect as Effect)}{/snippet}
+{#snippet menu(r: R)}
+	<RowMenu
+		name={r.name}
+		actions={[{ label: m.edit(), href: edit(r.code) }]}
+		remove={{ run: () => api(`/price-rules/${r.code}`, { method: 'DELETE' }) }}
+	/>
+{/snippet}
 
 <Card.Root class="lg:col-span-2">
 	<Card.Header>
 		<Card.Title><h2>{m.prule_title()}</h2></Card.Title>
 		<Card.Description>{rules.length ? m.prule_description() : m.prule_empty()}</Card.Description>
+		<Card.Action>
+			<Button size="sm" variant="outline" href={edit('nuovo')}>
+				<PlusIcon data-icon="inline-start" />
+				{m.prule_new()}
+			</Button>
+		</Card.Action>
 	</Card.Header>
-	{#if rules.length > 0 || error}
-		<Card.Content class="flex flex-col gap-3">
-			{#if error}<ErrorAlert message={error} />{/if}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each rules as r (r.code)}
-					<li class={['flex items-center gap-3 px-3 py-2', !r.active && 'opacity-60']}>
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="font-medium">{r.name}</span>
-							<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-								<span>{describe(r.effect as Effect)}</span>
-								{#if !r.combinable}<Badge variant="outline">{m.prule_not_combinable()}</Badge>{/if}
-							</div>
-						</div>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.prule_edit({ name: r.name })}
-							href={edit(r.code)}
-						>
-							<PencilIcon />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.prule_delete({ name: r.name })}
-							onclick={() =>
-								(ask = { title: m.prule_delete({ name: r.name }), run: () => remove(r.code) })}
-						>
-							<Trash2Icon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
+	{#if rules.length > 0}
+		<Card.Content>
+			<DataTable
+				rows={rules}
+				key={(r) => r.code}
+				name={(r) => r.name}
+				label={m.prule_title()}
+				{columns}
+				{menu}
+				muted={(r) => !r.active}
+			/>
 		</Card.Content>
 	{/if}
-	<Card.Footer>
-		<Button variant="outline" href={edit('nuovo')}>
-			<PlusIcon data-icon="inline-start" />
-			{m.prule_new()}
-		</Button>
-	</Card.Footer>
 </Card.Root>
-
-<ConfirmDialog bind:confirmation={ask} />
