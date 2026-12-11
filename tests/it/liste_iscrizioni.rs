@@ -123,6 +123,7 @@ async fn filtri_e_dettaglio_delle_iscrizioni(app: laravel::Application) {
         async move { names(&ok(list(q.to_owned()).await)) }
     };
     assert_eq!(only("").await.len(), 2);
+    assert_eq!(only("status=").await.len(), 2, "stato vuoto: nessun filtro");
     assert_eq!(names(&ok(list(format!("teacher={mario}")).await)), ["Ada"]);
     assert_eq!(only("weekday=1").await, ["Ada"]);
     assert!(only("weekday=2").await.is_empty());

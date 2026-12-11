@@ -322,13 +322,18 @@ pub async fn index(
         &[&addons[..], &no_addons[..]].concat(),
     )
     .await?;
-    let statuses: Option<Vec<String>> = q.status.as_deref().map(|s| {
-        s.split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .collect()
-    });
+    // `?status=` vuoto è nessun filtro, non «nessuno stato»
+    let statuses: Option<Vec<String>> = q
+        .status
+        .as_deref()
+        .map(|s| {
+            s.split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .filter(|v| !v.is_empty());
     let words: Vec<String> =
         q.q.as_deref()
             .unwrap_or_default()
