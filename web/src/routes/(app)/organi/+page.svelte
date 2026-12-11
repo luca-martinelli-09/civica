@@ -10,11 +10,12 @@
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { longDate as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { slug } from '#lib/slug.js';
@@ -25,7 +26,6 @@
 	/** Organi dell'ente con le cariche in corso e lo storico; le adunanze stanno su un libro a parte. */
 	let { data }: PageProps = $props();
 
-	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 	const typeName = (code: string) =>
 		data.catalog.body_types.find((t) => t.code === code)?.name ?? code;
 
@@ -33,6 +33,10 @@
 	let bodyOpen = $state(false);
 	let grantsOpen = $state(false);
 	let body = $state({ name: '', type: 'board', entity: '' });
+	function newBody() {
+		body = { name: '', type: 'board', entity: data.structure.legal_entities[0]?.id ?? '' };
+		bodyOpen = true;
+	}
 	const saveBody = () =>
 		api('/bodies', {
 			method: 'PUT',
@@ -84,6 +88,13 @@
 			method: 'POST',
 			body: { ended_on: end.on, end_reason: end.reason || null } satisfies Schemas['OfficeEnd']
 		});
+	const pastColumns: Column<Schemas['Office']>[] = [
+		{ label: m.gov_person(), cell: officePerson, primary: true },
+		{ label: m.gov_role(), cell: officeRole },
+		{ label: m.ms_col_period(), cell: pastPeriod },
+		{ label: m.enrollments_reason(), cell: pastReason, has: (o) => !!o.end_reason },
+		{ label: m.gov_appointed_by(), cell: officeBy, from: 'xl', has: (o) => !!o.appointed_by }
+	];
 	const officeColumns: Column<Schemas['Office']>[] = [
 		{ label: m.gov_person(), cell: officePerson, primary: true },
 		{ label: m.gov_role(), cell: officeRole },
@@ -113,6 +124,13 @@
 	{o.compensation_cents ? money(o.compensation_cents) : m.transparency_office_free()}
 {/snippet}
 {#snippet officeBy(o: Schemas['Office'])}{o.appointed_by ?? ''}{/snippet}
+{#snippet pastPeriod(o: Schemas['Office'])}
+	{day(o.starts_on)} – {o.ended_on ? day(o.ended_on) : ''}
+{/snippet}
+{#snippet pastReason(o: Schemas['Office'])}{o.end_reason ?? ''}{/snippet}
+{#snippet newBodyAction()}
+	<Button size="sm" variant="outline" onclick={newBody}>{m.gov_new_body()}</Button>
+{/snippet}
 {#snippet officeMenu(o: Schemas['Office'])}
 	<RowMenu
 		name={o.person_name}
@@ -135,19 +153,7 @@
 	{#if data.roles.length}
 		<Button variant="ghost" onclick={() => (grantsOpen = true)}>{m.gov_grants()}</Button>
 	{/if}
-	<Button
-		variant="outline"
-		onclick={() => (
-			(body = {
-				name: '',
-				type: 'board',
-				entity: data.structure.legal_entities[0]?.id ?? ''
-			}),
-			(bodyOpen = true)
-		)}
-	>
-		{m.gov_new_body()}
-	</Button>
+	<Button variant="outline" onclick={newBody}>{m.gov_new_body()}</Button>
 </PageHeader>
 
 <WarningsCard warnings={data.warnings} />
@@ -157,17 +163,7 @@
 		<Card.Root>
 			<Card.Header>
 				<Card.Title><h2>{b.name}</h2></Card.Title>
-				<Card.Description class="flex flex-wrap items-center gap-x-3 gap-y-1">
-					{typeName(b.body_type)}
-					<label class="flex items-center gap-2 text-xs">
-						<Switch
-							checked={b.published}
-							onCheckedChange={(on) => publish(b.id, on)}
-							aria-label={m.gov_published()}
-						/>
-						{m.gov_published()}
-					</label>
-				</Card.Description>
+				<Card.Description>{typeName(b.body_type)}</Card.Description>
 				<Card.Action>
 					<Button
 						size="sm"
@@ -189,9 +185,15 @@
 					</Button>
 				</Card.Action>
 			</Card.Header>
-			<Card.Content>
+			<Card.Content class="flex flex-col gap-4">
+				<SwitchField
+					id="published-{b.id}"
+					label={m.gov_published()}
+					checked={b.published}
+					onchange={(on) => publish(b.id, on)}
+				/>
 				{#if b.offices.length === 0}
-					<p class="text-sm text-muted-foreground">{m.gov_no_offices()}</p>
+					<EmptyState compact title={m.gov_no_offices()} />
 				{:else}
 					<DataTable
 						rows={b.offices}
@@ -203,32 +205,28 @@
 					/>
 				{/if}
 				{#if b.past_offices.length}
-					<details class="mt-4 text-sm">
+					<details class="text-sm">
 						<summary class="cursor-pointer font-medium"
 							>{m.gov_history({ count: b.past_offices.length })}</summary
 						>
-						<ul class="mt-2 flex flex-col divide-y">
-							{#each b.past_offices as o (o.id)}
-								<li class="flex flex-col py-2 last:pb-0">
-									<span>{o.person_name} · {o.role_label}</span>
-									<span class="text-muted-foreground">
-										{day(o.starts_on)} – {o.ended_on ? day(o.ended_on) : ''}
-										{o.end_reason ? ` · ${o.end_reason}` : ''}
-									</span>
-									{#if o.appointed_by}
-										<span class="text-xs text-muted-foreground"
-											>{m.gov_appointed_by_line({ by: o.appointed_by })}</span
-										>
-									{/if}
-								</li>
-							{/each}
-						</ul>
+						<div class="mt-2">
+							<DataTable
+								rows={b.past_offices}
+								key={(o) => o.id}
+								name={(o) => o.person_name}
+								label={m.gov_history({ count: b.past_offices.length })}
+								columns={pastColumns}
+								muted={() => true}
+							/>
+						</div>
 					</details>
 				{/if}
 			</Card.Content>
 		</Card.Root>
 	{:else}
-		<p class="text-muted-foreground">{m.gov_no_bodies()}</p>
+		<div class="col-span-full">
+			<EmptyState title={m.gov_no_bodies()} action={newBodyAction} />
+		</div>
 	{/each}
 </div>
 

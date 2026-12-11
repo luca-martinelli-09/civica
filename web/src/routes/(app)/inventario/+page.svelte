@@ -1,6 +1,7 @@
 <script lang="ts">
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -11,9 +12,8 @@
 	import { page } from '$app/state';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { alertLabel } from '#lib/components/inventory/loan-labels.js';
 	import CategoriesDialog from './categories-dialog.svelte';
@@ -69,6 +69,12 @@
 		goto(`${page.url.pathname}?${next}`, { reset: false });
 	}
 
+	const alertColumns: Column<Schemas['Loan']>[] = [
+		{ label: m.inventory_name(), cell: alertItem, primary: true },
+		{ label: m.inventory_holder(), cell: alertHolder },
+		{ label: m.inventory_status(), cell: alertBadges, end: true }
+	];
+
 	const columns = $derived<Column<Schemas['AssetRow']>[]>([
 		{ label: m.inventory_code(), cell: code },
 		{ label: m.inventory_name(), cell: name, primary: true },
@@ -100,7 +106,7 @@
 		<Badge variant="secondary">{statusLabel(a.status)}</Badge>
 		{#if a.next_due && a.next_due <= soon}
 			<Badge variant={a.next_due < today ? 'destructive' : 'outline'}>
-				{m.inventory_due_badge({ date: new Date(a.next_due).toLocaleDateString(getLocale()) })}
+				{m.inventory_due_badge({ date: date(a.next_due) })}
 			</Badge>
 		{/if}
 	</span>
@@ -118,6 +124,42 @@
 	{:else}
 		{a.holder_name ?? '—'}
 	{/if}
+{/snippet}
+
+{#snippet alertItem(l: Schemas['Loan'])}
+	<span class="flex flex-col">
+		{#if l.asset_id}
+			<a
+				class="font-medium underline-offset-2 hover:underline"
+				href={resolve('/(app)/inventario/[id]', { id: l.asset_id })}
+				>{l.item}{l.code ? ` · ${l.code}` : ''}</a
+			>
+		{:else}
+			<span class="font-medium">{l.quantity} × {l.item}</span>
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet alertHolder(l: Schemas['Loan'])}
+	{#if l.person_id}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
+		<a
+			class="underline-offset-2 hover:underline"
+			href={`${resolve('/(app)/persone/[id]', { id: l.person_id })}?sezione=inventario`}
+			>{l.holder_name}</a
+		>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{:else}
+		{l.holder_name}
+	{/if}
+{/snippet}
+
+{#snippet alertBadges(l: Schemas['Loan'])}
+	<span class="flex flex-wrap gap-1">
+		{#each l.alerts as a (a)}
+			<Badge variant="destructive">{alertLabel[a]?.()}</Badge>
+		{/each}
+	</span>
 {/snippet}
 
 {#snippet rowMenu(a: Schemas['AssetRow'])}
@@ -162,43 +204,15 @@
 <div class="flex flex-col gap-4">
 	<RequestsCard requests={data.requests} />
 	{#if data.alerts.length}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title><h2>{m.loan_alerts()}</h2></Card.Title>
-				<Card.Description>{m.loan_alerts_hint()}</Card.Description>
-			</Card.Header>
-			<Card.Content>
-				<ul class="flex flex-col divide-y text-sm">
-					{#each data.alerts as l (l.id)}
-						<li class="flex flex-wrap items-center gap-2 py-2 first:pt-0 last:pb-0">
-							<span class="flex flex-1 flex-col">
-								{#if l.asset_id}
-									<a
-										class="font-medium underline-offset-2 hover:underline"
-										href={resolve('/(app)/inventario/[id]', { id: l.asset_id })}
-										>{l.item}{l.code ? ` · ${l.code}` : ''}</a
-									>
-								{:else}
-									<span class="font-medium">{l.quantity} × {l.item}</span>
-								{/if}
-								{#if l.person_id}
-									<a
-										class="text-muted-foreground underline-offset-2 hover:underline"
-										href={`${resolve('/(app)/persone/[id]', { id: l.person_id })}?sezione=inventario`}
-										>{l.holder_name}</a
-									>
-								{:else}
-									<span class="text-muted-foreground">{l.holder_name}</span>
-								{/if}
-							</span>
-							{#each l.alerts as a (a)}
-								<Badge variant="destructive">{alertLabel[a]?.()}</Badge>
-							{/each}
-						</li>
-					{/each}
-				</ul>
-			</Card.Content>
-		</Card.Root>
+		<PageSection title={m.loan_alerts()}>
+			{#snippet description()}{m.loan_alerts_hint()}{/snippet}
+			<DataTable
+				rows={data.alerts}
+				key={(l) => l.id}
+				label={m.loan_alerts()}
+				columns={alertColumns}
+			/>
+		</PageSection>
 	{/if}
 
 	<FilterBar fields={filterFields} quick={dueField} searchLabel={m.inventory_search()} search="q" />

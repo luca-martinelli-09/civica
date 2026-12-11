@@ -12,7 +12,8 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -137,11 +138,7 @@
 
 	<div class="flex min-w-0 flex-col gap-4">
 		{#if !data.list}
-			<Empty.Root>
-				<Empty.Header>
-					<Empty.Title>{m.exp_no_lists()}</Empty.Title>
-				</Empty.Header>
-			</Empty.Root>
+			<EmptyState title={m.exp_no_lists()} />
 		{:else}
 			<Card.Root>
 				<Card.Header>
@@ -220,7 +217,7 @@
 				{@const t = data.preview.table}
 				<Card.Root class="py-0">
 					{#if t.rows.length === 0}
-						<p class="p-4 text-sm text-muted-foreground">{m.exp_empty()}</p>
+						<div class="p-4"><EmptyState title={m.exp_empty()} compact /></div>
 					{:else}
 						<Table.Root>
 							<Table.Header>
@@ -252,26 +249,21 @@
 		{/if}
 
 		{#if data.exports}
-			<Templates exports={data.exports} {listName} current={data.template} onopen={open} />
+			<Templates exports={data.exports} {listName} onopen={open} />
 
-			<Card.Root>
-				<Card.Header>
-					<Card.Title><h2>{m.exp_backup()}</h2></Card.Title>
-					<Card.Description>{m.exp_backup_hint()}</Card.Description>
-				</Card.Header>
-				<Card.Content>
-					<div class="flex flex-wrap gap-2">
-						<Button variant="outline" href="/api/tenant-export" download>
-							<ArchiveIcon data-icon="inline-start" />
-							{m.exp_backup_all()}
-						</Button>
-						<Button variant="outline" href="/api/config/export" download>
-							<FileDownIcon data-icon="inline-start" />
-							{m.exp_backup_config()}
-						</Button>
-					</div>
-				</Card.Content>
-			</Card.Root>
+			<PageSection title={m.exp_backup()}>
+				{#snippet description()}{m.exp_backup_hint()}{/snippet}
+				<div class="flex flex-wrap gap-2">
+					<Button variant="outline" href="/api/tenant-export" download>
+						<ArchiveIcon data-icon="inline-start" />
+						{m.exp_backup_all()}
+					</Button>
+					<Button variant="outline" href="/api/config/export" download>
+						<FileDownIcon data-icon="inline-start" />
+						{m.exp_backup_config()}
+					</Button>
+				</div>
+			</PageSection>
 		{/if}
 	</div>
 </div>

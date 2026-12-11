@@ -17,13 +17,14 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { Switch } from '#lib/components/ui/switch/index.js';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import MoneyTable, { type MoneyRow } from '#lib/components/accounting/money-table.svelte';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
 	import PaymentMenu from '#lib/components/accounting/payment-menu.svelte';
 	import BulkDialog, { type BulkItem } from '#lib/components/accounting/bulk-dialog.svelte';
-	import { day, elsewhere, methodLabel, paymentState, sources } from '#lib/movements.js';
+	import { elsewhere, methodLabel, paymentState, sources } from '#lib/movements.js';
 	import { downloadCsv, euros } from '#lib/csv.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
@@ -241,7 +242,7 @@
 	);
 	const receiptIds = $derived(chosenPayments.flatMap((p) => (p.receipt_id ? [p.receipt_id] : [])));
 	const label = (mv: Schemas['Movement']) =>
-		`${day(mv.day)} · ${mv.counterpart ?? mv.description ?? sources[mv.source]?.()} · ${money(mv.amount_cents)}`;
+		`${date(mv.day)} · ${mv.counterpart ?? mv.description ?? sources[mv.source]?.()} · ${money(mv.amount_cents)}`;
 	type Bulk = {
 		title: string;
 		action: string;
@@ -488,10 +489,13 @@
 			{/if}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
-	<Field.Field orientation="horizontal" class="w-fit">
-		<Switch id="ledger-advanced" checked={advanced} onCheckedChange={toggleAdvanced} />
-		<Field.FieldLabel for="ledger-advanced">{m.ledger_advanced()}</Field.FieldLabel>
-	</Field.Field>
+	<SwitchField
+		id="ledger-advanced"
+		label={m.ledger_advanced()}
+		class="w-fit"
+		checked={advanced}
+		onchange={toggleAdvanced}
+	/>
 </PageHeader>
 
 {#if error}<ErrorAlert message={error} />{/if}

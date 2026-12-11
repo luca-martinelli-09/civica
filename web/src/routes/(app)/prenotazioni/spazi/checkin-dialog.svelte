@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ScanResult from '#lib/components/checkin/scan-result.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -12,8 +13,11 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
+	import { dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 
@@ -29,8 +33,6 @@
 		if (space) reload();
 	});
 
-	const when = (iso: string) =>
-		new Date(iso).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 	const failed = (e: unknown) =>
 		e instanceof ApiError ? [e.message, e.detail].filter(Boolean).join(' · ') : m.error_internal();
 
@@ -59,9 +61,12 @@
 	let code = $state('');
 	let result = $state<Schemas['ScanResult'] | null>(null);
 	let error = $state<string | null>(null);
+	let pending = $state(false);
+	let ask = $state<Confirmation | null>(null);
 	async function scan(e: SubmitEvent) {
 		e.preventDefault();
 		error = null;
+		pending = true;
 		try {
 			result = await api<Schemas['ScanResult']>(`/checkin-lists/${desk!.id}/scan`, {
 				method: 'POST',
@@ -71,6 +76,8 @@
 			await reload();
 		} catch (err) {
 			error = failed(err);
+		} finally {
+			pending = false;
 		}
 	}
 
@@ -90,6 +97,7 @@
 	async function addAccess(e: SubmitEvent) {
 		e.preventDefault();
 		error = null;
+		pending = true;
 		try {
 			const made = await api<Schemas['NewAccess']>(`/checkin-lists/${accessList!.id}/accesses`, {
 				method: 'POST',
@@ -103,20 +111,74 @@
 			accesses = await api(`/checkin-lists/${accessList!.id}/accesses`);
 		} catch (err) {
 			error = failed(err);
+		} finally {
+			pending = false;
 		}
 	}
+	// la conferma e gli errori sono del menu della riga
 	async function revoke(id: string) {
-		error = null;
-		try {
-			await api(`/checkin-accesses/${id}/revoke`, { method: 'POST' });
-			accesses = await api(`/checkin-lists/${accessList!.id}/accesses`);
-		} catch (err) {
-			error = failed(err);
-		}
+		await api(`/checkin-accesses/${id}/revoke`, { method: 'POST' });
+		accesses = await api(`/checkin-lists/${accessList!.id}/accesses`);
 	}
+	type L = Schemas['CheckinList'];
+	type A = Schemas['CheckinAccess'];
+	const listColumns: Column<L>[] = [
+		{ label: m.checkin_list_name(), cell: listName, primary: true },
+		{ label: m.checkin_title(), cell: listCount },
+		{ label: '', cell: listDup, end: true, has: (l) => !!l.duplicates }
+	];
+	const accessColumns: Column<A>[] = [
+		{ label: m.checkin_access_label(), cell: accessLabel, primary: true },
+		{ label: m.checkin_access_until(), cell: accessUntil },
+		{ label: m.checkin_expired(), cell: accessState, end: true, has: (a) => !live(a) }
+	];
 	const live = (a: Schemas['CheckinAccess']) =>
 		!a.revoked_at && new Date(a.valid_until) > new Date();
 </script>
+
+{#snippet listName(l: L)}
+	<span class="flex flex-col">
+		<span class="font-medium">{l.name}</span>
+		{#if !l.allow_offline}
+			<span class="text-muted-foreground">{m.checkin_online_only()}</span>
+		{/if}
+	</span>
+{/snippet}
+{#snippet listCount(l: L)}
+	<span class="tabular-nums">{m.checkin_passed({ passed: l.passed, expected: l.expected })}</span>
+{/snippet}
+{#snippet listDup(l: L)}
+	<Badge variant="destructive">{m.checkin_duplicates({ count: l.duplicates })}</Badge>
+{/snippet}
+{#snippet listMenu(l: L)}
+	<RowMenu
+		name={l.name}
+		actions={[
+			{
+				label: m.checkin_open(),
+				onselect: () => ((desk = l), (result = null), (code = ''), (error = null))
+			},
+			{ label: m.checkin_accesses(), onselect: () => openAccesses(l) }
+		]}
+	/>
+{/snippet}
+{#snippet accessLabel(a: A)}{a.label}{/snippet}
+{#snippet accessUntil(a: A)}{dateTime(a.valid_until)}{/snippet}
+{#snippet accessState()}<Badge variant="outline">{m.checkin_expired()}</Badge>{/snippet}
+{#snippet accessMenu(a: A)}
+	{#if live(a)}
+		<RowMenu
+			name={a.label}
+			actions={[
+				{
+					label: m.checkin_revoke(),
+					onselect: () =>
+						(ask = { title: m.checkin_revoke(), detail: a.label, run: () => revoke(a.id) })
+				}
+			]}
+		/>
+	{/if}
+{/snippet}
 
 <Dialog.Root open={!!space} onOpenChange={(o) => !o && (space = null)}>
 	<Dialog.Content class="sm:max-w-2xl">
@@ -124,37 +186,15 @@
 			<Dialog.Title>{m.checkin_title()} · {space?.name}</Dialog.Title>
 			<Dialog.Description>{m.checkin_description()}</Dialog.Description>
 		</Dialog.Header>
-		{#if lists.length === 0}
-			<p class="text-sm text-muted-foreground">{m.checkin_no_lists()}</p>
-		{:else}
-			<ul class="flex flex-col divide-y text-sm">
-				{#each lists as l (l.id)}
-					<li class="flex flex-wrap items-center gap-2 py-2 first:pt-0 last:pb-0">
-						<span class="flex flex-1 flex-col">
-							<span class="font-medium">{l.name}</span>
-							{#if !l.allow_offline}
-								<span class="text-muted-foreground">{m.checkin_online_only()}</span>
-							{/if}
-						</span>
-						<span class="text-muted-foreground tabular-nums">
-							{m.checkin_passed({ passed: l.passed, expected: l.expected })}
-						</span>
-						{#if l.duplicates}
-							<Badge variant="destructive">{m.checkin_duplicates({ count: l.duplicates })}</Badge>
-						{/if}
-						<Button
-							size="sm"
-							onclick={() => ((desk = l), (result = null), (code = ''), (error = null))}
-						>
-							{m.checkin_open()}
-						</Button>
-						<Button size="sm" variant="ghost" onclick={() => openAccesses(l)}>
-							{m.checkin_accesses()}
-						</Button>
-					</li>
-				{/each}
-			</ul>
-		{/if}
+		<DataTable
+			rows={lists}
+			key={(l) => l.id}
+			name={(l) => l.name}
+			label={m.checkin_title()}
+			columns={listColumns}
+			menu={listMenu}
+			empty={{ title: m.checkin_no_lists() }}
+		/>
 		<Button variant="outline" size="sm" class="justify-self-start" onclick={edit}>
 			{m.checkin_edit_lists()}
 		</Button>
@@ -176,10 +216,11 @@
 						<XIcon />
 					</Button>
 				</div>
-				<label class="flex min-h-11 items-center gap-2 text-sm">
-					<Switch bind:checked={l.offline} />
-					{m.checkin_allow_offline()}
-				</label>
+				<SwitchField
+					id="cl-offline-{i}"
+					label={m.checkin_allow_offline()}
+					bind:checked={l.offline}
+				/>
 			</Field.FieldSet>
 		{/each}
 		<Button
@@ -207,7 +248,10 @@
 				required
 				bind:value={code}
 			/>
-			<Button type="submit">{m.checkin_check()}</Button>
+			<Button type="submit" disabled={pending}>
+				{#if pending}<Spinner data-icon="inline-start" />{/if}
+				{m.checkin_check()}
+			</Button>
 		</form>
 		{#if error}<ErrorAlert message={error} />{/if}
 		{#if result}<ScanResult {result} />{/if}
@@ -232,25 +276,14 @@
 			</Alert.Root>
 		{/if}
 		{#if accesses.length}
-			<ul class="flex flex-col divide-y rounded-md border text-sm">
-				{#each accesses as a (a.id)}
-					<li class="flex items-center gap-2 px-3 py-2">
-						<span class="flex flex-1 flex-col">
-							<span>{a.label}</span>
-							<span class="text-muted-foreground"
-								>{m.checkin_until({ when: when(a.valid_until) })}</span
-							>
-						</span>
-						{#if live(a)}
-							<Button size="sm" variant="ghost" onclick={() => revoke(a.id)}>
-								{m.checkin_revoke()}
-							</Button>
-						{:else}
-							<Badge variant="outline">{m.checkin_expired()}</Badge>
-						{/if}
-					</li>
-				{/each}
-			</ul>
+			<DataTable
+				rows={accesses}
+				key={(a) => a.id}
+				name={(a) => a.label}
+				label={m.checkin_accesses()}
+				columns={accessColumns}
+				menu={accessMenu}
+			/>
 		{/if}
 		<form class="flex flex-col gap-3" onsubmit={addAccess}>
 			<div class="grid gap-3 sm:grid-cols-2">
@@ -264,7 +297,12 @@
 				</Field.Field>
 			</div>
 			{#if error}<ErrorAlert message={error} />{/if}
-			<Button type="submit" class="self-start">{m.checkin_access_new()}</Button>
+			<Button type="submit" class="self-start" disabled={pending}>
+				{#if pending}<Spinner data-icon="inline-start" />{/if}
+				{m.checkin_access_new()}
+			</Button>
 		</form>
 	</Dialog.Content>
 </Dialog.Root>
+
+<ConfirmDialog bind:confirmation={ask} />

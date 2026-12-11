@@ -7,7 +7,8 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageHeader from '#lib/components/app/page-header.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
@@ -99,7 +100,7 @@
 </svelte:head>
 
 <div class="flex max-w-xl flex-col gap-4">
-	<h1 class="type-page">{m.security_title()}</h1>
+	<PageHeader title={m.security_title()} />
 
 	{#if data.me.two_factor_setup_required && !recoveryCodes}
 		<Alert.Root>
@@ -108,99 +109,94 @@
 		</Alert.Root>
 	{/if}
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.twofa_title()}</h2></Card.Title>
-			<Card.Description>
-				{#if recoveryCodes}
-					{m.twofa_on({ count: recoveryCodes.length })}
-				{:else if data.twoFactor.enabled}
-					{m.twofa_on({ count: data.twoFactor.recovery_codes_left })}
-				{:else}
-					{m.twofa_off()}
-				{/if}
-			</Card.Description>
-		</Card.Header>
-		<Card.Content class="flex flex-col gap-4">
-			{#if error}<ErrorAlert message={error} />{/if}
-
+	<PageSection title={m.twofa_title()}>
+		{#snippet description()}
 			{#if recoveryCodes}
-				<Alert.Root>
-					<ShieldCheckIcon />
-					<Alert.Title>{m.twofa_recovery_title()}</Alert.Title>
-					<Alert.Description>{m.twofa_recovery_description()}</Alert.Description>
-				</Alert.Root>
-				<ul class="grid grid-cols-2 gap-2 rounded-md border p-3 font-mono text-sm">
-					{#each recoveryCodes as recovery (recovery)}<li>{recovery}</li>{/each}
-				</ul>
-				<div class="flex flex-wrap gap-2">
-					<Button variant="outline" onclick={copyCodes}>
-						{copied ? m.twofa_recovery_copied() : m.twofa_recovery_copy()}
-					</Button>
-					<Button variant="outline" onclick={downloadCodes}>{m.twofa_recovery_download()}</Button>
-					<Button onclick={closeRecovery}>{m.twofa_recovery_done()}</Button>
-				</div>
-			{:else if setup}
-				<p class="text-sm">{m.twofa_scan()}</p>
-				<div class="mx-auto w-48 rounded-md bg-white p-2 [&_svg]:h-auto [&_svg]:w-full">
-					<!-- SVG generato dal nostro backend dall'indirizzo otpauth: nessun contenuto esterno -->
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					{@html setup.qr_svg}
-				</div>
-				<p class="text-sm text-muted-foreground">
-					{m.twofa_manual()} <code class="break-all">{setup.secret}</code>
-				</p>
-				<form
-					id="enable"
-					onsubmit={(e) => {
-						e.preventDefault();
-						submitCode('/auth/2fa/enable');
-					}}
-				>
-					<Field.Field>
-						<Field.FieldLabel for="code">{m.twofa_code_label()}</Field.FieldLabel>
-						<Input
-							id="code"
-							autocomplete="one-time-code"
-							inputmode="numeric"
-							required
-							bind:value={code}
-						/>
-					</Field.Field>
-				</form>
-				<Button type="submit" form="enable" disabled={pending}>
-					{#if pending}<Spinner data-icon="inline-start" />{/if}
-					{m.twofa_enable()}
-				</Button>
-			{:else if !data.twoFactor.enabled}
-				<Button onclick={start} disabled={pending}>
-					{#if pending}<Spinner data-icon="inline-start" />{/if}
-					{m.twofa_start()}
-				</Button>
+				{m.twofa_on({ count: recoveryCodes.length })}
+			{:else if data.twoFactor.enabled}
+				{m.twofa_on({ count: data.twoFactor.recovery_codes_left })}
 			{:else}
-				<form id="manage" class="flex flex-col gap-3" onsubmit={manage}>
-					<Field.Field>
-						<Field.FieldLabel for="manage-code">{m.twofa_code_label()}</Field.FieldLabel>
-						<Input id="manage-code" autocomplete="one-time-code" required bind:value={code} />
-						<Field.FieldDescription>{m.twofa_confirm_code()}</Field.FieldDescription>
-					</Field.Field>
-					<div class="flex flex-wrap gap-2">
-						<Button type="submit" value="regenerate" variant="outline" disabled={pending}>
-							{m.twofa_regenerate()}
-						</Button>
-						{#if !data.twoFactor.mandatory}
-							<Button type="submit" value="disable" variant="destructive" disabled={pending}>
-								{m.twofa_disable()}
-							</Button>
-						{/if}
-					</div>
-					{#if data.twoFactor.mandatory}
-						<p class="text-sm text-muted-foreground">{m.twofa_mandatory()}</p>
-					{/if}
-				</form>
+				{m.twofa_off()}
 			{/if}
-		</Card.Content>
-	</Card.Root>
+		{/snippet}
+		{#if error}<ErrorAlert message={error} />{/if}
+
+		{#if recoveryCodes}
+			<Alert.Root>
+				<ShieldCheckIcon />
+				<Alert.Title>{m.twofa_recovery_title()}</Alert.Title>
+				<Alert.Description>{m.twofa_recovery_description()}</Alert.Description>
+			</Alert.Root>
+			<ul class="grid grid-cols-2 gap-2 rounded-md border p-3 font-mono text-sm">
+				{#each recoveryCodes as recovery (recovery)}<li>{recovery}</li>{/each}
+			</ul>
+			<div class="flex flex-wrap gap-2">
+				<Button variant="outline" onclick={copyCodes}>
+					{copied ? m.twofa_recovery_copied() : m.twofa_recovery_copy()}
+				</Button>
+				<Button variant="outline" onclick={downloadCodes}>{m.twofa_recovery_download()}</Button>
+				<Button onclick={closeRecovery}>{m.twofa_recovery_done()}</Button>
+			</div>
+		{:else if setup}
+			<p class="text-sm">{m.twofa_scan()}</p>
+			<div class="mx-auto w-48 rounded-md bg-white p-2 [&_svg]:h-auto [&_svg]:w-full">
+				<!-- SVG generato dal nostro backend dall'indirizzo otpauth: nessun contenuto esterno -->
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+				{@html setup.qr_svg}
+			</div>
+			<p class="text-sm text-muted-foreground">
+				{m.twofa_manual()} <code class="break-all">{setup.secret}</code>
+			</p>
+			<form
+				id="enable"
+				onsubmit={(e) => {
+					e.preventDefault();
+					submitCode('/auth/2fa/enable');
+				}}
+			>
+				<Field.Field>
+					<Field.FieldLabel for="code">{m.twofa_code_label()}</Field.FieldLabel>
+					<Input
+						id="code"
+						autocomplete="one-time-code"
+						inputmode="numeric"
+						required
+						bind:value={code}
+					/>
+				</Field.Field>
+			</form>
+			<Button type="submit" form="enable" disabled={pending}>
+				{#if pending}<Spinner data-icon="inline-start" />{/if}
+				{m.twofa_enable()}
+			</Button>
+		{:else if !data.twoFactor.enabled}
+			<Button onclick={start} disabled={pending}>
+				{#if pending}<Spinner data-icon="inline-start" />{/if}
+				{m.twofa_start()}
+			</Button>
+		{:else}
+			<form id="manage" class="flex flex-col gap-3" onsubmit={manage}>
+				<Field.Field>
+					<Field.FieldLabel for="manage-code">{m.twofa_code_label()}</Field.FieldLabel>
+					<Input id="manage-code" autocomplete="one-time-code" required bind:value={code} />
+					<Field.FieldDescription>{m.twofa_confirm_code()}</Field.FieldDescription>
+				</Field.Field>
+				<div class="flex flex-wrap gap-2">
+					<Button type="submit" value="regenerate" variant="outline" disabled={pending}>
+						{m.twofa_regenerate()}
+					</Button>
+					{#if !data.twoFactor.mandatory}
+						<Button type="submit" value="disable" variant="destructive" disabled={pending}>
+							{m.twofa_disable()}
+						</Button>
+					{/if}
+				</div>
+				{#if data.twoFactor.mandatory}
+					<p class="text-sm text-muted-foreground">{m.twofa_mandatory()}</p>
+				{/if}
+			</form>
+		{/if}
+	</PageSection>
 
 	{#if !data.me.two_factor_setup_required}
 		<PasskeysCard passkeys={data.passkeys} />

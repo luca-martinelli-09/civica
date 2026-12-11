@@ -10,7 +10,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { longDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
@@ -23,7 +23,6 @@
 		entities: { id: string; name: string }[];
 	} = $props();
 
-	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 	const methods: [string, () => string][] = [
 		['cash', m.ledger_method_cash],
 		['bank_transfer', m.ledger_method_bank_transfer],
@@ -86,7 +85,7 @@
 		});
 </script>
 
-<PageSection title={m.ledger_accounts({ date: day(accounts.on) })}>
+<PageSection title={m.ledger_accounts({ date: longDate(accounts.on) })}>
 	{#snippet description()}{m.ledger_accounts_hint()}{/snippet}
 	{#snippet action()}<Button size="sm" variant="outline" onclick={() => start(null)}
 			>{m.ledger_new_account()}</Button
@@ -104,7 +103,9 @@
 					<span>
 						{accounts.accounts.length === 0 ? m.ledger_no_accounts() : m.ledger_unassigned_hint()}
 					</span>
-					<Button size="sm" onclick={() => start(null)}>{m.ledger_new_account()}</Button>
+					<Button size="sm" variant="outline" onclick={() => start(null)}
+						>{m.ledger_new_account()}</Button
+					>
 				</Alert.Description>
 			</Alert.Root>
 		{/if}
@@ -127,7 +128,7 @@
 						onclick={() => startOpening(a)}
 					>
 						{a.opening_on
-							? m.ledger_opening({ amount: money(a.opening_cents), date: day(a.opening_on) })
+							? m.ledger_opening({ amount: money(a.opening_cents), date: longDate(a.opening_on) })
 							: m.ledger_set_opening()}
 					</button>
 					<span class="text-muted-foreground">

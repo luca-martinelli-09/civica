@@ -3,12 +3,13 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { kindName } from '#lib/notices.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -25,7 +26,17 @@
 		pending_signature: m.consent_status_pending_signature,
 		to_confirm: m.consent_status_to_confirm
 	};
-	const when = (iso: string) => new Date(iso).toLocaleString(getLocale());
+	type C = Schemas['PersonConsent'];
+	const columns: Column<C>[] = [
+		{ label: m.consents_col_notice(), cell: noticeCell, primary: true },
+		{
+			label: m.family_guardians(),
+			cell: guardiansCell,
+			from: 'lg',
+			has: (c) => !c.subject_decides && c.guardians.length > 0
+		},
+		{ label: m.enrolled_status(), cell: statusCell, end: true }
+	];
 
 	let open = $state(false);
 	let current = $state<Schemas['PersonConsent'] | null>(null);
@@ -61,63 +72,58 @@
 		});
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.consents_title()}</h2></Card.Title>
-		{#if consents.length === 0}<Card.Description>{m.consents_empty()}</Card.Description>{/if}
-	</Card.Header>
-	{#if consents.length > 0}
-		<Card.Content>
-			<ul class="flex flex-col gap-4 text-sm">
-				{#each consents as c (c.notice_id)}
-					<li class="flex flex-col gap-1">
-						<div class="flex flex-wrap items-center gap-2">
-							<span class="flex-1 font-medium">
-								{kindName(kinds, c.kind)}
-								<span class="font-normal text-muted-foreground">
-									· {m.notices_version({ version: c.version })}
-								</span>
-							</span>
-							<Badge variant={c.status === 'granted' ? 'secondary' : 'outline'}>
-								{statuses[c.status]?.() ?? c.status}
-							</Badge>
-							<Button size="sm" variant="outline" onclick={() => record(c)}>
-								{m.consents_record()}
-							</Button>
-						</div>
-						{#if c.older_version}
-							<span class="text-xs text-muted-foreground">{m.consents_older_version()}</span>
-						{/if}
-						{#if !c.subject_decides && c.guardians.length > 0}
-							<span class="text-xs text-muted-foreground">
-								{c.guardians.map((g) => `${g.given ? '✓' : '–'} ${g.name}`).join(' · ')}
-							</span>
-						{/if}
-						{#if c.history.length > 0}
-							<details class="text-xs text-muted-foreground">
-								<summary class="cursor-pointer"
-									>{m.consents_history({ count: c.history.length })}</summary
-								>
-								<ul class="mt-1 flex flex-col gap-0.5">
-									{#each c.history as a (a.id)}
-										<li>
-											{when(a.recorded_at)} · {a.granted
-												? m.consents_given()
-												: m.consents_revoked()}
-											· {a.given_by_name ?? m.consents_subject()}
-											· {m.notices_version({ version: a.version })}
-											{#if a.declaration}· {m.consents_declaration_short()}{/if}
-										</li>
-									{/each}
-								</ul>
-							</details>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</Card.Content>
-	{/if}
-</Card.Root>
+{#snippet noticeCell(c: C)}
+	<span class="flex flex-col">
+		<span class="font-medium">
+			{kindName(kinds, c.kind)}
+			<span class="font-normal text-muted-foreground">
+				· {m.notices_version({ version: c.version })}
+			</span>
+		</span>
+		{#if c.older_version}
+			<span class="text-xs text-muted-foreground">{m.consents_older_version()}</span>
+		{/if}
+	</span>
+{/snippet}
+{#snippet guardiansCell(c: C)}
+	{!c.subject_decides && c.guardians.length > 0
+		? c.guardians.map((g) => `${g.given ? '✓' : '–'} ${g.name}`).join(' · ')
+		: '—'}
+{/snippet}
+{#snippet statusCell(c: C)}
+	<Badge variant={c.status === 'granted' ? 'secondary' : 'outline'}>
+		{statuses[c.status]?.() ?? c.status}
+	</Badge>
+{/snippet}
+{#snippet menu(c: C)}
+	<Button size="sm" variant="outline" onclick={() => record(c)}>{m.consents_record()}</Button>
+{/snippet}
+{#snippet history(c: C)}
+	<ul class="flex flex-col gap-0.5 text-xs text-muted-foreground">
+		{#each c.history as a (a.id)}
+			<li>
+				{dateTime(a.recorded_at)} · {a.granted ? m.consents_given() : m.consents_revoked()}
+				· {a.given_by_name ?? m.consents_subject()}
+				· {m.notices_version({ version: a.version })}
+				{#if a.declaration}· {m.consents_declaration_short()}{/if}
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
+<PageSection title={m.consents_title()}>
+	<DataTable
+		rows={consents}
+		key={(c) => c.notice_id}
+		name={(c) => kindName(kinds, c.kind)}
+		label={m.consents_title()}
+		{columns}
+		{menu}
+		details={history}
+		hasDetails={(c) => c.history.length > 0}
+		empty={{ title: m.consents_empty() }}
+	/>
+</PageSection>
 
 <FormDialog bind:open title={current?.title ?? ''} onsubmit={save}>
 	<Field.FieldGroup>

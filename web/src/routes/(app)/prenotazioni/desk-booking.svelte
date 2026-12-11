@@ -13,6 +13,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -99,7 +101,7 @@
 </script>
 
 {#if spaces.length === 0}
-	<p class="text-sm text-muted-foreground">{m.booking_no_spaces()}</p>
+	<EmptyState title={m.booking_no_spaces()} />
 {:else}
 	<Field.FieldGroup>
 		<div class="grid gap-4 sm:grid-cols-2">
@@ -183,6 +185,7 @@
 	</Field.FieldGroup>
 	{#if error}<ErrorAlert message={error} />{/if}
 	<Button class="self-start" disabled={busy || !picked || !booker} onclick={book}>
+		{#if busy}<Spinner data-icon="inline-start" />{/if}
 		{queued ? m.booking_join_waitlist() : m.bookings_book()}
 	</Button>
 {/if}

@@ -41,24 +41,21 @@
 {/snippet}
 
 <PageSection title={m.offer_types_title()}>
-	{#snippet description()}{types.length === 0
-			? m.offer_types_empty()
-			: m.offer_types_description()}{/snippet}
+	{#snippet description()}{m.offer_types_description()}{/snippet}
 	{#snippet action()}
 		<Button size="sm" variant="outline" href={href('nuovo')}>
 			<PlusIcon data-icon="inline-start" />
 			{m.offer_types_new()}
 		</Button>
 	{/snippet}
-	{#if types.length > 0}
-		<DataTable
-			rows={types}
-			key={(t) => t.id}
-			name={(t) => t.name}
-			label={m.offer_types_title()}
-			muted={(t) => !t.active}
-			{columns}
-			{menu}
-		/>
-	{/if}
+	<DataTable
+		rows={types}
+		key={(t) => t.id}
+		name={(t) => t.name}
+		label={m.offer_types_title()}
+		muted={(t) => !t.active}
+		{columns}
+		{menu}
+		empty={{ title: m.offer_types_empty() }}
+	/>
 </PageSection>

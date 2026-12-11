@@ -7,7 +7,7 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { severityLabel, severityVariant } from '#lib/severity.js';
@@ -36,7 +36,16 @@
 		{ label: m.checks_severity(), cell: severityCell, end: true },
 		{ label: m.checks_enforce_on(), cell: enforceCell, from: 'lg' }
 	];
+
+	type P = Schemas['FlaggedPerson'];
+	const peopleColumns: Column<P>[] = [{ label: m.org_name(), cell: personCell, primary: true }];
 </script>
+
+{#snippet personCell(p: P)}
+	<a class="hover:underline" href={resolve('/(app)/persone/[id]', { id: p.id })}
+		>{p.last_name} {p.first_name}</a
+	>
+{/snippet}
 
 {#snippet nameCell(c: C)}<span class="font-medium">{c.name}</span>{/snippet}
 {#snippet severityCell(c: C)}
@@ -60,56 +69,38 @@
 	/>
 {/snippet}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.checks_title()}</h2></Card.Title>
-		<Card.Description>
-			{checks.length === 0 ? m.checks_empty() : m.checks_description()}
-		</Card.Description>
-		<Card.Action>
-			<Button size="sm" variant="outline" href={edit('nuovo')}>
-				<PlusIcon data-icon="inline-start" />
-				{m.checks_new()}
-			</Button>
-		</Card.Action>
-	</Card.Header>
-	{#if checks.length > 0 || error}
-		<Card.Content class="flex flex-col gap-3">
-			{#if error}<ErrorAlert message={error} />{/if}
-			<DataTable
-				rows={checks}
-				key={(c) => c.id}
-				name={(c) => c.name}
-				label={m.checks_title()}
-				{columns}
-				{menu}
-				muted={(c) => !c.active}
-			/>
-		</Card.Content>
-	{/if}
-</Card.Root>
+<PageSection title={m.checks_title()}>
+	{#snippet description()}{m.checks_description()}{/snippet}
+	{#snippet action()}
+		<Button size="sm" variant="outline" href={edit('nuovo')}>
+			<PlusIcon data-icon="inline-start" />
+			{m.checks_new()}
+		</Button>
+	{/snippet}
+	{#if error}<ErrorAlert message={error} />{/if}
+	<DataTable
+		rows={checks}
+		key={(c) => c.id}
+		name={(c) => c.name}
+		label={m.checks_title()}
+		{columns}
+		{menu}
+		muted={(c) => !c.active}
+		empty={{ title: m.checks_empty() }}
+	/>
+</PageSection>
 
 <Dialog.Root open={flagged !== null} onOpenChange={(o) => !o && (flagged = null)}>
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>{flagged ? m.checks_people({ name: flagged.name }) : ''}</Dialog.Title>
 		</Dialog.Header>
-		{#if flagged?.people.length}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each flagged.people as p (p.id)}
-					<li>
-						<a
-							class="block px-3 py-2 text-sm hover:bg-muted"
-							href={resolve('/(app)/persone/[id]', { id: p.id })}
-						>
-							{p.last_name}
-							{p.first_name}
-						</a>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="text-sm text-muted-foreground">{m.checks_people_empty()}</p>
-		{/if}
+		<DataTable
+			rows={flagged?.people ?? []}
+			key={(p) => p.id}
+			label={m.checks_people({ name: flagged?.name ?? '' })}
+			columns={peopleColumns}
+			empty={{ title: m.checks_people_empty() }}
+		/>
 	</Dialog.Content>
 </Dialog.Root>

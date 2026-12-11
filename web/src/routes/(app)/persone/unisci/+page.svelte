@@ -10,7 +10,7 @@
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { countryName } from '#lib/countries.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { columnLabel } from '#lib/person-columns.js';
 	import type { PageProps } from './$types';
@@ -48,7 +48,7 @@
 	const show = (p: Person, f: Field) => {
 		const v = p[f as keyof Person] as string | null | undefined;
 		if (!v) return '—';
-		if (f === 'birth_date') return new Date(v).toLocaleDateString(getLocale());
+		if (f === 'birth_date') return date(v);
 		return ['birth_country', 'citizenship', 'country'].includes(f) ? countryName(v) : v;
 	};
 	const label = (f: Field) =>

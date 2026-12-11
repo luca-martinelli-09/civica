@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Component, Snippet } from 'svelte';
+	import { getContext, type Component, type Snippet } from 'svelte';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import SearchXIcon from '@lucide/svelte/icons/search-x';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -17,7 +17,8 @@
 		icon,
 		action,
 		filtered = false,
-		onclear
+		onclear,
+		compact = getContext<boolean | undefined>('in-card') ?? false
 	}: {
 		/** «Nessun …». */
 		title: string;
@@ -28,28 +29,44 @@
 		/** Vuota per colpa dei filtri. */
 		filtered?: boolean;
 		onclear?: () => void;
+		/** Dentro una card: una riga con il testo e l'azione, senza riquadro. La variante grande
+		 * resta per l'elenco principale di una pagina. */
+		compact?: boolean;
 	} = $props();
 
 	const Icon = $derived(filtered ? SearchXIcon : (icon ?? InboxIcon));
 </script>
 
-<Empty.Root class="min-h-48 rounded-xl border border-dashed bg-card md:min-h-56">
-	<Empty.Header>
-		<Empty.Media variant="icon"><Icon /></Empty.Media>
-		<Empty.Title>{filtered ? m.empty_filtered_title() : title}</Empty.Title>
-		{#if filtered}
-			<Empty.Description>{m.empty_filtered_description()}</Empty.Description>
-		{:else if description}
-			<Empty.Description>{description}</Empty.Description>
-		{/if}
-	</Empty.Header>
-	{#if filtered ? onclear : action}
-		<Empty.Content>
+{#if compact}
+	<div class="flex flex-wrap items-center justify-between gap-3 py-1 text-sm">
+		<p class="text-muted-foreground">{filtered ? m.empty_filtered_title() : title}</p>
+		{#if filtered ? onclear : action}
 			{#if filtered}
-				<Button size="sm" variant="outline" onclick={onclear}>{m.filters_clear_all()}</Button>
+				<Button size="sm" variant="ghost" onclick={onclear}>{m.filters_clear_all()}</Button>
 			{:else}
 				{@render action?.()}
 			{/if}
-		</Empty.Content>
-	{/if}
-</Empty.Root>
+		{/if}
+	</div>
+{:else}
+	<Empty.Root class="min-h-48 rounded-xl border border-dashed bg-card md:min-h-56">
+		<Empty.Header>
+			<Empty.Media variant="icon"><Icon /></Empty.Media>
+			<Empty.Title>{filtered ? m.empty_filtered_title() : title}</Empty.Title>
+			{#if filtered}
+				<Empty.Description>{m.empty_filtered_description()}</Empty.Description>
+			{:else if description}
+				<Empty.Description>{description}</Empty.Description>
+			{/if}
+		</Empty.Header>
+		{#if filtered ? onclear : action}
+			<Empty.Content>
+				{#if filtered}
+					<Button size="sm" variant="outline" onclick={onclear}>{m.filters_clear_all()}</Button>
+				{:else}
+					{@render action?.()}
+				{/if}
+			</Empty.Content>
+		{/if}
+	</Empty.Root>
+{/if}

@@ -11,7 +11,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { seasons }: { seasons: Schemas['Season'][] } = $props();
@@ -30,7 +30,6 @@
 		open: m.season_open,
 		closed: m.season_closed
 	};
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 
 	/** La prossima stagione proposta: settembre–agosto dopo l'ultima. */
 	function next(): Schemas['SeasonInput'] {
@@ -82,18 +81,15 @@
 			{m.org_season_new()}
 		</Button>
 	{/snippet}
-	{#if seasons.length === 0}
-		<p class="text-sm text-muted-foreground">{m.org_seasons_empty()}</p>
-	{:else}
-		<DataTable
-			rows={seasons}
-			key={(s) => s.id}
-			name={(s) => s.code}
-			label={m.org_seasons()}
-			{columns}
-			{menu}
-		/>
-	{/if}
+	<DataTable
+		rows={seasons}
+		key={(s) => s.id}
+		name={(s) => s.code}
+		label={m.org_seasons()}
+		{columns}
+		{menu}
+		empty={{ title: m.org_seasons_empty() }}
+	/>
 </PageSection>
 
 <FormDialog bind:open title={editing ? form.code : m.org_season_new()} onsubmit={save}>

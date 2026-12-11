@@ -1,6 +1,6 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import Crumbs from '#lib/components/app/crumbs.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import { invalidateAll } from '$app/navigation';
@@ -18,7 +18,7 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { longDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import FilesCard from './files-card.svelte';
@@ -45,7 +45,7 @@
 							? m.yes()
 							: m.no()
 						: f.type === 'date'
-							? day(String(v))
+							? longDate(String(v))
 							: Array.isArray(v)
 								? v.map(item).join(', ')
 								: f.type === 'choice'
@@ -137,7 +137,18 @@
 			has: (l) => l.accessories_missing.length > 0
 		}
 	];
-	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
+	const maintColumns: Column<Schemas['Maintenance']>[] = [
+		{ label: m.inventory_done_on(), cell: maintWhen, primary: true },
+		{ label: m.inventory_outcome(), cell: maintOutcome, from: 'lg', has: (x) => !!x.outcome },
+		{ label: m.inventory_next_check(), cell: maintNext, has: (x) => !!x.next_due },
+		{
+			label: m.inventory_cost(),
+			cell: maintCost,
+			right: true,
+			end: true,
+			has: (x) => x.cost_cents != null
+		}
+	];
 	const label = (list: Schemas['AssetOption'][], code?: string | null) =>
 		code ? (list.find((x) => x.code === code)?.label ?? code) : '—';
 	const acquisition = $derived.by(() => {
@@ -147,7 +158,7 @@
 			donation: m.inventory_acq_donation,
 			grant: m.inventory_acq_grant
 		}[q?.kind ?? ''];
-		return kind && [kind(), q?.supplier, q?.date && day(q.date)].filter(Boolean).join(' · ');
+		return kind && [kind(), q?.supplier, q?.date && longDate(q.date)].filter(Boolean).join(' · ');
 	});
 	const facts = $derived(
 		[
@@ -161,7 +172,7 @@
 			[m.inventory_acquisition(), acquisition],
 			[
 				m.inventory_disposed_on(),
-				a.disposed_on ? `${day(a.disposed_on)} · ${a.disposal_reason ?? ''}` : null
+				a.disposed_on ? `${longDate(a.disposed_on)} · ${a.disposal_reason ?? ''}` : null
 			]
 		].filter(([, v]) => v) as [string, string][]
 	);
@@ -173,7 +184,7 @@
 	>{/snippet}
 {#snippet loanKind(l: Schemas['LoanHistory'])}{label(data.options.loan_kinds, l.kind)}{/snippet}
 {#snippet loanPeriod(l: Schemas['LoanHistory'])}
-	{day(l.starts_on)} – {l.returned_on ? day(l.returned_on) : m.inventory_still_out()}
+	{longDate(l.starts_on)} – {l.returned_on ? longDate(l.returned_on) : m.inventory_still_out()}
 {/snippet}
 {#snippet loanMissing(l: Schemas['LoanHistory'])}
 	{#if l.accessories_missing.length}
@@ -181,6 +192,14 @@
 			{m.loan_missing_list({ list: l.accessories_missing.join(', ') })}
 		</Badge>
 	{/if}
+{/snippet}
+{#snippet maintWhen(x: Schemas['Maintenance'])}{longDate(x.done_on)}{x.provider
+		? ` · ${x.provider}`
+		: ''}{/snippet}
+{#snippet maintOutcome(x: Schemas['Maintenance'])}{x.outcome ?? ''}{/snippet}
+{#snippet maintNext(x: Schemas['Maintenance'])}{x.next_due ? longDate(x.next_due) : ''}{/snippet}
+{#snippet maintCost(x: Schemas['Maintenance'])}
+	<span class="tabular-nums">{x.cost_cents != null ? money(x.cost_cents) : ''}</span>
 {/snippet}
 {#snippet loanMenu(l: Schemas['LoanHistory'])}
 	{#if l.accessories_missing.length}
@@ -198,28 +217,20 @@
 
 <svelte:head><title>{a.code} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<Crumbs
-			items={[{ label: m.inventory_title(), href: resolve('/(app)/inventario') }]}
-			current={a.name}
-		/>
-		<h1 class="flex flex-wrap items-center gap-3 type-page">
-			{a.name}
-			<Badge variant="secondary">{label(data.options.statuses, a.status)}</Badge>
-		</h1>
-		<p class="font-mono text-muted-foreground">{a.code}</p>
-	</div>
-	<div class="flex flex-wrap gap-2">
-		<Button variant="outline" href={resolve('/(app)/inventario/[id]/modifica', { id: a.id })}>
-			<PencilIcon data-icon="inline-start" />
-			{m.inventory_edit()}
-		</Button>
-		{#if !current && !a.disposed_on}
-			<Button onclick={() => (loanOpen = true)}>{m.loan_give()}</Button>
-		{/if}
-	</div>
-</header>
+<PageHeader
+	title={a.name}
+	description={a.code}
+	crumbs={[{ label: m.inventory_title(), href: resolve('/(app)/inventario') }]}
+>
+	<Badge variant="secondary">{label(data.options.statuses, a.status)}</Badge>
+	<Button variant="outline" href={resolve('/(app)/inventario/[id]/modifica', { id: a.id })}>
+		<PencilIcon data-icon="inline-start" />
+		{m.inventory_edit()}
+	</Button>
+	{#if !current && !a.disposed_on}
+		<Button onclick={() => (loanOpen = true)}>{m.loan_give()}</Button>
+	{/if}
+</PageHeader>
 
 <div class="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
 	<Card.Root>
@@ -248,13 +259,13 @@
 					<span>
 						{m.loan_current({
 							kind: label(data.options.loan_kinds, current.kind),
-							date: day(current.starts_on)
+							date: longDate(current.starts_on)
 						})}
-						{current.due_on ? ` · ${m.loan_until({ date: day(current.due_on) })}` : ''}
+						{current.due_on ? ` · ${m.loan_until({ date: longDate(current.due_on) })}` : ''}
 					</span>
 					<span class="text-muted-foreground">
 						{current.signed_received_on
-							? m.loan_signed_on({ date: day(current.signed_received_on) })
+							? m.loan_signed_on({ date: longDate(current.signed_received_on) })
 							: m.loan_not_signed()}
 					</span>
 					<div class="flex flex-wrap gap-2">
@@ -272,6 +283,7 @@
 						{/if}
 						<Button
 							size="sm"
+							variant="outline"
 							onclick={() => (
 								(back = {
 									on: new Date().toLocaleDateString('sv'),
@@ -344,26 +356,13 @@
 			</Card.Action>
 		</Card.Header>
 		<Card.Content>
-			{#if data.detail.maintenance.length === 0}
-				<p class="text-sm text-muted-foreground">{m.inventory_maintenance_none()}</p>
-			{:else}
-				<ul class="flex flex-col divide-y text-sm">
-					{#each data.detail.maintenance as x (x.id)}
-						<li class="flex flex-wrap justify-between gap-2 py-2 first:pt-0">
-							<span class="flex flex-col">
-								<span>{day(x.done_on)} · {x.provider ?? ''}</span>
-								{#if x.outcome}<span class="text-muted-foreground">{x.outcome}</span>{/if}
-								{#if x.next_due}
-									<span class="text-muted-foreground">
-										{m.inventory_next_due({ date: day(x.next_due) })}
-									</span>
-								{/if}
-							</span>
-							{#if x.cost_cents != null}<span class="tabular-nums">{money(x.cost_cents)}</span>{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
+			<DataTable
+				rows={data.detail.maintenance}
+				key={(x) => x.id}
+				label={m.inventory_maintenance()}
+				columns={maintColumns}
+				empty={{ title: m.inventory_maintenance_none() }}
+			/>
 		</Card.Content>
 	</Card.Root>
 
@@ -372,18 +371,15 @@
 	<Card.Root>
 		<Card.Header><Card.Title><h2>{m.inventory_history()}</h2></Card.Title></Card.Header>
 		<Card.Content>
-			{#if data.detail.loans.length === 0}
-				<p class="text-sm text-muted-foreground">{m.inventory_history_none()}</p>
-			{:else}
-				<DataTable
-					rows={data.detail.loans}
-					key={(l) => l.id}
-					name={(l) => l.holder_name}
-					label={m.inventory_history()}
-					columns={loanColumns}
-					menu={loanMenu}
-				/>
-			{/if}
+			<DataTable
+				rows={data.detail.loans}
+				key={(l) => l.id}
+				name={(l) => l.holder_name}
+				label={m.inventory_history()}
+				columns={loanColumns}
+				menu={loanMenu}
+				empty={{ title: m.inventory_history_none() }}
+			/>
 		</Card.Content>
 	</Card.Root>
 </div>

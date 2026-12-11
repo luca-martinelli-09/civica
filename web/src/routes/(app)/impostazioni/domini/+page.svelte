@@ -1,5 +1,7 @@
 <script lang="ts">
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
@@ -9,11 +11,9 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -100,12 +100,7 @@
 </form>
 
 {#if data.domains.items.length === 0}
-	<Empty.Root class="rounded-2xl border bg-card">
-		<Empty.Header>
-			<Empty.Title>{m.domains_empty()}</Empty.Title>
-			<Empty.Description>{m.domains_empty_description()}</Empty.Description>
-		</Empty.Header>
-	</Empty.Root>
+	<EmptyState title={m.domains_empty()} description={m.domains_empty_description()} />
 {:else}
 	<div class="flex flex-col gap-3">
 		{#each data.domains.items as domain (domain.host)}
@@ -121,21 +116,14 @@
 				</Card.Header>
 				{#if domain.status === 'active'}
 					<Card.Content>
-						<Field.Field orientation="horizontal">
-							<Field.FieldContent>
-								<Field.FieldLabel for="backoffice-{domain.host}">
-									{m.domains_backoffice()}
-								</Field.FieldLabel>
-								<Field.FieldDescription>{m.domains_backoffice_description()}</Field.FieldDescription
-								>
-							</Field.FieldContent>
-							<Switch
-								id="backoffice-{domain.host}"
-								checked={domain.allow_backoffice}
-								disabled={pending === domain.host}
-								onCheckedChange={(v) => setBackoffice(domain.host, v)}
-							/>
-						</Field.Field>
+						<SwitchField
+							id="backoffice-{domain.host}"
+							label={m.domains_backoffice()}
+							description={m.domains_backoffice_description()}
+							checked={domain.allow_backoffice}
+							disabled={pending === domain.host}
+							onchange={(v) => setBackoffice(domain.host, v)}
+						/>
 					</Card.Content>
 				{:else}
 					<Card.Content class="flex flex-col gap-2 text-sm">

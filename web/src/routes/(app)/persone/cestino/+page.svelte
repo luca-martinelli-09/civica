@@ -5,15 +5,19 @@
 	import { api, ApiError } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	let error = $state<string | null>(null);
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
+	type Person = PageProps['data']['trash'][number];
+	const columns: Column<Person>[] = [
+		{ label: m.people_name(), cell: nameCell, primary: true },
+		{ label: m.trash_col_deleted(), cell: deletedCell }
+	];
 
 	async function restore(id: string) {
 		error = null;
@@ -38,38 +42,32 @@
 
 {#if error}<ErrorAlert message={error} />{/if}
 
-{#if data.trash.length === 0}
-	<Empty.Root class="rounded-2xl border bg-card">
-		<Empty.Header>
-			<Empty.Title>{m.trash_empty()}</Empty.Title>
-		</Empty.Header>
-	</Empty.Root>
-{:else}
-	<Card.Root>
-		<Card.Content>
-			<ul class="flex flex-col divide-y">
-				{#each data.trash as person (person.id)}
-					<li class="flex items-center gap-3 py-3">
-						<div class="flex min-w-0 flex-1 flex-col">
-							<a
-								class="font-medium underline-offset-4 hover:underline"
-								href={resolve('/(app)/persone/[id]', { id: person.id })}
-								>{person.last_name} {person.first_name}</a
-							>
-							<span class="text-xs text-muted-foreground">
-								{m.trash_deleted({
-									date: date(person.deleted_at),
-									by: person.deleted_by ?? '—',
-									until: date(person.restorable_until)
-								})}
-							</span>
-						</div>
-						<Button variant="outline" size="sm" onclick={() => restore(person.id)}>
-							{m.trash_restore()}
-						</Button>
-					</li>
-				{/each}
-			</ul>
-		</Card.Content>
-	</Card.Root>
-{/if}
+{#snippet nameCell(person: Person)}
+	<a
+		class="font-medium underline-offset-4 hover:underline"
+		href={resolve('/(app)/persone/[id]', { id: person.id })}
+		>{person.last_name} {person.first_name}</a
+	>
+{/snippet}
+{#snippet deletedCell(person: Person)}
+	{m.trash_deleted({
+		date: date(person.deleted_at),
+		by: person.deleted_by ?? '—',
+		until: date(person.restorable_until)
+	})}
+{/snippet}
+{#snippet menu(person: Person)}
+	<!-- l'unica azione della riga, quella che la riporta in vita -->
+	<Button variant="outline" size="sm" onclick={() => restore(person.id)}>
+		{m.trash_restore()}
+	</Button>
+{/snippet}
+
+<DataTable
+	rows={data.trash}
+	key={(p) => p.id}
+	label={m.trash_title()}
+	{columns}
+	{menu}
+	empty={{ title: m.trash_empty(), icon: Trash2Icon }}
+/>

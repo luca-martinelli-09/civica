@@ -5,6 +5,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -99,7 +100,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="text-sm text-muted-foreground">{m.inventory_files_empty()}</p>
+			<EmptyState compact title={m.inventory_files_empty()} />
 		{/if}
 	</Card.Content>
 	<Card.Footer>

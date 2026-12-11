@@ -1,54 +1,68 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { alertLabel } from '#lib/components/inventory/loan-labels.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { longDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Cosa ha avuto la persona e cosa ha ancora: beni, divise, kit. */
 	let { person }: { person: string } = $props();
 
-	let loans = $state<Schemas['Loan'][]>([]);
+	let loans = $state<Schemas['Loan'][] | null>(null);
+	let error = $state<string | null>(null);
 	$effect(() => {
+		error = null;
 		api<Schemas['Loan'][]>(`/asset-loans?person_id=${person}`)
 			.then((l) => (loans = l))
-			.catch(() => (loans = []));
+			.catch((e) => (error = e instanceof ApiError ? e.message : m.error_internal()));
 	});
-	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
+	type L = Schemas['Loan'];
+	const columns: Column<L>[] = [
+		{ label: m.inventory_name(), cell: itemCell, primary: true },
+		{ label: m.loan_kind(), cell: kindCell },
+		{ label: m.inventory_col_period(), cell: periodCell },
+		{ label: m.loan_alerts(), cell: alertsCell, has: (l) => l.alerts.length > 0 }
+	];
 </script>
 
-{#if loans.length}
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.loan_person_title()}</h2></Card.Title>
-		</Card.Header>
-		<Card.Content>
-			<ul class="flex flex-col divide-y text-sm">
-				{#each loans as l (l.id)}
-					<li class="flex flex-wrap items-center gap-2 py-2 first:pt-0 last:pb-0">
-						<span class="flex flex-1 flex-col">
-							{#if l.asset_id}
-								<a
-									class="font-medium underline-offset-2 hover:underline"
-									href={resolve('/(app)/inventario/[id]', { id: l.asset_id })}
-									>{l.item}{l.code ? ` · ${l.code}` : ''}</a
-								>
-							{:else}
-								<span class="font-medium">{l.quantity} × {l.item}</span>
-							{/if}
-							<span class="text-muted-foreground">
-								{l.kind_label} · {day(l.starts_on)} –
-								{l.returned_on ? day(l.returned_on) : m.inventory_still_out()}
-							</span>
-						</span>
-						{#each l.alerts as a (a)}
-							<Badge variant="destructive">{alertLabel[a]?.()}</Badge>
-						{/each}
-					</li>
-				{/each}
-			</ul>
-		</Card.Content>
-	</Card.Root>
-{/if}
+{#snippet itemCell(l: L)}
+	{#if l.asset_id}
+		<a
+			class="font-medium underline-offset-4 hover:underline"
+			href={resolve('/(app)/inventario/[id]', { id: l.asset_id })}
+			>{l.item}{l.code ? ` · ${l.code}` : ''}</a
+		>
+	{:else}
+		<span class="font-medium">{l.quantity} × {l.item}</span>
+	{/if}
+{/snippet}
+{#snippet kindCell(l: L)}{l.kind_label}{/snippet}
+{#snippet periodCell(l: L)}
+	{longDate(l.starts_on)} – {l.returned_on ? longDate(l.returned_on) : m.inventory_still_out()}
+{/snippet}
+{#snippet alertsCell(l: L)}
+	<span class="flex flex-wrap gap-1">
+		{#each l.alerts as a (a)}<Badge variant="destructive">{alertLabel[a]?.()}</Badge>{/each}
+	</span>
+{/snippet}
+
+<PageSection title={m.loan_person_title()}>
+	{#if error}
+		<ErrorAlert message={error} />
+	{:else if loans === null}
+		<Skeleton class="h-16 w-full" />
+	{:else}
+		<DataTable
+			rows={loans}
+			key={(l) => l.id}
+			label={m.loan_person_title()}
+			{columns}
+			empty={{ title: m.loan_person_empty() }}
+		/>
+	{/if}
+</PageSection>

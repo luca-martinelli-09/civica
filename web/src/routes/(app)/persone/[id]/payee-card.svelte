@@ -4,7 +4,8 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -19,8 +20,10 @@
 	const load = async () => {
 		account = await api<Schemas['PayeeAccount'] | null>(`/persons/${person}/payee-account`);
 	};
+	let loadError = $state<string | null>(null);
 	$effect(() => {
-		load().catch(() => (account = undefined));
+		loadError = null;
+		load().catch((e) => (loadError = e instanceof ApiError ? e.message : m.error_internal()));
 	});
 	const save = () =>
 		api(`/persons/${person}/payee-account`, {
@@ -41,37 +44,40 @@
 	}
 </script>
 
-{#if account !== undefined}
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.payee_title()}</h2></Card.Title>
-			<Card.Description>{m.payee_hint()}</Card.Description>
-		</Card.Header>
-		<Card.Content class="flex flex-col gap-2 text-sm">
-			{#if account}
-				<p class="flex flex-wrap items-center gap-2">
-					<span>{account.holder_name} · IBAN …{account.iban_last4}</span>
-					{#if account.verified_at}
-						<Badge variant="secondary">{m.payee_verified()}</Badge>
-					{:else}
-						<Badge variant="destructive">{m.payee_unverified()}</Badge>
-						{#if !account.entered_by_me}
-							<Button size="sm" variant="outline" onclick={verify}>{m.payee_verify()}</Button>
-						{/if}
-					{/if}
-				</p>
-			{:else}
-				<p class="text-muted-foreground">{m.payee_none()}</p>
-			{/if}
-			{#if error}<ErrorAlert message={error} />{/if}
-		</Card.Content>
-		<Card.Footer>
-			<Button variant="ghost" onclick={() => ((form = { iban: '', holder: '' }), (open = true))}>
+<PageSection title={m.payee_title()}>
+	{#snippet description()}{m.payee_hint()}{/snippet}
+	{#snippet action()}
+		{#if account !== undefined}
+			<Button
+				size="sm"
+				variant="outline"
+				onclick={() => ((form = { iban: '', holder: '' }), (open = true))}
+			>
 				{m.payee_change()}
 			</Button>
-		</Card.Footer>
-	</Card.Root>
-{/if}
+		{/if}
+	{/snippet}
+	{#if loadError}
+		<ErrorAlert message={loadError} />
+	{:else if account === undefined}
+		<Skeleton class="h-6 w-full" />
+	{:else if account}
+		<p class="flex flex-wrap items-center gap-2 text-sm">
+			<span>{account.holder_name} · IBAN …{account.iban_last4}</span>
+			{#if account.verified_at}
+				<Badge variant="secondary">{m.payee_verified()}</Badge>
+			{:else}
+				<Badge variant="destructive">{m.payee_unverified()}</Badge>
+				{#if !account.entered_by_me}
+					<Button size="sm" variant="outline" onclick={verify}>{m.payee_verify()}</Button>
+				{/if}
+			{/if}
+		</p>
+	{:else}
+		<p class="text-sm text-muted-foreground">{m.payee_none()}</p>
+	{/if}
+	{#if error}<ErrorAlert message={error} />{/if}
+</PageSection>
 
 <FormDialog bind:open title={m.payee_change()} description={m.payee_change_hint()} onsubmit={save}>
 	<Field.FieldGroup>

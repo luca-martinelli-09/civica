@@ -15,7 +15,7 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import RichText from '#lib/components/templates/rich-text.svelte';
 	import FieldsEditor from '#lib/components/templates/fields-editor.svelte';
@@ -188,8 +188,6 @@
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- base viene da resolve()
 		goto(base + query, { reset: false });
 	}
-
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 </script>
 
 <svelte:head><title>{template.name} · {m.tpl_title()} · {m.app_name()}</title></svelte:head>

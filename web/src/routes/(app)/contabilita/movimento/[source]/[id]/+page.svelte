@@ -5,6 +5,7 @@
 	import MovementDeleteDialog, {
 		removable
 	} from '#lib/components/accounting/movement-delete-dialog.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
@@ -12,7 +13,7 @@
 	import { elsewhere, methodLabel, paymentState } from '#lib/movements.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { cn } from '#lib/utils.js';
@@ -23,7 +24,6 @@
 
 	const mv = $derived(data.movements[0]);
 	const back = resolve('/(app)/contabilita');
-	const day = (d: string) => new Date(`${d}T00:00`).toLocaleDateString(getLocale());
 	const sources: Record<string, () => string> = {
 		payment: m.ledger_source_payment,
 		payment_fee: m.ledger_source_fee,
@@ -62,7 +62,10 @@
 		<Button variant="outline" onclick={() => (entryOpen = true)}>{m.ledger_edit()}</Button>
 	{/if}
 	{#if removable[mv.source]}
-		<Button variant="destructive" onclick={() => (removeOpen = true)}>{m.ledger_delete()}</Button>
+		<RowMenu
+			name={mv.counterpart ?? mv.description}
+			actions={[{ label: m.ledger_delete(), onselect: () => (removeOpen = true) }]}
+		/>
 	{/if}
 	{#if data.payment && actions}
 		<PaymentMenu payment={data.payment} {actions} label={mv.counterpart ?? mv.description} />
@@ -88,7 +91,7 @@
 	<dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
 		<div>
 			<dt class="text-muted-foreground">{m.ledger_date()}</dt>
-			<dd>{day(mv.day)}</dd>
+			<dd>{date(mv.day)}</dd>
 		</div>
 		{#each data.movements as x (x.cash_account_id + String(x.amount_cents))}
 			<div>

@@ -7,7 +7,7 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -64,32 +64,24 @@
 	<RowMenu name={list.name} actions={[{ label: m.edit(), onselect: () => edit(list) }]} />
 {/snippet}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.fields_lists()}</h2></Card.Title>
-		<Card.Description>{m.fields_lists_description()}</Card.Description>
-		<Card.Action>
-			<Button size="sm" variant="outline" onclick={() => edit()}>
-				<PlusIcon data-icon="inline-start" />
-				{m.fields_list_new()}
-			</Button>
-		</Card.Action>
-	</Card.Header>
-	<Card.Content>
-		{#if lists.length === 0}
-			<p class="text-sm text-muted-foreground">{m.fields_lists_empty()}</p>
-		{:else}
-			<DataTable
-				rows={lists}
-				key={(l) => l.id}
-				name={(l) => l.name}
-				label={m.fields_lists()}
-				{columns}
-				{menu}
-			/>
-		{/if}
-	</Card.Content>
-</Card.Root>
+<PageSection title={m.fields_lists()}>
+	{#snippet description()}{m.fields_lists_description()}{/snippet}
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={() => edit()}>
+			<PlusIcon data-icon="inline-start" />
+			{m.fields_list_new()}
+		</Button>
+	{/snippet}
+	<DataTable
+		rows={lists}
+		key={(l) => l.id}
+		name={(l) => l.name}
+		label={m.fields_lists()}
+		{columns}
+		{menu}
+		empty={{ title: m.fields_lists_empty() }}
+	/>
+</PageSection>
 
 <FormDialog bind:open title={editing ? form.name : m.fields_list_new()} onsubmit={save}>
 	<Field.FieldGroup>

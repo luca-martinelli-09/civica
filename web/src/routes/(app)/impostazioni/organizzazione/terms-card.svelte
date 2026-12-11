@@ -38,7 +38,10 @@
 		void labels;
 		api<Schemas['ResolvedTerm'][]>(`/terms/resolved${query}`)
 			.then((r) => (resolved = r))
-			.catch(() => (resolved = []));
+			.catch((e) => {
+				resolved = [];
+				error = e instanceof ApiError ? e.message : m.error_internal();
+			});
 	});
 	const origin = (key: Term) => {
 		const r = resolved.find((x) => x.term === key);

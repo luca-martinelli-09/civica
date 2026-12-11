@@ -44,6 +44,9 @@
 </script>
 
 <PageSection title={m.pass_title()}>
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={edit}>{m.tpl_edit()}</Button>
+	{/snippet}
 	{#snippet description()}{m.pass_description()}{/snippet}
 	<p class="text-sm">
 		{#if rule}
@@ -56,9 +59,6 @@
 			<span class="text-muted-foreground">{m.pass_none()}</span>
 		{/if}
 	</p>
-	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="outline" onclick={edit}>{m.tpl_edit()}</Button>
-	</div>
 </PageSection>
 
 <FormDialog bind:open title={m.pass_title()} onsubmit={save}>

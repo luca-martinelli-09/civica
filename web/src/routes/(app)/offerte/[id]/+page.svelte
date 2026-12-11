@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import { page } from '$app/state';
-	import Crumbs from '#lib/components/app/crumbs.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import Chip from '#lib/components/app/chip.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -36,31 +36,27 @@
 
 <svelte:head><title>{offer.name} · {m.offers_title()} · {m.app_name()}</title></svelte:head>
 
-<Crumbs
-	items={[{ label: m.offers_title(), href: resolve('/(app)/offerte') }]}
-	current={offer.name}
-/>
-<header class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-	<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-		<h1 class="type-page">{offer.name}</h1>
-		<Chip tone={offer.status === 'published' ? 'accent' : 'muted'}>
-			{offerStatus[offer.status]?.() ?? offer.status}
-		</Chip>
-		{#if offer.type_name}<Chip tone="muted">{offer.type_name}</Chip>{/if}
-		<Chip tone="muted">
-			{offer.capacity
-				? m.offers_taken_of({ taken: offer.taken, capacity: offer.capacity })
-				: m.offers_taken({ taken: offer.taken })}
-		</Chip>
-		{#if offer.waitlisted > 0}
-			<Chip tone="warning">{m.offers_waitlisted({ count: offer.waitlisted })}</Chip>
-		{/if}
-	</div>
+<PageHeader
+	title={offer.name}
+	crumbs={[{ label: m.offers_title(), href: resolve('/(app)/offerte') }]}
+>
+	<Chip tone={offer.status === 'published' ? 'accent' : 'muted'}>
+		{offerStatus[offer.status]?.() ?? offer.status}
+	</Chip>
+	{#if offer.type_name}<Chip tone="muted">{offer.type_name}</Chip>{/if}
+	<Chip tone="muted">
+		{offer.capacity
+			? m.offers_taken_of({ taken: offer.taken, capacity: offer.capacity })
+			: m.offers_taken({ taken: offer.taken })}
+	</Chip>
+	{#if offer.waitlisted > 0}
+		<Chip tone="warning">{m.offers_waitlisted({ count: offer.waitlisted })}</Chip>
+	{/if}
 	<Button variant="outline" href={resolve('/(app)/offerte/[id]/modifica', { id: offer.id })}>
 		<PencilIcon data-icon="inline-start" />
 		{m.offers_edit()}
 	</Button>
-</header>
+</PageHeader>
 
 <nav
 	aria-label={m.person_tabs()}

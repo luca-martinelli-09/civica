@@ -13,7 +13,7 @@
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -21,8 +21,6 @@
 	let { data }: PageProps = $props();
 
 	let error = $state<string | null>(null);
-	const when = (d: string) =>
-		new Date(d).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 	const statuses: Record<string, () => string> = {
 		requested: m.req_status_requested,
 		approved: m.req_status_approved,
@@ -108,7 +106,7 @@
 {/snippet}
 
 {#snippet created(r: Schemas['DocumentRequest'])}
-	<span class="text-muted-foreground">{when(r.created_at)}</span>
+	<span class="text-muted-foreground">{dateTime(r.created_at)}</span>
 {/snippet}
 
 {#snippet status(r: Schemas['DocumentRequest'])}

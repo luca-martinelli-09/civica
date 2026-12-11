@@ -13,7 +13,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { toast } from '#lib/toast.svelte.js';
@@ -111,7 +111,6 @@
 		goto(`${page.url.pathname}?${next}`, { reset: false });
 	}
 	const total = $derived(shown.reduce((s, r) => s + r.total_cents, 0));
-	const date = (iso: string) => new Date(`${iso}T00:00`).toLocaleDateString(getLocale());
 	const pdf = (r: Row) =>
 		r.kind === 'invoice' ? `/api/fiscal-documents/${r.id}/pdf` : `/api/estimates/${r.id}/pdf`;
 
@@ -217,7 +216,9 @@
 	>
 {/snippet}
 {#snippet newInvoice()}
-	<Button size="sm" onclick={() => create('invoice')}>{m.invoice_new()}</Button>
+	<Button size="sm" variant="outline" onclick={() => create('invoice')}>
+		{m.invoice_new()}
+	</Button>
 {/snippet}
 
 <section class="flex flex-col gap-4" aria-label={m.docs_title()}>

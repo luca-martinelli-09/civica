@@ -1,5 +1,6 @@
 <script lang="ts">
-	import Crumbs from '#lib/components/app/crumbs.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -14,6 +15,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -80,38 +82,61 @@
 			.map((r) => [r, data.detail.lines.filter((l) => l.result === r)] as const)
 			.filter(([, lines]) => lines.length)
 	);
+	type Line = Schemas['StocktakeLine'];
+	const columns: Column<Line>[] = [
+		{ label: m.inventory_code(), cell: lineCode },
+		{ label: m.inventory_name(), cell: lineName, primary: true },
+		{ label: m.inventory_status(), cell: lineDetail, has: (l) => !!lineDetailText(l) }
+	];
+	const lineDetailText = (l: Line) =>
+		[
+			l.result === 'changed' && l.location !== s.location ? l.location : '',
+			l.result === 'changed' && l.seen_condition !== l.condition
+				? conditionLabel(l.seen_condition)
+				: '',
+			l.holder_name
+		]
+			.filter(Boolean)
+			.join(' · ');
 	const conditionLabel = (c?: string | null) =>
 		c ? (data.options.conditions.find((x) => x.code === c)?.label ?? c) : '';
 </script>
 
+{#snippet lineCode(l: Line)}<span class="font-mono">{l.code}</span>{/snippet}
+{#snippet lineName(l: Line)}
+	{#if l.asset_id}
+		<a
+			class="underline-offset-2 hover:underline"
+			href={resolve('/(app)/inventario/[id]', { id: l.asset_id })}>{l.name}</a
+		>
+	{:else}
+		<span class="text-muted-foreground">—</span>
+	{/if}
+{/snippet}
+{#snippet lineDetail(l: Line)}
+	<span class="text-muted-foreground">{lineDetailText(l)}</span>
+{/snippet}
+
 <svelte:head><title>{s.location} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<Crumbs
-			items={[
-				{ label: m.inventory_title(), href: resolve('/(app)/inventario') },
-				{ label: m.stocktake_title(), href: resolve('/(app)/inventario/giri') }
-			]}
-			current={s.location}
-		/>
-		<h1 class="flex items-center gap-3 type-page">
-			{s.location}
-			<Badge variant={open ? 'secondary' : 'outline'}>
-				{open ? m.stocktake_open() : m.stocktake_closed()}
-			</Badge>
-		</h1>
-	</div>
-	<div class="flex flex-wrap gap-2">
-		<Button variant="outline" href={`/api/inventory-sessions/${s.id}/report?format=pdf`} download>
-			<FileDownIcon data-icon="inline-start" />
-			{m.stocktake_report()}
-		</Button>
-		{#if open}
-			<Button onclick={() => (closeOpen = true)}>{m.stocktake_close()}</Button>
-		{/if}
-	</div>
-</header>
+<PageHeader
+	title={s.location}
+	crumbs={[
+		{ label: m.inventory_title(), href: resolve('/(app)/inventario') },
+		{ label: m.stocktake_title(), href: resolve('/(app)/inventario/giri') }
+	]}
+>
+	<Badge variant={open ? 'secondary' : 'outline'}>
+		{open ? m.stocktake_open() : m.stocktake_closed()}
+	</Badge>
+	<Button variant="outline" href={`/api/inventory-sessions/${s.id}/report?format=pdf`} download>
+		<FileDownIcon data-icon="inline-start" />
+		{m.stocktake_report()}
+	</Button>
+	{#if open}
+		<Button variant="outline" onclick={() => (closeOpen = true)}>{m.stocktake_close()}</Button>
+	{/if}
+</PageHeader>
 
 <div class="grid items-start gap-4 lg:grid-cols-[1fr_1.4fr]">
 	{#if open}
@@ -130,7 +155,10 @@
 						bind:ref={input}
 						bind:value={code}
 					/>
-					<Button type="submit" class="h-12" disabled={busy}>{m.checkin_check()}</Button>
+					<Button type="submit" class="h-12" disabled={busy}>
+						{#if busy}<Spinner data-icon="inline-start" />{/if}
+						{m.checkin_check()}
+					</Button>
 				</form>
 				<Field.Field>
 					<Field.FieldLabel for="sc-condition">{m.stocktake_condition()}</Field.FieldLabel>
@@ -163,32 +191,12 @@
 			{#each groups as [result, lines] (result)}
 				<section class="flex flex-col gap-1">
 					<h3 class="text-sm font-semibold">{results[result]?.()} · {lines.length}</h3>
-					<ul class="flex flex-col divide-y rounded-md border text-sm">
-						{#each lines as l (l.code)}
-							<li class="flex flex-wrap items-center gap-2 px-3 py-2">
-								<span class="font-mono">{l.code}</span>
-								{#if l.asset_id}
-									<a
-										class="flex-1 underline-offset-2 hover:underline"
-										href={resolve('/(app)/inventario/[id]', { id: l.asset_id })}>{l.name}</a
-									>
-								{:else}
-									<span class="flex-1 text-muted-foreground">—</span>
-								{/if}
-								<span class="text-muted-foreground">
-									{[
-										result === 'changed' && l.location !== s.location ? l.location : '',
-										result === 'changed' && l.seen_condition !== l.condition
-											? conditionLabel(l.seen_condition)
-											: '',
-										l.holder_name
-									]
-										.filter(Boolean)
-										.join(' · ')}
-								</span>
-							</li>
-						{/each}
-					</ul>
+					<DataTable
+						rows={lines}
+						key={(l) => l.code}
+						label={results[result]?.() ?? result}
+						{columns}
+					/>
 				</section>
 			{/each}
 		</Card.Content>

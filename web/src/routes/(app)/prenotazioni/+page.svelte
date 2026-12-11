@@ -13,7 +13,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { time, weekdayDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { answersText } from '#lib/participation.js';
@@ -23,14 +23,7 @@
 	let { data }: PageProps = $props();
 
 	const formOf = (id: string) => data.spaces.find((s) => s.id === id)?.form;
-	const time = (iso: string) =>
-		new Date(iso).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
-	const dayOf = (iso: string) =>
-		new Date(iso).toLocaleDateString(getLocale(), {
-			weekday: 'long',
-			day: 'numeric',
-			month: 'long'
-		});
+	const dayOf = weekdayDate;
 
 	const CLOSED = ['cancelled', 'rejected'];
 	const kinds = $derived([...new Set(data.bookings.map((b) => b.space_kind))]);

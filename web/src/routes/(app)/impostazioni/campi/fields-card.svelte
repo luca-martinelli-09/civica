@@ -7,7 +7,8 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -162,12 +163,24 @@
 	/>
 {/snippet}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{titles[entity][0]()}</h2></Card.Title>
-		<Card.Description>{titles[entity][1]()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-4">
+<PageSection title={titles[entity][0]()}>
+	{#snippet description()}{titles[entity][1]()}{/snippet}
+	{#snippet action()}
+		<Button
+			size="sm"
+			variant="outline"
+			onclick={() => (
+				(groupName = ''),
+				(groupCategory = ''),
+				(groupTarget = 'person'),
+				(groupOpen = true)
+			)}
+		>
+			<PlusIcon data-icon="inline-start" />
+			{m.fields_group_new()}
+		</Button>
+	{/snippet}
+	<div class="flex flex-col gap-4">
 		{#each groups as group (group.id)}
 			<div class="flex flex-col gap-2">
 				<div class="flex items-center justify-between gap-2">
@@ -210,24 +223,10 @@
 				{/if}
 			</div>
 		{:else}
-			<p class="text-sm text-muted-foreground">{m.fields_empty()}</p>
+			<EmptyState title={m.fields_empty()} />
 		{/each}
-	</Card.Content>
-	<Card.Footer>
-		<Button
-			variant="outline"
-			onclick={() => (
-				(groupName = ''),
-				(groupCategory = ''),
-				(groupTarget = 'person'),
-				(groupOpen = true)
-			)}
-		>
-			<PlusIcon data-icon="inline-start" />
-			{m.fields_group_new()}
-		</Button>
-	</Card.Footer>
-</Card.Root>
+	</div>
+</PageSection>
 
 <FormDialog
 	bind:open={groupOpen}

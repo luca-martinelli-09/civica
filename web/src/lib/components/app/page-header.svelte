@@ -8,7 +8,6 @@
 		title,
 		count,
 		description,
-		back,
 		crumbs,
 		current,
 		children
@@ -16,8 +15,6 @@
 		title: string;
 		count?: number;
 		description?: string;
-		/** «← Elenco» sopra il titolo, nelle pagine di dettaglio e di modifica. */
-		back?: { href: string; label: string };
 		/** Il percorso fino al genitore; la pagina corrente è `current` o il titolo. */
 		crumbs?: Crumb[];
 		current?: string;
@@ -25,9 +22,9 @@
 	} = $props();
 </script>
 
-{#if crumbs ?? back}
+{#if crumbs}
 	<div class="-mb-2">
-		<Crumbs items={crumbs ?? (back ? [back] : [])} current={current ?? title} />
+		<Crumbs items={crumbs} current={current ?? title} />
 	</div>
 {/if}
 <header class="flex flex-wrap items-center justify-between gap-3">

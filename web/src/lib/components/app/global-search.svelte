@@ -6,7 +6,7 @@
 	import { api, type Schemas } from '#lib/api.js';
 	import * as Command from '#lib/components/ui/command/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { searchDialog } from '#lib/search-dialog.svelte.js';
 
@@ -51,8 +51,6 @@
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- href viene da resolve()
 		goto(href);
 	}
-
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 </script>
 
 <svelte:window {onkeydown} />

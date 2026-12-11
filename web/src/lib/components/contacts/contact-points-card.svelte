@@ -1,13 +1,11 @@
 <script lang="ts">
-	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
-	import { invalidateAll } from '$app/navigation';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import { setContext } from 'svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import Trash2Icon from '@lucide/svelte/icons/trash-2';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -52,7 +50,6 @@
 	let open = $state(false);
 	let editing = $state<string | null>(null);
 	let form = $state({ kind: 'phone', value: '', label: '' });
-	let error = $state<string | null>(null);
 
 	function edit(p?: Schemas['ContactPoint']) {
 		editing = p?.id ?? null;
@@ -72,16 +69,24 @@
 			: api('/contact-points', { method: 'POST', body });
 	};
 
-	async function remove(id: string) {
-		error = null;
-		try {
-			await api(`/contact-points/${id}`, { method: 'DELETE' });
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
-	let ask = $state<Confirmation | null>(null);
+	// i recapiti della scheda (in cima, senza menu) e gli altri, in un'unica tabella
+	type Row = {
+		id: string;
+		kind: string;
+		value: string;
+		label?: string | null;
+		point?: Schemas['ContactPoint'];
+	};
+	const rows = $derived<Row[]>([
+		...main.map((p) => ({ id: `main-${p.kind}`, ...p })),
+		...points.map((p) => ({ id: p.id, kind: p.kind, value: p.value, label: p.label, point: p }))
+	]);
+	const columns: Column<Row>[] = [
+		{ label: m.contacts_point_kind(), cell: kindCell },
+		{ label: m.contacts_point_value(), cell: valueCell, primary: true }
+	];
+	// una sotto-sezione della panoramica: lo stato vuoto è la riga compatta
+	setContext('in-card', true);
 </script>
 
 {#snippet value(p: { kind: string; value: string })}
@@ -94,67 +99,52 @@
 	{/if}
 {/snippet}
 
+{#snippet kindCell(r: Row)}<span class="text-muted-foreground">{kinds[r.kind]?.() ?? r.kind}</span
+	>{/snippet}
+{#snippet valueCell(r: Row)}
+	<div class="flex min-w-0 flex-wrap items-center gap-x-2">
+		{@render value(r)}
+		{#if !r.point}
+			<span class="text-xs text-muted-foreground" title={m.contacts_primary_hint()}
+				>{m.contacts_primary()}</span
+			>
+			{#if r.kind === 'email' && primary.emailSuppressed}
+				<Badge variant="destructive" title={m.person_email_suppressed_hint()}>
+					{m.person_email_suppressed()}
+				</Badge>
+			{/if}
+		{:else if r.label}<span class="w-full text-xs text-muted-foreground">{r.label}</span>{/if}
+	</div>
+{/snippet}
+{#snippet menu(r: Row)}
+	{#if r.point}
+		{@const p = r.point}
+		<RowMenu
+			name={p.value}
+			actions={[{ label: m.edit(), onselect: () => edit(p) }]}
+			remove={{ run: () => api(`/contact-points/${p.id}`, { method: 'DELETE' }) }}
+		/>
+	{/if}
+{/snippet}
+
 <!-- una sezione della panoramica, come Identità e Indirizzo -->
 <section class="flex flex-col gap-2">
 	<div class="flex items-center justify-between gap-2">
 		<h2 class="text-sm font-semibold">{m.contacts_points_title()}</h2>
-		<Button variant="ghost" size="sm" class="-my-1.5" onclick={() => edit()}>
+		<Button variant="outline" size="sm" class="-my-1.5" onclick={() => edit()}>
 			<PlusIcon data-icon="inline-start" />
 			{m.contacts_point_add()}
 		</Button>
 	</div>
-	{#if error}<ErrorAlert message={error} />{/if}
-	{#if main.length === 0 && points.length === 0}
-		<p class="text-sm text-muted-foreground">{m.contacts_points_empty()}</p>
-	{:else}
-		<ul class="flex flex-col gap-0.5 text-sm">
-			{#each main as p (p.kind)}
-				<li class="flex min-h-7 items-center gap-3">
-					<span class="w-20 shrink-0 text-muted-foreground">{kinds[p.kind]?.() ?? p.kind}</span>
-					<div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
-						{@render value(p)}
-						<span class="text-xs text-muted-foreground" title={m.contacts_primary_hint()}
-							>{m.contacts_primary()}</span
-						>
-						{#if p.kind === 'email' && primary.emailSuppressed}
-							<Badge variant="destructive" title={m.person_email_suppressed_hint()}>
-								{m.person_email_suppressed()}
-							</Badge>
-						{/if}
-					</div>
-				</li>
-			{/each}
-			{#each points as p (p.id)}
-				<li class="flex min-h-7 items-center gap-3">
-					<span class="w-20 shrink-0 text-muted-foreground">{kinds[p.kind]?.() ?? p.kind}</span>
-					<div class="flex min-w-0 flex-1 flex-col">
-						{@render value(p)}
-						{#if p.label}<span class="text-xs text-muted-foreground">{p.label}</span>{/if}
-					</div>
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						aria-label={m.contacts_point_edit({ value: p.value })}
-						onclick={() => edit(p)}
-					>
-						<PencilIcon />
-					</Button>
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						aria-label={m.contacts_point_remove({ value: p.value })}
-						onclick={() =>
-							(ask = {
-								title: m.contacts_point_remove({ value: p.value }),
-								run: () => remove(p.id)
-							})}
-					>
-						<Trash2Icon />
-					</Button>
-				</li>
-			{/each}
-		</ul>
-	{/if}
+	<DataTable
+		{rows}
+		key={(r) => r.id}
+		name={(r) => r.value}
+		label={m.contacts_points_title()}
+		{columns}
+		{menu}
+		empty={{ title: m.contacts_points_empty() }}
+	/>
 </section>
 
 <FormDialog
@@ -181,5 +171,3 @@
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
-
-<ConfirmDialog bind:confirmation={ask} />

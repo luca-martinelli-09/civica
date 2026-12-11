@@ -1,6 +1,6 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import * as Empty from '#lib/components/ui/empty/index.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -21,9 +21,8 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { countryName } from '#lib/countries.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { longDate as date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { severityLabel, severityVariant } from '#lib/severity.js';
 	import AccessCard from './access-card.svelte';
@@ -85,8 +84,6 @@
 
 	const restore = () => act(() => api(`/persons/${p.id}/restore`, { method: 'POST' }));
 
-	const date = (iso: string) =>
-		new Date(iso).toLocaleDateString(getLocale(), { dateStyle: 'long' });
 	const age = (iso: string) => {
 		const birth = new Date(iso);
 		const now = new Date();
@@ -162,15 +159,14 @@
 </script>
 
 {#snippet sectionEmpty(text: string, href: string, label: string)}
-	<Empty.Root class="col-span-full rounded-2xl border bg-card">
-		<Empty.Header>
-			<Empty.Description>{text}</Empty.Description>
-		</Empty.Header>
-		<Empty.Content>
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- href da resolve() -->
-			<Button variant="outline" size="sm" {href}>{label}</Button>
-		</Empty.Content>
-	</Empty.Root>
+	<div class="col-span-full">
+		<EmptyState title={text}>
+			{#snippet action()}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- href da resolve() -->
+				<Button variant="outline" size="sm" {href}>{label}</Button>
+			{/snippet}
+		</EmptyState>
+	</div>
 {/snippet}
 
 <svelte:head>
@@ -384,12 +380,9 @@
 						<MembershipCard {member} {types} />
 					</div>
 				{:else}
-					<Card.Root class="col-span-full">
-						<Card.Header>
-							<Card.Title><h2>{m.person_tab_membership()}</h2></Card.Title>
-							<Card.Description>{m.person_not_member()}</Card.Description>
-						</Card.Header>
-					</Card.Root>
+					<div class="col-span-full">
+						<EmptyState title={m.person_not_member()} />
+					</div>
 				{/each}
 			{/if}
 			<CardsCard cards={data.cards} />

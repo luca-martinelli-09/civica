@@ -134,7 +134,7 @@
 <PageSection title={m.prices_title()}>
 	{#snippet description()}{prices.length
 			? `${m.prices_description()} ${m.prices_mandatory_total({ amount: money(mandatoryTotal) })}`
-			: m.prices_empty()}{/snippet}
+			: m.prices_description()}{/snippet}
 	{#snippet action()}
 		<Button size="sm" variant="outline" href={editHref('nuova')}>
 			<PlusIcon data-icon="inline-start" />
@@ -142,14 +142,13 @@
 		</Button>
 	{/snippet}
 	{#if error}<ErrorAlert message={error} />{/if}
-	{#if prices.length > 0}
-		<DataTable
-			rows={prices}
-			key={(p) => p.code}
-			name={(p) => p.label}
-			label={m.prices_title()}
-			{columns}
-			{menu}
-		/>
-	{/if}
+	<DataTable
+		rows={prices}
+		key={(p) => p.code}
+		name={(p) => p.label}
+		label={m.prices_title()}
+		{columns}
+		{menu}
+		empty={{ title: m.prices_empty() }}
+	/>
 </PageSection>

@@ -7,7 +7,7 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { longDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Le richieste di un bene arrivate dal portale: evase (dopo la consegna) o rifiutate. */
@@ -27,7 +27,6 @@
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
-	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 	const columns: Column<Schemas['LoanRequest']>[] = [
 		{ label: m.loan_requests_col_person(), cell: personCell, primary: true },
 		{ label: m.loan_requests_col_category(), cell: categoryCell },
@@ -47,7 +46,7 @@
 	>
 {/snippet}
 {#snippet categoryCell(r: Schemas['LoanRequest'])}{r.category_name}{/snippet}
-{#snippet dateCell(r: Schemas['LoanRequest'])}{day(r.created_at)}{/snippet}
+{#snippet dateCell(r: Schemas['LoanRequest'])}{longDate(r.created_at)}{/snippet}
 {#snippet noteCell(r: Schemas['LoanRequest'])}{r.note ?? ''}{/snippet}
 {#snippet answerCell(r: Schemas['LoanRequest'])}
 	<Input

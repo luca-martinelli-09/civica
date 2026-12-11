@@ -5,13 +5,14 @@
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { time as clock } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DAYS, dayName, daysOf, weekly } from '#lib/weekdays.js';
 	import AssignmentDialog from '../../offerte/[id]/assignment-dialog.svelte';
@@ -22,13 +23,22 @@
 	const t = $derived(data.teaching);
 	const me = $derived({ id: t.person_id, name: '' });
 
-	const time = (d: string) =>
-		new Date(d).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
 	const when = (
 		dtstart: string | null | undefined,
 		minutes: number | null | undefined,
 		rrule?: string | null
-	) => (dtstart ? `${[...daysOf(rrule), time(dtstart)].join(' ')} · ${minutes} min` : null);
+	) => (dtstart ? `${[...daysOf(rrule), clock(dtstart)].join(' ')} · ${minutes} min` : null);
+
+	type Pupil = Schemas['TaughtPupil'];
+	type Course = Schemas['TaughtCourse'];
+	const pupilColumns: Column<Pupil>[] = [
+		{ label: m.members_person(), cell: pupilCell, primary: true },
+		{ label: m.teaching_set_time(), cell: pupilTime, end: true }
+	];
+	const courseColumns: Column<Course>[] = [
+		{ label: m.teaching_courses(), cell: courseCell, primary: true },
+		{ label: m.teaching_set_time(), cell: courseTime, end: true }
+	];
 
 	let pupil = $state<{ id: string; name: string } | null>(null);
 
@@ -64,65 +74,67 @@
 	description={m.teaching_description()}
 />
 
+{#snippet pupilCell(p: Pupil)}
+	<span class="font-medium">{p.person_name}</span>
+	<span class="block text-muted-foreground">{p.offer_name}</span>
+{/snippet}
+{#snippet pupilTime(p: Pupil)}
+	{@const set = when(p.dtstart, p.duration_minutes, p.rrule)}
+	{#if set}{set}{:else}<Badge variant="outline">{m.teaching_no_time()}</Badge>{/if}
+{/snippet}
+{#snippet pupilMenu(p: Pupil)}
+	<RowMenu
+		name={p.person_name}
+		actions={[
+			{
+				label: m.teaching_set_time(),
+				onselect: () => (pupil = { id: p.enrollment_id, name: p.person_name })
+			}
+		]}
+	/>
+{/snippet}
+{#snippet courseCell(c: Course)}
+	<span class="font-medium">{c.offer_name}</span>
+	<span class="block text-muted-foreground">{m.teaching_enrolled({ count: c.enrolled })}</span>
+{/snippet}
+{#snippet courseTime(c: Course)}
+	{#if !c.schedules}<Badge variant="outline">{m.teaching_no_time()}</Badge>{/if}
+{/snippet}
+{#snippet courseMenu(c: Course)}
+	<RowMenu
+		name={c.offer_name}
+		actions={[{ label: m.teaching_set_time(), onselect: () => startCourse(c) }]}
+	/>
+{/snippet}
+
 {#if !t.pupils.length && !t.courses.length}
-	<Empty.Root>
-		<Empty.Header><Empty.Title>{m.teaching_empty()}</Empty.Title></Empty.Header>
-	</Empty.Root>
+	<EmptyState title={m.teaching_empty()} />
 {/if}
 
 <div class="grid items-start gap-4 xl:grid-cols-2">
 	{#if t.pupils.length}
-		<Card.Root>
-			<Card.Header><Card.Title><h2>{m.teaching_pupils()}</h2></Card.Title></Card.Header>
-			<Card.Content>
-				<ul class="flex flex-col divide-y rounded-md border">
-					{#each t.pupils as p (p.enrollment_id)}
-						{@const set = when(p.dtstart, p.duration_minutes, p.rrule)}
-						<li class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="font-medium">{p.person_name}</span>
-								<span class="text-muted-foreground">{p.offer_name}{set ? ` · ${set}` : ''}</span>
-							</span>
-							{#if !set}<Badge variant="outline">{m.teaching_no_time()}</Badge>{/if}
-							<Button
-								size="sm"
-								variant={set ? 'ghost' : 'outline'}
-								onclick={() => (pupil = { id: p.enrollment_id, name: p.person_name })}
-							>
-								{m.teaching_set_time()}
-							</Button>
-						</li>
-					{/each}
-				</ul>
-			</Card.Content>
-		</Card.Root>
+		<PageSection title={m.teaching_pupils()}>
+			<DataTable
+				rows={t.pupils}
+				key={(p) => p.enrollment_id}
+				name={(p) => p.person_name}
+				label={m.teaching_pupils()}
+				columns={pupilColumns}
+				menu={pupilMenu}
+			/>
+		</PageSection>
 	{/if}
 	{#if t.courses.length}
-		<Card.Root>
-			<Card.Header><Card.Title><h2>{m.teaching_courses()}</h2></Card.Title></Card.Header>
-			<Card.Content>
-				<ul class="flex flex-col divide-y rounded-md border">
-					{#each t.courses as c (c.offer_id)}
-						<li class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="font-medium">{c.offer_name}</span>
-								<span class="text-muted-foreground"
-									>{m.teaching_enrolled({ count: c.enrolled })}</span
-								>
-							</span>
-							{#if !c.schedules}<Badge variant="outline">{m.teaching_no_time()}</Badge>{/if}
-							<Button
-								size="sm"
-								variant={c.schedules ? 'ghost' : 'outline'}
-								onclick={() => startCourse(c)}
-							>
-								{m.teaching_set_time()}
-							</Button>
-						</li>
-					{/each}
-				</ul>
-			</Card.Content>
-		</Card.Root>
+		<PageSection title={m.teaching_courses()}>
+			<DataTable
+				rows={t.courses}
+				key={(c) => c.offer_id}
+				name={(c) => c.offer_name}
+				label={m.teaching_courses()}
+				columns={courseColumns}
+				menu={courseMenu}
+			/>
+		</PageSection>
 	{/if}
 </div>
 

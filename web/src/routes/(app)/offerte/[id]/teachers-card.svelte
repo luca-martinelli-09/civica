@@ -59,16 +59,15 @@
 	{#snippet description()}{m.teachers_hint()}{/snippet}
 	<div class="flex flex-col gap-3">
 		{#if error}<ErrorAlert message={error} />{/if}
-		{#if teachers.length}
-			<DataTable
-				rows={teachers}
-				key={(t) => t.person_id}
-				name={(t) => t.name}
-				label={m.teachers_title()}
-				{columns}
-				{menu}
-			/>
-		{/if}
+		<DataTable
+			rows={teachers}
+			key={(t) => t.person_id}
+			name={(t) => t.name}
+			label={m.teachers_title()}
+			{columns}
+			{menu}
+			empty={{ title: m.teachers_none() }}
+		/>
 		<PersonPicker id="teacher-add" label={m.teachers_add()} bind:person={picked} />
 	</div>
 </PageSection>

@@ -66,7 +66,7 @@
 		onclear={clearFilters}
 	>
 		{#snippet action()}
-			<Button size="sm" onclick={() => (open = true)}>
+			<Button size="sm" variant="outline" onclick={() => (open = true)}>
 				<PlusIcon data-icon="inline-start" />
 				{m.projects_new()}
 			</Button>

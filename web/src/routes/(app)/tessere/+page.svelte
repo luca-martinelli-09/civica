@@ -18,7 +18,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import type { PageProps } from './$types';
@@ -32,7 +32,6 @@
 		national_network: m.body_kind_national_network,
 		other: m.body_kind_other
 	};
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 
 	// l'ente è sempre uno: il filtro fisso `ente` si cambia, non si toglie
 	const fields = $derived<FilterField[]>([
@@ -139,7 +138,7 @@
 	/>
 {/snippet}
 {#snippet create()}
-	<Button size="sm" onclick={() => ((outcome = null), (cardOpen = true))}>
+	<Button size="sm" variant="outline" onclick={() => ((outcome = null), (cardOpen = true))}>
 		<PlusIcon data-icon="inline-start" />
 		{m.cards_new()}
 	</Button>

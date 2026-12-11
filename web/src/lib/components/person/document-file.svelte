@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import FileTextIcon from '@lucide/svelte/icons/file-text';
 	import PaperclipIcon from '@lucide/svelte/icons/paperclip';
@@ -69,5 +70,5 @@
 			{fileName ? m.docs_file_replace() : m.docs_file_attach()}
 		</Button>
 	{/if}
-	{#if error}<span class="w-full text-xs text-destructive">{error}</span>{/if}
+	{#if error}<span class="w-full"><ErrorAlert message={error} /></span>{/if}
 </span>

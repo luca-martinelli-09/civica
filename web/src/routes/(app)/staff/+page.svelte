@@ -14,12 +14,13 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { longDate as day } from '#lib/format.js';
+	import { number } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import Records from './records.svelte';
@@ -32,7 +33,6 @@
 	let error = $state<string | null>(null);
 	const failed = (e: unknown) =>
 		e instanceof ApiError ? [e.message, e.detail].filter(Boolean).join(' · ') : m.error_internal();
-	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 	async function letter(e: Schemas['Engagement']) {
 		error = null;
 		try {
@@ -48,6 +48,7 @@
 	let paying = $state<Schemas['Engagement'] | null>(null);
 	let period = $state({ from: '', to: '', euros: null as number | null });
 	let preview = $state<Schemas['CompensationPreview'] | null>(null);
+	let previewError = $state<string | null>(null);
 	function startPay(e: Schemas['Engagement']) {
 		const now = new Date();
 		const first = new Date(now.getFullYear(), now.getMonth() - 1, 1);
@@ -59,15 +60,17 @@
 			euros: null
 		};
 		preview = null;
+		previewError = null;
 		payOpen = true;
 	}
 	$effect(() => {
 		if (!paying || !period.from || !period.to) return;
+		previewError = null;
 		api<Schemas['CompensationPreview']>(
 			`/engagements/${paying.id}/compensation-preview?${new URLSearchParams({ from: period.from, to: period.to })}`
 		)
 			.then((p) => (preview = p))
-			.catch(() => (preview = null));
+			.catch((e) => ((preview = null), (previewError = failed(e))));
 	});
 	const compensate = () =>
 		api(`/engagements/${paying!.id}/compensations`, {
@@ -99,6 +102,19 @@
 		{ label: m.staff_period(), cell: periodCell, from: 'lg' },
 		{ label: m.staff_rate(), cell: rateCell, end: true },
 		{ label: m.staff_letter(), cell: letterCell }
+	];
+	type Unpaid = Schemas['Compensation'];
+	const unpaidColumns: Column<Unpaid>[] = [
+		{ label: m.gov_person(), cell: unpaidPerson, primary: true },
+		{ label: m.staff_period(), cell: unpaidPeriod },
+		{ label: m.pay_sum_total(), cell: unpaidAmount, right: true, end: true }
+	];
+	type Batch = Schemas['PayoutBatch'];
+	const batchColumns: Column<Batch>[] = [
+		{ label: m.staff_execution(), cell: batchDate, primary: true },
+		{ label: m.staff_batches(), cell: batchTransfers },
+		{ label: m.pay_sum_total(), cell: batchTotal, right: true },
+		{ label: 'XML', cell: batchXml }
 	];
 	const fields = $derived<FilterField[]>([
 		{
@@ -185,7 +201,7 @@
 	/>
 {/snippet}
 {#snippet create()}
-	<Button size="sm" href={resolve('/(app)/staff/nuovo')}>
+	<Button size="sm" variant="outline" href={resolve('/(app)/staff/nuovo')}>
 		<PlusIcon data-icon="inline-start" />
 		{m.staff_new()}
 	</Button>
@@ -206,99 +222,91 @@
 
 {#if error}<ErrorAlert message={error} />{/if}
 
-<div class="flex flex-col gap-4">
-	<Card.Root>
-		<Card.Header><Card.Title><h2>{m.staff_engagements()}</h2></Card.Title></Card.Header>
-		<Card.Content>
-			<div class="flex flex-col gap-3">
-				<FilterBar {fields} />
-				<DataTable
-					rows={engagements}
-					key={(e) => e.id}
-					label={m.staff_engagements()}
-					{columns}
-					{menu}
-					empty={{
-						title: m.staff_none_title(),
-						action: create
-					}}
-					filtered={filtering(page.url.searchParams, fields, ['cerca'])}
-					onclear={clearFilters}
-				/>
-			</div>
-		</Card.Content>
-	</Card.Root>
+{#snippet unpaidPerson(c: Unpaid)}<span class="font-medium">{c.person_name}</span>{/snippet}
+{#snippet unpaidPeriod(c: Unpaid)}{day(c.period_start)} – {day(c.period_end)}{/snippet}
+{#snippet unpaidAmount(c: Unpaid)}<span class="tabular-nums">{money(c.amount_cents)}</span
+	>{/snippet}
+{#snippet batchDate(b: Batch)}{day(b.execution_date)}{/snippet}
+{#snippet batchTransfers(b: Batch)}{m.staff_transfers({ count: b.transfers })}{/snippet}
+{#snippet batchTotal(b: Batch)}<span class="tabular-nums">{money(b.total_cents)}</span>{/snippet}
+{#snippet batchXml(b: Batch)}
+	<Button size="sm" variant="ghost" href={`/api/payout-batches/${b.id}/xml`} download>
+		<FileDownIcon data-icon="inline-start" />
+		XML
+	</Button>
+{/snippet}
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.staff_unpaid()}</h2></Card.Title>
+<div class="flex flex-col gap-4">
+	<PageSection title={m.staff_engagements()}>
+		<FilterBar {fields} />
+		<DataTable
+			rows={engagements}
+			key={(e) => e.id}
+			label={m.staff_engagements()}
+			{columns}
+			{menu}
+			empty={{
+				title: m.staff_none_title(),
+				action: create
+			}}
+			filtered={filtering(page.url.searchParams, fields, ['cerca'])}
+			onclear={clearFilters}
+		/>
+	</PageSection>
+
+	<PageSection title={m.staff_unpaid()}>
+		{#snippet action()}
 			{#if data.batches}
-				<Card.Action>
-					<Button
-						size="sm"
-						disabled={!data.unpaid.length}
-						onclick={() => (
-							(batch = {
-								entity: data.structure.legal_entities[0]?.id ?? '',
-								date: new Date().toLocaleDateString('sv')
-							}),
-							(made = null),
-							(batchOpen = true)
-						)}
-					>
-						{m.staff_prepare_batch()}
-					</Button>
-				</Card.Action>
+				<Button
+					size="sm"
+					variant="outline"
+					disabled={!data.unpaid.length}
+					onclick={() => (
+						(batch = {
+							entity: data.structure.legal_entities[0]?.id ?? '',
+							date: new Date().toLocaleDateString('sv')
+						}),
+						(made = null),
+						(batchOpen = true)
+					)}
+				>
+					{m.staff_prepare_batch()}
+				</Button>
 			{/if}
-		</Card.Header>
-		<Card.Content>
-			{#if made}
-				<div class="flex flex-col gap-1 text-sm" role="status">
-					<span
-						>{m.staff_batch_done({
-							count: made.included.length,
-							total: money(made.total_cents)
-						})}</span
-					>
-					{#each made.excluded as x (x.person_name + x.amount_cents)}
-						<span class="text-destructive"
-							>{x.person_name} · {money(x.amount_cents)} · {reasons[x.reason ?? '']?.()}</span
-						>
-					{/each}
-				</div>
-			{/if}
-			{#if data.unpaid.length === 0}
-				<p class="text-sm text-muted-foreground">{m.staff_nothing_unpaid()}</p>
-			{:else}
-				<ul class="flex flex-col divide-y text-sm">
-					{#each data.unpaid as c (c.id)}
-						<li class="flex justify-between gap-2 py-1.5">
-							<span>{c.person_name} · {day(c.period_start)} – {day(c.period_end)}</span>
-							<span class="tabular-nums">{money(c.amount_cents)}</span>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-			{#if data.batches?.length}
-				<h3 class="mt-4 mb-1 text-sm font-semibold">{m.staff_batches()}</h3>
-				<ul class="flex flex-col divide-y text-sm">
-					{#each data.batches as b (b.id)}
-						<li class="flex flex-wrap items-center justify-between gap-2 py-1.5">
-							<span
-								>{day(b.execution_date)} · {m.staff_transfers({ count: b.transfers })} · {money(
-									b.total_cents
-								)}</span
-							>
-							<Button size="sm" variant="ghost" href={`/api/payout-batches/${b.id}/xml`} download>
-								<FileDownIcon data-icon="inline-start" />
-								XML
-							</Button>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</Card.Content>
-	</Card.Root>
+		{/snippet}
+		{#if made}
+			<div class="flex flex-col gap-2 text-sm" role="status">
+				<span
+					>{m.staff_batch_done({
+						count: made.included.length,
+						total: money(made.total_cents)
+					})}</span
+				>
+				{#each made.excluded as x (x.person_name + x.amount_cents)}
+					<ErrorAlert
+						message={`${x.person_name} · ${money(x.amount_cents)} · ${reasons[x.reason ?? '']?.()}`}
+					/>
+				{/each}
+			</div>
+		{/if}
+		<DataTable
+			rows={data.unpaid}
+			key={(c) => c.id}
+			name={(c) => c.person_name}
+			label={m.staff_unpaid()}
+			columns={unpaidColumns}
+			empty={{ title: m.staff_nothing_unpaid() }}
+		/>
+		{#if data.batches?.length}
+			<h3 class="text-sm font-semibold">{m.staff_batches()}</h3>
+			<DataTable
+				rows={data.batches}
+				key={(b) => b.id}
+				label={m.staff_batches()}
+				columns={batchColumns}
+			/>
+		{/if}
+	</PageSection>
 </div>
 
 <Records
@@ -327,11 +335,12 @@
 				<DatePicker id="cp-to" required bind:value={period.to} />
 			</Field.Field>
 		</div>
+		{#if previewError}<ErrorAlert message={previewError} />{/if}
 		{#if preview}
 			<p class="text-sm" role="status">
 				{m.staff_preview({
 					lessons: preview.lessons,
-					hours: (preview.minutes / 60).toFixed(1),
+					hours: number(preview.minutes / 60, 1),
 					amount: money(preview.amount_cents)
 				})}
 			</p>

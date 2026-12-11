@@ -8,7 +8,7 @@
 	import PersonAvatar from '#lib/components/app/person-avatar.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Schemas } from '#lib/api.js';
 
@@ -29,7 +29,6 @@
 		{ label: m.people_contacts(), cell: contactsCell, has: (p) => !!(p.email || p.phone) },
 		{ label: m.people_city(), cell: cityCell, from: 'xl', has: (p) => !!p.city }
 	];
-	const date = new Intl.DateTimeFormat(getLocale(), { dateStyle: 'short' });
 	const personHref = (id: string) => withSearch(resolve('/(app)/persone/[id]', { id }));
 
 	// «Nuova persona» da tastiera, come suggerito nella barra di stato
@@ -58,7 +57,7 @@
 	</span>
 {/snippet}
 {#snippet birthCell(person: Person)}
-	{person.birth_date ? date.format(new Date(person.birth_date)) : ''}
+	{person.birth_date ? date(person.birth_date) : ''}
 {/snippet}
 {#snippet taxCell(person: Person)}
 	{#if person.tax_code}<Chip tone="muted" class="font-mono">{person.tax_code}</Chip>{/if}
@@ -77,7 +76,7 @@
 	/>
 {/snippet}
 {#snippet create()}
-	<Button size="sm" href={resolve('/(app)/persone/nuova')}>
+	<Button size="sm" variant="outline" href={resolve('/(app)/persone/nuova')}>
 		<PlusIcon data-icon="inline-start" />
 		{m.person_new()}
 	</Button>

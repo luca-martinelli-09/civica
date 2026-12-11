@@ -4,7 +4,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { bookingStatus } from '#lib/booking.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { time, weekdayDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import BookingManage from './booking-manage.svelte';
 	import type { PageProps } from './$types';
@@ -14,10 +14,8 @@
 
 	const b = $derived(data.booking);
 	const day = $derived(new Date(b.starts_at).toLocaleDateString('sv'));
-	const time = (iso: string) =>
-		new Date(iso).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
 	const when = $derived(
-		`${new Date(b.starts_at).toLocaleDateString(getLocale(), { weekday: 'long', day: 'numeric', month: 'long' })} · ${time(b.starts_at)}–${time(b.ends_at)}`
+		`${weekdayDate(b.starts_at)} · ${time(b.starts_at)}–${time(b.ends_at)}`
 	);
 </script>
 

@@ -6,7 +6,7 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -67,28 +67,23 @@
 	/>
 {/snippet}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.consent_kinds_title()}</h2></Card.Title>
-		<Card.Action>
-			<Button size="sm" variant="outline" onclick={() => edit()}>
-				<PlusIcon data-icon="inline-start" />
-				{m.consent_kinds_new()}
-			</Button>
-		</Card.Action>
-	</Card.Header>
-	<Card.Content>
-		<DataTable
-			rows={kinds}
-			key={(k) => k.code}
-			name={(k) => kindName(kinds, k.code)}
-			label={m.consent_kinds_title()}
-			{columns}
-			{menu}
-			muted={(k) => k.archived}
-		/>
-	</Card.Content>
-</Card.Root>
+<PageSection title={m.consent_kinds_title()}>
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={() => edit()}>
+			<PlusIcon data-icon="inline-start" />
+			{m.consent_kinds_new()}
+		</Button>
+	{/snippet}
+	<DataTable
+		rows={kinds}
+		key={(k) => k.code}
+		name={(k) => kindName(kinds, k.code)}
+		label={m.consent_kinds_title()}
+		{columns}
+		{menu}
+		muted={(k) => k.archived}
+	/>
+</PageSection>
 
 <FormDialog
 	bind:open

@@ -34,17 +34,17 @@
 
 {#snippet nameCell(l: Schemas['PriceList'])}<span class="font-medium">{l.name}</span>{/snippet}
 {#snippet itemsCell(l: Schemas['PriceList'])}
-	<ul class="flex flex-col gap-1">
+	<span class="flex flex-col gap-1">
 		{#each l.items as i (i.code)}
-			<li class="flex flex-wrap items-center gap-2">
+			<span class="flex flex-wrap items-center gap-2">
 				<span>
 					{i.label}{i.capacity ? ` · ${m.price_list_capacity_n({ count: i.capacity })}` : ''}
 				</span>
 				{#if who(i.condition)}<Badge variant="outline">{who(i.condition)}</Badge>{/if}
 				<span class="tabular-nums">{money(i.amount_cents)}</span>
-			</li>
+			</span>
 		{/each}
-	</ul>
+	</span>
 {/snippet}
 {#snippet spacesCell(l: Schemas['PriceList'])}{l.spaces}{/snippet}
 {#snippet menu(l: Schemas['PriceList'])}
@@ -57,24 +57,25 @@
 	/>
 {/snippet}
 
-<svelte:head><title>{m.price_list_title()} · {m.app_name()}</title></svelte:head>
-
-<PageHeader title={m.price_list_title()} description={m.price_list_description()}>
+{#snippet add()}
 	<Button href={resolve('/(app)/prenotazioni/tariffari/[id]', { id: 'nuovo' })}>
 		<PlusIcon data-icon="inline-start" />
 		{m.price_list_new()}
 	</Button>
+{/snippet}
+
+<svelte:head><title>{m.price_list_title()} · {m.app_name()}</title></svelte:head>
+
+<PageHeader title={m.price_list_title()} description={m.price_list_description()}>
+	{@render add()}
 </PageHeader>
 
-{#if data.lists.length === 0}
-	<p class="text-sm text-muted-foreground">{m.price_list_none()}</p>
-{:else}
-	<DataTable
-		rows={data.lists}
-		key={(l) => l.id}
-		name={(l) => l.name}
-		label={m.price_list_title()}
-		{columns}
-		{menu}
-	/>
-{/if}
+<DataTable
+	rows={data.lists}
+	key={(l) => l.id}
+	name={(l) => l.name}
+	label={m.price_list_title()}
+	{columns}
+	{menu}
+	empty={{ title: m.price_list_none(), action: add }}
+/>

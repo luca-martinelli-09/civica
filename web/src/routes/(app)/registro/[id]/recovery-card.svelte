@@ -5,7 +5,8 @@
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -52,27 +53,23 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.recovery_title()}</h2></Card.Title>
-		<Card.Description>{m.recovery_description({ count: credits })}</Card.Description>
-	</Card.Header>
-	<Card.Content>
-		<form class="flex flex-col gap-4" onsubmit={schedule}>
-			<div class="grid gap-4 sm:grid-cols-2">
-				<Field.Field>
-					<Field.FieldLabel for="recovery-day">{m.recovery_day()}</Field.FieldLabel>
-					<DatePicker id="recovery-day" required bind:value={form.day} />
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="recovery-time">{m.schedules_time()}</Field.FieldLabel>
-					<Input id="recovery-time" type="time" required bind:value={form.time} />
-				</Field.Field>
-			</div>
-			{#if error}<ErrorAlert message={error} />{/if}
-			<Button type="submit" variant="outline" class="self-start" disabled={busy}>
-				{m.recovery_schedule()}
-			</Button>
-		</form>
-	</Card.Content>
-</Card.Root>
+<PageSection title={m.recovery_title()}>
+	{#snippet description()}{m.recovery_description({ count: credits })}{/snippet}
+	<form class="flex flex-col gap-4" onsubmit={schedule}>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="recovery-day">{m.recovery_day()}</Field.FieldLabel>
+				<DatePicker id="recovery-day" required bind:value={form.day} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="recovery-time">{m.schedules_time()}</Field.FieldLabel>
+				<Input id="recovery-time" type="time" required bind:value={form.time} />
+			</Field.Field>
+		</div>
+		{#if error}<ErrorAlert message={error} />{/if}
+		<Button type="submit" variant="outline" class="self-start" disabled={busy}>
+			{#if busy}<Spinner data-icon="inline-start" />{/if}
+			{m.recovery_schedule()}
+		</Button>
+	</form>
+</PageSection>

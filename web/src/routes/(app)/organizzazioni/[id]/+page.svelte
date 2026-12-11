@@ -2,11 +2,12 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import { api } from '#lib/api.js';
+	import { api, type Schemas } from '#lib/api.js';
 	import Chip from '#lib/components/app/chip.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import ContactLogCard from './contact-log-card.svelte';
@@ -56,7 +57,29 @@
 	/** Salva i campi personalizzati: l'organizzazione si aggiorna tutta, con solo i campi cambiati. */
 	const saveCustom = (custom: Record<string, unknown>) =>
 		api(`/organizations/${id}`, { method: 'PUT', body: { ...o, custom } });
+
+	type P = Schemas['Practice'];
+	type T = Schemas['TaskSummary'];
+	const practiceColumns: Column<P>[] = [
+		{ label: m.orgs_practices(), cell: practiceTitle, primary: true },
+		{ label: m.practice_type(), cell: practiceType },
+		{ label: m.pay_col_status(), cell: practiceState, end: true }
+	];
+	const taskColumns: Column<T>[] = [
+		{ label: m.orgs_tasks(), cell: taskTitle, primary: true },
+		{ label: m.tasks_project(), cell: taskProject, has: (t) => !!t.project_name },
+		{ label: m.pay_col_status(), cell: taskStatus, end: true }
+	];
 </script>
+
+{#snippet practiceTitle(p: P)}<span class="font-medium">{p.title}</span>{/snippet}
+{#snippet practiceType(p: P)}<Badge variant="secondary">{p.type_name}</Badge>{/snippet}
+{#snippet practiceState(p: P)}<Badge variant="outline">{p.state}</Badge>{/snippet}
+{#snippet taskTitle(t: T)}<span class="font-medium">{t.title}</span>{/snippet}
+{#snippet taskProject(t: T)}{t.project_name ?? '—'}{/snippet}
+{#snippet taskStatus(t: T)}
+	<Badge variant={t.overdue ? 'destructive' : 'outline'}>{t.status_name}</Badge>
+{/snippet}
 
 <svelte:head>
 	<title>{o.name} · {m.app_name()}</title>
@@ -145,41 +168,27 @@
 		{:else if tab === 'storico'}
 			<div class="col-span-full"><ContactLogCard organization={o} logs={data.logs} /></div>
 			{#if data.practices.length > 0}
-				<Card.Root>
-					<Card.Header><Card.Title><h2>{m.orgs_practices()}</h2></Card.Title></Card.Header>
-					<Card.Content>
-						<ul class="flex flex-col divide-y rounded-md border">
-							{#each data.practices as p (p.id)}
-								<li class="flex flex-wrap items-center gap-2 px-3 py-2">
-									<span class="flex-1 font-medium">{p.title}</span>
-									<Badge variant="secondary">{p.type_name}</Badge>
-									<Badge variant="outline">{p.state}</Badge>
-								</li>
-							{/each}
-						</ul>
-					</Card.Content>
-				</Card.Root>
+				<PageSection title={m.orgs_practices()}>
+					<DataTable
+						rows={data.practices}
+						key={(p) => p.id}
+						name={(p) => p.title}
+						label={m.orgs_practices()}
+						columns={practiceColumns}
+					/>
+				</PageSection>
 			{/if}
 			{#if data.tasks.length > 0}
-				<Card.Root>
-					<Card.Header><Card.Title><h2>{m.orgs_tasks()}</h2></Card.Title></Card.Header>
-					<Card.Content>
-						<ul class="flex flex-col divide-y rounded-md border">
-							{#each data.tasks as t (t.id)}
-								<li
-									class="flex flex-wrap items-center gap-2 px-3 py-2"
-									class:opacity-60={t.category === 'closed'}
-								>
-									<span class="flex-1 font-medium">{t.title}</span>
-									{#if t.project_name}<span class="text-xs text-muted-foreground"
-											>{t.project_name}</span
-										>{/if}
-									<Badge variant={t.overdue ? 'destructive' : 'outline'}>{t.status_name}</Badge>
-								</li>
-							{/each}
-						</ul>
-					</Card.Content>
-				</Card.Root>
+				<PageSection title={m.orgs_tasks()}>
+					<DataTable
+						rows={data.tasks}
+						key={(t) => t.id}
+						name={(t) => t.title}
+						label={m.orgs_tasks()}
+						columns={taskColumns}
+						muted={(t) => t.category === 'closed'}
+					/>
+				</PageSection>
 			{/if}
 		{:else if tab === 'registro'}
 			<div class="col-span-full"><ActivityCard party={id} /></div>

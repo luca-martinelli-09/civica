@@ -13,8 +13,9 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import { date } from '#lib/format.js';
+	import type { FilterField } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import type { PageProps } from './$types';
@@ -22,7 +23,6 @@
 	let { data }: PageProps = $props();
 
 	const today = () => new Date().toISOString().slice(0, 10);
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 	const positionsOf = (group: Schemas['StandingGroup'] | undefined) =>
 		data.lists.find((l) => l.id === group?.position_list_id)?.items.filter((i) => i.active) ?? [];
 	const positions = $derived(positionsOf(data.group));
@@ -80,10 +80,9 @@
 		changing = true;
 	};
 
-	function toggleHistory(on: boolean) {
-		const url = resolve('/(app)/gruppi/[id]', { id: data.group.id });
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
-		goto(on ? `${url}?storico=1` : url, { reset: false });
+	const historyField: FilterField = { key: 'storico', label: m.groups_history(), kind: 'bool' };
+	function clearHistory() {
+		goto(resolve('/(app)/gruppi/[id]', { id: data.group.id }), { reset: false });
 	}
 </script>
 
@@ -132,12 +131,6 @@
 <Card.Root>
 	<Card.Header>
 		<Card.Title><h2>{m.groups_members()}</h2></Card.Title>
-		<Field.Field orientation="horizontal" class="w-fit">
-			<Switch id="group-history" checked={data.history} onCheckedChange={toggleHistory} />
-			<Field.FieldLabel for="group-history" class="font-normal"
-				>{m.groups_history()}</Field.FieldLabel
-			>
-		</Field.Field>
 		<Card.Action>
 			<Button
 				size="sm"
@@ -149,19 +142,21 @@
 			</Button>
 		</Card.Action>
 	</Card.Header>
-	{#if data.members.length > 0}
-		<Card.Content>
-			<DataTable
-				rows={data.members}
-				key={(g) => g.id}
-				{name}
-				label={m.groups_members()}
-				{columns}
-				{menu}
-				muted={(g) => !!g.valid_to}
-			/>
-		</Card.Content>
-	{/if}
+	<Card.Content class="flex flex-col gap-4">
+		<FilterBar fields={[historyField]} search={false} views={false} />
+		<DataTable
+			rows={data.members}
+			key={(g) => g.id}
+			{name}
+			label={m.groups_members()}
+			{columns}
+			{menu}
+			muted={(g) => !!g.valid_to}
+			empty={{ title: m.groups_members_none() }}
+			filtered={data.history}
+			onclear={clearHistory}
+		/>
+	</Card.Content>
 </Card.Root>
 
 <FormDialog bind:open={adding} title={m.groups_add()} onsubmit={add}>

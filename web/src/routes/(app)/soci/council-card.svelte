@@ -9,7 +9,9 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import SelectionBar from '#lib/components/app/selection-bar.svelte';
+	import { date as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { categoryName } from '#lib/membership.js';
 
@@ -32,8 +34,7 @@
 	let ref = $state('');
 	let on = $state(new Date().toISOString().slice(0, 10));
 	let error = $state<string | null>(null);
-	const date = (iso: string | null | undefined) =>
-		iso ? new Date(iso).toLocaleDateString(getLocale()) : '—';
+	const date = (iso: string | null | undefined) => (iso ? day(iso) : '—');
 
 	async function promote(c: Schemas['ComingOfAge']) {
 		error = null;
@@ -48,28 +49,30 @@
 		}
 	}
 
-	async function ratify() {
-		error = null;
-		try {
-			await api('/memberships/ratification', {
-				method: 'POST',
-				body: {
-					membership_ids: selected,
-					ratified_on: on,
-					decision_ref: ref
-				} satisfies Schemas['Ratification']
-			});
+	// la ratifica dei selezionati: delibera e data nella finestra
+	let ratifying = $state(false);
+	const ratify = () =>
+		api('/memberships/ratification', {
+			method: 'POST',
+			body: {
+				membership_ids: selected,
+				ratified_on: on,
+				decision_ref: ref
+			} satisfies Schemas['Ratification']
+		}).then(() => {
 			selected = [];
 			ref = '';
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+		});
 	const ratifyColumns: Column<Schemas['Member']>[] = [
 		{ label: m.council_col_number(), cell: ratifyNumber, from: 'lg' },
 		{ label: m.members_person(), cell: ratifyName, primary: true },
 		{ label: m.council_col_admitted(), cell: ratifyAdmitted }
+	];
+	const lapsingColumns: Column<Schemas['Member']>[] = [
+		{ label: m.council_col_number(), cell: ratifyNumber, from: 'lg' },
+		{ label: m.members_person(), cell: lapsingName, primary: true },
+		{ label: m.members_status(), cell: lapsingStatus },
+		{ label: m.members_covered(), cell: lapsingCovered }
 	];
 	const comingColumns: Column<Schemas['ComingOfAge']>[] = [
 		{ label: m.members_person(), cell: comingName, primary: true },
@@ -81,6 +84,14 @@
 {#snippet ratifyNumber(s: Schemas['Member'])}{s.member_number}{/snippet}
 {#snippet ratifyName(s: Schemas['Member'])}{s.last_name} {s.first_name}{/snippet}
 {#snippet ratifyAdmitted(s: Schemas['Member'])}{date(s.admitted_on)}{/snippet}
+{#snippet lapsingName(s: Schemas['Member'])}
+	<button type="button" class="text-left hover:underline" onclick={() => onopen(s.id)}>
+		{s.last_name}
+		{s.first_name}
+	</button>
+{/snippet}
+{#snippet lapsingStatus(s: Schemas['Member'])}{s.status_label ?? s.status_code}{/snippet}
+{#snippet lapsingCovered(s: Schemas['Member'])}{date(s.covered_until)}{/snippet}
 {#snippet comingName(c: Schemas['ComingOfAge'])}
 	<button type="button" class="text-left hover:underline" onclick={() => onopen(c.membership_id)}>
 		{c.member_number} · {c.last_name}
@@ -104,55 +115,53 @@
 {#if toRatify.length > 0}
 	<PageSection title={m.ratify_title()}>
 		{#snippet description()}{m.ratify_description()}{/snippet}
-		<div class="flex flex-col gap-3">
-			<DataTable
-				rows={toRatify}
-				key={(s) => s.id}
-				name={(s) => `${s.last_name} ${s.first_name}`}
-				label={m.ratify_title()}
-				columns={ratifyColumns}
-				bind:selected
-			/>
-			<div class="grid gap-3 sm:grid-cols-2">
-				<Field.Field>
-					<Field.FieldLabel for="ratify-ref">{m.apps_ref()}</Field.FieldLabel>
-					<Input id="ratify-ref" bind:value={ref} />
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="ratify-on">{m.apps_decided_on()}</Field.FieldLabel>
-					<DatePicker id="ratify-on" bind:value={on} />
-				</Field.Field>
-			</div>
-			{#if error}<ErrorAlert message={error} />{/if}
-		</div>
-		<div class="flex flex-wrap items-center gap-2">
-			<Button disabled={selected.length === 0 || !ref.trim()} onclick={ratify}>
-				{m.ratify_submit()}
-			</Button>
-		</div>
+		<DataTable
+			rows={toRatify}
+			key={(s) => s.id}
+			name={(s) => `${s.last_name} ${s.first_name}`}
+			label={m.ratify_title()}
+			columns={ratifyColumns}
+			bind:selected
+		/>
+		<SelectionBar
+			count={selected.length}
+			label={m.bulk_selected({ count: selected.length })}
+			onclear={() => (selected = [])}
+		>
+			<Button size="sm" onclick={() => (ratifying = true)}>{m.ratify_submit()}</Button>
+		</SelectionBar>
 	</PageSection>
+
+	<FormDialog
+		bind:open={ratifying}
+		title={m.ratify_submit()}
+		description={m.bulk_selected({ count: selected.length })}
+		submitLabel={m.ratify_submit()}
+		onsubmit={ratify}
+	>
+		<div class="grid gap-3 sm:grid-cols-2">
+			<Field.Field>
+				<Field.FieldLabel for="ratify-ref">{m.apps_ref()}</Field.FieldLabel>
+				<Input id="ratify-ref" required bind:value={ref} />
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="ratify-on">{m.apps_decided_on()}</Field.FieldLabel>
+				<DatePicker id="ratify-on" bind:value={on} />
+			</Field.Field>
+		</div>
+	</FormDialog>
 {/if}
 
 {#if lapsing.length > 0}
 	<PageSection title={m.lapsing_title()}>
 		{#snippet description()}{m.lapsing_description()}{/snippet}
-		<ul class="flex flex-col divide-y rounded-md border">
-			{#each lapsing as s (s.id)}
-				<li>
-					<button
-						type="button"
-						class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted"
-						onclick={() => onopen(s.id)}
-					>
-						<span class="flex-1">{s.member_number} · {s.last_name} {s.first_name}</span>
-						<span class="text-muted-foreground">
-							{s.status_label ?? s.status_code} · {m.members_covered()}
-							{date(s.covered_until)}
-						</span>
-					</button>
-				</li>
-			{/each}
-		</ul>
+		<DataTable
+			rows={lapsing}
+			key={(s) => s.id}
+			name={(s) => `${s.last_name} ${s.first_name}`}
+			label={m.lapsing_title()}
+			columns={lapsingColumns}
+		/>
 	</PageSection>
 {/if}
 

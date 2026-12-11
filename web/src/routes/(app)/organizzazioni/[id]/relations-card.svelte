@@ -1,16 +1,17 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import Combobox, { type ComboItem } from '#lib/components/app/combobox.svelte';
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -64,74 +65,73 @@
 		});
 	}
 
-	async function end(id: string) {
-		try {
-			await api(`/organization-relations/${id}/end`, { method: 'POST' });
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	// chiudere una relazione si conferma
+	let confirmation = $state<Confirmation | null>(null);
+	const end = (r: L) =>
+		(confirmation = {
+			title: m.relations_end({ name: r.other_name }),
+			run: () => api(`/organization-relations/${r.id}/end`, { method: 'POST' })
+		});
+
+	type L = Schemas['OrganizationLink'];
+	const columns: Column<L>[] = [
+		{ label: m.relations_title(), cell: nameCell, primary: true },
+		{ label: m.relations_type(), cell: typeCell },
+		{ label: m.relations_role(), cell: roleCell, has: (r) => !!r.role },
+		{ label: m.access_note(), cell: noteCell, from: 'lg', has: (r) => !!r.note }
+	];
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.relations_title()}</h2></Card.Title>
-		{#if relations.length === 0}<Card.Description>{m.orgs_relations_empty()}</Card.Description>{/if}
-	</Card.Header>
-	{#if relations.length > 0 || error}
-		<Card.Content class="flex flex-col gap-3">
-			{#if error}<ErrorAlert message={error} />{/if}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each relations as r (r.id)}
-					<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!r.active}>
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							{#if r.other_person_id}
-								<a
-									class="font-medium underline-offset-4 hover:underline"
-									href={resolve('/(app)/persone/[id]', { id: r.other_person_id })}>{r.other_name}</a
-								>
-							{:else if r.other_organization_id}
-								<a
-									class="font-medium underline-offset-4 hover:underline"
-									href={resolve('/(app)/organizzazioni/[id]', { id: r.other_organization_id })}
-									>{r.other_name}</a
-								>
-							{:else}
-								<span class="font-medium">{r.other_name}</span>
-							{/if}
-							<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-								<Badge variant="secondary">
-									{r.direction === 'outgoing'
-										? r.type_name
-										: m.orgs_relations_incoming({ type: r.type_name })}
-								</Badge>
-								{#if r.role}<span class="font-medium text-foreground">{r.role}</span>{/if}
-								{#if r.note}<span>{r.note}</span>{/if}
-							</div>
-						</div>
-						{#if r.active && r.direction === 'outgoing'}
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label={m.relations_end({ name: r.other_name })}
-								onclick={() => end(r.id)}
-							>
-								<XIcon />
-							</Button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</Card.Content>
+{#snippet nameCell(r: L)}
+	{#if r.other_person_id}
+		<a
+			class="font-medium underline-offset-4 hover:underline"
+			href={resolve('/(app)/persone/[id]', { id: r.other_person_id })}>{r.other_name}</a
+		>
+	{:else if r.other_organization_id}
+		<a
+			class="font-medium underline-offset-4 hover:underline"
+			href={resolve('/(app)/organizzazioni/[id]', { id: r.other_organization_id })}
+			>{r.other_name}</a
+		>
+	{:else}
+		<span class="font-medium">{r.other_name}</span>
 	{/if}
-	<Card.Footer>
-		<Button variant="outline" onclick={add}>
+{/snippet}
+{#snippet typeCell(r: L)}
+	<Badge variant="secondary">
+		{r.direction === 'outgoing' ? r.type_name : m.orgs_relations_incoming({ type: r.type_name })}
+	</Badge>
+{/snippet}
+{#snippet roleCell(r: L)}{r.role ?? '—'}{/snippet}
+{#snippet noteCell(r: L)}{r.note ?? '—'}{/snippet}
+{#snippet menu(r: L)}
+	{#if r.active && r.direction === 'outgoing'}
+		<RowMenu name={r.other_name} actions={[{ label: m.close(), onselect: () => end(r) }]} />
+	{/if}
+{/snippet}
+
+<PageSection title={m.relations_title()}>
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={add}>
 			<PlusIcon data-icon="inline-start" />
 			{m.relations_add()}
 		</Button>
-	</Card.Footer>
-</Card.Root>
+	{/snippet}
+	{#if error}<ErrorAlert message={error} />{/if}
+	<DataTable
+		rows={relations}
+		key={(r) => r.id}
+		name={(r) => r.other_name}
+		label={m.relations_title()}
+		{columns}
+		{menu}
+		muted={(r) => !r.active}
+		empty={{ title: m.orgs_relations_empty() }}
+	/>
+</PageSection>
+
+<ConfirmDialog bind:confirmation />
 
 <FormDialog bind:open title={m.relations_add()} description={organization.name} onsubmit={save}>
 	<Field.FieldGroup>

@@ -14,7 +14,7 @@
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import { type Schemas } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { longDate as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Una cosa da fare in breve: titolo, scadenza (rossa se scaduta), assegnati e contatti citati. */
@@ -27,9 +27,6 @@
 		showProject?: boolean;
 		showStatus?: boolean;
 	} = $props();
-
-	const day = (iso: string) =>
-		new Date(`${iso}T00:00`).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 </script>
 
 <!-- non trascinabile da sé: nella lavagna si trascina la scheda intera, non il link -->

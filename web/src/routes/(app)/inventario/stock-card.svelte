@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api, type Schemas } from '#lib/api.js';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import LoanDialog from '#lib/components/inventory/loan-dialog.svelte';
@@ -101,14 +102,9 @@
 	</Button>
 {/snippet}
 
-<section class="flex flex-col gap-3">
-	<header class="flex flex-wrap items-start justify-between gap-3">
-		<div class="flex flex-col gap-1">
-			<h2 class="type-section">{m.inventory_stock()}</h2>
-			<p class="text-sm text-muted-foreground">{m.inventory_stock_hint()}</p>
-		</div>
-		{@render add()}
-	</header>
+<PageSection title={m.inventory_stock()}>
+	{#snippet description()}{m.inventory_stock_hint()}{/snippet}
+	{#snippet action()}{@render add()}{/snippet}
 	<DataTable
 		rows={stocks}
 		key={(s) => s.id}
@@ -122,7 +118,7 @@
 			action: stockCategories.length ? add : undefined
 		}}
 	/>
-</section>
+</PageSection>
 
 <FormDialog bind:open title={m.inventory_stock()} onsubmit={save}>
 	<Field.FieldGroup>

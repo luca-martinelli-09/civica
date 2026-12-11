@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Crumbs from '#lib/components/app/crumbs.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -12,24 +12,21 @@
 
 <svelte:head><title>{m.people_labels()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3 print:hidden">
-	<div class="flex flex-col gap-1">
-		<Crumbs
-			items={[{ label: m.nav_parties(), href: `${resolve('/(app)/anagrafica')}?tipo=persone` }]}
-			current={m.people_labels()}
-		/>
-		<h1 class="type-page">{m.people_labels()}</h1>
-		<p class="text-muted-foreground">
-			{data.q
-				? m.people_labels_search({ q: data.q, count: data.labels.length })
-				: m.people_labels_all({ count: data.labels.length })}
-		</p>
-	</div>
-	<Button onclick={() => print()} disabled={data.labels.length === 0}>
-		<PrinterIcon data-icon="inline-start" />
-		{m.inventory_print()}
-	</Button>
-</header>
+<!-- la testata non va sul foglio -->
+<div class="contents print:hidden">
+	<PageHeader
+		crumbs={[{ label: m.nav_parties(), href: `${resolve('/(app)/anagrafica')}?tipo=persone` }]}
+		title={m.people_labels()}
+		description={data.q
+			? m.people_labels_search({ q: data.q, count: data.labels.length })
+			: m.people_labels_all({ count: data.labels.length })}
+	>
+		<Button onclick={() => print()} disabled={data.labels.length === 0}>
+			<PrinterIcon data-icon="inline-start" />
+			{m.inventory_print()}
+		</Button>
+	</PageHeader>
+</div>
 
 <ul class="grid w-[210mm] max-w-full grid-cols-3 bg-white text-black">
 	{#each data.labels as l (l.id)}

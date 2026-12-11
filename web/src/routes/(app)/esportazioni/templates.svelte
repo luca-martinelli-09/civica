@@ -1,31 +1,28 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import FileDownIcon from '@lucide/svelte/icons/file-down';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { dateTime as when } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Esportazioni personalizzate salvate e storico dei file preparati o inviati. */
 	let {
 		exports,
 		listName,
-		current,
 		onopen
 	}: {
 		exports: Schemas['Exports'];
 		listName: (code: string) => string;
-		/** Il modello aperto adesso nella pagina. */
-		current: string;
 		onopen: (t: Schemas['ExportTemplate']) => void;
 	} = $props();
 
+	type Exports = Schemas['Exports'];
 	let error = $state<string | null>(null);
-	const when = (d: string) =>
-		new Date(d).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 	const statuses: Record<string, () => string> = {
 		queued: m.exp_run_queued,
 		done: m.exp_run_done,
@@ -41,93 +38,89 @@
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
+
+	type T = Schemas['ExportTemplate'];
+	type R = Exports['runs'][number];
+	const templateColumns: Column<T>[] = [
+		{ label: m.exp_name(), cell: templateCell, primary: true },
+		{ label: m.exp_format(), cell: formatCell, from: 'lg' }
+	];
+	const runColumns: Column<R>[] = [
+		{ label: m.exp_name(), cell: runCell, primary: true },
+		{ label: m.set_col_status(), cell: runStatus, end: true }
+	];
 </script>
+
+{#snippet templateCell(t: T)}
+	<span class="font-medium">{t.name}</span>
+	<span class="block text-xs text-muted-foreground">{listName(t.dataset)}</span>
+{/snippet}
+{#snippet formatCell(t: T)}
+	{t.format.toUpperCase()}
+	{#if t.schedule_day}
+		<Badge variant="secondary">{m.exp_monthly({ day: t.schedule_day })}</Badge>
+		<span class="text-xs text-muted-foreground">{t.recipients.join(', ')}</span>
+	{/if}
+{/snippet}
+{#snippet templateMenu(t: T)}
+	<RowMenu
+		name={t.name}
+		actions={[
+			{ label: m.exp_open(), onselect: () => onopen(t) },
+			{ label: m.exp_download_now(), href: `/api/export-templates/${t.id}/file` },
+			{ label: m.exp_background(), onselect: () => background(t.id) }
+		]}
+	/>
+{/snippet}
+{#snippet runCell(r: R)}
+	<span class="font-medium">{r.template_name}</span>
+	<span class="block text-xs text-muted-foreground">
+		{when(r.created_at)} · {r.trigger === 'schedule' ? m.exp_by_email() : m.exp_by_hand()}
+		{#if r.rows != null}· {m.exp_rows({ count: r.rows })}{/if}
+	</span>
+{/snippet}
+{#snippet runStatus(r: R)}
+	<Badge variant={r.status === 'failed' ? 'destructive' : 'secondary'}>
+		{statuses[r.status]?.() ?? r.status}
+	</Badge>
+{/snippet}
+{#snippet runMenu(r: R)}
+	{#if r.status === 'done'}
+		<RowMenu
+			name={r.template_name}
+			actions={[
+				{ label: r.file_name ?? m.exp_download_now(), href: `/api/export-runs/${r.id}/file` }
+			]}
+		/>
+	{/if}
+{/snippet}
 
 {#if error}<ErrorAlert message={error} />{/if}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.exp_saved()}</h2></Card.Title>
-		<Card.Description>{m.exp_saved_hint()}</Card.Description>
-	</Card.Header>
-	<Card.Content>
-		{#if exports.templates.length === 0}
-			<p class="text-sm text-muted-foreground">{m.exp_none()}</p>
-		{:else}
-			<ul class="flex flex-col divide-y">
-				{#each exports.templates as t (t.id)}
-					<li class="flex flex-wrap items-center gap-2 py-2 text-sm">
-						<span class="min-w-48 flex-1">
-							<span class="block font-medium">{t.name}</span>
-							<span class="text-muted-foreground">
-								{listName(t.dataset)} · {t.format.toUpperCase()}
-								{#if t.schedule_day}
-									· <Badge variant="secondary">{m.exp_monthly({ day: t.schedule_day })}</Badge>
-									{t.recipients.join(', ')}
-								{/if}
-							</span>
-						</span>
-						<Button
-							size="sm"
-							variant={t.id === current ? 'secondary' : 'ghost'}
-							onclick={() => onopen(t)}
-						>
-							{m.exp_open()}
-						</Button>
-						<Button
-							size="sm"
-							variant="outline"
-							href={`/api/export-templates/${t.id}/file`}
-							download
-						>
-							<FileDownIcon data-icon="inline-start" />
-							{m.exp_download_now()}
-						</Button>
-						<Button size="sm" variant="ghost" onclick={() => background(t.id)}>
-							{m.exp_background()}
-						</Button>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</Card.Content>
-</Card.Root>
+<PageSection title={m.exp_saved()}>
+	{#snippet description()}{m.exp_saved_hint()}{/snippet}
+	<DataTable
+		rows={exports.templates}
+		key={(t) => t.id}
+		name={(t) => t.name}
+		label={m.exp_saved()}
+		columns={templateColumns}
+		menu={templateMenu}
+		empty={{ title: m.exp_none() }}
+	/>
+</PageSection>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.exp_runs()}</h2></Card.Title>
-		<Card.Description>{m.exp_runs_hint()}</Card.Description>
-		<Card.Action>
-			<Button size="sm" variant="ghost" onclick={() => invalidateAll()}>{m.exp_refresh()}</Button>
-		</Card.Action>
-	</Card.Header>
-	<Card.Content>
-		{#if exports.runs.length === 0}
-			<p class="text-sm text-muted-foreground">{m.exp_no_runs()}</p>
-		{:else}
-			<ul class="flex flex-col divide-y">
-				{#each exports.runs as r (r.id)}
-					<li class="flex flex-wrap items-center gap-2 py-2 text-sm">
-						<span class="flex-1">
-							<span class="block font-medium">{r.template_name}</span>
-							<span class="text-muted-foreground">
-								{when(r.created_at)} ·
-								{r.trigger === 'schedule' ? m.exp_by_email() : m.exp_by_hand()}
-								{#if r.rows != null}· {m.exp_rows({ count: r.rows })}{/if}
-							</span>
-						</span>
-						<Badge variant={r.status === 'failed' ? 'destructive' : 'secondary'}>
-							{statuses[r.status]?.() ?? r.status}
-						</Badge>
-						{#if r.status === 'done'}
-							<Button size="sm" variant="outline" href={`/api/export-runs/${r.id}/file`} download>
-								<FileDownIcon data-icon="inline-start" />
-								{r.file_name}
-							</Button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</Card.Content>
-</Card.Root>
+<PageSection title={m.exp_runs()}>
+	{#snippet description()}{m.exp_runs_hint()}{/snippet}
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={() => invalidateAll()}>{m.exp_refresh()}</Button>
+	{/snippet}
+	<DataTable
+		rows={exports.runs}
+		key={(r) => r.id}
+		label={m.exp_runs()}
+		columns={runColumns}
+		menu={runMenu}
+		empty={{ title: m.exp_no_runs() }}
+	/>
+</PageSection>

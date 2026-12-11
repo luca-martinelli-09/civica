@@ -1,14 +1,10 @@
 import type { Schemas } from '#lib/api.js';
-import { getLocale } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
 
 /** Le etichette comuni alle tabelle dei movimenti: scheda, prima nota, dettaglio. */
 
 /** Una data (giorno o istante) nel formato breve della lingua. */
-export const day = (iso: string) =>
-	new Date(iso.length === 10 ? `${iso}T00:00` : iso).toLocaleDateString(getLocale(), {
-		dateStyle: 'short'
-	});
+export { date as day } from '#lib/format.js';
 
 const methods: Record<string, () => string> = {
 	cash: m.payment_method_cash,

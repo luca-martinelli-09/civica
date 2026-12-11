@@ -1,5 +1,7 @@
 <script lang="ts">
 	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -8,11 +10,10 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { number } from '#lib/format.js';
 	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
 
@@ -59,10 +60,47 @@
 				? [...(chosen[network] ?? []), share]
 				: (chosen[network] ?? []).filter((s) => s !== share)
 		});
-	const num = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('it-IT'));
+	const num = (v: number | null | undefined) => (v == null ? '—' : number(v));
 	const cents = (v: number | null | undefined) => (v == null ? '—' : money(v));
 	let ask = $state<Confirmation | null>(null);
+
+	type Member = NonNullable<PageProps['data']['network']>['members'][number];
+	const columns = $derived<Column<Member>[]>([
+		{ label: m.net_tenant(), cell: nameCell, primary: true },
+		{ label: m.net_status(), cell: statusCell, end: true },
+		{
+			label: m.net_share_members(),
+			cell: membersCell,
+			right: true,
+			total: num(data.network?.totals.members)
+		},
+		{
+			label: m.net_share_enrollments(),
+			cell: enrollmentsCell,
+			right: true,
+			total: num(data.network?.totals.enrollments)
+		},
+		{
+			label: m.net_share_revenue(),
+			cell: revenueCell,
+			right: true,
+			total: cents(data.network?.totals.revenue_cents)
+		}
+	]);
 </script>
+
+{#snippet nameCell(t: Member)}
+	<span class="block font-medium">{t.name}</span>
+	<span class="text-xs text-muted-foreground">{t.slug}</span>
+{/snippet}
+{#snippet statusCell(t: Member)}
+	<Badge variant={t.status === 'active' ? 'secondary' : 'outline'}
+		>{statuses[t.status]?.() ?? t.status}</Badge
+	>
+{/snippet}
+{#snippet membersCell(t: Member)}{num(t.aggregates.members)}{/snippet}
+{#snippet enrollmentsCell(t: Member)}{num(t.aggregates.enrollments)}{/snippet}
+{#snippet revenueCell(t: Member)}{cents(t.aggregates.revenue_cents)}{/snippet}
 
 <svelte:head>
 	<title>{m.net_title()} · {m.app_name()}</title>
@@ -95,53 +133,15 @@
 				</form>
 			{:else}
 				{#if data.network.members.length}
-					<Table.Root>
-						<Table.Header>
-							<Table.Row>
-								<Table.Head>{m.net_tenant()}</Table.Head>
-								<Table.Head>{m.net_status()}</Table.Head>
-								<Table.Head class="text-right">{m.net_share_members()}</Table.Head>
-								<Table.Head class="text-right">{m.net_share_enrollments()}</Table.Head>
-								<Table.Head class="text-right">{m.net_share_revenue()}</Table.Head>
-							</Table.Row>
-						</Table.Header>
-						<Table.Body>
-							{#each data.network.members as t (t.tenant_id)}
-								<Table.Row>
-									<Table.Cell>
-										<span class="block font-medium">{t.name}</span>
-										<span class="text-xs text-muted-foreground">{t.slug}</span>
-									</Table.Cell>
-									<Table.Cell>
-										<Badge variant={t.status === 'active' ? 'secondary' : 'outline'}
-											>{statuses[t.status]?.() ?? t.status}</Badge
-										>
-									</Table.Cell>
-									<Table.Cell class="text-right tabular-nums"
-										>{num(t.aggregates.members)}</Table.Cell
-									>
-									<Table.Cell class="text-right tabular-nums"
-										>{num(t.aggregates.enrollments)}</Table.Cell
-									>
-									<Table.Cell class="text-right tabular-nums"
-										>{cents(t.aggregates.revenue_cents)}</Table.Cell
-									>
-								</Table.Row>
-							{/each}
-							<Table.Row class="font-medium">
-								<Table.Cell colspan={2}>{m.net_totals()}</Table.Cell>
-								<Table.Cell class="text-right tabular-nums"
-									>{num(data.network.totals.members)}</Table.Cell
-								>
-								<Table.Cell class="text-right tabular-nums"
-									>{num(data.network.totals.enrollments)}</Table.Cell
-								>
-								<Table.Cell class="text-right tabular-nums"
-									>{cents(data.network.totals.revenue_cents)}</Table.Cell
-								>
-							</Table.Row>
-						</Table.Body>
-					</Table.Root>
+					<DataTable
+						rows={data.network.members}
+						key={(t) => t.tenant_id}
+						name={(t) => t.name}
+						label={m.net_tenant()}
+						{columns}
+						showTotals
+						totalLabel={m.net_totals()}
+					/>
 					<p class="text-sm text-muted-foreground">{m.net_dash_hint()}</p>
 				{/if}
 				<form
@@ -213,11 +213,7 @@
 					</div>
 				</Field.FieldSet>
 			{:else}
-				<Empty.Root>
-					<Empty.Header>
-						<Empty.Title>{m.net_none()}</Empty.Title>
-					</Empty.Header>
-				</Empty.Root>
+				<EmptyState title={m.net_none()} />
 			{/each}
 		</Card.Content>
 	</Card.Root>

@@ -5,11 +5,11 @@
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { createPasskey, isCancelled, passkeysSupported } from '#lib/passkey.js';
 
@@ -43,12 +43,6 @@
 
 	const remove = (id: string) => api(`/auth/passkeys/${id}`, { method: 'DELETE' });
 
-	const date = (iso: string) =>
-		new Date(iso).toLocaleDateString(getLocale(), {
-			day: 'numeric',
-			month: 'short',
-			year: 'numeric'
-		});
 	const columns: Column<Schemas['PasskeyInfo']>[] = [
 		{ label: m.passkeys_col_name(), cell: nameCell, primary: true },
 		{ label: m.passkeys_col_created(), cell: createdCell },
@@ -68,43 +62,38 @@
 	/>
 {/snippet}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.passkeys_title()}</h2></Card.Title>
-		<Card.Description>{m.passkeys_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-4">
-		{#if error}<ErrorAlert message={error} />{/if}
+<PageSection title={m.passkeys_title()}>
+	{#snippet description()}{m.passkeys_description()}{/snippet}
+	{#if error}<ErrorAlert message={error} />{/if}
 
-		{#if passkeys.length > 0}
-			<DataTable
-				rows={passkeys}
-				key={(p) => p.id}
-				name={(p) => p.name}
-				label={m.passkeys_title()}
-				{columns}
-				{menu}
-			/>
-		{/if}
+	{#if passkeys.length > 0}
+		<DataTable
+			rows={passkeys}
+			key={(p) => p.id}
+			name={(p) => p.name}
+			label={m.passkeys_title()}
+			{columns}
+			{menu}
+		/>
+	{/if}
 
-		{#if supported}
-			<form id="passkey" onsubmit={add}>
-				<Field.Field>
-					<Field.FieldLabel for="passkey-name">{m.passkeys_name_label()}</Field.FieldLabel>
-					<Input
-						id="passkey-name"
-						maxlength={60}
-						placeholder={m.passkeys_name_placeholder()}
-						bind:value={name}
-					/>
-				</Field.Field>
-			</form>
-			<Button type="submit" form="passkey" class="self-start" disabled={pending}>
-				{#if pending}<Spinner data-icon="inline-start" />{/if}
-				{m.passkeys_add()}
-			</Button>
-		{:else}
-			<p class="text-sm text-muted-foreground">{m.passkeys_unsupported()}</p>
-		{/if}
-	</Card.Content>
-</Card.Root>
+	{#if supported}
+		<form id="passkey" onsubmit={add}>
+			<Field.Field>
+				<Field.FieldLabel for="passkey-name">{m.passkeys_name_label()}</Field.FieldLabel>
+				<Input
+					id="passkey-name"
+					maxlength={60}
+					placeholder={m.passkeys_name_placeholder()}
+					bind:value={name}
+				/>
+			</Field.Field>
+		</form>
+		<Button type="submit" form="passkey" variant="outline" class="self-start" disabled={pending}>
+			{#if pending}<Spinner data-icon="inline-start" />{/if}
+			{m.passkeys_add()}
+		</Button>
+	{:else}
+		<p class="text-sm text-muted-foreground">{m.passkeys_unsupported()}</p>
+	{/if}
+</PageSection>

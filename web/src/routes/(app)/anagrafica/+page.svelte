@@ -1,10 +1,9 @@
 <script lang="ts">
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Building2Icon from '@lucide/svelte/icons/building-2';
-	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -85,17 +84,6 @@
 
 	// la pagina: le liste di persone e di «Tutti» sono a pagine
 	const paged = $derived(data.people ?? data.parties);
-	const current = $derived(Math.max(1, Number(page.url.searchParams.get('pagina')) || 1));
-	const pages = $derived(paged ? Math.max(1, Math.ceil(paged.total / paged.per_page)) : 1);
-	const from = $derived(!paged || paged.total === 0 ? 0 : (current - 1) * paged.per_page + 1);
-	const to = $derived(paged ? Math.min(paged.total, current * paged.per_page) : 0);
-	function go(n: number) {
-		const q = new URLSearchParams(page.url.search); // eslint-disable-line svelte/prefer-svelte-reactivity
-		if (n > 1) q.set('pagina', String(n));
-		else q.delete('pagina');
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${q}`, { reset: false, replace: true });
-	}
 </script>
 
 <svelte:head>
@@ -135,7 +123,7 @@
 	<RowMenu name={p.display_name} actions={[{ label: m.row_open(), href: href(p) }]} />
 {/snippet}
 {#snippet createBoth()}
-	<Button size="sm" href={resolve('/(app)/persone/nuova')}>
+	<Button size="sm" variant="outline" href={resolve('/(app)/persone/nuova')}>
 		<PlusIcon data-icon="inline-start" />
 		{m.person_new()}
 	</Button>
@@ -245,34 +233,7 @@
 	/>
 {/if}
 
-{#if paged && paged.total > 0}
-	<nav class="flex items-center justify-between gap-3 text-sm" aria-label={m.table_pages()}>
-		<p class="text-muted-foreground" aria-live="polite">
-			{m.table_range({ from, to, total: paged.total })}
-		</p>
-		<div class="flex items-center gap-2">
-			<Button
-				variant="outline"
-				size="icon-sm"
-				aria-label={m.table_previous()}
-				disabled={current <= 1}
-				onclick={() => go(current - 1)}
-			>
-				<ChevronLeftIcon />
-			</Button>
-			<span>{m.table_page({ page: current, pages })}</span>
-			<Button
-				variant="outline"
-				size="icon-sm"
-				aria-label={m.table_next()}
-				disabled={current >= pages}
-				onclick={() => go(current + 1)}
-			>
-				<ChevronRightIcon />
-			</Button>
-		</div>
-	</nav>
-{/if}
+{#if paged}<Pagination total={paged.total} perPage={paged.per_page} />{/if}
 
 {#if data.people}
 	<footer

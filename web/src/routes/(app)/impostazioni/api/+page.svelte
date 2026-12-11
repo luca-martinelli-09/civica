@@ -1,10 +1,9 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, type Schemas } from '#lib/api.js';
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -14,17 +13,14 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { dateTime as when } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
 	/** Chiavi dell'API pubblica per le integrazioni esterne. */
 	let { data }: PageProps = $props();
 
-	let error = $state<string | null>(null);
 	let token = $state<string | null>(null);
-	const when = (d: string) =>
-		new Date(d).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 	const scopes: [string, () => string][] = [
 		['enrollments.read', m.apikey_scope_enrollments],
 		['offers.read', m.apikey_scope_offers]
@@ -40,15 +36,13 @@
 		});
 		token = created.token;
 	}
-	async function revoke(id: string) {
-		error = null;
-		try {
-			await api(`/api-keys/${id}/revoke`, { method: 'POST' });
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	let ask = $state<Confirmation | null>(null);
+	const revoke = (k: Schemas['ApiKey']) =>
+		(ask = {
+			title: m.apikey_revoke(),
+			detail: k.name,
+			run: () => api(`/api-keys/${k.id}/revoke`, { method: 'POST' })
+		});
 
 	type K = Schemas['ApiKey'];
 	const columns: Column<K>[] = [
@@ -75,7 +69,7 @@
 {/snippet}
 {#snippet menu(k: K)}
 	{#if !k.revoked_at}
-		<RowMenu name={k.name} actions={[{ label: m.apikey_revoke(), onselect: () => revoke(k.id) }]} />
+		<RowMenu name={k.name} actions={[{ label: m.apikey_revoke(), onselect: () => revoke(k) }]} />
 	{/if}
 {/snippet}
 
@@ -92,7 +86,6 @@
 	</Button>
 </PageHeader>
 
-{#if error}<ErrorAlert message={error} />{/if}
 {#if token}
 	<Alert.Root>
 		<Alert.Title>{m.apikey_token_title()}</Alert.Title>
@@ -106,19 +99,18 @@
 	</Alert.Root>
 {/if}
 
-{#if data.keys.length === 0}
-	<p class="text-sm text-muted-foreground">{m.apikey_none()}</p>
-{:else}
-	<DataTable
-		rows={data.keys}
-		key={(k) => k.id}
-		name={(k) => k.name}
-		label={m.apikey_title()}
-		{columns}
-		{menu}
-		muted={(k) => !!k.revoked_at}
-	/>
-{/if}
+<DataTable
+	rows={data.keys}
+	key={(k) => k.id}
+	name={(k) => k.name}
+	label={m.apikey_title()}
+	{columns}
+	{menu}
+	muted={(k) => !!k.revoked_at}
+	empty={{ title: m.apikey_none() }}
+/>
+
+<ConfirmDialog bind:confirmation={ask} />
 
 <FormDialog bind:open title={m.apikey_new()} description={m.apikey_new_hint()} onsubmit={create}>
 	<Field.FieldGroup>

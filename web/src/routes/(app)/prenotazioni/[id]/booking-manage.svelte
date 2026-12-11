@@ -3,6 +3,8 @@
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import SlotPicker from '#lib/components/booking/slot-picker.svelte';
 	import FormFill from '#lib/components/participation/form-fill.svelte';
@@ -99,6 +101,16 @@
 				body: { status, reason } satisfies Schemas['StatusInput']
 			})
 		);
+	// annullare o rifiutare chiude la prenotazione: si chiede conferma
+	let ask = $state<Confirmation | null>(null);
+	const applyStatus = () =>
+		status === 'cancelled' || status === 'rejected'
+			? (ask = {
+					title: m.booking_manage_apply(),
+					detail: bookingStatus[status]?.(),
+					run: setStatus
+				})
+			: setStatus();
 	const markPaid = () =>
 		run(() =>
 			api('/payments', {
@@ -133,6 +145,8 @@
 
 {#if error}<ErrorAlert message={error} />{/if}
 
+<ConfirmDialog bind:confirmation={ask} />
+
 <div class="grid items-start gap-4 xl:grid-cols-2">
 	<Card.Root>
 		<Card.Header>
@@ -153,7 +167,12 @@
 						<Input id="bm-reason" bind:value={reason} />
 					</Field.Field>
 				{/if}
-				<Button variant="outline" disabled={busy || status === booking.status} onclick={setStatus}>
+				<Button
+					variant="outline"
+					disabled={busy || status === booking.status}
+					onclick={applyStatus}
+				>
+					{#if busy}<Spinner data-icon="inline-start" />{/if}
 					{m.booking_manage_apply()}
 				</Button>
 			</div>
@@ -183,6 +202,7 @@
 							/>
 						</Field.Field>
 						<Button variant="outline" disabled={busy} onclick={markPaid}>
+							{#if busy}<Spinner data-icon="inline-start" />{/if}
 							{m.booking_manage_mark_paid({ amount: money(booking.due_cents) })}
 						</Button>
 					</div>
@@ -245,7 +265,10 @@
 				</Field.FieldGroup>
 			</Card.Content>
 			<Card.Footer class="justify-end border-t">
-				<Button disabled={busy} onclick={save}>{m.booking_manage_save()}</Button>
+				<Button disabled={busy} onclick={save}>
+					{#if busy}<Spinner data-icon="inline-start" />{/if}
+					{m.booking_manage_save()}
+				</Button>
 			</Card.Footer>
 		</Card.Root>
 	{/if}

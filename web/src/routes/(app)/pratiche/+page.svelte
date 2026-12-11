@@ -12,7 +12,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { longDate as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { stateLabel } from './practice.js';
@@ -20,8 +20,6 @@
 
 	/** Pratiche: servizi a terzi, sponsor, patrocini, contributi pubblici (questi in trasparenza). */
 	let { data }: PageProps = $props();
-
-	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 
 	// ricerca e stato nell'indirizzo; si filtrano le pratiche già caricate
 	const stateField = $derived<FilterField>({
@@ -96,6 +94,13 @@
 	/>
 {/snippet}
 
+{#snippet addEmpty()}
+	<Button variant="outline" href={resolve('/(app)/pratiche/nuova')}>
+		<PlusIcon data-icon="inline-start" />
+		{m.practice_new()}
+	</Button>
+{/snippet}
+
 {#snippet add()}
 	<Button href={resolve('/(app)/pratiche/nuova')}>
 		<PlusIcon data-icon="inline-start" />
@@ -122,7 +127,7 @@
 		{columns}
 		menu={rowMenu}
 		name={(p) => p.title}
-		empty={{ title: m.practice_empty_title(), description: m.practice_none(), action: add }}
+		empty={{ title: m.practice_empty_title(), description: m.practice_none(), action: addEmpty }}
 		filtered={filtering(q, [stateField], ['cerca'])}
 		onclear={clearFilters}
 	/>

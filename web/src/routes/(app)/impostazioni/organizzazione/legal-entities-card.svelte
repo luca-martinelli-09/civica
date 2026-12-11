@@ -100,17 +100,14 @@
 			{m.org_entity_new()}
 		</Button>
 	{/snippet}
-	{#if structure.legal_entities.length === 0}
-		<p class="text-sm text-muted-foreground">{m.org_entities_empty()}</p>
-	{:else}
-		<DataTable
-			rows={structure.legal_entities}
-			key={(e) => e.id}
-			name={(e) => e.name}
-			label={m.org_entities()}
-			{columns}
-			{menu}
-		/>
-	{/if}
+	<DataTable
+		rows={structure.legal_entities}
+		key={(e) => e.id}
+		name={(e) => e.name}
+		label={m.org_entities()}
+		{columns}
+		{menu}
+		empty={{ title: m.org_entities_empty() }}
+	/>
 	{#if stripeError}<ErrorAlert message={stripeError} />{/if}
 </PageSection>

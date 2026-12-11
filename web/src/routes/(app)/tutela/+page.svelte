@@ -14,7 +14,8 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { longDate as day } from '#lib/format.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -22,7 +23,6 @@
 	let { data }: PageProps = $props();
 
 	let error = $state<string | null>(null);
-	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 	const reasons: Record<string, () => string> = {
 		staff: m.safeguarding_reason_staff,
 		member: m.safeguarding_reason_member
@@ -172,11 +172,8 @@
 
 		{#if e.code}
 			{@const code = e.code}
-			<div class="flex flex-col gap-3">
-				<div class="flex flex-col gap-1">
-					<h3 class="type-section">{m.safeguarding_pending({ count: e.pending.length })}</h3>
-					<p class="text-sm text-muted-foreground">{m.safeguarding_pending_hint()}</p>
-				</div>
+			<PageSection title={m.safeguarding_pending({ count: e.pending.length })}>
+				{#snippet description()}{m.safeguarding_pending_hint()}{/snippet}
 				<DataTable
 					rows={e.pending}
 					key={(p) => p.person_id}
@@ -194,7 +191,7 @@
 						/>
 					{/snippet}
 				</DataTable>
-			</div>
+			</PageSection>
 		{/if}
 	</section>
 {/each}

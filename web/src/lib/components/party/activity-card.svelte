@@ -12,6 +12,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { money } from '#lib/revenue.js';
+	import { date, dateTime, number, time } from '#lib/format.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -86,10 +87,9 @@
 		message(`activity_f_${c.field}`) ??
 		c.field.replaceAll('_', ' ').replace(/^./, (s) => s.toUpperCase());
 	const dayKey = (iso: string) => new Date(iso).toLocaleDateString('sv');
+	// il giorno per esteso fa da titolo del gruppo nel feed: format.ts non ha la forma lunga
 	const dayLabel = (iso: string) =>
 		new Date(iso).toLocaleDateString(getLocale(), { dateStyle: 'full' });
-	const time = (iso: string) =>
-		new Date(iso).toLocaleTimeString(getLocale(), { timeStyle: 'short' });
 
 	// i codici con un testo già tradotto altrove: per campo, o per tabella e campo
 	const valuePrefix: Record<string, string> = {
@@ -108,19 +108,11 @@
 			if (text) return text;
 		}
 		if (typeof v === 'boolean') return v ? m.yes() : m.no();
-		if (typeof v === 'number')
-			return field.endsWith('_cents') ? money(v) : v.toLocaleString(getLocale());
+		if (typeof v === 'number') return field.endsWith('_cents') ? money(v) : number(v, 3);
 		if (typeof v === 'string') {
-			if (/^\d{4}-\d{2}-\d{2}$/.test(v))
-				return new Date(`${v}T00:00`).toLocaleDateString(getLocale());
+			if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return date(v);
 			if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v))
-				return new Date(v.endsWith('Z') || v.includes('+') ? v : `${v}Z`).toLocaleString(
-					getLocale(),
-					{
-						dateStyle: 'medium',
-						timeStyle: 'short'
-					}
-				);
+				return dateTime(v.endsWith('Z') || v.includes('+') ? v : `${v}Z`);
 			return v;
 		}
 		return JSON.stringify(v);

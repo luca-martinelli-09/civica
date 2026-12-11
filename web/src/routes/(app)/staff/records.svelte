@@ -10,12 +10,12 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { longDate as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
@@ -37,7 +37,6 @@
 	} = $props();
 
 	let error = $state<string | null>(null);
-	const day = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 	async function approve(id: string) {
 		error = null;
 		try {
@@ -94,6 +93,24 @@
 		approved: m.staff_claim_approved,
 		rejected: m.staff_claim_rejected
 	};
+	type Threshold = Schemas['ThresholdRow'];
+	type Policy = Schemas['InsurancePolicy'];
+	const thresholdColumns: Column<Threshold>[] = [
+		{ label: m.members_person(), cell: thresholdPerson, primary: true },
+		{ label: m.events_amount(), cell: thresholdTotal, right: true },
+		{
+			label: m.season_status(),
+			cell: thresholdFlag,
+			end: true,
+			has: (t) => !!(t.crossed_cents || t.near_cents)
+		}
+	];
+	const policyColumns: Column<Policy>[] = [
+		{ label: m.staff_insurer(), cell: policyName, primary: true },
+		{ label: m.staff_covers(), cell: policyCovers },
+		{ label: m.staff_period(), cell: policyPeriod, from: 'lg' },
+		{ label: m.season_status(), cell: policyFlag, end: true, has: (p) => p.expiring }
+	];
 	const claimColumns: Column<Schemas['ExpenseClaim']>[] = [
 		{ label: m.members_person(), cell: claimPerson, primary: true },
 		{ label: m.invoice_description(), cell: claimDescription },
@@ -136,123 +153,98 @@
 	{/if}
 {/snippet}
 
+{#snippet thresholdPerson(t: Threshold)}
+	<span class="font-medium">{t.person_name}</span>
+	<span class="block text-xs text-muted-foreground">
+		{m.staff_threshold_detail({
+			ours: money(t.ours_cents),
+			others: t.declared ? money(t.others_cents) : m.staff_not_declared()
+		})}
+	</span>
+{/snippet}
+{#snippet thresholdTotal(t: Threshold)}<span class="tabular-nums">{money(t.total_cents)}</span
+	>{/snippet}
+{#snippet thresholdFlag(t: Threshold)}
+	{#if t.crossed_cents}
+		<Badge variant="destructive">{m.staff_over({ amount: money(t.crossed_cents) })}</Badge>
+	{:else if t.near_cents}
+		<Badge variant="outline">{m.staff_near({ amount: money(t.near_cents) })}</Badge>
+	{/if}
+{/snippet}
+{#snippet policyName(p: Policy)}<span class="font-medium">{p.insurer} · {p.number}</span>{/snippet}
+{#snippet policyCovers(p: Policy)}
+	{p.covers.map((c) => covers.find(([k]) => k === c)?.[1]() ?? c).join(', ')}
+{/snippet}
+{#snippet policyPeriod(p: Policy)}{day(p.valid_from)} – {day(p.valid_to)}{/snippet}
+{#snippet policyFlag()}<Badge variant="destructive">{m.staff_policy_expiring()}</Badge>{/snippet}
+
 {#if error}<ErrorAlert message={error} />{/if}
 
-<div class="grid gap-4 lg:grid-cols-2">
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.staff_thresholds({ year })}</h2></Card.Title>
-			<Card.Description>{m.staff_thresholds_hint()}</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			{#if thresholds.length === 0}
-				<p class="text-sm text-muted-foreground">{m.staff_no_sport_work()}</p>
-			{:else}
-				<ul class="flex flex-col divide-y text-sm">
-					{#each thresholds as t (t.person_id)}
-						<li class="flex flex-wrap items-center gap-2 py-1.5">
-							<span class="flex flex-1 flex-col">
-								<span>{t.person_name}</span>
-								<span class="text-muted-foreground">
-									{m.staff_threshold_detail({
-										ours: money(t.ours_cents),
-										others: t.declared ? money(t.others_cents) : m.staff_not_declared()
-									})}
-								</span>
-							</span>
-							<span class="tabular-nums">{money(t.total_cents)}</span>
-							{#if t.crossed_cents}
-								<Badge variant="destructive"
-									>{m.staff_over({ amount: money(t.crossed_cents) })}</Badge
-								>
-							{:else if t.near_cents}
-								<Badge variant="outline">{m.staff_near({ amount: money(t.near_cents) })}</Badge>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</Card.Content>
-	</Card.Root>
+<div class="grid items-start gap-4 lg:grid-cols-2">
+	<PageSection title={m.staff_thresholds({ year })}>
+		{#snippet description()}{m.staff_thresholds_hint()}{/snippet}
+		<DataTable
+			rows={thresholds}
+			key={(t) => t.person_id}
+			label={m.staff_thresholds({ year })}
+			columns={thresholdColumns}
+			empty={{ title: m.staff_no_sport_work() }}
+		/>
+	</PageSection>
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.staff_claims()}</h2></Card.Title>
-			<Card.Description>{m.staff_claims_hint()}</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			{#if claims.length === 0}
-				<p class="text-sm text-muted-foreground">{m.staff_no_claims()}</p>
-			{:else}
-				<DataTable
-					rows={claims}
-					key={(c) => c.id}
-					name={(c) => c.person_name}
-					label={m.staff_claims()}
-					columns={claimColumns}
-					menu={claimMenu}
-				/>
-			{/if}
-		</Card.Content>
-	</Card.Root>
+	<PageSection title={m.staff_claims()}>
+		{#snippet description()}{m.staff_claims_hint()}{/snippet}
+		<DataTable
+			rows={claims}
+			key={(c) => c.id}
+			name={(c) => c.person_name}
+			label={m.staff_claims()}
+			columns={claimColumns}
+			menu={claimMenu}
+			empty={{ title: m.staff_no_claims() }}
+		/>
+	</PageSection>
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.staff_policies()}</h2></Card.Title>
+	<PageSection title={m.staff_policies()}>
+		{#snippet description()}
 			{#if coverage.volunteers > 0 && coverage.insured}
-				<Card.Description>
-					{m.staff_volunteers_count({ count: coverage.volunteers })} · {m.staff_insured()}
-				</Card.Description>
+				{m.staff_volunteers_count({ count: coverage.volunteers })} · {m.staff_insured()}
 			{/if}
-			<Card.Action>
-				<Button
-					size="sm"
-					variant="outline"
-					onclick={() => (
-						(policy = {
-							entity: entities[0]?.id ?? '',
-							insurer: '',
-							number: '',
-							from: '',
-							to: '',
-							covers: ['volunteers']
-						}),
-						(policyOpen = true)
-					)}
-				>
-					{m.staff_add_policy()}
-				</Button>
-			</Card.Action>
-		</Card.Header>
-		<Card.Content class="flex flex-col gap-3">
-			{#if coverage.volunteers > 0 && !coverage.insured}
-				<Alert.Root variant="destructive">
-					<TriangleAlertIcon />
-					<Alert.Title>{m.staff_not_insured()}</Alert.Title>
-					<Alert.Description>{m.staff_not_insured_hint()}</Alert.Description>
-				</Alert.Root>
-			{/if}
-			{#if policies.length === 0}
-				<p class="text-sm text-muted-foreground">{m.staff_no_policies()}</p>
-			{:else}
-				<ul class="flex flex-col divide-y text-sm">
-					{#each policies as p (p.id)}
-						<li class="flex flex-wrap items-center gap-2 py-1.5">
-							<span class="flex flex-1 flex-col">
-								<span>{p.insurer} · {p.number}</span>
-								<span class="text-muted-foreground">
-									{p.covers.map((c) => covers.find(([k]) => k === c)?.[1]() ?? c).join(', ')} · {day(
-										p.valid_from
-									)} – {day(p.valid_to)}
-								</span>
-							</span>
-							{#if p.expiring}<Badge variant="destructive">{m.staff_policy_expiring()}</Badge>{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</Card.Content>
-	</Card.Root>
+		{/snippet}
+		{#snippet action()}
+			<Button
+				size="sm"
+				variant="outline"
+				onclick={() => (
+					(policy = {
+						entity: entities[0]?.id ?? '',
+						insurer: '',
+						number: '',
+						from: '',
+						to: '',
+						covers: ['volunteers']
+					}),
+					(policyOpen = true)
+				)}
+			>
+				{m.staff_add_policy()}
+			</Button>
+		{/snippet}
+		{#if coverage.volunteers > 0 && !coverage.insured}
+			<Alert.Root variant="destructive">
+				<TriangleAlertIcon />
+				<Alert.Title>{m.staff_not_insured()}</Alert.Title>
+				<Alert.Description>{m.staff_not_insured_hint()}</Alert.Description>
+			</Alert.Root>
+		{/if}
+		<DataTable
+			rows={policies}
+			key={(p) => p.id}
+			label={m.staff_policies()}
+			columns={policyColumns}
+			empty={{ title: m.staff_no_policies() }}
+		/>
+	</PageSection>
 </div>
 
 <FormDialog bind:open={policyOpen} title={m.staff_add_policy()} onsubmit={savePolicy}>

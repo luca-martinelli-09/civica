@@ -1,5 +1,7 @@
 <script lang="ts">
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import TaskCard, { taskHref } from '#lib/components/tasks/task-card.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -29,16 +31,15 @@
 	<title>{m.nav_my_tasks()} · {m.app_name()}</title>
 </svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<h1 class="type-page">{m.nav_my_tasks()}</h1>
+<PageHeader title={m.nav_my_tasks()}>
 	<Button href={taskHref('nuova')}>
 		<PlusIcon data-icon="inline-start" />
 		{m.tasks_new()}
 	</Button>
-</header>
+</PageHeader>
 
 {#if groups.length === 0}
-	<p class="text-muted-foreground">{m.tasks_mine_empty()}</p>
+	<EmptyState title={m.tasks_mine_empty()} />
 {/if}
 {#each groups as g (g.key)}
 	<section class="flex flex-col gap-2" aria-labelledby="group-{g.key || 'none'}">

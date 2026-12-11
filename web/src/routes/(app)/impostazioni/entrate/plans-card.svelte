@@ -5,7 +5,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Piani rate: righe con quota e regola di scadenza; valgono per gli addebiti futuri. */
@@ -38,27 +38,21 @@
 	<RowMenu name={p.name} actions={[{ label: m.edit(), href: edit(p.code) }]} />
 {/snippet}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.plans_title()}</h2></Card.Title>
-		<Card.Description>{plans.length ? m.plans_description() : m.plans_empty()}</Card.Description>
-		<Card.Action>
-			<Button size="sm" variant="outline" href={edit('nuovo')}>
-				<PlusIcon data-icon="inline-start" />
-				{m.plans_new()}
-			</Button>
-		</Card.Action>
-	</Card.Header>
-	{#if plans.length > 0}
-		<Card.Content>
-			<DataTable
-				rows={plans}
-				key={(p) => p.code}
-				name={(p) => p.name}
-				label={m.plans_title()}
-				{columns}
-				{menu}
-			/>
-		</Card.Content>
-	{/if}
-</Card.Root>
+<PageSection title={m.plans_title()}>
+	{#snippet description()}{m.plans_description()}{/snippet}
+	{#snippet action()}
+		<Button size="sm" variant="outline" href={edit('nuovo')}>
+			<PlusIcon data-icon="inline-start" />
+			{m.plans_new()}
+		</Button>
+	{/snippet}
+	<DataTable
+		rows={plans}
+		key={(p) => p.code}
+		name={(p) => p.name}
+		label={m.plans_title()}
+		{columns}
+		{menu}
+		empty={{ title: m.plans_empty() }}
+	/>
+</PageSection>

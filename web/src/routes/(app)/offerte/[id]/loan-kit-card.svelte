@@ -2,6 +2,7 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -25,6 +26,11 @@
 	let chosen = $state<string[]>([]);
 	const name = (code: string) => categories.find((c) => c.code === code)?.name ?? code;
 
+	const columns: Column<Schemas['KitPending']>[] = [
+		{ label: m.checks_name(), cell: personCell, primary: true },
+		{ label: m.loan_kit_missing(), cell: missingCell }
+	];
+
 	function edit() {
 		chosen = [...kit.categories];
 		open = true;
@@ -36,32 +42,36 @@
 		});
 </script>
 
+{#snippet personCell(p: Schemas['KitPending'])}
+	<a
+		class="font-medium underline-offset-4 hover:underline"
+		href={resolve('/(app)/persone/[id]', { id: p.person_id })}>{p.person_name}</a
+	>
+{/snippet}
+{#snippet missingCell(p: Schemas['KitPending'])}{p.missing.join(', ')}{/snippet}
+
 <PageSection title={m.loan_kit_title()}>
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={edit}>{m.tpl_edit()}</Button>
+	{/snippet}
 	{#snippet description()}{m.loan_kit_description()}{/snippet}
 	<div class="flex flex-col gap-3 text-sm">
 		{#if kit.categories.length}
 			<p>{kit.categories.map(name).join(', ')}</p>
 			{#if pending.length}
 				<p class="font-medium">{m.loan_kit_pending({ count: pending.length })}</p>
-				<ul class="flex flex-col gap-1">
-					{#each pending as p (p.enrollment_id)}
-						<li>
-							<a class="underline" href={resolve('/(app)/persone/[id]', { id: p.person_id })}
-								>{p.person_name}</a
-							>
-							<span class="text-muted-foreground">· {p.missing.join(', ')}</span>
-						</li>
-					{/each}
-				</ul>
+				<DataTable
+					rows={pending}
+					key={(p) => p.enrollment_id}
+					label={m.loan_kit_title()}
+					{columns}
+				/>
 			{:else}
 				<p class="text-muted-foreground">{m.loan_kit_all_given()}</p>
 			{/if}
 		{:else}
 			<p class="text-muted-foreground">{m.loan_kit_none()}</p>
 		{/if}
-	</div>
-	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="outline" onclick={edit}>{m.tpl_edit()}</Button>
 	</div>
 </PageSection>
 

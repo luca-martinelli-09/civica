@@ -9,19 +9,16 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date, dateTime as when } from '#lib/format.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const day = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
-	const when = (iso: string) =>
-		new Date(iso).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' });
 	const expected = $derived(data.open?.expected_cents ?? 0);
 	let counted = $state<number | null>(null);
 	let note = $state('');
@@ -51,6 +48,14 @@
 		{ label: m.cash_expected_col(), cell: expectedCell, right: true },
 		{ label: m.cash_counted(), cell: countedCell, right: true, end: true },
 		{ label: m.payments_note(), cell: noteCell, has: (c) => !!c.note }
+	];
+
+	type Open = Schemas['CashPayment'];
+	const openColumns: Column<Open>[] = [
+		{ label: m.payments_on(), cell: openDate, primary: true },
+		{ label: m.payments_payer(), cell: openPayer },
+		{ label: m.tpl_kind_receipt(), cell: openReceipt, from: 'lg', has: (p) => !!p.receipt_number },
+		{ label: m.events_amount(), cell: openAmount, right: true, end: true }
 	];
 
 	async function close(event: SubmitEvent) {
@@ -86,6 +91,10 @@
 		<Badge variant="outline">{money(c.difference_cents)}</Badge>
 	{/if}
 {/snippet}
+{#snippet openDate(p: Open)}{p.received_on ? date(p.received_on) : ''}{/snippet}
+{#snippet openPayer(p: Open)}{p.payer_name ?? ''}{/snippet}
+{#snippet openReceipt(p: Open)}{p.receipt_number ?? ''}{/snippet}
+{#snippet openAmount(p: Open)}<span class="tabular-nums">{money(p.amount_cents)}</span>{/snippet}
 {#snippet noteCell(c: Closing)}{c.note ?? ''}{/snippet}
 
 <svelte:head><title>{m.cash_title()} · {m.app_name()}</title></svelte:head>
@@ -95,68 +104,46 @@
 {#if filterFields.length}<FilterBar fields={filterFields} search={false} views={false} />{/if}
 
 <div class="grid gap-4 lg:grid-cols-2">
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.cash_open()}</h2></Card.Title>
-			<Card.Description>
-				{data.open?.payments.length
-					? m.cash_expected({ amount: money(expected), count: data.open.payments.length })
-					: m.cash_empty()}
-			</Card.Description>
-		</Card.Header>
+	<PageSection title={m.cash_open()}>
+		{#snippet description()}
+			{data.open?.payments.length
+				? m.cash_expected({ amount: money(expected), count: data.open.payments.length })
+				: m.cash_empty()}
+		{/snippet}
 		{#if data.open?.payments.length}
-			<Card.Content>
-				<ul class="flex flex-col gap-1 text-sm">
-					{#each data.open.payments as p (p.id)}
-						<li class="flex justify-between gap-2">
-							<span>
-								{p.received_on ? day(p.received_on) : ''} · {p.payer_name ?? ''}
-								{#if p.receipt_number}<span class="text-xs text-muted-foreground">
-										· {p.receipt_number}</span
-									>{/if}
-							</span>
-							<span class="tabular-nums">{money(p.amount_cents)}</span>
-						</li>
-					{/each}
-				</ul>
-			</Card.Content>
+			<DataTable
+				rows={data.open.payments}
+				key={(p) => p.id}
+				name={(p) => p.payer_name ?? ''}
+				label={m.cash_open()}
+				columns={openColumns}
+			/>
 		{/if}
-	</Card.Root>
+	</PageSection>
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.cash_close()}</h2></Card.Title>
-			<Card.Description>{m.cash_close_hint()}</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			<form class="flex flex-col gap-4" onsubmit={close}>
-				<Field.Field>
-					<Field.FieldLabel for="cash-counted">{m.cash_counted()}</Field.FieldLabel>
-					<Input
-						id="cash-counted"
-						type="number"
-						min="0"
-						step="0.01"
-						required
-						bind:value={counted}
-					/>
-					{#if counted != null && difference !== 0}
-						<Field.FieldDescription>
-							{m.cash_difference({ amount: money(difference) })}
-						</Field.FieldDescription>
-					{/if}
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="cash-note">{m.payments_note()}</Field.FieldLabel>
-					<Input id="cash-note" required={counted != null && difference !== 0} bind:value={note} />
-				</Field.Field>
-				{#if error}<ErrorAlert message={error} />{/if}
-				<Button type="submit" class="self-start" disabled={busy || !data.entity}>
-					{m.cash_close()}
-				</Button>
-			</form>
-		</Card.Content>
-	</Card.Root>
+	<PageSection title={m.cash_close()}>
+		{#snippet description()}{m.cash_close_hint()}{/snippet}
+		<form class="flex flex-col gap-4" onsubmit={close}>
+			<Field.Field>
+				<Field.FieldLabel for="cash-counted">{m.cash_counted()}</Field.FieldLabel>
+				<Input id="cash-counted" type="number" min="0" step="0.01" required bind:value={counted} />
+				{#if counted != null && difference !== 0}
+					<Field.FieldDescription>
+						{m.cash_difference({ amount: money(difference) })}
+					</Field.FieldDescription>
+				{/if}
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for="cash-note">{m.payments_note()}</Field.FieldLabel>
+				<Input id="cash-note" required={counted != null && difference !== 0} bind:value={note} />
+			</Field.Field>
+			{#if error}<ErrorAlert message={error} />{/if}
+			<Button type="submit" class="self-start" disabled={busy || !data.entity}>
+				{#if busy}<Spinner data-icon="inline-start" />{/if}
+				{m.cash_close()}
+			</Button>
+		</form>
+	</PageSection>
 </div>
 
 <PageSection title={m.cash_closings_title()}>

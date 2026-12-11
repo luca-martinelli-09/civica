@@ -127,19 +127,16 @@
 			{m.spaces_new()}
 		</Button>
 	{/snippet}
-	{#if spaces.length === 0}
-		<p class="text-sm text-muted-foreground">{m.spaces_empty()}</p>
-	{:else}
-		<DataTable
-			rows={tree}
-			key={(n) => n.space.id}
-			name={(n) => n.space.name}
-			label={m.spaces_title()}
-			muted={(n) => !n.space.active}
-			{columns}
-			{menu}
-		/>
-	{/if}
+	<DataTable
+		rows={tree}
+		key={(n) => n.space.id}
+		name={(n) => n.space.name}
+		label={m.spaces_title()}
+		muted={(n) => !n.space.active}
+		{columns}
+		{menu}
+		empty={{ title: m.spaces_empty() }}
+	/>
 </PageSection>
 
 <FormDialog bind:open title={editing ? form.name : m.spaces_new()} onsubmit={save}>

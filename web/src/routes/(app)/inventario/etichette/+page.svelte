@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Crumbs from '#lib/components/app/crumbs.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -12,24 +12,21 @@
 
 <svelte:head><title>{m.inventory_labels()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3 print:hidden">
-	<div class="flex flex-col gap-1">
-		<Crumbs
-			items={[{ label: m.inventory_title(), href: resolve('/(app)/inventario') }]}
-			current={m.inventory_labels()}
-		/>
-		<h1 class="type-page">{m.inventory_labels()}</h1>
-		<p class="text-muted-foreground">
-			{data.location
-				? m.inventory_labels_location({ location: data.location, count: data.labels.length })
-				: m.inventory_labels_all({ count: data.labels.length })}
-		</p>
-	</div>
-	<Button onclick={() => print()}>
-		<PrinterIcon data-icon="inline-start" />
-		{m.inventory_print()}
-	</Button>
-</header>
+<!-- stesso intervallo del contenuto (gap-6), nascosto in stampa -->
+<div class="flex flex-col gap-6 print:hidden">
+	<PageHeader
+		title={m.inventory_labels()}
+		description={data.location
+			? m.inventory_labels_location({ location: data.location, count: data.labels.length })
+			: m.inventory_labels_all({ count: data.labels.length })}
+		crumbs={[{ label: m.inventory_title(), href: resolve('/(app)/inventario') }]}
+	>
+		<Button onclick={() => print()}>
+			<PrinterIcon data-icon="inline-start" />
+			{m.inventory_print()}
+		</Button>
+	</PageHeader>
+</div>
 
 <ul class="grid grid-cols-3 gap-2 bg-white text-black print:gap-0">
 	{#each data.labels as l (l.code)}

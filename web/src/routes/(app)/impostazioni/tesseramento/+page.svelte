@@ -1,9 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
-	import * as Field from '#lib/components/ui/field/index.js';
-	import Choice from '#lib/components/app/choice.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import type { FilterField } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import RulesCard from './rules-card.svelte';
 	import TypesCard from './types-card.svelte';
@@ -11,11 +9,14 @@
 
 	let { data }: PageProps = $props();
 
-	function pick(entity: string) {
-		const url = resolve('/(app)/impostazioni/tesseramento');
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
-		goto(`${url}?entita=${entity}`, { reset: false });
-	}
+	const entityField: FilterField = $derived({
+		key: 'entita',
+		label: m.ms_entity(),
+		kind: 'select',
+		fixed: true,
+		options: data.entities.map((e) => ({ value: e.id, label: e.name })),
+		default: [data.entity]
+	});
 </script>
 
 <svelte:head><title>{m.ms_title()} · {m.app_name()}</title></svelte:head>
@@ -23,17 +24,11 @@
 <PageHeader title={m.ms_title()} description={m.ms_description()} />
 
 <div class="flex flex-col gap-4">
-	{#if data.entities.length > 1}
-		<Field.Field class="sm:w-80">
-			<Field.FieldLabel for="ms-entity">{m.ms_entity()}</Field.FieldLabel>
-			<Choice
-				id="ms-entity"
-				items={data.entities.map((e) => ({ value: e.id, label: e.name }))}
-				value={data.entity}
-				onchange={(v) => pick(v)}
-			/>
-		</Field.Field>
-	{/if}
+	{#if data.entities.length > 1}<FilterBar
+			fields={[entityField]}
+			search={false}
+			views={false}
+		/>{/if}
 	<TypesCard entity={data.entity} types={data.types} />
 	<RulesCard entity={data.entity} types={data.types} rules={data.rules} />
 </div>

@@ -11,7 +11,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { columnLabel } from '#lib/person-columns.js';
 
@@ -23,6 +23,12 @@
 
 	const translate = (code: string) => new ApiError(400, code).message;
 	const errors = $derived(report?.rows.filter((r) => r.error || r.warning) ?? []);
+	type Row = Schemas['ImportReport']['rows'][number];
+	const columns: Column<Row>[] = [
+		{ label: m.import_line(), cell: lineCell, end: true },
+		{ label: m.people_name(), cell: nameCell, primary: true },
+		{ label: m.import_problem(), cell: problemCell }
+	];
 
 	/** Il file va al server due volte: prima l'anteprima, poi l'import delle righe valide. */
 	async function send(dryRun: boolean) {
@@ -54,6 +60,14 @@
 		send(true);
 	}
 </script>
+
+{#snippet lineCell(row: Row)}{row.line}{/snippet}
+{#snippet nameCell(row: Row)}{row.last_name} {row.first_name}{/snippet}
+{#snippet problemCell(row: Row)}
+	<span class={row.error ? 'text-destructive' : 'text-muted-foreground'}>
+		{translate(row.error ?? row.warning ?? '')}
+	</span>
+{/snippet}
 
 <svelte:head>
 	<title>{m.import_title()} · {m.app_name()}</title>
@@ -113,30 +127,12 @@
 					{/each}
 				</div>
 				{#if errors.length}
-					<Table.Root>
-						<Table.Header>
-							<Table.Row>
-								<Table.Head>{m.import_line()}</Table.Head>
-								<Table.Head>{m.people_name()}</Table.Head>
-								<Table.Head>{m.import_problem()}</Table.Head>
-							</Table.Row>
-						</Table.Header>
-						<Table.Body>
-							{#each errors as row (row.line)}
-								<Table.Row>
-									<Table.Cell>{row.line}</Table.Cell>
-									<Table.Cell>{row.last_name} {row.first_name}</Table.Cell>
-									<Table.Cell
-										class={row.error
-											? 'whitespace-normal text-destructive'
-											: 'whitespace-normal text-muted-foreground'}
-									>
-										{translate(row.error ?? row.warning ?? '')}
-									</Table.Cell>
-								</Table.Row>
-							{/each}
-						</Table.Body>
-					</Table.Root>
+					<DataTable
+						rows={errors}
+						key={(r) => String(r.line)}
+						label={m.import_preview()}
+						{columns}
+					/>
 				{/if}
 			</Card.Content>
 			<Card.Footer>

@@ -12,19 +12,19 @@
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 	const open = $derived(data.transactions.filter((t) => !t.assigned));
 	// con più entità il nome del conto dice anche di chi è
 	const bankLabel = (a: Schemas['BankAccount']) =>
@@ -153,33 +153,37 @@
 {#snippet matchCell(t: Schemas['BankTransaction'])}
 	{#if t.assigned}
 		<span class="text-xs">✓ {t.matched_label || m.bank_matched()}</span>
-	{:else}
-		<div class="flex flex-col items-start gap-1">
-			{#each t.suggestions as s (s.installment_id)}
-				<Button size="sm" variant="outline" onclick={() => match(t, [s])}>
-					{m.bank_match_with({
+	{/if}
+{/snippet}
+{#snippet rowMenu(t: Schemas['BankTransaction'])}
+	{#if !t.assigned}
+		<RowMenu
+			name={t.description}
+			actions={[
+				...t.suggestions.map((s) => ({
+					label: m.bank_match_with({
 						name: s.person_name,
 						item: `${s.description} · ${date(s.due_date)}`
-					})}
-				</Button>
-			{/each}
-			{#if t.combined.length}
-				<Button size="sm" variant="outline" onclick={() => match(t, t.combined)}>
-					{m.bank_match_combined({
-						count: t.combined.length,
-						names: [...new Set(t.combined.map((s) => s.person_name))].join(', ')
-					})}
-				</Button>
-			{/if}
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- il percorso viene da resolve(), più il conto -->
-			<Button
-				size="sm"
-				variant="ghost"
-				href={`${resolve('/(app)/banca/[id]', { id: t.id })}?conto=${data.account?.id}`}
-			>
-				{m.bank_assign()}
-			</Button>
-		</div>
+					}),
+					onselect: () => match(t, [s])
+				})),
+				...(t.combined.length
+					? [
+							{
+								label: m.bank_match_combined({
+									count: t.combined.length,
+									names: [...new Set(t.combined.map((s) => s.person_name))].join(', ')
+								}),
+								onselect: () => match(t, t.combined)
+							}
+						]
+					: []),
+				{
+					label: m.bank_assign(),
+					href: `${resolve('/(app)/banca/[id]', { id: t.id })}?conto=${data.account?.id}`
+				}
+			]}
+		/>
 	{/if}
 {/snippet}
 {#snippet toAccounts()}
@@ -200,6 +204,7 @@
 		key={(t) => t.id}
 		label={m.bank_title()}
 		name={(t) => t.description}
+		menu={rowMenu}
 		columns={[
 			{ label: m.bank_date(), cell: dateCell },
 			{ label: m.bank_movement(), cell: movementCell, primary: true },

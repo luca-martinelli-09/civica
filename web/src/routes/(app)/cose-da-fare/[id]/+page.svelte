@@ -12,6 +12,7 @@
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import type { Contact } from '#lib/components/contacts/contact-picker.svelte';
 	import ContactLogDialog from '#lib/components/contacts/contact-log-dialog.svelte';
@@ -23,7 +24,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { ACCEPT, uploadFile } from '#lib/document-files.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { longDate as day } from '#lib/format.js';
 	import type { PageProps } from './$types';
 
 	/** La scheda di una cosa da fare: dati, allegati e contatti collegati. */
@@ -78,8 +79,6 @@
 			[c.phone, c.email, ...c.contact_points.map((p) => p.value)].filter((v): v is string => !!v)
 		)
 	];
-	const day = (iso: string) =>
-		new Date(iso).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 
 	async function loadStatuses(project: string) {
 		if (project) {
@@ -88,7 +87,10 @@
 		} else {
 			// con solo `person.write` gli stati dell'ente non si leggono: lo stato lo sceglie il server
 			[statuses, archived, projectName] = [
-				await api<Schemas['Status'][]>('/task-statuses').catch(() => []),
+				await api<Schemas['Status'][]>('/task-statuses').catch((e) => {
+					if (e instanceof ApiError && e.status === 403) return [];
+					throw e;
+				}),
 				false,
 				null
 			];
@@ -293,16 +295,15 @@
 					</Button>
 				{/if}
 			{/snippet}
-			{#if detail.files.length > 0}
-				<DataTable
-					rows={detail.files}
-					key={(f) => f.id}
-					name={(f) => f.file_name}
-					label={m.tasks_files()}
-					columns={fileColumns}
-					menu={fileMenu}
-				/>
-			{/if}
+			<DataTable
+				rows={detail.files}
+				key={(f) => f.id}
+				name={(f) => f.file_name}
+				label={m.tasks_files()}
+				columns={fileColumns}
+				menu={fileMenu}
+				empty={{ title: m.tasks_files_none() }}
+			/>
 		</FormSection>
 
 		<FormSection title={m.tasks_logs()} columns={1}>
@@ -320,7 +321,9 @@
 					</Button>
 				{/if}
 			{/snippet}
-			{#if logs.length > 0}
+			{#if logs.length === 0}
+				<EmptyState title={m.tasks_logs_none()} compact />
+			{:else}
 				<ul class="flex flex-col gap-2 text-sm">
 					{#each logs as l (l.id)}
 						<li class="rounded-md border p-2">

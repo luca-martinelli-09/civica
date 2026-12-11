@@ -1,9 +1,8 @@
 <script lang="ts">
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
@@ -12,7 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { cleared, type FilterField } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date as day } from '#lib/format.js';
 	import { money } from '#lib/revenue.js';
 	import type { Schemas } from '#lib/api.js';
 	import { enrollmentStatus } from '../offerte/status.js';
@@ -78,7 +77,6 @@
 			: s === 'waitlisted' || s.startsWith('pending')
 				? 'default'
 				: 'outline';
-	const day = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 	const fullName = (r: Row) => `${r.last_name} ${r.first_name}`;
 	const personHref = (r: Row) => resolve('/(app)/persone/[id]', { id: r.person_id });
 	const offerHref = (r: Row) => resolve('/(app)/offerte/[id]', { id: r.offer_id });
@@ -91,18 +89,6 @@
 		{ label: m.enrolled_col_since(), cell: sinceCell, from: 'lg' },
 		{ label: m.pay_sum_open(), cell: openCell, right: true, end: true }
 	];
-
-	const current = $derived(Math.max(1, Number(q.get('pagina')) || 1));
-	const pages = $derived(Math.max(1, Math.ceil(list.total / list.per_page)));
-	const from = $derived(list.total === 0 ? 0 : (current - 1) * list.per_page + 1);
-	const to = $derived(Math.min(list.total, current * list.per_page));
-	function go(n: number) {
-		const next = new URLSearchParams(page.url.search); // eslint-disable-line svelte/prefer-svelte-reactivity
-		if (n > 1) next.set('pagina', String(n));
-		else next.delete('pagina');
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false, replace: true });
-	}
 </script>
 
 <svelte:head><title>{m.nav_enrolled()} · {m.app_name()}</title></svelte:head>
@@ -207,31 +193,4 @@
 	}}
 />
 
-{#if list.total > 0}
-	<nav class="flex items-center justify-between gap-3 text-sm" aria-label={m.table_pages()}>
-		<p class="text-muted-foreground" aria-live="polite">
-			{m.table_range({ from, to, total: list.total })}
-		</p>
-		<div class="flex items-center gap-2">
-			<Button
-				variant="outline"
-				size="icon-sm"
-				aria-label={m.table_previous()}
-				disabled={current <= 1}
-				onclick={() => go(current - 1)}
-			>
-				<ChevronLeftIcon />
-			</Button>
-			<span>{m.table_page({ page: current, pages })}</span>
-			<Button
-				variant="outline"
-				size="icon-sm"
-				aria-label={m.table_next()}
-				disabled={current >= pages}
-				onclick={() => go(current + 1)}
-			>
-				<ChevronRightIcon />
-			</Button>
-		</div>
-	</nav>
-{/if}
+<Pagination total={list.total} perPage={list.per_page} />

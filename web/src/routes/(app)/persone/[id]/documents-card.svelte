@@ -1,12 +1,12 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { invalidateAll } from '$app/navigation';
-	import CheckIcon from '@lucide/svelte/icons/check';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import DocumentLink from '#lib/components/person/document-link.svelte';
 	import DocumentFile from '#lib/components/person/document-file.svelte';
@@ -19,7 +19,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { personId, documents }: { personId: string; documents: Schemas['PersonDocument'][] } =
@@ -31,7 +31,6 @@
 	let form = $state({ type: '', issued: '', expires: '', issuer: '', link: '', hidden: false });
 	let file = $state<FileList | undefined>();
 	const chosen = $derived(types.find((t) => t.id === form.type));
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 
 	async function add() {
 		error = null;
@@ -96,83 +95,82 @@
 		editOpen = true;
 	}
 
-	async function act(path: string, method: string) {
+	async function verify(id: string) {
 		error = null;
 		try {
-			await api(path, { method });
+			await api(`/documents/${id}/verify`, { method: 'POST' });
 			await invalidateAll();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
+
+	type D = Schemas['PersonDocument'];
+	const issuer = (d: D) => (d.attrs as Record<string, string>)?.issuer;
+	const columns: Column<D>[] = [
+		{ label: m.docs_type(), cell: typeCell, primary: true },
+		{ label: m.docs_expiry(), cell: expiryCell, has: (d) => !!d.expires_on },
+		{ label: m.docs_issuer(), cell: issuerCell, from: 'lg', has: (d) => !!issuer(d) },
+		{ label: m.docs_file(), cell: fileCell }
+	];
 </script>
+
+{#snippet typeCell(d: D)}
+	<span class="flex flex-wrap items-center gap-1">
+		<span class="font-medium">{d.type_name}</span>
+		{#if d.current}<DocumentLight light={d.light} />{/if}
+		{#if d.status === 'verified'}<Badge variant="secondary">{m.docs_verified()}</Badge>{/if}
+		{#if d.portal_hidden}<Badge variant="outline">{m.docs_hidden()}</Badge>{/if}
+	</span>
+{/snippet}
+{#snippet expiryCell(d: D)}{d.expires_on ? date(d.expires_on) : '—'}{/snippet}
+{#snippet issuerCell(d: D)}{issuer(d) ?? ''}{/snippet}
+{#snippet fileCell(d: D)}
+	{#if d.link_url}
+		<DocumentLink url={d.link_url} />
+	{:else}
+		<DocumentFile fileName={d.file_name} path="/documents/{d.id}/file" />
+	{/if}
+{/snippet}
+{#snippet menu(d: D)}
+	<RowMenu
+		name={d.type_name}
+		actions={[
+			{ label: m.edit(), onselect: () => startEdit(d) },
+			...(d.status !== 'verified'
+				? [{ label: m.docs_verify({ name: d.type_name }), onselect: () => verify(d.id) }]
+				: [])
+		]}
+		remove={{ run: () => api(`/documents/${d.id}`, { method: 'DELETE' }) }}
+	/>
+{/snippet}
 
 <Card.Root>
 	<Card.Header>
 		<Card.Title><h2>{m.docs_title()}</h2></Card.Title>
-		{#if documents.length === 0}<Card.Description>{m.docs_empty()}</Card.Description>{/if}
+		<Card.Action>
+			<Button size="sm" variant="outline" onclick={add}>
+				<PlusIcon data-icon="inline-start" />
+				{m.docs_add()}
+			</Button>
+		</Card.Action>
 	</Card.Header>
-	{#if documents.length > 0 || error}
-		<Card.Content class="flex flex-col gap-3">
-			{#if error}<ErrorAlert message={error} />{/if}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each documents as d (d.id)}
-					<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!d.current}>
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="font-medium">{d.type_name}</span>
-							<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-								{#if d.current}<DocumentLight light={d.light} />{/if}
-								{#if d.status === 'verified'}<Badge variant="secondary">{m.docs_verified()}</Badge
-									>{/if}
-								{#if d.portal_hidden}<Badge variant="outline">{m.docs_hidden()}</Badge>{/if}
-								{#if d.expires_on}<span>{m.docs_expires({ date: date(d.expires_on) })}</span>{/if}
-								{#if (d.attrs as Record<string, string>)?.issuer}
-									<span>· {(d.attrs as Record<string, string>).issuer}</span>
-								{/if}
-							</div>
-						</div>
-						{#if d.link_url}
-							<DocumentLink url={d.link_url} />
-						{:else}
-							<DocumentFile fileName={d.file_name} path="/documents/{d.id}/file" />
-						{/if}
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.docs_edit({ name: d.type_name })}
-							onclick={() => startEdit(d)}
-						>
-							<PencilIcon />
-						</Button>
-						{#if d.status !== 'verified'}
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label={m.docs_verify({ name: d.type_name })}
-								onclick={() => act(`/documents/${d.id}/verify`, 'POST')}
-							>
-								<CheckIcon />
-							</Button>
-						{/if}
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label={m.docs_remove({ name: d.type_name })}
-							onclick={() => act(`/documents/${d.id}`, 'DELETE')}
-						>
-							<Trash2Icon />
-						</Button>
-					</li>
-				{/each}
-			</ul>
-		</Card.Content>
-	{/if}
-	<Card.Footer>
-		<Button variant="outline" onclick={add}>
-			<PlusIcon data-icon="inline-start" />
-			{m.docs_add()}
-		</Button>
-	</Card.Footer>
+	<Card.Content class="flex flex-col gap-3">
+		{#if error}<ErrorAlert message={error} />{/if}
+		{#if documents.length === 0}
+			<EmptyState compact title={m.docs_empty()} />
+		{:else}
+			<DataTable
+				rows={documents}
+				key={(d) => d.id}
+				name={(d) => d.type_name}
+				label={m.docs_title()}
+				muted={(d) => !d.current}
+				{columns}
+				{menu}
+			/>
+		{/if}
+	</Card.Content>
 </Card.Root>
 
 <FormDialog bind:open title={m.docs_add()} onsubmit={save}>

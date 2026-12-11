@@ -1,31 +1,46 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { setContext, type Snippet } from 'svelte';
+	import Chip from '#lib/components/app/chip.svelte';
 	import { cn } from '#lib/utils.js';
 
 	/**
-	 * Una sezione della pagina al posto di una card: titolo, descrizione e azione in testa, il
-	 * contenuto sotto, una linea a separarla dalla successiva. Le card restano per gli oggetti
-	 * a sé (un elemento di un elenco, un riquadro con un modulo).
+	 * Una sezione della pagina: una card bianca con l'intestazione (titolo, conteggio, descrizione e
+	 * l'azione a destra) e il contenuto sotto. È il contenitore di ogni blocco di dati nelle schede,
+	 * nelle pagine di dettaglio e nelle dashboard; lo sfondo beige resta solo alla pagina.
 	 */
 	let {
 		title,
+		count,
 		description,
 		action,
 		children,
 		class: className
 	}: {
 		title: string;
+		count?: number;
 		description?: Snippet;
 		action?: Snippet;
 		children?: Snippet;
 		class?: string;
 	} = $props();
+
+	// dentro una card gli stati vuoti sono compatti (EmptyState lo legge)
+	setContext('in-card', true);
 </script>
 
-<section class={cn('flex min-w-0 flex-col gap-4 border-b pb-6', className)}>
+<section
+	data-slot="page-section"
+	class={cn(
+		'flex min-w-0 flex-col gap-4 rounded-xl bg-card p-5 text-card-foreground ring-1 ring-foreground/10 md:p-6',
+		className
+	)}
+>
 	<header class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
 		<div class="flex min-w-0 flex-col gap-1">
-			<h2 class="type-section">{title}</h2>
+			<div class="flex items-center gap-2">
+				<h2 class="type-section">{title}</h2>
+				{#if count !== undefined}<Chip tone="muted" class="tabular-nums">{count}</Chip>{/if}
+			</div>
 			{#if description}<p class="text-sm text-muted-foreground">{@render description()}</p>{/if}
 		</div>
 		{#if action}<div class="flex shrink-0 items-center gap-2">{@render action()}</div>{/if}

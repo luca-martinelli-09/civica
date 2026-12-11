@@ -9,11 +9,11 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { dateTime as when } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
@@ -27,8 +27,6 @@
 	let form = $state({ name: '', list: '' });
 	let created = $state<string | null>(null);
 	let error = $state<string | null>(null);
-	const when = (d: string) =>
-		new Date(d).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' });
 	const fail = (e: unknown) =>
 		(error =
 			e instanceof ApiError
@@ -87,44 +85,34 @@
 	/>
 {/snippet}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.inbound_title()}</h2></Card.Title>
-		<Card.Description>{m.inbound_description()}</Card.Description>
-		<Card.Action>
-			<Button variant="outline" size="sm" disabled={!lists.length} onclick={add}>
-				<PlusIcon data-icon="inline-start" />
-				{m.inbound_new()}
-			</Button>
-		</Card.Action>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
-		{#if created}
-			<Alert.Root>
-				<Alert.Title>{m.inbound_created()}</Alert.Title>
-				<Alert.Description class="flex flex-col gap-2">
-					<Input readonly class="font-mono text-xs" value={created} />
-					<span>{m.inbound_created_hint({ url: `${created}?code=…` })}</span>
-				</Alert.Description>
-			</Alert.Root>
-		{/if}
-		{#if !lists.length}
-			<p class="text-sm text-muted-foreground">{m.inbound_no_lists()}</p>
-		{:else if hooks.length === 0}
-			<p class="text-sm text-muted-foreground">{m.inbound_none()}</p>
-		{:else}
-			<DataTable
-				rows={hooks}
-				key={(h) => h.id}
-				name={(h) => h.name}
-				label={m.inbound_title()}
-				{columns}
-				{menu}
-			/>
-		{/if}
-		{#if error}<ErrorAlert message={error} />{/if}
-	</Card.Content>
-</Card.Root>
+<PageSection title={m.inbound_title()}>
+	{#snippet description()}{m.inbound_description()}{/snippet}
+	{#snippet action()}
+		<Button variant="outline" size="sm" disabled={!lists.length} onclick={add}>
+			<PlusIcon data-icon="inline-start" />
+			{m.inbound_new()}
+		</Button>
+	{/snippet}
+	{#if created}
+		<Alert.Root>
+			<Alert.Title>{m.inbound_created()}</Alert.Title>
+			<Alert.Description class="flex flex-col gap-2">
+				<Input readonly class="font-mono text-xs" value={created} />
+				<span>{m.inbound_created_hint({ url: `${created}?code=…` })}</span>
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
+	<DataTable
+		rows={hooks}
+		key={(h) => h.id}
+		name={(h) => h.name}
+		label={m.inbound_title()}
+		{columns}
+		{menu}
+		empty={{ title: lists.length ? m.inbound_none() : m.inbound_no_lists() }}
+	/>
+	{#if error}<ErrorAlert message={error} />{/if}
+</PageSection>
 
 <FormDialog bind:open title={m.inbound_new()} onsubmit={save}>
 	<Field.FieldGroup>

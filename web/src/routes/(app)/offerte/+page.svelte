@@ -10,7 +10,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { offerStatus } from './status.js';
 	import type { Schemas } from '#lib/api.js';
@@ -18,8 +18,6 @@
 
 	let { data }: PageProps = $props();
 	type Offer = Schemas['Offer'];
-	const date = (iso: string | null | undefined) =>
-		iso ? new Date(iso).toLocaleDateString(getLocale()) : '';
 
 	// con più stagioni l'elenco parte da quella aperta più recente; le offerte senza stagione restano
 	const ALL = 'tutte';
@@ -114,7 +112,7 @@
 		</span>
 	{/if}
 {/snippet}
-{#snippet startsCell(o: Offer)}{date(o.starts_on)}{/snippet}
+{#snippet startsCell(o: Offer)}{o.starts_on ? date(o.starts_on) : ''}{/snippet}
 {#snippet menu(o: Offer)}
 	<RowMenu
 		name={o.name}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { Schemas } from '#lib/api.js';
+	import { time } from '#lib/format.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
@@ -35,8 +36,6 @@
 		return groups;
 	});
 	const list = $derived(days(from, to));
-	const time = (s: string) =>
-		new Date(s).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
 	const weekday = (d: Date, style: 'short' | 'long') =>
 		d.toLocaleDateString(getLocale(), { weekday: style });
 	const label = (o: Schemas['OccurrenceRow']) =>

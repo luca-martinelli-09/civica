@@ -2,13 +2,11 @@
 	import { resolve } from '$app/paths';
 	import type { Schemas } from '#lib/api.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { time } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Una lezione nell'elenco: ora, offerta e allievo, aula e insegnante, stato. */
 	let { o }: { o: Schemas['OccurrenceRow'] } = $props();
-	const time = (s: string) =>
-		new Date(s).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
 </script>
 
 <a

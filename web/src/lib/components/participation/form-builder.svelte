@@ -5,7 +5,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { fieldTypes, type ParticipationForm } from '#lib/participation.js';
 
@@ -21,10 +21,7 @@
 
 <!-- titolo e spiegazione (pform_title, pform_hint) li mette la sezione della pagina -->
 <Field.FieldSet>
-	<Field.Field orientation="horizontal">
-		<Switch id="{id}-attendees" bind:checked={form.attendees} />
-		<Field.FieldLabel for="{id}-attendees">{m.pform_attendees()}</Field.FieldLabel>
-	</Field.Field>
+	<SwitchField id="{id}-attendees" label={m.pform_attendees()} bind:checked={form.attendees} />
 	{#each form.fields as f, i (i)}
 		<div class="flex flex-col gap-2 rounded-md border p-3">
 			<div class="grid gap-2 sm:grid-cols-[2fr_1fr_auto]">

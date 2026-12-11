@@ -1,5 +1,7 @@
 <script lang="ts">
-	import Crumbs from '#lib/components/app/crumbs.svelte';
+	import FormActions from '#lib/components/app/form-actions.svelte';
+	import FormLayout from '#lib/components/app/form-layout.svelte';
+	import FormSection from '#lib/components/app/form-section.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.js';
@@ -7,13 +9,12 @@
 	import { record } from '#lib/register-queue.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -122,56 +123,43 @@
 
 <svelte:head><title>{o.offer_name} · {m.register_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-col gap-2">
-	<Crumbs
-		items={[{ label: m.register_title(), href: resolve('/(app)/registro') }]}
-		current={[o.offer_name, o.pupil_name].filter(Boolean).join(' · ')}
-	/>
-	<h1 class="type-page">
-		{[o.offer_name, o.pupil_name].filter(Boolean).join(' · ')}
-	</h1>
-	{#if o.origin === 'extra'}
-		<div class="flex flex-wrap items-center gap-2">
+<FormLayout
+	title={[o.offer_name, o.pupil_name].filter(Boolean).join(' · ')}
+	description={[when, o.space_name, o.staff_name].filter(Boolean).join(' · ')}
+	crumbs={[{ label: m.register_title(), href: resolve('/(app)/registro') }]}
+>
+	{#snippet header()}
+		{#if o.origin === 'extra'}
 			<Badge variant="outline">{m.extra_badge()}</Badge>
 			{#if d.can_record && !o.state}
 				<Button variant="ghost" size="sm" onclick={() => (removing = true)}
 					>{m.extra_remove()}</Button
 				>
 			{/if}
-		</div>
-	{/if}
-	<p class="text-muted-foreground first-letter:uppercase">
-		{[when, o.space_name, o.staff_name].filter(Boolean).join(' · ')}
-	</p>
-	{#if d.recovers}
-		<Button
-			variant="link"
-			class="self-start px-0"
-			href={resolve('/(app)/registro/[id]', { id: d.recovers })}
-		>
-			{m.recovery_of()}
-		</Button>
-	{/if}
-	{#each d.recovered_by as r (r)}
-		<Button
-			variant="link"
-			class="self-start px-0"
-			href={resolve('/(app)/registro/[id]', { id: r })}
-		>
-			{m.recovery_open()}
-		</Button>
-	{/each}
-</header>
+		{/if}
+		{#if d.recovers}
+			<Button
+				variant="outline"
+				size="sm"
+				href={resolve('/(app)/registro/[id]', { id: d.recovers })}
+			>
+				{m.recovery_of()}
+			</Button>
+		{/if}
+		{#each d.recovered_by as r (r)}
+			<Button variant="outline" size="sm" href={resolve('/(app)/registro/[id]', { id: r })}>
+				{m.recovery_open()}
+			</Button>
+		{/each}
+	{/snippet}
 
-{#if d.can_record && d.open_credits > 0}
-	<div><RecoveryCard occurrence={o} credits={d.open_credits} /></div>
-{/if}
+	{#if d.can_record && d.open_credits > 0}
+		<RecoveryCard occurrence={o} credits={d.open_credits} />
+	{/if}
 
-<form class="flex flex-col gap-4" onsubmit={save}>
-	<fieldset disabled={!d.can_record} class="contents">
-		<Card.Root>
-			<Card.Header><Card.Title><h2>{m.register_state()}</h2></Card.Title></Card.Header>
-			<Card.Content>
+	<form class="flex flex-col gap-4" onsubmit={save}>
+		<fieldset disabled={!d.can_record} class="contents">
+			<FormSection title={m.register_state()} columns={1}>
 				<RadioGroup.Root bind:value={chosen} class="grid gap-1 sm:grid-cols-2">
 					{#each d.states as s (s.code)}
 						<label class="flex min-h-11 items-center gap-3 rounded-md border px-3 text-sm">
@@ -180,18 +168,16 @@
 						</label>
 					{/each}
 				</RadioGroup.Root>
-			</Card.Content>
-		</Card.Root>
+			</FormSection>
 
-		{#if held}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title><h2>{m.register_attendance()}</h2></Card.Title>
-					<Card.Description>{m.register_attendance_hint()}</Card.Description>
-				</Card.Header>
-				<Card.Content>
+			{#if held}
+				<FormSection
+					title={m.register_attendance()}
+					description={m.register_attendance_hint()}
+					columns={1}
+				>
 					{#if d.roster.length === 0}
-						<p class="text-sm text-muted-foreground">{m.register_nobody()}</p>
+						<EmptyState title={m.register_nobody()} />
 					{:else}
 						<ul class="flex flex-col divide-y rounded-md border">
 							{#each d.roster as p (p.person_id)}
@@ -248,13 +234,10 @@
 							{/each}
 						</ul>
 					{/if}
-				</Card.Content>
-			</Card.Root>
-		{/if}
+				</FormSection>
+			{/if}
 
-		<Card.Root>
-			<Card.Header><Card.Title><h2>{m.register_content()}</h2></Card.Title></Card.Header>
-			<Card.Content>
+			<FormSection title={m.register_content()} columns={1}>
 				<Field.FieldGroup>
 					<Field.Field>
 						<Field.FieldLabel for="topic">{m.register_topic()}</Field.FieldLabel>
@@ -276,20 +259,21 @@
 						</Field.Field>
 					{/if}
 				</Field.FieldGroup>
-			</Card.Content>
-		</Card.Root>
-	</fieldset>
+			</FormSection>
+		</fieldset>
 
-	{#if error}<ErrorAlert message={error} />{/if}
-	{#if d.can_record}
-		<Button type="submit" size="lg" class="w-full sm:w-auto sm:self-start" disabled={busy}>
-			{#if busy}<Spinner data-icon="inline-start" />{/if}
-			{m.register_save()}
-		</Button>
-	{:else}
-		<p class="text-sm text-muted-foreground">{m.register_read_only()}</p>
-	{/if}
-</form>
+		{#if error}<ErrorAlert message={error} />{/if}
+		{#if d.can_record}
+			<FormActions
+				pending={busy}
+				submitLabel={m.register_save()}
+				cancelHref={resolve('/(app)/registro')}
+			/>
+		{:else}
+			<p class="text-sm text-muted-foreground">{m.register_read_only()}</p>
+		{/if}
+	</form>
+</FormLayout>
 
 <FormDialog
 	bind:open={removing}

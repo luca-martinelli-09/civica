@@ -1,8 +1,10 @@
 <script lang="ts">
 	import PageSection from '#lib/components/app/page-section.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -62,6 +64,11 @@
 		other = '';
 	}
 
+	const columns: Column<Schemas['Requirement']>[] = [
+		{ label: m.checks_name(), cell: nameCell, primary: true },
+		{ label: m.checks_severity(), cell: severityCell, end: true }
+	];
+
 	async function tryRule(r: Row) {
 		try {
 			r.preview = await api<Schemas['RulePreviewRow'][]>(`/offers/${offer}/rule-preview`, {
@@ -115,26 +122,26 @@
 	}
 </script>
 
+{#snippet nameCell(r: Schemas['Requirement'])}
+	<span class="font-medium">{r.name}</span>
+	{#if r.from_type}<Badge variant="outline">{m.requirements_from_type()}</Badge>{/if}
+{/snippet}
+{#snippet severityCell(r: Schemas['Requirement'])}
+	<Badge variant={severityVariant(r.severity ?? 'warn')}>{label(r.severity ?? 'warn')}</Badge>
+{/snippet}
+
 <PageSection title={m.requirements_title()}>
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={edit}>{m.tpl_edit()}</Button>
+	{/snippet}
 	{#snippet description()}{m.requirements_description()}{/snippet}
-	{#if requirements.length > 0}
-		<div>
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each requirements as r (r.code)}
-					<li class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-						<span class="flex-1 font-medium">{r.name}</span>
-						{#if r.from_type}<Badge variant="outline">{m.requirements_from_type()}</Badge>{/if}
-						<Badge variant={severityVariant(r.severity ?? 'warn')}
-							>{label(r.severity ?? 'warn')}</Badge
-						>
-					</li>
-				{/each}
-			</ul>
-		</div>
-	{/if}
-	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="outline" onclick={edit}>{m.tpl_edit()}</Button>
-	</div>
+	<DataTable
+		rows={requirements}
+		key={(r) => r.code}
+		label={m.requirements_title()}
+		{columns}
+		empty={{ title: m.requirements_none() }}
+	/>
 </PageSection>
 
 <FormDialog bind:open title={m.requirements_title()} onsubmit={save}>
@@ -202,7 +209,7 @@
 						{m.requirements_try()}
 					</Button>
 					{#if typeof r.preview === 'string'}
-						<p class="text-sm text-destructive">{r.preview}</p>
+						<ErrorAlert message={r.preview} />
 					{:else if r.preview}
 						{#if r.preview.length === 0}
 							<p class="text-sm text-muted-foreground">{m.requirements_try_none()}</p>

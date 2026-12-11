@@ -8,6 +8,8 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
@@ -31,6 +33,12 @@
 			2
 		)
 	);
+	type F = Schemas['CatalogField'];
+	const fieldColumns: Column<F>[] = [
+		{ label: m.rules_field_col(), cell: fieldCell, primary: true },
+		{ label: m.field_type(), cell: kindCell },
+		{ label: m.rules_param(), cell: paramCell, has: (f) => !!f.param }
+	];
 	let person = $state<Schemas['PersonRow'] | null>(null);
 	let outcome = $state<Schemas['ConditionResult'] | null>(null);
 	let error = $state<string | null>(null);
@@ -66,6 +74,13 @@
 		}
 	}
 </script>
+
+{#snippet fieldCell(f: F)}<code class="text-xs">{f.field}</code>{/snippet}
+{#snippet kindCell(f: F)}<Badge variant="outline">{kindLabel[f.kind]?.() ?? f.kind}</Badge
+	>{/snippet}
+{#snippet paramCell(f: F)}
+	{#if f.param}<Badge variant="secondary">params.{f.param}</Badge>{:else}—{/if}
+{/snippet}
 
 <svelte:head>
 	<title>{m.nav_rules()} · {m.app_name()}</title>
@@ -120,22 +135,14 @@
 		</Card.Content>
 	</Card.Root>
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.rules_fields()}</h2></Card.Title>
-		</Card.Header>
-		<Card.Content>
-			<ul class="flex flex-col gap-2 text-sm">
-				{#each data.catalog.fields as f (f.field)}
-					<li class="flex flex-wrap items-center gap-1">
-						<code class="text-xs">{f.field}</code>
-						<Badge variant="outline">{kindLabel[f.kind]?.() ?? f.kind}</Badge>
-						{#if f.param}<Badge variant="secondary">params.{f.param}</Badge>{/if}
-					</li>
-				{/each}
-			</ul>
-		</Card.Content>
-	</Card.Root>
+	<PageSection title={m.rules_fields()}>
+		<DataTable
+			rows={data.catalog.fields}
+			key={(f) => f.field}
+			label={m.rules_fields()}
+			columns={fieldColumns}
+		/>
+	</PageSection>
 </div>
 
 <div class="">

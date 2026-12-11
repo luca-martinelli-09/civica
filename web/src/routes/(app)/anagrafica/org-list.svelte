@@ -47,7 +47,7 @@
 	<RowMenu name={o.name} actions={[{ label: m.row_open(), href: href(o) }]} />
 {/snippet}
 {#snippet create()}
-	<Button size="sm" href={resolve('/(app)/organizzazioni/nuova')}>
+	<Button size="sm" variant="outline" href={resolve('/(app)/organizzazioni/nuova')}>
 		<PlusIcon data-icon="inline-start" />
 		{m.orgs_new()}
 	</Button>

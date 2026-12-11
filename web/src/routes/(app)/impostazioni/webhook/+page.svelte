@@ -1,4 +1,6 @@
 <script lang="ts">
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -7,9 +9,8 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import { dateTime as when } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { events } from './events.js';
 	import InboundCard from './inbound-card.svelte';
@@ -24,8 +25,6 @@
 			e instanceof ApiError
 				? [e.message, e.detail].filter(Boolean).join(' · ')
 				: m.error_internal());
-	const when = (d: string) =>
-		new Date(d).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'medium' });
 	const statuses: Record<string, () => string> = {
 		pending: m.wh_status_pending,
 		sent: m.wh_status_sent,
@@ -52,7 +51,73 @@
 			fail(e);
 		}
 	}
+
+	type Sub = PageProps['data']['webhooks']['subscriptions'][number];
+	type Del = PageProps['data']['webhooks']['deliveries'][number];
+	const subColumns: Column<Sub>[] = [
+		{ label: m.wh_name(), cell: subNameCell, primary: true },
+		{ label: m.wh_event(), cell: subEventCell },
+		{ label: m.wh_url(), cell: urlCell, from: 'lg' }
+	];
+	const logColumns: Column<Del>[] = [
+		{ label: m.wh_when(), cell: whenCell, primary: true },
+		{ label: m.wh_name(), cell: logNameCell },
+		{ label: m.wh_event(), cell: logEventCell, from: 'lg' },
+		{ label: m.wh_outcome(), cell: outcomeCell, end: true }
+	];
 </script>
+
+{#snippet subNameCell(w: Sub)}
+	<span class="flex flex-wrap items-center gap-2">
+		<span class="font-medium">{w.name}</span>
+		{#if !w.active}<Badge variant="outline">{m.wh_inactive()}</Badge>{/if}
+	</span>
+{/snippet}
+{#snippet subEventCell(w: Sub)}
+	{@const space = spaceName((w.filters as Record<string, string>).space_id)}
+	{[
+		events[w.event_type]?.() ?? w.event_type,
+		w.anchor ? timing(w.offset_minutes, w.anchor) : null,
+		space
+	]
+		.filter(Boolean)
+		.join(' · ')}
+{/snippet}
+{#snippet urlCell(w: Sub)}<span class="font-mono text-xs break-all">{w.url}</span>{/snippet}
+{#snippet subMenu(w: Sub)}
+	<RowMenu
+		name={w.name}
+		actions={[
+			{ label: m.wh_test(), onselect: () => test(w.id) },
+			{ label: m.edit(), href: resolve('/(app)/impostazioni/webhook/[id]', { id: w.id }) }
+		]}
+	/>
+{/snippet}
+{#snippet whenCell(d: Del)}<span class="tabular-nums">{when(d.scheduled_at)}</span>{/snippet}
+{#snippet logNameCell(d: Del)}{d.subscription_name}{/snippet}
+{#snippet logEventCell(d: Del)}{events[d.event_type]?.() ?? d.event_type}{/snippet}
+{#snippet outcomeCell(d: Del)}
+	<div class="flex flex-wrap items-center gap-2">
+		<Badge
+			variant={d.status === 'failed'
+				? 'destructive'
+				: d.status === 'sent'
+					? 'secondary'
+					: 'outline'}
+		>
+			{statuses[d.status]?.() ?? d.status}
+		</Badge>
+		<span class="text-xs text-muted-foreground">
+			<!-- una consegna riprogrammata non mostra l'esito di quella vecchia -->
+			{(d.status === 'pending' && d.attempts === 0
+				? []
+				: [d.response_code, d.duration_ms != null ? `${d.duration_ms} ms` : null, d.error]
+			)
+				.filter((x) => x != null && x !== '')
+				.join(' · ')}
+		</span>
+	</div>
+{/snippet}
 
 <svelte:head><title>{m.wh_title()} · {m.app_name()}</title></svelte:head>
 
@@ -64,98 +129,29 @@
 </PageHeader>
 
 {#if error}<ErrorAlert message={error} />{/if}
-<div class="grid gap-4 lg:grid-cols-2">
-	{#if data.webhooks.subscriptions.length === 0}
-		<p class="text-sm text-muted-foreground">{m.wh_none()}</p>
-	{/if}
-	{#each data.webhooks.subscriptions as w (w.id)}
-		{@const space = spaceName((w.filters as Record<string, string>).space_id)}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title><h2>{w.name}</h2></Card.Title>
-				<Card.Description>
-					{[
-						events[w.event_type]?.() ?? w.event_type,
-						w.anchor ? timing(w.offset_minutes, w.anchor) : null,
-						space
-					]
-						.filter(Boolean)
-						.join(' · ')}
-				</Card.Description>
-				<Card.Action class="flex gap-1">
-					{#if !w.active}<Badge variant="outline">{m.wh_inactive()}</Badge>{/if}
-					<Button size="sm" variant="ghost" onclick={() => test(w.id)}>{m.wh_test()}</Button>
-					<Button
-						size="sm"
-						variant="ghost"
-						href={resolve('/(app)/impostazioni/webhook/[id]', { id: w.id })}>{m.edit()}</Button
-					>
-				</Card.Action>
-			</Card.Header>
-			<Card.Content class="font-mono text-xs break-all text-muted-foreground">{w.url}</Card.Content>
-		</Card.Root>
-	{/each}
-</div>
+<DataTable
+	rows={data.webhooks.subscriptions}
+	key={(w) => w.id}
+	name={(w) => w.name}
+	label={m.wh_title()}
+	columns={subColumns}
+	menu={subMenu}
+	muted={(w) => !w.active}
+	empty={{ title: m.wh_none() }}
+/>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.wh_log()}</h2></Card.Title>
-		<Card.Description>{m.wh_log_hint()}</Card.Description>
-		<Card.Action>
-			<Button size="sm" variant="ghost" onclick={() => invalidateAll()}>{m.exp_refresh()}</Button>
-		</Card.Action>
-	</Card.Header>
-	<Card.Content>
-		{#if data.webhooks.deliveries.length === 0}
-			<p class="text-sm text-muted-foreground">{m.wh_no_deliveries()}</p>
-		{:else}
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head>{m.wh_when()}</Table.Head>
-						<Table.Head>{m.wh_name()}</Table.Head>
-						<Table.Head>{m.wh_event()}</Table.Head>
-						<Table.Head>{m.wh_outcome()}</Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each data.webhooks.deliveries as d (d.id)}
-						<Table.Row>
-							<Table.Cell class="tabular-nums">{when(d.scheduled_at)}</Table.Cell>
-							<Table.Cell>{d.subscription_name}</Table.Cell>
-							<Table.Cell>{events[d.event_type]?.() ?? d.event_type}</Table.Cell>
-							<Table.Cell>
-								<div class="flex flex-wrap items-center gap-2">
-									<Badge
-										variant={d.status === 'failed'
-											? 'destructive'
-											: d.status === 'sent'
-												? 'secondary'
-												: 'outline'}
-									>
-										{statuses[d.status]?.() ?? d.status}
-									</Badge>
-									<span class="text-xs text-muted-foreground">
-										<!-- una consegna riprogrammata non mostra l'esito di quella vecchia -->
-										{(d.status === 'pending' && d.attempts === 0
-											? []
-											: [
-													d.response_code,
-													d.duration_ms != null ? `${d.duration_ms} ms` : null,
-													d.error
-												]
-										)
-											.filter((x) => x != null && x !== '')
-											.join(' · ')}
-									</span>
-								</div>
-							</Table.Cell>
-						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
-		{/if}
-	</Card.Content>
-</Card.Root>
+<PageSection title={m.wh_log()}>
+	{#snippet description()}{m.wh_log_hint()}{/snippet}
+	{#snippet action()}
+		<Button size="sm" variant="outline" onclick={() => invalidateAll()}>{m.exp_refresh()}</Button>
+	{/snippet}
+	<DataTable
+		rows={data.webhooks.deliveries}
+		key={(d) => d.id}
+		label={m.wh_log()}
+		columns={logColumns}
+		empty={{ title: m.wh_no_deliveries() }}
+	/>
+</PageSection>
 
 <InboundCard hooks={data.inbound} lists={data.lists} />

@@ -2,12 +2,13 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { date } from '#lib/format.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -19,18 +20,23 @@
 		name_birth: m.dup_reason_name_birth,
 		name: m.dup_reason_name
 	};
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 	const details = (p: Schemas['PersonRow']) =>
 		[p.birth_date && date(p.birth_date), p.tax_code, p.email, p.phone, p.city]
 			.filter(Boolean)
 			.join(' · ') || '—';
 
+	let error = $state<string | null>(null);
 	async function different(pair: Schemas['DuplicatePair']) {
-		await api('/persons/not-duplicates', {
-			method: 'POST',
-			body: { person_id: pair.a.id, other_person_id: pair.b.id } satisfies Schemas['PersonPair']
-		});
-		await invalidateAll();
+		error = null;
+		try {
+			await api('/persons/not-duplicates', {
+				method: 'POST',
+				body: { person_id: pair.a.id, other_person_id: pair.b.id } satisfies Schemas['PersonPair']
+			});
+			await invalidateAll();
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : m.error_internal();
+		}
 	}
 </script>
 
@@ -44,10 +50,10 @@
 	description={m.dup_description()}
 />
 
+{#if error}<ErrorAlert message={error} />{/if}
+
 {#if data.pairs.length === 0}
-	<Empty.Root class="rounded-2xl border bg-card">
-		<Empty.Header><Empty.Title>{m.dup_empty()}</Empty.Title></Empty.Header>
-	</Empty.Root>
+	<EmptyState title={m.dup_empty()} />
 {:else}
 	<div class="flex flex-col gap-3">
 		{#each data.pairs as pair (pair.a.id + pair.b.id)}
@@ -67,7 +73,10 @@
 					{/each}
 				</Card.Content>
 				<Card.Footer class="flex flex-wrap gap-2">
-					<Button href={`${resolve('/(app)/persone/unisci')}?a=${pair.a.id}&b=${pair.b.id}`}>
+					<Button
+						variant="outline"
+						href={`${resolve('/(app)/persone/unisci')}?a=${pair.a.id}&b=${pair.b.id}`}
+					>
 						{m.dup_merge()}
 					</Button>
 					<Button variant="ghost" onclick={() => different(pair)}>{m.dup_different()}</Button>

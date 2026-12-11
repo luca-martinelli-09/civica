@@ -11,6 +11,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -62,12 +64,13 @@
 <Card.Root>
 	<Card.Content class="flex flex-col gap-4">
 		{#if data.lists.length === 0}
-			<p class="text-sm text-muted-foreground">
-				{m.checkin_none_anywhere()}
-				<a class="underline underline-offset-2" href={resolve('/(app)/prenotazioni/spazi')}>
-					{m.nav_bookable()}
-				</a>
-			</p>
+			<EmptyState title={m.checkin_none_anywhere()}>
+				{#snippet action()}
+					<Button variant="outline" href={resolve('/(app)/prenotazioni/spazi')}>
+						{m.nav_bookable()}
+					</Button>
+				{/snippet}
+			</EmptyState>
 		{:else}
 			<div class="flex flex-wrap items-end gap-3">
 				<Field.Field class="w-80">
@@ -106,6 +109,7 @@
 					/>
 				</Field.Field>
 				<Button type="submit" variant="outline" disabled={busy || !code.trim()}>
+					{#if busy}<Spinner data-icon="inline-start" />{/if}
 					{m.booking_entry_check()}
 				</Button>
 				<QrCamera onscan={scan} {busy} />

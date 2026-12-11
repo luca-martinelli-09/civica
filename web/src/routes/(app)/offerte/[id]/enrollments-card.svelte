@@ -22,7 +22,8 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date as day, dateTime } from '#lib/format.js';
+	import { money } from '#lib/revenue.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { enrollmentStatus } from '../status.js';
 
@@ -43,9 +44,6 @@
 		/** Lezioni individuali: insegnante e orario fisso dell'iscrizione. */
 		onassign?: (e: Schemas['Enrollment']) => void;
 	} = $props();
-
-	const money = (cents: number) =>
-		(cents / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 
 	// iscrizione
 	let open = $state(false);
@@ -115,16 +113,18 @@
 
 	// cosa farebbe il ritiro alla data scelta, e la proposta pro-rata
 	let withdrawPreview = $state<Schemas['WithdrawalPreview'] | null>(null);
+	let previewError = $state<string | null>(null);
 	$effect(() => {
 		const id = withdrawOpen ? withdrawing?.id : null;
 		const on = effectiveOn;
 		withdrawPreview = null;
+		previewError = null;
 		if (!id) return;
 		api<Schemas['WithdrawalPreview']>(
 			`/enrollments/${id}/withdrawal-preview${on ? `?effective_on=${on}` : ''}`
 		)
 			.then((p) => (withdrawPreview = p))
-			.catch(() => (withdrawPreview = null));
+			.catch((e) => (previewError = e instanceof ApiError ? e.message : m.error_internal()));
 	});
 
 	// add-on dell'iscrizione ritirata, da ritirare insieme se la segreteria conferma
@@ -241,8 +241,6 @@
 			error = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
-	const until = (iso: string) =>
-		new Date(iso).toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' });
 
 	async function approve(id: string) {
 		error = null;
@@ -378,7 +376,6 @@
 		desk: m.enrollments_channel_desk,
 		import: m.enrollments_channel_import
 	};
-	const day = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 	const payments = (e: Schemas['Enrollment']) =>
 		`${resolve('/(app)/persone/[id]', { id: e.person_id })}?sezione=pagamenti`;
 
@@ -458,7 +455,7 @@
 		</a>
 		{#if e.status === 'place_offered' && e.place_offered_until}
 			<span class="text-xs text-muted-foreground">
-				{m.enrollments_offered_until({ date: until(e.place_offered_until) })}
+				{m.enrollments_offered_until({ date: dateTime(e.place_offered_until) })}
 			</span>
 		{/if}
 	</span>
@@ -509,7 +506,7 @@
 			{#if e.status === 'place_offered' && e.place_offered_until}
 				{@render item(
 					m.enrollment_status_place_offered(),
-					m.enrollments_offered_until({ date: until(e.place_offered_until) })
+					m.enrollments_offered_until({ date: dateTime(e.place_offered_until) })
 				)}
 			{/if}
 		</dl>
@@ -724,6 +721,7 @@
 		<DatePicker id="withdraw-on" required bind:value={effectiveOn} />
 		<Field.FieldDescription>{m.enrollments_effective_hint()}</Field.FieldDescription>
 	</Field.Field>
+	{#if previewError}<ErrorAlert message={previewError} />{/if}
 	{#if withdrawPreview && (withdrawPreview.paid_cents || withdrawPreview.cancelled_cents)}
 		<p class="text-sm text-muted-foreground">
 			{m.withdraw_preview({

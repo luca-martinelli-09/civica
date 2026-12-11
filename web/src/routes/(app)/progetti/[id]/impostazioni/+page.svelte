@@ -3,6 +3,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import IconPicker from '#lib/components/app/icon-picker.svelte';
 	import FormLayout from '#lib/components/app/form-layout.svelte';
@@ -49,9 +50,14 @@
 		await api(imagePath(), { method: 'PUT', body: blob });
 		await invalidateAll();
 	};
+	// togliere l'immagine chiede conferma
+	let confirmation = $state<Confirmation | null>(null);
 	const removeImage = async () => {
-		await api(imagePath(), { method: 'DELETE' });
-		await invalidateAll();
+		confirmation = {
+			title: m.projects_image_remove(),
+			detail: project.name,
+			run: () => api(imagePath(), { method: 'DELETE' })
+		};
 	};
 </script>
 
@@ -119,3 +125,5 @@
 		/>
 	</FormSection>
 </FormLayout>
+
+<ConfirmDialog bind:confirmation />

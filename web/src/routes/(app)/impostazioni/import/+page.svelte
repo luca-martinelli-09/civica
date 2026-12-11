@@ -14,8 +14,12 @@
 	import Choice from '#lib/components/app/choice.svelte';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { columnLabel } from '#lib/person-columns.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { longDate as when } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
@@ -54,7 +58,6 @@
 		done: m.imp_status_done,
 		undone: m.imp_status_undone
 	};
-	const when = (d: string) => new Date(d).toLocaleDateString(getLocale(), { dateStyle: 'medium' });
 
 	let kind = $state<Kind>('members');
 	let upload = $state<Schemas['ImportUpload'] | null>(null);
@@ -147,17 +150,78 @@
 		}
 	}
 
-	async function undo(r: Schemas['ImportRunSummary']) {
-		error = null;
-		try {
-			await api(`/imports/${r.id}/undo`, { method: 'POST' });
-			await invalidateAll();
-		} catch (e) {
-			fail(e);
-		}
-	}
+	let ask = $state<Confirmation | null>(null);
+	const undo = (r: Schemas['ImportRunSummary']) =>
+		(ask = {
+			title: m.imp_undo({ date: when(r.undo_until!) }),
+			detail: r.file_name,
+			run: () => api(`/imports/${r.id}/undo`, { method: 'POST' })
+		});
+
+	type Line = { label: string; rows: number; cents: number };
+	const lines = $derived<Line[]>(
+		report
+			? [
+					{ label: m.imp_in_file(), rows: report.rows, cents: report.file_amount_cents },
+					{
+						label: m.imp_rejected(),
+						rows: report.errors.filter((e) => e.code !== 'import.warning').length,
+						cents: report.rejected_amount_cents
+					},
+					{ label: m.imp_in_db(), rows: report.imported_in_db, cents: report.imported_amount_cents }
+				]
+			: []
+	);
+	const reportColumns = $derived<Column<Line>[]>([
+		{ label: '', cell: lineLabel, primary: true },
+		{ label: m.imp_rows(), cell: lineRows, right: true },
+		...(amounts ? [{ label: m.imp_amount(), cell: lineAmount, right: true }] : [])
+	]);
+	type Problem = Schemas['GuidedImportReport']['errors'][number];
+	const problemColumns: Column<Problem>[] = [
+		{ label: m.import_line(), cell: lineRef, primary: true },
+		{ label: m.import_problem(), cell: problemCell }
+	];
+	type Run = Schemas['ImportRunSummary'];
+	const runColumns: Column<Run>[] = [
+		{ label: m.import_file(), cell: runFile, primary: true },
+		{ label: m.imp_rows(), cell: runSummary, has: (r) => !!r.report },
+		{ label: m.set_col_status(), cell: runStatus, end: true }
+	];
+	const canUndo = (r: Run) =>
+		r.status === 'done' && !!r.undo_until && new Date(r.undo_until) > new Date();
 	const translate = (code: string) => new ApiError(400, code).message;
 </script>
+
+{#snippet lineLabel(l: Line)}{l.label}{/snippet}
+{#snippet lineRows(l: Line)}{l.rows}{/snippet}
+{#snippet lineAmount(l: Line)}{money(l.cents)}{/snippet}
+{#snippet lineRef(e: Problem)}{e.reference ?? e.line}{/snippet}
+{#snippet problemCell(e: Problem)}
+	<span class={e.code === 'import.warning' ? 'text-muted-foreground' : 'text-destructive'}>
+		{translate(e.code)}{e.detail ? ` · ${e.detail}` : ''}
+	</span>
+{/snippet}
+{#snippet runFile(r: Run)}
+	<span class="block font-medium">{r.file_name}</span>
+	<span class="text-xs text-muted-foreground">{runKind(r.kind)} · {when(r.created_at)}</span>
+{/snippet}
+{#snippet runSummary(r: Run)}
+	{#if r.report}{m.imp_summary({ imported: r.report.imported, rows: r.report.rows })}{/if}
+{/snippet}
+{#snippet runStatus(r: Run)}
+	<Badge variant={r.status === 'done' ? 'secondary' : 'outline'}
+		>{statuses[r.status]?.() ?? r.status}</Badge
+	>
+{/snippet}
+{#snippet runMenu(r: Run)}
+	{#if canUndo(r)}
+		<RowMenu
+			name={r.file_name}
+			actions={[{ label: m.imp_undo({ date: when(r.undo_until!) }), onselect: () => undo(r) }]}
+		/>
+	{/if}
+{/snippet}
 
 <svelte:head>
 	<title>{m.imp_title()} · {m.app_name()}</title>
@@ -286,126 +350,48 @@
 	{/if}
 
 	{#if report}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>
-					<h2>{report.dry_run ? m.imp_report_dry() : m.imp_report_done()}</h2>
-				</Card.Title>
-				<Card.Description>
-					{#if report.balanced}
-						<Badge variant="secondary"><CircleCheckIcon /> {m.imp_balanced()}</Badge>
-					{:else}
-						<Badge variant="destructive">{m.imp_unbalanced()}</Badge>
-					{/if}
-				</Card.Description>
-			</Card.Header>
-			<Card.Content class="flex flex-col gap-4 text-sm">
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							<Table.Head></Table.Head>
-							<Table.Head class="text-right">{m.imp_rows()}</Table.Head>
-							{#if amounts}<Table.Head class="text-right">{m.imp_amount()}</Table.Head>{/if}
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						<Table.Row>
-							<Table.Cell>{m.imp_in_file()}</Table.Cell>
-							<Table.Cell class="text-right tabular-nums">{report.rows}</Table.Cell>
-							{#if amounts}<Table.Cell class="text-right tabular-nums"
-									>{money(report.file_amount_cents)}</Table.Cell
-								>{/if}
-						</Table.Row>
-						<Table.Row>
-							<Table.Cell>{m.imp_rejected()}</Table.Cell>
-							<Table.Cell class="text-right tabular-nums"
-								>{report.errors.filter((e) => e.code !== 'import.warning').length}</Table.Cell
-							>
-							{#if amounts}<Table.Cell class="text-right tabular-nums"
-									>{money(report.rejected_amount_cents)}</Table.Cell
-								>{/if}
-						</Table.Row>
-						<Table.Row>
-							<Table.Cell>{m.imp_in_db()}</Table.Cell>
-							<Table.Cell class="text-right tabular-nums">{report.imported_in_db}</Table.Cell>
-							{#if amounts}<Table.Cell class="text-right tabular-nums"
-									>{money(report.imported_amount_cents)}</Table.Cell
-								>{/if}
-						</Table.Row>
-					</Table.Body>
-				</Table.Root>
-				<p class="text-muted-foreground">
-					{m.imp_persons({ created: report.persons_created, matched: report.persons_matched })}
-					{#if report.already_imported}· {m.imp_already({ count: report.already_imported })}{/if}
-				</p>
-				{#if report.errors.length}
-					<Table.Root>
-						<Table.Header>
-							<Table.Row>
-								<Table.Head>{m.import_line()}</Table.Head>
-								<Table.Head>{m.import_problem()}</Table.Head>
-							</Table.Row>
-						</Table.Header>
-						<Table.Body>
-							{#each report.errors as e, i (i)}
-								<Table.Row>
-									<Table.Cell>{e.reference ?? e.line}</Table.Cell>
-									<Table.Cell
-										class={e.code === 'import.warning'
-											? 'whitespace-normal text-muted-foreground'
-											: 'whitespace-normal text-destructive'}
-									>
-										{translate(e.code)}{e.detail ? ` · ${e.detail}` : ''}
-									</Table.Cell>
-								</Table.Row>
-							{/each}
-						</Table.Body>
-					</Table.Root>
+		<PageSection title={report.dry_run ? m.imp_report_dry() : m.imp_report_done()}>
+			{#snippet description()}
+				{#if report!.balanced}
+					<Badge variant="secondary"><CircleCheckIcon /> {m.imp_balanced()}</Badge>
+				{:else}
+					<Badge variant="destructive">{m.imp_unbalanced()}</Badge>
 				{/if}
-			</Card.Content>
-		</Card.Root>
+			{/snippet}
+			<DataTable
+				rows={lines}
+				key={(l) => l.label}
+				label={m.imp_report_dry()}
+				columns={reportColumns}
+			/>
+			<p class="text-sm text-muted-foreground">
+				{m.imp_persons({ created: report.persons_created, matched: report.persons_matched })}
+				{#if report.already_imported}· {m.imp_already({ count: report.already_imported })}{/if}
+			</p>
+			{#if report.errors.length}
+				<DataTable
+					rows={report.errors}
+					key={(e) => `${e.line}-${e.code}-${e.detail ?? ''}`}
+					label={m.import_problem()}
+					columns={problemColumns}
+				/>
+			{/if}
+		</PageSection>
 	{/if}
 
 	{#if data.runs.length}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title><h2>{m.imp_history()}</h2></Card.Title>
-				<Card.Description>{m.imp_history_hint()}</Card.Description>
-			</Card.Header>
-			<Card.Content class="px-0">
-				<Table.Root>
-					<Table.Body>
-						{#each data.runs as r (r.id)}
-							<Table.Row>
-								<Table.Cell>
-									<span class="block font-medium">{r.file_name}</span>
-									<span class="text-xs text-muted-foreground"
-										>{runKind(r.kind)} · {when(r.created_at)}</span
-									>
-								</Table.Cell>
-								<Table.Cell>
-									{#if r.report}{m.imp_summary({
-											imported: r.report.imported,
-											rows: r.report.rows
-										})}{/if}
-								</Table.Cell>
-								<Table.Cell>
-									<Badge variant={r.status === 'done' ? 'secondary' : 'outline'}
-										>{statuses[r.status]?.() ?? r.status}</Badge
-									>
-								</Table.Cell>
-								<Table.Cell class="text-right">
-									{#if r.status === 'done' && r.undo_until && new Date(r.undo_until) > new Date()}
-										<Button size="sm" variant="outline" onclick={() => undo(r)}
-											>{m.imp_undo({ date: when(r.undo_until) })}</Button
-										>
-									{/if}
-								</Table.Cell>
-							</Table.Row>
-						{/each}
-					</Table.Body>
-				</Table.Root>
-			</Card.Content>
-		</Card.Root>
+		<PageSection title={m.imp_history()}>
+			{#snippet description()}{m.imp_history_hint()}{/snippet}
+			<DataTable
+				rows={data.runs}
+				key={(r) => r.id}
+				name={(r) => r.file_name}
+				label={m.imp_history()}
+				columns={runColumns}
+				menu={runMenu}
+			/>
+		</PageSection>
 	{/if}
 </div>
+
+<ConfirmDialog bind:confirmation={ask} />

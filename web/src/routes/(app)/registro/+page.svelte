@@ -9,7 +9,9 @@
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
+	import type { FilterField } from '#lib/filters.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { flush, pending } from '#lib/register-queue.js';
@@ -103,15 +105,22 @@
 			day: 'numeric',
 			month: 'long'
 		});
+	const mineField: FilterField = { key: 'mie', label: m.register_mine(), kind: 'bool' };
 	const grid = $derived(data.view === 'mese' || data.view === 'settimana');
 </script>
 
 <svelte:head><title>{m.register_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-col gap-1">
-	<h1 class="type-page">{m.register_title()}</h1>
-	<p class="max-w-3xl text-sm text-muted-foreground">{m.register_description()}</p>
-</header>
+<PageHeader title={m.register_title()} description={m.register_description()}>
+	<Button variant="ghost" size="sm" href={resolve('/(app)/registro/ore')}>{m.hours_title()}</Button>
+	<Button variant="ghost" size="sm" href={resolve('/(app)/registro/allievi')}
+		>{m.teaching_title()}</Button
+	>
+	<Button variant="outline" size="sm" onclick={() => (extraOpen = true)}>
+		<PlusIcon data-icon="inline-start" />
+		{m.extra_title()}
+	</Button>
+</PageHeader>
 
 <div class="flex flex-col gap-4">
 	<div class="flex flex-wrap items-center gap-2">
@@ -146,21 +155,8 @@
 		<Button variant="ghost" size="sm" onclick={() => open({ day: iso(new Date()) })}
 			>{m.register_today()}</Button
 		>
-		<Button variant="ghost" size="sm" href={resolve('/(app)/registro/ore')}
-			>{m.hours_title()}</Button
-		>
-		<Button variant="ghost" size="sm" href={resolve('/(app)/registro/allievi')}
-			>{m.teaching_title()}</Button
-		>
-		<Button variant="outline" size="sm" onclick={() => (extraOpen = true)}>
-			<PlusIcon data-icon="inline-start" />
-			{m.extra_title()}
-		</Button>
-		<label class="ml-auto flex min-h-11 items-center gap-2 text-sm">
-			<Switch checked={data.mine} onCheckedChange={(on) => open({ mine: on })} />
-			{m.register_mine()}
-		</label>
 	</div>
+	<FilterBar fields={[mineField]} search={false} views={false} />
 
 	{#if waiting > 0}
 		<Alert.Root>

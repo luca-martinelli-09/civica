@@ -156,7 +156,7 @@
 				<PlusIcon data-icon="inline-start" />
 				{m.states_add()}
 			</Button>
-			<Button type="submit" size="sm" disabled={busy}>
+			<Button type="submit" size="sm" variant="outline" disabled={busy}>
 				{#if busy}<Spinner data-icon="inline-start" />{/if}
 				{m.save()}
 			</Button>

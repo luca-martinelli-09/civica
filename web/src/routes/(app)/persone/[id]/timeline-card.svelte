@@ -16,7 +16,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import ContactLogDialog from '#lib/components/contacts/contact-log-dialog.svelte';
 	import { page } from '$app/state';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { dateTime as when } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -49,8 +49,6 @@
 		'relationship.opened': m.event_relationship_opened,
 		'relationship.ended': m.event_relationship_ended
 	};
-	const when = (iso: string) =>
-		new Date(iso).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 	async function run(action: () => Promise<unknown>) {
 		pending = true;

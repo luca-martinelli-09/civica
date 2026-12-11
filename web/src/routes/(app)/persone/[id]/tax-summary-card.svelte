@@ -5,7 +5,9 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -38,6 +40,14 @@
 		}
 	}
 
+	type R = Schemas['DeductionSummary'];
+	const columns: Column<R>[] = [
+		{ label: m.tax_summary_col_beneficiary(), cell: beneficiaryCell, primary: true },
+		{ label: m.tax_summary_col_rule(), cell: ruleCell },
+		{ label: m.tax_summary_col_receipts(), cell: receiptsCell, from: 'lg' },
+		{ label: m.prices_deductible(), cell: deductibleCell, right: true, end: true }
+	];
+
 	$effect(() => {
 		const y = year;
 		error = null;
@@ -47,43 +57,39 @@
 	});
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.tax_summary_title()}</h2></Card.Title>
-		<Card.Description>{m.tax_summary_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
-		<Field.Field class="w-40">
-			<Field.FieldLabel for="tax-year">{m.tax_summary_year()}</Field.FieldLabel>
-			<Choice
-				id="tax-year"
-				items={[now, now - 1, now - 2].map((y) => ({ value: String(y), label: String(y) }))}
-				bind:value={() => String(year), (v) => (year = Number(v))}
-			/>
-		</Field.Field>
-		{#if error}<ErrorAlert message={error} />{/if}
-		{#if rows && rows.length === 0}
-			<p class="text-sm text-muted-foreground">{m.tax_summary_empty()}</p>
-		{:else if rows}
-			<ul class="flex flex-col gap-3 text-sm">
-				{#each rows as r (`${r.rule}-${r.receipts.join()}`)}
-					<li class="flex flex-col gap-0.5">
-						<div class="flex justify-between gap-2">
-							<span class="font-medium">{r.beneficiary}</span>
-							<span class="tabular-nums">{money(r.deductible_cents)}</span>
-						</div>
-						<span class="text-xs text-muted-foreground">
-							{r.rule_name} · {r.legal_ref}
-							{#if r.cap_cents && r.paid_cents > r.cap_cents}
-								· {m.tax_summary_capped({ paid: money(r.paid_cents), cap: money(r.cap_cents) })}
-							{/if}
-						</span>
-						<span class="text-xs text-muted-foreground">
-							{m.tax_summary_receipts({ list: r.receipts.join(', ') })}
-						</span>
-					</li>
-				{/each}
-			</ul>
+{#snippet beneficiaryCell(r: R)}<span class="font-medium">{r.beneficiary}</span>{/snippet}
+{#snippet ruleCell(r: R)}
+	{r.rule_name} · {r.legal_ref}
+	{#if r.cap_cents && r.paid_cents > r.cap_cents}
+		· {m.tax_summary_capped({ paid: money(r.paid_cents), cap: money(r.cap_cents) })}
+	{/if}
+{/snippet}
+{#snippet receiptsCell(r: R)}{r.receipts.join(', ')}{/snippet}
+{#snippet deductibleCell(r: R)}{money(r.deductible_cents)}{/snippet}
+
+<PageSection title={m.tax_summary_title()}>
+	{#snippet description()}{m.tax_summary_description()}{/snippet}
+	<Field.Field class="w-40">
+		<Field.FieldLabel for="tax-year">{m.tax_summary_year()}</Field.FieldLabel>
+		<Choice
+			id="tax-year"
+			items={[now, now - 1, now - 2].map((y) => ({ value: String(y), label: String(y) }))}
+			bind:value={() => String(year), (v) => (year = Number(v))}
+		/>
+	</Field.Field>
+	{#if error}<ErrorAlert message={error} />{/if}
+	{#if rows === null}
+		{#if !error}<Skeleton class="h-16 w-full" />{/if}
+	{:else}
+		<DataTable
+			{rows}
+			key={(r) => `${r.rule}-${r.receipts.join()}`}
+			name={(r) => r.beneficiary}
+			label={m.tax_summary_title()}
+			{columns}
+			empty={{ title: m.tax_summary_empty() }}
+		/>
+		{#if rows.length > 0}
 			<div class="flex flex-wrap gap-2">
 				<Button size="sm" variant="outline" disabled={issuing} onclick={issue}>
 					{#if issuing}<Spinner data-icon="inline-start" />{/if}
@@ -102,5 +108,5 @@
 				{/if}
 			</div>
 		{/if}
-	</Card.Content>
-</Card.Root>
+	{/if}
+</PageSection>

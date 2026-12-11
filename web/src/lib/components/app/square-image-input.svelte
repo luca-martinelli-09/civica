@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { ApiError } from '#lib/api.js';
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const SIDE = 512;
@@ -24,6 +27,8 @@
 	let input = $state<HTMLInputElement>();
 	let busy = $state(false);
 	let error = $state<string | null>(null);
+	// togliere l'immagine si conferma: gli errori li mostra la finestra
+	let confirmation = $state<Confirmation | null>(null);
 
 	const toBlob = (canvas: HTMLCanvasElement, type: string, quality: number) =>
 		new Promise<Blob | null>((done) => canvas.toBlob(done, type, quality));
@@ -83,7 +88,10 @@
 
 <div class="flex flex-col gap-2">
 	<div class="flex flex-wrap gap-2">
-		<Button variant="outline" disabled={busy} onclick={() => input?.click()}>{label}</Button>
+		<Button variant="outline" disabled={busy} onclick={() => input?.click()}>
+			{#if busy}<Spinner data-icon="inline-start" />{/if}
+			{label}
+		</Button>
 		<input
 			bind:this={input}
 			type="file"
@@ -94,8 +102,14 @@
 			onchange={pick}
 		/>
 		{#if hasImage}
-			<Button variant="ghost" disabled={busy} onclick={() => run(onremove)}>{removeLabel}</Button>
+			<Button
+				variant="ghost"
+				disabled={busy}
+				onclick={() => (confirmation = { title: removeLabel, run: onremove })}>{removeLabel}</Button
+			>
 		{/if}
 	</div>
-	{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+	{#if error}<ErrorAlert message={error} />{/if}
 </div>
+
+<ConfirmDialog bind:confirmation />

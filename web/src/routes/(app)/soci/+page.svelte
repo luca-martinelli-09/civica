@@ -22,7 +22,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ApplicationsCard from './applications-card.svelte';
 	import CouncilCard from './council-card.svelte';
@@ -33,8 +33,7 @@
 
 	let { data }: PageProps = $props();
 
-	const date = (iso: string | null | undefined) =>
-		iso ? new Date(iso).toLocaleDateString(getLocale()) : '—';
+	const date = (iso: string | null | undefined) => (iso ? day(iso) : '—');
 	const entityName = (id: string) => data.entities.find((e) => e.id === id)?.name ?? '';
 
 	const memberHref = (id: string) => resolve('/(app)/soci/[id]', { id });
@@ -162,10 +161,12 @@
 <svelte:head><title>{m.members_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.members_title()} count={rows.length} description={m.members_description()}>
-	<Button size="sm" onclick={admit} disabled={data.types.length === 0}>
-		<PlusIcon data-icon="inline-start" />
-		{m.members_admit()}
-	</Button>
+	{#if data.types.length > 0}
+		<Button size="sm" onclick={admit}>
+			<PlusIcon data-icon="inline-start" />
+			{m.members_admit()}
+		</Button>
+	{/if}
 </PageHeader>
 
 <div class="grid items-start gap-x-10 gap-y-6 xl:grid-cols-2">
@@ -227,7 +228,7 @@
 	<RowMenu name={s.name} actions={[{ label: m.row_open(), href: memberHref(s.id) }]} />
 {/snippet}
 {#snippet create()}
-	<Button size="sm" onclick={admit}>
+	<Button size="sm" variant="outline" onclick={admit}>
 		<PlusIcon data-icon="inline-start" />
 		{m.members_admit()}
 	</Button>

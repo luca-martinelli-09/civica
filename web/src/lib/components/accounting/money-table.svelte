@@ -37,7 +37,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { day } from '#lib/movements.js';
+	import { date as formatDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { cn } from '#lib/utils.js';
@@ -113,7 +113,8 @@
 	]);
 </script>
 
-{#snippet date(r: MoneyRow<unknown>)}<span class="tabular-nums">{r.date ? day(r.date) : '—'}</span
+{#snippet date(r: MoneyRow<unknown>)}<span class="tabular-nums"
+		>{r.date ? formatDate(r.date) : '—'}</span
 	>{/snippet}
 
 {#snippet who(r: MoneyRow<unknown>)}

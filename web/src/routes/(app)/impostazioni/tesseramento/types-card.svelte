@@ -5,7 +5,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { entity, types }: { entity: string; types: Schemas['MembershipType'][] } = $props();
@@ -38,33 +38,26 @@
 	<RowMenu name={t.name} actions={[{ label: m.edit(), href: edit(t.id) }]} />
 {/snippet}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.ms_types()}</h2></Card.Title>
-		{#if types.length === 0}<Card.Description>{m.ms_types_empty()}</Card.Description>{/if}
-		<Card.Action>
-			<Button
-				size="sm"
-				variant="outline"
-				href={entity ? `${edit('nuovo')}?entita=${entity}` : undefined}
-				disabled={!entity}
-			>
-				<PlusIcon data-icon="inline-start" />
-				{m.ms_type_new()}
-			</Button>
-		</Card.Action>
-	</Card.Header>
-	{#if types.length > 0}
-		<Card.Content>
-			<DataTable
-				rows={types}
-				key={(t) => t.id}
-				name={(t) => t.name}
-				label={m.ms_types()}
-				{columns}
-				{menu}
-				muted={(t) => !t.active}
-			/>
-		</Card.Content>
-	{/if}
-</Card.Root>
+<PageSection title={m.ms_types()}>
+	{#snippet action()}
+		<Button
+			size="sm"
+			variant="outline"
+			href={entity ? `${edit('nuovo')}?entita=${entity}` : undefined}
+			disabled={!entity}
+		>
+			<PlusIcon data-icon="inline-start" />
+			{m.ms_type_new()}
+		</Button>
+	{/snippet}
+	<DataTable
+		rows={types}
+		key={(t) => t.id}
+		name={(t) => t.name}
+		label={m.ms_types()}
+		{columns}
+		{menu}
+		muted={(t) => !t.active}
+		empty={{ title: m.ms_types_empty() }}
+	/>
+</PageSection>

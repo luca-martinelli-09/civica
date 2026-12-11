@@ -16,7 +16,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { time } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
@@ -24,8 +24,6 @@
 	/** Home a widget: lezioni di oggi per chi insegna, da fare per la segreteria. */
 	let { data }: PageProps = $props();
 	const home = $derived(data.home);
-	const time = (d: string) =>
-		new Date(d).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
 
 	type Route =
 		| '/(app)/soci'

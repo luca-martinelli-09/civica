@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FormActions from '#lib/components/app/form-actions.svelte';
 	import FormLayout from '#lib/components/app/form-layout.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
@@ -11,7 +12,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { permissionAreas, permissionLabel, reachHint, reachLabel } from '#lib/permissions.js';
 	import { slug } from '#lib/slug.js';
@@ -69,8 +70,30 @@
 		{ label: m.nav_settings(), href: resolve('/(app)/impostazioni/organizzazione') },
 		{ label: m.nav_roles(), href: resolve('/(app)/impostazioni/ruoli') }
 	];
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
+
+	type Holder = NonNullable<PageProps['data']['detail']>['holders'][number];
+	const columns: Column<Holder>[] = [
+		{ label: m.org_name(), cell: personCell, primary: true },
+		{ label: m.role_holder_scope(), cell: scopeCell, has: (h) => !!h.scope_name },
+		{ label: m.role_holder_period(), cell: periodCell }
+	];
 </script>
+
+{#snippet personCell(h: Holder)}
+	<a
+		class="font-medium underline-offset-2 hover:underline"
+		href={resolve('/(app)/persone/[id]', { id: h.person_id })}>{h.person_name}</a
+	>
+{/snippet}
+{#snippet scopeCell(h: Holder)}
+	{#if h.scope_name}<Badge variant="secondary">{h.scope_name}</Badge>{:else}—{/if}
+{/snippet}
+{#snippet periodCell(h: Holder)}
+	{h.valid_to
+		? m.access_period({ from: date(h.valid_from), to: date(h.valid_to) })
+		: m.access_since({ from: date(h.valid_from) })}
+	{#if h.note}· {h.note}{/if}
+{/snippet}
 
 <svelte:head>
 	<title>{role?.name ?? m.roles_new()} · {m.app_name()}</title>
@@ -162,27 +185,13 @@
 
 	{#if data.detail}
 		<FormSection title={m.role_holders_title()} description={m.role_holders_hint()} columns={1}>
-			{#if data.detail.holders.length === 0}
-				<p class="text-sm text-muted-foreground">{m.role_holders_none()}</p>
-			{:else}
-				<ul class="flex flex-col divide-y rounded-md border">
-					{#each data.detail.holders as h (h.id)}
-						<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-							<a
-								class="font-medium underline-offset-2 hover:underline"
-								href={resolve('/(app)/persone/[id]', { id: h.person_id })}>{h.person_name}</a
-							>
-							{#if h.scope_name}<Badge variant="secondary">{h.scope_name}</Badge>{/if}
-							<span class="text-xs text-muted-foreground">
-								{h.valid_to
-									? m.access_period({ from: date(h.valid_from), to: date(h.valid_to) })
-									: m.access_since({ from: date(h.valid_from) })}
-								{#if h.note}· {h.note}{/if}
-							</span>
-						</li>
-					{/each}
-				</ul>
-			{/if}
+			<DataTable
+				rows={data.detail.holders}
+				key={(h) => h.id}
+				label={m.role_holders_title()}
+				{columns}
+				empty={{ title: m.role_holders_none() }}
+			/>
 		</FormSection>
 	{/if}
 </FormLayout>

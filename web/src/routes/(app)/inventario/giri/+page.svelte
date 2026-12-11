@@ -2,13 +2,15 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type Schemas } from '#lib/api.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { dateTime } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -23,52 +25,50 @@
 		});
 		await goto(resolve('/(app)/inventario/giri/[id]', { id }));
 	};
-	const when = (iso: string) =>
-		new Date(iso).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
+	const columns: Column<Schemas['Session']>[] = [
+		{ label: m.inventory_location(), cell: where, primary: true },
+		{ label: m.loan_requests_col_date(), cell: startedAt },
+		{ label: m.stocktake_title(), cell: checked, noMobile: true },
+		{ label: m.inventory_status(), cell: state, end: true }
+	];
 </script>
 
 <svelte:head><title>{m.stocktake_title()} · {m.app_name()}</title></svelte:head>
 
-<header class="flex flex-wrap items-end justify-between gap-3">
-	<div class="flex flex-col gap-1">
-		<a
-			class="text-sm text-muted-foreground underline-offset-2 hover:underline"
-			href={resolve('/(app)/inventario')}>{m.inventory_title()}</a
-		>
-		<h1 class="type-page">{m.stocktake_title()}</h1>
-		<p class="max-w-3xl text-sm text-muted-foreground">{m.stocktake_description()}</p>
-	</div>
+<PageHeader
+	title={m.stocktake_title()}
+	description={m.stocktake_description()}
+	crumbs={[{ label: m.inventory_title(), href: resolve('/(app)/inventario') }]}
+>
 	<Button onclick={() => ((location = data.locations[0] ?? ''), (open = true))}>
 		{m.stocktake_start()}
 	</Button>
-</header>
+</PageHeader>
 
-{#if data.sessions.length === 0}
-	<p class="text-muted-foreground">{m.stocktake_none()}</p>
-{:else}
-	<Card.Root class="py-0">
-		<ul class="flex flex-col divide-y">
-			{#each data.sessions as s (s.id)}
-				<li>
-					<a
-						class="flex items-center gap-3 px-4 py-3 hover:bg-muted/50"
-						href={resolve('/(app)/inventario/giri/[id]', { id: s.id })}
-					>
-						<span class="flex flex-1 flex-col">
-							<span class="font-medium">{s.location}</span>
-							<span class="text-sm text-muted-foreground">
-								{when(s.started_at)} · {m.stocktake_checked({ count: s.checked })}
-							</span>
-						</span>
-						<Badge variant={s.closed_at ? 'outline' : 'secondary'}>
-							{s.closed_at ? m.stocktake_closed() : m.stocktake_open()}
-						</Badge>
-					</a>
-				</li>
-			{/each}
-		</ul>
-	</Card.Root>
-{/if}
+<DataTable
+	rows={data.sessions}
+	key={(s) => s.id}
+	name={(s) => s.location}
+	label={m.stocktake_title()}
+	{columns}
+	menu={rowMenu}
+	empty={{ title: m.stocktake_none() }}
+/>
+
+{#snippet where(s: Schemas['Session'])}<span class="font-medium">{s.location}</span>{/snippet}
+{#snippet startedAt(s: Schemas['Session'])}{dateTime(s.started_at)}{/snippet}
+{#snippet checked(s: Schemas['Session'])}{m.stocktake_checked({ count: s.checked })}{/snippet}
+{#snippet state(s: Schemas['Session'])}
+	<Badge variant={s.closed_at ? 'outline' : 'secondary'}>
+		{s.closed_at ? m.stocktake_closed() : m.stocktake_open()}
+	</Badge>
+{/snippet}
+{#snippet rowMenu(s: Schemas['Session'])}
+	<RowMenu
+		name={s.location}
+		actions={[{ label: m.row_open(), href: resolve('/(app)/inventario/giri/[id]', { id: s.id }) }]}
+	/>
+{/snippet}
 
 <FormDialog bind:open title={m.stocktake_start()} onsubmit={start}>
 	<Field.Field>

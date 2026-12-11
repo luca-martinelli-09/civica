@@ -93,19 +93,16 @@
 			{m.org_unit_new()}
 		</Button>
 	{/snippet}
-	{#if structure.units.length === 0}
-		<p class="text-sm text-muted-foreground">{m.org_units_empty()}</p>
-	{:else}
-		<DataTable
-			rows={structure.units}
-			key={(u) => u.id}
-			name={(u) => u.name}
-			label={term(page.data.terms ?? [], 'section', { plural: true })}
-			muted={(u) => !u.active}
-			{columns}
-			{menu}
-		/>
-	{/if}
+	<DataTable
+		rows={structure.units}
+		key={(u) => u.id}
+		name={(u) => u.name}
+		label={term(page.data.terms ?? [], 'section', { plural: true })}
+		muted={(u) => !u.active}
+		{columns}
+		{menu}
+		empty={{ title: m.org_units_empty() }}
+	/>
 	{#if structure.legal_entities.length === 0}
 		<p class="text-sm text-muted-foreground">{m.org_units_need_entity()}</p>
 	{/if}

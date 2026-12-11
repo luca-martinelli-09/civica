@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageSection from '#lib/components/app/page-section.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
@@ -29,30 +30,41 @@
 		source = 'person';
 		open = true;
 	}
+
+	type T = Schemas['RelationType'];
+	const columns: Column<T>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.reltypes_source(), cell: sourceCell },
+		{ label: m.reltypes_target(), cell: targetCell },
+		{ label: m.reltypes_document(), cell: docCell, has: (t) => t.requires_document }
+	];
 </script>
+
+{#snippet nameCell(t: T)}<span class="font-medium">{t.name}</span>{/snippet}
+{#snippet sourceCell(t: T)}
+	<Badge variant="outline">
+		{t.source === 'organization' ? m.reltypes_from_organization() : m.reltypes_from_person()}
+	</Badge>
+{/snippet}
+{#snippet targetCell(t: T)}
+	<Badge variant="secondary">
+		{t.target === 'person' ? m.reltypes_to_person() : m.reltypes_to_organization()}
+	</Badge>
+{/snippet}
+{#snippet docCell(t: T)}
+	{#if t.requires_document}<Badge variant="outline">{m.reltypes_document()}</Badge>{:else}—{/if}
+{/snippet}
 
 <PageSection title={m.reltypes_title()}>
 	{#snippet description()}{m.reltypes_description()}{/snippet}
-	{#if types.length === 0}
-		<p class="text-sm text-muted-foreground">{m.reltypes_empty()}</p>
-	{:else}
-		<ul class="flex flex-col divide-y rounded-md border">
-			{#each types as t (t.id)}
-				<li class="flex items-center gap-2 px-3 py-2">
-					<span class="flex-1 font-medium">{t.name}</span>
-					<Badge variant="outline">
-						{t.source === 'organization'
-							? m.reltypes_from_organization()
-							: m.reltypes_from_person()}
-					</Badge>
-					<Badge variant="secondary">
-						{t.target === 'person' ? m.reltypes_to_person() : m.reltypes_to_organization()}
-					</Badge>
-					{#if t.requires_document}<Badge variant="outline">{m.reltypes_document()}</Badge>{/if}
-				</li>
-			{/each}
-		</ul>
-	{/if}
+	<DataTable
+		rows={types}
+		key={(t) => t.id}
+		name={(t) => t.name}
+		label={m.reltypes_title()}
+		{columns}
+		empty={{ title: m.reltypes_empty() }}
+	/>
 	<div class="flex flex-wrap items-center gap-2">
 		<Button variant="outline" onclick={add}>
 			<PlusIcon data-icon="inline-start" />

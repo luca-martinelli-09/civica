@@ -14,7 +14,8 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date, dateTime, time } from '#lib/format.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DAYS, dayName, daysOf, weekly } from '#lib/weekdays.js';
 
@@ -39,11 +40,9 @@
 	let busy = $state(false);
 
 	function describe(s: Schemas['Schedule']) {
-		const start = new Date(s.dtstart);
-		const time = start.toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
 		const days = daysOf(s.rrule);
-		const when = days.length ? days.join(', ') : start.toLocaleDateString(getLocale());
-		return m.schedules_line({ when, time, minutes: s.duration_minutes });
+		const when = days.length ? days.join(', ') : date(s.dtstart);
+		return m.schedules_line({ when, time: time(s.dtstart), minutes: s.duration_minutes });
 	}
 
 	function add() {
@@ -95,8 +94,6 @@
 			});
 		});
 	const remove = (id: string) => api(`/offer-schedules/${id}`, { method: 'DELETE' });
-	const skippedAt = (iso: string) =>
-		new Date(iso).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 	const columns: Column<Schemas['Schedule']>[] = [
 		{ label: m.schedules_col_when(), cell: whenCell, primary: true },
 		{ label: m.schedules_space(), cell: spaceCell, has: (s) => !!s.space_name },
@@ -126,29 +123,27 @@
 			{m.schedules_new()}
 		</Button>
 		<Button size="sm" variant="ghost" disabled={busy || schedules.length === 0} onclick={generate}>
+			{#if busy}<Spinner data-icon="inline-start" />{/if}
 			{m.schedules_generate()}
 		</Button>
 	{/snippet}
 	<div class="flex flex-col gap-3">
-		{#if schedules.length === 0}
-			<p class="text-sm text-muted-foreground">{m.schedules_empty()}</p>
-		{:else}
-			<DataTable
-				rows={schedules}
-				key={(s) => s.id}
-				name={describe}
-				label={m.schedules_title()}
-				{columns}
-				{menu}
-			/>
-		{/if}
+		<DataTable
+			rows={schedules}
+			key={(s) => s.id}
+			name={describe}
+			label={m.schedules_title()}
+			{columns}
+			{menu}
+			empty={{ title: m.schedules_empty() }}
+		/>
 		{#if outcome}
 			<p class="text-sm">{m.schedules_generated({ count: outcome.created })}</p>
 			{#if outcome.skipped.length}
 				<ul class="flex flex-col gap-1 text-sm text-muted-foreground">
 					{#each outcome.skipped as s (s.starts_at)}
 						<li>
-							{skippedAt(s.starts_at)} ·
+							{dateTime(s.starts_at)} ·
 							{s.reason === 'space.busy'
 								? m.schedules_skipped_space()
 								: m.schedules_skipped_staff()}

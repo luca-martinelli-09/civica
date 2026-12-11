@@ -6,6 +6,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -34,13 +35,16 @@
 		open = kind;
 	}
 
+	// l'errore della ricevuta (un'azione a un clic, senza finestra) resta dove il componente è montato
+	let receiptError = $state<string | null>(null);
 	export async function issueReceipt(p: P) {
+		receiptError = null;
 		try {
 			await api(`/payments/${p.id}/receipt`, { method: 'POST' });
 			toast(m.done());
 			await invalidateAll();
 		} catch (e) {
-			toast(e instanceof ApiError ? e.message : m.error_internal());
+			receiptError = e instanceof ApiError ? e.message : m.error_internal();
 		}
 	}
 
@@ -77,6 +81,8 @@
 			body: { reason } satisfies Schemas['VoidInput']
 		}).then((v) => v.warning && toast(m.void_done({ warning: v.warning })));
 </script>
+
+{#if receiptError}<ErrorAlert message={receiptError} />{/if}
 
 <FormDialog
 	bind:open={is('void'), close('void')}

@@ -1,10 +1,12 @@
 <script lang="ts">
 	import BellIcon from '@lucide/svelte/icons/bell';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { dateTime } from '#lib/format.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
@@ -15,10 +17,11 @@
 
 	let center = $state<Schemas['NotificationCenter'] | null>(null);
 	let open = $state(false);
+	let error = $state<string | null>(null);
 	const load = () =>
 		api<Schemas['NotificationCenter']>('/notifications')
-			.then((c) => (center = c))
-			.catch(() => {});
+			.then((c) => ((center = c), (error = null)))
+			.catch((e) => (error = e instanceof ApiError ? e.message : m.error_internal()));
 	$effect(() => {
 		load();
 	});
@@ -26,10 +29,9 @@
 		if (!open || !center?.unread) return;
 		api('/notifications/seen', { method: 'POST' })
 			.then(() => center && (center = { ...center, unread: 0 }))
+			// segnarle viste è un di più: se non riesce, restano nuove alla prossima apertura
 			.catch(() => {});
 	});
-	const when = (iso: string) =>
-		new Date(iso).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
 <Popover.Root bind:open>
@@ -55,8 +57,10 @@
 	</Popover.Trigger>
 	<Popover.Content class="w-80 p-0" align="end">
 		<p class="border-b px-3 py-2 text-sm font-semibold">{m.notifications_title()}</p>
-		{#if !center?.items.length}
-			<p class="px-3 py-4 text-sm text-muted-foreground">{m.notifications_none()}</p>
+		{#if error}
+			<div class="p-3"><ErrorAlert message={error} /></div>
+		{:else if !center?.items.length}
+			<div class="px-3 py-2"><EmptyState compact title={m.notifications_none()} /></div>
 		{:else}
 			<ul class="flex max-h-96 flex-col divide-y overflow-y-auto">
 				{#each center.items as n (n.id)}
@@ -70,7 +74,7 @@
 							<span class="font-medium">{n.subject}</span>
 						</span>
 						<span class="line-clamp-2 text-muted-foreground">{n.excerpt}</span>
-						<span class="text-xs text-muted-foreground">{when(n.queued_at)}</span>
+						<span class="text-xs text-muted-foreground">{dateTime(n.queued_at)}</span>
 					</li>
 				{/each}
 			</ul>

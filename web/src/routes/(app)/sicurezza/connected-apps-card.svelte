@@ -2,20 +2,14 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { api, type Schemas } from '#lib/api.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { apps }: { apps: Schemas['ConnectedApp'][] } = $props();
 
 	const revoke = (id: string) => api(`/oauth/grants/${id}`, { method: 'DELETE' });
 
-	const date = (iso: string) =>
-		new Date(iso).toLocaleDateString(getLocale(), {
-			day: 'numeric',
-			month: 'short',
-			year: 'numeric'
-		});
 	const columns: Column<Schemas['ConnectedApp']>[] = [
 		{ label: m.connected_apps_col_name(), cell: nameCell, primary: true },
 		{ label: m.connected_apps_col_scope(), cell: scopeCell },
@@ -40,23 +34,15 @@
 	/>
 {/snippet}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.connected_apps_title()}</h2></Card.Title>
-		<Card.Description>{m.connected_apps_description()}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col gap-4">
-		{#if apps.length === 0}
-			<p class="text-sm text-muted-foreground">{m.connected_apps_empty()}</p>
-		{:else}
-			<DataTable
-				rows={apps}
-				key={(a) => a.id}
-				name={(a) => a.client_name}
-				label={m.connected_apps_title()}
-				{columns}
-				{menu}
-			/>
-		{/if}
-	</Card.Content>
-</Card.Root>
+<PageSection title={m.connected_apps_title()}>
+	{#snippet description()}{m.connected_apps_description()}{/snippet}
+	<DataTable
+		rows={apps}
+		key={(a) => a.id}
+		name={(a) => a.client_name}
+		label={m.connected_apps_title()}
+		{columns}
+		{menu}
+		empty={{ title: m.connected_apps_empty() }}
+	/>
+</PageSection>

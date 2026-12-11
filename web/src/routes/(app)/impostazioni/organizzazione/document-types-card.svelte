@@ -85,19 +85,16 @@
 			{m.doctypes_new()}
 		</Button>
 	{/snippet}
-	{#if types.length === 0}
-		<p class="text-sm text-muted-foreground">{m.doctypes_empty()}</p>
-	{:else}
-		<DataTable
-			rows={types}
-			key={(t) => t.id}
-			name={(t) => t.name}
-			label={m.doctypes_title()}
-			muted={(t) => !t.active}
-			{columns}
-			{menu}
-		/>
-	{/if}
+	<DataTable
+		rows={types}
+		key={(t) => t.id}
+		name={(t) => t.name}
+		label={m.doctypes_title()}
+		muted={(t) => !t.active}
+		{columns}
+		{menu}
+		empty={{ title: m.doctypes_empty() }}
+	/>
 </PageSection>
 
 <FormDialog bind:open title={editing ? form.name : m.doctypes_new()} onsubmit={save}>

@@ -1,15 +1,13 @@
 <script lang="ts">
-	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { api, ApiError, type Schemas } from '#lib/api.js';
-	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { api, type Schemas } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { embedCode } from '#lib/widget.js';
@@ -20,7 +18,6 @@
 	let { data }: PageProps = $props();
 
 	let shown = $state<Schemas['Widget'] | null>(null);
-	let error = $state<string | null>(null);
 	const kinds: Record<string, () => string> = {
 		activities: m.widget_kind_activities,
 		spaces: m.widget_kind_spaces
@@ -33,17 +30,41 @@
 				: (data.spaces.find((x) => x.code === w.target)?.name ?? w.target);
 
 	async function remove(w: Schemas['Widget']) {
-		error = null;
-		try {
-			await api(`/widgets/${w.id}`, { method: 'DELETE' });
-			if (shown?.id === w.id) shown = null;
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
+		await api(`/widgets/${w.id}`, { method: 'DELETE' });
+		if (shown?.id === w.id) shown = null;
 	}
-	let ask = $state<Confirmation | null>(null);
+
+	type W = Schemas['Widget'];
+	const columns: Column<W>[] = [
+		{ label: m.org_name(), cell: nameCell, primary: true },
+		{ label: m.widget_kind(), cell: kindCell },
+		{ label: m.widget_target(), cell: targetCell }
+	];
 </script>
+
+{#snippet nameCell(w: W)}
+	<span class="flex items-center gap-2">
+		<span class="size-3 shrink-0 rounded-full border" style:background-color={w.style.primary}
+		></span>
+		<span class="font-medium">{w.name}</span>
+	</span>
+{/snippet}
+{#snippet kindCell(w: W)}{kinds[w.kind]?.() ?? w.kind}{/snippet}
+{#snippet targetCell(w: W)}{targetName(w)}{/snippet}
+{#snippet menu(w: W)}
+	<RowMenu
+		name={w.name}
+		actions={[
+			{ label: m.widgets_snippet(), onselect: () => (shown = w) },
+			{ label: m.edit(), href: resolve('/(app)/impostazioni/widget/[id]', { id: w.id }) }
+		]}
+		remove={{
+			run: () => remove(w),
+			label: m.widget_remove(),
+			hint: m.widget_remove_confirm({ name: w.name })
+		}}
+	/>
+{/snippet}
 
 <svelte:head><title>{m.widget_title()} · {m.app_name()}</title></svelte:head>
 
@@ -54,61 +75,20 @@
 	</Button>
 </PageHeader>
 
-<Card.Root>
-	<Card.Content>
-		{#if data.widgets.length === 0}
-			<p class="text-sm text-muted-foreground">{m.widget_none()}</p>
-		{:else}
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head>{m.org_name()}</Table.Head>
-						<Table.Head>{m.widget_kind()}</Table.Head>
-						<Table.Head>{m.widget_target()}</Table.Head>
-						<Table.Head><span class="sr-only">{m.widget_actions()}</span></Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each data.widgets as w (w.id)}
-						<Table.Row>
-							<Table.Cell>
-								<span class="flex items-center gap-2">
-									<span
-										class="size-3 shrink-0 rounded-full border"
-										style:background-color={w.style.primary}
-									></span>
-									{w.name}
-								</span>
-							</Table.Cell>
-							<Table.Cell>{kinds[w.kind]?.() ?? w.kind}</Table.Cell>
-							<Table.Cell>{targetName(w)}</Table.Cell>
-							<Table.Cell class="text-right whitespace-nowrap">
-								<Button variant="ghost" size="sm" onclick={() => (shown = w)}>
-									{m.widgets_snippet()}
-								</Button>
-								<Button
-									variant="ghost"
-									size="sm"
-									href={resolve('/(app)/impostazioni/widget/[id]', { id: w.id })}>{m.edit()}</Button
-								>
-								<Button
-									variant="ghost"
-									size="sm"
-									onclick={() =>
-										(ask = {
-											title: m.widget_remove_confirm({ name: w.name }),
-											run: () => remove(w)
-										})}>{m.widget_remove()}</Button
-								>
-							</Table.Cell>
-						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
-		{/if}
-		{#if error}<ErrorAlert message={error} />{/if}
-		{#if shown}
-			<Field.Field class="mt-4">
+<DataTable
+	rows={data.widgets}
+	key={(w) => w.id}
+	name={(w) => w.name}
+	label={m.widget_title()}
+	{columns}
+	{menu}
+	empty={{ title: m.widget_none() }}
+/>
+
+{#if shown}
+	<Card.Root>
+		<Card.Content>
+			<Field.Field>
 				<Field.FieldLabel for="widget-code-snippet">
 					{m.widget_snippet_of({ name: shown.name })}
 				</Field.FieldLabel>
@@ -121,10 +101,8 @@
 				/>
 				<Field.FieldDescription>{m.widget_snippet_hint()}</Field.FieldDescription>
 			</Field.Field>
-		{/if}
-	</Card.Content>
-</Card.Root>
+		</Card.Content>
+	</Card.Root>
+{/if}
 
 <WidgetCard origins={data.origins} />
-
-<ConfirmDialog bind:confirmation={ask} />

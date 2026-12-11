@@ -90,19 +90,16 @@
 			{m.reltype_new()}
 		</Button>
 	{/snippet}
-	{#if types.length === 0}
-		<p class="text-sm text-muted-foreground">{m.reltype_empty()}</p>
-	{:else}
-		<DataTable
-			rows={types}
-			key={(t) => t.id}
-			name={(t) => t.name}
-			label={m.reltype_title()}
-			muted={(t) => !t.active}
-			{columns}
-			{menu}
-		/>
-	{/if}
+	<DataTable
+		rows={types}
+		key={(t) => t.id}
+		name={(t) => t.name}
+		label={m.reltype_title()}
+		muted={(t) => !t.active}
+		{columns}
+		{menu}
+		empty={{ title: m.reltype_empty() }}
+	/>
 </PageSection>
 
 <FormDialog bind:open title={editing ? form.name : m.reltype_new()} onsubmit={save}>

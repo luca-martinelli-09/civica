@@ -6,7 +6,7 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import { fieldLabel, type Effect } from './price-rules.js';
@@ -50,28 +50,22 @@
 	/>
 {/snippet}
 
-<Card.Root class="lg:col-span-2">
-	<Card.Header>
-		<Card.Title><h2>{m.prule_title()}</h2></Card.Title>
-		<Card.Description>{rules.length ? m.prule_description() : m.prule_empty()}</Card.Description>
-		<Card.Action>
-			<Button size="sm" variant="outline" href={edit('nuovo')}>
-				<PlusIcon data-icon="inline-start" />
-				{m.prule_new()}
-			</Button>
-		</Card.Action>
-	</Card.Header>
-	{#if rules.length > 0}
-		<Card.Content>
-			<DataTable
-				rows={rules}
-				key={(r) => r.code}
-				name={(r) => r.name}
-				label={m.prule_title()}
-				{columns}
-				{menu}
-				muted={(r) => !r.active}
-			/>
-		</Card.Content>
-	{/if}
-</Card.Root>
+<PageSection title={m.prule_title()} class="lg:col-span-2">
+	{#snippet description()}{m.prule_description()}{/snippet}
+	{#snippet action()}
+		<Button size="sm" variant="outline" href={edit('nuovo')}>
+			<PlusIcon data-icon="inline-start" />
+			{m.prule_new()}
+		</Button>
+	{/snippet}
+	<DataTable
+		rows={rules}
+		key={(r) => r.code}
+		name={(r) => r.name}
+		label={m.prule_title()}
+		{columns}
+		{menu}
+		muted={(r) => !r.active}
+		empty={{ title: m.prule_empty() }}
+	/>
+</PageSection>

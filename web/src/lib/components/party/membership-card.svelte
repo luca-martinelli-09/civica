@@ -15,13 +15,14 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
+	import { date as day } from '#lib/format.js';
 	import { categoryName } from '#lib/membership.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { money } from '#lib/revenue.js';
 
 	/** Un'adesione della persona: riepilogo, quote pagate, storico e azioni del socio. */
 	let { member, types }: { member: Schemas['Member']; types: Schemas['MembershipType'][] } =
@@ -50,10 +51,7 @@
 	const methodName = (code: string | null | undefined) =>
 		methods.find((x) => x.value === code)?.label ?? code ?? '—';
 
-	const date = (iso: string) =>
-		new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString(getLocale());
-	const euros = (cents: number) =>
-		new Intl.NumberFormat(getLocale(), { style: 'currency', currency: 'EUR' }).format(cents / 100);
+	const date = (iso: string) => day(iso.slice(0, 10));
 	const today = new Date().toLocaleDateString('sv');
 	const soon = new Date(Date.now() + 30 * 864e5).toLocaleDateString('sv');
 
@@ -152,6 +150,15 @@
 
 	const totalPaid = $derived((detail?.periods ?? []).reduce((s, p) => s + (p.paid_cents ?? 0), 0));
 
+	type P = Schemas['PaidPeriod'];
+	const columns: Column<P>[] = $derived([
+		{ label: m.ms_col_period(), cell: periodCell, primary: true },
+		{ label: m.ms_col_paid_on(), cell: paidOnCell, has: (p) => !!p.paid_on },
+		{ label: m.ms_col_amount(), cell: amountCell, right: true, end: true, total: money(totalPaid) },
+		{ label: m.ms_col_method(), cell: methodCell, from: 'lg', has: (p) => !!p.method },
+		{ label: m.ms_col_payment(), cell: paymentCell, from: 'lg' }
+	]);
+
 	type Event = {
 		on: string;
 		title: string;
@@ -173,7 +180,7 @@
 			out.push({
 				on: p.paid_on ?? p.starts_on,
 				title: m.ms_ev_fee({ from: date(p.starts_on), to: date(p.ends_on) }),
-				detail: p.paid_cents ? `${euros(p.paid_cents)} · ${methodName(p.method)}` : undefined,
+				detail: p.paid_cents ? `${money(p.paid_cents)} · ${methodName(p.method)}` : undefined,
 				tone: 'fee'
 			});
 		for (const h of detail.history)
@@ -208,6 +215,52 @@
 	const ended = $derived(!!member.ended_on);
 	const canStatus = $derived(manual.length > 0 && !ended);
 </script>
+
+{#snippet periodCell(p: P)}<span class="tabular-nums">{date(p.starts_on)} – {date(p.ends_on)}</span
+	>{/snippet}
+{#snippet paidOnCell(p: P)}{p.paid_on ? date(p.paid_on) : '—'}{/snippet}
+{#snippet amountCell(p: P)}
+	{#if p.paid_cents}{money(p.paid_cents)}
+	{:else if p.amount_cents}<span class="text-muted-foreground">{money(p.amount_cents)}</span>
+	{:else}—{/if}
+{/snippet}
+{#snippet methodCell(p: P)}{p.method ? methodName(p.method) : '—'}{/snippet}
+{#snippet paymentCell(p: P)}
+	{#if p.payment_id}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
+		<a
+			class="text-primary underline-offset-4 hover:underline"
+			href={`${memberPage}?sezione=pagamenti`}
+		>
+			{m.ms_see_payments()}
+		</a>
+	{:else if p.charge_id}
+		<Badge variant="outline">{m.ms_fee_unpaid()}</Badge>
+	{:else if p.source === 'import'}
+		<span class="text-muted-foreground">{m.ms_fee_imported()}</span>
+	{:else}
+		<span class="text-muted-foreground">{m.ms_fee_free()}</span>
+	{/if}
+{/snippet}
+{#snippet menu(p: P)}
+	<RowMenu
+		name={periodText(p)}
+		actions={[
+			{
+				label: m.edit(),
+				onselect: () => {
+					editing = p;
+					range = { from: p.starts_on, to: p.ends_on };
+				}
+			},
+			// l'eliminazione passa da removePeriod: un periodo pagato si toglie dai pagamenti
+			{ label: m.ms_delete(), onselect: () => removePeriod(p) }
+		]}
+	/>
+{/snippet}
+{#snippet addAction()}
+	<Button size="sm" variant="outline" onclick={openFee}>{m.members_add_period()}</Button>
+{/snippet}
 
 {#snippet represent()}
 	{#if member.organization_id && onMemberPage}
@@ -327,111 +380,17 @@
 	<div class="grid items-start gap-x-8 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 		<PageSection title={m.ms_fees()} class="xl:border-b-0">
 			{#snippet description()}{m.ms_fees_hint()}{/snippet}
-			{#if detail.periods.length === 0}
-				<Empty.Root class="rounded-lg border">
-					<Empty.Header>
-						<Empty.Description>{m.ms_no_fees()}</Empty.Description>
-					</Empty.Header>
-					{#if !ended}
-						<Empty.Content>
-							<Button size="sm" variant="outline" onclick={openFee}>{m.members_add_period()}</Button
-							>
-						</Empty.Content>
-					{/if}
-				</Empty.Root>
-			{:else}
-				<div class="overflow-x-auto rounded-lg border">
-					<Table.Root>
-						<Table.Header>
-							<Table.Row>
-								<Table.Head>{m.ms_col_period()}</Table.Head>
-								<Table.Head class="hidden sm:table-cell">{m.ms_col_paid_on()}</Table.Head>
-								<Table.Head class="text-right">{m.ms_col_amount()}</Table.Head>
-								<Table.Head class="hidden lg:table-cell">{m.ms_col_method()}</Table.Head>
-								<Table.Head class="hidden lg:table-cell">{m.ms_col_payment()}</Table.Head>
-								<Table.Head class="w-10"><span class="sr-only">{m.person_more()}</span></Table.Head>
-							</Table.Row>
-						</Table.Header>
-						<Table.Body>
-							{#each detail.periods as p (p.id)}
-								<Table.Row>
-									<Table.Cell class="tabular-nums"
-										>{date(p.starts_on)} – {date(p.ends_on)}</Table.Cell
-									>
-									<Table.Cell class="hidden tabular-nums sm:table-cell"
-										>{p.paid_on ? date(p.paid_on) : '—'}</Table.Cell
-									>
-									<Table.Cell class="text-right tabular-nums">
-										{#if p.paid_cents}{euros(p.paid_cents)}
-										{:else if p.amount_cents}<span class="text-muted-foreground"
-												>{euros(p.amount_cents)}</span
-											>
-										{:else}—{/if}
-									</Table.Cell>
-									<Table.Cell class="hidden lg:table-cell"
-										>{p.method ? methodName(p.method) : '—'}</Table.Cell
-									>
-									<Table.Cell class="hidden lg:table-cell">
-										{#if p.payment_id}
-											<!-- eslint-disable svelte/no-navigation-without-resolve -- la scheda viene da resolve(), più la sezione -->
-											<a
-												class="text-primary underline-offset-4 hover:underline"
-												href={`${memberPage}?sezione=pagamenti`}
-											>
-												{m.ms_see_payments()}
-											</a>
-										{:else if p.charge_id}
-											<Badge variant="outline">{m.ms_fee_unpaid()}</Badge>
-										{:else if p.source === 'import'}
-											<span class="text-muted-foreground">{m.ms_fee_imported()}</span>
-										{:else}
-											<span class="text-muted-foreground">{m.ms_fee_free()}</span>
-										{/if}
-									</Table.Cell>
-									<Table.Cell class="py-1">
-										<DropdownMenu.Root>
-											<DropdownMenu.Trigger>
-												{#snippet child({ props })}
-													<Button
-														{...props}
-														variant="ghost"
-														size="icon-sm"
-														aria-label={`${m.person_more()}: ${periodText(p)}`}
-													>
-														<EllipsisIcon />
-													</Button>
-												{/snippet}
-											</DropdownMenu.Trigger>
-											<DropdownMenu.Content align="end">
-												<DropdownMenu.Item
-													onSelect={() => {
-														editing = p;
-														range = { from: p.starts_on, to: p.ends_on };
-													}}
-												>
-													{m.edit()}
-												</DropdownMenu.Item>
-												<DropdownMenu.Item variant="destructive" onSelect={() => removePeriod(p)}>
-													{m.ms_delete()}
-												</DropdownMenu.Item>
-											</DropdownMenu.Content>
-										</DropdownMenu.Root>
-									</Table.Cell>
-								</Table.Row>
-							{/each}
-						</Table.Body>
-						<Table.Footer>
-							<Table.Row>
-								<Table.Cell>{m.ms_total_paid()}</Table.Cell>
-								<Table.Cell class="hidden sm:table-cell"></Table.Cell>
-								<Table.Cell class="text-right tabular-nums">{euros(totalPaid)}</Table.Cell>
-								<Table.Cell colspan={2} class="hidden lg:table-cell"></Table.Cell>
-								<Table.Cell></Table.Cell>
-							</Table.Row>
-						</Table.Footer>
-					</Table.Root>
-				</div>
-			{/if}
+			<DataTable
+				rows={detail.periods}
+				key={(p) => p.id}
+				name={periodText}
+				label={m.ms_fees()}
+				{columns}
+				{menu}
+				showTotals
+				totalLabel={m.ms_total_paid()}
+				empty={{ title: m.ms_no_fees(), action: ended ? undefined : addAction }}
+			/>
 		</PageSection>
 
 		<PageSection title={m.ms_timeline()}>

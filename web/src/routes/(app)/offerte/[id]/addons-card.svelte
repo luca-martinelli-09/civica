@@ -58,7 +58,7 @@
 {/snippet}
 
 <PageSection title={m.addons_title()}>
-	{#snippet description()}{addons.length ? m.addons_description() : m.addons_empty()}{/snippet}
+	{#snippet description()}{m.addons_description()}{/snippet}
 	{#snippet action()}
 		<Button
 			size="sm"
@@ -70,16 +70,15 @@
 			{m.addons_edit()}
 		</Button>
 	{/snippet}
-	{#if addons.length}
-		<DataTable
-			rows={addons}
-			key={(a) => a.offer_id}
-			name={(a) => a.name}
-			label={m.addons_title()}
-			{columns}
-			{menu}
-		/>
-	{/if}
+	<DataTable
+		rows={addons}
+		key={(a) => a.offer_id}
+		name={(a) => a.name}
+		label={m.addons_title()}
+		{columns}
+		{menu}
+		empty={{ title: m.addons_empty() }}
+	/>
 </PageSection>
 
 <FormDialog bind:open title={m.addons_title()} onsubmit={save}>

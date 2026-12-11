@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import FormLayout from '#lib/components/app/form-layout.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import AssignForm from './assign-form.svelte';
@@ -18,7 +18,7 @@
 
 <FormLayout
 	title={`${money(t.amount_cents)} · ${t.description}`}
-	description={`${new Date(t.booked_on).toLocaleDateString(getLocale())} · ${data.account.name}${t.counterparty ? ` · ${t.counterparty}` : ''}`}
+	description={`${date(t.booked_on)} · ${data.account.name}${t.counterparty ? ` · ${t.counterparty}` : ''}`}
 	crumbs={[{ label: m.bank_title(), href: back }]}
 >
 	{#if t.assigned}

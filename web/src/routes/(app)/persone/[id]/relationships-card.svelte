@@ -1,12 +1,13 @@
 <script lang="ts">
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import { invalidateAll } from '$app/navigation';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import CustomFieldInputs from '#lib/components/app/custom-field-inputs.svelte';
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -14,7 +15,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -74,7 +75,6 @@
 
 	const signers = $derived(guardians.filter((g) => !g.valid_to && g.can_sign));
 	const chosen = $derived(types.find((t) => t.id === form.type));
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 
 	async function add() {
 		error = null;
@@ -127,77 +127,82 @@
 		return api(`/person-relationships/${editing?.id}/custom`, { method: 'PUT', body: changed });
 	}
 
-	async function end(id: string) {
-		error = null;
-		try {
-			await api(`/person-relationships/${id}/end`, { method: 'POST' });
-			await invalidateAll();
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : m.error_internal();
-		}
-	}
+	// chiudere un rapporto si conferma
+	let confirmation = $state<Confirmation | null>(null);
+	type R = Schemas['PersonRelationship'];
+	const end = (r: R) =>
+		(confirmation = {
+			title: m.rel_end({ name: r.type_name }),
+			run: () => api(`/person-relationships/${r.id}/end`, { method: 'POST' })
+		});
+	const columns: Column<R>[] = [
+		{ label: m.rel_type(), cell: typeCell, primary: true },
+		{ label: m.staff_period(), cell: periodCell },
+		{ label: m.access_note(), cell: noteCell, from: 'lg', has: (r) => !!r.note }
+	];
 </script>
+
+{#snippet typeCell(r: R)}
+	<span class="flex flex-col gap-1">
+		<span class="font-medium">{r.type_name}</span>
+		{#if shown(r).length > 0 || r.guardian_consent_name}
+			<span class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+				{#each shown(r) as v (v.key)}
+					{#if v.flag}<Badge variant="outline">{v.text}</Badge>{:else}<span>{v.text}</span>{/if}
+				{/each}
+				{#if r.guardian_consent_name}
+					<span>{m.rel_authorized_by({ name: r.guardian_consent_name })}</span>
+				{/if}
+			</span>
+		{/if}
+	</span>
+{/snippet}
+{#snippet periodCell(r: R)}
+	{r.valid_to
+		? m.access_period({ from: date(r.valid_from), to: date(r.valid_to) })
+		: m.access_since({ from: date(r.valid_from) })}
+{/snippet}
+{#snippet noteCell(r: R)}{r.note ?? ''}{/snippet}
+{#snippet menu(r: R)}
+	{#if fields.length > 0 || r.active}
+		<RowMenu
+			name={r.type_name}
+			actions={[
+				...(fields.length > 0
+					? [{ label: m.rel_edit_fields({ name: r.type_name }), onselect: () => edit(r) }]
+					: []),
+				...(r.active ? [{ label: m.rel_end({ name: r.type_name }), onselect: () => end(r) }] : [])
+			]}
+		/>
+	{/if}
+{/snippet}
 
 <Card.Root>
 	<Card.Header>
 		<Card.Title><h2>{m.rel_title()}</h2></Card.Title>
-		{#if relationships.length === 0}<Card.Description>{m.rel_empty()}</Card.Description>{/if}
+		<Card.Action>
+			<Button size="sm" variant="outline" onclick={add}>
+				<PlusIcon data-icon="inline-start" />
+				{m.rel_add()}
+			</Button>
+		</Card.Action>
 	</Card.Header>
-	{#if relationships.length > 0 || error}
-		<Card.Content class="flex flex-col gap-3">
-			{#if error}<ErrorAlert message={error} />{/if}
-			<ul class="flex flex-col divide-y rounded-md border">
-				{#each relationships as r (r.id)}
-					<li class="flex items-center gap-3 px-3 py-2" class:opacity-60={!r.active}>
-						<div class="flex min-w-0 flex-1 flex-col gap-1">
-							<span class="font-medium">{r.type_name}</span>
-							<div class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-								{#each shown(r) as v (v.key)}
-									{#if v.flag}<Badge variant="outline">{v.text}</Badge>{:else}<span>{v.text} ·</span
-										>{/if}
-								{/each}
-								<span>
-									{r.valid_to
-										? m.access_period({ from: date(r.valid_from), to: date(r.valid_to) })
-										: m.access_since({ from: date(r.valid_from) })}
-								</span>
-								{#if r.guardian_consent_name}
-									<span>· {m.rel_authorized_by({ name: r.guardian_consent_name })}</span>
-								{/if}
-								{#if r.note}<span>· {r.note}</span>{/if}
-							</div>
-						</div>
-						{#if fields.length > 0}
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label={m.rel_edit_fields({ name: r.type_name })}
-								onclick={() => edit(r)}
-							>
-								<PencilIcon />
-							</Button>
-						{/if}
-						{#if r.active}
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label={m.rel_end({ name: r.type_name })}
-								onclick={() => end(r.id)}
-							>
-								<XIcon />
-							</Button>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		</Card.Content>
-	{/if}
-	<Card.Footer>
-		<Button variant="outline" onclick={add}>
-			<PlusIcon data-icon="inline-start" />
-			{m.rel_add()}
-		</Button>
-	</Card.Footer>
+	<Card.Content class="flex flex-col gap-3">
+		{#if error}<ErrorAlert message={error} />{/if}
+		{#if relationships.length === 0}
+			<EmptyState compact title={m.rel_empty()} />
+		{:else}
+			<DataTable
+				rows={relationships}
+				key={(r) => r.id}
+				name={(r) => r.type_name}
+				label={m.rel_title()}
+				muted={(r) => !r.active}
+				{columns}
+				{menu}
+			/>
+		{/if}
+	</Card.Content>
 </Card.Root>
 
 <FormDialog
@@ -259,3 +264,5 @@
 >
 	<CustomFieldInputs {fields} {lists} bind:form={custom} prefix="rel-cf" />
 </FormDialog>
+
+<ConfirmDialog bind:confirmation />

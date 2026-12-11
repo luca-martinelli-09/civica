@@ -10,7 +10,9 @@
 </script>
 
 <script lang="ts">
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import CustomFieldInputs from '#lib/components/app/custom-field-inputs.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
 
@@ -31,6 +33,7 @@
 
 	let groups = $state<Schemas['FieldGroup'][]>([]);
 	let lists = $state<Schemas['OptionList'][]>([]);
+	let error = $state<string | null>(null);
 	const visible = (f: Schemas['FieldDef']) =>
 		f.active && (hidden ? !hidden.includes(f.key) : f.privacy_class === 'common');
 	$effect(() => {
@@ -42,11 +45,16 @@
 				groups = g.filter((x) => x.fields.some(visible));
 				lists = l;
 			})
-			// senza il permesso di leggerli il modulo resta senza campi personalizzati
-			.catch(() => (groups = []));
+			.catch((e) => {
+				groups = [];
+				// senza il permesso di leggerli (403) il modulo resta senza campi personalizzati
+				if (!(e instanceof ApiError && e.status === 403))
+					error = e instanceof ApiError ? e.message : m.error_internal();
+			});
 	});
 </script>
 
+{#if error}<ErrorAlert message={error} />{/if}
 {#each groups as g (g.id)}
 	<FormSection title={g.name} columns={1}>
 		<CustomFieldInputs fields={g.fields.filter(visible)} {lists} bind:form prefix="cf-{g.code}" />

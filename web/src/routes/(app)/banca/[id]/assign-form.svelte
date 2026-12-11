@@ -8,7 +8,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
@@ -81,7 +81,6 @@
 			);
 	});
 
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 	const installments = $derived(
 		charges
 			.filter((c) => !c.cancelled)

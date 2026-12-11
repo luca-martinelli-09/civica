@@ -5,8 +5,10 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
+	import PageSection from '#lib/components/app/page-section.svelte';
+	import { date } from '#lib/format.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
@@ -23,7 +25,7 @@
 		status: string | null;
 		pdf: string;
 	};
-	let docs = $state<Doc[]>([]);
+	let docs = $state<Doc[] | null>(null);
 	let error = $state<string | null>(null);
 
 	const estimateStatus: Record<string, () => string> = {
@@ -32,7 +34,14 @@
 		rejected: m.estimate_rejected,
 		invoiced: m.estimate_invoiced
 	};
-	const date = (iso: string) => new Date(`${iso}T00:00`).toLocaleDateString(getLocale());
+	const docName = (d: Doc) =>
+		`${d.kind === 'invoice' ? m.docs_history_invoice() : m.docs_history_estimate()} ${d.number}`;
+	const columns: Column<Doc>[] = [
+		{ label: m.docs_history_kind(), cell: nameCell, primary: true },
+		{ label: m.pay_col_date(), cell: dateCell },
+		{ label: m.pay_col_amount(), cell: amountCell, right: true, end: true },
+		{ label: m.pay_col_status(), cell: statusCell }
+	];
 
 	async function load() {
 		error = null;
@@ -71,58 +80,40 @@
 	});
 </script>
 
-<section class="flex flex-col gap-2" aria-labelledby="docs-history-title">
-	<h2 id="docs-history-title" class="text-lg font-semibold">{m.docs_history_title()}</h2>
-	<p class="text-sm text-muted-foreground">{m.docs_history_description()}</p>
+{#snippet nameCell(d: Doc)}<span class="font-medium">{docName(d)}</span>{/snippet}
+{#snippet dateCell(d: Doc)}{date(d.issued_on)}{/snippet}
+{#snippet amountCell(d: Doc)}{money(d.total_cents)}{/snippet}
+{#snippet statusCell(d: Doc)}
+	<Badge variant="outline">
+		{d.status ? (estimateStatus[d.status]?.() ?? d.status) : m.docs_history_issued()}
+	</Badge>
+{/snippet}
+{#snippet menu(d: Doc)}
+	<Button
+		variant="ghost"
+		size="icon-sm"
+		href={d.pdf}
+		target="_blank"
+		aria-label={m.docs_history_open_pdf({ number: d.number })}
+	>
+		<FileTextIcon />
+	</Button>
+{/snippet}
+
+<PageSection title={m.docs_history_title()}>
+	{#snippet description()}{m.docs_history_description()}{/snippet}
 	{#if error}<ErrorAlert message={error} />{/if}
-	{#if docs.length === 0}
-		<p class="text-sm text-muted-foreground">{m.docs_history_empty()}</p>
+	{#if docs === null}
+		{#if !error}<Skeleton class="h-24 w-full rounded-xl" />{/if}
 	{:else}
-		<div class="overflow-hidden rounded-xl border bg-card">
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head>{m.docs_history_kind()}</Table.Head>
-						<Table.Head class="hidden sm:table-cell">{m.pay_col_date()}</Table.Head>
-						<Table.Head class="text-right">{m.pay_col_amount()}</Table.Head>
-						<Table.Head class="hidden sm:table-cell">{m.pay_col_status()}</Table.Head>
-						<Table.Head class="w-10"><span class="sr-only">PDF</span></Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each docs as d (d.id)}
-						<Table.Row>
-							<Table.Cell class="whitespace-normal">
-								<span class="font-medium">
-									{d.kind === 'invoice' ? m.docs_history_invoice() : m.docs_history_estimate()}
-									{d.number}
-								</span>
-								<span class="block text-xs text-muted-foreground sm:hidden"
-									>{date(d.issued_on)}</span
-								>
-							</Table.Cell>
-							<Table.Cell class="hidden tabular-nums sm:table-cell">{date(d.issued_on)}</Table.Cell>
-							<Table.Cell class="text-right tabular-nums">{money(d.total_cents)}</Table.Cell>
-							<Table.Cell class="hidden sm:table-cell">
-								<Badge variant="outline">
-									{d.status ? (estimateStatus[d.status]?.() ?? d.status) : m.docs_history_issued()}
-								</Badge>
-							</Table.Cell>
-							<Table.Cell>
-								<Button
-									variant="ghost"
-									size="icon-sm"
-									href={d.pdf}
-									target="_blank"
-									aria-label={m.docs_history_open_pdf({ number: d.number })}
-								>
-									<FileTextIcon />
-								</Button>
-							</Table.Cell>
-						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
-		</div>
+		<DataTable
+			rows={docs}
+			key={(d) => d.id}
+			name={docName}
+			label={m.docs_history_title()}
+			{columns}
+			{menu}
+			empty={{ title: m.docs_history_empty() }}
+		/>
 	{/if}
-</section>
+</PageSection>

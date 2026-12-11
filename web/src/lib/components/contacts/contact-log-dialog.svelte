@@ -4,6 +4,7 @@
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -92,6 +93,7 @@
 	{cancelLabel}
 	onsubmit={save}
 >
+	{#if loadError}<ErrorAlert message={loadError} />{/if}
 	<Field.FieldGroup>
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>

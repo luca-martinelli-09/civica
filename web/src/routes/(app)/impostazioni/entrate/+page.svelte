@@ -7,7 +7,7 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -50,7 +50,18 @@
 		{ label: m.org_name(), cell: nameCell, primary: true },
 		{ label: m.revenue_nature(), cell: natureCell }
 	];
+
+	type N = Schemas['RevenueNature'];
+	const natureColumns: Column<N>[] = [
+		{ label: m.org_name(), cell: natureNameCell, primary: true },
+		{ label: m.revenue_treatment(), cell: treatmentCell, end: true }
+	];
 </script>
+
+{#snippet natureNameCell(n: N)}{n.name}{/snippet}
+{#snippet treatmentCell(n: N)}
+	<Badge variant="outline">{treatmentLabel[n.treatment]?.() ?? n.treatment}</Badge>
+{/snippet}
 
 {#snippet nameCell(c: C)}<span class="font-medium">{c.name}</span>{/snippet}
 {#snippet natureCell(c: C)}{nature(c.revenue_nature_code)?.name ?? c.revenue_nature_code}{/snippet}
@@ -68,47 +79,32 @@
 </PageHeader>
 
 <div class="grid gap-4 lg:grid-cols-2">
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.revenue_categories()}</h2></Card.Title>
-			{#if data.categories.length === 0}
-				<Card.Description>{m.revenue_empty()}</Card.Description>
-			{/if}
-		</Card.Header>
-		{#if data.categories.length > 0}
-			<Card.Content>
-				<DataTable
-					rows={data.categories}
-					key={(c) => c.code}
-					name={(c) => c.name}
-					label={m.revenue_categories()}
-					{columns}
-					{menu}
-					muted={(c) => !c.active}
-				/>
-			</Card.Content>
-		{/if}
-	</Card.Root>
+	<PageSection title={m.revenue_categories()}>
+		<DataTable
+			rows={data.categories}
+			key={(c) => c.code}
+			name={(c) => c.name}
+			label={m.revenue_categories()}
+			{columns}
+			{menu}
+			muted={(c) => !c.active}
+			empty={{ title: m.revenue_empty() }}
+		/>
+	</PageSection>
 
 	<PlansCard plans={data.plans} />
 	<RulesCard rules={data.rules} catalog={data.catalog} />
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>{m.revenue_natures()}</h2></Card.Title>
-			<Card.Description>{m.revenue_natures_description()}</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			<ul class="flex flex-col gap-2 text-sm">
-				{#each data.natures as n (n.code)}
-					<li class="flex items-center justify-between gap-3">
-						<span>{n.name}</span>
-						<Badge variant="outline">{treatmentLabel[n.treatment]?.() ?? n.treatment}</Badge>
-					</li>
-				{/each}
-			</ul>
-		</Card.Content>
-	</Card.Root>
+	<PageSection title={m.revenue_natures()}>
+		{#snippet description()}{m.revenue_natures_description()}{/snippet}
+		<DataTable
+			rows={data.natures}
+			key={(n) => n.code}
+			name={(n) => n.name}
+			label={m.revenue_natures()}
+			columns={natureColumns}
+		/>
+	</PageSection>
 </div>
 
 <FormDialog bind:open title={editing ? form.name : m.revenue_new()} onsubmit={save}>

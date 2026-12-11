@@ -10,19 +10,18 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
+	import SwitchField from '#lib/components/app/switch-field.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 	const late = $derived(data.due.filter((d) => d.days_late > 0));
 	const total = $derived(late.reduce((s, d) => s + d.left_cents, 0));
 
@@ -170,36 +169,33 @@
 	onclear={clearFilters}
 />
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title><h2>{m.due_policy()}</h2></Card.Title>
-		<Card.Description>
-			{#if data.policy}
-				{m.due_policy_summary({
-					reminders: list(policy.reminders?.map((r) => r.days_before)) || '—',
-					notices: list(policy.notices?.map((n) => n.days_after)) || '—'
-				})}
-				{#if policy.escalate_after_days}
-					{m.due_policy_escalate({ days: policy.escalate_after_days })}
-				{/if}
-				{#if policy.late_fee}
-					{m.due_policy_late_fee({
-						amount:
-							policy.late_fee.percent != null
-								? `${policy.late_fee.percent}%`
-								: money(policy.late_fee.amount_cents ?? 0),
-						days: policy.late_fee.after_days
-					})}
-				{/if}
-			{:else}
-				{m.due_policy_none()}
+<PageSection title={m.due_policy()}>
+	{#snippet description()}
+		{#if data.policy}
+			{m.due_policy_summary({
+				reminders: list(policy.reminders?.map((r) => r.days_before)) || '—',
+				notices: list(policy.notices?.map((n) => n.days_after)) || '—'
+			})}
+			{#if policy.escalate_after_days}
+				{m.due_policy_escalate({ days: policy.escalate_after_days })}
 			{/if}
-		</Card.Description>
-	</Card.Header>
-	<Card.Footer>
+			{#if policy.late_fee}
+				{m.due_policy_late_fee({
+					amount:
+						policy.late_fee.percent != null
+							? `${policy.late_fee.percent}%`
+							: money(policy.late_fee.amount_cents ?? 0),
+					days: policy.late_fee.after_days
+				})}
+			{/if}
+		{:else}
+			{m.due_policy_none()}
+		{/if}
+	{/snippet}
+	{#snippet action()}
 		<Button variant="outline" onclick={edit} disabled={!data.entity}>{m.due_policy_edit()}</Button>
-	</Card.Footer>
-</Card.Root>
+	{/snippet}
+</PageSection>
 
 <FormDialog bind:open title={m.due_policy()} onsubmit={save}>
 	<Field.FieldGroup>
@@ -213,10 +209,7 @@
 			<Input id="policy-notices" placeholder="7, 30" bind:value={form.notices} />
 			<Field.FieldDescription>{m.due_notices_hint()}</Field.FieldDescription>
 		</Field.Field>
-		<Field.Field orientation="horizontal">
-			<Switch id="policy-advanced" bind:checked={advanced} />
-			<Field.FieldLabel for="policy-advanced">{m.due_advanced()}</Field.FieldLabel>
-		</Field.Field>
+		<SwitchField id="policy-advanced" label={m.due_advanced()} bind:checked={advanced} />
 		<Field.Field hidden={!advanced}>
 			<Field.FieldLabel for="policy-escalate">{m.due_escalate()}</Field.FieldLabel>
 			<Input id="policy-escalate" type="number" min="1" bind:value={form.escalate} />
