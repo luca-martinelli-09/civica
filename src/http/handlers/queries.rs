@@ -23,6 +23,8 @@ pub struct QueryField {
     pub name: String,
     pub label: String,
     pub kind: Kind,
+    /// I codici ammessi, se il campo ha un elenco chiuso.
+    pub values: Vec<String>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -70,6 +72,7 @@ pub async fn catalog(current: CurrentAccount) -> laravel::Result<Json<Vec<QueryE
                         name: f.name.into(),
                         label: f.label.into(),
                         kind: f.kind,
+                        values: f.values.iter().map(|v| (*v).into()).collect(),
                     })
                     .collect(),
                 navs: e

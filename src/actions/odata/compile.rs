@@ -431,7 +431,7 @@ pub fn compile(q: &Query, limit: u32) -> Result<Compiled, AppError> {
     };
     ctx.uses(root);
     let (mut cols, mut headers, mut kinds) = (vec![], vec![], vec![]);
-    let select: Vec<Vec<String>> = if q.select.is_empty() && q.compute.is_empty() {
+    let select: Vec<Vec<String>> = if q.select.is_empty() {
         root.fields
             .iter()
             .map(|f| vec![f.name.to_owned()])

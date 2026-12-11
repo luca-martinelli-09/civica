@@ -46976,19 +46976,37 @@
         "required": [
           "name",
           "label",
-          "kind"
+          "kind",
+          "values"
         ],
         "properties": {
           "kind": {
-            "$ref": "#/components/schemas/Kind"
+            "$ref": "#/components/schemas/QueryKind"
           },
           "label": {
             "type": "string"
           },
           "name": {
             "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "I codici ammessi, se il campo ha un elenco chiuso."
           }
         }
+      },
+      "QueryKind": {
+        "type": "string",
+        "enum": [
+          "text",
+          "number",
+          "money",
+          "date",
+          "bool"
+        ]
       },
       "QueryNav": {
         "type": "object",

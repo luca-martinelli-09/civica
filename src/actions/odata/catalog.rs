@@ -8,6 +8,7 @@ use crate::permissions::{PAYMENT_RECORD, PERSON_READ};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = QueryKind)]
 pub enum Kind {
     Text,
     Number,
@@ -22,6 +23,8 @@ pub struct Field {
     pub label: &'static str,
     pub kind: Kind,
     pub sql: &'static str,
+    /// I codici ammessi, per i campi che hanno un elenco chiuso.
+    pub values: &'static [&'static str],
 }
 
 pub struct Nav {
@@ -52,6 +55,23 @@ const fn f(name: &'static str, label: &'static str, kind: Kind, sql: &'static st
         label,
         kind,
         sql,
+        values: &[],
+    }
+}
+
+/// Un campo di testo con un elenco chiuso di codici.
+const fn codes(
+    name: &'static str,
+    label: &'static str,
+    sql: &'static str,
+    values: &'static [&'static str],
+) -> Field {
+    Field {
+        name,
+        label,
+        kind: Text,
+        sql,
+        values,
     }
 }
 
@@ -258,8 +278,29 @@ pub const ENTITIES: &[Entity] = &[
         keep: "true",
         permission: PERSON_READ,
         fields: &[
-            f("status", "Stato", Text, "{t}.status"),
-            f("channel", "Canale", Text, "{t}.channel"),
+            codes(
+                "status",
+                "Stato",
+                "{t}.status",
+                &[
+                    "pending_payment",
+                    "pending_approval",
+                    "pending_signature",
+                    "waitlisted",
+                    "active",
+                    "trial",
+                    "suspended",
+                    "withdrawn",
+                    "transferred",
+                    "rejected",
+                ],
+            ),
+            codes(
+                "channel",
+                "Canale",
+                "{t}.channel",
+                &["online", "desk", "import"],
+            ),
             f(
                 "participantCategory",
                 "Categoria",
@@ -311,7 +352,12 @@ pub const ENTITIES: &[Entity] = &[
             f("amount", "Importo", Money, "({t}.amount_cents / 100.0)"),
             f("paid", "Pagato", Money, "({t}.paid_cents / 100.0)"),
             f("open", "Da pagare", Money, "({t}.open_cents / 100.0)"),
-            f("status", "Stato", Text, "{t}.status"),
+            codes(
+                "status",
+                "Stato",
+                "{t}.status",
+                &["open", "overdue", "paid"],
+            ),
         ],
         navs: &[
             one("person", "Persona", "persons", "{c}.id = {t}.person_id"),
@@ -330,8 +376,28 @@ pub const ENTITIES: &[Entity] = &[
             f("receivedOn", "Data", Date, "{t}.received_on"),
             f("amount", "Importo", Money, "({t}.amount_cents / 100.0)"),
             f("fee", "Commissioni", Money, "({t}.fee_cents / 100.0)"),
-            f("method", "Metodo", Text, "{t}.method"),
-            f("status", "Stato", Text, "{t}.status"),
+            codes(
+                "method",
+                "Metodo",
+                "{t}.method",
+                &[
+                    "card",
+                    "sepa_debit",
+                    "bank_transfer",
+                    "cash",
+                    "pos",
+                    "check",
+                    "voucher",
+                    "credit",
+                    "other",
+                ],
+            ),
+            codes(
+                "status",
+                "Stato",
+                "{t}.status",
+                &["pending", "succeeded", "failed", "cancelled"],
+            ),
             f("provider", "Provider", Text, "{t}.provider"),
             f("note", "Nota", Text, "{t}.note"),
         ],

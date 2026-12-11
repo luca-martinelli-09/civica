@@ -970,3 +970,17 @@ Progetto in `docs/superpowers/specs/2026-12-10-anagrafica-unica-design.md`, sche
   servono.
 - **Dati d'esempio**: i codici fiscali degli enti d'esempio hanno ora la cifra di controllo
   giusta (prima il salvataggio dell'ente dava `legal_entity.tax_code_invalid`).
+
+## Esportazioni con richieste OData (11/12/2026)
+
+- Linguaggio: un sottoinsieme di OData v4 con nomi in inglese (`persons?$select=lastName,firstName&$filter=age lt 18 and enrollments/any(x: x/status eq 'active')&$compute=installments/$filter(status eq 'overdue')/aggregate(open with sum) as Scaduto`).
+  Lo usano la pagina `/esportazioni/personalizzata` (costruttore visuale ↔ testo), i modelli salvati
+  (`dataset = "query"`, `filters.q`) e il connettore MCP (via `GET /queries/preview` e `/queries/file`).
+- `src/actions/odata/`: `parse` (lettura), `catalog` (insiemi, campi, collegamenti, permessi, codici
+  ammessi), `compile` (SQL: collegamenti uno-a-uno come `left join`, uno-a-molti come sottoquery
+  correlate, valori sempre parametri), `mod` (esecuzione nella RLS dell'account, `statement_timeout` 20 s,
+  massimo 50 000 righe). Niente SQL libero, niente dati sanitari.
+- Permessi: ogni insieme toccato chiede il suo (`person.read`, `payment.record` per rate, incassi,
+  addebiti). I modelli salvati e gli invii programmati girano come l'autore e ricontrollano i suoi
+  permessi a ogni esecuzione (prima un modello su una lista girava senza controllo).
+- Il tipo dei campi nel contratto si chiama `QueryKind`, per non scontrarsi con `Kind` delle condizioni.

@@ -14505,10 +14505,14 @@ export interface components {
             root: boolean;
         };
         QueryField: {
-            kind: components["schemas"]["Kind"];
+            kind: components["schemas"]["QueryKind"];
             label: string;
             name: string;
+            /** @description I codici ammessi, se il campo ha un elenco chiuso. */
+            values: string[];
         };
+        /** @enum {string} */
+        QueryKind: "text" | "number" | "money" | "date" | "bool";
         QueryNav: {
             label: string;
             /** @description Più righe: si usa con `any`/`all`, `$count`, `aggregate`. */
