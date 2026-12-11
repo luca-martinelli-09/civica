@@ -1,10 +1,10 @@
--- Porta un database costruito dalle migrazioni prima dei campi personalizzati «per persone e
--- organizzazioni» allo schema del branch, tenendo i dati: `custom_field_group.entity` ammette
--- anche `party` (il gruppo vale per entrambe).
+-- Lo stesso cambio della migrazione 0016_campi_per_entrambe, per allineare a mano un database
+-- senza farla girare (di norma basta `migrate`). `custom_field_group.entity` ammette anche
+-- `party`: il gruppo vale per persone e organizzazioni.
 --
 -- Come si usa (solo con l'ok dell'utente, dopo un backup):
 --   psql postgres://app_owner:…@127.0.0.1:5434/<database> -v ON_ERROR_STOP=1 -f ops/dev-db-party-fields.sql
--- Gira come `app_owner`, in una sola transazione; si può rilanciare.
+-- Gira come `app_owner`, in una sola transazione; si può rilanciare, anche prima o dopo la migrazione.
 
 \set ON_ERROR_STOP on
 set client_min_messages = warning;

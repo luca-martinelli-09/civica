@@ -733,7 +733,7 @@ end $$;"#,
             ente(table, "custom_field_group");
             table.uuid("id").default(db::raw!("uuidv7()"));
             table.text("code");
-            // `party` = persone e organizzazioni insieme
+            // per ora le persone; le altre entità con `custom` arrivano con le loro fasi
             table.text("entity").default("person");
             table.jsonb("name_i18n");
             table.integer("sort").default(0);
@@ -747,7 +747,7 @@ end $$;"#,
             table.check("custom_field_group_code_check", codice());
             table.check(
                 "custom_field_group_entity_check",
-                db::raw!("entity in ('person', 'organization', 'party', 'relationship', 'asset')"),
+                db::raw!("entity in ('person', 'organization', 'relationship', 'asset')"),
             );
             table.check(
                 "custom_field_group_name_i18n_check",
