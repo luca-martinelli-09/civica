@@ -43,16 +43,33 @@ fn empty() -> Value {
     json!({})
 }
 
-fn check(t: &ExportTemplateInput) -> Result<Vec<String>, AppError> {
-    crate::actions::lists::info(&t.dataset)?;
+/// Destinatari puliti e colonne del modello. Chi lo salva deve poter vedere i dati che contiene:
+/// l'elenco col suo permesso, la richiesta (`dataset` = `query`, `filters` = `{"q": …}`) con i
+/// permessi degli insiemi che tocca; le colonne di una richiesta sono le sue.
+async fn check(
+    t: &ExportTemplateInput,
+    current: &CurrentAccount,
+) -> Result<(Vec<String>, Vec<String>), AppError> {
+    let columns = if t.dataset == "query" {
+        let text = crate::actions::exports::query_text(&t.filters)?;
+        crate::actions::odata::check(text, current.id).await?.1
+    } else {
+        current
+            .require(crate::actions::lists::info(&t.dataset)?.permission)
+            .await?;
+        if serde_json::from_value::<ListParams>(t.filters.clone()).is_err() {
+            return Err(invalid("filtri"));
+        }
+        t.columns.clone()
+    };
     if t.name.trim().is_empty()
-        || t.columns.is_empty()
-        || t.columns.iter().any(|c| c.contains('|'))
+        || columns.is_empty()
+        || columns.iter().any(|c| c.contains('|'))
         || !["xlsx", "csv"].contains(&t.format.as_str())
     {
         return Err(invalid("nome, colonne e formato"));
     }
-    if !t.filters.is_object() || serde_json::from_value::<ListParams>(t.filters.clone()).is_err() {
+    if !t.filters.is_object() {
         return Err(invalid("filtri"));
     }
     let recipients: Vec<String> = t
@@ -69,7 +86,7 @@ fn check(t: &ExportTemplateInput) -> Result<Vec<String>, AppError> {
         Some(_) if recipients.is_empty() => {
             Err(invalid("l'invio programmato vuole un destinatario"))
         }
-        _ => Ok(recipients),
+        _ => Ok((recipients, columns)),
     }
 }
 
@@ -82,9 +99,9 @@ pub async fn store(
     headers: HeaderMap,
     Valid(t): Valid<ExportTemplateInput>,
 ) -> laravel::Result<Created<Saved>> {
-    let recipients = check(&t)?;
-    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     current.authorize(ExportPolicy::manage, ()).await?;
+    let (recipients, columns) = check(&t, &current).await?;
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     // SQL: colonne e destinatari sono array jsonb
     let id = crate::sql::query(
         "insert into export_template (name, dataset, columns, filters, format, schedule_day, recipients, origin, created_by_account_id)
@@ -92,7 +109,7 @@ pub async fn store(
     )
     .bind(t.name.trim())
     .bind(&t.dataset)
-    .bind(serde_json::json!(t.columns))
+    .bind(serde_json::json!(columns))
     .bind(&t.filters)
     .bind(&t.format)
     .bind(t.schedule_day)
@@ -114,9 +131,9 @@ pub async fn update(
     Params(id): Params<Uuid>,
     Valid(t): Valid<ExportTemplateInput>,
 ) -> laravel::Result<NoContent> {
-    let recipients = check(&t)?;
-    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     current.authorize(ExportPolicy::manage, ()).await?;
+    let (recipients, columns) = check(&t, &current).await?;
+    let origin = crate::tenancy::origin(&headers, state.secure_cookies);
     // SQL: colonne e destinatari sono array jsonb
     let done = crate::sql::query(
         "update export_template set name = $2, dataset = $3, columns = $4, filters = $5, format = $6,
@@ -126,7 +143,7 @@ pub async fn update(
     .bind(id)
     .bind(t.name.trim())
     .bind(&t.dataset)
-    .bind(serde_json::json!(t.columns))
+    .bind(serde_json::json!(columns))
     .bind(&t.filters)
     .bind(&t.format)
     .bind(t.schedule_day)
@@ -147,7 +164,7 @@ pub async fn download(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Response> {
     current.authorize(ExportPolicy::manage, ()).await?;
-    let (name, kind, data, _) = build(id).await?;
+    let (name, kind, data, _) = build(id, current.id).await?;
     db::table("audit_log")
         .insert(values! {
             account_id: current.id,

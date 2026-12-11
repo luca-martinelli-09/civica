@@ -58,17 +58,17 @@ use crate::http::handlers::{
     project_images, project_tasks, projects, public_access_recoveries, public_bookable_spaces,
     public_booking_payments, public_booking_slots, public_bookings, public_cards, public_checkin,
     public_documents, public_exports, public_offers, public_space_slots, public_transparency,
-    public_unsubscribes, public_widget_origins, public_widgets, recovery_grants, relation_types,
-    relationship_types, resolved_terms, revenue_categories, revenue_natures, role_assignments,
-    roles, safeguarding, safeguarding_channels, safeguarding_officers, safeguarding_reports,
-    search, seasons, section_revenue, sessions, signups, site, space_booking_settings,
-    space_bookings, space_checkin_lists, space_closures, space_occupations, space_slots, spaces,
-    sso_dev, sso_logins, sso_providers, staff_hours, staff_roles, staff_thresholds,
-    standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks, structure,
-    support_accesses, tags, task_files, task_statuses, tax_codes, tax_rules, tax_summaries,
-    teaching, template_texts, tenant_exports, tenant_language, tenant_modules, terms, timeline,
-    tls_ask, trashed_persons, two_factor, two_factor_recovery_codes, unit_types, units,
-    volunteer_coverage, webhooks, widget_origins, widgets,
+    public_unsubscribes, public_widget_origins, public_widgets, queries, recovery_grants,
+    relation_types, relationship_types, resolved_terms, revenue_categories, revenue_natures,
+    role_assignments, roles, safeguarding, safeguarding_channels, safeguarding_officers,
+    safeguarding_reports, search, seasons, section_revenue, sessions, signups, site,
+    space_booking_settings, space_bookings, space_checkin_lists, space_closures, space_occupations,
+    space_slots, spaces, sso_dev, sso_logins, sso_providers, staff_hours, staff_roles,
+    staff_thresholds, standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks,
+    structure, support_accesses, tags, task_files, task_statuses, tax_codes, tax_rules,
+    tax_summaries, teaching, template_texts, tenant_exports, tenant_language, tenant_modules,
+    terms, timeline, tls_ask, trashed_persons, two_factor, two_factor_recovery_codes, unit_types,
+    units, volunteer_coverage, webhooks, widget_origins, widgets,
 };
 use crate::*;
 
@@ -181,6 +181,9 @@ fn ledger_routes() -> Api {
         .routes(routes!(lists::index))
         .routes(routes!(lists::preview))
         .routes(routes!(lists::export))
+        .routes(routes!(queries::catalog))
+        .routes(routes!(queries::preview))
+        .routes(routes!(queries::export))
         .routes(routes!(exports::index))
         .routes(routes!(export_templates::store))
         .routes(routes!(export_templates::update))

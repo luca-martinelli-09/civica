@@ -26039,6 +26039,159 @@
         }
       }
     },
+    "/queries/catalog": {
+      "get": {
+        "tags": [
+          "exports"
+        ],
+        "summary": "Gli insiemi che l'account può esportare, con campi e collegamenti (solo verso insiemi permessi).",
+        "operationId": "queries.catalog",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QueryEntity"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/queries/file": {
+      "get": {
+        "tags": [
+          "exports"
+        ],
+        "summary": "La richiesta come file. Permessi degli insiemi toccati; resta nel registro delle attività.",
+        "operationId": "queries.export",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "La richiesta OData, es. `persons?$select=lastName,firstName&$filter=age lt 18`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rows",
+            "in": "query",
+            "description": "Righe dell'anteprima (predefinito 50, al massimo 1000).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`xlsx` (predefinito), `csv` o `pdf`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "400": {
+            "description": "`export.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/queries/preview": {
+      "get": {
+        "tags": [
+          "exports"
+        ],
+        "summary": "Esegue una richiesta e ne mostra le prime righe. Permessi degli insiemi toccati.",
+        "operationId": "queries.preview",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "La richiesta OData, es. `persons?$select=lastName,firstName&$filter=age lt 18`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rows",
+            "in": "query",
+            "description": "Righe dell'anteprima (predefinito 50, al massimo 1000).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`export.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/relation-types": {
       "get": {
         "tags": [
@@ -46728,6 +46881,172 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "Query": {
+        "type": "object",
+        "description": "Una richiesta letta, già controllata nella forma ma non ancora nei campi.",
+        "required": [
+          "entity",
+          "select",
+          "compute",
+          "orderby"
+        ],
+        "properties": {
+          "compute": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Colonne calcolate, con il loro nome."
+          },
+          "entity": {
+            "type": "string",
+            "description": "Insieme di partenza (`persons`, `enrollments`…)."
+          },
+          "filter": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "orderby": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "select": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Percorsi delle colonne (`lastName`, `offer/section/name`)."
+          },
+          "top": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "QueryEntity": {
+        "type": "object",
+        "required": [
+          "name",
+          "label",
+          "root",
+          "fields",
+          "navs"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryField"
+            }
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "navs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryNav"
+            }
+          },
+          "root": {
+            "type": "boolean",
+            "description": "Si può usare come insieme di partenza."
+          }
+        }
+      },
+      "QueryField": {
+        "type": "object",
+        "required": [
+          "name",
+          "label",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "QueryNav": {
+        "type": "object",
+        "required": [
+          "name",
+          "label",
+          "target",
+          "many"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "many": {
+            "type": "boolean",
+            "description": "Più righe: si usa con `any`/`all`, `$count`, `aggregate`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "description": "Insieme collegato."
+          }
+        }
+      },
+      "QueryPreview": {
+        "type": "object",
+        "required": [
+          "query",
+          "headers",
+          "rows",
+          "total"
+        ],
+        "properties": {
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "query": {
+            "$ref": "#/components/schemas/Query",
+            "description": "La richiesta letta, per il costruttore."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "Quante righe ha il file.",
+            "minimum": 0
           }
         }
       },

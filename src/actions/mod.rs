@@ -40,6 +40,7 @@ pub mod media;
 pub mod memberships;
 pub mod notifications;
 pub mod oauth;
+pub mod odata;
 pub mod offer_types;
 pub mod offers;
 pub mod parties;

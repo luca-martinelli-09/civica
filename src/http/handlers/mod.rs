@@ -258,6 +258,7 @@ pub mod public_transparency;
 pub mod public_unsubscribes;
 pub mod public_widget_origins;
 pub mod public_widgets;
+pub mod queries;
 pub mod recovery_grants;
 pub mod relation_types;
 pub mod relationship_types;
