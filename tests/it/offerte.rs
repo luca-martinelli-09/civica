@@ -3963,6 +3963,17 @@ async fn fattura_elettronica_in_xml(app: laravel::Application) {
         "{}",
         earlier.body
     );
+    // il numero preso prima del controllo sulla data torna libero: la fattura rifiutata non lascia buchi
+    let next = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/invoices",
+        Some(json!({"legal_entity_id": entity,
+        "party_id": bar, "issued_on": "2026-11-02", "lines": lines})),
+    )
+    .await);
+    assert_eq!(next["number"], "2026/0002");
 
     let xml = send(
         &ctx.app,

@@ -363,6 +363,14 @@ pub(crate) async fn issue(id: Option<Uuid>, i: InvoiceInput) -> Result<Invoice, 
     let today = crate::tenancy::today().await?;
     let issued_on = i.issued_on.map(to_naive).unwrap_or(today);
     let year = issued_on.year() as i16;
+    // SQL: il numero successivo della serie da `next_document_number`, un upsert atomico; preso
+    // prima del controllo sulla data, così la riga della serie fa da lucchetto e due emissioni
+    // insieme non danno numeri fuori dall'ordine delle date (un errore annulla tutto)
+    let number: i32 = crate::sql::query("select next_document_number($1, 'invoice', '', $2)")
+        .bind(i.legal_entity_id)
+        .bind(year)
+        .scalar_one()
+        .await?;
     // la numerazione delle fatture segue le date: niente date future né prima dell'ultima fattura
     let last: Option<NaiveDate> = models::FiscalDocument::query()
         .filter(models::FiscalDocument::legal_entity_id.eq(i.legal_entity_id))
@@ -376,12 +384,6 @@ pub(crate) async fn issue(id: Option<Uuid>, i: InvoiceInput) -> Result<Invoice, 
             "data della fattura: non nel futuro né prima dell'ultima fattura emessa",
         ));
     }
-    // SQL: il numero successivo della serie da `next_document_number`, un upsert atomico
-    let number: i32 = crate::sql::query("select next_document_number($1, 'invoice', '', $2)")
-        .bind(i.legal_entity_id)
-        .bind(year)
-        .scalar_one()
-        .await?;
     let shown = format!("{year}/{number:04}");
     let total = total(&i.lines);
     // bollo sulle operazioni senza IVA, con la regola dell'entità
