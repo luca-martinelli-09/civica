@@ -15,6 +15,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { longDate as day } from '#lib/format.js';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -138,7 +139,7 @@
 							<Badge variant="secondary" class="mt-2">{m.safeguarding_public()}</Badge>
 						{/if}
 					{:else}
-						<p class="text-muted-foreground">{m.safeguarding_no_officer()}</p>
+						<EmptyState compact title={m.safeguarding_no_officer()} />
 					{/if}
 				</Card.Content>
 			</Card.Root>
@@ -164,7 +165,7 @@
 								: m.safeguarding_no_renew()}
 						</p>
 					{:else}
-						<p class="text-muted-foreground">{m.safeguarding_no_code()}</p>
+						<EmptyState compact title={m.safeguarding_no_code()} />
 					{/if}
 				</Card.Content>
 			</Card.Root>
