@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { api, UserError, type Schemas } from '#lib/api.js';
+	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormPage from '#lib/components/app/form-page.svelte';
 	import FormSection from '#lib/components/app/form-section.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
@@ -59,6 +60,9 @@
 	let tag = $state('');
 	let supplier = $state('');
 	let other = $state('');
+	let loadError = $state<string | null>(null);
+	const failed = (e: unknown) =>
+		(loadError = e instanceof ApiError ? e.message : m.error_internal());
 
 	$effect(() => {
 		kind = kinds[0];
@@ -70,15 +74,19 @@
 		const id = person?.id;
 		charges = [];
 		picked = [];
-		if (id && kind === 'installments')
-			api<Schemas['Charge'][]>(`/persons/${id}/charges`).then((c) => (charges = c));
+		if (!id || kind !== 'installments') return;
+		let stale = false;
+		api<Schemas['Charge'][]>(`/persons/${id}/charges`)
+			.then((c) => !stale && (charges = c))
+			.catch(failed);
+		return () => (stale = true);
 	});
 
 	$effect(() => {
 		if (kind === 'membership' && members.length === 0)
-			api<Schemas['Member'][]>(`/memberships?legal_entity_id=${account.legal_entity_id}`).then(
-				(list) => (members = list)
-			);
+			api<Schemas['Member'][]>(`/memberships?legal_entity_id=${account.legal_entity_id}`)
+				.then((list) => (members = list))
+				.catch(failed);
 	});
 
 	const installments = $derived(
@@ -126,6 +134,7 @@
 
 <FormPage cancelHref={doneHref} {doneHref} onsubmit={save}>
 	<FormSection title={m.bank_assign()} columns={1}>
+		{#if loadError}<ErrorAlert message={loadError} />{/if}
 		<Field.Field>
 			<Field.FieldLabel for="assign-kind">{m.bank_assign_as()}</Field.FieldLabel>
 			<Choice

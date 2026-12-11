@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import Building2Icon from '@lucide/svelte/icons/building-2';
 	import UserIcon from '@lucide/svelte/icons/user';
-	import { api, type Schemas } from '#lib/api.js';
+	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import * as Command from '#lib/components/ui/command/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { date } from '#lib/format.js';
@@ -15,7 +15,10 @@
 	let query = $state('');
 	let results = $state<Schemas['PersonRow'][]>([]);
 	let organizations = $state<Schemas['PartyRow'][]>([]);
+	let error = $state<string | null>(null);
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	// solo l'ultima ricerca scrive i risultati: le risposte arrivate tardi si ignorano
+	let latest = 0;
 	const sidebar = Sidebar.useSidebar();
 
 	function onkeydown(e: KeyboardEvent) {
@@ -29,22 +32,38 @@
 		clearTimeout(timer);
 		timer = setTimeout(async () => {
 			const q = query;
+			const n = ++latest;
 			if (q.trim().length < 2) {
 				results = [];
 				organizations = [];
+				error = null;
 				return;
 			}
 			const orgs = new URLSearchParams({ q, kind: 'organization', per_page: '5' });
-			[results, organizations] = await Promise.all([
+			// una fonte che fallisce non toglie i risultati dell'altra
+			const [people, parties] = await Promise.allSettled([
 				api<Schemas['PersonRow'][]>(`/search?${new URLSearchParams({ q })}`),
 				api<Schemas['Page_PartyRow']>(`/parties?${orgs}`).then((p) => p.items)
 			]);
+			if (n !== latest) return;
+			results = people.status === 'fulfilled' ? people.value : [];
+			organizations = parties.status === 'fulfilled' ? parties.value : [];
+			const failed = [people, parties].find(
+				(r): r is PromiseRejectedResult => r.status === 'rejected'
+			);
+			error = failed
+				? failed.reason instanceof ApiError
+					? failed.reason.message
+					: m.error_internal()
+				: null;
 		}, 150);
 	}
 
 	function pick(href: string) {
 		searchDialog.open = false;
 		query = '';
+		latest++;
+		error = null;
 		results = [];
 		organizations = [];
 		sidebar.setOpenMobile(false);
@@ -77,6 +96,8 @@
 					<span><kbd class="rounded border px-1 font-sans">Esc</kbd> {m.search_key_close()}</span>
 				</p>
 			</div>
+		{:else if error}
+			<p role="alert" class="px-2 py-3 text-sm text-destructive">{error}</p>
 		{:else}
 			<Command.Empty>{m.search_empty()}</Command.Empty>
 		{/if}

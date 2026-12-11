@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { today as localDay } from '#lib/format.js';
-	import { api, UserError, type Schemas } from '#lib/api.js';
+	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
 	import Choice, { type ChoiceItem } from '#lib/components/app/choice.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -24,6 +25,7 @@
 	let entities = $state<{ id: string; name: string }[]>([]);
 	let revenueItems = $state<ChoiceItem[]>([]);
 	let picked = $state<Schemas['PersonRow'] | null>(null);
+	let loadError = $state<string | null>(null);
 	const today = localDay();
 	let manual = $state({
 		entity: '',
@@ -37,29 +39,36 @@
 	$effect(() => {
 		if (!open) return;
 		picked = null;
+		loadError = null;
 		Promise.all([
 			api<Schemas['Branding'][]>('/branding'),
 			api<Schemas['RevenueCategory'][]>('/revenue-categories'),
 			api<Schemas['RevenueNature'][]>('/revenue-natures')
-		]).then(([branding, categories, natures]) => {
-			entities = branding.map((b) => ({ id: b.legal_entity_id, name: b.name }));
-			revenueItems = [
-				...categories
-					.filter((c) => c.active)
-					.map((c) => ({ value: `c:${c.code}`, label: c.name, group: m.revenue_categories() })),
-				...natures.map((n) => ({ value: `n:${n.code}`, label: n.name, group: m.revenue_natures() }))
-			];
-			manual = {
-				entity: entities[0]?.id ?? '',
-				description: '',
-				euros: null,
-				revenue:
-					revenueItems.find((r) => r.value === 'n:specific_consideration')?.value ??
-					revenueItems[0]?.value ??
-					'',
-				due: today
-			};
-		});
+		])
+			.then(([branding, categories, natures]) => {
+				entities = branding.map((b) => ({ id: b.legal_entity_id, name: b.name }));
+				revenueItems = [
+					...categories
+						.filter((c) => c.active)
+						.map((c) => ({ value: `c:${c.code}`, label: c.name, group: m.revenue_categories() })),
+					...natures.map((n) => ({
+						value: `n:${n.code}`,
+						label: n.name,
+						group: m.revenue_natures()
+					}))
+				];
+				manual = {
+					entity: entities[0]?.id ?? '',
+					description: '',
+					euros: null,
+					revenue:
+						revenueItems.find((r) => r.value === 'n:specific_consideration')?.value ??
+						revenueItems[0]?.value ??
+						'',
+					due: today
+				};
+			})
+			.catch((e) => (loadError = e instanceof ApiError ? e.message : m.error_internal()));
 	});
 
 	function save() {
@@ -85,6 +94,7 @@
 	description={m.charge_manual_hint()}
 	onsubmit={save}
 >
+	{#if loadError}<ErrorAlert message={loadError} />{/if}
 	<Field.FieldGroup>
 		{#if !person}
 			<PersonPicker id="manual-person" label={m.charge_person()} bind:person={picked} />
