@@ -355,14 +355,21 @@ async fn richieste_odata_con_collegamenti_e_permessi(app: laravel::Application) 
     assert_eq!(minors["rows"], json!([["Aldo"]]));
     let from_enrollments = ok(get(
         &c,
-        "enrollments?$select=person/firstName,offer/name&$filter=person/lastName eq 'Rossi Odata'",
+        "enrollments?$select=person/firstName,offer/name,status&$filter=person/lastName eq 'Rossi Odata'",
     )
     .await);
     assert_eq!(
         from_enrollments["headers"],
-        json!(["Persona · Nome", "Attività · Nome"])
+        json!(["Persona · Nome", "Attività · Nome", "Stato"])
     );
-    assert_eq!(from_enrollments["rows"], json!([["Aldo", "Nuoto"]]));
+    assert_eq!(from_enrollments["rows"][0][0], "Aldo");
+    assert_eq!(from_enrollments["rows"][0][1], "Nuoto");
+    // il codice dello stato esce con la sua etichetta
+    let status = from_enrollments["rows"][0][2].as_str().unwrap();
+    assert!(
+        !status.contains('_') && status.chars().next().unwrap().is_uppercase(),
+        "{status}"
+    );
 
     let wrong = get(&c, "persons?$select=nome").await;
     assert_eq!(wrong.status, 400);

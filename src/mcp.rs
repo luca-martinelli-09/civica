@@ -418,6 +418,12 @@ impl Ctx<'_> {
                     .await
             }
             "list_bookable_spaces" => self.get("/bookable-spaces", "").await,
+            "query_catalog" => self.get("/queries/catalog", "").await,
+            "query_data" => {
+                let rows = args["rows"].as_i64().unwrap_or(200).clamp(1, 1000);
+                let query = query_string(&json!({ "q": text("q"), "rows": rows }));
+                self.get("/queries/preview", &query).await
+            }
             _ => return Err(format!("tool sconosciuto: {name}")),
         })
     }
@@ -606,6 +612,22 @@ static TOOLS: LazyLock<Value> = LazyLock::new(|| {
             "title": "Spazi ed eventi",
             "description": "Spazi ed eventi che si prenotano adesso, con tipologia, luogo, tag e tariffe.",
             "inputSchema": { "type": "object", "properties": {} },
+            "annotations": read,
+        },
+        {
+            "name": "query_catalog",
+            "title": "Dati interrogabili",
+            "description": "Insiemi, campi (con tipo e codici ammessi) e collegamenti che query_data può usare, secondo i permessi dell'account.",
+            "inputSchema": { "type": "object", "properties": {} },
+            "annotations": read,
+        },
+        {
+            "name": "query_data",
+            "title": "Interroga i dati",
+            "description": "Esegue una richiesta OData v4 (sottoinsieme) sui dati dell'ente e restituisce intestazioni, righe e totale. Nomi da query_catalog. Forma: insieme?$select=campo,collegamento/campo&$filter=…&$compute=…&$orderby=campo desc&$top=N. Filtri: eq ne gt ge lt le and or not in, contains/startswith/endswith/tolower/toupper/year/month/day, now(), date sub duration'P30D', collegamento/any(x: x/campo eq 'v') e /all(...). Colonne calcolate: collegamento/$count as Nome, collegamento/$filter(cond)/$count as Nome, collegamento/aggregate(campo with sum|min|max|average|countdistinct) as Nome. Testi tra apici singoli, date AAAA-MM-GG senza apici. Esempio: persons?$select=lastName,firstName&$filter=enrollments/any(x: x/status eq 'active')&$compute=installments/$filter(status eq 'overdue')/aggregate(open with sum) as Scaduto",
+            "inputSchema": { "type": "object", "required": ["q"], "properties": {
+                "q": { "type": "string", "description": "La richiesta OData, es. persons?$filter=age lt 18" },
+                "rows": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Righe da restituire (200 se assente); il totale arriva comunque" } } },
             "annotations": read,
         },
     ])

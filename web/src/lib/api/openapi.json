@@ -50557,6 +50557,21 @@
           }
         }
       },
+      "QueryCode": {
+        "type": "object",
+        "required": [
+          "value",
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "QueryEntity": {
         "type": "object",
         "required": [
@@ -50612,7 +50627,7 @@
           "values": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/QueryCode"
             },
             "description": "I codici ammessi, se il campo ha un elenco chiuso."
           }

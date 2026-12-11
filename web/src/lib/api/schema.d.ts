@@ -15198,6 +15198,10 @@ export interface components {
             /** Format: int32 */
             top?: number | null;
         };
+        QueryCode: {
+            label: string;
+            value: string;
+        };
         QueryEntity: {
             fields: components["schemas"]["QueryField"][];
             label: string;
@@ -15211,7 +15215,7 @@ export interface components {
             label: string;
             name: string;
             /** @description I codici ammessi, se il campo ha un elenco chiuso. */
-            values: string[];
+            values: components["schemas"]["QueryCode"][];
         };
         /** @enum {string} */
         QueryKind: "text" | "number" | "money" | "date" | "bool";

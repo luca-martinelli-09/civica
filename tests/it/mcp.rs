@@ -308,6 +308,32 @@ async fn mcp_con_oauth(app: laravel::Application) {
             .contains("Mario"),
         "{found}"
     );
+    // l'interrogazione OData, con lo stesso catalogo della pagina
+    let data = tool(
+        &ctx,
+        &write,
+        "query_data",
+        json!({ "q": "persons?$select=lastName,firstName&$filter=contains(lastName,'Rossi')" }),
+    )
+    .await;
+    let text = data["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("Mario") && text.contains("Cognome"), "{data}");
+    let bad = tool(
+        &ctx,
+        &write,
+        "query_data",
+        json!({ "q": "persons?$filter=age lt 'x'" }),
+    )
+    .await;
+    assert_eq!(bad["isError"], true, "{bad}");
+    let catalog = tool(&ctx, &write, "query_catalog", json!({})).await;
+    assert!(
+        catalog["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("enrollments"),
+        "{catalog}"
+    );
     let ops = tool(
         &ctx,
         &write,

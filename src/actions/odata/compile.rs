@@ -11,9 +11,13 @@ pub struct Compiled {
     pub binds: Vec<String>,
     pub headers: Vec<String>,
     pub kinds: Vec<Kind>,
+    /// Codici ed etichette delle colonne a elenco chiuso (vuoto per le altre).
+    pub codes: Vec<&'static [(&'static str, &'static str)]>,
     /// I permessi degli insiemi toccati.
     pub permissions: Vec<&'static str>,
 }
+
+type Codes = &'static [(&'static str, &'static str)];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Ty {
@@ -128,7 +132,7 @@ impl Ctx {
         }
     }
 
-    fn field(&mut self, path: &[String]) -> Result<(String, Kind, String), AppError> {
+    fn field(&mut self, path: &[String]) -> Result<(String, Kind, String, Codes), AppError> {
         let (s, path) = self.start(path);
         let Some((last, navs)) = path.split_last() else {
             return bad("la variabile della lambda vuole un campo, es. e/status");
@@ -154,7 +158,7 @@ impl Ctx {
             e = entity(nav.target).expect("catalogo");
         }
         label.push(f.label);
-        Ok((fill(f.sql, &alias, ""), f.kind, label.join(" · ")))
+        Ok((fill(f.sql, &alias, ""), f.kind, label.join(" · "), f.values))
     }
 
     /// Il collegamento uno-a-molti in fondo a `nav`: nuovo scope per la sottoquery, e la sua
@@ -229,7 +233,7 @@ impl Ctx {
     fn expr(&mut self, e: &Expr) -> Result<(String, Ty), AppError> {
         Ok(match e {
             Expr::Path { path } => {
-                let (sql, kind, _) = self.field(path)?;
+                let (sql, kind, _, _) = self.field(path)?;
                 (sql, Ty::K(kind))
             }
             Expr::Lit { value } => self.lit(value),
@@ -309,12 +313,14 @@ impl Ctx {
                 };
                 let (select, kind) = match (func.as_str(), value) {
                     ("count", _) => ("count(*)".to_owned(), Kind::Number),
-                    ("countdistinct", Some((v, _, _))) => {
+                    ("countdistinct", Some((v, _, _, _))) => {
                         (format!("count(distinct {v})"), Kind::Number)
                     }
-                    ("sum", Some((v, k, _))) if numeric(k) => (format!("coalesce(sum({v}), 0)"), k),
-                    ("average", Some((v, k, _))) if numeric(k) => (format!("avg({v})"), k),
-                    ("min" | "max", Some((v, k, _))) if k != Kind::Bool => {
+                    ("sum", Some((v, k, _, _))) if numeric(k) => {
+                        (format!("coalesce(sum({v}), 0)"), k)
+                    }
+                    ("average", Some((v, k, _, _))) if numeric(k) => (format!("avg({v})"), k),
+                    ("min" | "max", Some((v, k, _, _))) if k != Kind::Bool => {
                         (format!("{func}({v})"), k)
                     }
                     (f, _) => {
@@ -430,7 +436,7 @@ pub fn compile(q: &Query, limit: u32) -> Result<Compiled, AppError> {
         permissions: vec![],
     };
     ctx.uses(root);
-    let (mut cols, mut headers, mut kinds) = (vec![], vec![], vec![]);
+    let (mut cols, mut headers, mut kinds, mut codes) = (vec![], vec![], vec![], vec![]);
     let select: Vec<Vec<String>> = if q.select.is_empty() {
         root.fields
             .iter()
@@ -440,16 +446,18 @@ pub fn compile(q: &Query, limit: u32) -> Result<Compiled, AppError> {
         q.select.clone()
     };
     for path in &select {
-        let (sql, kind, label) = ctx.field(path)?;
+        let (sql, kind, label, values) = ctx.field(path)?;
         cols.push(sql);
         headers.push(label);
         kinds.push(kind);
+        codes.push(values);
     }
     for c in &q.compute {
         let (sql, kind) = ctx.kind(&c.expr)?;
         cols.push(sql);
         headers.push(c.alias.clone());
         kinds.push(kind);
+        codes.push(&[]);
     }
     let filter = match &q.filter {
         Some(f) => format!(" and ({})", ctx.bool(f)?),
@@ -493,6 +501,7 @@ pub fn compile(q: &Query, limit: u32) -> Result<Compiled, AppError> {
         binds: ctx.binds,
         headers,
         kinds,
+        codes,
         permissions: ctx.permissions,
     })
 }
