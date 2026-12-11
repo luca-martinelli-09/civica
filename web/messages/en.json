@@ -3883,5 +3883,12 @@
 	"notes_edit": "Edit note",
 	"notes_empty": "No notes.",
 	"notes_unpin": "Unpin",
-	"contacts_log_by": "Staff member"
+	"contacts_log_by": "Staff member",
+	"activity_entity_person_note": "Note",
+	"activity_f_body": "Text",
+	"activity_f_visibility": "Visible to",
+	"activity_f_pinned": "Pinned",
+	"note_visibility_staff": "All staff",
+	"note_visibility_author": "Author only",
+	"note_visibility_role": "A role"
 }

@@ -1,8 +1,10 @@
-//! Note degli operatori sulla persona: le vede chi indica la visibilità, le cambia solo l'autore.
+//! Note degli operatori su una persona o un'organizzazione: le vede chi indica la visibilità, le
+//! cambia l'autore o un amministratore che le vede.
 
 use crate::http::Valid;
+use chrono::{DateTime, Utc};
 use laravel::db;
-use laravel::http::{Created, NoContent};
+use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::{Authorizable as _, Params};
 use serde::Serialize;
@@ -10,7 +12,9 @@ use uuid::Uuid;
 
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
-use crate::models::{self, Person, PersonNote, PersonNotePolicy, Visibility};
+use crate::models::{self, Party, PersonNote, PersonNotePolicy, Visibility};
+use crate::permissions::PERSON_READ;
+use crate::sql::Fetch as _;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -54,21 +58,94 @@ pub struct NoteSaved {
     pub id: Uuid,
 }
 
-/// Nuova nota sulla persona. Permesso `person.write`.
-#[utoipa::path(post, path = "/persons/{person}/notes", tag = "persons", params(("person" = Uuid, Path)),
+/// Una nota, come la vede l'account corrente.
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct NoteItem {
+    pub id: Uuid,
+    #[sqlx(try_from = "crate::support::time::Instant")]
+    pub created_at: DateTime<Utc>,
+    pub edited: bool,
+    /// Chi l'ha scritta.
+    pub author: Option<String>,
+    pub body: String,
+    pub visibility: Visibility,
+    pub role_id: Option<Uuid>,
+    /// Il nome del ruolo che la vede, per `visibility = role`.
+    pub role_name: Option<String>,
+    pub pinned: bool,
+    /// L'ha scritta l'account corrente.
+    pub mine: bool,
+    /// L'account corrente la può modificare o togliere (autore, o amministratore).
+    pub can_edit: bool,
+}
+
+/// Le note di una persona o di un'organizzazione, le fissate in cima. Le note «solo l'autore»
+/// degli altri non compaiono. Permesso `person.read`.
+#[utoipa::path(get, path = "/parties/{party}/notes", tag = "persons", params(("party" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 200, body = Vec<NoteItem>), (status = 403, body = ErrorBody, description = "`auth.forbidden`"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
+pub async fn index(
+    current: CurrentAccount,
+    Params(party): Params<Uuid>,
+) -> laravel::Result<Json<Vec<NoteItem>>> {
+    current.require(PERSON_READ).await?;
+    Party::find(party).await?.ok_or(AppError::NotFound)?;
+    let admin = crate::permissions::is_admin(current.id).await?
+        && crate::permissions::has(current.id, crate::permissions::PERSON_WRITE).await?;
+    let mine_or_admin = |mine: &str| format!("({mine} or $4)");
+    // SQL: visibilità per ruolo valido oggi, nome dell'autore e del ruolo da sottoquery
+    let notes = crate::sql::query_built(&format!(
+        "select n.id, n.created_at, n.updated_at is not null as edited,
+                (select p.first_name || ' ' || p.last_name from account a
+                 join person p on p.tenant_id = a.tenant_id and p.id = a.person_id where a.id = n.author_account_id) as author,
+                n.body, n.visibility, n.role_id,
+                (select coalesce(r.name_i18n ->> $3, r.name_i18n ->> 'it') from role r
+                 where r.tenant_id = n.tenant_id and r.id = n.role_id) as role_name,
+                n.pinned, n.author_account_id is not distinct from $2 as mine,
+                {} as can_edit
+         from person_note n
+         where n.party_id = $1
+           and (n.visibility = 'staff' or n.author_account_id = $2
+                or (n.visibility = 'role' and exists (
+                    select 1 from role_assignment ra where ra.account_id = $2 and ra.role_id = n.role_id
+                      and (now() at time zone 'Europe/Rome')::date >= ra.valid_from
+                      and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to))))
+         order by n.pinned desc, n.created_at desc
+         limit 500",
+        mine_or_admin("n.author_account_id is not distinct from $2"),
+    ))
+    .bind(party)
+    .bind(current.id)
+    .bind(&current.tenant.default_locale)
+    .bind(admin)
+    .all()
+    .await?;
+    Ok(Json(notes))
+}
+
+/// Nuova nota su una persona o un'organizzazione. Permesso `person.write`.
+#[utoipa::path(post, path = "/parties/{party}/notes", tag = "persons", params(("party" = Uuid, Path)),
     request_body = NoteInput, security(("session" = [])),
     responses((status = 201, body = NoteSaved),
               (status = 400, body = ErrorBody, description = "`note.empty`"),
               (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn store(
     current: CurrentAccount,
-    person: Person,
+    Params(party): Params<Uuid>,
     Valid(input): Valid<NoteInput>,
 ) -> laravel::Result<Created<NoteSaved>> {
     current.authorize(PersonNotePolicy::create, ()).await?;
+    let party = Party::find(party).await?.ok_or(AppError::NotFound)?;
     let role_id = check_role(current.id, &input).await?;
+    let (person_id, organization_id) = if party.kind == "organization" {
+        (None, Some(party.id))
+    } else {
+        (Some(party.id), None)
+    };
     let note = create!(PersonNote {
-        person_id: person.id,
+        person_id,
+        organization_id,
         author_account_id: current.id,
         body: input.body.trim(),
         visibility: input.visibility,
@@ -79,11 +156,11 @@ pub async fn store(
     Ok(Created(NoteSaved { id: note.id }))
 }
 
-/// Modifica una propria nota. Permesso `person.write`.
+/// Modifica una nota: dell'autore, o di un amministratore che la vede. Permesso `person.write`.
 #[utoipa::path(put, path = "/notes/{note}", tag = "persons", params(("note" = Uuid, Path)),
     request_body = NoteInput, security(("session" = [])),
     responses((status = 204, description = "Salvata"),
-              (status = 404, body = ErrorBody, description = "`not_found`: inesistente o di un altro autore")))]
+              (status = 404, body = ErrorBody, description = "`not_found`: inesistente, o di un altro autore per chi non è amministratore")))]
 pub async fn update(
     current: CurrentAccount,
     Params(id): Params<Uuid>,
@@ -103,11 +180,11 @@ pub async fn update(
     Ok(NoContent)
 }
 
-/// Toglie una propria nota. Permesso `person.write`.
+/// Toglie una nota: dell'autore, o di un amministratore che la vede. Permesso `person.write`.
 #[utoipa::path(delete, path = "/notes/{note}", tag = "persons", params(("note" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204, description = "Tolta"),
-              (status = 404, body = ErrorBody, description = "`not_found`: inesistente o di un altro autore")))]
+              (status = 404, body = ErrorBody, description = "`not_found`: inesistente, o di un altro autore per chi non è amministratore")))]
 pub async fn destroy(
     current: CurrentAccount,
     Params(id): Params<Uuid>,

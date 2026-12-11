@@ -87,7 +87,7 @@ async fn note_ricerca_e_cestino(app: laravel::Application) {
         &ctx,
         &admin,
         "POST",
-        &format!("/api/persons/{giulia}/notes"),
+        &format!("/api/parties/{giulia}/notes"),
         Some(json!({"body": "Allergica alle arachidi", "visibility": "staff", "pinned": true})),
     )
     .await;
@@ -96,7 +96,7 @@ async fn note_ricerca_e_cestino(app: laravel::Application) {
         &ctx,
         &admin,
         "POST",
-        &format!("/api/persons/{giulia}/notes"),
+        &format!("/api/parties/{giulia}/notes"),
         Some(json!({"body": "Da richiamare per la quota", "visibility": "author"})),
     )
     .await;
@@ -105,7 +105,7 @@ async fn note_ricerca_e_cestino(app: laravel::Application) {
         &ctx,
         &admin,
         "POST",
-        &format!("/api/persons/{giulia}/notes"),
+        &format!("/api/parties/{giulia}/notes"),
         Some(json!({"body": "  ", "visibility": "staff"})),
     )
     .await;
@@ -314,7 +314,7 @@ async fn nota_visibile_a_un_ruolo(app: laravel::Application) {
     .await;
     let p = p.body["id"].as_str().unwrap().to_owned();
 
-    let res = call(&ctx, &carla, "POST", &format!("/api/persons/{p}/notes"),
+    let res = call(&ctx, &carla, "POST", &format!("/api/parties/{p}/notes"),
         Some(json!({"body": "Quota pagata in contanti, ricevuta da fare", "visibility": "role", "role_id": segreteria}))).await;
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
     let admin_role = call(&ctx, &admin, "GET", "/api/me", None).await.body["roles"][0]["id"]
@@ -325,7 +325,7 @@ async fn nota_visibile_a_un_ruolo(app: laravel::Application) {
         &ctx,
         &carla,
         "POST",
-        &format!("/api/persons/{p}/notes"),
+        &format!("/api/parties/{p}/notes"),
         Some(json!({"body": "x", "visibility": "role", "role_id": admin_role})),
     )
     .await;
@@ -425,4 +425,140 @@ async fn contatto_nella_cronologia(app: laravel::Application) {
         voce["author"], "Gino Volontario",
         "chi ha contattato, non chi ha scritto"
     );
+}
+
+/// Le note valgono anche per le organizzazioni. L'amministratore modifica e toglie le note degli
+/// altri che vede, non quelle «solo l'autore»; un altro operatore solo le sue. Tutto finisce nel
+/// registro delle modifiche, col testo delle note private nascosto a chi non le ha scritte.
+#[laravel::test]
+async fn note_delle_organizzazioni_e_amministratori(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let admin = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let carla = second_operator(&ctx, &admin).await;
+    let org = call(
+        &ctx,
+        &admin,
+        "POST",
+        "/api/organizations",
+        Some(json!({"name": "Pullman Lago Srl"})),
+    )
+    .await;
+    let org = org.body["id"].as_str().unwrap().to_owned();
+    let note = |who: &str, body: &str, visibility: &str| {
+        let (who, path) = (who.to_owned(), format!("/api/parties/{org}/notes"));
+        let body = json!({"body": body, "visibility": visibility});
+        let ctx = &ctx;
+        async move {
+            let res = call(ctx, &who, "POST", &path, Some(body)).await;
+            assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+            res.body["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let shared = note(&carla, "Preventivo chiesto a ottobre", "staff").await;
+    let private = note(&carla, "Non sono puntuali", "author").await;
+    let annas = note(&admin, "Referente: Marco", "staff").await;
+
+    let list = call(
+        &ctx,
+        &admin,
+        "GET",
+        &format!("/api/parties/{org}/notes"),
+        None,
+    )
+    .await;
+    assert_eq!(list.status, StatusCode::OK, "{}", list.body);
+    let items = list.body.as_array().unwrap();
+    assert_eq!(
+        items.len(),
+        2,
+        "la nota privata di Carla non si vede: {}",
+        list.body
+    );
+    let carlas = items.iter().find(|i| i["id"] == shared.as_str()).unwrap();
+    assert_eq!(
+        (carlas["mine"].clone(), carlas["can_edit"].clone()),
+        (json!(false), json!(true))
+    );
+
+    let edit = json!({"body": "Preventivo chiesto a ottobre, accettato", "visibility": "staff", "pinned": true});
+    let res = call(
+        &ctx,
+        &admin,
+        "PUT",
+        &format!("/api/notes/{shared}"),
+        Some(edit.clone()),
+    )
+    .await;
+    assert_eq!(
+        res.status,
+        StatusCode::NO_CONTENT,
+        "l'amministratore modifica la nota di un altro"
+    );
+    let res = call(
+        &ctx,
+        &admin,
+        "DELETE",
+        &format!("/api/notes/{private}"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        res.status,
+        StatusCode::NOT_FOUND,
+        "ma non quella che non vede"
+    );
+    let res = call(
+        &ctx,
+        &carla,
+        "PUT",
+        &format!("/api/notes/{annas}"),
+        Some(edit),
+    )
+    .await;
+    assert_eq!(
+        res.status,
+        StatusCode::NOT_FOUND,
+        "chi non è amministratore cambia solo le sue"
+    );
+    let res = call(
+        &ctx,
+        &admin,
+        "DELETE",
+        &format!("/api/notes/{shared}"),
+        None,
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+
+    let log = call(
+        &ctx,
+        &admin,
+        "GET",
+        &format!("/api/parties/{org}/activity"),
+        None,
+    )
+    .await;
+    let notes: Vec<&Value> = log.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["entity"] == "person_note")
+        .collect();
+    let actions: Vec<&str> = notes
+        .iter()
+        .map(|e| e["action"].as_str().unwrap())
+        .collect();
+    assert!(
+        actions.contains(&"update") && actions.contains(&"delete"),
+        "{actions:?}"
+    );
+    let text = serde_json::to_string(&notes).unwrap();
+    assert!(
+        text.contains("accettato"),
+        "le note per tutti si leggono nel registro"
+    );
+    assert!(!text.contains("Non sono puntuali"), "le private no: {text}");
 }

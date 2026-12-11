@@ -3883,5 +3883,12 @@
 	"notes_edit": "Modifica la nota",
 	"notes_empty": "Nessuna nota.",
 	"notes_unpin": "Sgancia dalla cima",
-	"contacts_log_by": "Operatore"
+	"contacts_log_by": "Operatore",
+	"activity_entity_person_note": "Nota",
+	"activity_f_body": "Testo",
+	"activity_f_visibility": "Chi la vede",
+	"activity_f_pinned": "Fissata in cima",
+	"note_visibility_staff": "Tutti gli operatori",
+	"note_visibility_author": "Solo l'autore",
+	"note_visibility_role": "Un ruolo"
 }

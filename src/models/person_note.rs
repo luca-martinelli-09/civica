@@ -28,13 +28,14 @@ pub enum Visibility {
     Role,
 }
 
-/// Una nota sulla persona, nella sua cronologia.
+/// Una nota degli operatori su una persona o un'organizzazione (una sola delle due).
 #[model(table = "person_note")]
 pub struct PersonNote {
     #[default]
     pub tenant_id: Uuid,
     pub id: Uuid,
-    pub person_id: Uuid,
+    pub person_id: Option<Uuid>,
+    pub organization_id: Option<Uuid>,
     pub author_account_id: Option<Uuid>,
     pub body: String,
     #[default]
@@ -57,11 +58,25 @@ impl PersonNotePolicy {
         account.permits(PERSON_WRITE).await
     }
 
-    /// Solo chi l'ha scritta la cambia o la toglie; per gli altri non c'è.
+    /// La cambia o la toglie chi l'ha scritta, o un amministratore dell'ente se la vede; per gli
+    /// altri non c'è.
     pub async fn update(account: &CurrentAccount, note: &PersonNote) -> laravel::Result<Access> {
-        if note.author_account_id != Some(account.id) {
+        let mine = note.author_account_id == Some(account.id);
+        if !mine
+            && !(visible(account.id, note).await?
+                && crate::permissions::is_admin(account.id).await?)
+        {
             return Ok(Access::deny_as_not_found());
         }
         account.permits(PERSON_WRITE).await
+    }
+}
+
+/// La nota si vede: per tutti, o per un ruolo che l'account ha oggi (le note «solo l'autore» no).
+async fn visible(account: Uuid, note: &PersonNote) -> laravel::Result<bool> {
+    match (note.visibility, note.role_id) {
+        (Visibility::Staff, _) => Ok(true),
+        (Visibility::Role, Some(role)) => crate::permissions::holds_role(account, role).await,
+        _ => Ok(false),
     }
 }

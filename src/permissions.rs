@@ -174,6 +174,32 @@ pub async fn has(account_id: Uuid, permission: &str) -> laravel::Result<bool> {
     .await
 }
 
+/// L'account ha oggi il ruolo di sistema `admin`.
+pub async fn is_admin(account_id: Uuid) -> laravel::Result<bool> {
+    crate::sql::query(
+        "select exists (
+             select 1 from role_assignment ra join role r on r.tenant_id = ra.tenant_id and r.id = ra.role_id
+             where ra.account_id = $1 and r.is_system and r.key = 'admin'
+               and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to))",
+    )
+    .bind(account_id)
+    .scalar_one()
+    .await
+}
+
+/// L'account ha oggi il ruolo `role`.
+pub async fn holds_role(account_id: Uuid, role: Uuid) -> laravel::Result<bool> {
+    crate::sql::query(
+        "select exists (
+             select 1 from role_assignment ra where ra.account_id = $1 and ra.role_id = $2
+               and (now() at time zone 'Europe/Rome')::date >= ra.valid_from and (ra.valid_to is null or (now() at time zone 'Europe/Rome')::date <= ra.valid_to))",
+    )
+    .bind(account_id)
+    .bind(role)
+    .scalar_one()
+    .await
+}
+
 /// I permessi del back-office come policy di Laravel: ogni controllo passa da `authorize`, e un
 /// rifiuto risponde 403 col codice dell'errore (`auth.forbidden`, `auth.backoffice_elsewhere`).
 pub struct PermissionPolicy;

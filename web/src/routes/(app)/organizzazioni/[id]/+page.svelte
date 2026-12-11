@@ -17,6 +17,7 @@
 	import ContactPointsCard from '#lib/components/contacts/contact-points-card.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import ContactsCard from '#lib/components/party/contacts-card.svelte';
+	import NotesCard from '#lib/components/party/notes-card.svelte';
 	import ActivityCard from '#lib/components/party/activity-card.svelte';
 	import CustomFieldsCard from '#lib/components/party/custom-fields-card.svelte';
 	import DocumentsHistory from '#lib/components/party/documents-history.svelte';
@@ -211,7 +212,12 @@
 					/>
 				</PageSection>
 			{/if}
-			<ContactsCard party={{ kind: 'organization', id, name: o.name }} logs={data.logs} />
+			<div class="grid items-stretch gap-4 lg:grid-cols-3">
+				<div class="grid lg:col-span-2">
+					<ContactsCard party={{ kind: 'organization', id, name: o.name }} logs={data.logs} />
+				</div>
+				<NotesCard partyId={id} notes={data.notes} />
+			</div>
 			{#if data.practices.length > 0}
 				<PageSection title={m.orgs_practices()}>
 					<DataTable

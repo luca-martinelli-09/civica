@@ -14402,7 +14402,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Modifica una propria nota. Permesso `person.write`.",
+        "summary": "Modifica una nota: dell'autore, o di un amministratore che la vede. Permesso `person.write`.",
         "operationId": "notes.update",
         "parameters": [
           {
@@ -14430,7 +14430,7 @@
             "description": "Salvata"
           },
           "404": {
-            "description": "`not_found`: inesistente o di un altro autore",
+            "description": "`not_found`: inesistente, o di un altro autore per chi non è amministratore",
             "content": {
               "application/json": {
                 "schema": {
@@ -14450,7 +14450,7 @@
         "tags": [
           "persons"
         ],
-        "summary": "Toglie una propria nota. Permesso `person.write`.",
+        "summary": "Toglie una nota: dell'autore, o di un amministratore che la vede. Permesso `person.write`.",
         "operationId": "notes.destroy",
         "parameters": [
           {
@@ -14468,7 +14468,7 @@
             "description": "Tolta"
           },
           "404": {
-            "description": "`not_found`: inesistente o di un altro autore",
+            "description": "`not_found`: inesistente, o di un altro autore per chi non è amministratore",
             "content": {
               "application/json": {
                 "schema": {
@@ -18270,6 +18270,131 @@
         ]
       }
     },
+    "/parties/{party}/notes": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Le note di una persona o di un'organizzazione, le fissate in cima. Le note «solo l'autore»\ndegli altri non compaiono. Permesso `person.read`.",
+        "operationId": "notes.index",
+        "parameters": [
+          {
+            "name": "party",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NoteItem"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`auth.forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Nuova nota su una persona o un'organizzazione. Permesso `person.write`.",
+        "operationId": "notes.store",
+        "parameters": [
+          {
+            "name": "party",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`note.empty`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/payee-accounts/{payee_account}/verify": {
       "post": {
         "tags": [
@@ -20945,73 +21070,6 @@
                   "items": {
                     "$ref": "#/components/schemas/MergeInfo"
                   }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
-    "/persons/{person}/notes": {
-      "post": {
-        "tags": [
-          "persons"
-        ],
-        "summary": "Nuova nota sulla persona. Permesso `person.write`.",
-        "operationId": "notes.store",
-        "parameters": [
-          {
-            "name": "person",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NoteInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NoteSaved"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "`note.empty`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "`not_found`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -42375,6 +42433,71 @@
             ],
             "format": "uuid",
             "description": "Con `visibility = role`: uno dei ruoli che l'autore ha oggi."
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility"
+          }
+        }
+      },
+      "NoteItem": {
+        "type": "object",
+        "description": "Una nota, come la vede l'account corrente.",
+        "required": [
+          "id",
+          "created_at",
+          "edited",
+          "body",
+          "visibility",
+          "pinned",
+          "mine",
+          "can_edit"
+        ],
+        "properties": {
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Chi l'ha scritta."
+          },
+          "body": {
+            "type": "string"
+          },
+          "can_edit": {
+            "type": "boolean",
+            "description": "L'account corrente la può modificare o togliere (autore, o amministratore)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "edited": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "L'ha scritta l'account corrente."
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "role_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "role_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il nome del ruolo che la vede, per `visibility = role`."
           },
           "visibility": {
             "$ref": "#/components/schemas/Visibility"

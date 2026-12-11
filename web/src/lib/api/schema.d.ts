@@ -4307,10 +4307,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Modifica una propria nota. Permesso `person.write`. */
+        /** Modifica una nota: dell'autore, o di un amministratore che la vede. Permesso `person.write`. */
         put: operations["notes.update"];
         post?: never;
-        /** Toglie una propria nota. Permesso `person.write`. */
+        /** Toglie una nota: dell'autore, o di un amministratore che la vede. Permesso `person.write`. */
         delete: operations["notes.destroy"];
         options?: never;
         head?: never;
@@ -5314,6 +5314,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/parties/{party}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Le note di una persona o di un'organizzazione, le fissate in cima. Le note «solo l'autore»
+         *     degli altri non compaiono. Permesso `person.read`.
+         */
+        get: operations["notes.index"];
+        put?: never;
+        /** Nuova nota su una persona o un'organizzazione. Permesso `person.write`. */
+        post: operations["notes.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payee-accounts/{payee_account}/verify": {
         parameters: {
             query?: never;
@@ -6097,23 +6118,6 @@ export interface paths {
         get: operations["merges.index"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/persons/{person}/notes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Nuova nota sulla persona. Permesso `person.write`. */
-        post: operations["notes.store"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13021,6 +13025,27 @@ export interface components {
              * @description Con `visibility = role`: uno dei ruoli che l'autore ha oggi.
              */
             role_id?: string | null;
+            visibility: components["schemas"]["Visibility"];
+        };
+        /** @description Una nota, come la vede l'account corrente. */
+        NoteItem: {
+            /** @description Chi l'ha scritta. */
+            author?: string | null;
+            body: string;
+            /** @description L'account corrente la può modificare o togliere (autore, o amministratore). */
+            can_edit: boolean;
+            /** Format: date-time */
+            created_at: string;
+            edited: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description L'ha scritta l'account corrente. */
+            mine: boolean;
+            pinned: boolean;
+            /** Format: uuid */
+            role_id?: string | null;
+            /** @description Il nome del ruolo che la vede, per `visibility = role`. */
+            role_name?: string | null;
             visibility: components["schemas"]["Visibility"];
         };
         NoteSaved: {
@@ -25409,7 +25434,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `not_found`: inesistente o di un altro autore */
+            /** @description `not_found`: inesistente, o di un altro autore per chi non è amministratore */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -25438,7 +25463,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `not_found`: inesistente o di un altro autore */
+            /** @description `not_found`: inesistente, o di un altro autore per chi non è amministratore */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27799,6 +27824,88 @@ export interface operations {
             };
         };
     };
+    "notes.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                party: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteItem"][];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "notes.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                party: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteSaved"];
+                };
+            };
+            /** @description `note.empty` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "payee_accounts.verify": {
         parameters: {
             query?: never;
@@ -29525,49 +29632,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MergeInfo"][];
-                };
-            };
-        };
-    };
-    "notes.store": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                person: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NoteInput"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NoteSaved"];
-                };
-            };
-            /** @description `note.empty` */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description `not_found` */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

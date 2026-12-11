@@ -422,7 +422,7 @@ fn routes_1() -> Api {
         .routes(routes!(trashed_persons::index))
         .routes(routes!(trashed_persons::restore))
         .routes(routes!(timeline::index))
-        .routes(routes!(notes::store))
+        .routes(routes!(notes::index, notes::store))
         .routes(routes!(notes::update, notes::destroy))
         .routes(routes!(structure::show))
         .routes(routes!(person_conditions::index))

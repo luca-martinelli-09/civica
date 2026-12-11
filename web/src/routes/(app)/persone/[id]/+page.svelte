@@ -555,7 +555,7 @@
 						logs={data.logs}
 					/>
 				</div>
-				<NotesCard personId={p.id} notes={data.timeline.filter((i) => i.body)} />
+				<NotesCard partyId={p.id} notes={data.notes} />
 			</div>
 		{:else if tab === 'registro'}
 			<ActivityCard party={p.id} />

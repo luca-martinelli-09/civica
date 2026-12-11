@@ -3883,5 +3883,12 @@
 	"notes_edit": "Notiz bearbeiten",
 	"notes_empty": "Keine Notizen.",
 	"notes_unpin": "Lösen",
-	"contacts_log_by": "Mitarbeiter"
+	"contacts_log_by": "Mitarbeiter",
+	"activity_entity_person_note": "Notiz",
+	"activity_f_body": "Text",
+	"activity_f_visibility": "Sichtbar für",
+	"activity_f_pinned": "Angeheftet",
+	"note_visibility_staff": "Alle Mitarbeitenden",
+	"note_visibility_author": "Nur Verfasser",
+	"note_visibility_role": "Eine Rolle"
 }

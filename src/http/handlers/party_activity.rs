@@ -19,6 +19,8 @@ use crate::sql::Fetch as _;
 const PAGE: i64 = 50;
 /// Colonne che non dicono niente a chi legge (chiavi, copie generate, istanti tecnici).
 const NOISE: &[&str] = &[
+    "author_account_id",
+    "role_id",
     "tenant_id",
     "id",
     "party_id",
@@ -106,6 +108,7 @@ impl ActivityCategory {
                 "contact_point",
                 "guardianship",
                 "person_relationship",
+                "person_note",
             ],
             Self::Membership => &["membership", "card"],
             Self::Payments => &["charge", "payment"],
@@ -226,6 +229,7 @@ pub async fn index(
              union all select 'enrollment', id from enrollment where person_id = $1
              union all select 'guardianship', id from guardianship where $1 in (guardian_id, ward_id)
              union all select 'person_relationship', id from person_relationship where person_id = $1
+             union all select 'person_note', id from person_note where party_id = $1
              union all select l.entity, l.entity_id from audit_log l
               where l.action = 'delete' and l.entity <> all ('{person,organization}')
                 and $1::text in (l.before ->> 'person_id', l.before ->> 'organization_id', l.before ->> 'payer_person_id',
@@ -261,7 +265,15 @@ pub async fn index(
         .take(PAGE as usize)
         .map(|r| ActivityEntry {
             category: ActivityCategory::of(&r.entity),
-            changes: changes(r.before.map(|j| j.0), r.after.map(|j| j.0), &labels),
+            changes: hide_private_note(
+                &r,
+                current.id,
+                changes(
+                    r.before.clone().map(|j| j.0),
+                    r.after.clone().map(|j| j.0),
+                    &labels,
+                ),
+            ),
             id: r.id,
             at: r.at,
             author: r.author,
@@ -273,6 +285,33 @@ pub async fn index(
     name_references(&mut items, &current.tenant.default_locale).await?;
     let next = more.then(|| items.last().map(|e| e.id)).flatten();
     Ok(Json(ActivityPage { items, next }))
+}
+
+/// Il testo di una nota che non è «per tutti» si vede nel registro solo da chi l'ha scritta.
+fn hide_private_note(
+    r: &Row,
+    account: Uuid,
+    mut changes: Vec<ActivityChange>,
+) -> Vec<ActivityChange> {
+    if r.entity != "person_note" {
+        return changes;
+    }
+    let field = |key: &str| {
+        [&r.after, &r.before]
+            .into_iter()
+            .flatten()
+            .find_map(|m| m.0.get(key).and_then(Value::as_str).map(str::to_owned))
+    };
+    let shared = field("visibility").as_deref() == Some("staff");
+    let mine = field("author_account_id") == Some(account.to_string());
+    if !shared && !mine {
+        for c in changes.iter_mut().filter(|c| c.field == "body") {
+            c.before = None;
+            c.after = None;
+            c.masked = true;
+        }
+    }
+    changes
 }
 
 /// Al posto degli id di `REFERENCES`, il nome di ciò a cui puntano (tipo di tessera, stagione,

@@ -16,6 +16,7 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		points,
 		relations,
 		logs,
+		notes,
 		practices,
 		tasks,
 		fieldGroups,
@@ -29,6 +30,7 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		get<Schemas['ContactPoint'][]>('/contact-points'),
 		get<Schemas['OrganizationLink'][]>('/relations'),
 		api<Schemas['ContactLog'][]>(`/contact-logs?organization_id=${params.id}`, { fetch }),
+		api<Schemas['NoteItem'][]>(`/parties/${params.id}/notes`, { fetch }),
 		// l'endpoint non filtra per organizzazione: si filtra qui
 		optional(api<Schemas['Practice'][]>('/practices', { fetch })).then((list) =>
 			list.filter((p) => p.party_id === params.id)
@@ -51,6 +53,7 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		points,
 		relations,
 		logs,
+		notes,
 		practices,
 		tasks,
 		fieldGroups,

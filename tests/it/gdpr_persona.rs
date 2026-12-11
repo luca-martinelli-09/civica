@@ -40,7 +40,7 @@ async fn esportazione_e_anonimizzazione_di_una_persona(app: laravel::Application
         &ctx,
         &c,
         "POST",
-        &format!("/api/persons/{mamma}/notes"),
+        &format!("/api/parties/{mamma}/notes"),
         Some(json!({"body": "Preferisce essere chiamata dopo le 18", "visibility": "staff"})),
     )
     .await);

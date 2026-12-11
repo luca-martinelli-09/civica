@@ -90,7 +90,7 @@ pub async fn store(
         .await?;
     for minor in minors {
         create!(PersonNote {
-            person_id: minor,
+            person_id: Some(minor),
             body: &note,
             pinned: true,
         })

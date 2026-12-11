@@ -97,7 +97,8 @@
 		source: 'pay_source_',
 		sex: 'person_sex_',
 		'payment.status': 'payment_status_',
-		'enrollment.status': 'enrollment_status_'
+		'enrollment.status': 'enrollment_status_',
+		'person_note.visibility': 'note_visibility_'
 	};
 
 	function show(field: string, v: unknown, entity = ''): string {

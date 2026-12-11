@@ -19,11 +19,11 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
-	 * Le note degli operatori sulla persona, le fissate in cima (l'API le dà già in quest'ordine).
-	 * Solo l'autore le modifica, le fissa o le toglie: per le altre il menu non c'è.
+	 * Le note degli operatori su una persona o un'organizzazione, le fissate in cima (l'API le dà già
+	 * in quest'ordine). Le modifica, le fissa o le toglie l'autore o un amministratore (`can_edit`).
 	 */
-	let { personId, notes }: { personId: string; notes: Schemas['TimelineItem'][] } = $props();
-	type N = Schemas['TimelineItem'];
+	let { partyId, notes }: { partyId: string; notes: Schemas['NoteItem'][] } = $props();
+	type N = Schemas['NoteItem'];
 
 	const myRoles = $derived((page.data.me?.roles ?? []) as Schemas['MyRole'][]);
 	let open = $state(false);
@@ -56,7 +56,7 @@
 	const save = () =>
 		editing
 			? api(`/notes/${editing.id}`, { method: 'PUT', body: input({ body, pinned, visibility }) })
-			: api(`/persons/${personId}/notes`, {
+			: api(`/parties/${partyId}/notes`, {
 					method: 'POST',
 					body: input({ body, pinned, visibility })
 				});
@@ -99,7 +99,7 @@
 							{#if n.pinned}
 								<PinIcon class="inline size-3 align-[-2px]" aria-label={m.timeline_pin()} />
 							{/if}
-							{n.author ?? m.timeline_someone()} · {dateTime(n.at)}
+							{n.author ?? m.timeline_someone()} · {dateTime(n.created_at)}
 							{#if n.visibility === 'author'}
 								<Badge variant="outline">{m.timeline_visible_author()}</Badge>
 							{:else if n.visibility === 'role'}
@@ -109,7 +109,7 @@
 							{/if}
 						</p>
 					</div>
-					{#if n.mine}
+					{#if n.can_edit}
 						<RowMenu
 							name={m.timeline_note()}
 							actions={[

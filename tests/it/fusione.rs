@@ -71,7 +71,7 @@ async fn fusione_annullabile(app: laravel::Application) {
         &ctx,
         &c,
         "POST",
-        &format!("/api/persons/{b}/notes"),
+        &format!("/api/parties/{b}/notes"),
         Some(json!({"body": "Nota sulla scheda doppia", "visibility": "staff"})),
     )
     .await;
