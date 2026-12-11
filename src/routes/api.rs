@@ -41,13 +41,13 @@ use crate::http::handlers::{
     offer_loan_kits, offer_occurrences, offer_options, offer_pass_rules, offer_prices,
     offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
     offer_type_requirements, offer_types, offers, office_role_grants, offices, online_payments,
-    option_lists, organization_charges, organization_estimates, organization_invoices,
-    organization_photos, organization_relations, organizations, parties, party_activity,
-    party_estimates, party_invoices, passkey_logins, passkeys, password_resets, payee_accounts,
-    payment_receipts, payment_refunds, payment_voids, payments, payout_batches, person_access,
-    person_anonymizations, person_cards, person_charges, person_checks, person_conditions,
-    person_consents, person_credit, person_custom_values, person_data_exports, person_documents,
-    person_enrollments, person_expense_claims, person_exports, person_imports,
+    option_lists, organization_charges, organization_duplicates, organization_estimates,
+    organization_invoices, organization_photos, organization_relations, organizations, parties,
+    party_activity, party_estimates, party_invoices, passkey_logins, passkeys, password_resets,
+    payee_accounts, payment_receipts, payment_refunds, payment_voids, payments, payout_batches,
+    person_access, person_anonymizations, person_cards, person_charges, person_checks,
+    person_conditions, person_consents, person_credit, person_custom_values, person_data_exports,
+    person_documents, person_enrollments, person_expense_claims, person_exports, person_imports,
     person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
     person_photos, person_register, person_relations, person_relationships, person_standing_groups,
     person_tax_summary, persons, places, platform_sessions, platform_tenant_accounts,
@@ -69,8 +69,9 @@ use crate::http::handlers::{
     staff_thresholds, standing_group_members, standing_groups, stripe_onboardings, stripe_webhooks,
     structure, support_accesses, tags, task_files, task_statuses, tax_codes, tax_rules,
     tax_summaries, teaching, template_texts, tenant_exports, tenant_language, tenant_modules,
-    terms, timeline, tls_ask, trashed_persons, two_factor, two_factor_recovery_codes, unit_types,
-    units, volunteer_coverage, webhooks, widget_origins, widgets,
+    terms, timeline, tls_ask, trashed_organizations, trashed_persons, two_factor,
+    two_factor_recovery_codes, unit_types, units, volunteer_coverage, webhooks, widget_origins,
+    widgets,
 };
 use crate::*;
 
@@ -429,6 +430,10 @@ fn routes_1() -> Api {
         .routes(routes!(tenant_modules::update))
         .routes(routes!(trashed_persons::index))
         .routes(routes!(trashed_persons::restore))
+        .routes(routes!(trashed_organizations::index))
+        .routes(routes!(trashed_organizations::restore))
+        .routes(routes!(organization_duplicates::index))
+        .routes(routes!(organization_duplicates::store))
         .routes(routes!(timeline::index))
         .routes(routes!(notes::index, notes::store))
         .routes(routes!(notes::update, notes::destroy))
@@ -771,7 +776,7 @@ fn routes_5() -> Api {
         .routes(routes!(person_relationships::end))
         .routes(routes!(person_relationships::set_custom))
         .routes(routes!(organizations::index, organizations::store))
-        .routes(routes!(organizations::update))
+        .routes(routes!(organizations::update, organizations::destroy))
         .routes(routes!(relation_types::index, relation_types::store))
         .routes(routes!(person_relations::index))
         .routes(routes!(person_relations::store))

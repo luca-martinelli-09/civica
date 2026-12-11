@@ -5379,6 +5379,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Possibili doppioni fra le organizzazioni: stesso codice fiscale o stessa partita IVA, senza
+         *     spazi, maiuscole né il prefisso «IT». Permesso `person.merge`.
+         */
+        get: operations["organization_duplicates.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unisce due schede della stessa organizzazione. Permesso `person.merge`. */
+        post: operations["organization_duplicates.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organizations/{organization}": {
         parameters: {
             query?: never;
@@ -5391,7 +5428,11 @@ export interface paths {
         /** Modifica un'organizzazione. Permesso `person.write`. */
         put: operations["organizations.update"];
         post?: never;
-        delete?: never;
+        /**
+         * Sposta un'organizzazione nel cestino: sparisce da elenchi e ricerche, i suoi addebiti, fatture e
+         *     preventivi restano e si leggono. Permesso `person.write`.
+         */
+        delete: operations["organizations.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5513,6 +5554,23 @@ export interface paths {
         get: operations["organization_relations.index"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{organization}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ripristina un'organizzazione dal cestino, con tutti i collegamenti. Permesso `trash.restore`. */
+        post: operations["trashed_organizations.restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9293,6 +9351,26 @@ export interface paths {
         };
         /** Persone nel cestino ancora ripristinabili. Permesso `trash.restore`. */
         get: operations["trashed_persons.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trash/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Organizzazioni nel cestino ancora ripristinabili (non quelle unite in un'altra). Permesso
+         *     `trash.restore`.
+         */
+        get: operations["trashed_organizations.index"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14355,11 +14433,21 @@ export interface components {
              *     scrittura solo quelli che cambiano, `null` toglie il valore.
              */
             custom?: Record<string, never>;
+            /**
+             * Format: date-time
+             * @description Nel cestino da quando: la scheda si legge soltanto. Solo in lettura.
+             */
+            deleted_at?: string | null;
             email?: string | null;
             /** Format: uuid */
             id?: string;
             /** @description Comune, azienda, parrocchia, associazione… */
             kind?: string | null;
+            /**
+             * Format: uuid
+             * @description Unita in quest'altra organizzazione. Solo in lettura.
+             */
+            merged_into_organization_id?: string | null;
             name: string;
             pec?: string | null;
             phone?: string | null;
@@ -14369,6 +14457,15 @@ export interface components {
             sdi_code?: string | null;
             tax_code?: string | null;
             vat_number?: string | null;
+        };
+        OrganizationDuplicatePair: {
+            a: components["schemas"]["Organization"];
+            b: components["schemas"]["Organization"];
+            /**
+             * @description `tax_code` (stesso codice fiscale) o `vat_number` (stessa partita IVA, anche scritta come
+             *     codice fiscale dell'altra).
+             */
+            reason: string;
         };
         OrganizationLink: {
             active: boolean;
@@ -14391,6 +14488,19 @@ export interface components {
             valid_from: string;
             /** Format: date */
             valid_to?: string | null;
+        };
+        OrganizationMergeRequest: {
+            /**
+             * Format: uuid
+             * @description Scheda che resta.
+             */
+            kept_id: string;
+            /**
+             * Format: uuid
+             * @description Scheda unita nella prima: i suoi collegamenti passano all'altra, i suoi dati riempiono i
+             *     campi vuoti di quella, e va nel cestino.
+             */
+            merged_id: string;
         };
         /** @description Da dove viene un valore: livello e, se c'è, la riga (entità, unità, offerta…) col suo nome. */
         Origin: {
@@ -14695,11 +14805,21 @@ export interface components {
                  *     scrittura solo quelli che cambiano, `null` toglie il valore.
                  */
                 custom?: Record<string, never>;
+                /**
+                 * Format: date-time
+                 * @description Nel cestino da quando: la scheda si legge soltanto. Solo in lettura.
+                 */
+                deleted_at?: string | null;
                 email?: string | null;
                 /** Format: uuid */
                 id?: string;
                 /** @description Comune, azienda, parrocchia, associazione… */
                 kind?: string | null;
+                /**
+                 * Format: uuid
+                 * @description Unita in quest'altra organizzazione. Solo in lettura.
+                 */
+                merged_into_organization_id?: string | null;
                 name: string;
                 pec?: string | null;
                 phone?: string | null;
@@ -17122,6 +17242,19 @@ export interface components {
             name: string;
             safeguarding_officer?: null | components["schemas"]["PublicOfficer"];
             tax_code?: string | null;
+        };
+        TrashedOrganization: {
+            /** Format: date-time */
+            deleted_at: string;
+            deleted_by?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: date-time
+             * @description Ultimo giorno utile per il ripristino.
+             */
+            restorable_until: string;
         };
         TrashedPerson: {
             /** Format: date-time */
@@ -29602,6 +29735,74 @@ export interface operations {
             };
         };
     };
+    "organization_duplicates.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationDuplicatePair"][];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "organization_duplicates.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationMergeRequest"];
+            };
+        };
+        responses: {
+            /** @description Unite */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `merge.same_person`, `merge.conflict` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: inesistente, nel cestino o già unita */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "organizations.show": {
         parameters: {
             query?: never;
@@ -29674,6 +29875,35 @@ export interface operations {
             };
         };
     };
+    "organizations.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nel cestino */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found`: inesistente o già nel cestino */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "organization_charges.index": {
         parameters: {
             query?: never;
@@ -29720,6 +29950,15 @@ export interface operations {
             };
             /** @description `payment.invalid` */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: nel cestino */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29967,6 +30206,35 @@ export interface operations {
                 };
             };
             /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "trashed_organizations.restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ripristinata */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found`: non è nel cestino, è unita in un'altra o il termine è passato */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -38047,6 +38315,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrashedPerson"][];
+                };
+            };
+            /** @description `auth.forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "trashed_organizations.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashedOrganization"][];
                 };
             };
             /** @description `auth.forbidden` */

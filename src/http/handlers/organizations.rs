@@ -15,9 +15,11 @@ use crate::actions::media::{self, Collection};
 use crate::actions::party_filters::{PartyFilters, conditions};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
+use crate::events;
 use crate::http::handlers::person_relations::{RelationSaved, trim};
 use crate::models::{self, OrganizationPolicy};
 use crate::pagination::{Page, PageQuery};
+use serde_json::json;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -46,6 +48,15 @@ pub struct Organization {
     /// Indirizzo della foto; cambia a ogni nuova foto. Solo in lettura.
     #[serde(default)]
     pub photo_url: Option<String>,
+    /// Nel cestino da quando: la scheda si legge soltanto. Solo in lettura.
+    #[serde(default)]
+    #[sqlx(skip)]
+    #[schema(value_type = Option<chrono::DateTime<chrono::Utc>>)]
+    pub deleted_at: Option<laravel::time::Timestamp>,
+    /// Unita in quest'altra organizzazione. Solo in lettura.
+    #[serde(default)]
+    #[sqlx(skip)]
+    pub merged_into_organization_id: Option<Uuid>,
 }
 
 #[laravel::query]
@@ -88,7 +99,7 @@ pub async fn index(
             ));
         }
     };
-    let mut found = models::Organization::query();
+    let mut found = models::Organization::query().filter(models::Organization::is_current());
     for c in conditions(&current, &filters).await? {
         found = found.filter(c);
     }
@@ -203,6 +214,8 @@ impl From<models::Organization> for Organization {
                 _ => Map::new(),
             },
             photo_url: None,
+            deleted_at: o.deleted_at,
+            merged_into_organization_id: o.merged_into_organization_id,
         }
     }
 }
@@ -293,5 +306,28 @@ pub async fn update(
         address: o.address,
     })
     .await?;
+    Ok(NoContent)
+}
+
+/// Sposta un'organizzazione nel cestino: sparisce da elenchi e ricerche, i suoi addebiti, fatture e
+/// preventivi restano e si leggono. Permesso `person.write`.
+#[utoipa::path(delete, path = "/organizations/{organization}", tag = "persons", params(("organization" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204, description = "Nel cestino"),
+              (status = 404, body = ErrorBody, description = "`not_found`: inesistente o già nel cestino")))]
+pub async fn destroy(
+    current: CurrentAccount,
+    mut organization: models::Organization,
+) -> laravel::Result<NoContent> {
+    current
+        .authorize(OrganizationPolicy::update, &organization)
+        .await?;
+    let id = organization.id;
+    update!(organization {
+        deleted_at: laravel::now().timestamp(),
+        deleted_by_account_id: current.id,
+    })
+    .await?;
+    events::emit("organization.deleted", "organization", id, json!({})).await?;
     Ok(NoContent)
 }

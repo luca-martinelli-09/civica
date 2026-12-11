@@ -27,12 +27,17 @@ pub async fn index(
 #[utoipa::path(post, path = "/organizations/{organization}/charges", tag = "money", params(("organization" = Uuid, Path)),
     request_body = ManualCharge, security(("session" = [])),
     responses((status = 201, body = crate::http::handlers::structure::Saved),
-              (status = 400, body = ErrorBody, description = "`payment.invalid`")))]
+              (status = 400, body = ErrorBody, description = "`payment.invalid`"),
+              (status = 404, body = ErrorBody, description = "`not_found`: nel cestino")))]
 pub async fn store(
     current: CurrentAccount,
     organization: crate::models::Organization,
     Valid(c): Valid<ManualCharge>,
 ) -> laravel::Result<Created<crate::http::handlers::structure::Saved>> {
+    // nel cestino si legge soltanto
+    if organization.deleted_at.is_some() {
+        return Err(crate::error::AppError::NotFound.into());
+    }
     manual(current, None, Some(organization.id), c).await
 }
 

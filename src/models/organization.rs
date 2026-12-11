@@ -27,6 +27,16 @@ pub struct Organization {
     pub created_at: Timestamp,
     #[serde(skip)]
     pub custom_special_enc: Option<Vec<u8>>,
+    pub deleted_at: Option<Timestamp>,
+    pub deleted_by_account_id: Option<Uuid>,
+    pub merged_into_organization_id: Option<Uuid>,
+}
+
+impl Organization {
+    /// Le organizzazioni dell'anagrafica: non nel cestino, non unite in un'altra scheda.
+    pub fn is_current() -> laravel::db::Condition {
+        Organization::deleted_at.is_null() & Organization::merged_into_organization_id.is_null()
+    }
 }
 
 pub struct OrganizationPolicy;
@@ -41,10 +51,14 @@ impl OrganizationPolicy {
         account.permits(PERSON_WRITE).await
     }
 
+    /// Una scheda nel cestino o unita in un'altra si legge soltanto.
     pub async fn update(
         account: &CurrentAccount,
-        _organization: &Organization,
+        organization: &Organization,
     ) -> laravel::Result<Access> {
+        if organization.deleted_at.is_some() || organization.merged_into_organization_id.is_some() {
+            return Ok(Access::deny_as_not_found());
+        }
         account.permits(PERSON_WRITE).await
     }
 }
