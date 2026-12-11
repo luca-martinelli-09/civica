@@ -163,7 +163,9 @@ async fn scheda_creazione_e_modifica(app: Application) {
     post(json!({"first_name": "A", "last_name": "B", "tax_code": "BNCLRA12P45L781R"}))
         .await
         .assert_conflict()
-        .assert_json_path("error.code", "person.tax_code_taken");
+        .assert_json_path("error.code", "person.tax_code_taken")
+        // il web lo mostra sotto il campo
+        .assert_json_path("error.fields.tax_code", "person.tax_code_taken");
 
     // persona straniera senza codice fiscale
     post(

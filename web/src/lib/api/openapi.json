@@ -36676,7 +36676,7 @@
               "object",
               "null"
             ],
-            "description": "Solo per un input non valido: il codice di ogni campo sbagliato, con i campi annidati\ncol punto (`address.city`); `code` resta quello del primo.",
+            "description": "Per un input non valido, il codice di ogni campo sbagliato, con i campi annidati col punto\n(`address.city`), e `code` resta quello del primo; per un errore di dominio legato a un\ncampo (es. `person.tax_code_taken`), quel campo col codice dell'errore.",
             "additionalProperties": {
               "type": "string"
             },

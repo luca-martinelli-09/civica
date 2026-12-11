@@ -11170,8 +11170,9 @@ export interface components {
             /** @description Dettaglio non tradotto, solo dove aiuta chi corregge (riga e motivo dell'errore di un modello). */
             detail?: string | null;
             /**
-             * @description Solo per un input non valido: il codice di ogni campo sbagliato, con i campi annidati
-             *     col punto (`address.city`); `code` resta quello del primo.
+             * @description Per un input non valido, il codice di ogni campo sbagliato, con i campi annidati col punto
+             *     (`address.city`), e `code` resta quello del primo; per un errore di dominio legato a un
+             *     campo (es. `person.tax_code_taken`), quel campo col codice dell'errore.
              */
             fields?: {
                 [key: string]: string;

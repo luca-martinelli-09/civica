@@ -584,6 +584,37 @@ impl AppError {
         }
     }
 
+    /// Il campo dell'input a cui si riferisce l'errore, se è uno solo: il web lo mostra sotto il
+    /// campo (`fields` della risposta) invece che in cima al modulo.
+    pub fn field(&self) -> Option<&'static str> {
+        Some(match self {
+            Self::TaxCodeInvalid
+            | Self::TaxCodeMismatch
+            | Self::TaxCodeTaken
+            | Self::EntityTaxCodeInvalid => "tax_code",
+            Self::VatNumberInvalid => "vat_number",
+            Self::PhoneInvalid => "phone",
+            Self::EmailInvalid => "email",
+            Self::PasswordTooShort => "password",
+            Self::DomainInvalid | Self::DomainTaken => "host",
+            Self::CodeInvalid | Self::CodeTaken => "code",
+            Self::NameRequired => "name",
+            Self::BirthDateRequired => "birth_date",
+            Self::ContactEmailInvalid
+            | Self::ContactPhoneInvalid
+            | Self::ContactUrlInvalid
+            | Self::ContactValueRequired => "value",
+            Self::ContactSubjectRequired => "subject",
+            Self::ProjectColorInvalid => "color",
+            Self::ProjectIconInvalid => "icon",
+            Self::ExpiryRequired => "expires_on",
+            Self::LinkInvalid => "link_url",
+            Self::MemberNumberTaken => "member_number",
+            Self::RepresentativeRequired => "representative_person_id",
+            _ => return None,
+        })
+    }
+
     fn status(&self) -> StatusCode {
         match self {
             Self::TenantNotFound => StatusCode::NOT_FOUND,
@@ -770,8 +801,9 @@ pub struct ErrorCode {
     /// Dettaglio non tradotto, solo dove aiuta chi corregge (riga e motivo dell'errore di un modello).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
-    /// Solo per un input non valido: il codice di ogni campo sbagliato, con i campi annidati
-    /// col punto (`address.city`); `code` resta quello del primo.
+    /// Per un input non valido, il codice di ogni campo sbagliato, con i campi annidati col punto
+    /// (`address.city`), e `code` resta quello del primo; per un errore di dominio legato a un
+    /// campo (es. `person.tax_code_taken`), quel campo col codice dell'errore.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fields: Option<BTreeMap<String, String>>,
 }
@@ -780,7 +812,7 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         if let Self::Laravel(e) = &self {
             if let Some(inner) = e.downcast_ref::<AppError>() {
-                return body(inner.status(), inner.code().to_owned(), inner.detail());
+                return domain_body(inner);
             }
             if e.status().is_server_error() {
                 tracing::error!(error = %e, "errore interno");
@@ -790,8 +822,24 @@ impl IntoResponse for AppError {
         if self.status().is_server_error() {
             tracing::error!(error = %self, "errore interno");
         }
-        body(self.status(), self.code().to_owned(), self.detail())
+        domain_body(&self)
     }
+}
+
+/// Un errore di dominio: col campo, se ne ha uno, in `fields`.
+fn domain_body(e: &AppError) -> Response {
+    let code = e.code().to_owned();
+    let fields = e
+        .field()
+        .map(|f| BTreeMap::from([(f.to_owned(), code.clone())]));
+    respond(
+        e.status(),
+        ErrorCode {
+            code,
+            detail: e.detail(),
+            fields,
+        },
+    )
 }
 
 /// Gli handler di Laravel rispondono coi loro errori di dominio come con quelli del framework.
@@ -835,7 +883,7 @@ pub fn laravel_response(
         if let AppError::Laravel(inner) = e {
             return laravel_response(response, inner, _request);
         }
-        return laravel::http::Response::new(body(e.status(), e.code().to_owned(), e.detail()));
+        return laravel::http::Response::new(domain_body(e));
     }
     let _ = response;
     laravel::http::Response::new(laravel_body(error))

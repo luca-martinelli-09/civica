@@ -35,6 +35,8 @@ export function formError(e: unknown, form: HTMLFormElement): string {
 	// il primo nell'ordine della pagina, non in quello dell'API
 	marked.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
 	marked[0]?.focus();
+	// un errore del dominio senza il suo campo nel modulo resta un messaggio in cima, com'era
+	if (marked.length === 0) return unmatched.join(' ');
 	return [m.error_fields_summary(), ...unmatched].join(' ');
 }
 

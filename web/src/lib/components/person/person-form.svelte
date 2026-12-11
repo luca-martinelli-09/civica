@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { changesForm } from '#lib/field-errors.js';
+	import { changesForm, clearFieldErrors, formError } from '#lib/field-errors.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import CalculatorIcon from '@lucide/svelte/icons/calculator';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -96,6 +96,8 @@
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		const formEl = event.currentTarget as HTMLFormElement;
+		clearFieldErrors(formEl);
 		pending = true;
 		error = null;
 		try {
@@ -121,7 +123,7 @@
 			toast(m.saved());
 		} catch (e) {
 			dirty = true;
-			error = e instanceof Error ? e.message : m.error_internal();
+			error = formError(e, formEl);
 		} finally {
 			pending = false;
 		}
