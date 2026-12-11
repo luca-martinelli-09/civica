@@ -1651,4 +1651,30 @@ async fn soci_enti(app: laravel::Application) {
     .await
     .unwrap();
     assert_eq!(audited, 1);
+
+    // e lo mostra nella scheda dell'ente, coi nomi al posto degli id
+    let activity = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/parties/{coro}/activity?category=membership"),
+        None,
+    )
+    .await);
+    let created = activity["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["entity"] == "membership" && e["action"] == "create")
+        .expect("ammissione nel registro dell'ente");
+    let after = |f: &str| {
+        created["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["field"] == f)
+            .map(|c| c["after"].clone())
+    };
+    assert_eq!(after("membership_type_id"), Some(json!("Socio")));
+    assert_eq!(after("representative_person_id"), Some(json!("Coro Pia")));
 }

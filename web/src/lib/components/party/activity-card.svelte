@@ -67,8 +67,22 @@
 	const time = (iso: string) =>
 		new Date(iso).toLocaleTimeString(getLocale(), { timeStyle: 'short' });
 
-	function show(field: string, v: unknown): string {
+	// i codici con un testo già tradotto altrove: per campo, o per tabella e campo
+	const valuePrefix: Record<string, string> = {
+		method: 'payment_method_',
+		source: 'pay_source_',
+		sex: 'person_sex_',
+		'payment.status': 'payment_status_',
+		'enrollment.status': 'enrollment_status_'
+	};
+
+	function show(field: string, v: unknown, entity = ''): string {
 		if (v === null || v === undefined || v === '') return '—';
+		const prefix = valuePrefix[`${entity}.${field}`] ?? valuePrefix[field];
+		if (prefix && typeof v === 'string') {
+			const text = message(`${prefix}${v.toLowerCase()}`);
+			if (text) return text;
+		}
 		if (typeof v === 'boolean') return v ? m.yes() : m.no();
 		if (typeof v === 'number')
 			return field.endsWith('_cents') ? money(v) : v.toLocaleString(getLocale());
@@ -151,11 +165,11 @@
 											{#if c.masked}
 												<span class="text-muted-foreground italic">{m.activity_masked()}</span>
 											{:else if e.action === 'update'}
-												<del class="text-muted-foreground">{show(c.field, c.before)}</del>
+												<del class="text-muted-foreground">{show(c.field, c.before, e.entity)}</del>
 												<span aria-hidden="true">→</span>
-												<ins class="no-underline">{show(c.field, c.after)}</ins>
+												<ins class="no-underline">{show(c.field, c.after, e.entity)}</ins>
 											{:else}
-												{show(c.field, c.after ?? c.before)}
+												{show(c.field, c.after ?? c.before, e.entity)}
 											{/if}
 										</dd>
 									{/each}

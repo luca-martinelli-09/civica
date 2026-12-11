@@ -35,6 +35,33 @@ const NOISE: &[&str] = &[
     "user_agent",
     "applied_rules",
     "section_split",
+    "enrollment_id",
+    "parent_enrollment_id",
+    "transferred_from_enrollment_id",
+    "offer_price_id",
+    "offer_option_choice_id",
+    "application_id",
+    "cash_closing_id",
+    "created_by_account_id",
+    "enrolled_by_account_id",
+    "recorded_by_account_id",
+    "voided_by_account_id",
+    "deleted_by_account_id",
+];
+/// Le chiavi che si mostrano col nome di ciò a cui puntano (la tabella del nome in `names`).
+const REFERENCES: &[&str] = &[
+    "membership_type_id",
+    "season_id",
+    "section_id",
+    "offer_id",
+    "affiliation_body_id",
+    "revenue_category_id",
+    "cash_account_id",
+    "document_type_id",
+    "representative_person_id",
+    "guardian_id",
+    "ward_id",
+    "merged_into_person_id",
 ];
 /// Valori che il registro non mostra: identificativi personali e contenuto dei documenti.
 const MASKED: &[&str] = &[
@@ -185,9 +212,9 @@ pub async fn index(
         "with owned(entity, id) as (
              select 'contact_point', id from contact_point where party_id = $1
              union all select 'consent', id from consent where person_id = $1
-             union all select 'membership', id from membership where person_id = $1
+             union all select 'membership', id from membership where party_id = $1
              union all select 'card', id from card where person_id = $1
-             union all select 'charge', id from charge where person_id = $1
+             union all select 'charge', id from charge where party_id = $1
              union all select 'payment', id from payment where payer_party_id = $1
              union all select 'person_document', id from person_document where person_id = $1
              union all select 'enrollment', id from enrollment where person_id = $1
@@ -219,7 +246,7 @@ pub async fn index(
 
     let labels = custom_labels(&current.tenant.default_locale).await?;
     let more = rows.len() as i64 > PAGE;
-    let items: Vec<ActivityEntry> = rows
+    let mut items: Vec<ActivityEntry> = rows
         .into_iter()
         .take(PAGE as usize)
         .map(|r| ActivityEntry {
@@ -233,8 +260,60 @@ pub async fn index(
             entity: r.entity,
         })
         .collect();
+    name_references(&mut items, &current.tenant.default_locale).await?;
     let next = more.then(|| items.last().map(|e| e.id)).flatten();
     Ok(Json(ActivityPage { items, next }))
+}
+
+/// Al posto degli id di `REFERENCES`, il nome di ciò a cui puntano (tipo di tessera, stagione,
+/// persona…); un id che non si trova più, o fuori dalla portata, resta com'è.
+async fn name_references(items: &mut [ActivityEntry], locale: &str) -> laravel::Result<()> {
+    let ids: Vec<Uuid> = items
+        .iter()
+        .flat_map(|e| &e.changes)
+        .filter(|c| REFERENCES.contains(&c.field.as_str()))
+        .flat_map(|c| [&c.before, &c.after])
+        .filter_map(|v| v.as_ref()?.as_str()?.parse().ok())
+        .collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    // SQL: i nomi delle tabelle che le chiavi del registro possono puntare
+    let names: std::collections::HashMap<String, String> = crate::sql::query(
+        "select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from membership_type where id = any($1)
+         union all select id::text, code from season where id = any($1)
+         union all select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from section where id = any($1)
+         union all select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from offer where id = any($1)
+         union all select id::text, name from affiliation_body where id = any($1)
+         union all select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from revenue_category where id = any($1)
+         union all select id::text, name from cash_account where id = any($1)
+         union all select id::text, coalesce(name_i18n ->> $2, name_i18n ->> 'it', code) from document_type where id = any($1)
+         union all select id::text, display_name from party where id = any($1)",
+    )
+    .bind(&ids)
+    .bind(locale)
+    .all::<(String, String)>()
+    .await?
+    .into_iter()
+    .collect();
+    let named = |v: &mut Option<Value>| {
+        if let Some(name) = v
+            .as_ref()
+            .and_then(Value::as_str)
+            .and_then(|id| names.get(id))
+        {
+            *v = Some(Value::String(name.clone()));
+        }
+    };
+    for c in items
+        .iter_mut()
+        .flat_map(|e| &mut e.changes)
+        .filter(|c| REFERENCES.contains(&c.field.as_str()))
+    {
+        named(&mut c.before);
+        named(&mut c.after);
+    }
+    Ok(())
 }
 
 /// Etichetta e riservatezza dei campi personalizzati, per chiave.
