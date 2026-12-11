@@ -21,10 +21,9 @@ use crate::models::{self, LedgerPolicy};
 #[derive(utoipa::ToSchema)]
 pub struct ExpenseInput {
     pub cash_account_id: Uuid,
-    /// Il fornitore in anagrafica, persona o organizzazione; in alternativa la vecchia `organization_id`.
+    /// Il fornitore in anagrafica, persona o organizzazione.
     #[serde(default)]
     pub party_id: Option<Uuid>,
-    pub organization_id: Option<Uuid>,
     /// Fornitore senza scheda.
     pub supplier: Option<String>,
     pub description: String,
@@ -47,7 +46,7 @@ pub async fn store(
         return Err(invalid("importo e descrizione").into());
     }
     current.authorize(LedgerPolicy::manage, ()).await?;
-    let party = crate::actions::parties::pair(e.party_id, e.organization_id).await?;
+    let party = crate::actions::parties::pair(e.party_id).await?;
     let id = create!(models::Expense {
         cash_account_id: e.cash_account_id,
         organization_id: party.organization_id,
@@ -83,7 +82,7 @@ pub async fn update(
     }
     current.authorize(LedgerPolicy::manage, ()).await?;
     ensure_unreconciled("expense_id", id).await?;
-    let party = crate::actions::parties::pair(e.party_id, e.organization_id).await?;
+    let party = crate::actions::parties::pair(e.party_id).await?;
     let done = db::table("expense")
         .filter(col("id").eq(id))
         .update(laravel::db::values! {

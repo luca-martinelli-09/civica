@@ -44,11 +44,9 @@ fn one() -> i64 {
 #[derive(utoipa::ToSchema)]
 pub struct InvoiceInput {
     pub legal_entity_id: Uuid,
-    /// Il destinatario, persona o organizzazione; in alternativa la vecchia `organization_id`.
+    /// Il destinatario, persona o organizzazione.
     #[serde(default)]
     pub party_id: Option<Uuid>,
-    #[serde(default)]
-    pub organization_id: Option<Uuid>,
     /// Predefinita oggi.
     #[serde(default)]
     #[schema(value_type = Option<NaiveDate>)]
@@ -284,7 +282,7 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
     .bind(i.legal_entity_id).scalar_optional()
     .await?
     .ok_or(AppError::NotFound)?;
-    let party = crate::actions::parties::pair(i.party_id, i.organization_id).await?;
+    let party = crate::actions::parties::pair(i.party_id).await?;
     let recipient: Value = match party {
         // SQL: come sopra
         crate::actions::parties::Pair { organization_id: Some(o), .. } => crate::sql::query(

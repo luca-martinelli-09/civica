@@ -55,7 +55,7 @@ async fn righe_dell_estratto_assegnate_a_mano(app: laravel::Application) {
     };
     let (leo, mario) = (person("Leo").await, person("Mario").await);
     let leo_m = id(ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity,
-        "person_id": leo, "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-03-01",
+        "party_id": leo, "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-03-01",
         "admission_ref": "Delibera 1/2025"})))
     .await));
 

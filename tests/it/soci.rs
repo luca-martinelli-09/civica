@@ -93,7 +93,7 @@ async fn regole_della_banda(app: laravel::Application) {
     let (leo, ada) = (person("Leo").await, person("Ada").await);
     let today = app::tenancy::today_offline();
     let admit = |p: &str, on: NaiveDate| {
-        json!({"legal_entity_id": entity, "person_id": p, "membership_type_id": socio,
+        json!({"legal_entity_id": entity, "party_id": p, "membership_type_id": socio,
         "category": "ordinario", "admitted_on": on, "admission_ref": "Delibera 3/2026"})
     };
     let leo_m = ok(call(
@@ -357,7 +357,7 @@ async fn domande_ratifica_e_decadenza(app: laravel::Application) {
                 .to_owned()
         }
     };
-    let apply = |p: String, t: String| json!({"person_id": p, "membership_type_id": t, "category": "ordinario"});
+    let apply = |p: String, t: String| json!({"party_id": p, "membership_type_id": t, "category": "ordinario"});
     let today = app::tenancy::today_offline();
 
     // delibera del consiglio: senza riferimento non si approva
@@ -467,7 +467,7 @@ async fn domande_ratifica_e_decadenza(app: laravel::Application) {
 
     // morosità: scaduta oltre la tolleranza, proposta al consiglio; decade solo con la delibera
     let eva = person("Eva").await;
-    let eva_m = ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "person_id": eva,
+    let eva_m = ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "party_id": eva,
         "membership_type_id": socio, "category": "ordinario", "admitted_on": "2019-03-01", "admission_ref": "Verbale 1/2019"}))).await)["id"]
         .as_str().unwrap().to_owned();
     ok(call(
@@ -577,7 +577,7 @@ async fn quota_registrata_come_incasso(app: laravel::Application) {
         &c,
         "POST",
         "/api/memberships",
-        Some(json!({"legal_entity_id": entity, "person_id": leo,
+        Some(json!({"legal_entity_id": entity, "party_id": leo,
         "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10", "admission_ref": "Delibera 1/2025"})),
     )
     .await));
@@ -746,7 +746,7 @@ async fn tessera_inclusa_nell_iscrizione(app: laravel::Application) {
         }
     };
     let (ada, leo) = (person("Ada").await, person("Leo").await);
-    let leo_m = id(ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "person_id": leo,
+    let leo_m = id(ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "party_id": leo,
         "membership_type_id": socio, "category": "musicista", "admitted_on": "2024-01-10", "admission_ref": "Delibera 1/2024"}))).await));
     let installment = |p: String, label: &'static str| {
         let (ctx, c) = (&ctx, c.clone());
@@ -896,7 +896,7 @@ async fn numero_socio_modificabile(app: laravel::Application) {
             )
             .await)["id"]
                 .clone();
-            ok(call(ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "person_id": p,
+            ok(call(ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "party_id": p,
                 "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10", "admission_ref": "Delibera 1/2025"}))).await)["id"]
                 .as_str().unwrap().to_owned()
         }
@@ -1055,7 +1055,7 @@ async fn quote_e_tessere_correggibili(app: laravel::Application) {
     )
     .await));
     let member = id(ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity,
-        "person_id": leo, "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10", "admission_ref": "Delibera 1/2025"}))).await));
+        "party_id": leo, "membership_type_id": socio, "category": "ordinario", "admitted_on": "2025-01-10", "admission_ref": "Delibera 1/2025"}))).await));
     let fees = format!("/api/memberships/{member}/fees");
     let paid = ok(call(
         &ctx,

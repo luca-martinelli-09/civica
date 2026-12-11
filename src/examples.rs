@@ -220,7 +220,7 @@ pub async fn build(
         api.ok(
             "POST",
             "/memberships",
-            Some(json!({"legal_entity_id": entity, "person_id": p,
+            Some(json!({"legal_entity_id": entity, "party_id": p,
             "membership_type_id": socio, "category": "ordinario", "admitted_on": "2026-01-15",
             "admission_ref": "Delibera del consiglio 1/2026"})),
         )

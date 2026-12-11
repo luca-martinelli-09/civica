@@ -122,9 +122,7 @@ pub async fn index(
 pub struct AdmitInput {
     pub legal_entity_id: Uuid,
     /// Il socio: una persona o, se l'entità ammette enti come soci, un'organizzazione.
-    pub party_id: Option<Uuid>,
-    /// Vecchia forma, solo persone: usare `party_id`.
-    pub person_id: Option<Uuid>,
+    pub party_id: Uuid,
     /// Chi vota e firma per l'ente: obbligatorio per un'organizzazione.
     pub representative_person_id: Option<Uuid>,
     pub membership_type_id: Uuid,
@@ -160,13 +158,7 @@ pub async fn store(
     if mode == "board_resolution" && admission_ref.is_none() {
         return Err(AppError::ResolutionRequired.into());
     }
-    let admittee = admittee(
-        a.legal_entity_id,
-        a.party_id,
-        a.person_id,
-        a.representative_person_id,
-    )
-    .await?;
+    let admittee = admittee(a.legal_entity_id, a.party_id, a.representative_person_id).await?;
     let id = insert_membership(&NewMembership {
         legal_entity_id: a.legal_entity_id,
         admittee,

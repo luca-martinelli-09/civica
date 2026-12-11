@@ -50,7 +50,7 @@ async fn contributi_pubblici_nella_pagina_trasparenza(app: laravel::Application)
         }
     };
     let grant = |title: &str, received: Option<(&str, i64)>| {
-        json!({"practice_type_id": kind("public_grant"), "legal_entity_id": entity, "organization_id": comune,
+        json!({"practice_type_id": kind("public_grant"), "legal_entity_id": entity, "party_id": comune,
                "title": title, "amount_cents": 1_200_000,
                "received_on": received.map(|r| r.0), "received_cents": received.map(|r| r.1)})
     };

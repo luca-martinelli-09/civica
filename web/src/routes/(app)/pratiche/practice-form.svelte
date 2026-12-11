@@ -51,7 +51,6 @@
 			practice_type_id: form.type,
 			legal_entity_id: form.entity,
 			party_id: form.party?.value ?? null,
-			organization_id: null,
 			title: form.title,
 			state: type?.states.includes(form.state) ? form.state : null,
 			amount_cents: cents(form.amount),

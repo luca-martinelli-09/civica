@@ -153,7 +153,7 @@ async fn rinnovo_in_blocco(app: laravel::Application) {
                 &c,
                 "POST",
                 "/api/memberships",
-                Some(json!({"legal_entity_id": entity, "person_id": p,
+                Some(json!({"legal_entity_id": entity, "party_id": p,
             "membership_type_id": kind, "category": "ordinario", "admitted_on": "2020-01-01"})),
             )
             .await)["id"]

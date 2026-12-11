@@ -28,7 +28,7 @@ async fn preventivo_che_diventa_fattura(app: laravel::Application) {
     let lines =
         json!([{"description": "Sponsorizzazione maglie", "unit_cents": 50000, "vat_rate": 22}]);
     let input = |lines: serde_json::Value| {
-        json!({"legal_entity_id": entity, "organization_id": bar,
+        json!({"legal_entity_id": entity, "party_id": bar,
         "issued_on": "2026-11-03", "valid_until": "2026-12-03", "lines": lines, "notes": "Pagamento a 30 giorni"})
     };
 

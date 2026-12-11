@@ -230,7 +230,7 @@ async fn proposta_di_cambio_categoria_a_diciotto_anni(app: laravel::Application)
                 &c,
                 "POST",
                 "/api/memberships",
-                Some(json!({"legal_entity_id": entity, "person_id": p,
+                Some(json!({"legal_entity_id": entity, "party_id": p,
             "membership_type_id": kind, "category": "allievo", "admitted_on": "2020-01-01"})),
             )
             .await)["id"]

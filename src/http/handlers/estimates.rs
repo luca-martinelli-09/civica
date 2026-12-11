@@ -34,11 +34,9 @@ fn invalid(why: &str) -> AppError {
 #[derive(utoipa::ToSchema)]
 pub struct EstimateInput {
     pub legal_entity_id: Uuid,
-    /// Il destinatario, persona o organizzazione; in alternativa la vecchia `organization_id`.
+    /// Il destinatario, persona o organizzazione.
     #[serde(default)]
     pub party_id: Option<Uuid>,
-    #[serde(default)]
-    pub organization_id: Option<Uuid>,
     /// Predefinita oggi.
     #[serde(default)]
     #[schema(value_type = Option<NaiveDate>)]
@@ -104,7 +102,7 @@ fn check(e: &EstimateInput) -> Result<(), AppError> {
 
 /// Il destinatario: c'è sempre, persona o organizzazione.
 async fn party(e: &EstimateInput) -> Result<crate::actions::parties::Pair, AppError> {
-    let party = crate::actions::parties::pair(e.party_id, e.organization_id).await?;
+    let party = crate::actions::parties::pair(e.party_id).await?;
     if party == crate::actions::parties::Pair::default() {
         return Err(invalid("manca il destinatario"));
     }
@@ -287,7 +285,6 @@ pub async fn invoice(
     let invoice = crate::actions::invoices::create(InvoiceInput {
         legal_entity_id: entity,
         party_id: person.or(organization),
-        organization_id: None,
         issued_on: None,
         lines,
         tax_regime: None,

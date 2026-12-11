@@ -31165,6 +31165,7 @@
         "type": "object",
         "required": [
           "legal_entity_id",
+          "party_id",
           "membership_type_id",
           "category",
           "admitted_on"
@@ -31193,20 +31194,9 @@
             "format": "uuid"
           },
           "party_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "format": "uuid",
             "description": "Il socio: una persona o, se l'entità ammette enti come soci, un'organizzazione."
-          },
-          "person_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "Vecchia forma, solo persone: usare `party_id`."
           },
           "representative_person_id": {
             "type": [
@@ -31592,6 +31582,7 @@
       "ApplicationInput": {
         "type": "object",
         "required": [
+          "party_id",
           "membership_type_id",
           "category"
         ],
@@ -31604,20 +31595,9 @@
             "format": "uuid"
           },
           "party_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "format": "uuid",
             "description": "Chi chiede: una persona o, se l'entità ammette enti come soci, un'organizzazione."
-          },
-          "person_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "Vecchia forma, solo persone: usare `party_id`."
           },
           "representative_person_id": {
             "type": [
@@ -36828,20 +36808,13 @@
               "null"
             ]
           },
-          "organization_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
           "party_id": {
             "type": [
               "string",
               "null"
             ],
             "format": "uuid",
-            "description": "Il destinatario, persona o organizzazione; in alternativa la vecchia `organization_id`."
+            "description": "Il destinatario, persona o organizzazione."
           },
           "valid_until": {
             "type": [
@@ -36982,13 +36955,6 @@
           "description": {
             "type": "string"
           },
-          "organization_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
           "paid_on": {
             "type": "string",
             "format": "date"
@@ -36999,7 +36965,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Il fornitore in anagrafica, persona o organizzazione; in alternativa la vecchia `organization_id`."
+            "description": "Il fornitore in anagrafica, persona o organizzazione."
           },
           "supplier": {
             "type": [
@@ -39157,20 +39123,13 @@
               "$ref": "#/components/schemas/InvoiceLine"
             }
           },
-          "organization_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
           "party_id": {
             "type": [
               "string",
               "null"
             ],
             "format": "uuid",
-            "description": "Il destinatario, persona o organizzazione; in alternativa la vecchia `organization_id`."
+            "description": "Il destinatario, persona o organizzazione."
           },
           "tax_regime": {
             "type": [
@@ -45974,20 +45933,13 @@
               "null"
             ]
           },
-          "organization_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
           "party_id": {
             "type": [
               "string",
               "null"
             ],
             "format": "uuid",
-            "description": "La controparte, persona o organizzazione; in alternativa la vecchia `organization_id`."
+            "description": "La controparte, persona o organizzazione."
           },
           "practice_type_id": {
             "type": "string",

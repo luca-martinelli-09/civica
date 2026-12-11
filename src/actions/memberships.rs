@@ -51,19 +51,14 @@ impl Admittee {
     }
 }
 
-/// Dal soggetto della richiesta (`party_id`, o la vecchia `person_id`) al socio: un ente si ammette
+/// Dal soggetto della richiesta (`party_id`) al socio: un ente si ammette
 /// solo se l'entità lo prevede (art. 35 c. 3 CTS, senza controllo del limite) e col rappresentante.
 pub(crate) async fn admittee(
     legal_entity_id: Uuid,
-    party_id: Option<Uuid>,
-    person_id: Option<Uuid>,
+    party_id: Uuid,
     representative_person_id: Option<Uuid>,
 ) -> Result<Admittee, AppError> {
-    let pair = match (party_id, person_id) {
-        (Some(party), _) => crate::actions::parties::pair(Some(party), None).await?,
-        (None, Some(person)) => return Ok(Admittee::person(person)),
-        (None, None) => return Err(AppError::MembershipInvalid),
-    };
+    let pair = crate::actions::parties::pair(Some(party_id)).await?;
     if let Some(person) = pair.person_id {
         return Ok(Admittee::person(person));
     }

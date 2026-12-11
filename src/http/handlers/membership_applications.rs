@@ -54,9 +54,7 @@ pub struct Application {
 #[derive(utoipa::ToSchema)]
 pub struct ApplicationInput {
     /// Chi chiede: una persona o, se l'entità ammette enti come soci, un'organizzazione.
-    pub party_id: Option<Uuid>,
-    /// Vecchia forma, solo persone: usare `party_id`.
-    pub person_id: Option<Uuid>,
+    pub party_id: Uuid,
     /// Chi vota e firma per l'ente: obbligatorio per un'organizzazione.
     pub representative_person_id: Option<Uuid>,
     pub membership_type_id: Uuid,
@@ -122,7 +120,7 @@ pub async fn store(
         .value("legal_entity_id")
         .await?
         .ok_or(AppError::MembershipInvalid)?;
-    let who = admittee(entity, a.party_id, a.person_id, a.representative_person_id).await?;
+    let who = admittee(entity, a.party_id, a.representative_person_id).await?;
     let member = Membership::query()
         .filter(Membership::legal_entity_id.eq(entity) & col("party_id").eq(who.party_id()))
         .filter(Membership::is_active())

@@ -112,10 +112,9 @@ pub async fn show(
 pub struct PracticeInput {
     pub practice_type_id: Uuid,
     pub legal_entity_id: Uuid,
-    /// La controparte, persona o organizzazione; in alternativa la vecchia `organization_id`.
+    /// La controparte, persona o organizzazione.
     #[serde(default)]
     pub party_id: Option<Uuid>,
-    pub organization_id: Option<Uuid>,
     pub title: String,
     /// Uno degli stati del tipo; senza, il primo.
     pub state: Option<String>,
@@ -164,7 +163,7 @@ pub async fn store(
 ) -> laravel::Result<Created<Saved>> {
     current.authorize(PracticePolicy::manage, ()).await?;
     let st = checked(&p).await?;
-    let party = crate::actions::parties::pair(p.party_id, p.organization_id).await?;
+    let party = crate::actions::parties::pair(p.party_id).await?;
     let id = create!(models::Practice {
         practice_type_id: p.practice_type_id,
         legal_entity_id: p.legal_entity_id,
@@ -196,7 +195,7 @@ pub async fn update(
 ) -> laravel::Result<NoContent> {
     current.authorize(PracticePolicy::manage, ()).await?;
     let st = checked(&p).await?;
-    let party = crate::actions::parties::pair(p.party_id, p.organization_id).await?;
+    let party = crate::actions::parties::pair(p.party_id).await?;
     use models::Practice;
     let done = update!(Practice::query().filter(Practice::id.eq(id) & Practice::is_kept()) {
         practice_type_id: p.practice_type_id,

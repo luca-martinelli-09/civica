@@ -63,7 +63,6 @@
 			method: id ? 'PUT' : 'POST',
 			body: {
 				cash_account_id: expense.account,
-				organization_id: null,
 				party_id: expense.party?.value ?? null,
 				supplier: expense.supplier || null,
 				description: expense.description,

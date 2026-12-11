@@ -9308,12 +9308,7 @@ export interface components {
              * Format: uuid
              * @description Il socio: una persona o, se l'entità ammette enti come soci, un'organizzazione.
              */
-            party_id?: string | null;
-            /**
-             * Format: uuid
-             * @description Vecchia forma, solo persone: usare `party_id`.
-             */
-            person_id?: string | null;
+            party_id: string;
             /**
              * Format: uuid
              * @description Chi vota e firma per l'ente: obbligatorio per un'organizzazione.
@@ -9447,12 +9442,7 @@ export interface components {
              * Format: uuid
              * @description Chi chiede: una persona o, se l'entità ammette enti come soci, un'organizzazione.
              */
-            party_id?: string | null;
-            /**
-             * Format: uuid
-             * @description Vecchia forma, solo persone: usare `party_id`.
-             */
-            person_id?: string | null;
+            party_id: string;
             /**
              * Format: uuid
              * @description Chi vota e firma per l'ente: obbligatorio per un'organizzazione.
@@ -11230,11 +11220,9 @@ export interface components {
             legal_entity_id: string;
             lines: components["schemas"]["InvoiceLine"][];
             notes?: string | null;
-            /** Format: uuid */
-            organization_id?: string | null;
             /**
              * Format: uuid
-             * @description Il destinatario, persona o organizzazione; in alternativa la vecchia `organization_id`.
+             * @description Il destinatario, persona o organizzazione.
              */
             party_id?: string | null;
             /** Format: date */
@@ -11284,13 +11272,11 @@ export interface components {
             /** Format: uuid */
             cost_center_id?: string | null;
             description: string;
-            /** Format: uuid */
-            organization_id?: string | null;
             /** Format: date */
             paid_on: string;
             /**
              * Format: uuid
-             * @description Il fornitore in anagrafica, persona o organizzazione; in alternativa la vecchia `organization_id`.
+             * @description Il fornitore in anagrafica, persona o organizzazione.
              */
             party_id?: string | null;
             /** @description Fornitore senza scheda. */
@@ -11984,11 +11970,9 @@ export interface components {
             /** Format: uuid */
             legal_entity_id: string;
             lines: components["schemas"]["InvoiceLine"][];
-            /** Format: uuid */
-            organization_id?: string | null;
             /**
              * Format: uuid
-             * @description Il destinatario, persona o organizzazione; in alternativa la vecchia `organization_id`.
+             * @description Il destinatario, persona o organizzazione.
              */
             party_id?: string | null;
             /** @description Regime fiscale di chi emette (predefinito `RF01`, ordinario). */
@@ -14187,11 +14171,9 @@ export interface components {
             /** Format: uuid */
             legal_entity_id: string;
             note?: string | null;
-            /** Format: uuid */
-            organization_id?: string | null;
             /**
              * Format: uuid
-             * @description La controparte, persona o organizzazione; in alternativa la vecchia `organization_id`.
+             * @description La controparte, persona o organizzazione.
              */
             party_id?: string | null;
             /** Format: uuid */

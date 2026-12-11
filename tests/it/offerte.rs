@@ -3924,7 +3924,7 @@ async fn fattura_elettronica_in_xml(app: laravel::Application) {
         &c,
         "POST",
         "/api/invoices",
-        Some(json!({"legal_entity_id": entity, "organization_id": bar,
+        Some(json!({"legal_entity_id": entity, "party_id": bar,
         "lines": [{"description": "x", "unit_cents": 100, "vat_rate": 0}]})),
     )
     .await;
@@ -3938,7 +3938,7 @@ async fn fattura_elettronica_in_xml(app: laravel::Application) {
         "POST",
         "/api/invoices",
         Some(json!({"legal_entity_id": entity,
-        "organization_id": bar, "issued_on": "2026-11-02", "lines": lines})),
+        "party_id": bar, "issued_on": "2026-11-02", "lines": lines})),
     )
     .await);
     assert_eq!(invoice["number"], "2026/0001");
@@ -3950,7 +3950,7 @@ async fn fattura_elettronica_in_xml(app: laravel::Application) {
         "POST",
         "/api/invoices",
         Some(json!({"legal_entity_id": entity,
-        "organization_id": bar, "issued_on": "2026-11-01", "lines": lines})),
+        "party_id": bar, "issued_on": "2026-11-01", "lines": lines})),
     )
     .await;
     assert_eq!(

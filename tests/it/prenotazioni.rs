@@ -339,7 +339,7 @@ async fn partita_a_quattro_in_quattro_quote(app: laravel::Application) {
             .as_str()
             .unwrap()
             .to_owned();
-        ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "person_id": p,
+        ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "party_id": p,
             "membership_type_id": socio, "category": "ordinario", "admitted_on": today, "admission_ref": "Delibera 1/2026"}))).await);
         players.push((p, 0, last));
     }
@@ -664,7 +664,7 @@ async fn tariffa_ai_soci_formula_per_i_gruppi_e_versioni(app: laravel::Applicati
         person(&ctx, &c, "Ada", "1990-01-01").await,
         person(&ctx, &c, "Bea", "1990-01-01").await,
     );
-    ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "person_id": ada,
+    ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "party_id": ada,
         "membership_type_id": socio, "category": "ordinario", "admitted_on": app::tenancy::today_offline(),
         "admission_ref": "Delibera 1/2026"}))).await);
     let tomorrow = app::tenancy::today_offline() + chrono::Duration::days(1);

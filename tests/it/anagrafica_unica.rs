@@ -336,8 +336,8 @@ async fn preventivi_fatture_spese_e_pratiche_anche_a_persone(app: Application) {
     .await);
     assert_eq!(mine[0]["status"], "invoiced");
 
-    // la vecchia chiave vale ancora; un soggetto diverso dalla vecchia chiave no; senza, nemmeno
-    let old = ok(call(
+    // la vecchia chiave `organization_id` non c'è più (fase 7): senza `party_id` manca il destinatario
+    let old = call(
         &ctx,
         &c,
         "POST",
@@ -345,18 +345,8 @@ async fn preventivi_fatture_spese_e_pratiche_anche_a_persone(app: Application) {
         Some(json!({"legal_entity_id": entity,
         "organization_id": bar, "lines": lines})),
     )
-    .await);
-    assert_eq!(old["party_id"], bar);
-    let both = call(
-        &ctx,
-        &c,
-        "POST",
-        "/api/estimates",
-        Some(json!({"legal_entity_id": entity,
-        "organization_id": bar, "party_id": ada, "lines": lines})),
-    )
     .await;
-    assert_eq!(both.body["error"]["code"], "party.kind_mismatch");
+    assert_eq!(old.body["error"]["code"], "invoice.invalid");
     let none = call(
         &ctx,
         &c,

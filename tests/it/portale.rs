@@ -412,7 +412,7 @@ async fn tessera_digitale_con_verifica(app: laravel::Application) {
         .unwrap()
         .to_owned();
     let today = app::tenancy::today_offline();
-    let member = ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "person_id": marta,
+    let member = ok(call(&ctx, &c, "POST", "/api/memberships", Some(json!({"legal_entity_id": entity, "party_id": marta,
         "membership_type_id": kind, "category": "ordinario", "admitted_on": today - chrono::Duration::days(30),
         "admission_ref": "Delibera 1/2026"}))).await)
         ["id"].as_str().unwrap().to_owned();

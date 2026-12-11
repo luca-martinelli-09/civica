@@ -174,7 +174,7 @@ async fn confronto_civicrm(app: laravel::Application) {
             "POST",
             "/api/memberships".into(),
             Some(json!({"legal_entity_id": entity,
-            "person_id": person, "membership_type_id": socio, "category": "ordinario",
+            "party_id": person, "membership_type_id": socio, "category": "ordinario",
             "admitted_on": join, "admission_ref": "Import CiviCRM"})),
         )
         .await["id"]
