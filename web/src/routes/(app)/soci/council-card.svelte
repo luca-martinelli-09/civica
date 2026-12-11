@@ -11,7 +11,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import SelectionBar from '#lib/components/app/selection-bar.svelte';
-	import { date as day } from '#lib/format.js';
+	import { date as day, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { categoryName } from '#lib/membership.js';
 
@@ -32,7 +32,7 @@
 
 	let selected = $state<string[]>([]);
 	let ref = $state('');
-	let on = $state(new Date().toISOString().slice(0, 10));
+	let on = $state(today());
 	let error = $state<string | null>(null);
 	const date = (iso: string | null | undefined) => (iso ? day(iso) : '—');
 

@@ -22,7 +22,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { countryName } from '#lib/countries.js';
-	import { longDate as date, date as shortDate, dateTime } from '#lib/format.js';
+	import { longDate as date, date as shortDate, dateTime, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { severityLabel, severityVariant } from '#lib/severity.js';
 	import AccessCard from './access-card.svelte';
@@ -65,7 +65,7 @@
 	const p = $derived(data.person);
 	let confirmDelete = $state(false);
 	let deceasedOpen = $state(false);
-	let deceasedOn = $state(new Date().toISOString().slice(0, 10));
+	let deceasedOn = $state(today());
 	let restoreError = $state<string | null>(null);
 
 	/** Azioni che si annullano dalla scheda: ripristino, decesso, fusione. */

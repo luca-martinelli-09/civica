@@ -1,12 +1,10 @@
 import { api, type Schemas } from '#lib/api.js';
+import { date } from '#lib/format.js';
 import type { ComboItem } from '#lib/components/app/combobox.svelte';
 import { m } from '#lib/paraglide/messages.js';
-import { getLocale } from '#lib/paraglide/runtime.js';
 
 /** Ricerche per le combobox: voce con etichetta e dettaglio, più l'oggetto trovato. */
 export type Found<T> = ComboItem & { row: T };
-
-const date = (iso: string) => new Date(iso).toLocaleDateString(getLocale());
 
 export const personItem = (p: Schemas['PersonRow']): Found<Schemas['PersonRow']> => ({
 	value: p.id,

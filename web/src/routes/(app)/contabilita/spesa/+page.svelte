@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { today } from '#lib/format.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -42,7 +43,7 @@
 					party: null as ComboItem | null,
 					description: '',
 					euros: 0,
-					on: new Date().toISOString().slice(0, 10),
+					on: today(),
 					center: '',
 					tag: ''
 				}

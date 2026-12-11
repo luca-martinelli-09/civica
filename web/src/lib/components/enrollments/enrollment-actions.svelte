@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { today } from '#lib/format.js';
 	import type { Schemas } from '#lib/api.js';
 
 	/** Quanto serve alle azioni di un'iscrizione: la riga dell'offerta o il dettaglio. */
@@ -53,7 +54,6 @@
 	} = $props();
 
 	const full = (e: ActionTarget) => `${e.first_name} ${e.last_name}`;
-	const today = () => new Date().toISOString().slice(0, 10);
 	let error = $state<string | null>(null);
 	async function run(work: () => Promise<unknown>) {
 		error = null;
@@ -173,11 +173,10 @@
 			} satisfies Schemas['SuspensionInput']
 		});
 	function startPause(e: ActionTarget) {
-		const now = new Date();
 		pausing = e;
 		pauseForm = {
 			from: today(),
-			to: new Date(now.getTime() + 60 * 86_400_000).toISOString().slice(0, 10),
+			to: today(60),
 			reason: '',
 			effect: ''
 		};

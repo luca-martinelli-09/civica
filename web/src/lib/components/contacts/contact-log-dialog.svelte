@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { today } from '#lib/format.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -34,7 +35,6 @@
 		cancelLabel?: string;
 	} = $props();
 
-	const today = () => new Date().toISOString().slice(0, 10);
 	let channels = $state<Schemas['Channel'][]>([]);
 	let channel = $state('');
 	let contactedOn = $state(today());

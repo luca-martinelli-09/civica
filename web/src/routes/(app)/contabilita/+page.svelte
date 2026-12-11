@@ -33,7 +33,7 @@
 		sources
 	} from '#lib/movements.js';
 	import { downloadCsv, euros } from '#lib/csv.js';
-	import { date } from '#lib/format.js';
+	import { date, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
@@ -418,7 +418,7 @@
 		)
 	);
 	const bulkDayChange = () => (
-		(bulkDay = new Date().toISOString().slice(0, 10)),
+		(bulkDay = today()),
 		bulkEdit(
 			{ title: m.bulk_day_title(), action: m.bulk_day_action(), input: 'day' },
 			(mv) => (editableFields[mv.source].day ? undefined : m.bulk_fee_day()),
@@ -509,7 +509,7 @@
 			from: active.find((a) => a.kind === 'cash')?.id ?? active[0]?.id ?? '',
 			to: active.find((a) => a.kind === 'bank')?.id ?? active[1]?.id ?? '',
 			euros: 0,
-			on: new Date().toISOString().slice(0, 10),
+			on: today(),
 			note: ''
 		};
 		transferOpen = true;

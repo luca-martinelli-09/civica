@@ -34,7 +34,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import { allPages, cleared, filtering, type FilterField } from '#lib/filters.js';
-	import { date as day } from '#lib/format.js';
+	import { date as day, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ApplicationsCard from './applications-card.svelte';
 	import CouncilCard from './council-card.svelte';
@@ -60,7 +60,7 @@
 		form = {
 			type: first?.id ?? '',
 			category: first?.categories[0]?.code ?? '',
-			admitted_on: new Date().toISOString().slice(0, 10),
+			admitted_on: today(),
 			admission_ref: ''
 		};
 		open = true;
@@ -389,10 +389,7 @@
 	total={data.members.total}
 	onall={pickAll}
 >
-	<Button
-		size="sm"
-		onclick={() => ((paidOn = new Date().toISOString().slice(0, 10)), (renewOpen = true))}
-	>
+	<Button size="sm" onclick={() => ((paidOn = today()), (renewOpen = true))}>
 		{m.bulk_renew()}
 	</Button>
 	<Button

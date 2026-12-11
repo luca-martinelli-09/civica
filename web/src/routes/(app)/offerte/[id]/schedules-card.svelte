@@ -14,7 +14,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { date, dateTime, time } from '#lib/format.js';
+	import { date, dateTime, time, today } from '#lib/format.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DAYS, dayName, daysOf, weekly } from '#lib/weekdays.js';
@@ -47,7 +47,7 @@
 
 	function add() {
 		form = {
-			day: startsOn ?? new Date().toISOString().slice(0, 10),
+			day: startsOn ?? today(),
 			time: '17:00',
 			minutes: 60,
 			days: [],

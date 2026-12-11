@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { today as localDay } from '#lib/format.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import BanknoteIcon from '@lucide/svelte/icons/banknote';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
@@ -55,7 +56,7 @@
 		payers: { id: string; name: string }[];
 	} = $props();
 
-	const today = new Date().toISOString().slice(0, 10);
+	const today = localDay();
 	const methods: Record<string, () => string> = {
 		cash: m.payment_method_cash,
 		bank_transfer: m.payment_method_bank_transfer,

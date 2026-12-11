@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { today as localDay } from '#lib/format.js';
 	import { api, UserError, type Schemas } from '#lib/api.js';
 	import Choice, { type ChoiceItem } from '#lib/components/app/choice.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
@@ -23,7 +24,7 @@
 	let entities = $state<{ id: string; name: string }[]>([]);
 	let revenueItems = $state<ChoiceItem[]>([]);
 	let picked = $state<Schemas['PersonRow'] | null>(null);
-	const today = new Date().toISOString().slice(0, 10);
+	const today = localDay();
 	let manual = $state({
 		entity: '',
 		description: '',
