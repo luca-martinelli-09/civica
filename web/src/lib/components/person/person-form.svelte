@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { changesForm } from '#lib/field-errors.js';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import CalculatorIcon from '@lucide/svelte/icons/calculator';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -127,11 +128,14 @@
 	}
 </script>
 
+<!-- i clic dei pulsanti interni, anche da tastiera, segnano le modifiche -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <form
 	class="flex max-w-3xl flex-col gap-4"
 	onsubmit={submit}
 	oninput={() => (dirty = true)}
 	onchange={() => (dirty = true)}
+	onclick={(e) => changesForm(e) && (dirty = true)}
 >
 	{#if error}<ErrorAlert message={error} />{/if}
 

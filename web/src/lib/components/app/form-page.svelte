@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { clearFieldErrors, formError } from '#lib/field-errors.js';
+	import { changesForm, clearFieldErrors, formError } from '#lib/field-errors.js';
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import UnsavedGuard from '#lib/components/app/unsaved-guard.svelte';
@@ -61,7 +61,14 @@
 	}
 </script>
 
-<form onsubmit={submit} oninput={() => (dirty = true)} onchange={() => (dirty = true)}>
+<!-- i clic dei pulsanti interni, anche da tastiera, segnano le modifiche -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<form
+	onsubmit={submit}
+	oninput={() => (dirty = true)}
+	onchange={() => (dirty = true)}
+	onclick={(e) => changesForm(e) && (dirty = true)}
+>
 	{#if sections}
 		<div class="flex flex-col gap-6">
 			{#if error}<ErrorAlert message={error} />{/if}

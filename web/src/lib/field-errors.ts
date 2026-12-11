@@ -60,3 +60,20 @@ function findControl(form: HTMLFormElement, field: string): HTMLElement | null {
 		null
 	);
 }
+
+/**
+ * Un clic nel modulo che cambia i dati senza `input` né `change`: aggiungere o togliere una riga,
+ * un interruttore, una spunta. Non contano i pulsanti che aprono un menu, una finestra o una
+ * scheda, né l'invio.
+ */
+export function changesForm(event: MouseEvent): boolean {
+	const button = (event.target as Element | null)?.closest('button');
+	return (
+		!!button &&
+		button.type !== 'submit' &&
+		!button.disabled &&
+		!button.hasAttribute('aria-haspopup') &&
+		!button.hasAttribute('aria-expanded') &&
+		button.getAttribute('role') !== 'tab'
+	);
+}
