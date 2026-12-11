@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { resolve } from '$app/paths';
 	import UploadIcon from '@lucide/svelte/icons/upload';
@@ -126,14 +127,6 @@
 						<Badge variant="outline">{m.import_ignored({ column })}</Badge>
 					{/each}
 				</div>
-				{#if errors.length}
-					<DataTable
-						rows={errors}
-						key={(r) => String(r.line)}
-						label={m.import_preview()}
-						{columns}
-					/>
-				{/if}
 			</Card.Content>
 			<Card.Footer>
 				<Button disabled={pending || report.valid === 0} onclick={() => send(false)}>
@@ -142,5 +135,15 @@
 				</Button>
 			</Card.Footer>
 		</Card.Root>
+		{#if errors.length}
+			<PageSection bare title={m.import_rows_to_check()} count={errors.length}>
+				<DataTable
+					rows={errors}
+					key={(r) => String(r.line)}
+					label={m.import_rows_to_check()}
+					{columns}
+				/>
+			</PageSection>
+		{/if}
 	{/if}
 </div>

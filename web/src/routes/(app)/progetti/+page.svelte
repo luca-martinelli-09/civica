@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -18,7 +17,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -50,11 +49,6 @@
 				has('scadute', p.overdue_count)
 		)
 	);
-	function clearFilters() {
-		const q = cleared(page.url.searchParams, fields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${q}`, { reset: false });
-	}
 	$effect(() => {
 		if (open) [name, description] = ['', ''];
 	});
@@ -77,7 +71,7 @@
 	<EmptyState
 		title={m.projects_none()}
 		filtered={filtering(page.url.searchParams, fields, ['cerca'])}
-		onclear={clearFilters}
+		onclear={() => clearFilters(fields, ['cerca'])}
 	>
 		{#snippet action()}
 			<Button size="sm" variant="outline" onclick={() => (open = true)}>

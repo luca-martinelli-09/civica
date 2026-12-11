@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import XIcon from '@lucide/svelte/icons/x';
+	import { ApiError } from '#lib/api.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { useSidebar } from '#lib/components/ui/sidebar/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -33,10 +34,14 @@
 	const all = $derived(total !== undefined && total > 0 && count >= total);
 	const shown = $derived(all ? m.table_selected_matching({ count: total! }) : label);
 	let busy = $state(false);
+	let error = $state<string | null>(null);
 	async function selectAll() {
 		busy = true;
+		error = null;
 		try {
 			await onall?.();
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : m.error_internal();
 		} finally {
 			busy = false;
 		}
@@ -79,6 +84,7 @@
 				{m.table_select_matching({ count: total })}
 			</Button>
 		{/if}
+		{#if error}<span role="alert" class="shrink-0 text-sm text-destructive">{error}</span>{/if}
 		<span class="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden="true"></span>
 		<div
 			class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible"

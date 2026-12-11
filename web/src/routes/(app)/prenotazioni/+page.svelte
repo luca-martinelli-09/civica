@@ -13,14 +13,13 @@
 	import ScanLineIcon from '@lucide/svelte/icons/scan-line';
 	import ShapesIcon from '@lucide/svelte/icons/shapes';
 	import TagIcon from '@lucide/svelte/icons/tag';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { Schemas } from '#lib/api.js';
 	import { bookingStatus, spaceKinds } from '#lib/booking.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { time, weekdayDate } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -85,11 +84,6 @@
 	]);
 	const q = $derived(page.url.searchParams);
 	const where = $derived(q.get('spazio') ?? '');
-	function clearFilters() {
-		const next = cleared(q, filterFields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 
 	const columns = $derived<Column<Schemas['Booking']>[]>([
 		{
@@ -225,7 +219,7 @@
 			action: add
 		}}
 		filtered={filtering(q, filterFields, ['cerca'])}
-		onclear={clearFilters}
+		onclear={() => clearFilters(filterFields, ['cerca'])}
 		defaultSort="quando"
 		paged
 	/>

@@ -17,7 +17,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
-	import { date } from '#lib/format.js';
+	import { date, today } from '#lib/format.js';
 	import { filtering, type FilterField } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
@@ -25,7 +25,6 @@
 
 	let { data }: PageProps = $props();
 
-	const today = () => new Date().toISOString().slice(0, 10);
 	const positionsOf = (group: Schemas['StandingGroup'] | undefined) =>
 		data.lists.find((l) => l.id === group?.position_list_id)?.items.filter((i) => i.active) ?? [];
 	const positions = $derived(positionsOf(data.group));

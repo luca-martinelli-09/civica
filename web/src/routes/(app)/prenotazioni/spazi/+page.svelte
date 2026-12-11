@@ -21,7 +21,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { slug } from '#lib/slug.js';
 	import CheckinDialog from './checkin-dialog.svelte';
@@ -84,13 +84,6 @@
 		}
 	]);
 	const q = $derived(page.url.searchParams);
-	function clearFilters() {
-		const next = cleared(q, filterFields, ['cerca']);
-		// anche gli spazi non attuali: «Attuali» resta, ma spento
-		next.set('attuali', '0');
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 	const unitName = (id: string) => data.structure.units.find((u) => u.id === id)?.name ?? '';
 	const listed = $derived(
 		data.spaces
@@ -237,7 +230,9 @@
 		empty={{ title: m.bookable_empty_title(), description: m.bookable_none(), action: add }}
 		filtered={filtering(q, filterFields, ['cerca']) ||
 			(q.get('attuali') !== '0' && data.spaces.length > 0)}
-		onclear={clearFilters}
+		onclear={() =>
+			// anche gli spazi non attuali: «Attuali» resta, ma spento
+			clearFilters(filterFields, ['cerca'], { attuali: '0' })}
 	/>
 </div>
 

@@ -3,8 +3,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
-	import { cleared, type FilterField } from '#lib/filters.js';
-	import { goto } from '$app/navigation';
+	import { type FilterField, clearFilters } from '#lib/filters.js';
 	import { page } from '$app/state';
 	import Building2Icon from '@lucide/svelte/icons/building-2';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
@@ -61,11 +60,6 @@
 			(r) => !gapOnly || (r.collected_cents !== r.expected_cents) === (gapOnly === '1')
 		)
 	);
-	function clearGap() {
-		const next = cleared(page.url.searchParams, filterFields);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 	type Section = NonNullable<typeof o>['sections'][number];
 	const columns = $derived<Column<Section>[]>([
 		{
@@ -132,7 +126,7 @@
 	showTotals
 	empty={{ title: m.section_revenue_empty_title(), description: m.section_revenue_empty() }}
 	filtered={!!gapOnly}
-	onclear={clearGap}
+	onclear={() => clearFilters(filterFields)}
 />
 
 {#if o && o.sections.length}

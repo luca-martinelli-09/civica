@@ -3,8 +3,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
-	import { goto } from '$app/navigation';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
@@ -63,11 +62,6 @@
 		]
 	};
 	// filtri e ordine li applica l'API, su tutte le pagine
-	function clearFilters() {
-		const next = cleared(params, filterFields, ['cerca', 'stato']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 
 	type Policy = {
 		reminders?: { days_before: number }[];
@@ -190,7 +184,7 @@
 	] satisfies Column<Due>[]}
 	empty={{ title: m.due_empty_title(), description: m.due_empty() }}
 	filtered={filtering(params, filterFields, ['cerca', 'stato'])}
-	onclear={clearFilters}
+	onclear={() => clearFilters(filterFields, ['cerca', 'stato'])}
 	defaultSort="scadenza"
 />
 <Pagination total={data.due.total} perPage={data.due.per_page} />

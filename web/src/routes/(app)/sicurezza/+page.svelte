@@ -115,13 +115,7 @@
 		</Alert.Root>
 	{/if}
 
-	<div
-		class={[
-			'grid items-start gap-4',
-			!data.me.two_factor_setup_required && 'lg:grid-cols-2',
-			data.me.two_factor_setup_required && 'max-w-xl'
-		]}
-	>
+	<div class={['grid items-start gap-4', !data.me.two_factor_setup_required && 'lg:grid-cols-2']}>
 		<PageSection title={m.twofa_title()}>
 			{#snippet description()}
 				{#if recoveryCodes}

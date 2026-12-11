@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { today } from '#lib/format.js';
 	import { api, type Schemas } from '#lib/api.js';
 	import Choice from '#lib/components/app/choice.svelte';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
@@ -34,7 +35,7 @@
 			account: e?.cash_account_id ?? accounts[0]?.id ?? '',
 			direction: e && e.amount_cents > 0 ? 'in' : 'out',
 			euros: e ? Math.abs(e.amount_cents) / 100 : 0,
-			on: e?.day ?? new Date().toISOString().slice(0, 10),
+			on: e?.day ?? today(),
 			description: e?.description ?? ''
 		};
 	});

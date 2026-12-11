@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Pagination from '#lib/components/app/pagination.svelte';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import CalendarRangeIcon from '@lucide/svelte/icons/calendar-range';
@@ -21,7 +20,7 @@
 		missingLabels,
 		statusVariant
 	} from '#lib/components/enrollments/enrollments.js';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { date as day } from '#lib/format.js';
 	import { money } from '#lib/revenue.js';
@@ -87,12 +86,6 @@
 	const filtered = $derived(
 		(q.get('stato') ?? 'active') !== 'tutti' || filtering(q, fields, ['cerca'])
 	);
-	function clearFilters() {
-		const next = cleared(q, fields, ['cerca', 'pagina']);
-		next.set('stato', 'tutti');
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 
 	const channels = channelLabels();
 	const missing = missingLabels();
@@ -219,7 +212,7 @@
 	{details}
 	{filtered}
 	defaultSort="nome"
-	onclear={clearFilters}
+	onclear={() => clearFilters(fields, ['cerca', 'pagina'], { stato: 'tutti' })}
 	empty={{
 		title: m.enrolled_empty(),
 		description: m.enrolled_empty_description(),

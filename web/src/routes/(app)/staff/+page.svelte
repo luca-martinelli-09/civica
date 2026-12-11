@@ -8,7 +8,7 @@
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import ScaleIcon from '@lucide/svelte/icons/scale';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -24,7 +24,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { longDate as day } from '#lib/format.js';
 	import { number } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -72,11 +72,14 @@
 	$effect(() => {
 		if (!paying || !period.from || !period.to) return;
 		previewError = null;
+		// cambiando periodo, l'anteprima del periodo di prima non scrive più
+		let stale = false;
 		api<Schemas['CompensationPreview']>(
 			`/engagements/${paying.id}/compensation-preview?${new URLSearchParams({ from: period.from, to: period.to })}`
 		)
-			.then((p) => (preview = p))
-			.catch((e) => ((preview = null), (previewError = failed(e))));
+			.then((p) => !stale && (preview = p))
+			.catch((e) => !stale && ((preview = null), (previewError = failed(e))));
+		return () => (stale = true);
 	});
 	const compensate = () =>
 		api(`/engagements/${paying!.id}/compensations`, {
@@ -189,11 +192,6 @@
 			options: data.engagements.sections.map((s) => ({ value: s.id, label: s.name }))
 		}
 	]);
-	function clearFilters() {
-		const q = cleared(page.url.searchParams, fields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${q}`, { reset: false });
-	}
 	const reasons: Record<string, () => string> = {
 		no_iban: m.staff_no_iban,
 		not_verified: m.staff_not_verified
@@ -291,7 +289,7 @@
 				action: create
 			}}
 			filtered={filtering(page.url.searchParams, fields, ['cerca'])}
-			onclear={clearFilters}
+			onclear={() => clearFilters(fields, ['cerca'])}
 			paged
 		/>
 		<Pagination total={data.engagements.total} perPage={data.engagements.per_page} />

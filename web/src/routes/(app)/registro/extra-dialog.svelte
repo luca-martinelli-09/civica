@@ -2,7 +2,8 @@
 	import DatePicker from '#lib/components/app/date-picker.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, UserError, type Schemas } from '#lib/api.js';
+	import { api, ApiError, UserError, type Schemas } from '#lib/api.js';
+	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import SearchChoice from '#lib/components/app/search-choice.svelte';
 	import PersonPicker from '#lib/components/person/person-picker.svelte';
@@ -21,6 +22,9 @@
 	let pupils = $state<Schemas['Enrollment'][]>([]);
 	let form = $state({ offer: '', pupil: '', day: '', time: '16:00', minutes: 60 });
 	let staff = $state<Schemas['PersonRow'] | null>(null);
+	let loadError = $state<string | null>(null);
+	const failed = (e: unknown) =>
+		(loadError = e instanceof ApiError ? e.message : m.error_internal());
 
 	$effect(() => {
 		if (!open) return;
@@ -33,13 +37,13 @@
 		};
 		staff = null;
 		pupils = [];
-		Promise.all([
-			api<Schemas['Offer'][]>('/offers'),
-			api<Schemas['OfferType'][]>('/offer-types')
-		]).then(([o, t]) => {
-			offers = o.filter((x) => x.status === 'published');
-			individual = t.filter((x) => x.delivery === 'individual').map((x) => x.id);
-		});
+		loadError = null;
+		Promise.all([api<Schemas['Offer'][]>('/offers'), api<Schemas['OfferType'][]>('/offer-types')])
+			.then(([o, t]) => {
+				offers = o.filter((x) => x.status === 'published');
+				individual = t.filter((x) => x.delivery === 'individual').map((x) => x.id);
+			})
+			.catch(failed);
 	});
 	const isIndividual = $derived(
 		individual.includes(offers.find((o) => o.id === form.offer)?.offer_type_id ?? '')
@@ -47,11 +51,15 @@
 
 	async function pick(offer: string) {
 		form.pupil = '';
-		pupils = offer
-			? (await api<Schemas['Enrollment'][]>(`/offers/${offer}/enrollments`)).filter((e) =>
-					['active', 'trial', 'suspended'].includes(e.status)
-				)
-			: [];
+		pupils = [];
+		if (!offer) return;
+		try {
+			pupils = (await api<Schemas['Enrollment'][]>(`/offers/${offer}/enrollments`)).filter((e) =>
+				['active', 'trial', 'suspended'].includes(e.status)
+			);
+		} catch (e) {
+			failed(e);
+		}
 	}
 
 	async function save() {
@@ -70,6 +78,7 @@
 </script>
 
 <FormDialog bind:open title={m.extra_title()} description={m.extra_description()} onsubmit={save}>
+	{#if loadError}<ErrorAlert message={loadError} />{/if}
 	<Field.FieldGroup>
 		<Field.Field>
 			<Field.FieldLabel for="extra-offer">{m.extra_offer()}</Field.FieldLabel>

@@ -1,4 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 
 /** Trattamento fiscale della natura dell'entrata. */
 export const treatmentLabel: Record<string, () => string> = {
@@ -9,4 +10,4 @@ export const treatmentLabel: Record<string, () => string> = {
 };
 
 export const money = (cents: number) =>
-	(cents / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+	(cents / 100).toLocaleString(getLocale(), { style: 'currency', currency: 'EUR' });

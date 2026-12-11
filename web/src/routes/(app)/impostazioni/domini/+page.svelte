@@ -89,7 +89,7 @@
 <form class="flex items-end gap-2" onsubmit={add}>
 	<Field.Field class="flex-1 sm:max-w-md">
 		<Field.FieldLabel for="host">{m.domains_add_label()}</Field.FieldLabel>
-		<Input id="host" placeholder="iscrizioni.esempio.it" required bind:value={host} />
+		<Input id="host" placeholder={m.domains_host_placeholder()} required bind:value={host} />
 	</Field.Field>
 	<Button type="submit" disabled={pending === 'add'}>
 		{#if pending === 'add'}<Spinner data-icon="inline-start" />{:else}<PlusIcon

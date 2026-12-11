@@ -1,5 +1,5 @@
 import { api, type Schemas } from '#lib/api.js';
-import { pageParams } from '#lib/filters.js';
+import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 /** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */
@@ -24,9 +24,8 @@ function cardQuery(url: URL, body: string): URLSearchParams {
 		['scadenza_al', 'valid_to_to']
 	])
 		if (get(k)) q.set(api, get(k));
-	const ordine = get('ordine');
-	const sort = SORTS[ordine.replace(/^-/, '')];
-	if (sort) q.set('sort', `${ordine.startsWith('-') ? '-' : ''}${sort}`);
+	const sort = sortParam(url.searchParams, SORTS);
+	if (sort) q.set('sort', sort);
 	return q;
 }
 

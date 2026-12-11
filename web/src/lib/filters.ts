@@ -4,6 +4,8 @@
  * potrà produrre gli stessi dati più avanti.
  */
 
+import { goto } from '$app/navigation';
+import { page } from '$app/state';
 import { api } from '#lib/api.js';
 
 /** I parametri dell'indirizzo, anche quelli in sola lettura di `page.url`. */
@@ -99,10 +101,35 @@ export function cleared(params: Params, fields: FilterField[], extra: string[] =
 	return next;
 }
 
+/**
+ * «Cancella filtri» di un elenco: toglie dall'indirizzo i filtri (non i fissi) e i parametri
+ * `extra`, imposta quelli di `set` (un filtro che non si toglie ma si allarga) e resta sulla pagina.
+ */
+export function clearFilters(
+	fields: FilterField[],
+	extra: string[] = [],
+	set: Record<string, string> = {}
+) {
+	const next = cleared(page.url.searchParams, fields, extra);
+	for (const [k, v] of Object.entries(set)) next.set(k, v);
+	// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
+	return goto(`${page.url.pathname}?${next}`, { reset: false });
+}
+
 /** C'è almeno un filtro che si può togliere (o una ricerca, o un filtro rapido). */
 export const filtering = (params: Params, fields: FilterField[], extra: string[] = []) =>
 	fields.some((f) => !f.fixed && paramsOf(f).some((p) => params.get(p))) ||
 	extra.some((k) => params.get(k));
+
+/**
+ * L'ordine delle colonne dall'indirizzo (`?ordine=campo` o `-campo`) nel valore `sort` dell'API,
+ * coi nomi di `names`: `-date`, oppure '' per un campo che non c'è.
+ */
+export function sortParam(params: Params, names: Record<string, string>): string {
+	const raw = params.get('ordine') ?? '';
+	const key = names[raw.replace(/^-/, '')];
+	return key ? `${raw.startsWith('-') ? '-' : ''}${key}` : '';
+}
 
 /** Le scelte di righe per pagina negli elenchi paginati (`?righe=`). */
 export const PAGE_SIZES = [25, 50, 100] as const;

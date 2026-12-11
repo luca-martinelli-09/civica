@@ -1,5 +1,5 @@
 import { api, type Schemas } from '#lib/api.js';
-import { pageParams } from '#lib/filters.js';
+import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 /** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */
@@ -13,8 +13,6 @@ const SORTS: Record<string, string> = {
 export const load: PageLoad = async ({ fetch, url }) => {
 	const get = (k: string) => url.searchParams.get(k) ?? '';
 	const cents = (v: string) => String(Math.round(Number(v) * 100));
-	const ordine = get('ordine');
-	const sort = SORTS[ordine.replace(/^-/, '')];
 	const query = new URLSearchParams(
 		Object.entries({
 			within_days: String(Number(get('entro')) || 30),
@@ -25,7 +23,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 			left_max: get('importo_a') && cents(get('importo_a')),
 			escalated: get('segnalata') && String(get('segnalata') === '1'),
 			q: get('cerca'),
-			sort: sort ? `${ordine.startsWith('-') ? '-' : ''}${sort}` : ''
+			sort: sortParam(url.searchParams, SORTS)
 		}).filter(([, v]) => v)
 	);
 	const [due, entities] = await Promise.all([

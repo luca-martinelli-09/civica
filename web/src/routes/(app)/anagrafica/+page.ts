@@ -1,6 +1,6 @@
 import { api, ApiError, type Schemas } from '#lib/api.js';
 import type { PageLoad } from './$types';
-import { pageParams } from '#lib/filters.js';
+import { pageParams, sortParam } from '#lib/filters.js';
 import { apiFilters, type FilterData } from './filters.js';
 
 /** Le scelte di un filtro: senza permesso (o senza il modulo) il filtro non c'è. */
@@ -17,9 +17,8 @@ const PERSON_SORT: Record<string, string> = {
 	comune: 'city'
 };
 function sortOf(url: URL, names: Record<string, string>) {
-	const raw = url.searchParams.get('ordine') ?? '';
-	const key = names[raw.replace(/^-/, '')];
-	return key ? `&sort=${raw.startsWith('-') ? '-' : ''}${key}` : '';
+	const sort = sortParam(url.searchParams, names);
+	return sort ? `&sort=${sort}` : '';
 }
 
 export const load: PageLoad = async ({ fetch, url }) => {

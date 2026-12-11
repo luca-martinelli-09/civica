@@ -15,7 +15,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { date } from '#lib/format.js';
+	import { date, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -89,7 +89,7 @@
 		custom = blank();
 		form = {
 			type: types[0]?.id ?? '',
-			from: new Date().toISOString().slice(0, 10),
+			from: today(),
 			guardian: signers[0]?.person_id ?? '',
 			note: ''
 		};

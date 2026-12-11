@@ -22,6 +22,7 @@
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { longDate } from '#lib/format.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import {
 		cleared,
@@ -70,12 +71,7 @@
 	const anything = $derived(filtering(params, fields, extra));
 
 	const fmt = {
-		date: (iso: string) =>
-			new Date(iso).toLocaleDateString(getLocale(), {
-				day: 'numeric',
-				month: 'short',
-				year: 'numeric'
-			}),
+		date: longDate,
 		money: (v: string) =>
 			Number(v).toLocaleString(getLocale(), { style: 'currency', currency: 'EUR' }),
 		yes: m.filters_yes(),

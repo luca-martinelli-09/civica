@@ -3,11 +3,10 @@
 	import { untrack } from 'svelte';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import LayersIcon from '@lucide/svelte/icons/layers';
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
-	import { cleared, type FilterField } from '#lib/filters.js';
+	import { type FilterField, clearFilters } from '#lib/filters.js';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -51,11 +50,6 @@
 	const from = $derived(page.url.searchParams.get('dal') ?? '');
 	const to = $derived(page.url.searchParams.get('al') ?? '');
 	const filtered = $derived(!!(category || from || to));
-	function clearFilters() {
-		const q = cleared(page.url.searchParams, fields);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${q}`, { reset: false });
-	}
 
 	let items = $state<Schemas['ActivityEntry'][]>([]);
 	let next = $state<number | null>(null);
@@ -146,7 +140,7 @@
 		<FilterBar {fields} search={false} />
 		{#if error}<ErrorAlert message={error} />{/if}
 		{#if items.length === 0 && !loading && !error}
-			<EmptyState title={m.activity_empty()} {filtered} onclear={clearFilters} />
+			<EmptyState title={m.activity_empty()} {filtered} onclear={() => clearFilters(fields)} />
 		{/if}
 		{#each days as day (day.key)}
 			<section class="flex flex-col gap-2">

@@ -1,6 +1,15 @@
 import { api, type Schemas } from '#lib/api.js';
-import { pageParams } from '#lib/filters.js';
+import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
+
+/** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */
+const SORTS: Record<string, string> = {
+	codice: 'code',
+	nome: 'name',
+	posizione: 'location',
+	stato: 'status',
+	consegnatario: 'holder'
+};
 
 export const load: PageLoad = async ({ fetch, url }) => {
 	// i filtri dell'indirizzo nei parametri dell'API
@@ -17,7 +26,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 			due: p.get('revisione') === '1' ? 'true' : '',
 			on_loan: bool('consegnato'),
 			disposed: bool('dismesso'),
-			sort: p.get('ordine') ?? ''
+			sort: sortParam(p, SORTS)
 		}).filter(([, v]) => v)
 	);
 	const [assets, categories, options, stocks, structure, lists, alerts, requests, fieldGroups] =

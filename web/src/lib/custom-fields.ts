@@ -1,6 +1,6 @@
 import type { Schemas } from '#lib/api.js';
 import { m } from '#lib/paraglide/messages.js';
-import { getLocale } from '#lib/paraglide/runtime.js';
+import { date } from '#lib/format.js';
 
 /** Il valore di un campo personalizzato da leggere: date, sì/no e voci delle liste per esteso. */
 export function customValue(
@@ -16,7 +16,7 @@ export function customValue(
 		case 'boolean':
 			return v ? m.yes() : m.no();
 		case 'date':
-			return new Date(String(v)).toLocaleDateString(getLocale());
+			return date(String(v));
 		case 'choice':
 			return label(v);
 		case 'multi_choice':

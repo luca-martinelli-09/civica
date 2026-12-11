@@ -70,9 +70,15 @@
 				})
 			);
 		}
+		// il resto come apiRaw: dettaglio e campi, che il modulo mostra sotto ciascun campo
 		if (!res.ok) {
 			const payload = await res.json().catch(() => null);
-			throw new ApiError(res.status, payload?.error?.code ?? 'internal');
+			throw new ApiError(
+				res.status,
+				payload?.error?.code ?? 'internal',
+				payload?.error?.detail,
+				payload?.error?.fields ?? undefined
+			);
 		}
 	}
 </script>

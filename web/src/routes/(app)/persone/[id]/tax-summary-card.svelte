@@ -51,9 +51,12 @@
 	$effect(() => {
 		const y = year;
 		error = null;
+		// cambiando anno, la risposta dell'anno di prima non scrive più
+		let stale = false;
 		api<Schemas['DeductionSummary'][]>(`/persons/${person}/tax-summary?year=${y}`)
-			.then((r) => (rows = r))
-			.catch((e) => (error = e instanceof ApiError ? e.message : m.error_internal()));
+			.then((r) => !stale && (rows = r))
+			.catch((e) => !stale && (error = e instanceof ApiError ? e.message : m.error_internal()));
+		return () => (stale = true);
 	});
 </script>
 

@@ -4,8 +4,8 @@
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import Building2Icon from '@lucide/svelte/icons/building-2';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
@@ -92,11 +92,6 @@
 		},
 		{ key: 'differenza', label: m.lc_cash_difference(), icon: ScaleIcon, kind: 'bool' }
 	]);
-	function clearClosings() {
-		const next = cleared(params, closingFields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 
 	type Open = Schemas['CashPayment'];
 	const openColumns: Column<Open>[] = [
@@ -218,7 +213,7 @@
 		{columns}
 		empty={{ title: m.cash_closings_empty() }}
 		filtered={filtering(params, closingFields, ['cerca'])}
-		onclear={clearClosings}
+		onclear={() => clearFilters(closingFields, ['cerca'])}
 		defaultSort="-chiusura"
 	/>
 	<Pagination total={data.closings?.total ?? 0} perPage={data.closings?.per_page ?? 25} />

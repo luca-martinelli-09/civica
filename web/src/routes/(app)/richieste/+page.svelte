@@ -4,7 +4,7 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
@@ -14,7 +14,7 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { dateTime } from '#lib/format.js';
@@ -84,11 +84,6 @@
 	const q = $derived(page.url.searchParams);
 	// filtri e ordine li applica l'API, una pagina per volta
 	const listed = $derived(data.requests.items);
-	function clearFilters() {
-		const next = cleared(q, fields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 
 	const columns = $derived<Column<Schemas['DocumentRequest']>[]>([
 		{
@@ -187,7 +182,7 @@
 		name={(r) => r.person_name}
 		empty={{ title: m.req_empty_title(), description: m.req_none() }}
 		filtered={filtering(q, fields, ['cerca'])}
-		onclear={clearFilters}
+		onclear={() => clearFilters(fields, ['cerca'])}
 	/>
 	<Pagination total={data.requests.total} perPage={data.requests.per_page} />
 </div>

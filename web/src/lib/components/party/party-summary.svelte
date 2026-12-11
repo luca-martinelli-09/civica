@@ -49,10 +49,12 @@
 	$effect(() => {
 		const id = party;
 		last = undefined;
+		let stale = false;
 		api<Schemas['ActivityPage']>(`/parties/${id}/activity`)
-			.then((page) => (last = page.items[0] ?? null))
+			.then((page) => !stale && (last = page.items[0] ?? null))
 			// senza il permesso o in errore il riquadro dice solo «nessuna modifica»
-			.catch(() => (last = null));
+			.catch(() => !stale && (last = null));
+		return () => (stale = true);
 	});
 	const all = $derived<SummaryTile[]>([
 		...tiles,

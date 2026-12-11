@@ -4,7 +4,7 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
-	import { allPages, cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { allPages, filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import { page } from '$app/state';
 	import ExportLink from '#lib/components/app/export-link.svelte';
@@ -33,7 +33,7 @@
 		sources
 	} from '#lib/movements.js';
 	import { downloadCsv, euros } from '#lib/csv.js';
-	import { date } from '#lib/format.js';
+	import { date, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
@@ -224,11 +224,6 @@
 			kind: 'bool'
 		}
 	]);
-	function clearFilters() {
-		const q = cleared(page.url.searchParams, filterFields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${q}`, { reset: false });
-	}
 	// entrate, uscite e giroconti li filtra l'API (`verso`); i totali sono di tutti i filtrati
 	const rows = $derived(data.movements.items);
 	const totals = $derived({ in: data.movements.in_cents, out: data.movements.out_cents });
@@ -418,7 +413,7 @@
 		)
 	);
 	const bulkDayChange = () => (
-		(bulkDay = new Date().toISOString().slice(0, 10)),
+		(bulkDay = today()),
 		bulkEdit(
 			{ title: m.bulk_day_title(), action: m.bulk_day_action(), input: 'day' },
 			(mv) => (editableFields[mv.source].day ? undefined : m.bulk_fee_day()),
@@ -509,7 +504,7 @@
 			from: active.find((a) => a.kind === 'cash')?.id ?? active[0]?.id ?? '',
 			to: active.find((a) => a.kind === 'bank')?.id ?? active[1]?.id ?? '',
 			euros: 0,
-			on: new Date().toISOString().slice(0, 10),
+			on: today(),
 			note: ''
 		};
 		transferOpen = true;
@@ -769,7 +764,7 @@
 			total={totals.in - totals.out}
 			empty={{ title: m.ledger_no_movements_title(), description: m.ledger_no_movements() }}
 			filtered={filtering(page.url.searchParams, filterFields, ['cerca'])}
-			onclear={clearFilters}
+			onclear={() => clearFilters(filterFields, ['cerca'])}
 			sorting="server"
 			defaultSort="date"
 			paged

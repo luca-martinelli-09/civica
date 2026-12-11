@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { shown } from '#lib/modules.js';
@@ -134,7 +135,7 @@
 		{#if w === 'lessons'}
 			<PageSection title={m.home_widget_lessons()}>
 				{#if home.lessons.length === 0}
-					<p class="text-sm text-muted-foreground">{m.home_no_lessons()}</p>
+					<EmptyState title={m.home_no_lessons()} />
 				{:else}
 					<ul class="flex flex-col divide-y">
 						{#each home.lessons as l (l.id)}
@@ -161,7 +162,7 @@
 		{:else if w === 'todos'}
 			<PageSection title={m.home_widget_todos()}>
 				{#if home.todos.length === 0}
-					<p class="text-sm text-muted-foreground">{m.home_nothing_to_do()}</p>
+					<EmptyState title={m.home_nothing_to_do()} />
 				{:else}
 					<ul class="-my-2 flex flex-col divide-y">
 						{#each home.todos as t (t.code)}

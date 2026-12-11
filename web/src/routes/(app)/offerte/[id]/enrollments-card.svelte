@@ -3,10 +3,10 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { cleared, filtering } from '#lib/filters.js';
+	import { filtering, clearFilters } from '#lib/filters.js';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
@@ -142,11 +142,6 @@
 			return matches(e, q, addons) && words.every((w) => name.includes(w));
 		});
 	});
-	function clearFilters() {
-		const next = cleared(q, fields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 
 	const channels = channelLabels();
 	const missing = missingLabels();
@@ -334,7 +329,7 @@
 		name={(e) => `${e.first_name} ${e.last_name}`}
 		empty={{ title: m.enrollments_empty() }}
 		filtered={filtering(q, fields, ['cerca'])}
-		onclear={clearFilters}
+		onclear={() => clearFilters(fields, ['cerca'])}
 	/>
 	<SelectionBar
 		count={inView.length}

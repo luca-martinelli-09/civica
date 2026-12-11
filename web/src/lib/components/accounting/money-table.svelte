@@ -101,14 +101,14 @@
 
 	type R = MoneyRow<T>;
 	const columns = $derived<Column<R>[]>([
-		{ label: m.pay_col_date(), cell: date, ...by('date', (r) => r.date) },
+		{ label: m.pay_col_date(), cell: date, ...by('data', (r) => r.date) },
 		...(subject
 			? [
 					{
 						label: m.money_col_subject(),
 						cell: who,
 						has: (r: R) => !!r.subject,
-						...by('subject', (r) => r.subject?.name)
+						...by('soggetto', (r) => r.subject?.name)
 					}
 				]
 			: []),
@@ -116,7 +116,7 @@
 			label: m.pay_col_description(),
 			cell: what,
 			primary: true,
-			...by('description', (r) => r.title)
+			...by('movimento', (r) => r.title)
 		},
 		...(account
 			? [
@@ -124,7 +124,7 @@
 						label: m.ledger_account(),
 						cell: accountCell,
 						from: 'lg' as const,
-						...by('account', (r) => r.account)
+						...by('conto', (r) => r.account)
 					}
 				]
 			: []),
@@ -147,7 +147,7 @@
 			right: true,
 			end: true,
 			total: total === undefined ? undefined : money(total),
-			...by('amount', (r) => r.amount)
+			...by('importo', (r) => r.amount)
 		}
 	]);
 </script>
