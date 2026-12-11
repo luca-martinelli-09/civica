@@ -82,10 +82,11 @@
 		no: m.filters_no()
 	};
 
+	// `reset: false`: focus e scorrimento restano dove sono
 	function go(next: URLSearchParams, replace = false) {
 		const q = next.toString();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina corrente
-		goto(`${page.url.pathname}${q ? `?${q}` : ''}`, { reset: false, replace });
+		return goto(`${page.url.pathname}${q ? `?${q}` : ''}`, { reset: false, replace });
 	}
 	const set = (f: FilterField, value: string[]) => go(writeFilter(params, f, value));
 
@@ -103,8 +104,11 @@
 			if (v.trim()) next.set(search, v.trim());
 			else next.delete(search);
 			next.delete('pagina');
-			go(next, true);
-			typed = null;
+			// la casella tiene il testo scritto finché la pagina non ha caricato i risultati,
+			// e anche dopo se intanto si è scritto altro
+			go(next, true).finally(() => {
+				if (typed === v) typed = null;
+			});
 		}, 300);
 	}
 
