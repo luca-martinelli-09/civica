@@ -49,13 +49,13 @@ pub struct ListPreview {
     pub all_headers: Vec<String>,
     /// Le intestazioni scelte.
     pub headers: Vec<String>,
-    /// Le prime righe, già cercate, ordinate e con le colonne scelte.
+    /// Le righe della pagina, già cercate, ordinate e con le colonne scelte.
     pub rows: Vec<Vec<String>>,
+    /// Righe per pagina.
+    pub per_page: u32,
     /// Quante righe ha il file.
     pub total: usize,
 }
-
-const PREVIEW_ROWS: usize = 20;
 
 async fn prepare(
     _state: &AppState,
@@ -75,7 +75,7 @@ async fn prepare(
 /// Anteprima di un elenco con i filtri, la ricerca, l'ordine e le colonne scelte. Permesso
 /// dell'elenco (es. `ledger.manage` per la prima nota).
 #[utoipa::path(get, path = "/lists/{code}/preview", tag = "exports",
-    params(("code" = String, Path), ListParams), security(("session" = [])),
+    params(("code" = String, Path), ListParams, crate::pagination::PageQuery), security(("session" = [])),
     responses((status = 200, body = ListPreview),
               (status = 400, body = ErrorBody, description = "`export.invalid` (con `detail`)")))]
 pub async fn preview(
@@ -83,15 +83,18 @@ pub async fn preview(
     current: CurrentAccount,
     Params(code): Params<String>,
     Query(p): Query<ListParams>,
+    Query(page): Query<crate::pagination::PageQuery>,
 ) -> laravel::Result<Json<ListPreview>> {
     let (table, all_headers) = prepare(&state, &current, &code, &p).await?;
     Ok(Json(ListPreview {
         all_headers,
         total: table.rows.len(),
+        per_page: page.per_page(),
         rows: table
             .rows
             .iter()
-            .take(PREVIEW_ROWS)
+            .skip(page.offset() as usize)
+            .take(page.per_page() as usize)
             .map(|r| r.iter().map(text).collect())
             .collect(),
         headers: table.headers,

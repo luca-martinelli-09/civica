@@ -1,32 +1,50 @@
 <script lang="ts">
-	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
+	import ArrowLeftRightIcon from '@lucide/svelte/icons/arrow-left-right';
+	import BadgeCheckIcon from '@lucide/svelte/icons/badge-check';
+	import BookmarkIcon from '@lucide/svelte/icons/bookmark';
+	import CalendarIcon from '@lucide/svelte/icons/calendar';
+	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
+	import CalendarRangeIcon from '@lucide/svelte/icons/calendar-range';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import Columns3Icon from '@lucide/svelte/icons/columns-3';
+	import DatabaseBackupIcon from '@lucide/svelte/icons/database-backup';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
+	import HandHeartIcon from '@lucide/svelte/icons/hand-heart';
+	import LandmarkIcon from '@lucide/svelte/icons/landmark';
+	import LayersIcon from '@lucide/svelte/icons/layers';
+	import MapPinIcon from '@lucide/svelte/icons/map-pin';
 	import SaveIcon from '@lucide/svelte/icons/save';
 	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
+	import TagIcon from '@lucide/svelte/icons/tag';
+	import TargetIcon from '@lucide/svelte/icons/target';
+	import UsersIcon from '@lucide/svelte/icons/users';
 	import { api, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
-	import FormDialog from '#lib/components/app/form-dialog.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
+	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import type { FilterField } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
 	import Columns from './columns.svelte';
-	import Filters from './filters.svelte';
 	import { LIST_KEYS, type ListKey } from './keys.js';
 	import Templates from './templates.svelte';
 	import type { PageProps } from './$types';
 
-	/** Tutte le esportazioni: elenchi pronti con filtri, colonne e ordine, salvabili come modelli. */
+	/** Tutte le esportazioni: elenchi pronti con filtri, colonne e ordine, salvabili come modelli;
+	 * a parte le esportazioni salvate e il backup. */
 	let { data }: PageProps = $props();
 
 	const names: Record<string, () => string> = {
@@ -47,22 +65,139 @@
 		names[code]?.() ?? data.lists.find((l) => l.code === code)?.label ?? code;
 
 	type Params = Partial<Record<ListKey, string>>;
-	function go(code: string, params: Params, template = '') {
+	function go(query: Record<string, string | undefined>) {
 		const q = new URLSearchParams(
-			Object.entries({ elenco: code, modello: template, ...params }).filter(([, v]) => v)
+			Object.entries(query).filter((e): e is [string, string] => !!e[1])
 		);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
 		return goto(`${resolve('/(app)/esportazioni')}?${q}`, { replace: true });
 	}
+	const openList = (code: string, params: Params = {}, template = '') =>
+		go({ elenco: code, modello: template, ...params });
 	const change = (c: Params) =>
-		data.list && go(data.list.code, { ...data.params, ...c }, data.template);
+		data.list && openList(data.list.code, { ...data.params, ...c }, data.template);
+
+	// i filtri dell'elenco nella barra a pillole, con gli stessi nomi dell'indirizzo e dell'API
+	const sources: [string, () => string][] = [
+		['payment', m.ledger_source_payment],
+		['payment_fee', m.ledger_source_fee],
+		['refund', m.ledger_source_refund],
+		['compensation', m.ledger_source_compensation],
+		['expense_claim', m.ledger_source_claim],
+		['expense', m.ledger_source_expense],
+		['cash_entry', m.ledger_source_entry],
+		['cash_transfer', m.ledger_source_transfer]
+	];
+	const opts = (rows: { id?: string | null; name: string }[]) =>
+		rows.filter((r) => r.id).map((r) => ({ value: r.id!, label: r.name }));
+	const year = new Date().getFullYear();
+	const fields = $derived.by((): FilterField[] => {
+		const s = data.structure;
+		const o = data.options;
+		const all: Record<string, FilterField> = {
+			legal_entity: {
+				key: 'legal_entity_id',
+				label: m.ms_entity(),
+				icon: LandmarkIcon,
+				kind: 'select',
+				options: opts(s.legal_entities)
+			},
+			section: {
+				key: 'section_id',
+				label: m.exp_col_section(),
+				icon: LayersIcon,
+				kind: 'select',
+				options: opts(s.units)
+			},
+			season: {
+				key: 'season_id',
+				label: m.exp_season(),
+				icon: CalendarDaysIcon,
+				kind: 'select',
+				options: opts(s.seasons.map((x) => ({ id: x.id, name: x.code })))
+			},
+			space: {
+				key: 'space_id',
+				label: m.exp_space(),
+				icon: MapPinIcon,
+				kind: 'select',
+				options: opts(o.spaces)
+			},
+			affiliation_body: {
+				key: 'affiliation_body_id',
+				label: m.exp_affiliation_body(),
+				icon: BadgeCheckIcon,
+				kind: 'select',
+				options: opts(o.bodies)
+			},
+			cash_account: {
+				key: 'cash_account_id',
+				label: m.ledger_account(),
+				icon: LandmarkIcon,
+				kind: 'select',
+				options: opts(o.accounts)
+			},
+			tag: {
+				key: 'tag_id',
+				label: m.ledger_tag(),
+				icon: TagIcon,
+				kind: 'select',
+				options: opts(o.tags)
+			},
+			cost_center: {
+				key: 'cost_center_id',
+				label: m.ledger_cost_center(),
+				icon: TargetIcon,
+				kind: 'select',
+				options: opts(o.centers)
+			},
+			source: {
+				key: 'source',
+				label: m.ledger_source(),
+				icon: ArrowLeftRightIcon,
+				kind: 'select',
+				options: sources.map(([value, label]) => ({ value, label: label() }))
+			},
+			period: {
+				key: 'period',
+				label: m.staff_period(),
+				icon: CalendarRangeIcon,
+				kind: 'date-range',
+				params: ['from', 'to']
+			},
+			relationship_type: {
+				key: 'relationship_type_id',
+				label: m.rel_type(),
+				icon: UsersIcon,
+				kind: 'select',
+				options: opts(o.relationshipTypes)
+			},
+			year: {
+				key: 'year',
+				label: m.exp_year(),
+				icon: CalendarIcon,
+				kind: 'select',
+				options: Array.from({ length: 8 }, (_, i) => String(year + 1 - i)).map((v) => ({
+					value: v,
+					label: v
+				}))
+			},
+			volunteer_engagements: {
+				key: 'volunteer_engagements',
+				label: m.exp_volunteer_engagements(),
+				icon: HandHeartIcon,
+				kind: 'bool'
+			}
+		};
+		return (data.list?.filters ?? []).flatMap((f) => (all[f] ? [all[f]] : []));
+	});
 
 	const fileUrl = (format: string) =>
 		`/api/lists/${data.list?.code}/file?${new URLSearchParams({ ...data.params, format })}`;
 
 	let columnsOpen = $state(false);
 
-	// salvataggio come esportazione personalizzata
+	// salvataggio come esportazione
 	const opened = $derived(data.exports?.templates.find((t) => t.id === data.template) ?? null);
 	let saving = $state(false);
 	let form = $state({ name: '', format: 'xlsx', day: null as number | null, recipients: '' });
@@ -95,7 +230,7 @@
 			await api(`/export-templates/${opened.id}`, { method: 'PUT', body });
 		} else {
 			const created = await api<Schemas['Saved']>('/export-templates', { method: 'POST', body });
-			await go(data.list.code, data.params, created.id);
+			await openList(data.list.code, data.params, created.id);
 		}
 	}
 
@@ -110,159 +245,96 @@
 			const v = (t.filters as Record<string, unknown>)[k];
 			if (v != null && v !== '') params[k] = String(v);
 		}
+		// l'interruttore della barra dei filtri legge 1
+		if (params.volunteer_engagements === 'true') params.volunteer_engagements = '1';
 		if (t.columns.length) params.columns = t.columns.join('|');
-		go(t.dataset, params, t.id);
+		openList(t.dataset, params, t.id);
 	}
+
+	const views = $derived([
+		...(data.exports ? [{ value: 'salvate', label: m.exp_saved(), icon: BookmarkIcon }] : []),
+		...(data.exports ? [{ value: 'backup', label: m.exp_backup(), icon: DatabaseBackupIcon }] : [])
+	]);
+	const current = $derived(data.view || data.list?.code || '');
 </script>
 
 <svelte:head><title>{m.exp_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.exp_title()} description={m.exp_description()}>
-	<Button href={resolve('/(app)/esportazioni/personalizzata')}>
+	<Button variant="outline" href={resolve('/(app)/esportazioni/personalizzata')}>
 		<SlidersHorizontalIcon data-icon="inline-start" />
 		{m.qx_title()}
 	</Button>
+	{#if !data.view && data.list}
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger disabled={!data.preview.table}>
+				{#snippet child({ props })}
+					<Button {...props}>
+						<FileDownIcon data-icon="inline-start" />
+						{m.qx_download()}
+						<ChevronDownIcon data-icon="inline-end" />
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end">
+				{#each [['xlsx', 'Excel'], ['csv', 'CSV'], ['pdf', 'PDF']] as [format, name] (format)}
+					<DropdownMenu.Item>
+						{#snippet child({ props })}
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- file dell'API, non una pagina -->
+							<a {...props} href={fileUrl(format)} download>{name}</a>
+						{/snippet}
+					</DropdownMenu.Item>
+				{/each}
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	{/if}
 </PageHeader>
 
-<div class="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+<div class="grid items-start gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
 	<Field.Field class="lg:hidden">
 		<Field.FieldLabel for="exp-list">{m.exp_lists()}</Field.FieldLabel>
 		<Choice
 			id="exp-list"
-			items={data.lists.map((l) => ({ value: l.code, label: listName(l.code) }))}
-			value={data.list?.code ?? ''}
-			onchange={(v) => go(v, {})}
+			items={[
+				...data.lists.map((l) => ({ value: l.code, label: listName(l.code) })),
+				...views.map((v) => ({ value: `vista:${v.value}`, label: v.label }))
+			]}
+			value={data.view ? `vista:${data.view}` : (data.list?.code ?? '')}
+			onchange={(v) => (v.startsWith('vista:') ? go({ vista: v.slice(6) }) : openList(v))}
 		/>
 	</Field.Field>
 	<nav aria-label={m.exp_lists()} class="hidden flex-col gap-1 lg:flex">
 		<h2 class="px-2 text-sm font-medium text-muted-foreground">{m.exp_lists()}</h2>
 		{#each data.lists as l (l.code)}
 			<Button
-				variant={l.code === data.list?.code ? 'secondary' : 'ghost'}
+				variant={l.code === current ? 'secondary' : 'ghost'}
 				class="justify-start"
-				aria-current={l.code === data.list?.code ? 'page' : undefined}
-				onclick={() => go(l.code, {})}
+				aria-current={l.code === current ? 'page' : undefined}
+				onclick={() => openList(l.code)}
 			>
 				{listName(l.code)}
 			</Button>
 		{/each}
+		{#if views.length}
+			<div class="my-2 border-t"></div>
+			{#each views as v (v.value)}
+				<Button
+					variant={v.value === current ? 'secondary' : 'ghost'}
+					class="justify-start"
+					aria-current={v.value === current ? 'page' : undefined}
+					onclick={() => go({ vista: v.value })}
+				>
+					<v.icon data-icon="inline-start" />
+					{v.label}
+				</Button>
+			{/each}
+		{/if}
 	</nav>
 
-	<div class="flex min-w-0 flex-col gap-4">
-		{#if !data.list}
-			<EmptyState title={m.exp_no_lists()} />
-		{:else}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title>
-						<h2>
-							{opened ? `${opened.name} · ${listName(data.list.code)}` : listName(data.list.code)}
-						</h2>
-					</Card.Title>
-					<Card.Description>
-						{data.preview.table
-							? m.exp_rows({ count: data.preview.table.total })
-							: m.exp_pick_filters()}
-					</Card.Description>
-					<Card.Action class="flex flex-wrap gap-2">
-						<Button
-							size="sm"
-							variant={columnsOpen ? 'secondary' : 'ghost'}
-							aria-expanded={columnsOpen}
-							disabled={!data.preview.table}
-							onclick={() => (columnsOpen = !columnsOpen)}
-						>
-							<Columns3Icon data-icon="inline-start" />
-							{m.exp_columns_and_sort()}
-						</Button>
-						{#if data.exports}
-							<Button size="sm" variant="ghost" onclick={startSave}>
-								<SaveIcon data-icon="inline-start" />
-								{opened ? m.exp_update() : m.exp_save()}
-							</Button>
-						{/if}
-					</Card.Action>
-				</Card.Header>
-				<Card.Content class="flex flex-col gap-4">
-					<Filters
-						list={data.list}
-						params={data.params}
-						structure={data.structure}
-						options={data.options}
-						onchange={change}
-					/>
-					{#if data.preview.error}<ErrorAlert message={data.preview.error} />{/if}
-					<div class="flex flex-wrap gap-2">
-						{#each [['xlsx', 'Excel'], ['csv', 'CSV'], ['pdf', 'PDF']] as [format, label] (format)}
-							<Button
-								variant={format === 'xlsx' ? 'default' : 'outline'}
-								href={data.preview.table ? fileUrl(format) : undefined}
-								disabled={!data.preview.table}
-								download
-							>
-								<FileDownIcon data-icon="inline-start" />
-								{label}
-							</Button>
-						{/each}
-					</div>
-				</Card.Content>
-			</Card.Root>
-
-			{#if data.preview.table && columnsOpen}
-				<Card.Root>
-					<Card.Header>
-						<Card.Title><h2>{m.exp_columns_and_sort()}</h2></Card.Title>
-						<Card.Description>{m.exp_columns_hint()}</Card.Description>
-					</Card.Header>
-					<Card.Content>
-						<Columns
-							all={data.preview.table.all_headers}
-							columns={data.params.columns ?? ''}
-							sort={data.params.sort ?? ''}
-							onchange={change}
-						/>
-					</Card.Content>
-				</Card.Root>
-			{/if}
-
-			{#if data.preview.table}
-				{@const t = data.preview.table}
-				<Card.Root class="py-0">
-					{#if t.rows.length === 0}
-						<div class="p-4"><EmptyState title={m.exp_empty()} compact /></div>
-					{:else}
-						<Table.Root>
-							<Table.Header>
-								<Table.Row>
-									{#each t.headers as h (h)}<Table.Head>{h}</Table.Head>{/each}
-								</Table.Row>
-							</Table.Header>
-							<Table.Body>
-								{#each t.rows as row, i (i)}
-									<Table.Row>
-										{#each row as cell, j (j)}
-											<Table.Cell
-												class={cn(/^-?[\d.]+,\d{2}$/.test(cell) && 'text-right tabular-nums')}
-												>{cell}</Table.Cell
-											>
-										{/each}
-									</Table.Row>
-								{/each}
-							</Table.Body>
-						</Table.Root>
-						{#if t.total > t.rows.length}
-							<p class="px-4 pb-3 text-xs text-muted-foreground">
-								{m.exp_preview_more({ shown: t.rows.length, total: t.total })}
-							</p>
-						{/if}
-					{/if}
-				</Card.Root>
-			{/if}
-		{/if}
-
-		{#if data.exports}
+	<div class="flex min-w-0 flex-col gap-6">
+		{#if data.view === 'salvate' && data.exports}
 			<Templates exports={data.exports} {listName} onopen={open} />
-
+		{:else if data.view === 'backup' && data.exports}
 			<PageSection title={m.exp_backup()}>
 				{#snippet description()}{m.exp_backup_hint()}{/snippet}
 				<div class="flex flex-wrap gap-2">
@@ -275,6 +347,75 @@
 						{m.exp_backup_config()}
 					</Button>
 				</div>
+			</PageSection>
+		{:else if !data.list}
+			<EmptyState title={m.exp_no_lists()} />
+		{:else}
+			<PageSection
+				bare
+				title={opened ? `${opened.name} · ${listName(data.list.code)}` : listName(data.list.code)}
+				count={data.preview.table?.total}
+			>
+				{#snippet action()}
+					<Button
+						size="sm"
+						variant={columnsOpen ? 'secondary' : 'outline'}
+						aria-expanded={columnsOpen}
+						disabled={!data.preview.table}
+						onclick={() => (columnsOpen = !columnsOpen)}
+					>
+						<Columns3Icon data-icon="inline-start" />
+						{m.exp_columns_and_sort()}
+					</Button>
+					{#if data.exports}
+						<Button size="sm" variant="outline" onclick={startSave}>
+							<SaveIcon data-icon="inline-start" />
+							{opened ? m.exp_update() : m.exp_save()}
+						</Button>
+					{/if}
+				{/snippet}
+				<FilterBar {fields} search="q" />
+				{#if data.preview.table && columnsOpen}
+					<PageSection title={m.exp_columns_and_sort()}>
+						{#snippet description()}{m.exp_columns_hint()}{/snippet}
+						<Columns
+							all={data.preview.table.all_headers}
+							columns={data.params.columns ?? ''}
+							sort={data.params.sort ?? ''}
+							onchange={change}
+						/>
+					</PageSection>
+				{/if}
+				{#if data.preview.error}<ErrorAlert message={data.preview.error} />{/if}
+				{#if data.preview.table}
+					{@const t = data.preview.table}
+					{#if t.rows.length === 0}
+						<EmptyState title={m.exp_empty()} compact />
+					{:else}
+						<div class="overflow-x-auto rounded-xl border bg-card">
+							<Table.Root>
+								<Table.Header>
+									<Table.Row>
+										{#each t.headers as h (h)}<Table.Head>{h}</Table.Head>{/each}
+									</Table.Row>
+								</Table.Header>
+								<Table.Body>
+									{#each t.rows as row, i (i)}
+										<Table.Row>
+											{#each row as cell, j (j)}
+												<Table.Cell
+													class={cn(/^-?[\d.]+,\d{2}$/.test(cell) && 'text-right tabular-nums')}
+													>{cell}</Table.Cell
+												>
+											{/each}
+										</Table.Row>
+									{/each}
+								</Table.Body>
+							</Table.Root>
+						</div>
+						<Pagination total={t.total} perPage={t.per_page} />
+					{/if}
+				{/if}
 			</PageSection>
 		{/if}
 	</div>
