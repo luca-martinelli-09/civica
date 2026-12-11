@@ -4,7 +4,6 @@
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { Schemas } from '#lib/api.js';
@@ -17,7 +16,7 @@
 	import ShapesIcon from '@lucide/svelte/icons/shapes';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { longDate as day } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
@@ -60,11 +59,6 @@
 		}
 	]);
 	const q = $derived(page.url.searchParams);
-	function clearFilters() {
-		const next = cleared(q, fields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 
 	const columns = $derived<Column<Schemas['Practice']>[]>([
 		{
@@ -177,7 +171,7 @@
 		name={(p) => p.title}
 		empty={{ title: m.practice_empty_title(), description: m.practice_none(), action: addEmpty }}
 		filtered={filtering(q, fields, ['cerca'])}
-		onclear={clearFilters}
+		onclear={() => clearFilters(fields, ['cerca'])}
 		paged
 	/>
 	<Pagination total={data.practices.total} perPage={data.practices.per_page} />

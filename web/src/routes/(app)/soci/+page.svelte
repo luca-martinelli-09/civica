@@ -33,7 +33,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Choice from '#lib/components/app/choice.svelte';
-	import { allPages, cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { allPages, filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { date as day, today } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import ApplicationsCard from './applications-card.svelte';
@@ -200,12 +200,6 @@
 		}
 	}
 
-	function clearFilters() {
-		const q = cleared(page.url.searchParams, fields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${q}`, { reset: false });
-	}
-
 	const columns = $derived<Column<Member>[]>([
 		{
 			label: m.members_number(),
@@ -328,7 +322,7 @@
 		action: data.types.length > 0 ? create : undefined
 	}}
 	filtered={filtering(page.url.searchParams, fields, ['cerca'])}
-	onclear={clearFilters}
+	onclear={() => clearFilters(fields, ['cerca'])}
 	defaultSort="numero"
 />
 

@@ -1,5 +1,5 @@
 import { api, type Schemas } from '#lib/api.js';
-import { pageParams } from '#lib/filters.js';
+import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 /** I filtri dall'indirizzo nei nomi e nei valori dell'API. */
@@ -21,9 +21,8 @@ function engagementsQuery(url: URL) {
 	for (const [k, name] of FILTERS) if (p.get(k)) query.set(name, p.get(k)!);
 	if (RELATIONS[p.get('rapporto') ?? '']) query.set('relation', RELATIONS[p.get('rapporto')!]);
 	if (LETTERS[p.get('lettera') ?? '']) query.set('letter', LETTERS[p.get('lettera')!]);
-	const sort = p.get('ordine') ?? '';
-	const key = SORTS[sort.replace(/^-/, '')];
-	if (key) query.set('sort', `${sort.startsWith('-') ? '-' : ''}${key}`);
+	const sort = sortParam(p, SORTS);
+	if (sort) query.set('sort', sort);
 	return `/engagements?${query}${pageParams(url)}`;
 }
 

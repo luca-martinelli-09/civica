@@ -1,5 +1,5 @@
 import { api, type Schemas } from '#lib/api.js';
-import { pageParams } from '#lib/filters.js';
+import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 /** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */
@@ -20,8 +20,8 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		['al', 'to']
 	])
 		if (get(k)) q.set(api, get(k));
-	const sort = SORTS[get('ordine').replace(/^-/, '')];
-	if (sort) q.set('sort', `${get('ordine').startsWith('-') ? '-' : ''}${sort}`);
+	const sort = sortParam(url.searchParams, SORTS);
+	if (sort) q.set('sort', sort);
 	return {
 		requests: await api<Schemas['Page_DocumentRequest']>(
 			`/document-requests?${q}${pageParams(url)}`,

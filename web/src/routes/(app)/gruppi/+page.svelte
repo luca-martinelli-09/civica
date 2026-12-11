@@ -1,6 +1,5 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -11,7 +10,7 @@
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Schemas } from '#lib/api.js';
 	import type { PageProps } from './$types';
@@ -51,11 +50,6 @@
 				(!param('vuoti') || (param('vuoti') === '1') === (g.members === 0))
 		)
 	);
-	function clearFilters() {
-		const q = cleared(page.url.searchParams, fields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${q}`, { reset: false });
-	}
 
 	const columns: Column<Group>[] = [
 		{ label: m.org_name(), cell: nameCell, primary: true, sort: 'nome', value: (g) => g.name },
@@ -116,5 +110,5 @@
 	}}
 	filtered={filtering(page.url.searchParams, fields, ['cerca'])}
 	defaultSort="nome"
-	onclear={clearFilters}
+	onclear={() => clearFilters(fields, ['cerca'])}
 />

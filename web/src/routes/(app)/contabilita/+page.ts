@@ -1,6 +1,15 @@
 import { api, type Schemas } from '#lib/api.js';
-import { pageParams } from '#lib/filters.js';
+import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
+
+/** L'ordine delle colonne (`?ordine=`, i nomi di MoneyTable) nel parametro `sort` dell'API. */
+const SORTS: Record<string, string> = {
+	data: 'date',
+	soggetto: 'subject',
+	movimento: 'description',
+	conto: 'account',
+	importo: 'amount'
+};
 
 /** Prima nota di un periodo (predefinito l'anno in corso) con i saldi dei conti alla fine. */
 export const load: PageLoad = async ({ fetch, url }) => {
@@ -22,7 +31,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		max: p.get('importo_a') ?? '',
 		matched: p.get('abbinato') ?? '',
 		document: p.get('documento') ?? '',
-		sort: p.get('ordine') ?? ''
+		sort: sortParam(p, SORTS)
 	};
 	const cents = (v: string) => String(Math.round(Number(v) * 100));
 	const bool = (v: string) => String(v === '1');

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -15,7 +14,7 @@
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { offerStatus } from './status.js';
@@ -109,13 +108,6 @@
 		filtering(page.url.searchParams, fields, ['cerca']) ||
 			(!!season && season !== ALL && data.offers.length > 0)
 	);
-	function clearFilters() {
-		const q = cleared(page.url.searchParams, fields, ['cerca']);
-		// la stagione non si toglie, si allarga a tutte
-		if (data.seasons.length > 1) q.set('stagione', ALL);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${q}`, { reset: false });
-	}
 
 	const columns: Column<Offer>[] = [
 		{ label: m.org_name(), cell: nameCell, primary: true, sort: 'nome', value: (o) => o.name },
@@ -194,5 +186,7 @@
 	{menu}
 	empty={{ title: m.offers_none(), action: canCreate ? create : undefined }}
 	{filtered}
-	onclear={clearFilters}
+	onclear={() =>
+		// la stagione non si toglie, si allarga a tutte
+		clearFilters(fields, ['cerca'], data.seasons.length > 1 ? { stagione: ALL } : {})}
 />

@@ -1,5 +1,5 @@
 import { api, type Schemas } from '#lib/api.js';
-import { pageParams } from '#lib/filters.js';
+import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 /** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */
@@ -24,8 +24,6 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const account = banks.find((a) => a.id === url.searchParams.get('conto')) ?? banks[0];
 	const get = (k: string) => url.searchParams.get(k) ?? '';
 	const cents = (v: string) => String(Math.round(Number(v) * 100));
-	const ordine = get('ordine');
-	const sort = SORTS[ordine.replace(/^-/, '')];
 	const query = new URLSearchParams(
 		Object.entries({
 			cash_account_id: account?.id ?? '',
@@ -36,7 +34,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 			direction: get('verso'),
 			assigned: get('abbinata') && String(get('abbinata') === '1'),
 			q: get('cerca'),
-			sort: sort ? `${ordine.startsWith('-') ? '-' : ''}${sort}` : ''
+			sort: sortParam(url.searchParams, SORTS)
 		}).filter(([, v]) => v)
 	);
 	const transactions = account

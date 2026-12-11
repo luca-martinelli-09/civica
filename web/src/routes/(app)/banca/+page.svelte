@@ -4,7 +4,7 @@
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -73,11 +73,6 @@
 		{ key: 'abbinata', label: m.lc_bank_assigned(), icon: LinkIcon, kind: 'bool' }
 	]);
 	// filtri e ordine li applica l'API, su tutte le pagine
-	function clearFilters() {
-		const next = cleared(params, filterFields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 
 	let report = $state<Schemas['BankImport'] | null>(null);
 	let error = $state<string | null>(null);
@@ -249,7 +244,7 @@
 		] satisfies Column<Schemas['BankTransaction']>[]}
 		empty={{ title: m.bank_empty_title(), description: m.bank_empty_hint() }}
 		filtered={filtering(params, filterFields, ['cerca'])}
-		onclear={clearFilters}
+		onclear={() => clearFilters(filterFields, ['cerca'])}
 		defaultSort="-data"
 	/>
 	<Pagination total={data.transactions?.total ?? 0} perPage={data.transactions?.per_page ?? 25} />

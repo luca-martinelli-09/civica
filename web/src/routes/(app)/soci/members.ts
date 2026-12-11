@@ -1,4 +1,4 @@
-import type { Params } from '#lib/filters.js';
+import { sortParam, type Params } from '#lib/filters.js';
 
 /**
  * I filtri del libro soci dall'indirizzo (`?rapporto=`, `?stato=`…) nei nomi dell'API: gli stessi
@@ -35,7 +35,6 @@ const SORTS: Record<string, string> = {
 };
 
 export function memberSort(url: URL): string {
-	const raw = url.searchParams.get('ordine') ?? '';
-	const sort = SORTS[raw.replace(/^-/, '')];
-	return sort ? `&sort=${raw.startsWith('-') ? '-' : ''}${sort}` : '';
+	const sort = sortParam(url.searchParams, SORTS);
+	return sort ? `&sort=${sort}` : '';
 }

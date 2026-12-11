@@ -12,7 +12,7 @@
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import ClipboardCheckIcon from '@lucide/svelte/icons/clipboard-check';
 	import GraduationCapIcon from '@lucide/svelte/icons/graduation-cap';
@@ -132,11 +132,6 @@
 		},
 		{ key: 'registrata', label: m.lc_register_recorded(), icon: ClipboardCheckIcon, kind: 'bool' }
 	]);
-	function clearFilters() {
-		const next = cleared(page.url.searchParams, fields);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 	const grid = $derived(data.view === 'mese' || data.view === 'settimana');
 </script>
 
@@ -210,7 +205,7 @@
 				title={m.register_empty_title()}
 				description={m.register_empty()}
 				filtered={filtering(page.url.searchParams, fields)}
-				onclear={clearFilters}
+				onclear={() => clearFilters(fields)}
 			/>
 		{/if}
 		{#each days as [key, list] (key)}

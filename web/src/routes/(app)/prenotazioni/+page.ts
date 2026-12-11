@@ -1,5 +1,5 @@
 import { api, type Schemas } from '#lib/api.js';
-import { pageParams } from '#lib/filters.js';
+import { pageParams, sortParam } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 /** L'ordine delle colonne (`?ordine=`) nel parametro `sort` dell'API. */
@@ -34,9 +34,8 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	if (status) query.set('status', status === 'tutti' ? 'all' : status);
 	if (p.get('pagata')) query.set('paid', String(p.get('pagata') === '1'));
 	if (p.get('entrata')) query.set('checked_in', String(p.get('entrata') === '1'));
-	const sort = p.get('ordine') ?? '';
-	const key = SORTS[sort.replace(/^-/, '')];
-	if (key) query.set('sort', `${sort.startsWith('-') ? '-' : ''}${key}`);
+	const sort = sortParam(p, SORTS);
+	if (sort) query.set('sort', sort);
 	const [spaces, bookings] = await Promise.all([
 		api<Schemas['BookableSpace'][]>('/bookable-spaces', { fetch }),
 		api<Schemas['BookingPage']>(`/bookings/paged?${query}${pageParams(url)}`, { fetch })

@@ -15,13 +15,12 @@
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import WrenchIcon from '@lucide/svelte/icons/wrench';
 	import QrCodeIcon from '@lucide/svelte/icons/qr-code';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { Schemas } from '#lib/api.js';
 	import { page } from '$app/state';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { alertLabel } from '#lib/components/inventory/loan-labels.js';
@@ -88,11 +87,6 @@
 		{ key: 'revisione', label: m.inventory_due_filter(), icon: WrenchIcon, kind: 'bool' },
 		{ key: 'dismesso', label: m.lc_inventory_disposed(), icon: ArchiveIcon, kind: 'bool' }
 	]);
-	function clearFilters() {
-		const next = cleared(page.url.searchParams, filterFields, ['q']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 
 	const alertColumns: Column<Schemas['Loan']>[] = [
 		{ label: m.inventory_name(), cell: alertItem, primary: true },
@@ -101,11 +95,16 @@
 	];
 
 	const columns = $derived<Column<Schemas['AssetRow']>[]>([
-		{ label: m.inventory_code(), cell: code, sort: 'code' },
-		{ label: m.inventory_name(), cell: name, primary: true, sort: 'name' },
-		{ label: m.inventory_location(), cell: location, has: (a) => !!a.location, sort: 'location' },
-		{ label: m.inventory_status(), cell: status, end: true, sort: 'status' },
-		{ label: m.inventory_holder(), cell: holder, has: (a) => !!a.holder_name, sort: 'holder' }
+		{ label: m.inventory_code(), cell: code, sort: 'codice' },
+		{ label: m.inventory_name(), cell: name, primary: true, sort: 'nome' },
+		{ label: m.inventory_location(), cell: location, has: (a) => !!a.location, sort: 'posizione' },
+		{ label: m.inventory_status(), cell: status, end: true, sort: 'stato' },
+		{
+			label: m.inventory_holder(),
+			cell: holder,
+			has: (a) => !!a.holder_name,
+			sort: 'consegnatario'
+		}
 	]);
 </script>
 
@@ -258,7 +257,7 @@
 			action: data.categories.some((c) => c.mode === 'item') ? add : undefined
 		}}
 		filtered={filtering(page.url.searchParams, filterFields, ['q'])}
-		onclear={clearFilters}
+		onclear={() => clearFilters(filterFields, ['q'])}
 		defaultSort="code"
 	/>
 	<Pagination total={data.assets.total} perPage={data.assets.per_page} />

@@ -12,8 +12,7 @@
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
-	import { cleared, type FilterField } from '#lib/filters.js';
-	import { goto } from '$app/navigation';
+	import { type FilterField, clearFilters } from '#lib/filters.js';
 	import { page } from '$app/state';
 	import MoneyTable, { type MoneyRow } from '#lib/components/accounting/money-table.svelte';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
@@ -173,11 +172,6 @@
 	]);
 	const filter = $derived(page.url.searchParams.get('addebiti') || 'all');
 	const year = $derived(page.url.searchParams.get('anno') ?? '');
-	function clearFilters() {
-		const q = cleared(page.url.searchParams, yearFields);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${q}`, { reset: false });
-	}
 	const shown = $derived(
 		rows.filter(
 			(r) =>
@@ -689,7 +683,7 @@
 				total={totals.amount}
 				empty={{ title: m.money_no_charges() }}
 				filtered={charges.length > 0}
-				onclear={clearFilters}
+				onclear={() => clearFilters(yearFields)}
 			/>
 		{/if}
 	</PageSection>

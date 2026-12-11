@@ -4,7 +4,7 @@
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
-	import { allPages, cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { allPages, filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import { page } from '$app/state';
 	import ExportLink from '#lib/components/app/export-link.svelte';
@@ -224,11 +224,6 @@
 			kind: 'bool'
 		}
 	]);
-	function clearFilters() {
-		const q = cleared(page.url.searchParams, filterFields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${q}`, { reset: false });
-	}
 	// entrate, uscite e giroconti li filtra l'API (`verso`); i totali sono di tutti i filtrati
 	const rows = $derived(data.movements.items);
 	const totals = $derived({ in: data.movements.in_cents, out: data.movements.out_cents });
@@ -769,7 +764,7 @@
 			total={totals.in - totals.out}
 			empty={{ title: m.ledger_no_movements_title(), description: m.ledger_no_movements() }}
 			filtered={filtering(page.url.searchParams, filterFields, ['cerca'])}
-			onclear={clearFilters}
+			onclear={() => clearFilters(filterFields, ['cerca'])}
 			sorting="server"
 			defaultSort="date"
 			paged

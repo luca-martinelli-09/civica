@@ -6,7 +6,7 @@
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import UserIcon from '@lucide/svelte/icons/user';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import DocumentDialog from '#lib/components/accounting/document-dialog.svelte';
@@ -19,7 +19,7 @@
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu, { type RowAction } from '#lib/components/app/row-menu.svelte';
-	import { cleared, filtering, type FilterField } from '#lib/filters.js';
+	import { filtering, type FilterField, clearFilters } from '#lib/filters.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -89,11 +89,6 @@
 		{ key: 'importo', label: m.lc_amount(), icon: EuroIcon, kind: 'amount-range' },
 		{ key: 'email', label: m.lc_emailed(), icon: MailIcon, kind: 'bool' }
 	]);
-	function clearFilters() {
-		const next = cleared(params, filterFields, ['cerca']);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
-		goto(`${page.url.pathname}?${next}`, { reset: false });
-	}
 	const pdf = (r: Row) =>
 		r.kind === 'draft'
 			? `/api/invoice-drafts/${r.id}/pdf`
@@ -272,7 +267,7 @@
 		}}
 		filtered={filtering(params, filterFields, ['cerca'])}
 		defaultSort="-data"
-		onclear={clearFilters}
+		onclear={() => clearFilters(filterFields, ['cerca'])}
 	/>
 	<Pagination total={data.documents.total} perPage={data.documents.per_page} />
 </section>
