@@ -18,6 +18,7 @@
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import { api, ApiError } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -456,7 +457,7 @@
 	onsubmit={sign}
 >
 	{#if guardians.length === 0}
-		<p class="text-sm text-muted-foreground">{m.signatures_none()}</p>
+		<EmptyState compact title={m.signatures_none()} />
 	{:else}
 		<Field.FieldGroup>
 			<Field.Field>

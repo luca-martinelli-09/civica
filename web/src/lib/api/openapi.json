@@ -14014,6 +14014,81 @@
             }
           },
           {
+            "name": "direction",
+            "in": "query",
+            "description": "Prima nota: `in` entrate, `out` uscite, `transfer` giroconti.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "description": "Prima nota: metodo di pagamento (`cash`, `pos`…).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "party_id",
+            "in": "query",
+            "description": "Prima nota: i movimenti di questo soggetto.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Prima nota: gli incassi di addebiti con questa voce d'entrata (`RevenueCategory.code`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "amount_min",
+            "in": "query",
+            "description": "Prima nota: importo minimo in centesimi (valore assoluto).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "amount_max",
+            "in": "query",
+            "description": "Prima nota: importo massimo in centesimi (valore assoluto).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "matched",
+            "in": "query",
+            "description": "Prima nota: abbinati (o no) a una riga dell'estratto conto.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "has_document",
+            "in": "query",
+            "description": "Prima nota: incassi con (o senza) ricevuta o fattura.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "from",
             "in": "query",
             "required": false,
@@ -14061,7 +14136,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Testo cercato in tutte le colonne.",
+            "description": "Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina).",
             "required": false,
             "schema": {
               "type": "string"
@@ -14079,7 +14154,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Intestazione della colonna per l'ordine; `-` davanti per l'ordine inverso.",
+            "description": "Intestazione della colonna per l'ordine; `-` davanti per l'ordine inverso. Nella prima nota\nanche l'ordine della sua pagina (`date`, `subject`, `description`, `account`, `amount`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -14221,6 +14296,81 @@
             }
           },
           {
+            "name": "direction",
+            "in": "query",
+            "description": "Prima nota: `in` entrate, `out` uscite, `transfer` giroconti.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "description": "Prima nota: metodo di pagamento (`cash`, `pos`…).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "party_id",
+            "in": "query",
+            "description": "Prima nota: i movimenti di questo soggetto.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Prima nota: gli incassi di addebiti con questa voce d'entrata (`RevenueCategory.code`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "amount_min",
+            "in": "query",
+            "description": "Prima nota: importo minimo in centesimi (valore assoluto).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "amount_max",
+            "in": "query",
+            "description": "Prima nota: importo massimo in centesimi (valore assoluto).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "matched",
+            "in": "query",
+            "description": "Prima nota: abbinati (o no) a una riga dell'estratto conto.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "has_document",
+            "in": "query",
+            "description": "Prima nota: incassi con (o senza) ricevuta o fattura.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "from",
             "in": "query",
             "required": false,
@@ -14268,7 +14418,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Testo cercato in tutte le colonne.",
+            "description": "Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina).",
             "required": false,
             "schema": {
               "type": "string"
@@ -14286,7 +14436,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Intestazione della colonna per l'ordine; `-` davanti per l'ordine inverso.",
+            "description": "Intestazione della colonna per l'ordine; `-` davanti per l'ordine inverso. Nella prima nota\nanche l'ordine della sua pagina (`date`, `subject`, `description`, `account`, `amount`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -20080,7 +20230,7 @@
             }
           },
           "400": {
-            "description": "`structure.name_required`",
+            "description": "`structure.name_required`, `organization.address_format`",
             "content": {
               "application/json": {
                 "schema": {
@@ -20173,6 +20323,16 @@
         "responses": {
           "204": {
             "description": "Salvata"
+          },
+          "400": {
+            "description": "`organization.address_format`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "404": {
             "description": "`not_found`",
@@ -21209,7 +21369,7 @@
         "tags": [
           "money"
         ],
-        "summary": "Fatture emesse a una persona o a un'organizzazione, dalle più recenti. Permesso `person.read`.",
+        "summary": "Fatture emesse a una persona o a un'organizzazione e le loro note di credito elettroniche, dalle\npiù recenti. Permesso `person.read`.",
         "operationId": "party_invoices.index",
         "parameters": [
           {
@@ -43667,6 +43827,7 @@
         "type": "object",
         "required": [
           "id",
+          "kind",
           "number",
           "issued_on",
           "total_cents"
@@ -43680,12 +43841,17 @@
             "type": "string",
             "format": "date"
           },
+          "kind": {
+            "type": "string",
+            "description": "`invoice` o `credit_note` (nota di credito elettronica, TD04, numero con `NC`)."
+          },
           "number": {
             "type": "string"
           },
           "total_cents": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Sempre positivo, anche per una nota di credito."
           }
         }
       },
@@ -48491,7 +48657,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Sede in una riga, come la legge la fattura elettronica: «Via Roma 1, 37060 Sona (VR)»."
           },
           "custom": {
             "type": "object",
@@ -49552,7 +49719,8 @@
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "description": "Sede in una riga, come la legge la fattura elettronica: «Via Roma 1, 37060 Sona (VR)»."
                 },
                 "custom": {
                   "type": "object",

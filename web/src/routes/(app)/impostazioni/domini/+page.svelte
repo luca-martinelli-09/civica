@@ -86,8 +86,8 @@
 
 {#if error}<ErrorAlert message={error} />{/if}
 
-<form class="flex max-w-2xl items-end gap-2" onsubmit={add}>
-	<Field.Field class="flex-1">
+<form class="flex items-end gap-2" onsubmit={add}>
+	<Field.Field class="flex-1 sm:max-w-md">
 		<Field.FieldLabel for="host">{m.domains_add_label()}</Field.FieldLabel>
 		<Input id="host" placeholder="iscrizioni.esempio.it" required bind:value={host} />
 	</Field.Field>

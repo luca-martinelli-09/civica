@@ -66,8 +66,11 @@ pub struct InvoiceInput {
 #[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Invoice {
     pub id: Uuid,
+    /// `invoice` o `credit_note` (nota di credito elettronica, TD04, numero con `NC`).
+    pub kind: String,
     pub number: String,
     pub issued_on: NaiveDate,
+    /// Sempre positivo, anche per una nota di credito.
     pub total_cents: i64,
 }
 
@@ -421,6 +424,7 @@ pub(crate) async fn issue(id: Option<Uuid>, i: InvoiceInput) -> Result<Invoice, 
     .await?;
     Ok(Invoice {
         id,
+        kind: "invoice".to_owned(),
         number: shown,
         issued_on,
         total_cents: total,

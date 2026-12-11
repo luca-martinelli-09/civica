@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
+	import ArrowDownUpIcon from '@lucide/svelte/icons/arrow-down-up';
 	import ArrowLeftRightIcon from '@lucide/svelte/icons/arrow-left-right';
 	import BadgeCheckIcon from '@lucide/svelte/icons/badge-check';
 	import BookmarkIcon from '@lucide/svelte/icons/bookmark';
@@ -10,16 +11,22 @@
 	import CalendarRangeIcon from '@lucide/svelte/icons/calendar-range';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import Columns3Icon from '@lucide/svelte/icons/columns-3';
+	import CreditCardIcon from '@lucide/svelte/icons/credit-card';
 	import DatabaseBackupIcon from '@lucide/svelte/icons/database-backup';
+	import EuroIcon from '@lucide/svelte/icons/euro';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
+	import FolderIcon from '@lucide/svelte/icons/folder';
 	import HandHeartIcon from '@lucide/svelte/icons/hand-heart';
 	import LandmarkIcon from '@lucide/svelte/icons/landmark';
 	import LayersIcon from '@lucide/svelte/icons/layers';
+	import LinkIcon from '@lucide/svelte/icons/link';
 	import MapPinIcon from '@lucide/svelte/icons/map-pin';
+	import ReceiptIcon from '@lucide/svelte/icons/receipt';
 	import SaveIcon from '@lucide/svelte/icons/save';
 	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import TagIcon from '@lucide/svelte/icons/tag';
 	import TargetIcon from '@lucide/svelte/icons/target';
+	import UserIcon from '@lucide/svelte/icons/user';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import { api, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
@@ -39,7 +46,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
 	import Columns from './columns.svelte';
-	import { LIST_KEYS, type ListKey } from './keys.js';
+	import { BOOL_KEYS, CENTS_KEYS, LIST_KEYS, type ListKey } from './keys.js';
 	import Templates from './templates.svelte';
 	import type { PageProps } from './$types';
 
@@ -87,6 +94,15 @@
 		['expense', m.ledger_source_expense],
 		['cash_entry', m.ledger_source_entry],
 		['cash_transfer', m.ledger_source_transfer]
+	];
+	const methods: [string, () => string][] = [
+		['cash', m.ledger_method_cash],
+		['bank_transfer', m.ledger_method_bank_transfer],
+		['pos', m.ledger_method_pos],
+		['card', m.ledger_method_card],
+		['check', m.ledger_method_check],
+		['voucher', m.ledger_method_voucher],
+		['other', m.ledger_method_other]
 	];
 	const opts = (rows: { id?: string | null; name: string }[]) =>
 		rows.filter((r) => r.id).map((r) => ({ value: r.id!, label: r.name }));
@@ -158,6 +174,52 @@
 				kind: 'select',
 				options: sources.map(([value, label]) => ({ value, label: label() }))
 			},
+			direction: {
+				key: 'direction',
+				label: m.ledger_direction(),
+				icon: ArrowDownUpIcon,
+				kind: 'select',
+				options: [
+					{ value: 'in', label: m.ledger_in() },
+					{ value: 'out', label: m.ledger_out() },
+					{ value: 'transfer', label: m.ledger_source_transfer() }
+				]
+			},
+			method: {
+				key: 'method',
+				label: m.ledger_method(),
+				icon: CreditCardIcon,
+				kind: 'select',
+				options: methods.map(([value, label]) => ({ value, label: label() }))
+			},
+			party: {
+				key: 'party_id',
+				label: m.money_col_subject(),
+				icon: UserIcon,
+				kind: 'select',
+				options: opts(o.subjects)
+			},
+			category: {
+				key: 'category',
+				label: m.bank_assign_category(),
+				icon: FolderIcon,
+				kind: 'select',
+				options: o.categories.map((c) => ({ value: c.code, label: c.name }))
+			},
+			amount: {
+				key: 'amount',
+				label: m.lc_amount(),
+				icon: EuroIcon,
+				kind: 'amount-range',
+				params: ['amount_min', 'amount_max']
+			},
+			matched: { key: 'matched', label: m.lc_bank_matched(), icon: LinkIcon, kind: 'bool' },
+			has_document: {
+				key: 'has_document',
+				label: m.lc_has_document(),
+				icon: ReceiptIcon,
+				kind: 'bool'
+			},
 			period: {
 				key: 'period',
 				label: m.staff_period(),
@@ -193,7 +255,7 @@
 	});
 
 	const fileUrl = (format: string) =>
-		`/api/lists/${data.list?.code}/file?${new URLSearchParams({ ...data.params, format })}`;
+		`/api/lists/${data.list?.code}/file?${new URLSearchParams({ ...data.query, format })}`;
 
 	let columnsOpen = $state(false);
 
@@ -212,7 +274,7 @@
 	}
 	async function save() {
 		if (!data.list) return;
-		const { columns, ...filters } = data.params;
+		const { columns, ...filters } = data.query;
 		const body = {
 			name: form.name,
 			dataset: data.list.code,
@@ -243,10 +305,12 @@
 		const params: Params = {};
 		for (const k of LIST_KEYS) {
 			const v = (t.filters as Record<string, unknown>)[k];
-			if (v != null && v !== '') params[k] = String(v);
+			if (v == null || v === '') continue;
+			// nell'indirizzo come li scrive la barra dei filtri: 1/0 e euro
+			if (BOOL_KEYS.includes(k)) params[k] = String(v) === 'true' ? '1' : '0';
+			else if (CENTS_KEYS.includes(k)) params[k] = String(Number(v) / 100);
+			else params[k] = String(v);
 		}
-		// l'interruttore della barra dei filtri legge 1
-		if (params.volunteer_engagements === 'true') params.volunteer_engagements = '1';
 		if (t.columns.length) params.columns = t.columns.join('|');
 		openList(t.dataset, params, t.id);
 	}

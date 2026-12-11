@@ -14,7 +14,7 @@ use crate::actions::custom_fields;
 use crate::actions::media::{self, Collection};
 use crate::actions::party_filters::{PartyFilters, conditions};
 use crate::auth::CurrentAccount;
-use crate::error::ErrorBody;
+use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::person_relations::{RelationSaved, trim};
 use crate::models::{self, OrganizationPolicy};
 use crate::pagination::{Page, PageQuery};
@@ -36,6 +36,7 @@ pub struct Organization {
     pub pec: Option<String>,
     pub email: Option<String>,
     pub phone: Option<String>,
+    /// Sede in una riga, come la legge la fattura elettronica: «Via Roma 1, 37060 Sona (VR)».
     pub address: Option<String>,
     /// Campi personalizzati (gruppi `organization`): in lettura quelli che l'account può vedere; in
     /// scrittura solo quelli che cambiano, `null` toglie il valore.
@@ -219,16 +220,28 @@ fn clean(mut o: Organization) -> Organization {
     o
 }
 
+/// La sede deve potersi dividere come la vuole la fattura elettronica; si controlla solo quando
+/// cambia, così una sede scritta prima in un'altra forma non blocca le altre modifiche.
+fn check_address(address: Option<&str>, before: Option<&str>) -> Result<(), AppError> {
+    match address {
+        Some(a) if address != before && crate::actions::invoices::split_address(a).is_none() => {
+            Err(AppError::AddressInvalid)
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Nuova organizzazione. Permesso `person.write`.
 #[utoipa::path(post, path = "/organizations", tag = "persons", request_body = Organization,
     security(("session" = [])),
-    responses((status = 201, body = RelationSaved), (status = 400, body = ErrorBody, description = "`structure.name_required`")))]
+    responses((status = 201, body = RelationSaved), (status = 400, body = ErrorBody, description = "`structure.name_required`, `organization.address_format`")))]
 pub async fn store(
     current: CurrentAccount,
     Valid(o): Valid<Organization>,
 ) -> laravel::Result<Created<RelationSaved>> {
     let o = clean(o);
     current.authorize(OrganizationPolicy::create, ()).await?;
+    check_address(o.address.as_deref(), None)?;
     let custom = merged_custom(&current, Map::new(), &o.custom).await?;
     let id = create!(models::Organization {
         custom,
@@ -250,7 +263,8 @@ pub async fn store(
 /// Modifica un'organizzazione. Permesso `person.write`.
 #[utoipa::path(put, path = "/organizations/{organization}", tag = "persons", params(("organization" = Uuid, Path)),
     request_body = Organization, security(("session" = [])),
-    responses((status = 204, description = "Salvata"), (status = 404, body = ErrorBody, description = "`not_found`")))]
+    responses((status = 204, description = "Salvata"), (status = 400, body = ErrorBody, description = "`organization.address_format`"),
+              (status = 404, body = ErrorBody, description = "`not_found`")))]
 pub async fn update(
     current: CurrentAccount,
     mut organization: models::Organization,
@@ -260,6 +274,7 @@ pub async fn update(
     current
         .authorize(OrganizationPolicy::update, &organization)
         .await?;
+    check_address(o.address.as_deref(), organization.address.as_deref())?;
     let saved = match &organization.custom {
         Value::Object(m) => m.clone(),
         _ => Map::new(),

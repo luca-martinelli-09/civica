@@ -1,3 +1,18 @@
+<script lang="ts" module>
+	/** La stessa regola di `split_address` dell'API: «Via e numero, CAP Comune (PR)», con la
+	 * provincia facoltativa; l'ultimo gruppo di 5 cifre è il CAP. */
+	export function splitsAddress(address: string): boolean {
+		const words = address.split(/\s+/).filter(Boolean);
+		const capAt = words.findLastIndex((w) => /^\d{5}$/.test(w.replace(/^,+|,+$/g, '')));
+		if (capAt < 0) return false;
+		const street = words.slice(0, capAt).join(' ').replace(/,+$/, '').trim();
+		const rest = words.slice(capAt + 1).join(' ');
+		const open = rest.lastIndexOf('(');
+		const city = (open < 0 ? rest : rest.slice(0, open)).trim();
+		return street !== '' && city !== '';
+	}
+</script>
+
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -66,7 +81,16 @@
 	const saved: Record<string, unknown> = { ...(organization?.custom ?? {}) };
 	let custom = $state<Record<string, unknown>>({ ...saved });
 
+	// avviso sotto la sede, come l'errore dell'API: solo se cambia (una vecchia non si tocca)
+	let addressLeft = $state(false);
+	const addressInvalid = $derived.by(() => {
+		const a = form.address?.trim() ?? '';
+		return addressLeft && a !== '' && a !== (organization?.address ?? '') && !splitsAddress(a);
+	});
+
 	async function save() {
+		// dopo l'invio l'eventuale errore lo mette l'API sotto il campo
+		addressLeft = false;
 		const body = { ...form, custom: changedValues(custom, saved) };
 		const id = form.id
 			? (await api(`/organizations/${form.id}`, { method: 'PUT', body }), form.id)
@@ -117,7 +141,18 @@
 	<FormSection title={m.org_address()}>
 		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="org-address">{m.person_street()}</Field.FieldLabel>
-			<Input id="org-address" bind:value={form.address} />
+			<Input
+				id="org-address"
+				placeholder="Via Roma 1, 37060 Sona (VR)"
+				aria-invalid={addressInvalid || undefined}
+				aria-describedby="org-address-hint"
+				onblur={() => (addressLeft = true)}
+				bind:value={form.address}
+			/>
+			<Field.FieldDescription id="org-address-hint">{m.org_address_hint()}</Field.FieldDescription>
+			{#if addressInvalid}
+				<p class="text-sm text-destructive">{m.error_organization_address_format()}</p>
+			{/if}
 		</Field.Field>
 	</FormSection>
 	<CustomFieldSections entity="organization" bind:form={custom} />

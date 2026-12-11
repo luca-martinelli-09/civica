@@ -5580,7 +5580,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Fatture emesse a una persona o a un'organizzazione, dalle più recenti. Permesso `person.read`. */
+        /**
+         * Fatture emesse a una persona o a un'organizzazione e le loro note di credito elettroniche, dalle
+         *     più recenti. Permesso `person.read`.
+         */
         get: operations["party_invoices.index"];
         put?: never;
         post?: never;
@@ -12643,8 +12646,13 @@ export interface components {
             id: string;
             /** Format: date */
             issued_on: string;
+            /** @description `invoice` o `credit_note` (nota di credito elettronica, TD04, numero con `NC`). */
+            kind: string;
             number: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Sempre positivo, anche per una nota di credito.
+             */
             total_cents: number;
         };
         InvoiceDraft: {
@@ -14238,6 +14246,7 @@ export interface components {
             options: components["schemas"]["OfferOption"][];
         };
         Organization: {
+            /** @description Sede in una riga, come la legge la fattura elettronica: «Via Roma 1, 37060 Sona (VR)». */
             address?: string | null;
             /**
              * @description Campi personalizzati (gruppi `organization`): in lettura quelli che l'account può vedere; in
@@ -14577,6 +14586,7 @@ export interface components {
         };
         Page_Organization: {
             items: {
+                /** @description Sede in una riga, come la legge la fattura elettronica: «Via Roma 1, 37060 Sona (VR)». */
                 address?: string | null;
                 /**
                  * @description Campi personalizzati (gruppi `organization`): in lettura quelli che l'account può vedere; in
@@ -25987,17 +25997,36 @@ export interface operations {
                 cost_center_id?: string;
                 /** @description Tipo di movimento della prima nota (`payment`, `expense`…). */
                 source?: string;
+                /** @description Prima nota: `in` entrate, `out` uscite, `transfer` giroconti. */
+                direction?: string;
+                /** @description Prima nota: metodo di pagamento (`cash`, `pos`…). */
+                method?: string;
+                /** @description Prima nota: i movimenti di questo soggetto. */
+                party_id?: string;
+                /** @description Prima nota: gli incassi di addebiti con questa voce d'entrata (`RevenueCategory.code`). */
+                category?: string;
+                /** @description Prima nota: importo minimo in centesimi (valore assoluto). */
+                amount_min?: number;
+                /** @description Prima nota: importo massimo in centesimi (valore assoluto). */
+                amount_max?: number;
+                /** @description Prima nota: abbinati (o no) a una riga dell'estratto conto. */
+                matched?: boolean;
+                /** @description Prima nota: incassi con (o senza) ricevuta o fattura. */
+                has_document?: boolean;
                 from?: string;
                 to?: string;
                 year?: number;
                 relationship_type_id?: string;
                 /** @description Rapporti: aggiunge gli incarichi dello staff classificati da volontario. */
                 volunteer_engagements?: boolean;
-                /** @description Testo cercato in tutte le colonne. */
+                /** @description Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina). */
                 q?: string;
                 /** @description Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte. */
                 columns?: string;
-                /** @description Intestazione della colonna per l'ordine; `-` davanti per l'ordine inverso. */
+                /**
+                 * @description Intestazione della colonna per l'ordine; `-` davanti per l'ordine inverso. Nella prima nota
+                 *     anche l'ordine della sua pagina (`date`, `subject`, `description`, `account`, `amount`).
+                 */
                 sort?: string;
                 /** @description `xlsx` (predefinito), `csv` o `pdf`. */
                 format?: string | null;
@@ -26043,17 +26072,36 @@ export interface operations {
                 cost_center_id?: string;
                 /** @description Tipo di movimento della prima nota (`payment`, `expense`…). */
                 source?: string;
+                /** @description Prima nota: `in` entrate, `out` uscite, `transfer` giroconti. */
+                direction?: string;
+                /** @description Prima nota: metodo di pagamento (`cash`, `pos`…). */
+                method?: string;
+                /** @description Prima nota: i movimenti di questo soggetto. */
+                party_id?: string;
+                /** @description Prima nota: gli incassi di addebiti con questa voce d'entrata (`RevenueCategory.code`). */
+                category?: string;
+                /** @description Prima nota: importo minimo in centesimi (valore assoluto). */
+                amount_min?: number;
+                /** @description Prima nota: importo massimo in centesimi (valore assoluto). */
+                amount_max?: number;
+                /** @description Prima nota: abbinati (o no) a una riga dell'estratto conto. */
+                matched?: boolean;
+                /** @description Prima nota: incassi con (o senza) ricevuta o fattura. */
+                has_document?: boolean;
                 from?: string;
                 to?: string;
                 year?: number;
                 relationship_type_id?: string;
                 /** @description Rapporti: aggiunge gli incarichi dello staff classificati da volontario. */
                 volunteer_engagements?: boolean;
-                /** @description Testo cercato in tutte le colonne. */
+                /** @description Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina). */
                 q?: string;
                 /** @description Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte. */
                 columns?: string;
-                /** @description Intestazione della colonna per l'ordine; `-` davanti per l'ordine inverso. */
+                /**
+                 * @description Intestazione della colonna per l'ordine; `-` davanti per l'ordine inverso. Nella prima nota
+                 *     anche l'ordine della sua pagina (`date`, `subject`, `description`, `account`, `amount`).
+                 */
                 sort?: string;
                 /** @description Da 1 (predefinito 1). */
                 page?: number;
@@ -29385,7 +29433,7 @@ export interface operations {
                     "application/json": components["schemas"]["RelationSaved"];
                 };
             };
-            /** @description `structure.name_required` */
+            /** @description `structure.name_required`, `organization.address_format` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -29447,6 +29495,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description `organization.address_format` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             /** @description `not_found` */
             404: {

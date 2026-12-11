@@ -401,6 +401,24 @@ fn method_label(code: &str) -> String {
     .to_owned()
 }
 
+/// Le intestazioni della tabella della prima nota.
+pub(crate) const MOVEMENT_HEADERS: [&str; 14] = [
+    "Data",
+    "Conto",
+    "Metodo",
+    "Entrate",
+    "Uscite",
+    "Giroconto",
+    "Controparte",
+    "Descrizione",
+    "Natura dell'entrata",
+    "Sezione",
+    "Centro di costo",
+    "Tag",
+    "Voce modello D",
+    "Origine",
+];
+
 /// La tabella della prima nota coi filtri dati, senza permessi né transazione.
 pub(crate) async fn movements_table(locale: &str, q: &MovementQuery) -> Result<Table, AppError> {
     let rows = movements_of(locale, q).await?;
@@ -413,24 +431,7 @@ pub(crate) async fn movements_table(locale: &str, q: &MovementQuery) -> Result<T
     };
     Ok(Table {
         name: "prima-nota".into(),
-        headers: [
-            "Data",
-            "Conto",
-            "Metodo",
-            "Entrate",
-            "Uscite",
-            "Giroconto",
-            "Controparte",
-            "Descrizione",
-            "Natura dell'entrata",
-            "Sezione",
-            "Centro di costo",
-            "Tag",
-            "Voce modello D",
-            "Origine",
-        ]
-        .map(String::from)
-        .to_vec(),
+        headers: MOVEMENT_HEADERS.map(String::from).to_vec(),
         rows: rows
             .into_iter()
             .map(|m| {

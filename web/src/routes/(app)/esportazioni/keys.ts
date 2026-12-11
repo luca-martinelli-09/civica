@@ -9,6 +9,14 @@ export const LIST_KEYS = [
 	'tag_id',
 	'cost_center_id',
 	'source',
+	'direction',
+	'method',
+	'party_id',
+	'category',
+	'amount_min',
+	'amount_max',
+	'matched',
+	'has_document',
 	'from',
 	'to',
 	'year',
@@ -19,3 +27,8 @@ export const LIST_KEYS = [
 	'sort'
 ] as const;
 export type ListKey = (typeof LIST_KEYS)[number];
+
+/** I sì/no: nell'indirizzo 1 e 0 (gli interruttori della barra dei filtri), nell'API true e false. */
+export const BOOL_KEYS: ListKey[] = ['volunteer_engagements', 'matched', 'has_document'];
+/** Gli importi: nell'indirizzo in euro (come nella prima nota), nell'API in centesimi. */
+export const CENTS_KEYS: ListKey[] = ['amount_min', 'amount_max'];

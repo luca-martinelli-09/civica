@@ -81,6 +81,8 @@ pub enum AppError {
     EntityTaxCodeInvalid,
     #[error("partita IVA non valida")]
     VatNumberInvalid,
+    #[error("indirizzo non nella forma \"Via e numero, CAP Comune (PR)\"")]
+    AddressInvalid,
     #[error("date non valide")]
     DatesInvalid,
     #[error("permesso sconosciuto")]
@@ -448,6 +450,7 @@ impl AppError {
             Self::NameRequired => "structure.name_required",
             Self::EntityTaxCodeInvalid => "legal_entity.tax_code_invalid",
             Self::VatNumberInvalid => "legal_entity.vat_number_invalid",
+            Self::AddressInvalid => "organization.address_format",
             Self::DatesInvalid => "structure.dates_invalid",
             Self::PermissionUnknown => "role.permission_unknown",
             Self::RoleSystem => "role.system",
@@ -632,6 +635,7 @@ impl AppError {
             | Self::NameRequired
             | Self::EntityTaxCodeInvalid
             | Self::VatNumberInvalid
+            | Self::AddressInvalid
             | Self::DatesInvalid
             | Self::PermissionUnknown
             | Self::RoleSystem
@@ -795,6 +799,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("person.tax_code_taken", "tax_code"),
     ("legal_entity.tax_code_invalid", "tax_code"),
     ("legal_entity.vat_number_invalid", "vat_number"),
+    ("organization.address_format", "address"),
     ("person.phone_invalid", "phone"),
     ("person.email_invalid", "email"),
     ("auth.password_too_short", "password"),

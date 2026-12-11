@@ -12,6 +12,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { api, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
@@ -480,7 +481,7 @@
 		{#if data.preview.table}
 			{@const t = data.preview.table}
 			{#if t.rows.length === 0}
-				<p class="text-sm text-muted-foreground">{m.exp_empty()}</p>
+				<EmptyState title={m.exp_empty()} compact />
 			{:else}
 				<div class="overflow-x-auto rounded-xl border bg-card">
 					<Table.Root>

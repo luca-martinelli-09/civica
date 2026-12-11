@@ -4,6 +4,7 @@
 	import ShieldAlertIcon from '@lucide/svelte/icons/shield-alert';
 	import { api, ApiError, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
+	import ConfirmDialog, { type Confirmation } from '#lib/components/app/confirm-dialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
@@ -55,14 +56,20 @@
 		});
 	}
 
+	// disattivare si conferma: gli errori (codice sbagliato) restano nella finestra
+	let confirmation = $state<Confirmation | null>(null);
 	const disable = () =>
-		run(async () => {
-			await api('/auth/2fa/disable', {
-				method: 'POST',
-				body: { code } satisfies Schemas['CodeRequest']
-			});
-			code = '';
-			await invalidateAll();
+		(confirmation = {
+			title: m.twofa_disable_confirm(),
+			detail: m.twofa_disable_detail(),
+			run: async () => {
+				await api('/auth/2fa/disable', {
+					method: 'POST',
+					body: { code } satisfies Schemas['CodeRequest']
+				});
+				code = '';
+				await invalidateAll();
+			}
 		});
 
 	/** Stesso codice per due azioni: decide il pulsante premuto. */
@@ -213,3 +220,5 @@
 		<ConnectedAppsCard apps={data.apps} />
 	{/if}
 </div>
+
+<ConfirmDialog bind:confirmation />

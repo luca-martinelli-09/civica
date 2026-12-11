@@ -5,6 +5,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import PageSection from '#lib/components/app/page-section.svelte';
+	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -74,7 +75,7 @@
 			{/if}
 		</p>
 	{:else}
-		<p class="text-sm text-muted-foreground">{m.payee_none()}</p>
+		<EmptyState compact title={m.payee_none()} />
 	{/if}
 	{#if error}<ErrorAlert message={error} />{/if}
 </PageSection>

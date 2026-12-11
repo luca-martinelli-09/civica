@@ -32,6 +32,22 @@ pub struct ListParams {
     pub cost_center_id: Option<Uuid>,
     /// Tipo di movimento della prima nota (`payment`, `expense`…).
     pub source: Option<String>,
+    /// Prima nota: `in` entrate, `out` uscite, `transfer` giroconti.
+    pub direction: Option<String>,
+    /// Prima nota: metodo di pagamento (`cash`, `pos`…).
+    pub method: Option<String>,
+    /// Prima nota: i movimenti di questo soggetto.
+    pub party_id: Option<Uuid>,
+    /// Prima nota: gli incassi di addebiti con questa voce d'entrata (`RevenueCategory.code`).
+    pub category: Option<String>,
+    /// Prima nota: importo minimo in centesimi (valore assoluto).
+    pub amount_min: Option<i64>,
+    /// Prima nota: importo massimo in centesimi (valore assoluto).
+    pub amount_max: Option<i64>,
+    /// Prima nota: abbinati (o no) a una riga dell'estratto conto.
+    pub matched: Option<bool>,
+    /// Prima nota: incassi con (o senza) ricevuta o fattura.
+    pub has_document: Option<bool>,
     #[param(value_type = Option<NaiveDate>)]
     #[schema(value_type = Option<NaiveDate>)]
     pub from: Option<laravel::time::civil::Date>,
@@ -42,11 +58,12 @@ pub struct ListParams {
     pub relationship_type_id: Option<Uuid>,
     /// Rapporti: aggiunge gli incarichi dello staff classificati da volontario.
     pub volunteer_engagements: Option<bool>,
-    /// Testo cercato in tutte le colonne.
+    /// Testo cercato in tutte le colonne (nella prima nota, anche come nella sua pagina).
     pub q: Option<String>,
     /// Intestazioni delle colonne da tenere, in ordine, separate da `|`; vuoto = tutte.
     pub columns: Option<String>,
-    /// Intestazione della colonna per l'ordine; `-` davanti per l'ordine inverso.
+    /// Intestazione della colonna per l'ordine; `-` davanti per l'ordine inverso. Nella prima nota
+    /// anche l'ordine della sua pagina (`date`, `subject`, `description`, `account`, `amount`).
     pub sort: Option<String>,
 }
 
@@ -57,7 +74,8 @@ pub(crate) struct List {
     pub(crate) permission: &'static str,
     /// `legal_entity`, `section`, `season`, `event`, `space`, `affiliation_body`, `cash_account`,
     /// `tag`, `cost_center`, `source`, `period` (dal–al), `year`, `relationship_type`,
-    /// `volunteer_engagements` (sì/no).
+    /// `volunteer_engagements` (sì/no); per la prima nota anche `direction`, `method`, `party`,
+    /// `category`, `amount` (min–max), `matched` e `has_document` (sì/no).
     pub(crate) filters: &'static [&'static str],
     pub(crate) required: &'static [&'static str],
 }
@@ -116,6 +134,13 @@ pub(crate) const LISTS: &[List] = &[
             "tag",
             "cost_center",
             "source",
+            "direction",
+            "method",
+            "party",
+            "category",
+            "amount",
+            "matched",
+            "has_document",
         ],
         required: &[],
     },
@@ -220,6 +245,19 @@ pub(crate) async fn build(
                 tag_id: p.tag_id,
                 cost_center_id: p.cost_center_id,
                 source: p.source.clone(),
+                direction: p.direction.clone(),
+                method: p.method.clone(),
+                party_id: p.party_id,
+                category: p.category.clone(),
+                amount_min: p.amount_min,
+                amount_max: p.amount_max,
+                matched: p.matched,
+                has_document: p.has_document,
+                q: p.q.clone(),
+                // l'ordine della pagina della prima nota; un'intestazione la ordina `shape`
+                sort: p.sort.clone().filter(|s| {
+                    !crate::actions::ledger::MOVEMENT_HEADERS.contains(&s.trim_start_matches('-'))
+                }),
                 ..Default::default()
             };
             crate::actions::ledger::movements_table(locale, &q).await

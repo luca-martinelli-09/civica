@@ -742,7 +742,16 @@
 						tag_id: data.filters.tag,
 						cost_center_id: data.filters.center,
 						source: data.filters.source,
-						q: data.filters.q
+						direction: data.filters.direction,
+						method: data.filters.method,
+						party_id: data.filters.party,
+						category: data.filters.category,
+						amount_min: data.filters.min,
+						amount_max: data.filters.max,
+						matched: data.filters.matched,
+						has_document: data.filters.document,
+						q: data.filters.q,
+						sort: data.filters.sort
 					}}
 				/>
 			{/snippet}

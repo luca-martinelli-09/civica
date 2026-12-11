@@ -12,13 +12,13 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 
-	/** Fatture e preventivi intestati a una persona o a un'organizzazione: solo lo storico, si
+	/** Fatture, note di credito e preventivi intestati a una persona o a un'organizzazione: solo lo storico, si
 	 * creano e si gestiscono in Contabilità. */
 	let { party }: { party: string } = $props();
 
 	type Doc = {
 		id: string;
-		kind: 'invoice' | 'estimate';
+		kind: 'invoice' | 'credit_note' | 'estimate';
 		number: string;
 		issued_on: string;
 		total_cents: number;
@@ -34,8 +34,12 @@
 		rejected: m.estimate_rejected,
 		invoiced: m.estimate_invoiced
 	};
-	const docName = (d: Doc) =>
-		`${d.kind === 'invoice' ? m.docs_history_invoice() : m.docs_history_estimate()} ${d.number}`;
+	const kindName = {
+		invoice: m.docs_history_invoice,
+		credit_note: m.invoice_credit_note,
+		estimate: m.docs_history_estimate
+	};
+	const docName = (d: Doc) => `${kindName[d.kind]()} ${d.number}`;
 	const columns: Column<Doc>[] = [
 		{ label: m.docs_history_kind(), cell: nameCell, primary: true },
 		{ label: m.pay_col_date(), cell: dateCell },
@@ -53,10 +57,10 @@
 			docs = [
 				...invoices.map((i): Doc => ({
 					id: i.id,
-					kind: 'invoice',
+					kind: i.kind === 'credit_note' ? 'credit_note' : 'invoice',
 					number: i.number,
 					issued_on: i.issued_on,
-					total_cents: i.total_cents,
+					total_cents: i.kind === 'credit_note' ? -i.total_cents : i.total_cents,
 					status: null,
 					pdf: `/api/fiscal-documents/${i.id}/pdf`
 				})),
@@ -84,9 +88,13 @@
 {#snippet dateCell(d: Doc)}{date(d.issued_on)}{/snippet}
 {#snippet amountCell(d: Doc)}{money(d.total_cents)}{/snippet}
 {#snippet statusCell(d: Doc)}
-	<Badge variant="outline">
-		{d.status ? (estimateStatus[d.status]?.() ?? d.status) : m.docs_history_issued()}
-	</Badge>
+	{#if d.kind === 'credit_note'}
+		<Badge variant="secondary">{m.invoice_credit_note()}</Badge>
+	{:else}
+		<Badge variant="outline">
+			{d.status ? (estimateStatus[d.status]?.() ?? d.status) : m.docs_history_issued()}
+		</Badge>
+	{/if}
 {/snippet}
 {#snippet menu(d: Doc)}
 	<Button

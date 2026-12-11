@@ -373,6 +373,29 @@ async fn nota_di_credito_elettronica(app: laravel::Application) {
         ),
         (Some("credit_note"), Some(mixed_no.as_str()), Some(12200))
     );
+    // anche nei documenti del soggetto, segnata come nota di credito
+    let of_bar = ok(call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/parties/{}/invoices", bar.as_str().unwrap()),
+        None,
+    )
+    .await);
+    let listed = of_bar
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == first_id)
+        .unwrap();
+    assert_eq!(
+        (listed["kind"].as_str(), listed["total_cents"].as_i64()),
+        (Some("credit_note"), Some(12200))
+    );
+    assert!(
+        listed["number"].as_str().unwrap().starts_with("NC"),
+        "{listed}"
+    );
 
     // senza `refund.approve` no; da un altro ente la fattura non c'è
     let senza = crate::soci::limited(&ctx, &c, "fatturista", &["payment.record"]).await;

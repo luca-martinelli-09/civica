@@ -3988,6 +3988,73 @@ async fn fattura_elettronica_in_xml(app: laravel::Application) {
 }
 
 #[laravel::test]
+async fn sede_dell_organizzazione_come_la_legge_la_fattura(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let org = |address: &str| json!({"name": "Bar Sport srl", "address": address});
+    let bad = call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/organizations",
+        Some(org("Via Roma 1, Sona")),
+    )
+    .await;
+    assert_eq!(bad.status, 400);
+    assert_eq!(
+        bad.body["error"]["fields"]["address"],
+        "organization.address_format"
+    );
+    let id = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/organizations",
+        Some(org("Via Roma 1, 37060 Sona (VR)")),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // una sede scritta prima in un'altra forma non blocca le altre modifiche, una nuova sì
+    let tenant = ctx.tenant(&ctx.a).await;
+    let uuid: uuid::Uuid = id.parse().unwrap();
+    tenancy::run(tenant, async || {
+        sql::query("update organization set address = 'Sede vecchia' where id = $1")
+            .bind(uuid)
+            .exec()
+            .await
+    })
+    .await
+    .unwrap();
+    let path = format!("/api/organizations/{id}");
+    let same = json!({"name": "Bar Sport", "phone": "045 123456", "address": "Sede vecchia"});
+    assert!(
+        call(&ctx, &c, "PUT", &path, Some(same))
+            .await
+            .status
+            .is_success()
+    );
+    let changed = call(&ctx, &c, "PUT", &path, Some(org("Altra sede"))).await;
+    assert_eq!(changed.body["error"]["code"], "organization.address_format");
+    assert!(
+        call(
+            &ctx,
+            &c,
+            "PUT",
+            &path,
+            Some(org("Piazza Bra 10 37121 Verona"))
+        )
+        .await
+        .status
+        .is_success()
+    );
+}
+
+#[laravel::test]
 async fn annullo_di_un_incasso(app: laravel::Application) {
     let ctx = setup(&app).await;
     let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")

@@ -2,7 +2,7 @@ import { api, ApiError, type Schemas } from '#lib/api.js';
 import { pageParams } from '#lib/filters.js';
 import { m } from '#lib/paraglide/messages.js';
 import type { PageLoad } from './$types';
-import { LIST_KEYS, type ListKey } from './keys.js';
+import { BOOL_KEYS, CENTS_KEYS, LIST_KEYS, type ListKey } from './keys.js';
 
 /** L'elenco scelto (`?elenco=`) con i suoi filtri, l'anteprima e i modelli salvati. */
 export const load: PageLoad = async ({ fetch, url }) => {
@@ -14,15 +14,30 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	]);
 	const code = url.searchParams.get('elenco') ?? lists[0]?.code ?? '';
 	const list = lists.find((l) => l.code === code) ?? null;
+	// i filtri come nell'indirizzo (`params`) e come li vuole l'API (`query`)
 	const params: Partial<Record<ListKey, string>> = {};
+	const query: Partial<Record<ListKey, string>> = {};
 	for (const key of LIST_KEYS) {
 		const value = url.searchParams.get(key);
-		// gli interruttori della barra dei filtri scrivono 1, l'API vuole true
-		if (value) params[key] = value === '1' && key === 'volunteer_engagements' ? 'true' : value;
+		if (!value) continue;
+		params[key] = value;
+		if (BOOL_KEYS.includes(key)) query[key] = String(value === '1' || value === 'true');
+		else if (CENTS_KEYS.includes(key)) query[key] = String(Math.round(Number(value) * 100));
+		else query[key] = value;
 	}
 	const page = url.searchParams.get('pagina') ?? '1';
 	const needs = (filter: string) => list?.filters.includes(filter) ?? false;
-	const [spaces, bodies, accounts, tags, centers, relationshipTypes, preview] = await Promise.all([
+	const [
+		spaces,
+		bodies,
+		accounts,
+		tags,
+		centers,
+		relationshipTypes,
+		categories,
+		subjects,
+		preview
+	] = await Promise.all([
 		needs('space') ? optional<Schemas['Space'][]>('/spaces', []) : [],
 		needs('affiliation_body')
 			? optional<Schemas['AffiliationBody'][]>('/affiliation-bodies', [])
@@ -33,9 +48,18 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		needs('relationship_type')
 			? optional<Schemas['RelationshipType'][]>('/relationship-types', [])
 			: [],
+		needs('category') ? optional<Schemas['RevenueCategory'][]>('/revenue-categories', []) : [],
+		// il nome del soggetto scelto, per il chip del filtro
+		needs('party') && query.party_id
+			? api<Schemas['MovementPage']>(`/movements?party_id=${query.party_id}&per_page=1`, {
+					fetch
+				})
+					.then((p) => p.subjects)
+					.catch(() => [])
+			: [],
 		list && !url.searchParams.get('vista')
 			? api<Schemas['ListPreview']>(
-					`/lists/${code}/preview?${new URLSearchParams({ ...params, page, per_page: '25' })}`,
+					`/lists/${code}/preview?${new URLSearchParams({ ...query, page, per_page: '25' })}`,
 					{
 						fetch
 					}
@@ -51,10 +75,11 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		lists,
 		list,
 		params,
+		query,
 		preview,
 		exports,
 		structure,
-		options: { spaces, bodies, accounts, tags, centers, relationshipTypes },
+		options: { spaces, bodies, accounts, tags, centers, relationshipTypes, categories, subjects },
 		template: url.searchParams.get('modello') ?? '',
 		view: url.searchParams.get('vista') ?? ''
 	};

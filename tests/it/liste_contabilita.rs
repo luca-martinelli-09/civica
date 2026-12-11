@@ -161,6 +161,76 @@ async fn prima_nota_filtrata_e_ordinata(app: laravel::Application) {
         assert_eq!(list(bad.to_owned()).await.status, 400, "{bad}");
     }
 
+    // l'esportazione della prima nota segue gli stessi filtri e lo stesso ordine della pagina
+    let export = |q: String| {
+        let (ctx, c) = (&ctx, &c);
+        async move {
+            call(
+                ctx,
+                c,
+                "GET",
+                &format!(
+                    "/api/lists/movements/preview?from=2026-01-01&to=2026-12-31&columns=Controparte{q}"
+                ),
+                None,
+            )
+            .await
+        }
+    };
+    let subjects = |q: &str| {
+        let q = q.to_owned();
+        let export = &export;
+        async move {
+            ok(export(q).await)["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r[0].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(subjects("&direction=out").await, ["Liuteria"]);
+    assert_eq!(subjects("&q=corde").await, ["Liuteria"]);
+    let lia = subjects(&format!("&party_id={payer}")).await;
+    assert!(lia.len() == 1 && lia[0].contains("Lia"), "{lia:?}");
+    let by_amount = subjects("&sort=-amount").await;
+    assert!(
+        by_amount.len() == 3 && by_amount[1] == "Liuteria" && by_amount[2].contains("Lia"),
+        "{by_amount:?}"
+    );
+    assert_eq!(
+        subjects("&amount_min=6000&matched=false").await,
+        ["Liuteria"]
+    );
+    assert_eq!(
+        subjects("&sort=-Controparte&has_document=false")
+            .await
+            .len(),
+        2
+    );
+    for bad in [
+        "&direction=sideways",
+        "&sort=bogus",
+        "&matched=forse",
+        "&amount_max=dieci",
+    ] {
+        assert_eq!(export(bad.to_owned()).await.status, 400, "{bad}");
+    }
+    let file = call(
+        &ctx,
+        &c,
+        "GET",
+        "/api/lists/movements/file?from=2026-01-01&to=2026-12-31&direction=out&columns=Controparte&format=xlsx",
+        None,
+    )
+    .await;
+    assert_eq!(file.status, 200);
+    assert_eq!(
+        app::tabular::read(&file.raw).unwrap().len(),
+        2,
+        "intestazione e una riga"
+    );
+
     // l'altro ente non vede i movimenti di questo
     let b = login(&ctx.app, &ctx.b, "bruno@example.org", "password-di-b")
         .await
