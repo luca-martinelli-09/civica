@@ -8020,6 +8020,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/queries/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gli insiemi che l'account può esportare, con campi e collegamenti (solo verso insiemi permessi). */
+        get: operations["queries.catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/queries/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** La richiesta come file. Permessi degli insiemi toccati; resta nel registro delle attività. */
+        get: operations["queries.export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/queries/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Esegue una richiesta e ne mostra le prime righe. Permessi degli insiemi toccati. */
+        get: operations["queries.preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/relation-types": {
         parameters: {
             query?: never;
@@ -14905,6 +14956,52 @@ export interface components {
         PublicOfficer: {
             contact_email?: string | null;
             name: string;
+        };
+        /** @description Una richiesta letta, già controllata nella forma ma non ancora nei campi. */
+        Query: {
+            /** @description Colonne calcolate, con il loro nome. */
+            compute: Record<string, never>[];
+            /** @description Insieme di partenza (`persons`, `enrollments`…). */
+            entity: string;
+            filter?: Record<string, never> | null;
+            orderby: Record<string, never>[];
+            /** @description Percorsi delle colonne (`lastName`, `offer/section/name`). */
+            select: string[][];
+            /** Format: int32 */
+            top?: number | null;
+        };
+        QueryEntity: {
+            fields: components["schemas"]["QueryField"][];
+            label: string;
+            name: string;
+            navs: components["schemas"]["QueryNav"][];
+            /** @description Si può usare come insieme di partenza. */
+            root: boolean;
+        };
+        QueryField: {
+            kind: components["schemas"]["QueryKind"];
+            label: string;
+            name: string;
+            /** @description I codici ammessi, se il campo ha un elenco chiuso. */
+            values: string[];
+        };
+        /** @enum {string} */
+        QueryKind: "text" | "number" | "money" | "date" | "bool";
+        QueryNav: {
+            label: string;
+            /** @description Più righe: si usa con `any`/`all`, `$count`, `aggregate`. */
+            many: boolean;
+            name: string;
+            /** @description Insieme collegato. */
+            target: string;
+        };
+        QueryPreview: {
+            headers: string[];
+            /** @description La richiesta letta, per il costruttore. */
+            query: components["schemas"]["Query"];
+            rows: string[][];
+            /** @description Quante righe ha il file. */
+            total: number;
         };
         QuotaInput: {
             /**
@@ -33988,6 +34085,94 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "queries.catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryEntity"][];
+                };
+            };
+        };
+    };
+    "queries.export": {
+        parameters: {
+            query: {
+                /** @description La richiesta OData, es. `persons?$select=lastName,firstName&$filter=age lt 18`. */
+                q: string;
+                /** @description Righe dell'anteprima (predefinito 50, al massimo 1000). */
+                rows?: number;
+                /** @description `xlsx` (predefinito), `csv` o `pdf`. */
+                format?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description `export.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "queries.preview": {
+        parameters: {
+            query: {
+                /** @description La richiesta OData, es. `persons?$select=lastName,firstName&$filter=age lt 18`. */
+                q: string;
+                /** @description Righe dell'anteprima (predefinito 50, al massimo 1000). */
+                rows?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryPreview"];
+                };
+            };
+            /** @description `export.invalid` (con `detail`) */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

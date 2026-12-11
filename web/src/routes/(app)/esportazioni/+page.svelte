@@ -6,6 +6,7 @@
 	import Columns3Icon from '@lucide/svelte/icons/columns-3';
 	import FileDownIcon from '@lucide/svelte/icons/file-down';
 	import SaveIcon from '@lucide/svelte/icons/save';
+	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import { api, type Schemas } from '#lib/api.js';
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import Choice from '#lib/components/app/choice.svelte';
@@ -39,7 +40,8 @@
 		deductions: m.exp_list_deductions,
 		section_revenue: m.exp_list_section_revenue,
 		relationships: m.exp_list_relationships,
-		bookings: m.exp_list_bookings
+		bookings: m.exp_list_bookings,
+		query: m.qx_list
 	};
 	const listName = (code: string) =>
 		names[code]?.() ?? data.lists.find((l) => l.code === code)?.label ?? code;
@@ -98,6 +100,11 @@
 	}
 
 	function open(t: Schemas['ExportTemplate']) {
+		if (t.dataset === 'query') {
+			const url = `${resolve('/(app)/esportazioni/personalizzata')}?modello=${t.id}`;
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- url viene da resolve()
+			return goto(url);
+		}
 		const params: Params = {};
 		for (const k of LIST_KEYS) {
 			const v = (t.filters as Record<string, unknown>)[k];
@@ -110,7 +117,12 @@
 
 <svelte:head><title>{m.exp_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader title={m.exp_title()} description={m.exp_description()} />
+<PageHeader title={m.exp_title()} description={m.exp_description()}>
+	<Button href={resolve('/(app)/esportazioni/personalizzata')}>
+		<SlidersHorizontalIcon data-icon="inline-start" />
+		{m.qx_title()}
+	</Button>
+</PageHeader>
 
 <div class="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
 	<Field.Field class="lg:hidden">

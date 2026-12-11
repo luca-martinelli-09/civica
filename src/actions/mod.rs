@@ -42,6 +42,7 @@ pub mod memberships;
 pub mod movement_edits;
 pub mod notifications;
 pub mod oauth;
+pub mod odata;
 pub mod offer_types;
 pub mod offers;
 pub mod parties;

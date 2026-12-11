@@ -272,3 +272,258 @@ async fn elenchi_con_filtri_colonne_e_ordine(app: laravel::Application) {
     assert_eq!(rows.len(), 4);
     assert_eq!(rows[1][0], app::tabular::Cell::Text("Conti Elenco".into()));
 }
+
+/// La richiesta OData nella query string.
+fn q(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+#[laravel::test]
+async fn richieste_odata_con_collegamenti_e_permessi(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let c = login(&ctx.app, &ctx.a, "anna@example.org", "password-di-a")
+        .await
+        .session_cookie
+        .unwrap();
+    let (unit, kind) = structure(&ctx, &c).await;
+    let offer = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/offers",
+        Some(json!({"code": "nuoto", "name": "Nuoto",
+        "offer_type_id": kind, "section_id": unit, "status": "published",
+        "starts_on": "2026-01-01", "ends_on": "2026-12-31"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for (first, birth) in [("Aldo", "2015-05-05"), ("Bruna", "1980-01-01")] {
+        let p = ok(call(
+            &ctx,
+            &c,
+            "POST",
+            "/api/persons",
+            Some(json!({"first_name": first, "last_name": "Rossi Odata", "birth_date": birth})),
+        )
+        .await)["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        if first == "Aldo" {
+            ok(call(
+                &ctx,
+                &c,
+                "POST",
+                &format!("/api/offers/{offer}/enrollments"),
+                Some(json!({"person_id": p})),
+            )
+            .await);
+        }
+    }
+    let get = async |cookie: &str, text: &str| {
+        call(
+            &ctx,
+            cookie,
+            "GET",
+            &format!("/api/queries/preview?q={}", q(text)),
+            None,
+        )
+        .await
+    };
+
+    let all = ok(get(&c, "persons?$select=firstName,age&$filter=endswith(lastName, 'Odata')&$compute=enrollments/$count as corsi&$orderby=firstName desc").await);
+    assert_eq!(all["headers"], json!(["Nome", "Età", "corsi"]));
+    assert_eq!(all["total"], 2);
+    assert_eq!(
+        all["rows"][0][0], "Bruna",
+        "in ordine di nome, al contrario"
+    );
+    assert_eq!(all["rows"][1][2], "1", "Aldo ha un corso");
+    assert_eq!(
+        all["query"]["entity"], "persons",
+        "la richiesta letta, per il costruttore"
+    );
+
+    let minors = ok(get(&c, "persons?$select=firstName&$filter=age lt 18 and enrollments/any(e: e/offer/code eq 'nuoto' and e/offer/section/code ne null)").await);
+    assert_eq!(minors["rows"], json!([["Aldo"]]));
+    let from_enrollments = ok(get(
+        &c,
+        "enrollments?$select=person/firstName,offer/name&$filter=person/lastName eq 'Rossi Odata'",
+    )
+    .await);
+    assert_eq!(
+        from_enrollments["headers"],
+        json!(["Persona · Nome", "Attività · Nome"])
+    );
+    assert_eq!(from_enrollments["rows"], json!([["Aldo", "Nuoto"]]));
+
+    let wrong = get(&c, "persons?$select=nome").await;
+    assert_eq!(wrong.status, 400);
+    assert_eq!(wrong.body["error"]["code"], "export.invalid");
+    assert!(
+        wrong.body["error"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("nome"),
+        "{}",
+        wrong.body
+    );
+    assert_eq!(get(&c, "installments?$top=5").await.status, 200);
+
+    let file = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!(
+            "/api/queries/file?format=xlsx&q={}",
+            q("persons?$select=lastName,birthDate&$filter=firstName eq 'Aldo'")
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(file.status, 200);
+    let rows = app::tabular::read(&file.raw).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(
+        matches!(rows[1][1], app::tabular::Cell::Date(_)),
+        "{:?}",
+        rows[1]
+    );
+
+    // un modello salvato con la richiesta, le colonne sono le sue
+    let saved = ok(call(&ctx, &c, "POST", "/api/export-templates", Some(json!({
+        "name": "Minori", "dataset": "query", "columns": [], "format": "xlsx",
+        "filters": {"q": "persons?$select=firstName&$filter=age lt 18 and endswith(lastName, 'Odata')"}}))).await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let file = call(
+        &ctx,
+        &c,
+        "GET",
+        &format!("/api/export-templates/{saved}/file"),
+        None,
+    )
+    .await;
+    assert_eq!(file.status, 200);
+    assert_eq!(app::tabular::read(&file.raw).unwrap().len(), 2);
+    let overview = ok(call(&ctx, &c, "GET", "/api/exports", None).await);
+    let template = overview["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == saved.as_str())
+        .unwrap();
+    assert_eq!(template["columns"], json!(["Nome"]));
+
+    // la segreteria vede le persone ma non i soldi: né in anteprima, né salvando un modello
+    let role = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/roles",
+        Some(json!({"key": "segreteria", "name": "Segreteria",
+        "permissions": ["person.read", "export.manage"]})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let carla = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/persons",
+        Some(json!({"first_name": "Carla", "last_name": "Neri", "email": "carla@example.org"})),
+    )
+    .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let account = ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/accounts/invitations",
+        Some(json!({"person_id": carla})),
+    )
+    .await)["account_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    crate::common::activate(
+        ctx.tenant(&ctx.a).await,
+        account.parse().unwrap(),
+        "password-di-carla",
+    )
+    .await;
+    ok(call(
+        &ctx,
+        &c,
+        "POST",
+        "/api/role-assignments",
+        Some(json!({"account_id": account, "role_id": role})),
+    )
+    .await);
+    let carla = login(&ctx.app, &ctx.a, "carla@example.org", "password-di-carla")
+        .await
+        .session_cookie
+        .unwrap();
+    assert_eq!(
+        get(
+            &carla,
+            "persons?$select=firstName&$filter=firstName eq 'Aldo'"
+        )
+        .await
+        .status,
+        200
+    );
+    assert_eq!(
+        get(
+            &carla,
+            "persons?$compute=installments/aggregate(open with sum) as due"
+        )
+        .await
+        .status,
+        403
+    );
+    let catalog = ok(call(&ctx, &carla, "GET", "/api/queries/catalog", None).await);
+    let names: Vec<&str> = catalog
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"persons") && !names.contains(&"payments"),
+        "{names:?}"
+    );
+    let money = call(
+        &ctx,
+        &carla,
+        "POST",
+        "/api/export-templates",
+        Some(json!({
+        "name": "Rate", "dataset": "query", "columns": [], "format": "xlsx",
+        "filters": {"q": "installments?$select=amount"}})),
+    )
+    .await;
+    assert_eq!(money.status, 403);
+    let ledger = call(
+        &ctx,
+        &carla,
+        "POST",
+        "/api/export-templates",
+        Some(json!({
+        "name": "Prima nota", "dataset": "movements", "columns": ["Data"], "format": "xlsx"})),
+    )
+    .await;
+    assert_eq!(ledger.status, 403, "un elenco di cui non ha il permesso");
+}

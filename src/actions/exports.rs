@@ -42,8 +42,35 @@ pub(crate) fn file(name: String, kind: String, data: Vec<u8>) -> Response {
         .into_response()
 }
 
-/// Genera il file del modello: nome, tipo, byte e righe.
-pub(crate) async fn build(id: Uuid) -> Result<(String, String, Vec<u8>, i32), AppError> {
+/// Il testo della richiesta OData di un modello `query` (nei filtri, `{"q": …}`).
+pub(crate) fn query_text(filters: &Value) -> Result<&str, AppError> {
+    filters
+        .get("q")
+        .and_then(Value::as_str)
+        .ok_or_else(|| invalid("richiesta"))
+}
+
+/// Il modello lo genera l'autore: chi lo prepara in background o lo manda ogni mese agisce con i
+/// permessi e la portata di chi l'ha creato, ricontrollati a ogni file.
+async fn act_as_author(id: Uuid) -> Result<Uuid, AppError> {
+    // SQL: l'autore del modello, che non ha un modello Laravel
+    let author: Option<Uuid> =
+        crate::sql::query("select created_by_account_id from export_template where id = $1")
+            .bind(id)
+            .scalar_optional::<Option<Uuid>>()
+            .await?
+            .ok_or(AppError::NotFound)?;
+    let author = author.ok_or_else(|| invalid("modello senza autore"))?;
+    crate::tenancy::act_as(author, None).await?;
+    Ok(author)
+}
+
+/// Genera il file del modello per l'account (i permessi dell'elenco o degli insiemi della
+/// richiesta): nome, tipo, byte e righe.
+pub(crate) async fn build(
+    id: Uuid,
+    account: Uuid,
+) -> Result<(String, String, Vec<u8>, i32), AppError> {
     // SQL: le colonne sono un array jsonb
     let (name, code, columns, filters, format): (
         String,
@@ -64,19 +91,33 @@ pub(crate) async fn build(id: Uuid) -> Result<(String, String, Vec<u8>, i32), Ap
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '-' })
         .collect();
-    let locale: String = db::table("platform.tenant")
-        .filter(db::raw!("id = app_tenant()"))
-        .value("default_locale")
+    let t = if code == "query" {
+        crate::actions::odata::run(
+            query_text(&filters)?,
+            account,
+            crate::actions::odata::MAX_ROWS,
+        )
         .await?
-        .ok_or_else(|| AppError::Internal("ente".into()))?;
-    let params = ListParams {
-        columns: Some(columns.0.join("|")),
-        ..serde_json::from_value(filters).map_err(|_| invalid("filtri"))?
+        .table
+    } else {
+        let list = crate::actions::lists::info(&code)?;
+        if !crate::permissions::has(account, list.permission).await? {
+            return Err(AppError::Forbidden(list.permission));
+        }
+        let locale: String = db::table("platform.tenant")
+            .filter(db::raw!("id = app_tenant()"))
+            .value("default_locale")
+            .await?
+            .ok_or_else(|| AppError::Internal("ente".into()))?;
+        let params = ListParams {
+            columns: Some(columns.0.join("|")),
+            ..serde_json::from_value(filters).map_err(|_| invalid("filtri"))?
+        };
+        crate::actions::lists::shape(
+            crate::actions::lists::build(None, &locale, &code, &params).await?,
+            &params,
+        )
     };
-    let t = crate::actions::lists::shape(
-        crate::actions::lists::build(None, &locale, &code, &params).await?,
-        &params,
-    );
     let rows = t.rows.len() as i32;
     let file_name = format!("{slug}-{today}.{format}");
     Ok(if format == "csv" {
@@ -106,7 +147,12 @@ pub async fn build_run(run: Uuid) -> laravel::Result<()> {
         return Ok(()); // già fatta da un tentativo precedente
     };
     let tenant = queued.tenant_id;
-    let built = match build(queued.export_template_id).await {
+    let built = match async {
+        let author = act_as_author(queued.export_template_id).await?;
+        build(queued.export_template_id, author).await
+    }
+    .await
+    {
         Ok((name, kind, data, rows)) => crate::files::put(tenant, "esportazioni", &data)
             .await
             .map(|path| (name, kind, path, rows)),
@@ -178,7 +224,8 @@ pub async fn send_scheduled() -> Result<usize, AppError> {
             .bind(today).all()
             .await?;
             for (id, name, recipients, origin) in due {
-                let (file_name, kind, data, rows) = build(id).await?;
+                let author = act_as_author(id).await?;
+                let (file_name, kind, data, rows) = build(id, author).await?;
                 let path = crate::files::put(tenant, "esportazioni", &data).await?;
                 let token = new_token();
                 create!(Run {
