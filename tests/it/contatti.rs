@@ -561,7 +561,7 @@ async fn foto_dell_organizzazione(app: laravel::Application) {
     let url = scheda.body["photo_url"].as_str().unwrap().to_owned();
     assert!(url.starts_with(&format!("{path}?v=")), "{url}");
     let list = call(&ctx, &c, "GET", "/api/organizations", None).await;
-    assert_eq!(list.body[0]["photo_url"], url.as_str());
+    assert_eq!(list.body["items"][0]["photo_url"], url.as_str());
     let (st, _, body) = image_call(&ctx, &c, "GET", &path, b"").await;
     assert_eq!((st, body.as_slice()), (StatusCode::OK, PNG));
     image_call(&ctx, &c, "PUT", &path, PNG).await;

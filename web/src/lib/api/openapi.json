@@ -19787,6 +19787,15 @@
             }
           },
           {
+            "name": "sort",
+            "in": "query",
+            "description": "`name` (predefinito) o `kind`, con `-` davanti per l'ordine decrescente.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "member",
             "in": "query",
             "description": "Solo i soci (un rapporto non cessato) o, con `false`, solo chi non lo è.",
@@ -20001,6 +20010,28 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -20009,10 +20040,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Organization"
-                  }
+                  "$ref": "#/components/schemas/Page_Organization"
                 }
               }
             }
@@ -49478,6 +49506,111 @@
                   ]
                 },
                 "type_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Righe in tutto, con i filtri applicati."
+          }
+        }
+      },
+      "Page_Organization": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "address": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "custom": {
+                  "type": "object",
+                  "description": "Campi personalizzati (gruppi `organization`): in lettura quelli che l'account può vedere; in\nscrittura solo quelli che cambiano, `null` toglie il valore."
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Comune, azienda, parrocchia, associazione…"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "pec": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "phone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "photo_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Indirizzo della foto; cambia a ogni nuova foto. Solo in lettura."
+                },
+                "sdi_code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Codice destinatario per la fattura elettronica."
+                },
+                "tax_code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "vat_number": {
                   "type": [
                     "string",
                     "null"

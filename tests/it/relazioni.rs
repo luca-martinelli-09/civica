@@ -106,7 +106,7 @@ async fn deleghe_e_referenti(app: laravel::Application) {
     .await;
     assert_eq!(org.body[0]["other_name"], "Comune di Sona");
     let found = call(&ctx, &c, "GET", "/api/organizations?q=sona", None).await;
-    assert_eq!(found.body[0]["sdi_code"], "UFABCD");
+    assert_eq!(found.body["items"][0]["sdi_code"], "UFABCD");
 
     let res = call(
         &ctx,
@@ -132,7 +132,7 @@ async fn deleghe_e_referenti(app: laravel::Application) {
         None,
     )
     .await;
-    assert_eq!(other.body.as_array().unwrap().len(), 0);
+    assert_eq!(other.body["total"], 0);
 }
 
 #[laravel::test]

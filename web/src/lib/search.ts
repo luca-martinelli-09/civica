@@ -31,10 +31,10 @@ export const organizationItem = (o: Schemas['Organization']): Found<Schemas['Org
 /** Organizzazioni dell'ente per nome o codice fiscale. */
 export const searchOrganizations = async (q: string, signal: AbortSignal) =>
 	(
-		await api<Schemas['Organization'][]>(`/organizations?${new URLSearchParams({ q })}`, {
+		await api<Schemas['Page_Organization']>(`/organizations?${new URLSearchParams({ q })}`, {
 			signal
 		})
-	).map(organizationItem);
+	).items.map(organizationItem);
 
 export const partyItem = (p: Schemas['PartyRow']): Found<Schemas['PartyRow']> => ({
 	value: p.id,

@@ -60,7 +60,7 @@
 	];
 
 	// la pagina: le liste di persone e di «Tutti» sono a pagine
-	const paged = $derived(data.people ?? data.parties);
+	const paged = $derived(data.people ?? data.organizations ?? data.parties);
 </script>
 
 <svelte:head>
@@ -112,7 +112,7 @@
 
 <PageHeader
 	title={m.nav_parties()}
-	count={data.people?.total ?? data.organizations?.length ?? data.parties?.total}
+	count={data.people?.total ?? data.organizations?.total ?? data.parties?.total}
 >
 	{#if data.people}
 		<Button
@@ -192,7 +192,7 @@
 {#if data.people}
 	<PeopleList people={data.people} filtered={searching} onclear={clearSearch} />
 {:else if data.organizations}
-	<OrgList organizations={data.organizations} filtered={searching} onclear={clearSearch} />
+	<OrgList organizations={data.organizations.items} filtered={searching} onclear={clearSearch} />
 {:else if data.parties}
 	<DataTable
 		rows={data.parties.items}

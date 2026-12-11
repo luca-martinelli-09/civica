@@ -19,13 +19,12 @@
 
 	const href = (o: Org) => resolve('/(app)/organizzazioni/[id]', { id: o.id ?? '' });
 	const columns: Column<Org>[] = [
-		{ label: m.org_name(), cell: nameCell, primary: true, sort: 'nome', value: (o) => o.name },
+		{ label: m.org_name(), cell: nameCell, primary: true, sort: 'nome' },
 		{
 			label: m.orgs_kind(),
 			cell: kindCell,
 			has: (o) => !!o.kind,
-			sort: 'tipologia',
-			value: (o) => o.kind
+			sort: 'tipologia'
 		},
 		{
 			label: m.people_tax_code(),

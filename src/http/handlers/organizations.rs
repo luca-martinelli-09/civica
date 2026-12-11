@@ -2,6 +2,7 @@
 
 use crate::http::Query;
 use crate::http::Valid;
+use laravel::db::sqlx::AssertSqlSafe;
 use laravel::http::{Created, Json, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::Authorizable as _;
@@ -16,6 +17,7 @@ use crate::auth::CurrentAccount;
 use crate::error::ErrorBody;
 use crate::http::handlers::person_relations::{RelationSaved, trim};
 use crate::models::{self, OrganizationPolicy};
+use crate::pagination::{Page, PageQuery};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -50,17 +52,41 @@ pub struct Organization {
 #[into_params(parameter_in = Query)]
 pub struct OrganizationQuery {
     pub q: Option<String>,
+    /// `name` (predefinito) o `kind`, con `-` davanti per l'ordine decrescente.
+    pub sort: Option<String>,
 }
 
 /// Organizzazioni dell'ente, cercate per nome o codice fiscale. Permesso `person.read`.
-#[utoipa::path(get, path = "/organizations", tag = "persons", params(OrganizationQuery, PartyFilters),
-    security(("session" = [])), responses((status = 200, body = Vec<Organization>)))]
+#[utoipa::path(get, path = "/organizations", tag = "persons", params(OrganizationQuery, PartyFilters, PageQuery),
+    security(("session" = [])), responses((status = 200, body = Page<Organization>)))]
 pub async fn index(
     current: CurrentAccount,
     Query(q): Query<OrganizationQuery>,
     Query(filters): Query<PartyFilters>,
-) -> laravel::Result<Json<Vec<Organization>>> {
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<Page<Organization>>> {
     current.authorize(OrganizationPolicy::view_any, ()).await?;
+    // l'ultimo criterio è sempre l'`id`, per pagine stabili
+    let order: &[(&str, bool)] = match q.sort.as_deref().unwrap_or("name") {
+        "name" => &[("lower(name)", false)],
+        "-name" => &[("lower(name)", true)],
+        "kind" => &[
+            ("kind is null", false),
+            ("lower(kind)", false),
+            ("lower(name)", false),
+        ],
+        "-kind" => &[
+            ("kind is null", false),
+            ("lower(kind)", true),
+            ("lower(name)", false),
+        ],
+        _ => {
+            return Err(laravel::abort_with(
+                laravel::http::StatusCode::BAD_REQUEST,
+                "request.invalid",
+            ));
+        }
+    };
     let mut found = models::Organization::query();
     for c in conditions(&current, &filters).await? {
         found = found.filter(c);
@@ -72,30 +98,38 @@ pub async fn index(
                 | models::Organization::vat_number.contains(word),
         );
     }
+    let total = found.count().await?;
+    for (expr, desc) in order {
+        let expr = laravel::db::raw!(AssertSqlSafe(*expr));
+        found = found.order_by(if *desc { expr.desc() } else { expr.asc() });
+    }
     let rows = found
-        .order_by(laravel::db::raw!("lower(name)").asc())
-        .limit(200)
+        .order_by(models::Organization::id.asc())
+        .limit(page.per_page().into())
+        .offset(u64::try_from(page.offset()).unwrap_or_default())
         .get()
         .await?;
     let ids: Vec<Uuid> = rows.iter().map(|o| o.id).collect();
     let photos = media::latest_ids(Collection::PartyPhoto, &ids).await?;
     let visible = custom_fields::visible_values(&current, ENTITY).await?;
+    let items = rows
+        .into_iter()
+        .map(|o| {
+            let id = o.id;
+            visible_custom(
+                Organization {
+                    photo_url: media::versioned(
+                        &format!("/api/organizations/{id}/photo"),
+                        photos.get(&id).copied(),
+                    ),
+                    ..Organization::from(o)
+                },
+                &visible,
+            )
+        })
+        .collect();
     Ok(Json(
-        rows.into_iter()
-            .map(|o| {
-                let id = o.id;
-                visible_custom(
-                    Organization {
-                        photo_url: media::versioned(
-                            &format!("/api/organizations/{id}/photo"),
-                            photos.get(&id).copied(),
-                        ),
-                        ..Organization::from(o)
-                    },
-                    &visible,
-                )
-            })
-            .collect(),
+        page.wrap(items, i64::try_from(total).unwrap_or(i64::MAX)),
     ))
 }
 

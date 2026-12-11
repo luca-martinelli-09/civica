@@ -159,11 +159,18 @@ async fn filtri_e_ordine_dell_anagrafica(app: laravel::Application) {
     assert_eq!(people(s("sort=-birth_date")).await, ["Ada", "Bruno"]);
     assert_eq!(people(s("sort=city")).await, ["Ada", "Bruno"]);
     assert_eq!(people(s("age=adult&city=verona")).await, ["Bruno"]);
-    let orgs = names(&ok(
-        list("/api/organizations", s("without_email=true")).await
-    ));
+    let orgs = names(&ok(list("/api/organizations", s("without_email=true")).await)["items"]);
     assert_eq!(orgs, ["Circolo Filtro"]);
-    assert!(names(&ok(list("/api/organizations", s("member=true")).await)).is_empty());
+    assert!(names(&ok(list("/api/organizations", s("member=true")).await)["items"]).is_empty());
+    let page = ok(list("/api/organizations", s("sort=-name&per_page=1")).await);
+    assert_eq!(
+        (
+            page["total"].as_i64(),
+            page["items"].as_array().map(Vec::len)
+        ),
+        (Some(1), Some(1))
+    );
+    assert_eq!(list("/api/organizations", s("sort=boh")).await.status, 400);
 
     for bad in [
         "age=boh",

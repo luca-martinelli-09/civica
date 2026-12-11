@@ -33,7 +33,9 @@
 
 {#if total > 0}
 	<nav class="flex items-center justify-between gap-3 text-sm" aria-label={m.table_pages()}>
-		<p class="text-muted-foreground" aria-live="polite">{m.table_range({ from, to, total })}</p>
+		<p class="whitespace-nowrap text-muted-foreground" aria-live="polite">
+			{m.table_range({ from, to, total })}
+		</p>
 		<div class="flex items-center gap-2">
 			<Select.Root type="single" value={String(perPage)} onValueChange={(v) => go(1, Number(v))}>
 				<Select.Trigger size="sm" class="w-auto" aria-label={m.table_per_page()}>
@@ -54,7 +56,7 @@
 			>
 				<ChevronLeftIcon />
 			</Button>
-			<span>{m.table_page({ page: at, pages })}</span>
+			<span class="hidden whitespace-nowrap sm:inline">{m.table_page({ page: at, pages })}</span>
 			<Button
 				variant="outline"
 				size="icon-sm"

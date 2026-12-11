@@ -14575,6 +14575,39 @@ export interface components {
              */
             total: number;
         };
+        Page_Organization: {
+            items: {
+                address?: string | null;
+                /**
+                 * @description Campi personalizzati (gruppi `organization`): in lettura quelli che l'account può vedere; in
+                 *     scrittura solo quelli che cambiano, `null` toglie il valore.
+                 */
+                custom?: Record<string, never>;
+                email?: string | null;
+                /** Format: uuid */
+                id?: string;
+                /** @description Comune, azienda, parrocchia, associazione… */
+                kind?: string | null;
+                name: string;
+                pec?: string | null;
+                phone?: string | null;
+                /** @description Indirizzo della foto; cambia a ogni nuova foto. Solo in lettura. */
+                photo_url?: string | null;
+                /** @description Codice destinatario per la fattura elettronica. */
+                sdi_code?: string | null;
+                tax_code?: string | null;
+                vat_number?: string | null;
+            }[];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /**
+             * Format: int64
+             * @description Righe in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
         Page_PartyRow: {
             items: {
                 /** @description «Cognome Nome» per le persone, il nome per le organizzazioni. */
@@ -29273,6 +29306,8 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                /** @description `name` (predefinito) o `kind`, con `-` davanti per l'ordine decrescente. */
+                sort?: string;
                 /** @description Solo i soci (un rapporto non cessato) o, con `false`, solo chi non lo è. */
                 member?: boolean | null;
                 /** @description Lo stato del socio (codice), fra i rapporti non cessati. */
@@ -29308,6 +29343,10 @@ export interface operations {
                 without_email?: boolean | null;
                 /** @description Senza telefono (`false`: con il telefono). */
                 without_phone?: boolean | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
             };
             header?: never;
             path?: never;
@@ -29320,7 +29359,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Organization"][];
+                    "application/json": components["schemas"]["Page_Organization"];
                 };
             };
         };

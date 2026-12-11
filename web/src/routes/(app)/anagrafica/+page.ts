@@ -10,7 +10,7 @@ const optional = <T>(promise: Promise<T[]>) =>
 		throw e;
 	});
 
-/** L'ordine delle colonne (`?ordine=`) nei nomi dell'API; le organizzazioni si ordinano qui. */
+/** L'ordine delle colonne (`?ordine=`) nei nomi dell'API. */
 const PERSON_SORT: Record<string, string> = {
 	nome: 'last_name',
 	nascita: 'birth_date',
@@ -60,7 +60,10 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	}
 	if (tipo === 'organizzazioni') {
 		const [organizations, filters] = await Promise.all([
-			api<Schemas['Organization'][]>(`/organizations?${query}`, { fetch }),
+			api<Schemas['Page_Organization']>(
+				`/organizations?${query}${sortOf(url, { nome: 'name', tipologia: 'kind' })}${pageParams(url)}`,
+				{ fetch }
+			),
 			options
 		]);
 		return { kind: 'organization' as const, organizations, filters };
