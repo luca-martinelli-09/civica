@@ -251,7 +251,7 @@ const TRANSACTIONS: &str = "select t.id, t.booked_on, t.amount_cents, t.descript
                 num_nonnulls(t.payment_id, t.expense_id, t.cash_entry_id, t.cash_transfer_id) > 0,
                 case when t.payment_id is not null then
                     coalesce(pe.first_name || ' ' || pe.last_name, '') ||
-                    coalesce(' · ricevuta ' || d.year || '/' || lpad(d.number::text, 4, '0'), '')
+                    coalesce(' · ricevuta ' || d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0'), '')
                      when t.expense_id is not null then 'spesa: ' || e.description
                      when t.cash_entry_id is not null then 'entrata: ' || n.description
                      when t.cash_transfer_id is not null then

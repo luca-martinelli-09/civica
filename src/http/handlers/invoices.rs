@@ -65,12 +65,12 @@ pub async fn index(current: CurrentAccount) -> laravel::Result<Json<Vec<InvoiceS
     // SQL: nome dalla scheda o dalla copia del destinatario nel jsonb, fattura collegata e stornato (sottoquery), ultimo invio (`lateral`)
     let rows = crate::sql::query(
         "select d.id, d.legal_entity_id,
-                case d.kind when 'invoice' then '' else 'NC' end || d.year || '/' || lpad(d.number::text, 4, '0') as number,
+                case d.kind when 'invoice' then '' else 'NC' end || d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0') as number,
                 d.issued_on, abs(d.total_cents) as total_cents, d.recipient_party_id as party_id,
                 coalesce(p.display_name, d.recipient ->> 'name') as party_name,
                 (select x.id from estimate x where x.invoice_id = d.id limit 1) as estimate_id,
                 d.kind, d.related_document_id as related_id, d.lines,
-                (select r.year || '/' || lpad(r.number::text, 4, '0') from fiscal_document r where r.id = d.related_document_id) as related_number,
+                (select r.year || '/' || lpad(r.number::text, greatest(4, length(r.number::text)), '0') from fiscal_document r where r.id = d.related_document_id) as related_number,
                 coalesce((select -sum(n.total_cents) from fiscal_document n
                           where n.related_document_id = d.id and n.kind = 'credit_note'), 0)::bigint as credited_cents,
                 m.sent_at at time zone 'UTC' as emailed_at, m.recipient as emailed_to

@@ -117,11 +117,11 @@ pub struct BillingDocumentQuery {
 /// delle ricevute), bozze, preventivi.
 const DOCUMENTS: &str = "with docs as (
     select d.id, case d.kind when 'invoice' then 'invoice' else 'credit_note' end as kind, d.legal_entity_id,
-           case d.kind when 'invoice' then '' else 'NC' end || d.year || '/' || lpad(d.number::text, 4, '0') as number,
+           case d.kind when 'invoice' then '' else 'NC' end || d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0') as number,
            d.issued_on, d.recipient_party_id as party_id, coalesce(p.display_name, d.recipient ->> 'name') as party_name,
            case d.kind when 'invoice' then abs(d.total_cents) else -abs(d.total_cents) end::bigint as total_cents,
            'issued' as status, d.lines, null::date as valid_until, null::text as notes, null::text as tax_regime,
-           (select r.year || '/' || lpad(r.number::text, 4, '0') from fiscal_document r where r.id = d.related_document_id) as related_number,
+           (select r.year || '/' || lpad(r.number::text, greatest(4, length(r.number::text)), '0') from fiscal_document r where r.id = d.related_document_id) as related_number,
            coalesce((select -sum(n.total_cents) from fiscal_document n
                      where n.related_document_id = d.id and n.kind = 'credit_note'), 0)::bigint as credited_cents,
            null::text as invoice_number, m.sent_at at time zone 'UTC' as emailed_at, m.recipient as emailed_to
@@ -136,9 +136,9 @@ const DOCUMENTS: &str = "with docs as (
     from invoice_draft x
     left join party s on s.id = coalesce(x.person_id, x.organization_id)
     union all
-    select x.id, 'estimate', x.legal_entity_id, 'P' || x.year || '/' || lpad(x.number::text, 4, '0'), x.issued_on,
+    select x.id, 'estimate', x.legal_entity_id, 'P' || x.year || '/' || lpad(x.number::text, greatest(4, length(x.number::text)), '0'), x.issued_on,
            x.party_id, s.display_name, x.total_cents::bigint, x.status, x.lines, x.valid_until, x.notes, null, null, 0,
-           (select d.year || '/' || lpad(d.number::text, 4, '0') from fiscal_document d where d.id = x.invoice_id),
+           (select d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0') from fiscal_document d where d.id = x.invoice_id),
            m.sent_at at time zone 'UTC', m.recipient
     from estimate x
     left join party s on s.id = x.party_id

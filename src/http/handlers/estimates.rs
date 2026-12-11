@@ -76,9 +76,9 @@ pub struct Estimate {
 
 pub(crate) const ESTIMATES: &str = "select x.id, x.legal_entity_id, x.party_id,
             (select s.display_name from party s where s.id = x.party_id) as party_name, x.organization_id,
-            'P' || x.year || '/' || lpad(x.number::text, 4, '0') as number, x.issued_on, x.valid_until,
+            'P' || x.year || '/' || lpad(x.number::text, greatest(4, length(x.number::text)), '0') as number, x.issued_on, x.valid_until,
             x.lines, x.notes, x.total_cents, x.status, x.invoice_id,
-            (select d.year || '/' || lpad(d.number::text, 4, '0') from fiscal_document d where d.id = x.invoice_id) as invoice_number,
+            (select d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0') from fiscal_document d where d.id = x.invoice_id) as invoice_number,
             m.sent_at at time zone 'UTC' as emailed_at, m.recipient as emailed_to
      from estimate x
      left join lateral (select e.sent_at, e.recipient from document_email e where e.estimate_id = x.id

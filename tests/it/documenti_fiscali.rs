@@ -223,3 +223,37 @@ async fn documenti_a_pagine_filtrati_e_ordinati(app: laravel::Application) {
         assert_eq!(r.body["recipients"], json!([]));
     }
 }
+
+#[laravel::test]
+async fn numeri_oltre_le_quattro_cifre_interi(app: laravel::Application) {
+    let ctx = setup(&app).await;
+    let (c, entity, bar) = issuer(&ctx).await;
+    let first = ok(call(&ctx, &c, "POST", "/api/invoices",
+        Some(json!({"legal_entity_id": entity, "party_id": bar, "issued_on": "2026-03-10", "lines": lines()}))).await);
+    assert_eq!(first["number"], "2026/0001");
+    // la serie arriva a 12344: la prossima è la 12345, non tagliata a «1234»
+    tenancy::run(ctx.tenant(&ctx.a).await, async || {
+        sql::query("update document_counter set last_number = 12344 where kind = 'invoice'")
+            .exec()
+            .await
+    })
+    .await
+    .unwrap();
+    let big = ok(call(&ctx, &c, "POST", "/api/invoices",
+        Some(json!({"legal_entity_id": entity, "party_id": bar, "issued_on": "2026-03-11", "lines": lines()}))).await);
+    assert_eq!(big["number"], "2026/12345");
+    let list = ok(call(&ctx, &c, "GET", "/api/billing-documents?sort=date", None).await);
+    assert_eq!(
+        field(&list, "number"),
+        [json!("2026/0001"), json!("2026/12345")]
+    );
+    let invoices = ok(call(&ctx, &c, "GET", "/api/invoices", None).await);
+    assert!(
+        invoices
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["number"] == "2026/12345"),
+        "{invoices}"
+    );
+}

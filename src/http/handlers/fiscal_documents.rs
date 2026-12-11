@@ -41,7 +41,7 @@ pub async fn reissue(
     current.authorize(PaymentPolicy::refund, ()).await?;
     // SQL: lucchetto sulla ricevuta in vigore e non stornata, in una sola lettura
     let (payment, shown, free): (Uuid, String, bool) = crate::sql::query_built(&format!(
-        "select d.payment_id, d.year || '/' || lpad(d.number::text, 4, '0'),
+        "select d.payment_id, d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0'),
                 {CURRENT} and not exists (select 1 from fiscal_document n
                                           where n.related_document_id = d.id and n.kind = 'credit_note')
          from fiscal_document d where d.id = $1 and d.kind = 'receipt' and d.payment_id is not null

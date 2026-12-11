@@ -174,7 +174,7 @@ pub(crate) async fn summary(
                 coalesce(d.data -> 'beneficiary' ->> 'tax_code', d.data -> 'person' ->> 'tax_code') as beneficiary_tax_code,
                 -- ogni detrazione scende in proporzione a quanto della ricevuta è stornato
                 round(sum(x.amount::numeric * k.kept / d.total_cents))::bigint as paid_cents, r.cap_cents,
-                array_agg(distinct d.year || '/' || lpad(d.number::text, 4, '0')) as receipts
+                array_agg(distinct d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0')) as receipts
          from fiscal_document d
          join payment p on p.tenant_id = d.tenant_id and p.id = d.payment_id
          cross join lateral (select d.total_cents + coalesce(sum(n.total_cents), 0) as kept from fiscal_document n

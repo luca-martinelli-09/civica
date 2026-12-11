@@ -137,12 +137,12 @@ const PAYMENTS: &str = "select p.id, p.method, p.amount_cents, p.received_on, p.
                 coalesce(payer.first_name || ' ' || payer.last_name,
                          (select o.name from organization o where o.id = p.payer_organization_id)) as payer_name,
                 p.note, p.created_at,
-                d.id as receipt_id, d.year || '/' || lpad(d.number::text, 4, '0') as receipt_number,
+                d.id as receipt_id, d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0') as receipt_number,
                 case when p.status = 'succeeded' then
                     p.amount_cents - coalesce((select sum(amount_cents) from payment_allocation where payment_id = p.id), 0)
                                    - coalesce((select sum(amount_cents) from refund where payment_id = p.id), 0)
                 else 0 end::bigint as available_cents,
-                n.id as credit_note_id, n.year || '/' || lpad(n.number::text, 4, '0') as credit_note_number,
+                n.id as credit_note_id, n.year || '/' || lpad(n.number::text, greatest(4, length(n.number::text)), '0') as credit_note_number,
                 coalesce((select -sum(x.total_cents) from fiscal_document x
                           where x.related_document_id = d.id and x.kind = 'credit_note'), 0)::bigint as reversed_cents,
                 p.void_reason, p.fee_cents::bigint as fee_cents,

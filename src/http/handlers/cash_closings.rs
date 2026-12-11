@@ -67,7 +67,7 @@ pub async fn pending(
     // SQL: incassi aperti con chi paga e la ricevuta in vigore (condizioni condivise con la chiusura)
     let payments: Vec<CashPayment> = crate::sql::query_built(&format!(
         "select p.id, p.received_on, p.amount_cents, pe.first_name || ' ' || pe.last_name as payer_name,
-                d.year || '/' || lpad(d.number::text, 4, '0') as receipt_number
+                d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0') as receipt_number
          {OPEN} order by p.created_at"
     ))
     .bind(current.id)

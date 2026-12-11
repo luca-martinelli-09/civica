@@ -32,7 +32,7 @@ pub async fn show(
         "select d.kind, case d.kind when 'credit_note' then 'Nota di credito n. '
                                     when 'donation_receipt' then 'Ricevuta di erogazione liberale n. '
                                     else 'Ricevuta n. ' end
-                    || d.year || '/' || lpad(d.number::text, 4, '0'), d.issued_on,
+                    || d.year || '/' || lpad(d.number::text, greatest(4, length(d.number::text)), '0'), d.issued_on,
                 coalesce(d.issuer ->> 'name', ''), d.total_cents
          from fiscal_document d where d.verification_code = $1
          union all
