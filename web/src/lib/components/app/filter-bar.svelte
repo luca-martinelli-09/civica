@@ -90,9 +90,14 @@
 
 	// ricerca: si scrive nell'indirizzo dopo una breve pausa, senza riempire la cronologia
 	let typed = $state<string | null>(null);
+	let pending = $state(false);
+	// la casella tiene il testo scritto (anche lo spazio in fondo, che l'indirizzo toglie) finché
+	// l'indirizzo dice la stessa cosa; se cambia altrove (Cancella filtri) mostra l'indirizzo
+	const shown = $derived(typed !== null && (pending || typed.trim() === text) ? typed : text);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function type(v: string) {
 		typed = v;
+		pending = true;
 		clearTimeout(timer);
 		timer = setTimeout(() => {
 			if (!search) return;
@@ -100,10 +105,9 @@
 			if (v.trim()) next.set(search, v.trim());
 			else next.delete(search);
 			next.delete('pagina');
-			// la casella tiene il testo scritto finché la pagina non ha caricato i risultati,
-			// e anche dopo se intanto si è scritto altro
+			// intanto si può aver scritto altro: resta in attesa
 			go(next, true).finally(() => {
-				if (typed === v) typed = null;
+				if (typed === v) pending = false;
 			});
 		}, 300);
 	}
@@ -352,7 +356,7 @@
 					type="search"
 					aria-label={searchLabel}
 					placeholder={searchLabel}
-					value={typed ?? text}
+					value={shown}
 					oninput={(e) => type(e.currentTarget.value)}
 				/>
 			</InputGroup.Root>
