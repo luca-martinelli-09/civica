@@ -119,10 +119,20 @@
 		draft = f ? [...(activeOf(f.key)?.value ?? (paramsOf(f).length === 2 ? ['', ''] : []))] : [];
 		open = true;
 	}
+	// il chip di un filtro attivo si modifica sul posto: l'editor in un popover ancorato al chip
+	let chip = $state<string | null>(null);
+	function editChip(f: FilterField) {
+		if (mobile.current) return edit(f);
+		editing = f;
+		view = 'edit';
+		draft = [...(activeOf(f.key)?.value ?? (paramsOf(f).length === 2 ? ['', ''] : []))];
+		chip = f.key;
+	}
 	function apply(value = draft) {
 		if (editing) set(editing, value);
 		view = 'home';
 		open = false;
+		chip = null;
 	}
 	// i sì/no sono interruttori in fondo al pannello, non voci dell'elenco
 	const toggles = $derived(fields.filter((f) => f.kind === 'bool'));
@@ -165,13 +175,15 @@
 {/snippet}
 
 {#snippet back(title: string, f?: FilterField)}
-	<div class="flex items-center gap-1.5 px-1 pb-1">
-		<Button
-			variant="ghost"
-			size="icon-sm"
-			aria-label={m.filters_back()}
-			onclick={() => (view = 'home')}><ChevronLeftIcon /></Button
-		>
+	<div class={cn('flex items-center gap-1.5 px-1 pb-1', chip && 'px-2 pt-1')}>
+		{#if !chip}
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				aria-label={m.filters_back()}
+				onclick={() => (view = 'home')}><ChevronLeftIcon /></Button
+			>
+		{/if}
 		{#if f}{@render fieldIcon(f)}{/if}
 		<span class="text-sm font-medium">{title}</span>
 	</div>
@@ -330,7 +342,8 @@
 	</Button>
 {/snippet}
 
-<div class="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+<!-- subito sotto la testata della pagina sta più vicino al titolo -->
+<div class="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center [header+&]:-mt-3">
 	<div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
 		{#if search}
 			<InputGroup.Root class="w-full md:w-60">
@@ -405,14 +418,27 @@
 					f.fixed ? 'pr-1' : ''
 				)}
 			>
-				<button
-					type="button"
-					class="rounded-full py-1 pr-1 pl-3 hover:underline"
-					onclick={() => edit(f)}
+				<Popover.Root
+					open={chip === f.key}
+					onOpenChange={(o) => {
+						if (!o && chip === f.key) chip = null;
+					}}
 				>
-					<span class="text-muted-foreground">{f.label}:</span>
-					{describe(f, a, fmt)}
-				</button>
+					<Popover.Trigger>
+						{#snippet child({ props })}
+							<button
+								{...props}
+								type="button"
+								class="rounded-full py-1 pr-1 pl-3 hover:underline"
+								onclick={() => editChip(f)}
+							>
+								<span class="text-muted-foreground">{f.label}:</span>
+								{describe(f, a, fmt)}
+							</button>
+						{/snippet}
+					</Popover.Trigger>
+					<Popover.Content align="start" class="w-[320px] p-2">{@render editor()}</Popover.Content>
+				</Popover.Root>
 				{#if !f.fixed}
 					<button
 						type="button"
