@@ -62,7 +62,7 @@
 		</Field.Field>
 	</Card.Content>
 	<Card.Footer class="gap-2">
-		<Button onclick={save}>{m.widgets_save()}</Button>
+		<Button variant="outline" onclick={save}>{m.widgets_save()}</Button>
 		{#if saved}<span class="text-sm text-muted-foreground">{m.widgets_saved()}</span>{/if}
 	</Card.Footer>
 </Card.Root>

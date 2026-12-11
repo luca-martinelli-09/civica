@@ -206,8 +206,9 @@
 	/>
 {/snippet}
 
-{#snippet add()}
-	<Button size="sm" onclick={startNew}>
+<!-- nello stato vuoto `outline`: il primario è già in testata -->
+{#snippet add(variant: 'default' | 'outline' = 'outline')}
+	<Button {variant} size="sm" onclick={startNew}>
 		<PlusIcon data-icon="inline-start" />
 		{m.bookable_new()}
 	</Button>
@@ -216,7 +217,7 @@
 <svelte:head><title>{m.nav_bookable()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.nav_bookable()} count={listed.length} description={m.bookable_description()}>
-	{@render add()}
+	{@render add('default')}
 </PageHeader>
 
 <div class="flex flex-col gap-4">

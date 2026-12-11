@@ -80,7 +80,7 @@
 	/>
 {/snippet}
 {#snippet create()}
-	<Button size="sm" href={resolve('/(app)/gruppi/nuovo')}>
+	<Button size="sm" variant="outline" href={resolve('/(app)/gruppi/nuovo')}>
 		<PlusIcon data-icon="inline-start" />
 		{m.groups_new()}
 	</Button>

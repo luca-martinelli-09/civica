@@ -176,8 +176,9 @@
 	/>
 {/snippet}
 
-{#snippet add()}
-	<Button size="sm" href={`${resolve('/(app)/prenotazioni/nuova')}?giorno=${data.from}`}>
+<!-- nello stato vuoto `outline`: il primario è già in testata -->
+{#snippet add(variant: 'default' | 'outline' = 'outline')}
+	<Button {variant} size="sm" href={`${resolve('/(app)/prenotazioni/nuova')}?giorno=${data.from}`}>
 		<PlusIcon data-icon="inline-start" />
 		{m.bookings_new()}
 	</Button>
@@ -190,7 +191,7 @@
 	count={data.bookings.total}
 	description={m.bookings_description()}
 >
-	{@render add()}
+	{@render add('default')}
 </PageHeader>
 
 <div class="flex flex-col gap-4">

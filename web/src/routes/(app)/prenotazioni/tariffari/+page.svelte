@@ -57,8 +57,9 @@
 	/>
 {/snippet}
 
-{#snippet add()}
-	<Button href={resolve('/(app)/prenotazioni/tariffari/[id]', { id: 'nuovo' })}>
+<!-- nello stato vuoto `outline`: il primario è già in testata -->
+{#snippet add(variant: 'default' | 'outline' = 'outline')}
+	<Button {variant} href={resolve('/(app)/prenotazioni/tariffari/[id]', { id: 'nuovo' })}>
 		<PlusIcon data-icon="inline-start" />
 		{m.price_list_new()}
 	</Button>
@@ -67,7 +68,7 @@
 <svelte:head><title>{m.price_list_title()} · {m.app_name()}</title></svelte:head>
 
 <PageHeader title={m.price_list_title()} description={m.price_list_description()}>
-	{@render add()}
+	{@render add('default')}
 </PageHeader>
 
 <DataTable
