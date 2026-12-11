@@ -1,5 +1,4 @@
 import type { Schemas } from '#lib/api.js';
-import { m } from '#lib/paraglide/messages.js';
 
 /** Il costruttore della richiesta OData: un modulo che si scrive come testo e, quando la richiesta
  * è abbastanza semplice, si rilegge dal testo (la richiesta letta dal server). */
@@ -42,19 +41,6 @@ export type FieldOption = {
 	codes: { value: string; label: string }[];
 };
 
-// le etichette dei codici, dai testi che l'interfaccia ha già
-const codeKeys: Record<string, (code: string) => string> = {
-	'enrollments.status': (c) => `enrollment_status_${c}`,
-	'payments.method': (c) => `payment_method_${c}`,
-	'payments.status': (c) => `payment_status_${c}`,
-	'installments.status': (c) => `pay_status_${c === 'open' ? 'due' : c}`
-};
-function codeLabel(entity: string, field: string, code: string): string {
-	const key = codeKeys[`${entity}.${field}`]?.(code);
-	const text = key && (m as unknown as Record<string, (() => string) | undefined>)[key];
-	return text ? text() : code;
-}
-
 /** I campi dell'insieme e dei collegamenti uno-a-uno (fino a tre passi), come percorsi OData. */
 export function fields(catalog: Entity[], entity: string, depth = 3): FieldOption[] {
 	const e = catalog.find((x) => x.name === entity);
@@ -63,7 +49,7 @@ export function fields(catalog: Entity[], entity: string, depth = 3): FieldOptio
 		value: f.name,
 		label: f.label,
 		kind: f.kind,
-		codes: f.values.map((v) => ({ value: v, label: codeLabel(entity, f.name, v) }))
+		codes: f.values
 	}));
 	if (depth <= 1) return own;
 	return [

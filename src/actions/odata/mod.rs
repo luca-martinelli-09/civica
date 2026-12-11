@@ -95,7 +95,17 @@ pub async fn run(text: &str, account: Uuid, limit: u32) -> Result<Outcome, AppEr
                 c.kinds
                     .iter()
                     .enumerate()
-                    .map(|(i, k)| cell(r.try_get::<Option<String>, _>(i).ok().flatten(), *k))
+                    .map(|(i, k)| {
+                        let text = r.try_get::<Option<String>, _>(i).ok().flatten();
+                        // un codice diventa la sua etichetta
+                        let text = text.map(|t| {
+                            c.codes[i]
+                                .iter()
+                                .find(|(code, _)| *code == t)
+                                .map_or(t, |(_, label)| (*label).into())
+                        });
+                        cell(text, *k)
+                    })
                     .collect()
             })
             .collect(),
