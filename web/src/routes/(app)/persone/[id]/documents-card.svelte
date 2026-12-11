@@ -145,7 +145,7 @@
 	/>
 {/snippet}
 
-<PageSection title={m.docs_title()}>
+<PageSection title={m.person_docs_title()}>
 	{#snippet action()}<Button size="sm" variant="outline" onclick={add}>
 			<PlusIcon data-icon="inline-start" />
 			{m.docs_add()}
@@ -159,7 +159,7 @@
 				rows={documents}
 				key={(d) => d.id}
 				name={(d) => d.type_name}
-				label={m.docs_title()}
+				label={m.person_docs_title()}
 				muted={(d) => !d.current}
 				{columns}
 				{menu}

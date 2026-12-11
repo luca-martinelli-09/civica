@@ -24,11 +24,7 @@
 <PageHeader title={m.ms_title()} description={m.ms_description()} />
 
 <div class="flex flex-col gap-4">
-	{#if data.entities.length > 1}<FilterBar
-			fields={[entityField]}
-			search={false}
-			views={false}
-		/>{/if}
+	{#if data.entities.length > 1}<FilterBar fields={[entityField]} search={false} />{/if}
 	<TypesCard entity={data.entity} types={data.types} />
 	<RulesCard entity={data.entity} types={data.types} rules={data.rules} />
 </div>

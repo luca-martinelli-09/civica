@@ -2,19 +2,15 @@
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import BookmarkIcon from '@lucide/svelte/icons/bookmark';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
-	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
 	import DatePicker from '#lib/components/app/date-picker.svelte';
-	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as Command from '#lib/components/ui/command/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -37,7 +33,7 @@
 	/**
 	 * La barra dei filtri di ogni lista, nello stile di Jira: ricerca, filtri rapidi, il pulsante
 	 * «Filtro» che aggiunge un campo alla volta, i filtri attivi come chip che si riaprono o si
-	 * tolgono, «Cancella filtri», le viste salvate e a destra le azioni della vista. Tutto vive
+	 * tolgono, «Cancella filtri» e a destra le azioni della vista. Tutto vive
 	 * nell'indirizzo della pagina.
 	 */
 	let {
@@ -45,7 +41,6 @@
 		quick,
 		search = 'cerca',
 		searchLabel = m.filters_search(),
-		views = true,
 		actions
 	}: {
 		fields?: FilterField[];
@@ -54,8 +49,6 @@
 		/** Il parametro della ricerca libera; `false` senza ricerca. */
 		search?: string | false;
 		searchLabel?: string;
-		/** Le viste salvate in questo browser. */
-		views?: boolean;
 		/** A destra: esporta, colonne… */
 		actions?: Snippet;
 	} = $props();
@@ -123,29 +116,6 @@
 		open = false;
 	}
 	const available = $derived(fields.filter((f) => !activeOf(f.key)));
-
-	// viste salvate: localStorage, una lista per pagina
-	type View = { name: string; query: string };
-	const viewsKey = $derived(`viste:${page.url.pathname}`);
-	let saved = $state<View[]>([]);
-	$effect(() => {
-		try {
-			saved = JSON.parse(localStorage.getItem(viewsKey) ?? '[]');
-		} catch {
-			saved = [];
-		}
-	});
-	function store(list: View[]) {
-		saved = list;
-		localStorage.setItem(viewsKey, JSON.stringify(list));
-	}
-	let naming = $state(false);
-	let viewName = $state('');
-	const saveView = async () =>
-		store([
-			...saved.filter((v) => v.name !== viewName.trim()),
-			{ name: viewName.trim(), query: params.toString() }
-		]);
 </script>
 
 {#snippet editor()}
@@ -298,41 +268,6 @@
 				</Popover.Root>
 			{/if}
 		{/if}
-
-		{#if views}
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button {...props} variant="ghost" size="sm">
-							<BookmarkIcon data-icon="inline-start" />{m.filters_views()}
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="start" class="w-64">
-					{#each saved as v (v.name)}
-						<DropdownMenu.Item onSelect={() => go(new URLSearchParams(v.query))}>
-							<span class="flex-1 truncate">{v.name}</span>
-							<button
-								type="button"
-								class="rounded p-0.5 text-muted-foreground hover:text-foreground"
-								aria-label={m.filters_view_delete({ name: v.name })}
-								onclick={(e) => {
-									e.stopPropagation();
-									store(saved.filter((x) => x.name !== v.name));
-								}}><XIcon class="size-3.5" /></button
-							>
-						</DropdownMenu.Item>
-					{/each}
-					{#if saved.length}<DropdownMenu.Separator />{/if}
-					<DropdownMenu.Item onSelect={() => ((viewName = ''), (naming = true))}>
-						<PlusIcon />{m.filters_view_save()}
-					</DropdownMenu.Item>
-					<DropdownMenu.Label class="text-xs font-normal text-muted-foreground"
-						>{m.filters_views_hint()}</DropdownMenu.Label
-					>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
-		{/if}
 	</div>
 	{#if actions}<div class="flex shrink-0 items-center gap-2">{@render actions()}</div>{/if}
 </div>
@@ -374,10 +309,3 @@
 		{/if}
 	</div>
 {/if}
-
-<FormDialog bind:open={naming} title={m.filters_view_save()} onsubmit={saveView}>
-	<Field.Field>
-		<Field.FieldLabel for="view-name">{m.filters_view_name()}</Field.FieldLabel>
-		<Input id="view-name" required bind:value={viewName} />
-	</Field.Field>
-</FormDialog>

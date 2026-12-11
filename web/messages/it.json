@@ -3747,11 +3747,6 @@
 	"filters_yes": "Sì",
 	"filters_no": "No",
 	"filters_any": "Tutti",
-	"filters_views": "Viste",
-	"filters_view_save": "Salva questa vista…",
-	"filters_view_name": "Nome della vista",
-	"filters_view_delete": "Elimina la vista {name}",
-	"filters_views_hint": "Le viste restano in questo browser.",
 	"filters_pick_field": "Scegli il campo",
 	"filters_back": "Indietro",
 	"ledger_period": "Periodo",
@@ -4002,5 +3997,7 @@
 	"qx_op_startswith": "comincia con",
 	"qx_op_null": "è vuoto",
 	"qx_op_notnull": "è compilato",
-	"qx_list": "Personalizzata"
+	"qx_list": "Personalizzata",
+	"table_sort_by": "Ordina per",
+	"person_docs_title": "Documenti"
 }

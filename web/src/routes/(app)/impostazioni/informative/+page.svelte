@@ -134,11 +134,7 @@
 </PageHeader>
 
 <div class="flex flex-col gap-4">
-	{#if data.entities.length > 1}<FilterBar
-			fields={[entityField]}
-			search={false}
-			views={false}
-		/>{/if}
+	{#if data.entities.length > 1}<FilterBar fields={[entityField]} search={false} />{/if}
 	{#if error}<ErrorAlert message={error} />{/if}
 	<KindsCard kinds={data.kinds} />
 

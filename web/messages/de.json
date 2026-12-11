@@ -3747,11 +3747,6 @@
 	"filters_yes": "Ja",
 	"filters_no": "Nein",
 	"filters_any": "Alle",
-	"filters_views": "Ansichten",
-	"filters_view_save": "Diese Ansicht speichern…",
-	"filters_view_name": "Name der Ansicht",
-	"filters_view_delete": "Ansicht {name} löschen",
-	"filters_views_hint": "Ansichten bleiben in diesem Browser.",
 	"filters_pick_field": "Feld wählen",
 	"filters_back": "Zurück",
 	"ledger_period": "Zeitraum",
@@ -4002,5 +3997,7 @@
 	"qx_op_startswith": "beginnt mit",
 	"qx_op_null": "ist leer",
 	"qx_op_notnull": "ist ausgefüllt",
-	"qx_list": "Individuell"
+	"qx_list": "Individuell",
+	"table_sort_by": "Sortieren nach",
+	"person_docs_title": "Dokumente"
 }

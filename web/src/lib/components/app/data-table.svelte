@@ -19,11 +19,22 @@
 		total?: string;
 		/** Sul telefono la voce si salta se la riga non ha il valore. */
 		has?: (r: T) => boolean;
+		/**
+		 * La colonna si ordina dall'intestazione: il nome nell'indirizzo (`?ordine=nome`, `-nome` per
+		 * il decrescente). Con `value` ordina la tabella stessa; senza, lo fa l'API (liste a pagine).
+		 */
+		sort?: string;
+		value?: (r: T) => string | number | null | undefined;
 	};
 </script>
 
 <script lang="ts" generics="T">
+	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
+	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
+	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import type { Component, Snippet as S } from 'svelte';
 	import EmptyState from '#lib/components/app/empty-state.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -52,7 +63,9 @@
 		empty,
 		filtered = false,
 		onclear,
-		name
+		name,
+		sortParam = 'ordine',
+		defaultSort
 	}: {
 		rows: T[];
 		key: (r: T) => string;
@@ -76,7 +89,48 @@
 		onclear?: () => void;
 		/** Il nome della riga, per la sua casella. */
 		name?: (r: T) => string;
+		/** Il parametro dell'ordine nell'indirizzo: due tabelle nella stessa pagina ne usano due. */
+		sortParam?: string;
+		/** L'ordine quando l'indirizzo non ne dice (es. `-date`): la freccia lo mostra. */
+		defaultSort?: string;
 	} = $props();
+
+	const sortBy = $derived(page.url.searchParams.get(sortParam) ?? defaultSort ?? '');
+	const sortKey = $derived(sortBy.replace(/^-/, ''));
+	const desc = $derived(sortBy.startsWith('-'));
+	const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+	// le colonne con `value` si ordinano qui; le altre le ordina già l'API
+	const shown = $derived.by(() => {
+		const c = columns.find((c) => c.sort === sortKey && c.value);
+		if (!c?.value) return rows;
+		const v = c.value;
+		const cmp = (a: T, b: T) => {
+			const x = v(a);
+			const y = v(b);
+			if (x == null || x === '') return 1;
+			if (y == null || y === '') return -1;
+			const d =
+				typeof x === 'number' && typeof y === 'number'
+					? x - y
+					: collator.compare(String(x), String(y));
+			return desc ? -d : d;
+		};
+		return [...rows].sort(cmp);
+	});
+
+	/** Primo clic crescente, secondo decrescente, terzo torna all'ordine di partenza. */
+	function sortOn(c: Column<T>) {
+		const next = new URLSearchParams(page.url.search);
+		const value = sortKey !== c.sort ? c.sort! : desc ? '' : `-${c.sort}`;
+		if (value && value !== defaultSort) next.set(sortParam, value);
+		else if (!value && defaultSort) next.set(sortParam, c.sort!);
+		else next.delete(sortParam);
+		next.delete('pagina');
+		const q = next.toString();
+		goto(`${page.url.pathname}${q ? `?${q}` : ''}`, { reset: false, replace: true });
+	}
+	const ariaSort = (c: Column<T>) =>
+		c.sort && c.sort === sortKey ? (desc ? 'descending' : 'ascending') : undefined;
 
 	const selectable = $derived(selected !== undefined);
 	let open = $state<string[]>([]);
@@ -93,6 +147,7 @@
 	const ends = $derived(columns.filter((c) => c.end));
 	const meta = $derived(columns.filter((c) => c !== primary && !c.end && !c.noMobile));
 	const firstTotal = $derived(columns.findIndex((c) => c.total !== undefined));
+	const sortable = $derived(columns.filter((c) => c.sort));
 </script>
 
 {#snippet check(r: T)}
@@ -138,13 +193,33 @@
 							><span class="sr-only">{m.pay_details()}</span></Table.Head
 						>{/if}
 					{#each columns as c, i (i)}
-						<Table.Head class={cn(from(c.from), c.right && 'text-right')}>{c.label}</Table.Head>
+						<Table.Head class={cn(from(c.from), c.right && 'text-right')} aria-sort={ariaSort(c)}>
+							{#if c.sort}
+								<Button
+									variant="ghost"
+									size="sm"
+									class={cn('-mx-2 h-7 gap-1 px-2', c.right && 'flex-row-reverse')}
+									onclick={() => sortOn(c)}
+								>
+									{c.label}
+									{#if c.sort === sortKey}
+										{#if desc}<ArrowDownIcon class="size-3.5" />{:else}<ArrowUpIcon
+												class="size-3.5"
+											/>{/if}
+									{:else}
+										<ChevronsUpDownIcon class="size-3.5 text-muted-foreground/60" />
+									{/if}
+								</Button>
+							{:else}
+								{c.label}
+							{/if}
+						</Table.Head>
 					{/each}
 					<Table.Head class="w-10"><span class="sr-only">{m.person_more()}</span></Table.Head>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
-				{#each rows as r (key(r))}
+				{#each shown as r (key(r))}
 					<Table.Row class={cn(muted?.(r) && 'text-muted-foreground')}>
 						{#if selectable}<Table.Cell>{@render check(r)}</Table.Cell>{/if}
 						{#if details}
@@ -185,8 +260,27 @@
 		</Table.Root>
 	</div>
 
+	{#if sortable.length}
+		<div class="flex flex-wrap items-center gap-1 text-xs md:hidden">
+			<span class="text-muted-foreground">{m.table_sort_by()}</span>
+			{#each sortable as c (c.sort)}
+				<Button
+					variant={c.sort === sortKey ? 'secondary' : 'ghost'}
+					size="sm"
+					class="h-7 gap-1 px-2 text-xs"
+					aria-pressed={c.sort === sortKey}
+					onclick={() => sortOn(c)}
+				>
+					{c.label}
+					{#if c.sort === sortKey}
+						{#if desc}<ArrowDownIcon class="size-3" />{:else}<ArrowUpIcon class="size-3" />{/if}
+					{/if}
+				</Button>
+			{/each}
+		</div>
+	{/if}
 	<ul class="flex flex-col gap-2 md:hidden" aria-label={label}>
-		{#each rows as r (key(r))}
+		{#each shown as r (key(r))}
 			<li
 				class={cn(
 					'flex flex-col gap-2 rounded-xl border bg-card p-3 text-sm',

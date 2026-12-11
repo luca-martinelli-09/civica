@@ -661,7 +661,7 @@
 		{#if charges.length === 0 && payments.length === 0}
 			<EmptyState title={m.pay_empty_title()} />
 		{:else}
-			<FilterBar fields={yearFields} quick={statusField} search={false} views={false} />
+			<FilterBar fields={yearFields} quick={statusField} search={false} />
 			<MoneyTable
 				rows={chargeRows}
 				label={m.money_charges()}

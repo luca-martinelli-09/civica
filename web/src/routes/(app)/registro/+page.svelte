@@ -156,7 +156,7 @@
 			>{m.register_today()}</Button
 		>
 	</div>
-	<FilterBar fields={[mineField]} search={false} views={false} />
+	<FilterBar fields={[mineField]} search={false} />
 
 	{#if waiting > 0}
 		<Alert.Root>

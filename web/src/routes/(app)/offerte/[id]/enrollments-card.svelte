@@ -532,12 +532,7 @@
 
 <PageSection title={m.enrollments_title()}>
 	<div class="flex flex-col gap-3">
-		<FilterBar
-			fields={filterFields}
-			quick={statusField}
-			searchLabel={m.enrollments_search()}
-			views={false}
-		>
+		<FilterBar fields={filterFields} quick={statusField} searchLabel={m.enrollments_search()}>
 			{#snippet actions()}
 				<Button size="sm" onclick={start}>
 					<PlusIcon data-icon="inline-start" />

@@ -143,7 +143,7 @@
 		</Card.Action>
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-4">
-		<FilterBar fields={[historyField]} search={false} views={false} />
+		<FilterBar fields={[historyField]} search={false} />
 		<DataTable
 			rows={data.members}
 			key={(g) => g.id}

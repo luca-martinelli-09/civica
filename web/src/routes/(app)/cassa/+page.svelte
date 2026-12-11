@@ -101,7 +101,7 @@
 
 <PageHeader title={m.cash_title()} description={m.cash_description()} />
 
-{#if filterFields.length}<FilterBar fields={filterFields} search={false} views={false} />{/if}
+{#if filterFields.length}<FilterBar fields={filterFields} search={false} />{/if}
 
 <div class="grid gap-4 lg:grid-cols-2">
 	<PageSection title={m.cash_open()}>

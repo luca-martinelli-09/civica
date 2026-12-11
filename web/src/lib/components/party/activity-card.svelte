@@ -134,7 +134,7 @@
 <PageSection title={m.activity_title()}>
 	{#snippet description()}{m.activity_description()}{/snippet}
 	<div class="flex flex-col gap-4">
-		<FilterBar {fields} {quick} search={false} views={false} />
+		<FilterBar {fields} {quick} search={false} />
 		{#if error}<ErrorAlert message={error} />{/if}
 		{#if items.length === 0 && !loading && !error}
 			<EmptyState title={m.activity_empty()} {filtered} onclear={clearFilters} />
