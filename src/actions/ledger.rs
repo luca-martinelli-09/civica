@@ -241,6 +241,18 @@ pub(crate) fn one_of(value: Option<&str>, allowed: &[&str]) -> laravel::Result<(
     }
 }
 
+/// Le origini dei movimenti, come `Movement.source`.
+const SOURCES: &[&str] = &[
+    "payment",
+    "payment_fee",
+    "refund",
+    "compensation",
+    "expense_claim",
+    "expense",
+    "cash_entry",
+    "cash_transfer",
+];
+
 /// I filtri di `MovementQuery` sulle righe di `MOVEMENTS`, coi parametri da `$2` a `$18`.
 const MOVEMENT_FILTERS: &str =
     "where m.day >= coalesce($2, '-infinity'::date) and m.day <= coalesce($3, 'infinity'::date)
@@ -249,7 +261,7 @@ const MOVEMENT_FILTERS: &str =
    and ($6::uuid is null or $6 = any(tg.tag_ids))
    and ($7::uuid is null or cc.id = $7)
    and ($8::text is null or m.source = $8)
-   and ($9::text is null or concat_ws(' ', m.counterpart, m.description) ilike '%' || $9 || '%')
+   and concat_ws(' ', m.counterpart, m.description) ilike all($9::text[])
    and ($10::text is null or m.method = $10)
    and ($11::uuid is null or m.source_id = $11)
    and ($12::text is null or case $12 when 'transfer' then m.transfer
@@ -273,6 +285,7 @@ const MOVEMENT_FILTERS: &str =
 /// coi valori dei filtri già legati; `outer` continua da `$19`.
 fn filtered(locale: &str, q: &MovementQuery, outer: &str) -> laravel::Result<crate::sql::Query> {
     one_of(q.direction.as_deref(), &["in", "out", "transfer"])?;
+    one_of(q.source.as_deref(), SOURCES)?;
     // SQL: CTE di tutte le origini dei movimenti, coi filtri sugli array dei tag; `outer` è un
     // testo fisso del codice
     Ok(crate::sql::query_built(&format!(
@@ -285,8 +298,8 @@ fn filtered(locale: &str, q: &MovementQuery, outer: &str) -> laravel::Result<cra
     .bind(q.cash_account_id)
     .bind(q.tag_id)
     .bind(q.cost_center_id)
-    .bind(&q.source)
-    .bind(q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()))
+    .bind(q.source.as_deref().filter(|s| !s.is_empty()))
+    .bind(crate::actions::persons::search_words(q.q.as_deref()))
     .bind(q.method.as_deref().filter(|m| !m.is_empty()))
     .bind(q.source_id)
     .bind(q.direction.as_deref().filter(|d| !d.is_empty()))

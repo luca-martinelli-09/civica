@@ -17,7 +17,6 @@ use uuid::Uuid;
 use laravel::db::{self, col};
 
 use crate::actions::bank::parse_amount;
-use crate::actions::persons::like_escape;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::PaymentPolicy;
@@ -349,7 +348,7 @@ pub async fn index(
            and ($5::bigint is null or abs(t.amount_cents) <= $5)
            and ($6::text is null or ($6 = 'in') = (t.amount_cents > 0))
            and ($7::bool is null or $7 = (num_nonnulls(t.payment_id, t.expense_id, t.cash_entry_id, t.cash_transfer_id) > 0))
-           and ($8::text is null or concat_ws(' ', t.description, t.counterparty) ilike '%' || $8 || '%')
+           and concat_ws(' ', t.description, t.counterparty) ilike all($8::text[])
          order by {order}
          limit $9 offset $10",
         TRANSACTIONS.replacen("select ", "select count(*) over (), ", 1)
@@ -361,11 +360,7 @@ pub async fn index(
     .bind(q.amount_max)
     .bind(q.direction.as_deref().filter(|d| !d.is_empty()))
     .bind(q.assigned)
-    .bind(
-        q.q.as_deref()
-            .map(|t| like_escape(t.trim()))
-            .filter(|t| !t.is_empty()),
-    )
+    .bind(crate::actions::persons::search_words(q.q.as_deref()))
     .bind(limit)
     .bind(offset)
         },

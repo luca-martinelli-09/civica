@@ -124,7 +124,19 @@ async fn prima_nota_a_pagine_coi_totali_di_tutti(app: laravel::Application) {
     // predefinito 25 righe, massimo 200
     assert_eq!(ok(list("").await)["per_page"], 25);
     assert_eq!(ok(list("&per_page=5000").await)["per_page"], 200);
-    for bad in ["&page=uno", "&per_page=-1", "&sort=importo"] {
+    // la ricerca: ogni parola in soggetto o descrizione, `%` è un carattere come gli altri
+    let count = |v: Value| v["total"].as_i64().unwrap();
+    assert_eq!(count(ok(list("&q=carta%20cartoleria").await)), 1);
+    assert_eq!(count(ok(list("&q=%25").await)), 0);
+    // l'origine: vuota è nessun filtro, una che non c'è è un 400
+    assert_eq!(count(ok(list("&source=").await)), 6);
+    assert_eq!(count(ok(list("&source=expense").await)), 1);
+    for bad in [
+        "&page=uno",
+        "&per_page=-1",
+        "&sort=importo",
+        "&source=pagamento",
+    ] {
         assert_eq!(list(bad).await.status, 400, "{bad}");
     }
     // il file per il commercialista ha tutte le righe, senza pagine
@@ -238,6 +250,7 @@ async fn estratto_conto_a_pagine_filtrato_e_ordinato(app: laravel::Application) 
         [json!(3000), json!(8000)]
     );
     assert_eq!(amounts(ok(list("&q=bianchi").await)), [json!(8000)]);
+    assert_eq!(amounts(ok(list("&q=bianchi%20quota").await)), [json!(8000)]);
     assert_eq!(
         amounts(ok(list("&amount_min=2000&amount_max=5000").await)),
         [json!(3000)]

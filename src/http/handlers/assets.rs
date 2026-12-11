@@ -137,8 +137,7 @@ pub async fn index(
     .fetch(
         |limit, offset| {
     crate::sql::query_built(&format!(
-        "{} where ($2::text is null or a.code ilike '%' || $2 || '%' or a.name ilike '%' || $2 || '%'
-                          or a.serial_number ilike '%' || $2 || '%')
+        "{} where concat_ws(' ', a.code, a.name, a.serial_number) ilike all($2::text[])
                     and ($3::text is null or a.location = $3) and ($4::text is null or c.code = $4)
                     and ($5::text is null or a.status = $5)
                     and (not $6 or (a.disposed_on is null
@@ -151,12 +150,7 @@ pub async fn index(
         ASSETS.replacen("select ", "select count(*) over () as total, ", 1)
     ))
     .bind(&current.tenant.default_locale)
-    .bind(
-        q.q.as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(crate::actions::persons::like_escape),
-    )
+    .bind(crate::actions::persons::search_words(q.q.as_deref()))
     .bind(q.location.as_deref().filter(|s| !s.is_empty()))
     .bind(q.category.as_deref().filter(|s| !s.is_empty()))
     .bind(q.status.as_deref().filter(|s| !s.is_empty()))

@@ -13,7 +13,6 @@ use uuid::Uuid;
 
 use laravel::model::{create, update};
 
-use crate::actions::persons::like_escape;
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, PaymentPolicy};
@@ -254,34 +253,30 @@ pub async fn index(
     // SQL: come sopra, per entità, con filtri facoltativi e conteggio a finestra; l'ordine viene
     // dall'elenco ammesso di `order_by`
     let (rows, total) = page
-    .fetch(
-        |limit, offset| {
-    crate::sql::query_built(&format!(
-        "{} where c.legal_entity_id = $1
+        .fetch(
+            |limit, offset| {
+                crate::sql::query_built(&format!(
+                    "{} where c.legal_entity_id = $1
            and ($2::date is null or {day} >= $2)
            and ($3::date is null or {day} <= $3)
            and ($4::text is null or coalesce(pe.first_name || ' ' || pe.last_name, a.email) = $4)
            and ($5::bool is null or $5 = (c.counted_cents <> c.expected_cents))
-           and ($6::text is null or concat_ws(' ', pe.first_name, pe.last_name, a.email, c.note) ilike '%' || $6 || '%')
+           and concat_ws(' ', pe.first_name, pe.last_name, a.email, c.note) ilike all($6::text[])
          order by {order} limit $7 offset $8",
-        CLOSINGS.replacen("select ", "select count(*) over () as total, ", 1)
-    ))
-    .bind(q.legal_entity_id)
-    .bind(q.from.map(to_naive))
-    .bind(q.to.map(to_naive))
-    .bind(q.operator.as_deref().filter(|o| !o.is_empty()))
-    .bind(q.difference)
-    .bind(
-        q.q.as_deref()
-            .map(|t| like_escape(t.trim()))
-            .filter(|t| !t.is_empty()),
-    )
-    .bind(limit)
-    .bind(offset)
-        },
-        |r: &CountedClosing| r.total,
-    )
-    .await?;
+                    CLOSINGS.replacen("select ", "select count(*) over () as total, ", 1)
+                ))
+                .bind(q.legal_entity_id)
+                .bind(q.from.map(to_naive))
+                .bind(q.to.map(to_naive))
+                .bind(q.operator.as_deref().filter(|o| !o.is_empty()))
+                .bind(q.difference)
+                .bind(crate::actions::persons::search_words(q.q.as_deref()))
+                .bind(limit)
+                .bind(offset)
+            },
+            |r: &CountedClosing| r.total,
+        )
+        .await?;
     // SQL: gli operatori dell'entità
     let operators: Vec<String> = crate::sql::query(
         "select distinct coalesce(pe.first_name || ' ' || pe.last_name, a.email) as o
