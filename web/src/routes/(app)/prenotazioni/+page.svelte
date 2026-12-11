@@ -2,6 +2,7 @@
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import ExportLink from '#lib/components/app/export-link.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
@@ -33,11 +34,7 @@
 	const dayOf = weekdayDate;
 
 	const CLOSED = ['cancelled', 'rejected'];
-	const kinds = $derived([...new Set(data.bookings.map((b) => b.space_kind))]);
-	const tags = $derived(
-		[...new Set(data.bookings.flatMap((b) => [...b.tags, ...b.space_tags]))].sort()
-	);
-	// il periodo va nell'indirizzo e si ricarica; gli altri filtri agiscono sulle righe già caricate
+	// periodo, filtri, ricerca e ordine nell'indirizzo, applicati dall'API
 	const filterFields = $derived<FilterField[]>([
 		{
 			key: 'periodo',
@@ -60,14 +57,14 @@
 			label: m.space_kind(),
 			icon: ShapesIcon,
 			kind: 'select',
-			options: kinds.map((k) => ({ value: k, label: spaceKinds[k]?.() ?? k }))
+			options: data.bookings.kinds.map((k) => ({ value: k, label: spaceKinds[k]?.() ?? k }))
 		},
 		{
 			key: 'tag',
 			label: m.space_tags(),
 			icon: TagIcon,
 			kind: 'select',
-			options: tags.map((t) => ({ value: t, label: t }))
+			options: data.bookings.tags.map((t) => ({ value: t, label: t }))
 		},
 		// le annullate restano fuori finché non si chiedono: il filtro si cambia, non si toglie
 		{
@@ -88,22 +85,6 @@
 	]);
 	const q = $derived(page.url.searchParams);
 	const where = $derived(q.get('spazio') ?? '');
-	const listed = $derived(
-		data.bookings.filter((b) => {
-			const [kind, tag, paid, inside] = ['tipo', 'tag', 'pagata', 'entrata'].map((k) => q.get(k));
-			const show = (q.get('stato') ?? 'active').replace('tutti', '');
-			const text = (q.get('cerca') ?? '').toLowerCase();
-			return (
-				(!where || b.space_id === where) &&
-				(!paid || b.paid === (paid === '1')) &&
-				(!inside || !!b.checked_in_at === (inside === '1')) &&
-				(!text || `${b.person_name} ${b.space_name}`.toLowerCase().includes(text)) &&
-				(!kind || b.space_kind === kind) &&
-				(!tag || [...b.tags, ...b.space_tags].includes(tag)) &&
-				(!show || (show === 'closed') === CLOSED.includes(b.status))
-			);
-		})
-	);
 	function clearFilters() {
 		const next = cleared(q, filterFields, ['cerca']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
@@ -115,17 +96,15 @@
 			label: m.person_bookings_when(),
 			cell: when,
 			primary: true,
-			sort: 'quando',
-			value: (b) => b.starts_at
+			sort: 'quando'
 		},
-		{ label: m.booking_space(), cell: space, sort: 'spazio', value: (b) => b.space_name },
-		{ label: m.gov_person(), cell: who, sort: 'persona', value: (b) => b.person_name },
+		{ label: m.booking_space(), cell: space, sort: 'spazio' },
+		{ label: m.gov_person(), cell: who, sort: 'persona' },
 		{
 			label: m.space_status(),
 			cell: status,
 			end: true,
-			sort: 'stato',
-			value: (b) => bookingStatus[b.status]?.() ?? b.status
+			sort: 'stato'
 		}
 	]);
 </script>
@@ -212,7 +191,11 @@
 
 <svelte:head><title>{m.bookings_title()} · {m.app_name()}</title></svelte:head>
 
-<PageHeader title={m.bookings_title()} count={listed.length} description={m.bookings_description()}>
+<PageHeader
+	title={m.bookings_title()}
+	count={data.bookings.total}
+	description={m.bookings_description()}
+>
 	{@render add()}
 </PageHeader>
 
@@ -229,7 +212,7 @@
 	</FilterBar>
 
 	<DataTable
-		rows={listed}
+		rows={data.bookings.items}
 		key={(b) => b.id}
 		label={m.bookings_title()}
 		{columns}
@@ -244,5 +227,7 @@
 		filtered={filtering(q, filterFields, ['cerca'])}
 		onclear={clearFilters}
 		defaultSort="quando"
+		paged
 	/>
+	<Pagination total={data.bookings.total} perPage={data.bookings.per_page} />
 </div>

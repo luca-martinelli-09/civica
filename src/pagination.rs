@@ -46,6 +46,13 @@ pub struct Page<T> {
     pub per_page: u32,
 }
 
+/// Una scelta di un filtro, presa dai dati dell'elenco.
+#[derive(Serialize, sqlx::FromRow, utoipa::ToSchema)]
+pub struct FilterChoice {
+    pub id: uuid::Uuid,
+    pub name: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

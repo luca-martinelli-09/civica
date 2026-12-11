@@ -3452,6 +3452,180 @@
         ]
       }
     },
+    "/bookings/paged": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "Le prenotazioni di un periodo a pagine, coi filtri e l'ordine delle colonne, per la pagina\ndella segreteria. Permesso `payment.record`.",
+        "operationId": "bookings.paged",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "space_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Solo degli spazi di questa tipologia.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Solo con questo tag, della prenotazione o dello spazio.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "`active` (predefinito), `closed` (annullate e rifiutate) o `all`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "paid",
+            "in": "query",
+            "description": "Tutte le quote pagate (o no).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "checked_in",
+            "in": "query",
+            "description": "Entrate col codice (o no).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Cerca in persona e spazio (ogni parola).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`when` (predefinito), `space`, `person`, `status`; `-` davanti per l'inverso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro o un ordine che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/bookings/{booking}": {
       "get": {
         "tags": [
@@ -7903,7 +8077,7 @@
         "tags": [
           "staff"
         ],
-        "summary": "Gli incarichi, quelli in corso per primi. Permesso `person.read`.",
+        "summary": "Gli incarichi a pagine, coi filtri e l'ordine delle colonne. Permesso `person.read`.",
         "operationId": "engagements.index",
         "parameters": [
           {
@@ -7917,6 +8091,112 @@
               ],
               "format": "uuid"
             }
+          },
+          {
+            "name": "relation",
+            "in": "query",
+            "description": "`current` (in corso) o `ended` (concluso prima di oggi).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Il codice del ruolo, dall'elenco `staff_roles`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "letter",
+            "in": "query",
+            "description": "`read` (letta), `sent` (inviata, non ancora letta), `todo` (da emettere).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "classification",
+            "in": "query",
+            "description": "`volunteer`, `sport_work`, `occasional`, `employee`, `vat`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "section_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Cerca in persona e ruolo (ogni parola).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`person`, `role`, `from`; `-` davanti per l'inverso. Predefinito: quelli in corso per\nprimi, per nome.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -7925,10 +8205,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Engagement"
-                  }
+                  "$ref": "#/components/schemas/EngagementPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro o un ordine che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -17863,6 +18150,130 @@
         ]
       }
     },
+    "/occurrences/paged": {
+      "get": {
+        "tags": [
+          "register"
+        ],
+        "summary": "Le occorrenze di un periodo a pagine, per ora e offerta, coi filtri del registro: chi ha\n`person.read` le vede tutte, gli altri solo le proprie come insegnante.",
+        "operationId": "occurrences.paged",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "description": "Solo le mie, come insegnante.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "offer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "staff_person_id",
+            "in": "query",
+            "description": "Solo di chi insegna.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "recorded",
+            "in": "query",
+            "description": "Solo le registrate (o solo quelle da registrare).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccurrencePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/occurrences/{occurrence}": {
       "get": {
         "tags": [
@@ -27633,7 +28044,7 @@
         "tags": [
           "practices"
         ],
-        "summary": "Le pratiche. Permesso `practice.manage`.",
+        "summary": "Le pratiche a pagine, coi filtri e l'ordine delle colonne. Permesso `practice.manage`.",
         "operationId": "practices.index",
         "parameters": [
           {
@@ -27648,6 +28059,153 @@
               ],
               "format": "int32"
             }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Uno degli stati dei tipi.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "practice_type_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "public_grant",
+            "in": "query",
+            "description": "Solo i contributi pubblici (o solo gli altri).",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "party_id",
+            "in": "query",
+            "description": "Solo di questa controparte.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "due_from",
+            "in": "query",
+            "description": "Scadenza dal giorno, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "due_to",
+            "in": "query",
+            "description": "Scadenza fino al giorno, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "amount_min",
+            "in": "query",
+            "description": "Importo minimo in centesimi.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "amount_max",
+            "in": "query",
+            "description": "Importo massimo in centesimi.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Cerca in oggetto, tipo e controparte (ogni parola).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`title`, `party`, `state`, `amount`, `received`; `-` davanti per l'inverso. Predefinito:\nle aperte per prime, per scadenza.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -27656,10 +28214,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Practice"
-                  }
+                  "$ref": "#/components/schemas/PracticePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro o un ordine che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -37276,6 +37841,55 @@
           }
         }
       },
+      "BookingPage": {
+        "type": "object",
+        "description": "Una pagina delle prenotazioni del periodo, con le scelte dei filtri.",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "kinds",
+          "tags"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Booking"
+            }
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Le tipologie degli spazi prenotati nel periodo."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "I tag di prenotazioni e spazi del periodo."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Prenotazioni in tutto, con i filtri applicati."
+          }
+        }
+      },
       "BookingPaymentInput": {
         "type": "object",
         "required": [
@@ -40952,6 +41566,47 @@
           }
         }
       },
+      "EngagementPage": {
+        "type": "object",
+        "description": "Una pagina degli incarichi, con le unità per il filtro.",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "sections"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Engagement"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterChoice"
+            },
+            "description": "Le unità degli incarichi, per nome."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Incarichi in tutto, con i filtri applicati."
+          }
+        }
+      },
       "EnrollInput": {
         "type": "object",
         "required": [
@@ -42905,6 +43560,23 @@
           "choice",
           "multi_choice"
         ]
+      },
+      "FilterChoice": {
+        "type": "object",
+        "description": "Una scelta di un filtro, presa dai dati dell'elenco.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "Finding": {
         "type": "object",
@@ -47794,6 +48466,55 @@
           }
         }
       },
+      "OccurrencePage": {
+        "type": "object",
+        "description": "Una pagina delle occorrenze del periodo, con le scelte dei filtri.",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "offers",
+          "teachers"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OccurrenceRow"
+            }
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterChoice"
+            },
+            "description": "Le offerte delle occorrenze del periodo, per nome."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "teachers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterChoice"
+            },
+            "description": "Chi insegna nelle occorrenze del periodo, per nome."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Occorrenze in tutto, con i filtri applicati."
+          }
+        }
+      },
       "OccurrencePolicy": {
         "type": "object",
         "description": "Regola del registro (analisi §15.4.1): il recupero per assenza.",
@@ -52480,6 +53201,55 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "PracticePage": {
+        "type": "object",
+        "description": "Una pagina delle pratiche, con le scelte dei filtri.",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "states",
+          "types"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Practice"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Gli stati usati dalle pratiche, per il filtro."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pratiche in tutto, con i filtri applicati."
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterChoice"
+            },
+            "description": "I tipi usati dalle pratiche, per nome."
           }
         }
       },

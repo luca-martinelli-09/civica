@@ -10,11 +10,14 @@ use uuid::Uuid;
 
 use laravel::model::{create, update};
 
+use crate::actions::ledger::one_of;
 use crate::actions::staff::{ENGAGEMENTS, Engagement, ensure_roles};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::http::handlers::structure::Saved;
 use crate::models::{Engagement as Assigned, StaffPolicy};
+use crate::pagination::{FilterChoice, PageQuery};
+use serde::Serialize;
 
 #[laravel::query]
 #[derive(utoipa::IntoParams)]
@@ -22,26 +25,125 @@ use crate::models::{Engagement as Assigned, StaffPolicy};
 pub struct EngagementQuery {
     #[param(nullable)]
     pub person_id: Option<Uuid>,
+    /// `current` (in corso) o `ended` (concluso prima di oggi).
+    #[param(nullable)]
+    pub relation: Option<String>,
+    /// Il codice del ruolo, dall'elenco `staff_roles`.
+    #[param(nullable)]
+    pub role: Option<String>,
+    /// `read` (letta), `sent` (inviata, non ancora letta), `todo` (da emettere).
+    #[param(nullable)]
+    pub letter: Option<String>,
+    /// `volunteer`, `sport_work`, `occasional`, `employee`, `vat`.
+    #[param(nullable)]
+    pub classification: Option<String>,
+    #[param(nullable)]
+    pub section_id: Option<Uuid>,
+    /// Cerca in persona e ruolo (ogni parola).
+    #[param(nullable)]
+    pub q: Option<String>,
+    /// `person`, `role`, `from`; `-` davanti per l'inverso. Predefinito: quelli in corso per
+    /// primi, per nome.
+    #[param(nullable)]
+    pub sort: Option<String>,
 }
 
-/// Gli incarichi, quelli in corso per primi. Permesso `person.read`.
-#[utoipa::path(get, path = "/engagements", tag = "staff", params(EngagementQuery), security(("session" = [])),
-    responses((status = 200, body = Vec<Engagement>)))]
+/// Una pagina degli incarichi, con le unità per il filtro.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct EngagementPage {
+    pub items: Vec<Engagement>,
+    /// Incarichi in tutto, con i filtri applicati.
+    pub total: i64,
+    pub page: u32,
+    pub per_page: u32,
+    /// Le unità degli incarichi, per nome.
+    pub sections: Vec<FilterChoice>,
+}
+
+/// L'ordine da `?sort=`, sempre chiuso dall'`id`; uno che non c'è è `None`.
+fn ordering(sort: Option<&str>) -> Option<&'static str> {
+    Some(match sort.unwrap_or_default() {
+        "" => {
+            "x.valid_to is not null and x.valid_to < (now() at time zone 'Europe/Rome')::date, lower(x.person_name), x.valid_from desc, x.id"
+        }
+        "person" => "lower(x.person_name), x.valid_from desc, x.id",
+        "-person" => "lower(x.person_name) desc, x.valid_from desc, x.id",
+        "role" => "lower(x.role_label), lower(x.person_name), x.id",
+        "-role" => "lower(x.role_label) desc, lower(x.person_name), x.id",
+        "from" => "x.valid_from, x.id",
+        "-from" => "x.valid_from desc, x.id",
+        _ => return None,
+    })
+}
+
+#[derive(sqlx::FromRow)]
+struct Counted {
+    #[sqlx(flatten)]
+    row: Engagement,
+    total: i64,
+}
+
+/// Gli incarichi a pagine, coi filtri e l'ordine delle colonne. Permesso `person.read`.
+#[utoipa::path(get, path = "/engagements", tag = "staff", params(EngagementQuery, PageQuery), security(("session" = [])),
+    responses((status = 200, body = EngagementPage),
+              (status = 400, body = ErrorBody, description = "`request.invalid`: un filtro o un ordine che non si legge")))]
 pub async fn index(
     current: CurrentAccount,
     Query(q): Query<EngagementQuery>,
-) -> laravel::Result<Json<Vec<Engagement>>> {
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<EngagementPage>> {
     current.authorize(StaffPolicy::view_any, ()).await?;
-    // SQL: `ENGAGEMENTS`, vedi sopra
-    let rows = crate::sql::query_built(&format!(
-        "{ENGAGEMENTS} where $2::uuid is null or g.person_id = $2
-         order by g.valid_to is not null and g.valid_to < (now() at time zone 'Europe/Rome')::date, p.last_name, p.first_name"
+    one_of(q.relation.as_deref(), &["current", "ended"])?;
+    one_of(q.letter.as_deref(), &["read", "sent", "todo"])?;
+    let order = ordering(q.sort.as_deref()).ok_or_else(|| {
+        laravel::abort_with(laravel::http::StatusCode::BAD_REQUEST, "request.invalid")
+    })?;
+    let text = |v: &Option<String>| v.as_deref().filter(|s| !s.is_empty()).map(str::to_owned);
+    let locale = &current.tenant.default_locale;
+    // SQL: `ENGAGEMENTS` con filtri facoltativi, conteggio a finestra, ordine da un elenco fisso
+    let rows: Vec<Counted> = crate::sql::query_built(&format!(
+        "select x.*, count(*) over () as total from ({ENGAGEMENTS}) x
+         where ($2::uuid is null or x.person_id = $2)
+           and ($3::text is null or $3 = case when x.valid_to < (now() at time zone 'Europe/Rome')::date
+                                              then 'ended' else 'current' end)
+           and ($4::text is null or x.role = $4)
+           and ($5::text is null or $5 = case when x.letter_acknowledged_at is not null then 'read'
+                                              when x.letter_document_id is not null then 'sent' else 'todo' end)
+           and ($6::text is null or x.classification = $6)
+           and ($7::uuid is null or x.section_id = $7)
+           and concat_ws(' ', x.person_name, x.role_label) ilike all($8::text[])
+         order by {order}
+         limit $9 offset $10"
     ))
-    .bind(&current.tenant.default_locale)
+    .bind(locale)
     .bind(q.person_id)
+    .bind(text(&q.relation))
+    .bind(text(&q.role))
+    .bind(text(&q.letter))
+    .bind(text(&q.classification))
+    .bind(q.section_id)
+    .bind(crate::actions::persons::search_words(q.q.as_deref()))
+    .bind(page.limit())
+    .bind(page.offset())
     .all()
     .await?;
-    Ok(Json(rows))
+    // SQL: le unità distinte degli incarichi, col nome nella lingua dell'ente
+    let sections: Vec<FilterChoice> = crate::sql::query(
+        "select distinct u.id, coalesce(u.name_i18n ->> $1, u.name_i18n ->> 'it') as name
+         from engagement g join section u on u.tenant_id = g.tenant_id and u.id = g.section_id
+         order by name, u.id",
+    )
+    .bind(locale)
+    .all()
+    .await?;
+    let total = rows.first().map_or(0, |r| r.total);
+    Ok(Json(EngagementPage {
+        items: rows.into_iter().map(|r| r.row).collect(),
+        total,
+        page: page.page(),
+        per_page: page.per_page(),
+        sections,
+    }))
 }
 
 #[laravel::input]

@@ -118,7 +118,8 @@ async fn contributi_pubblici_nella_pagina_trasparenza(app: laravel::Application)
     assert_eq!(missing.status, 404);
     let list = ok(call(&ctx, &c, "GET", "/api/practices", None).await);
     assert_eq!(
-        list.as_array()
+        list["items"]
+            .as_array()
             .unwrap()
             .iter()
             .find(|p| p["id"] == corsi.as_str())

@@ -15,6 +15,7 @@
 	import ErrorAlert from '#lib/components/auth/error-alert.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -106,16 +107,14 @@
 			label: m.gov_person(),
 			cell: personCell,
 			primary: true,
-			sort: 'persona',
-			value: (e) => e.person_name
+			sort: 'persona'
 		},
-		{ label: m.staff_role(), cell: roleCell, sort: 'ruolo', value: (e) => e.role_label },
+		{ label: m.staff_role(), cell: roleCell, sort: 'ruolo' },
 		{
 			label: m.staff_period(),
 			cell: periodCell,
 			from: 'lg',
-			sort: 'dal',
-			value: (e) => e.valid_from
+			sort: 'dal'
 		},
 		{ label: m.staff_rate(), cell: rateCell, end: true },
 		{ label: m.staff_letter(), cell: letterCell }
@@ -187,30 +186,9 @@
 			label: m.offers_unit(),
 			icon: Building2Icon,
 			kind: 'select',
-			options: [...new Map(data.engagements.map((e) => [e.section_id, e.section_name]))].map(
-				([value, label]) => ({ value, label })
-			)
+			options: data.engagements.sections.map((s) => ({ value: s.id, label: s.name }))
 		}
 	]);
-	const today = new Date().toLocaleDateString('sv');
-	const letterState = (e: Engagement) =>
-		e.letter_acknowledged_at ? 'letta' : e.letter_document_id ? 'inviata' : 'da-emettere';
-	const param = (k: string) => page.url.searchParams.get(k) ?? '';
-	const engagements = $derived(
-		data.engagements.filter(
-			(e) =>
-				(!param('cerca') ||
-					`${e.person_name} ${e.role_label}`
-						.toLowerCase()
-						.includes(param('cerca').toLowerCase())) &&
-				(!param('ruolo') || e.role === param('ruolo')) &&
-				(!param('lettera') || letterState(e) === param('lettera')) &&
-				(!param('inquadramento') || e.classification === param('inquadramento')) &&
-				(!param('unita') || e.section_id === param('unita')) &&
-				(!param('rapporto') ||
-					(param('rapporto') === 'conclusi') === (!!e.valid_to && e.valid_to < today))
-		)
-	);
 	function clearFilters() {
 		const q = cleared(page.url.searchParams, fields, ['cerca']);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
@@ -274,7 +252,7 @@
 
 <PageHeader
 	title={m.staff_title()}
-	count={data.engagements.length}
+	count={data.engagements.total}
 	description={m.staff_description()}
 >
 	<Button href={resolve('/(app)/staff/nuovo')}>
@@ -300,10 +278,10 @@
 {/snippet}
 
 <div class="flex flex-col gap-4">
-	<PageSection bare title={m.staff_engagements()} count={engagements.length}>
+	<PageSection bare title={m.staff_engagements()} count={data.engagements.total}>
 		<FilterBar {fields} />
 		<DataTable
-			rows={engagements}
+			rows={data.engagements.items}
 			key={(e) => e.id}
 			label={m.staff_engagements()}
 			{columns}
@@ -314,8 +292,9 @@
 			}}
 			filtered={filtering(page.url.searchParams, fields, ['cerca'])}
 			onclear={clearFilters}
-			defaultSort="persona"
+			paged
 		/>
+		<Pagination total={data.engagements.total} perPage={data.engagements.per_page} />
 	</PageSection>
 
 	<PageSection bare title={m.staff_unpaid()}>

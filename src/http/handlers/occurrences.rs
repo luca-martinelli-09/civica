@@ -19,6 +19,7 @@ use crate::actions::register::{
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{Enrollment, Occurrence, OccurrencePolicy, RecoveryCredit};
+use crate::pagination::{FilterChoice, PageQuery};
 use crate::permissions::{PERSON_READ, has};
 use crate::support::time::to_utc;
 
@@ -61,6 +62,124 @@ pub async fn index(
     .bind(all).all()
     .await?;
     Ok(Json(with_labels(rows)))
+}
+
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PagedQuery {
+    #[param(value_type = DateTime<Utc>)]
+    pub from: laravel::time::Timestamp,
+    #[param(value_type = DateTime<Utc>)]
+    pub to: laravel::time::Timestamp,
+    /// Solo le mie, come insegnante.
+    #[default]
+    pub mine: bool,
+    #[param(nullable)]
+    pub offer_id: Option<Uuid>,
+    /// Solo di chi insegna.
+    #[param(nullable)]
+    pub staff_person_id: Option<Uuid>,
+    /// Solo le registrate (o solo quelle da registrare).
+    #[param(nullable)]
+    pub recorded: Option<bool>,
+}
+
+/// Una pagina delle occorrenze del periodo, con le scelte dei filtri.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct OccurrencePage {
+    pub items: Vec<OccurrenceRow>,
+    /// Occorrenze in tutto, con i filtri applicati.
+    pub total: i64,
+    pub page: u32,
+    pub per_page: u32,
+    /// Le offerte delle occorrenze del periodo, per nome.
+    pub offers: Vec<FilterChoice>,
+    /// Chi insegna nelle occorrenze del periodo, per nome.
+    pub teachers: Vec<FilterChoice>,
+}
+
+#[derive(sqlx::FromRow)]
+struct Counted {
+    #[sqlx(flatten)]
+    row: OccurrenceRow,
+    total: i64,
+}
+
+/// Le occorrenze di un periodo a pagine, per ora e offerta, coi filtri del registro: chi ha
+/// `person.read` le vede tutte, gli altri solo le proprie come insegnante.
+#[utoipa::path(get, path = "/occurrences/paged", tag = "register", params(PagedQuery, PageQuery),
+    security(("session" = [])), responses((status = 200, body = OccurrencePage),
+              (status = 400, body = ErrorBody, description = "`request.invalid`: un filtro che non si legge")))]
+pub async fn paged(
+    current: CurrentAccount,
+    Query(q): Query<PagedQuery>,
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<OccurrencePage>> {
+    let all = has(current.id, PERSON_READ).await?;
+    let locale = &current.tenant.default_locale;
+    // le occorrenze del periodo che si vedono, prima degli altri filtri (`$2`–`$6`)
+    let visible = format!(
+        "{ROWS} where o.starts_at < $3 and o.ends_at > $2
+                  and (($4 and o.staff_person_id = $5) or (not $4 and ($6 or o.staff_person_id = $5)))"
+    );
+    let (from, to) = (to_utc(q.from), to_utc(q.to));
+    // SQL: le righe del registro (`ROWS`) filtrate, con il conteggio a finestra
+    let rows: Vec<Counted> = crate::sql::query_built(&format!(
+        "select x.*, count(*) over () as total from ({visible}) x
+         where ($7::uuid is null or x.offer_id = $7)
+           and ($8::uuid is null or x.staff_person_id = $8)
+           and ($9::bool is null or $9 = (x.state is not null))
+         order by x.starts_at, x.offer_name, x.id
+         limit $10 offset $11"
+    ))
+    .bind(locale)
+    .bind(from)
+    .bind(to)
+    .bind(q.mine)
+    .bind(current.person_id)
+    .bind(all)
+    .bind(q.offer_id)
+    .bind(q.staff_person_id)
+    .bind(q.recorded)
+    .bind(page.limit())
+    .bind(page.offset())
+    .all()
+    .await?;
+    // SQL: offerte e insegnanti distinti delle occorrenze visibili del periodo
+    let choices = |id: &str, name: &str| {
+        format!(
+            "select distinct x.{id} as id, x.{name} as name from ({visible}) x
+             where x.{id} is not null and x.{name} is not null order by name, id"
+        )
+    };
+    let mut lists = Vec::with_capacity(2);
+    for (id, name) in [
+        ("offer_id", "offer_name"),
+        ("staff_person_id", "staff_name"),
+    ] {
+        let list: Vec<FilterChoice> = crate::sql::query_built(&choices(id, name))
+            .bind(locale)
+            .bind(from)
+            .bind(to)
+            .bind(q.mine)
+            .bind(current.person_id)
+            .bind(all)
+            .all()
+            .await?;
+        lists.push(list);
+    }
+    let teachers = lists.pop().unwrap_or_default();
+    let offers = lists.pop().unwrap_or_default();
+    let total = rows.first().map_or(0, |r| r.total);
+    Ok(Json(OccurrencePage {
+        items: with_labels(rows.into_iter().map(|r| r.row).collect()),
+        total,
+        page: page.page(),
+        per_page: page.per_page(),
+        offers,
+        teachers,
+    }))
 }
 
 #[derive(Serialize, utoipa::ToSchema)]

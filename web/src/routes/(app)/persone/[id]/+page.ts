@@ -1,4 +1,5 @@
 import { api, ApiError, type Schemas } from '#lib/api.js';
+import { allPages } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, parent }) => {
@@ -97,7 +98,7 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 	const staff = me.hidden_modules.includes('staff')
 		? null
 		: await Promise.all([
-				api<Schemas['Engagement'][]>(`/engagements?person_id=${params.id}`, { fetch }),
+				allPages<Schemas['Engagement']>(`/engagements?person_id=${params.id}`, { fetch }),
 				api<Schemas['Compensation'][]>(`/compensations?person_id=${params.id}`, { fetch }),
 				api<Schemas['ExpenseClaim'][]>(`/expense-claims?person_id=${params.id}`, { fetch })
 			])

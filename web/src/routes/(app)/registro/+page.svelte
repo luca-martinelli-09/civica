@@ -11,6 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import Pagination from '#lib/components/app/pagination.svelte';
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
 	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import ClipboardCheckIcon from '@lucide/svelte/icons/clipboard-check';
@@ -61,6 +62,8 @@
 		// gli altri filtri (corso, insegnante, da registrare) restano
 		const q = new URLSearchParams(page.url.search); // eslint-disable-line svelte/prefer-svelte-reactivity
 		q.delete('settimana');
+		// un altro periodo o un'altra vista ripartono dalla prima pagina
+		q.delete('pagina');
 		q.set('vista', view);
 		q.set('giorno', change.day ?? iso(data.anchor));
 		if (mine) q.set('mie', '1');
@@ -101,8 +104,8 @@
 		);
 	});
 	const days = $derived.by(() => {
-		const groups: Record<string, typeof data.occurrences> = {};
-		for (const o of shown) (groups[iso(new Date(o.starts_at))] ??= []).push(o);
+		const groups: Record<string, typeof data.occurrences.items> = {};
+		for (const o of data.occurrences.items) (groups[iso(new Date(o.starts_at))] ??= []).push(o);
 		return Object.entries(groups);
 	});
 	const dayTitle = (key: string) =>
@@ -111,10 +114,6 @@
 			day: 'numeric',
 			month: 'long'
 		});
-	const uniq = (pairs: [string | null | undefined, string | null | undefined][]) =>
-		[...new Map(pairs.filter(([v]) => v).map(([v, l]) => [v!, l ?? v!])).entries()]
-			.map(([value, label]) => ({ value, label }))
-			.sort((a, b) => a.label.localeCompare(b.label));
 	const fields = $derived<FilterField[]>([
 		{ key: 'mie', label: m.register_mine(), icon: UserCheckIcon, kind: 'bool' },
 		{
@@ -122,26 +121,17 @@
 			label: m.lc_register_offer(),
 			icon: BookOpenIcon,
 			kind: 'select',
-			options: uniq(data.occurrences.map((o) => [o.offer_id, o.offer_name]))
+			options: data.occurrences.offers.map((o) => ({ value: o.id, label: o.name }))
 		},
 		{
 			key: 'insegnante',
 			label: m.lc_register_staff(),
 			icon: GraduationCapIcon,
 			kind: 'select',
-			options: uniq(data.occurrences.map((o) => [o.staff_person_id, o.staff_name]))
+			options: data.occurrences.teachers.map((t) => ({ value: t.id, label: t.name }))
 		},
 		{ key: 'registrata', label: m.lc_register_recorded(), icon: ClipboardCheckIcon, kind: 'bool' }
 	]);
-	const shown = $derived.by(() => {
-		const p = (k: string) => page.url.searchParams.get(k) ?? '';
-		return data.occurrences.filter(
-			(o) =>
-				(!p('corso') || o.offer_id === p('corso')) &&
-				(!p('insegnante') || o.staff_person_id === p('insegnante')) &&
-				(!p('registrata') || !!o.state === (p('registrata') === '1'))
-		);
-	});
 	function clearFilters() {
 		const next = cleared(page.url.searchParams, fields);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resta sulla pagina
@@ -211,7 +201,7 @@
 			from={data.from}
 			to={data.to}
 			month={data.anchor.getMonth()}
-			occurrences={shown}
+			occurrences={data.occurrences.items}
 			onday={(day) => open({ view: 'giorno', day })}
 		/>
 	{:else}
@@ -237,6 +227,9 @@
 				</ul>
 			</section>
 		{/each}
+		{#if data.view === 'elenco'}
+			<Pagination total={data.occurrences.total} perPage={data.occurrences.per_page} />
+		{/if}
 	{/if}
 </div>
 

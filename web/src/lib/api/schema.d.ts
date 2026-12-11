@@ -995,6 +995,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bookings/paged": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Le prenotazioni di un periodo a pagine, coi filtri e l'ordine delle colonne, per la pagina
+         *     della segreteria. Permesso `payment.record`.
+         */
+        get: operations["bookings.paged"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bookings/{booking}": {
         parameters: {
             query?: never;
@@ -2237,7 +2257,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Gli incarichi, quelli in corso per primi. Permesso `person.read`. */
+        /** Gli incarichi a pagine, coi filtri e l'ordine delle colonne. Permesso `person.read`. */
         get: operations["engagements.index"];
         put?: never;
         /** Nuovo incarico. Permesso `staff.manage`. */
@@ -4753,6 +4773,26 @@ export interface paths {
          *     come insegnante.
          */
         get: operations["occurrences.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/occurrences/paged": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Le occorrenze di un periodo a pagine, per ora e offerta, coi filtri del registro: chi ha
+         *     `person.read` le vede tutte, gli altri solo le proprie come insegnante.
+         */
+        get: operations["occurrences.paged"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7432,7 +7472,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Le pratiche. Permesso `practice.manage`. */
+        /** Le pratiche a pagine, coi filtri e l'ordine delle colonne. Permesso `practice.manage`. */
         get: operations["practices.index"];
         put?: never;
         /** Una nuova pratica. Permesso `practice.manage`. */
@@ -10417,6 +10457,23 @@ export interface components {
             /** @description In lista d'attesa sull'orario pieno, se lo spazio la ammette. */
             waitlist?: boolean;
         };
+        /** @description Una pagina delle prenotazioni del periodo, con le scelte dei filtri. */
+        BookingPage: {
+            items: components["schemas"]["Booking"][];
+            /** @description Le tipologie degli spazi prenotati nel periodo. */
+            kinds: string[];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /** @description I tag di prenotazioni e spazi del periodo. */
+            tags: string[];
+            /**
+             * Format: int64
+             * @description Prenotazioni in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
         BookingPaymentInput: {
             code: string;
         };
@@ -11705,6 +11762,21 @@ export interface components {
             /** Format: date */
             valid_to?: string | null;
         };
+        /** @description Una pagina degli incarichi, con le unità per il filtro. */
+        EngagementPage: {
+            items: components["schemas"]["Engagement"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /** @description Le unità degli incarichi, per nome. */
+            sections: components["schemas"]["FilterChoice"][];
+            /**
+             * Format: int64
+             * @description Incarichi in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
         EnrollInput: {
             /** @description `desk` (predefinito) o `online`: online valgono anche le finestre d'iscrizione. */
             channel?: string;
@@ -12328,6 +12400,12 @@ export interface components {
         };
         /** @enum {string} */
         FieldType: "text" | "long_text" | "number" | "date" | "boolean" | "choice" | "multi_choice";
+        /** @description Una scelta di un filtro, presa dai dati dell'elenco. */
+        FilterChoice: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         Finding: {
             /** Format: uuid */
             check_id: string;
@@ -13963,6 +14041,23 @@ export interface components {
             roster: components["schemas"]["RosterEntry"][];
             states: components["schemas"]["OccurrenceState"][];
         };
+        /** @description Una pagina delle occorrenze del periodo, con le scelte dei filtri. */
+        OccurrencePage: {
+            items: components["schemas"]["OccurrenceRow"][];
+            /** @description Le offerte delle occorrenze del periodo, per nome. */
+            offers: components["schemas"]["FilterChoice"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /** @description Chi insegna nelle occorrenze del periodo, per nome. */
+            teachers: components["schemas"]["FilterChoice"][];
+            /**
+             * Format: int64
+             * @description Occorrenze in tutto, con i filtri applicati.
+             */
+            total: number;
+        };
         /** @description Regola del registro (analisi §15.4.1): il recupero per assenza. */
         OccurrencePolicy: {
             /** @description Un'assenza avvisata in tempo dà diritto al recupero. */
@@ -15460,6 +15555,23 @@ export interface components {
             /** @description Uno degli stati del tipo; senza, il primo. */
             state?: string | null;
             title: string;
+        };
+        /** @description Una pagina delle pratiche, con le scelte dei filtri. */
+        PracticePage: {
+            items: components["schemas"]["Practice"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /** @description Gli stati usati dalle pratiche, per il filtro. */
+            states: string[];
+            /**
+             * Format: int64
+             * @description Pratiche in tutto, con i filtri applicati.
+             */
+            total: number;
+            /** @description I tipi usati dalle pratiche, per nome. */
+            types: components["schemas"]["FilterChoice"][];
         };
         PracticeType: {
             code: string;
@@ -19569,6 +19681,56 @@ export interface operations {
             };
         };
     };
+    "bookings.paged": {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                space_id?: string | null;
+                /** @description Solo degli spazi di questa tipologia. */
+                kind?: string | null;
+                /** @description Solo con questo tag, della prenotazione o dello spazio. */
+                tag?: string | null;
+                /** @description `active` (predefinito), `closed` (annullate e rifiutate) o `all`. */
+                status?: string | null;
+                /** @description Tutte le quote pagate (o no). */
+                paid?: boolean | null;
+                /** @description Entrate col codice (o no). */
+                checked_in?: boolean | null;
+                /** @description Cerca in persona e spazio (ogni parola). */
+                q?: string | null;
+                /** @description `when` (predefinito), `space`, `person`, `status`; `-` davanti per l'inverso. */
+                sort?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingPage"];
+                };
+            };
+            /** @description `request.invalid`: un filtro o un ordine che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "bookings.show": {
         parameters: {
             query?: never;
@@ -22361,6 +22523,26 @@ export interface operations {
         parameters: {
             query?: {
                 person_id?: string | null;
+                /** @description `current` (in corso) o `ended` (concluso prima di oggi). */
+                relation?: string | null;
+                /** @description Il codice del ruolo, dall'elenco `staff_roles`. */
+                role?: string | null;
+                /** @description `read` (letta), `sent` (inviata, non ancora letta), `todo` (da emettere). */
+                letter?: string | null;
+                /** @description `volunteer`, `sport_work`, `occasional`, `employee`, `vat`. */
+                classification?: string | null;
+                section_id?: string | null;
+                /** @description Cerca in persona e ruolo (ogni parola). */
+                q?: string | null;
+                /**
+                 * @description `person`, `role`, `from`; `-` davanti per l'inverso. Predefinito: quelli in corso per
+                 *     primi, per nome.
+                 */
+                sort?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
             };
             header?: never;
             path?: never;
@@ -22373,7 +22555,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Engagement"][];
+                    "application/json": components["schemas"]["EngagementPage"];
+                };
+            };
+            /** @description `request.invalid`: un filtro o un ordine che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -28050,6 +28241,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OccurrenceRow"][];
+                };
+            };
+        };
+    };
+    "occurrences.paged": {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                /** @description Solo le mie, come insegnante. */
+                mine?: boolean;
+                offer_id?: string | null;
+                /** @description Solo di chi insegna. */
+                staff_person_id?: string | null;
+                /** @description Solo le registrate (o solo quelle da registrare). */
+                recorded?: boolean | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OccurrencePage"];
+                };
+            };
+            /** @description `request.invalid`: un filtro che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -33953,6 +34186,32 @@ export interface operations {
             query?: {
                 /** @description Solo le pratiche ancora aperte (senza incasso) o con scadenza o incasso nell'anno. */
                 year?: number | null;
+                /** @description Uno degli stati dei tipi. */
+                state?: string | null;
+                practice_type_id?: string | null;
+                /** @description Solo i contributi pubblici (o solo gli altri). */
+                public_grant?: boolean | null;
+                /** @description Solo di questa controparte. */
+                party_id?: string | null;
+                /** @description Scadenza dal giorno, compreso. */
+                due_from?: string | null;
+                /** @description Scadenza fino al giorno, compreso. */
+                due_to?: string | null;
+                /** @description Importo minimo in centesimi. */
+                amount_min?: number | null;
+                /** @description Importo massimo in centesimi. */
+                amount_max?: number | null;
+                /** @description Cerca in oggetto, tipo e controparte (ogni parola). */
+                q?: string | null;
+                /**
+                 * @description `title`, `party`, `state`, `amount`, `received`; `-` davanti per l'inverso. Predefinito:
+                 *     le aperte per prime, per scadenza.
+                 */
+                sort?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
             };
             header?: never;
             path?: never;
@@ -33965,7 +34224,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Practice"][];
+                    "application/json": components["schemas"]["PracticePage"];
+                };
+            };
+            /** @description `request.invalid`: un filtro o un ordine che non si legge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

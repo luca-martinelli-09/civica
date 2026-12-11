@@ -20,6 +20,7 @@ use crate::booking_flow::Via;
 use crate::error::{AppError, ErrorBody};
 use crate::forms::{Answers, Attendee};
 use crate::models::{Booking as BookingRow, BookingPolicy};
+use crate::pagination::PageQuery;
 use crate::permissions::{PAYMENT_RECORD, has};
 use crate::support::time::to_utc;
 use uuid::Uuid;
@@ -321,4 +322,157 @@ pub async fn index(
     .bind(q.tag.as_deref().map(|t| t.trim().to_lowercase())).all()
     .await?;
     Ok(Json(rows))
+}
+
+#[laravel::query]
+#[derive(utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PagedQuery {
+    #[param(value_type = DateTime<Utc>)]
+    pub from: laravel::time::Timestamp,
+    #[param(value_type = DateTime<Utc>)]
+    pub to: laravel::time::Timestamp,
+    #[param(nullable)]
+    pub space_id: Option<Uuid>,
+    /// Solo degli spazi di questa tipologia.
+    #[param(nullable)]
+    pub kind: Option<String>,
+    /// Solo con questo tag, della prenotazione o dello spazio.
+    #[param(nullable)]
+    pub tag: Option<String>,
+    /// `active` (predefinito), `closed` (annullate e rifiutate) o `all`.
+    #[param(nullable)]
+    pub status: Option<String>,
+    /// Tutte le quote pagate (o no).
+    #[param(nullable)]
+    pub paid: Option<bool>,
+    /// Entrate col codice (o no).
+    #[param(nullable)]
+    pub checked_in: Option<bool>,
+    /// Cerca in persona e spazio (ogni parola).
+    #[param(nullable)]
+    pub q: Option<String>,
+    /// `when` (predefinito), `space`, `person`, `status`; `-` davanti per l'inverso.
+    #[param(nullable)]
+    pub sort: Option<String>,
+}
+
+/// Una pagina delle prenotazioni del periodo, con le scelte dei filtri.
+#[derive(serde::Serialize, utoipa::ToSchema)]
+pub struct BookingPage {
+    pub items: Vec<Booking>,
+    /// Prenotazioni in tutto, con i filtri applicati.
+    pub total: i64,
+    pub page: u32,
+    pub per_page: u32,
+    /// Le tipologie degli spazi prenotati nel periodo.
+    pub kinds: Vec<String>,
+    /// I tag di prenotazioni e spazi del periodo.
+    pub tags: Vec<String>,
+}
+
+/// L'ordine da `?sort=`, sempre chiuso dall'`id`; uno che non c'è è `None`.
+fn ordering(sort: Option<&str>) -> Option<&'static str> {
+    Some(match sort.unwrap_or_default() {
+        "" | "when" => "x.starts_at, x.id",
+        "-when" => "x.starts_at desc, x.id",
+        "space" => "lower(x.space_name), x.starts_at, x.id",
+        "-space" => "lower(x.space_name) desc, x.starts_at, x.id",
+        "person" => "lower(x.person_name), x.starts_at, x.id",
+        "-person" => "lower(x.person_name) desc, x.starts_at, x.id",
+        "status" => "x.status, x.starts_at, x.id",
+        "-status" => "x.status desc, x.starts_at, x.id",
+        _ => return None,
+    })
+}
+
+#[derive(sqlx::FromRow)]
+struct Counted {
+    #[sqlx(flatten)]
+    row: Booking,
+    total: i64,
+}
+
+/// Le prenotazioni di un periodo a pagine, coi filtri e l'ordine delle colonne, per la pagina
+/// della segreteria. Permesso `payment.record`.
+#[utoipa::path(get, path = "/bookings/paged", tag = "bookings", params(PagedQuery, PageQuery), security(("session" = [])),
+    responses((status = 200, body = BookingPage),
+              (status = 400, body = ErrorBody, description = "`request.invalid`: un filtro o un ordine che non si legge")))]
+pub async fn paged(
+    current: CurrentAccount,
+    Query(q): Query<PagedQuery>,
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<BookingPage>> {
+    current.authorize(BookingPolicy::manage, ()).await?;
+    crate::actions::ledger::one_of(q.status.as_deref(), &["active", "closed", "all"])?;
+    let order = ordering(q.sort.as_deref()).ok_or_else(|| {
+        laravel::abort_with(laravel::http::StatusCode::BAD_REQUEST, "request.invalid")
+    })?;
+    let status = q
+        .status
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("active");
+    let tag = q
+        .tag
+        .as_deref()
+        .map(|t| t.trim().to_lowercase())
+        .filter(|t| !t.is_empty());
+    let (from, to) = (to_utc(q.from), to_utc(q.to));
+    // SQL: la query delle prenotazioni del periodo, filtri sulle sue colonne, conteggio a finestra
+    let rows: Vec<Counted> = crate::sql::query_built(&format!(
+        "select x.*, count(*) over () as total from (
+           {} where b.starts_at < $3 and b.ends_at > $2) x
+         where ($4::uuid is null or x.space_id = $4)
+           and ($5::text is null or x.space_kind = $5)
+           and ($6::text is null or x.tags @> jsonb_build_array($6::text) or x.space_tags @> jsonb_build_array($6::text))
+           and ($7 = 'all' or ($7 = 'closed') = (x.status in ('cancelled', 'rejected')))
+           and ($8::bool is null or x.paid = $8)
+           and ($9::bool is null or $9 = (x.checked_in_at is not null))
+           and concat_ws(' ', x.person_name, x.space_name) ilike all($10::text[])
+         order by {order}
+         limit $11 offset $12",
+        bookings_sql()
+    ))
+    .bind(&current.tenant.default_locale)
+    .bind(from)
+    .bind(to)
+    .bind(q.space_id)
+    .bind(q.kind.as_deref().filter(|k| !k.is_empty()))
+    .bind(tag)
+    .bind(status)
+    .bind(q.paid)
+    .bind(q.checked_in)
+    .bind(crate::actions::persons::search_words(q.q.as_deref()))
+    .bind(page.limit())
+    .bind(page.offset())
+    .all()
+    .await?;
+    // SQL: tipologie e tag (jsonb) distinti del periodo, per i filtri
+    let (kinds, tags): (Vec<String>, Vec<String>) = crate::sql::query(
+        "select coalesce((select jsonb_agg(distinct s.kind order by s.kind) from booking b
+                          join space s on s.tenant_id = b.tenant_id and s.id = b.space_id
+                          where b.starts_at < $2 and b.ends_at > $1), '[]'),
+                coalesce((select jsonb_agg(distinct t order by t) from booking b
+                          join space s on s.tenant_id = b.tenant_id and s.id = b.space_id,
+                          jsonb_array_elements_text(b.tags || s.tags) t
+                          where b.starts_at < $2 and b.ends_at > $1), '[]')",
+    )
+    .bind(from)
+    .bind(to)
+    .one::<(
+        crate::sql::Jsonb<Vec<String>>,
+        crate::sql::Jsonb<Vec<String>>,
+    )>()
+    .await
+    .map(|(k, t)| (k.0, t.0))?;
+    let total = rows.first().map_or(0, |r| r.total);
+    Ok(Json(BookingPage {
+        items: rows.into_iter().map(|r| r.row).collect(),
+        total,
+        page: page.page(),
+        per_page: page.per_page(),
+        kinds,
+        tags,
+    }))
 }

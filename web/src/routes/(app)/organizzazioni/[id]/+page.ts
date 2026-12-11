@@ -1,4 +1,5 @@
 import { api, ApiError, type Schemas } from '#lib/api.js';
+import { allPages } from '#lib/filters.js';
 import type { PageLoad } from './$types';
 
 /** Un elenco facoltativo: chi non ha il permesso (o il modulo) non lo vede, ma la scheda si apre. */
@@ -31,10 +32,7 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 		get<Schemas['OrganizationLink'][]>('/relations'),
 		api<Schemas['ContactLog'][]>(`/contact-logs?organization_id=${params.id}`, { fetch }),
 		api<Schemas['NoteItem'][]>(`/parties/${params.id}/notes`, { fetch }),
-		// l'endpoint non filtra per organizzazione: si filtra qui
-		optional(api<Schemas['Practice'][]>('/practices', { fetch })).then((list) =>
-			list.filter((p) => p.party_id === params.id)
-		),
+		optional(allPages<Schemas['Practice']>(`/practices?party_id=${params.id}`, { fetch })),
 		me.hidden_modules.includes('projects')
 			? Promise.resolve([] as Schemas['TaskSummary'][])
 			: optional(api<Schemas['TaskSummary'][]>(`/tasks?organization_id=${params.id}`, { fetch })),
