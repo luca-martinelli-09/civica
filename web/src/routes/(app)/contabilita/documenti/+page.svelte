@@ -6,6 +6,7 @@
 	import DocumentDialog from '#lib/components/accounting/document-dialog.svelte';
 	import DataTable, { type Column } from '#lib/components/app/data-table.svelte';
 	import FilterBar from '#lib/components/app/filter-bar.svelte';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
 	import RowMenu, { type RowAction } from '#lib/components/app/row-menu.svelte';
 	import { cleared, filtering, type FilterField } from '#lib/filters.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
@@ -28,10 +29,11 @@
 		issued_on: string;
 		party: string;
 		total_cents: number;
-		/** `issued` per le fatture; per i preventivi lo stato del preventivo. */
+		/** `issued` o `draft` per le fatture; per i preventivi lo stato del preventivo. */
 		status: string;
 		note: string | null;
 		estimate: Schemas['Estimate'] | null;
+		draft: Schemas['InvoiceDraft'] | null;
 	};
 	const rows = $derived<Row[]>(
 		[
@@ -44,7 +46,20 @@
 				total_cents: i.total_cents,
 				status: 'issued',
 				note: null,
-				estimate: null
+				estimate: null,
+				draft: null
+			})),
+			...data.drafts.map((d): Row => ({
+				id: d.id,
+				kind: 'invoice',
+				number: '',
+				issued_on: '',
+				party: d.party_name ?? '—',
+				total_cents: d.total_cents,
+				status: 'draft',
+				note: null,
+				estimate: null,
+				draft: d
 			})),
 			...data.estimates.map((e): Row => ({
 				id: e.id,
@@ -55,12 +70,15 @@
 				total_cents: e.total_cents,
 				status: e.status,
 				note: e.invoice_number ? m.estimate_became({ number: e.invoice_number }) : null,
-				estimate: e
+				estimate: e,
+				draft: null
 			}))
-		].sort((a, b) => b.issued_on.localeCompare(a.issued_on))
+			// le bozze, senza data, in cima
+		].sort((a, b) => ((a.issued_on || '9') < (b.issued_on || '9') ? 1 : -1))
 	);
 
 	const statusLabel: Record<string, () => string> = {
+		draft: m.invoice_draft,
 		issued: m.docs_history_issued,
 		open: m.estimate_open,
 		accepted: m.estimate_accepted,
@@ -112,13 +130,20 @@
 	}
 	const total = $derived(shown.reduce((s, r) => s + r.total_cents, 0));
 	const pdf = (r: Row) =>
-		r.kind === 'invoice' ? `/api/fiscal-documents/${r.id}/pdf` : `/api/estimates/${r.id}/pdf`;
+		r.draft
+			? `/api/invoice-drafts/${r.id}/pdf`
+			: r.kind === 'invoice'
+				? `/api/fiscal-documents/${r.id}/pdf`
+				: `/api/estimates/${r.id}/pdf`;
 
 	let dialogOpen = $state(false);
 	let dialogKind = $state<'invoice' | 'estimate'>('invoice');
 	let editing = $state<Schemas['Estimate'] | null>(null);
+	let editingDraft = $state<Schemas['InvoiceDraft'] | null>(null);
+	let issuing = $state<Row | null>(null);
 	function create(k: 'invoice' | 'estimate') {
 		editing = null;
+		editingDraft = null;
 		dialogKind = k;
 		dialogOpen = true;
 	}
@@ -141,7 +166,16 @@
 
 	function actionsOf(r: Row): RowAction[] {
 		const items: RowAction[] = [{ label: m.docs_open_pdf(), href: pdf(r) }];
-		if (r.kind === 'invoice') {
+		if (r.draft) {
+			const d = r.draft;
+			items.push(
+				{
+					label: m.invoice_draft_edit(),
+					onselect: () => ((editing = null), (editingDraft = d), (dialogOpen = true))
+				},
+				{ label: m.invoice_issue(), onselect: () => (issuing = r) }
+			);
+		} else if (r.kind === 'invoice') {
 			items.push(
 				{ label: m.docs_download_xml(), href: `/api/invoices/${r.id}/xml` },
 				{ label: m.credit_note_action(), onselect: () => (notice = m.docs_credit_note_missing()) }
@@ -154,7 +188,7 @@
 				items.push(
 					{
 						label: m.estimate_edit(),
-						onselect: () => ((editing = e), (dialogOpen = true))
+						onselect: () => ((editingDraft = null), (editing = e), (dialogOpen = true))
 					},
 					{ label: m.estimate_accept(), onselect: to('accepted') },
 					{ label: m.estimate_reject(), onselect: to('rejected') }
@@ -198,16 +232,27 @@
 {/if}
 
 {#snippet menu(r: Row)}
-	<RowMenu name={r.number} actions={actionsOf(r)} />
+	<RowMenu
+		name={r.number || m.invoice_draft()}
+		actions={actionsOf(r)}
+		remove={r.draft
+			? {
+					label: m.invoice_draft_delete(),
+					hint: m.invoice_draft_delete_hint(),
+					run: () => api(`/invoice-drafts/${r.id}`, { method: 'DELETE' })
+				}
+			: undefined}
+	/>
 {/snippet}
 
 {#snippet documentCell(r: Row)}
 	<span class="font-medium"
-		>{r.kind === 'invoice' ? m.docs_history_invoice() : m.docs_history_estimate()} {r.number}</span
+		>{r.kind === 'invoice' ? m.docs_history_invoice() : m.docs_history_estimate()}
+		{r.number || m.invoice_draft_unnumbered()}</span
 	>
 	{#if r.note}<span class="block text-xs text-muted-foreground">{r.note}</span>{/if}
 {/snippet}
-{#snippet dateCell(r: Row)}{date(r.issued_on)}{/snippet}
+{#snippet dateCell(r: Row)}{r.issued_on ? date(r.issued_on) : '—'}{/snippet}
 {#snippet partyCell(r: Row)}{r.party}{/snippet}
 {#snippet amountCell(r: Row)}{money(r.total_cents)}{/snippet}
 {#snippet statusCell(r: Row)}
@@ -242,4 +287,19 @@
 	/>
 </section>
 
-<DocumentDialog bind:open={dialogOpen} entities={data.entities} {editing} kind={dialogKind} />
+<DocumentDialog
+	bind:open={dialogOpen}
+	entities={data.entities}
+	{editing}
+	draft={editingDraft}
+	kind={dialogKind}
+/>
+
+<FormDialog
+	bind:open={() => issuing !== null, (o) => !o && (issuing = null)}
+	title={m.invoice_issue_confirm({ party: issuing?.party ?? '' })}
+	description={m.invoice_issue_hint()}
+	submitLabel={m.invoice_issue()}
+	doneMessage={m.invoice_issued()}
+	onsubmit={() => api(`/invoice-drafts/${issuing!.id}/issue`, { method: 'POST' })}
+/>

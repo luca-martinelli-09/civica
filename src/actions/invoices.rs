@@ -16,6 +16,10 @@ use crate::error::AppError;
 use crate::models;
 use crate::support::time::{from_naive, to_naive};
 
+/// Il sezionale delle note di credito elettroniche (TD04), distinto da quello delle note di
+/// credito delle ricevute.
+pub const CREDIT_NOTE_SERIES: &str = "fe";
+
 /// Nature IVA delle operazioni senza imposta (tracciato 1.2.x).
 const NATURES: &[&str] = &[
     "N1", "N2.1", "N2.2", "N3.1", "N3.2", "N3.3", "N3.4", "N3.5", "N3.6", "N4", "N5", "N6.9", "N7",
@@ -239,6 +243,53 @@ pub fn fattura_pa(data: &Value) -> Result<String, String> {
     ))
 }
 
+/// Modello interno della fattura, della sua bozza e della nota di credito elettronica.
+pub const INVOICE_HTML: &str = include_str!("../../templates/invoice.html");
+
+/// I dati del documento con `print` per il modello: titolo, numero, righe con l'importo e i totali.
+pub(crate) fn printable(mut data: Value) -> Value {
+    let lines: Vec<InvoiceLine> = serde_json::from_value(data["lines"].clone()).unwrap_or_default();
+    let taxable: i64 = lines.iter().map(|l| l.quantity * l.unit_cents).sum();
+    let total = total(&lines);
+    let rows: Vec<Value> = lines
+        .iter()
+        .map(|l| {
+            json!({"description": l.description, "quantity": l.quantity, "unit": l.unit_cents,
+                   "amount": l.quantity * l.unit_cents,
+                   "vat": l.vat_nature.clone().unwrap_or_else(|| format!("{}%", l.vat_rate))})
+        })
+        .collect();
+    // la carta intestata vuole `org`: qui basta la copia di chi emette
+    if data["org"].is_null() {
+        let i = &data["issuer"];
+        data["org"] = json!({"name": i["name"], "tax_code": i["tax_code"], "vat_number": i["vat_number"],
+                             "address": i["address"], "primary_color": "#1f1d1a", "secondary_color": "#6b655c",
+                             "registrations": []});
+    }
+    let note = &data["credit_note"];
+    data["print"] = json!({
+        "title": if note.is_null() { "Fattura" } else { "Nota di credito" },
+        "draft": data["invoice"]["number"].is_null(),
+        "number": data["invoice"]["number"], "date": data["invoice"]["date"],
+        "related": if note.is_null() { Value::Null } else { json!({"number": note["invoice_number"], "date": note["invoice_date"]}) },
+        "reason": note["reason"],
+        "lines": rows, "taxable": taxable, "vat": total - taxable, "total": total,
+    });
+    data
+}
+
+/// Il PDF di una fattura, di una bozza o di una nota di credito elettronica, dai suoi dati.
+pub(crate) async fn render_pdf(state: &crate::AppState, data: Value) -> Result<Vec<u8>, AppError> {
+    let page = crate::layouts::Layout {
+        code: "",
+        html: INVOICE_HTML,
+        paper: Some("a4"),
+        parent: None,
+    };
+    let (html, paper) = crate::layouts::compose(page, &printable(data), None).await?;
+    crate::pdf::render(state.pdf_service.as_deref(), html, paper, false).await
+}
+
 /// Righe valide: descrizione, quantità e prezzo; aliquota o, a zero, la natura.
 pub(crate) fn check_lines(lines: &[InvoiceLine]) -> Result<(), AppError> {
     let lines_ok = !lines.is_empty()
@@ -268,45 +319,18 @@ pub(crate) fn total(lines: &[InvoiceLine]) -> i64 {
 /// Emette la fattura nella transazione di chi chiama (che controlla il permesso): numero, copie
 /// dei dati, bollo, XML valido.
 pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
+    issue(None, i).await
+}
+
+/// Come `create`, con l'id dato: la fattura emessa da una bozza ne tiene l'id.
+pub(crate) async fn issue(id: Option<Uuid>, i: InvoiceInput) -> Result<Invoice, AppError> {
     let invalid = |d: &str| AppError::InvoiceInvalid(d.into());
     check_lines(&i.lines)?;
     let regime = i.tax_regime.unwrap_or_else(|| "RF01".into());
     if !(regime.len() == 4 && regime.starts_with("RF")) {
         return Err(invalid("regime fiscale"));
     }
-    // SQL: le copie di emittente e destinatario come oggetti jsonb (`jsonb_build_object`, `nullif`)
-    let issuer: Value = crate::sql::query(
-        "select jsonb_build_object('name', name, 'tax_code', tax_code, 'vat_number', vat_number, 'address', address)
-         from legal_entity where id = $1",
-    )
-    .bind(i.legal_entity_id).scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let party = crate::actions::parties::pair(i.party_id).await?;
-    let recipient: Value = match party {
-        // SQL: come sopra
-        crate::actions::parties::Pair { organization_id: Some(o), .. } => crate::sql::query(
-            "select jsonb_build_object('name', name, 'tax_code', nullif(tax_code, ''), 'vat_number', nullif(vat_number, ''),
-                                       'sdi_code', nullif(upper(sdi_code), ''), 'pec', nullif(pec, ''), 'address', address)
-             from organization where id = $1",
-        )
-        .bind(o),
-        // un privato: niente partita IVA né codice destinatario, indirizzo in una riga come per le organizzazioni
-        // SQL: come sopra, con l'indirizzo composto dalle sue parti
-        crate::actions::parties::Pair { person_id: Some(p), .. } => crate::sql::query(
-            "select jsonb_build_object('name', last_name || ' ' || first_name, 'first_name', first_name,
-                                       'last_name', last_name, 'tax_code', nullif(tax_code, ''),
-                                       'address', street || ', ' || postal_code || ' ' || city
-                                                  || coalesce(' (' || nullif(province, '') || ')', ''))
-             from person where id = $1 and deleted_at is null",
-        )
-        .bind(p),
-        _ => return Err(invalid("manca il destinatario")),
-    }
-    .scalar_optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    let recipient_party_id = party.person_id.or(party.organization_id);
+    let (issuer, recipient, recipient_party_id) = copies(i.legal_entity_id, i.party_id).await?;
     if issuer["vat_number"].is_null() {
         return Err(invalid("l'entità non ha la partita IVA"));
     }
@@ -357,7 +381,13 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
     });
     // si emette solo ciò che diventa un XML valido
     fattura_pa(&data).map_err(AppError::InvoiceInvalid)?;
-    let id = create!(models::FiscalDocument {
+    let id = match id {
+        Some(id) => id,
+        // SQL: lo stesso default della colonna
+        None => crate::sql::query("select uuidv7()").scalar_one().await?,
+    };
+    create!(models::FiscalDocument {
+        id,
         legal_entity_id: i.legal_entity_id,
         kind: "invoice",
         year,
@@ -370,14 +400,55 @@ pub(crate) async fn create(i: InvoiceInput) -> Result<Invoice, AppError> {
         total_cents: total,
         data: &data,
     })
-    .await?
-    .id;
+    .await?;
     Ok(Invoice {
         id,
         number: shown,
         issued_on,
         total_cents: total,
     })
+}
+
+/// Le copie di chi emette e di chi riceve, come le conserva la fattura, e il soggetto destinatario.
+pub(crate) async fn copies(
+    legal_entity_id: Uuid,
+    party_id: Option<Uuid>,
+) -> Result<(Value, Value, Option<Uuid>), AppError> {
+    let invalid = |d: &str| AppError::InvoiceInvalid(d.into());
+    // SQL: le copie di emittente e destinatario come oggetti jsonb (`jsonb_build_object`, `nullif`)
+    let issuer: Value = crate::sql::query(
+        "select jsonb_build_object('name', name, 'tax_code', tax_code, 'vat_number', vat_number, 'address', address)
+         from legal_entity where id = $1",
+    )
+    .bind(legal_entity_id).scalar_optional()
+    .await?
+    .ok_or(AppError::NotFound)?;
+    let party = crate::actions::parties::pair(party_id).await?;
+    let recipient: Value = match party {
+        // SQL: come sopra
+        crate::actions::parties::Pair { organization_id: Some(o), .. } => crate::sql::query(
+            "select jsonb_build_object('name', name, 'tax_code', nullif(tax_code, ''), 'vat_number', nullif(vat_number, ''),
+                                       'sdi_code', nullif(upper(sdi_code), ''), 'pec', nullif(pec, ''), 'address', address)
+             from organization where id = $1",
+        )
+        .bind(o),
+        // un privato: niente partita IVA né codice destinatario, indirizzo in una riga come per le organizzazioni
+        // SQL: come sopra, con l'indirizzo composto dalle sue parti
+        crate::actions::parties::Pair { person_id: Some(p), .. } => crate::sql::query(
+            "select jsonb_build_object('name', last_name || ' ' || first_name, 'first_name', first_name,
+                                       'last_name', last_name, 'tax_code', nullif(tax_code, ''),
+                                       'address', street || ', ' || postal_code || ' ' || city
+                                                  || coalesce(' (' || nullif(province, '') || ')', ''))
+             from person where id = $1 and deleted_at is null",
+        )
+        .bind(p),
+        _ => return Err(invalid("manca il destinatario")),
+    }
+    .scalar_optional()
+    .await?
+    .ok_or(AppError::NotFound)?;
+    let recipient_party_id = party.person_id.or(party.organization_id);
+    Ok((issuer, recipient, recipient_party_id))
 }
 
 #[cfg(test)]

@@ -29,6 +29,7 @@ mod esempi;
 mod esportazione_ente;
 mod esportazioni;
 mod famiglie;
+mod fatture;
 mod firme;
 mod fusione;
 mod fuso;

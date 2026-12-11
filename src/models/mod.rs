@@ -30,6 +30,7 @@ mod guardianship;
 mod holiday;
 mod import_run;
 mod inventory_session;
+mod invoice_draft;
 mod issued_document;
 mod ledger;
 mod legal_entity;
@@ -122,6 +123,7 @@ pub use guardianship::{EndReason, GuardianKind, Guardianship, GuardianshipPolicy
 pub use holiday::{Holiday, HolidayPolicy};
 pub use import_run::{ImportPolicy, ImportRun};
 pub use inventory_session::{InventoryCheck, InventorySession};
+pub use invoice_draft::InvoiceDraft;
 pub use issued_document::IssuedDocument;
 pub use ledger::{CashEntry, CashTransfer, CostCenter, Expense, LedgerPolicy, Tag};
 pub use legal_entity::{LegalEntity, LegalEntityPolicy};

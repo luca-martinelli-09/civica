@@ -3562,7 +3562,6 @@
 	"docs_recipient": "Recipient",
 	"docs_lines": "Lines",
 	"docs_net": "Taxable {amount}",
-	"docs_invoice_hint": "The invoice is issued at once with its number and cannot be edited: correcting it needs a credit note.",
 	"docs_open_pdf": "Open PDF",
 	"docs_download_xml": "Download FatturaPA XML",
 	"docs_not_available": "Not available yet",
@@ -3890,5 +3889,17 @@
 	"activity_f_pinned": "Pinned",
 	"note_visibility_staff": "All staff",
 	"note_visibility_author": "Author only",
-	"note_visibility_role": "A role"
+	"note_visibility_role": "A role",
+	"invoice_draft": "Draft",
+	"invoice_draft_editing": "Edit draft",
+	"invoice_draft_hint": "The invoice is saved as a draft, without a number, and can be edited until you issue it. Once issued it gets its number and date and no longer changes: corrections are made with a credit note.",
+	"invoice_draft_save": "Save draft",
+	"invoice_draft_edit": "Edit",
+	"invoice_draft_delete": "Delete draft",
+	"invoice_draft_delete_hint": "The draft has no number: deleting it leaves no gap in the numbering.",
+	"invoice_draft_unnumbered": "(draft)",
+	"invoice_issue_confirm": "Issue the invoice to {party}?",
+	"invoice_issue_hint": "It gets the next number and today's date, and from then on it cannot be changed: a credit note is needed to correct it.",
+	"invoice_issued": "Invoice issued",
+	"error_invoice_issued": "The invoice has already been issued: correct it with a credit note."
 }

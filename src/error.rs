@@ -231,6 +231,8 @@ pub enum AppError {
     PaymentInvalid(String),
     #[error("fattura non valida: {0}")]
     InvoiceInvalid(String),
+    #[error("fattura già emessa: si corregge con una nota di credito")]
+    InvoiceIssued,
     #[error("il soggetto non è del tipo richiesto")]
     PartyKindMismatch,
     #[error("l'incasso ha già la sua ricevuta")]
@@ -531,6 +533,7 @@ impl AppError {
             Self::PriceInUse => "price.in_use",
             Self::PaymentInvalid(_) => "payment.invalid",
             Self::InvoiceInvalid(_) => "invoice.invalid",
+            Self::InvoiceIssued => "invoice.issued",
             Self::PartyKindMismatch => "party.kind_mismatch",
             Self::ReceiptExists => "receipt.exists",
             Self::SpaceBusy => "space.busy",
@@ -716,6 +719,7 @@ impl AppError {
             | Self::NoticePublished
             | Self::PriceInUse
             | Self::ReceiptExists
+            | Self::InvoiceIssued
             | Self::SpaceBusy
             | Self::StaffBusy
             | Self::AssetOnLoan => StatusCode::CONFLICT,

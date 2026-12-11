@@ -289,6 +289,29 @@ pub(crate) async fn document_file(
     state: &AppState,
     id: Uuid,
 ) -> Result<(Vec<u8>, String), AppError> {
+    // fatture e note di credito elettroniche: il modello interno, dai dati conservati
+    let electronic = models::FiscalDocument::query()
+        .filter(models::FiscalDocument::id.eq(id))
+        .filter(
+            models::FiscalDocument::kind.eq("invoice")
+                | models::FiscalDocument::series.eq(crate::actions::invoices::CREDIT_NOTE_SERIES),
+        )
+        .first()
+        .await?;
+    if let Some(d) = electronic {
+        let name = format!(
+            "{}-{}-{:04}.pdf",
+            if d.kind == "invoice" {
+                "fattura"
+            } else {
+                "nota-di-credito"
+            },
+            d.year,
+            d.number
+        );
+        let bytes = crate::actions::invoices::render_pdf(state, d.data.unwrap_or_default()).await?;
+        return Ok((bytes, name));
+    }
     // la nota di credito non ha un modello dell'ente: usa quello interno
     // la nota di credito e la ricevuta per erogazione liberale stanno sulla carta intestata
     // SQL: il modello del documento con le scelte predefinite (join e `case`)

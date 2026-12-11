@@ -28,7 +28,7 @@ use crate::http::handlers::{
     export_templates, exports, fake_checkouts, fake_webhooks, family_signups, fiscal_credit_notes,
     fiscal_documents, governance_catalog, governance_warnings, guardianships, handoffs, holidays,
     home, home_layout, import_mappings, imports, inbound_hook_calls, inbound_hooks,
-    installment_plans, insurance_policies, inventory_sessions, invoices,
+    installment_plans, insurance_policies, inventory_sessions, invoice_drafts, invoices,
     issued_document_signatures, issued_documents, lapsing_memberships, legal_entities, lists,
     loan_requests, login_failures, magic_links, me, membership_applications, membership_book,
     membership_categories, membership_fees, membership_periods, membership_ratifications,
@@ -620,6 +620,10 @@ fn routes_4() -> Api {
         .merge(staff_routes())
         .merge(ledger_routes())
         .routes(routes!(invoices::index, invoices::store))
+        .routes(routes!(invoice_drafts::index, invoice_drafts::store))
+        .routes(routes!(invoice_drafts::update, invoice_drafts::destroy))
+        .routes(routes!(invoice_drafts::issue))
+        .routes(routes!(invoice_drafts::pdf))
         .routes(routes!(organization_invoices::index))
         .routes(routes!(estimates::index, estimates::store))
         .routes(routes!(estimates::update))

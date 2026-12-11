@@ -14,18 +14,21 @@
 	import { money } from '#lib/revenue.js';
 	import { searchParties } from '#lib/search.js';
 
-	/** Nuova fattura elettronica o nuovo preventivo, oppure un preventivo aperto da modificare: il
-	 * destinatario si sceglie dall'anagrafica (persona o organizzazione). */
+	/** Nuova fattura elettronica (in bozza) o nuovo preventivo, oppure una bozza o un preventivo
+	 * aperto da modificare: il destinatario si sceglie dall'anagrafica (persona o organizzazione). */
 	let {
 		open = $bindable(false),
 		entities,
 		editing = null,
+		draft = null,
 		kind: initialKind = 'invoice'
 	}: {
 		open?: boolean;
 		entities: { id: string; name: string }[];
 		/** Il preventivo aperto in modifica. */
 		editing?: Schemas['Estimate'] | null;
+		/** La fattura in bozza da modificare. */
+		draft?: Schemas['InvoiceDraft'] | null;
 		kind?: 'invoice' | 'estimate';
 	} = $props();
 
@@ -52,12 +55,12 @@
 	// a ogni apertura il modulo riparte: vuoto, o dal preventivo in modifica
 	$effect(() => {
 		if (!open) return;
-		const e = editing;
-		kind = e ? 'estimate' : initialKind;
+		const e = editing ?? draft;
+		kind = editing ? 'estimate' : draft ? 'invoice' : initialKind;
 		party = e ? { value: e.party_id, label: e.party_name ?? '' } : null;
 		entity = e?.legal_entity_id ?? entities[0]?.id ?? '';
-		validUntil = e?.valid_until ?? '';
-		notes = e?.notes ?? '';
+		validUntil = editing?.valid_until ?? '';
+		notes = editing?.notes ?? '';
 		lines = e
 			? e.lines.map((l) => ({
 					description: l.description,
@@ -82,13 +85,14 @@
 
 	function save() {
 		if (kind === 'invoice')
-			return api('/invoices', {
-				method: 'POST',
+			return api(draft ? `/invoice-drafts/${draft.id}` : '/invoice-drafts', {
+				method: draft ? 'PUT' : 'POST',
 				body: {
 					legal_entity_id: entity,
 					party_id: party?.value ?? null,
-					lines: toLines()
-				} satisfies Schemas['InvoiceInput']
+					lines: toLines(),
+					tax_regime: draft?.tax_regime ?? null
+				} satisfies Schemas['InvoiceDraftInput']
 			});
 		return api(editing ? `/estimates/${editing.id}` : '/estimates', {
 			method: editing ? 'PUT' : 'POST',
@@ -106,12 +110,22 @@
 <FormDialog
 	bind:open
 	wide
-	title={editing ? m.estimate_editing() : kind === 'invoice' ? m.invoice_new() : m.estimate_new()}
-	description={kind === 'invoice' ? m.docs_invoice_hint() : undefined}
-	submitLabel={kind === 'invoice' ? m.invoice_issue() : editing ? m.save() : m.estimate_create()}
+	title={editing
+		? m.estimate_editing()
+		: draft
+			? m.invoice_draft_editing()
+			: kind === 'invoice'
+				? m.invoice_new()
+				: m.estimate_new()}
+	description={kind === 'invoice' ? m.invoice_draft_hint() : undefined}
+	submitLabel={kind === 'invoice'
+		? m.invoice_draft_save()
+		: editing
+			? m.save()
+			: m.estimate_create()}
 	onsubmit={save}
 >
-	{#if !editing}
+	{#if !editing && !draft}
 		<Field.Field>
 			<Field.FieldLabel for="doc-kind">{m.estimate_kind()}</Field.FieldLabel>
 			<Choice

@@ -3562,7 +3562,6 @@
 	"docs_recipient": "Destinatario",
 	"docs_lines": "Righe",
 	"docs_net": "Imponibile {amount}",
-	"docs_invoice_hint": "La fattura si emette subito con il suo numero e non si modifica: per correggerla serve una nota di credito.",
 	"docs_open_pdf": "Apri il PDF",
 	"docs_download_xml": "Scarica l'XML FatturaPA",
 	"docs_not_available": "Non ancora disponibile",
@@ -3890,5 +3889,17 @@
 	"activity_f_pinned": "Fissata in cima",
 	"note_visibility_staff": "Tutti gli operatori",
 	"note_visibility_author": "Solo l'autore",
-	"note_visibility_role": "Un ruolo"
+	"note_visibility_role": "Un ruolo",
+	"invoice_draft": "Bozza",
+	"invoice_draft_editing": "Modifica la bozza",
+	"invoice_draft_hint": "La fattura si salva in bozza, senza numero, e si modifica finché non la emetti. Emessa prende numero e data e non cambia più: le correzioni si fanno con una nota di credito.",
+	"invoice_draft_save": "Salva la bozza",
+	"invoice_draft_edit": "Modifica",
+	"invoice_draft_delete": "Elimina la bozza",
+	"invoice_draft_delete_hint": "La bozza non ha un numero: eliminarla non lascia buchi nella numerazione.",
+	"invoice_draft_unnumbered": "in bozza",
+	"invoice_issue_confirm": "Emettere la fattura a {party}?",
+	"invoice_issue_hint": "Prende il numero successivo e la data di oggi, e da lì non si modifica più: per correggerla serve una nota di credito.",
+	"invoice_issued": "Fattura emessa",
+	"error_invoice_issued": "La fattura è già emessa: si corregge con una nota di credito."
 }

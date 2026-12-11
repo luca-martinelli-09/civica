@@ -12,3 +12,4 @@ migrazioni (anch'esse idempotenti) e le registra.
 |---|---|---|---|---|
 | 1 | `dev-db-party-fields.sql` | 0016_campi_per_entrambe | gruppi di campi validi per persone e organizzazioni | applicato l'11/12/2026 |
 | 2 | `dev-db-party-notes.sql` | 0017_note_del_soggetto | note anche per le organizzazioni (`organization_id`, `party_id`) | da applicare |
+| 3 | `dev-db-invoice-drafts.sql` | 0018_bozze_delle_fatture | fatture in bozza (`invoice_draft`), senza numero fino all'emissione | da applicare |

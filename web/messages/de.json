@@ -3562,7 +3562,6 @@
 	"docs_recipient": "Empfänger",
 	"docs_lines": "Positionen",
 	"docs_net": "Netto {amount}",
-	"docs_invoice_hint": "Die Rechnung wird sofort mit Nummer ausgestellt und ist nicht änderbar: zur Korrektur braucht es eine Gutschrift.",
 	"docs_open_pdf": "PDF öffnen",
 	"docs_download_xml": "FatturaPA-XML herunterladen",
 	"docs_not_available": "Noch nicht verfügbar",
@@ -3890,5 +3889,17 @@
 	"activity_f_pinned": "Angeheftet",
 	"note_visibility_staff": "Alle Mitarbeitenden",
 	"note_visibility_author": "Nur Verfasser",
-	"note_visibility_role": "Eine Rolle"
+	"note_visibility_role": "Eine Rolle",
+	"invoice_draft": "Entwurf",
+	"invoice_draft_editing": "Entwurf bearbeiten",
+	"invoice_draft_hint": "Die Rechnung wird als Entwurf ohne Nummer gespeichert und kann bis zur Ausstellung bearbeitet werden. Ausgestellt erhält sie Nummer und Datum und ändert sich nicht mehr: Korrekturen erfolgen per Gutschrift.",
+	"invoice_draft_save": "Entwurf speichern",
+	"invoice_draft_edit": "Bearbeiten",
+	"invoice_draft_delete": "Entwurf löschen",
+	"invoice_draft_delete_hint": "Der Entwurf hat keine Nummer: Das Löschen hinterlässt keine Lücke in der Nummerierung.",
+	"invoice_draft_unnumbered": "(Entwurf)",
+	"invoice_issue_confirm": "Rechnung an {party} ausstellen?",
+	"invoice_issue_hint": "Sie erhält die nächste Nummer und das heutige Datum und kann danach nicht mehr geändert werden: Zur Korrektur ist eine Gutschrift nötig.",
+	"invoice_issued": "Rechnung ausgestellt",
+	"error_invoice_issued": "Die Rechnung ist bereits ausgestellt: Korrektur per Gutschrift."
 }
