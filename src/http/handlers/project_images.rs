@@ -29,7 +29,6 @@ pub async fn update(
         project.id,
         "avatar",
         &body,
-        None,
         false,
         Some(current.id),
     )

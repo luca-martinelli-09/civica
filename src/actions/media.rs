@@ -99,9 +99,9 @@ impl Collection {
             .find(|c| c.model_type() == m.model_type.name() && c.name() == m.collection)
     }
 
-    /// Il tipo del file, o l'errore della collezione: dai primi byte, non dal nome; il tipo
-    /// dichiarato conta solo per i giustificativi delle spese.
-    pub fn check(self, bytes: &[u8], declared: Option<&str>) -> Result<String, AppError> {
+    /// Il tipo del file, o l'errore della collezione: dai primi byte, non dal nome né dal tipo
+    /// dichiarato.
+    pub fn check(self, bytes: &[u8]) -> Result<String, AppError> {
         match self {
             c if c.image() => match sniff(bytes) {
                 Some(t @ ("image/png" | "image/jpeg" | "image/webp"))
@@ -111,12 +111,6 @@ impl Collection {
                 }
                 _ => Err(AppError::ImageInvalid),
             },
-            Self::ExpenseAttachment => {
-                if bytes.is_empty() {
-                    return Err(crate::actions::ledger::invalid("file vuoto"));
-                }
-                Ok(declared.unwrap_or("application/octet-stream").to_owned())
-            }
             _ => {
                 if bytes.is_empty() || bytes.len() > MAX_BYTES {
                     return Err(invalid("file vuoto o oltre 10 MB"));
@@ -158,11 +152,10 @@ pub async fn add(
     owner: Uuid,
     file_name: &str,
     bytes: &[u8],
-    declared_type: Option<&str>,
     encrypt: bool,
     by: Option<Uuid>,
 ) -> Result<Media, AppError> {
-    let kind = c.check(bytes, declared_type)?;
+    let kind = c.check(bytes)?;
     let name: String = file_name.trim().chars().take(200).collect();
     let name = match (name.is_empty(), c.image()) {
         (false, _) => name,
@@ -411,23 +404,23 @@ mod tests {
     #[test]
     fn le_immagini() {
         let c = Collection::ProjectAvatar;
-        assert_eq!(c.check(PNG, None).unwrap(), "image/png");
+        assert_eq!(c.check(PNG).unwrap(), "image/png");
         for bad in [&[][..], b"<svg xmlns=", b"%PDF-1.7"] {
-            assert!(matches!(c.check(bad, None), Err(AppError::ImageInvalid)));
+            assert!(matches!(c.check(bad), Err(AppError::ImageInvalid)));
         }
         let mut big = PNG.to_vec();
         big.resize(600 * 1024, 0);
-        assert!(matches!(c.check(&big, None), Err(AppError::ImageInvalid)));
+        assert!(matches!(c.check(&big), Err(AppError::ImageInvalid)));
     }
 
     #[test]
     fn i_file() {
-        let c = Collection::AssetFiles;
-        assert_eq!(c.check(b"%PDF-1.7", None).unwrap(), "application/pdf");
-        assert!(matches!(
-            c.check(b"<html>", None),
-            Err(AppError::FileInvalid(_))
-        ));
+        // anche i giustificativi delle spese: il tipo dai byte, mai quello dichiarato
+        for c in [Collection::AssetFiles, Collection::ExpenseAttachment] {
+            assert_eq!(c.check(b"%PDF-1.7").unwrap(), "application/pdf");
+            assert!(matches!(c.check(b"<html>"), Err(AppError::FileInvalid(_))));
+            assert!(c.check(&vec![b'%'; MAX_BYTES + 1]).is_err());
+        }
     }
 
     #[test]

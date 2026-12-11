@@ -31,7 +31,6 @@ pub async fn update(
         organization.id,
         "photo",
         &body,
-        None,
         false,
         Some(current.id),
     )

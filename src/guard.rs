@@ -17,8 +17,11 @@ use crate::error::AppError;
 /// Percorso, richieste ammesse, finestra in secondi.
 const LIMITS: &[(&str, i32, i32)] = &[
     ("/api/platform/signup", 10, 3600),
-    ("/api/public/reservations", 30, 600),
     ("/api/public/bookings", 30, 600),
+    // l'ingresso dei volontari col codice: un passaggio a richiesta, quindi largo; ferma chi prova codici
+    ("/api/public/checkin", 600, 600),
+    ("/api/public/checkin/bookings", 30, 600),
+    ("/api/public/checkin/sync", 60, 600),
     ("/api/public/booking-payments", 30, 600),
     ("/api/public/family-signup", 10, 3600),
     ("/api/auth/password-reset", 10, 600),
@@ -138,5 +141,16 @@ mod tests {
             limit_for(&Method::POST, "/api/hooks/abc/").map(|l| l.0),
             Some("/api/hooks")
         );
+    }
+
+    #[test]
+    fn ogni_limite_e_di_una_rotta_che_c_e() {
+        let api: serde_json::Value =
+            serde_json::from_str(include_str!("../web/src/lib/api/openapi.json")).unwrap();
+        // le rotte OAuth della RFC non sono nel contratto
+        for (path, _, _) in LIMITS.iter().filter(|l| !l.0.starts_with("/api/oauth/")) {
+            let route = path.strip_prefix("/api").unwrap();
+            assert!(api["paths"][route]["post"].is_object(), "{path}");
+        }
     }
 }

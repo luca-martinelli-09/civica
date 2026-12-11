@@ -364,7 +364,6 @@ async fn la_foto_nell_esportazione_e_via_con_l_anonimizzazione(app: laravel::App
             owner,
             "a.png",
             PNG,
-            None,
             false,
             None,
         )
@@ -440,7 +439,6 @@ async fn l_esportazione_regge_a_un_file_mancante(app: laravel::Application) {
             owner,
             "a.png",
             PNG,
-            None,
             false,
             None,
         )

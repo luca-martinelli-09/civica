@@ -78,6 +78,11 @@ pub struct AppState {
     pub pdf_service: Option<Arc<str>>,
 }
 
+/// La `MASTER_KEY` di `.env.example`, pubblica: va bene solo in sviluppo (`SECURE_COOKIES=false`).
+fn is_example_key(key: &str) -> bool {
+    key.trim() == "c29sby1zdmlsdXBwby1tYWktaW4tcHJvZHV6aW9uZSE="
+}
+
 fn env(name: &str) -> Result<String, String> {
     std::env::var(name).map_err(|_| format!("variabile d'ambiente {name} mancante"))
 }
@@ -86,9 +91,15 @@ impl AppState {
     /// Lo stato dalle variabili d'ambiente. Il database è quello di Laravel (`DATABASE_URL`,
     /// `app_user`, RLS attiva); `app_owner` (`OWNER_DATABASE_URL`) è per le migrazioni.
     pub async fn from_env() -> Result<Self, Box<dyn Error + Send + Sync>> {
+        let secure_cookies = env("SECURE_COOKIES").map(|v| v != "false").unwrap_or(true);
+        if secure_cookies && env("MASTER_KEY").is_ok_and(|k| is_example_key(&k)) {
+            return Err("MASTER_KEY è quella di .env.example: fuori dallo sviluppo serve una chiave propria \
+                        (openssl rand -base64 32)"
+                .into());
+        }
         Ok(Self {
             base_domain: env("BASE_DOMAIN")?.into(),
-            secure_cookies: env("SECURE_COOKIES").map(|v| v != "false").unwrap_or(true),
+            secure_cookies,
             master_key: crypto::MasterKey::from_env()?,
             dns: Arc::new(dns::SystemDns::new()?),
             cname_target: env("DOMAIN_CNAME_TARGET").ok().map(Into::into),
@@ -112,5 +123,20 @@ impl<S: Send + Sync> FromRequestParts<S> for State<AppState> {
             .await
             .map_err(|e| AppError::Internal(e.to_string()))?;
         Ok(State(AppState::clone(&state)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn la_chiave_d_esempio_e_quella_di_env_example() {
+        let key = include_str!("../.env.example")
+            .lines()
+            .find_map(|l| l.strip_prefix("MASTER_KEY="))
+            .unwrap();
+        assert!(super::is_example_key(key));
+        assert!(!super::is_example_key(
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ));
     }
 }

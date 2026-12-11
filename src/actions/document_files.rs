@@ -130,7 +130,6 @@ pub(crate) async fn store(
         id,
         name,
         body,
-        None,
         special,
         Some(current.id),
     )

@@ -64,7 +64,7 @@ pub async fn store(
     body: Bytes,
 ) -> laravel::Result<Created<Saved>> {
     // il file si controlla prima dei permessi, come sempre
-    Collection::AssetFiles.check(&body, None)?;
+    Collection::AssetFiles.check(&body)?;
     current.authorize(InventoryPolicy::manage, ()).await?;
     if !models::Asset::query()
         .filter(models::Asset::id.eq(asset))
@@ -78,7 +78,6 @@ pub async fn store(
         asset,
         &q.name,
         &body,
-        None,
         false,
         Some(current.id),
     )

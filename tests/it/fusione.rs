@@ -532,7 +532,6 @@ async fn add_photo(t: uuid::Uuid, p: &str) {
             owner,
             "f.png",
             PNG,
-            None,
             false,
             None,
         )

@@ -29,7 +29,6 @@ pub async fn update(
         person,
         "photo",
         &body,
-        None,
         false,
         Some(current.id),
     )

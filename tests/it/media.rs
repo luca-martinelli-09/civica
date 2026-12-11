@@ -26,26 +26,8 @@ async fn una_foto_per_persona_e_via_con_lei(app: laravel::Application) {
     let tenant = ctx.tenant(&ctx.a).await;
     let replaced = tenancy::run(tenant, async || {
         let p = create!(Person::factory() { first_name: "Ada", last_name: "Neri" }).await?;
-        let first = media::add(
-            Collection::PartyPhoto,
-            p.id,
-            "a.png",
-            PNG,
-            None,
-            false,
-            None,
-        )
-        .await?;
-        let second = media::add(
-            Collection::PartyPhoto,
-            p.id,
-            "b.png",
-            PNG,
-            None,
-            false,
-            None,
-        )
-        .await?;
+        let first = media::add(Collection::PartyPhoto, p.id, "a.png", PNG, false, None).await?;
+        let second = media::add(Collection::PartyPhoto, p.id, "b.png", PNG, false, None).await?;
         assert_eq!(count(p.id).await, 1);
         assert_ne!(first.id, second.id);
         assert_eq!(media::read(&second).await?, PNG);
@@ -78,7 +60,6 @@ async fn una_foto_per_persona_e_via_con_lei(app: laravel::Application) {
             p.id,
             "x.png",
             b"%PDF-1.4",
-            None,
             false,
             None,
         )
@@ -110,9 +91,9 @@ async fn cancellare_a_catena(app: laravel::Application) {
             .bind(project.id).scalar_one().await?;
         let task: Uuid = sql::query("insert into task (project_id, title, status_id) values ($1, 'T', $2) returning id")
             .bind(project.id).bind(status).scalar_one().await?;
-        media::add(Collection::ProjectAvatar, project.id, "p.png", PNG, None, false, None).await?;
-        media::add(Collection::TaskFiles, task, "a.pdf", b"%PDF-1.7", None, false, None).await?;
-        media::add(Collection::TaskFiles, task, "b.pdf", b"%PDF-1.7", None, false, None).await?;
+        media::add(Collection::ProjectAvatar, project.id, "p.png", PNG, false, None).await?;
+        media::add(Collection::TaskFiles, task, "a.pdf", b"%PDF-1.7", false, None).await?;
+        media::add(Collection::TaskFiles, task, "b.pdf", b"%PDF-1.7", false, None).await?;
         assert_eq!(count(task).await, 2);
         sql::query("delete from project where id = $1").bind(project.id).exec().await?;
         assert_eq!(count(project.id).await, 0);
@@ -124,7 +105,7 @@ async fn cancellare_a_catena(app: laravel::Application) {
             .scalar_one().await?;
         let doc: Uuid = sql::query("insert into person_document (person_id, document_type_id) values ($1, $2) returning id")
             .bind(ada.id).bind(kind).scalar_one().await?;
-        let m = media::add(Collection::DocumentFile, doc, "c.pdf", b"%PDF-1.7", None, true, None).await?;
+        let m = media::add(Collection::DocumentFile, doc, "c.pdf", b"%PDF-1.7", true, None).await?;
         assert!(m.encrypted);
         assert_eq!(media::read(&m).await?, b"%PDF-1.7");
         assert_eq!(media::read(&m).await?, b"%PDF-1.7");
@@ -176,16 +157,7 @@ async fn i_file_orfani_vecchi_se_ne_vanno(app: laravel::Application) {
     let tenant = ctx.tenant(&ctx.a).await;
     tenancy::run(tenant, async || {
         let p = create!(Person::factory() { first_name: "Ada", last_name: "Neri" }).await?;
-        let kept = media::add(
-            Collection::PartyPhoto,
-            p.id,
-            "a.png",
-            PNG,
-            None,
-            false,
-            None,
-        )
-        .await?;
+        let kept = media::add(Collection::PartyPhoto, p.id, "a.png", PNG, false, None).await?;
         let orphan = app::files::put(tenant, "foto", b"orfano").await?;
         // appena scritto: resta
         assert_eq!(media::sweep().await?, 0);

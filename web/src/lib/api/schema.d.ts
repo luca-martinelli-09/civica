@@ -2807,7 +2807,7 @@ export interface paths {
         /** Il giustificativo di una spesa. Permesso `ledger.manage`. */
         get: operations["expense_attachments.show"];
         /**
-         * Allega il giustificativo di una spesa (il file nel corpo, il tipo nell'intestazione).
+         * Allega il giustificativo di una spesa (il file nel corpo: PDF, JPEG, PNG, WebP o HEIC, fino a 10 MB).
          *     Permesso `ledger.manage`.
          */
         put: operations["expense_attachments.update"];

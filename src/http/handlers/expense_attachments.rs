@@ -2,7 +2,7 @@
 
 use crate::http::Query;
 use axum::body::Bytes;
-use axum::http::{HeaderMap, header};
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use laravel::http::NoContent;
 use laravel::prelude::{Authorizable as _, Params};
@@ -20,7 +20,7 @@ pub struct AttachmentQuery {
     pub name: String,
 }
 
-/// Allega il giustificativo di una spesa (il file nel corpo, il tipo nell'intestazione).
+/// Allega il giustificativo di una spesa (il file nel corpo: PDF, JPEG, PNG, WebP o HEIC, fino a 10 MB).
 /// Permesso `ledger.manage`.
 #[utoipa::path(put, path = "/expenses/{expense}/attachment", tag = "ledger", params(("expense" = Uuid, Path), AttachmentQuery),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"), security(("session" = [])),
@@ -29,14 +29,9 @@ pub async fn update(
     current: CurrentAccount,
     Params(id): Params<Uuid>,
     Query(q): Query<AttachmentQuery>,
-    headers: HeaderMap,
     body: Bytes,
 ) -> laravel::Result<NoContent> {
-    let kind = headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
-    Collection::ExpenseAttachment.check(&body, kind.as_deref())?;
+    Collection::ExpenseAttachment.check(&body)?;
     current.authorize(LedgerPolicy::manage, ()).await?;
     if !Expense::query().filter(Expense::id.eq(id)).exists().await? {
         return Err(AppError::NotFound.into());
@@ -46,7 +41,6 @@ pub async fn update(
         id,
         &q.name,
         &body,
-        kind.as_deref(),
         false,
         Some(current.id),
     )

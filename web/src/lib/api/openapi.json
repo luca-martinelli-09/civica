@@ -10445,7 +10445,7 @@
         "tags": [
           "ledger"
         ],
-        "summary": "Allega il giustificativo di una spesa (il file nel corpo, il tipo nell'intestazione).\nPermesso `ledger.manage`.",
+        "summary": "Allega il giustificativo di una spesa (il file nel corpo: PDF, JPEG, PNG, WebP o HEIC, fino a 10 MB).\nPermesso `ledger.manage`.",
         "operationId": "expense_attachments.update",
         "parameters": [
           {
