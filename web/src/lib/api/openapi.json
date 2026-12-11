@@ -2673,6 +2673,54 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Scollega una riga dell'estratto conto dal suo movimento (incasso, spesa, movimento a mano o\ngiroconto), che resta com'è: la riga torna da abbinare. Permesso `payment.record`.",
+        "operationId": "bank_transaction_matches.destroy",
+        "parameters": [
+          {
+            "name": "transaction",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "`payment.invalid`: la riga non è abbinata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/bodies": {
@@ -3928,7 +3976,7 @@
         "tags": [
           "ledger"
         ],
-        "summary": "Modifica un movimento a mano; non se la banca lo riconcilia. Permesso `ledger.manage`.",
+        "summary": "Modifica un movimento a mano; la riga della banca che lo riconcilia si scollega. Permesso `ledger.manage`.",
         "operationId": "cash_entries.update",
         "parameters": [
           {
@@ -3986,7 +4034,7 @@
         "tags": [
           "ledger"
         ],
-        "summary": "Toglie un movimento a mano; non se la banca lo riconcilia. Permesso `ledger.manage`.",
+        "summary": "Toglie un movimento a mano, scollegando la riga della banca. Permesso `ledger.manage`.",
         "operationId": "cash_entries.destroy",
         "parameters": [
           {
@@ -4082,7 +4130,7 @@
         "tags": [
           "ledger"
         ],
-        "summary": "Toglie un giroconto; non se la banca lo riconcilia. Si corregge togliendolo e rifacendolo.\nPermesso `ledger.manage`.",
+        "summary": "Toglie un giroconto, scollegando la riga della banca. Si corregge anche con\n`PATCH /movements/cash_transfer/{id}`.\nPermesso `ledger.manage`.",
         "operationId": "cash_transfers.destroy",
         "parameters": [
           {
@@ -8766,7 +8814,7 @@
         "tags": [
           "ledger"
         ],
-        "summary": "Modifica una spesa, coi suoi tag e centro di costo; non se la banca la riconcilia. Permesso\n`ledger.manage`.",
+        "summary": "Modifica una spesa, coi suoi tag e centro di costo; la riga della banca che la riconcilia si scollega. Permesso\n`ledger.manage`.",
         "operationId": "expenses.update",
         "parameters": [
           {
@@ -8824,7 +8872,7 @@
         "tags": [
           "ledger"
         ],
-        "summary": "Toglie una spesa col suo giustificativo; non se la banca la riconcilia. Permesso\n`ledger.manage`.",
+        "summary": "Toglie una spesa col suo giustificativo, scollegando la riga della banca. Permesso\n`ledger.manage`.",
         "operationId": "expenses.destroy",
         "parameters": [
           {
@@ -14736,6 +14784,193 @@
             "description": ""
           },
           "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/movements/impact": {
+      "post": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Prima di correggere o togliere: per ogni movimento la riga della banca che si scollega, le\nricevute che non cambiano, gli addebiti che pagava. Permesso `ledger.manage`.",
+        "operationId": "movement_edits.impact",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MovementImpact"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`ledger.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/movements/{source}/{source_id}": {
+      "delete": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Toglie un movimento, scollegando la riga della banca. Un incasso passa ad annullato senza nota\ndi credito (la ricevuta resta: si storna a parte), coi suoi rimborsi; le rate tornano da pagare.",
+        "operationId": "movement_edits.destroy",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementImpact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`ledger.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Corregge un movimento: i campi dati, gli altri restano. Se cambiano importo, data, conto o\nmetodo, la riga della banca abbinata si scollega (`bank_booked_on` nella risposta); ricevute e\nfatture restano come sono; un incasso che scende riapre le rate e ricalcola i soci.",
+        "operationId": "movement_edits.update",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovementEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementImpact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`ledger.invalid` (con `detail`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "",
             "content": {
               "application/json": {
@@ -35426,6 +35661,26 @@
           }
         }
       },
+      "Classification": {
+        "type": "object",
+        "description": "Classificazione nuova di un movimento: sostituisce tag e centro di costo.",
+        "properties": {
+          "cost_center_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "tag_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "ClassifyInput": {
         "type": "object",
         "required": [
@@ -35446,7 +35701,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Conto su cui è arrivato l'incasso: solo per gli incassi fuori da una chiusura di cassa e non\nriscontrati in banca."
+            "description": "Conto su cui è arrivato l'incasso (solo incassi); la riga della banca abbinata si scollega."
           },
           "clear_cost_center": {
             "type": "boolean"
@@ -39624,6 +39879,20 @@
           }
         }
       },
+      "ImpactInput": {
+        "type": "object",
+        "required": [
+          "movements"
+        ],
+        "properties": {
+          "movements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovementRef"
+            }
+          }
+        }
+      },
       "ImportColumn": {
         "type": "object",
         "required": [
@@ -42537,6 +42806,111 @@
           "transfer": {
             "type": "boolean",
             "description": "Giroconto: fuori dai totali di entrate e uscite."
+          }
+        }
+      },
+      "MovementEdit": {
+        "type": "object",
+        "description": "I campi da cambiare; quelli assenti (o null) restano come sono.",
+        "properties": {
+          "amount_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Importo senza segno, in centesimi: il verso resta quello del movimento."
+          },
+          "cash_account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il conto (incassi, spese, movimenti a mano)."
+          },
+          "classification": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Classification"
+              }
+            ]
+          },
+          "day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nota dell'incasso, motivo del rimborso, descrizione di spese e movimenti a mano."
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Il metodo (incassi e rimborsi)."
+          },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Chi paga (incassi) o il fornitore in anagrafica (spese)."
+          }
+        }
+      },
+      "MovementImpact": {
+        "type": "object",
+        "description": "Cosa tocca correggere o togliere un movimento: lo si mostra prima, e lo si restituisce dopo.",
+        "required": [
+          "source",
+          "source_id",
+          "documents",
+          "charges",
+          "in_closing"
+        ],
+        "properties": {
+          "bank_booked_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Il giorno della riga della banca abbinata: si scollega se cambiano importo, data, conto o\nmetodo, o se il movimento si toglie. Nella risposta di una modifica, la riga scollegata."
+          },
+          "charges": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Addebiti pagati dall'incasso, che tornano da pagare se l'importo scende o l'incasso sparisce."
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ricevute e documenti fiscali dell'incasso (`2026/0012`): non cambiano."
+          },
+          "in_closing": {
+            "type": "boolean",
+            "description": "L'incasso o il rimborso è in una chiusura di cassa, che resta come è stata contata."
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

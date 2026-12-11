@@ -420,8 +420,8 @@ async fn filtro_non_valido_e_un_errore(app: laravel::Application) {
     assert_eq!(r.status, axum::http::StatusCode::OK);
 }
 
-/// Spese, movimenti a mano e giroconti si correggono e si tolgono, ma non quando la banca li ha
-/// riconciliati; un addebito fatto a mano si annulla solo senza incassi sopra. Ogni passo resta
+/// Spese, movimenti a mano e giroconti si correggono e si tolgono, anche quando la banca li ha
+/// riconciliati (la riga si scollega); un addebito fatto a mano si annulla solo senza incassi sopra. Ogni passo resta
 /// nel registro delle modifiche, e l'altro ente non vede nulla.
 #[laravel::test]
 async fn correzioni_della_prima_nota_e_annullo_addebiti(app: laravel::Application) {
@@ -550,7 +550,7 @@ async fn correzioni_della_prima_nota_e_annullo_addebiti(app: laravel::Applicatio
             .is_empty()
     );
 
-    // la banca riconcilia la spesa: non si tocca più
+    // la banca riconcilia la spesa
     let tenant = ctx.tenant(&ctx.a).await;
     app::tenancy::run(tenant, async || {
         use app::sql::Fetch as _;
@@ -567,15 +567,7 @@ async fn correzioni_della_prima_nota_e_annullo_addebiti(app: laravel::Applicatio
     })
     .await
     .unwrap();
-    let r = call(&ctx, &c, "DELETE", &format!("/api/expenses/{spesa}"), None).await;
-    assert_eq!(r.status, 400);
-    assert_eq!(r.body["error"]["code"], "ledger.invalid");
-    assert!(
-        r.body["error"]["detail"]
-            .as_str()
-            .unwrap()
-            .contains("02/03/2026")
-    );
+    // correggerla la scollega dalla riga della banca, che torna da abbinare
     let r = call(
         &ctx,
         &c,
@@ -584,7 +576,18 @@ async fn correzioni_della_prima_nota_e_annullo_addebiti(app: laravel::Applicatio
         Some(expense),
     )
     .await;
-    assert_eq!(r.status, 400);
+    assert_eq!(r.status, 204);
+    let linked: i64 = app::tenancy::run(tenant, async || {
+        use app::sql::Fetch as _;
+        app::sql::query("select count(*) from bank_transaction where expense_id is not null")
+            .scalar_one()
+            .await
+    })
+    .await
+    .unwrap();
+    assert_eq!(linked, 0);
+    let r = call(&ctx, &c, "DELETE", &format!("/api/expenses/{spesa}"), None).await;
+    assert_eq!(r.status, 204);
 
     // un giroconto sbagliato si toglie
     let giro = id(ok(call(

@@ -70,8 +70,7 @@ pub struct ClassifyInput {
     pub cost_center_id: Option<Uuid>,
     #[serde(default)]
     pub clear_cost_center: bool,
-    /// Conto su cui è arrivato l'incasso: solo per gli incassi fuori da una chiusura di cassa e non
-    /// riscontrati in banca.
+    /// Conto su cui è arrivato l'incasso (solo incassi); la riga della banca abbinata si scollega.
     #[serde(default)]
     pub cash_account_id: Option<Uuid>,
 }
@@ -87,36 +86,21 @@ const SOURCES: &[&str] = &[
     "cash_transfer",
 ];
 
-/// Porta un incasso su un conto attivo della sua stessa entità.
+/// Porta un incasso su un conto attivo della sua stessa entità, scollegando la riga della banca.
 async fn assign_account(m: &MovementRef, account: Uuid) -> Result<(), AppError> {
     if m.source != "payment" {
         return Err(invalid("il conto si assegna solo agli incassi"));
     }
-    // SQL: l'incasso e il conto scelto, della stessa entità e attivo
-    let (closed, same): (bool, bool) = crate::sql::query(
-        "select p.cash_closing_id is not null,
-                exists (select 1 from cash_account a where a.id = $2 and a.active
-                        and a.legal_entity_id = p.legal_entity_id)
-         from payment p where p.id = $1",
-    )
-    .bind(m.source_id)
-    .bind(account)
-    .optional()
-    .await?
-    .ok_or(AppError::NotFound)?;
-    if closed {
-        return Err(invalid(
-            "l'incasso è in una chiusura di cassa: il conto non cambia",
-        ));
-    }
-    if !same {
-        return Err(invalid("il conto non è attivo o è di un'altra entità"));
-    }
-    crate::actions::ledger::ensure_unreconciled("payment_id", m.source_id).await?;
-    laravel::db::table("payment")
-        .filter(laravel::db::col("id").eq(m.source_id))
-        .update(laravel::db::values! { cash_account_id: account })
-        .await?;
+    let edit = crate::actions::movement_edits::MovementEdit {
+        day: None,
+        amount_cents: None,
+        cash_account_id: Some(account),
+        method: None,
+        party_id: None,
+        description: None,
+        classification: None,
+    };
+    crate::actions::movement_edits::edit("payment", m.source_id, &edit).await?;
     Ok(())
 }
 

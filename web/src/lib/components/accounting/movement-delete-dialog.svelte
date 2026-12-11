@@ -1,19 +1,12 @@
-<script lang="ts" module>
-	/** Dove si toglie un movimento fatto a mano; gli altri nascono altrove e si correggono lì. */
-	export const removable: Record<string, string> = {
-		expense: '/expenses',
-		cash_entry: '/cash-entries',
-		cash_transfer: '/cash-transfers'
-	};
-</script>
-
 <script lang="ts">
 	import { api, type Schemas } from '#lib/api.js';
 	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
+	import MovementImpact, { impactOf } from './movement-impact.svelte';
 
-	/** Conferma prima di togliere una spesa, un movimento a mano o un giroconto. */
+	/** Conferma prima di togliere un movimento di qualunque origine, con quello che tocca. */
 	let {
 		open = $bindable(false),
 		movement,
@@ -24,9 +17,24 @@
 		ondone?: () => unknown;
 	} = $props();
 
+	let impact = $state<Schemas['MovementImpact'] | null>(null);
+	let done = $state<string | undefined>();
+	$effect(() => {
+		impact = null;
+		done = undefined;
+		if (open && movement)
+			impactOf([movement])
+				.then(([i]) => (impact = i))
+				.catch(() => {});
+	});
+
 	async function remove() {
 		if (!movement) return;
-		await api(`${removable[movement.source]}/${movement.source_id}`, { method: 'DELETE' });
+		const r = await api<Schemas['MovementImpact']>(
+			`/movements/${movement.source}/${movement.source_id}`,
+			{ method: 'DELETE' }
+		);
+		if (r.bank_booked_on) done = m.movement_unlinked({ day: date(r.bank_booked_on) });
 		await ondone?.();
 	}
 </script>
@@ -35,9 +43,16 @@
 	bind:open
 	destructive
 	title={m.ledger_delete_title({
-		what: movement ? `${movement.description} · ${money(movement.amount_cents)}` : ''
+		what: movement
+			? `${movement.counterpart ?? movement.description} · ${money(movement.amount_cents)}`
+			: ''
 	})}
-	description={m.ledger_delete_hint()}
+	description={movement?.source === 'payment'
+		? m.ledger_delete_payment_hint()
+		: m.ledger_delete_hint()}
 	submitLabel={m.ledger_delete()}
+	doneMessage={done}
 	onsubmit={remove}
-/>
+>
+	<MovementImpact {impact} removing />
+</FormDialog>

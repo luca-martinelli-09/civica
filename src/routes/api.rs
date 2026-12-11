@@ -33,20 +33,20 @@ use crate::http::handlers::{
     issued_documents, lapsing_memberships, legal_entities, lists, loan_requests, login_failures,
     magic_links, me, membership_applications, membership_book, membership_categories,
     membership_fees, membership_periods, membership_ratifications, membership_renewals,
-    membership_status_rules, membership_types, memberships, merges, movements, my_locale,
-    national_holidays, network_invitations, network_memberships, networks, not_duplicates, notes,
-    notices, notification_preferences, notifications, oauth, oauth_authorizations, oauth_grants,
-    occurrence_recoveries, occurrences, offer_addons, offer_enrollment_bulk, offer_enrollments,
-    offer_loan_kits, offer_occurrences, offer_options, offer_pass_rules, offer_prices,
-    offer_requirements, offer_rule_previews, offer_schedules, offer_teachers,
-    offer_type_requirements, offer_types, offers, office_role_grants, offices, online_payments,
-    option_lists, organization_charges, organization_estimates, organization_invoices,
-    organization_photos, organization_relations, organizations, parties, party_activity,
-    party_estimates, party_invoices, passkey_logins, passkeys, password_resets, payee_accounts,
-    payment_receipts, payment_refunds, payment_voids, payments, payout_batches, person_access,
-    person_anonymizations, person_cards, person_charges, person_checks, person_conditions,
-    person_consents, person_credit, person_custom_values, person_data_exports, person_documents,
-    person_enrollments, person_expense_claims, person_exports, person_imports,
+    membership_status_rules, membership_types, memberships, merges, movement_edits, movements,
+    my_locale, national_holidays, network_invitations, network_memberships, networks,
+    not_duplicates, notes, notices, notification_preferences, notifications, oauth,
+    oauth_authorizations, oauth_grants, occurrence_recoveries, occurrences, offer_addons,
+    offer_enrollment_bulk, offer_enrollments, offer_loan_kits, offer_occurrences, offer_options,
+    offer_pass_rules, offer_prices, offer_requirements, offer_rule_previews, offer_schedules,
+    offer_teachers, offer_type_requirements, offer_types, offers, office_role_grants, offices,
+    online_payments, option_lists, organization_charges, organization_estimates,
+    organization_invoices, organization_photos, organization_relations, organizations, parties,
+    party_activity, party_estimates, party_invoices, passkey_logins, passkeys, password_resets,
+    payee_accounts, payment_receipts, payment_refunds, payment_voids, payments, payout_batches,
+    person_access, person_anonymizations, person_cards, person_charges, person_checks,
+    person_conditions, person_consents, person_credit, person_custom_values, person_data_exports,
+    person_documents, person_enrollments, person_expense_claims, person_exports, person_imports,
     person_issued_documents, person_labels, person_passes, person_payee_accounts, person_payments,
     person_photos, person_register, person_relations, person_relationships, person_standing_groups,
     person_tax_summary, persons, places, platform_sessions, platform_tenant_accounts,
@@ -172,6 +172,8 @@ fn ledger_routes() -> Api {
         .routes(routes!(tags::index, tags::store))
         .routes(routes!(cost_centers::index, cost_centers::store))
         .routes(routes!(movements::classify))
+        .routes(routes!(movement_edits::impact))
+        .routes(routes!(movement_edits::update, movement_edits::destroy))
         .routes(routes!(practice_types::index))
         .routes(routes!(practices::index, practices::store))
         .routes(routes!(practices::show, practices::update))
@@ -647,7 +649,10 @@ fn routes_4() -> Api {
         .routes(routes!(bank_transactions::import))
         .routes(routes!(bank_transactions::index))
         .routes(routes!(bank_transactions::show))
-        .routes(routes!(bank_transaction_matches::store))
+        .routes(routes!(
+            bank_transaction_matches::store,
+            bank_transaction_matches::destroy
+        ))
         .routes(routes!(bank_transaction_assignments::store))
         .routes(routes!(cash_closings::pending))
         .routes(routes!(cash_closings::store, cash_closings::index))

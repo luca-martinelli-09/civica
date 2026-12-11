@@ -132,6 +132,7 @@ pub mod membership_status_rules;
 pub mod membership_types;
 pub mod memberships;
 pub mod merges;
+pub mod movement_edits;
 pub mod movements;
 pub mod my_locale;
 pub mod national_holidays;

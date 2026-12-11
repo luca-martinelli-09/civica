@@ -10,8 +10,9 @@ use uuid::Uuid;
 use laravel::db::{self, col};
 use laravel::model::create;
 
-use crate::actions::ledger::{classify, ensure_unreconciled, invalid, unclassify};
+use crate::actions::ledger::{classify, invalid, unclassify};
 use crate::actions::media::Collection;
+use crate::actions::movement_edits::{remove, unlink_bank};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, LedgerPolicy};
@@ -66,7 +67,7 @@ pub async fn store(
     Ok(Created(crate::http::handlers::structure::Saved { id }))
 }
 
-/// Modifica una spesa, coi suoi tag e centro di costo; non se la banca la riconcilia. Permesso
+/// Modifica una spesa, coi suoi tag e centro di costo; la riga della banca che la riconcilia si scollega. Permesso
 /// `ledger.manage`.
 #[utoipa::path(put, path = "/expenses/{expense}", tag = "ledger", params(("expense" = Uuid, Path)),
     request_body = ExpenseInput, security(("session" = [])),
@@ -81,7 +82,7 @@ pub async fn update(
         return Err(invalid("importo e descrizione").into());
     }
     current.authorize(LedgerPolicy::manage, ()).await?;
-    ensure_unreconciled("expense_id", id).await?;
+    unlink_bank("expense", id).await?;
     let party = crate::actions::parties::pair(e.party_id).await?;
     let done = db::table("expense")
         .filter(col("id").eq(id))
@@ -103,7 +104,7 @@ pub async fn update(
     Ok(NoContent)
 }
 
-/// Toglie una spesa col suo giustificativo; non se la banca la riconcilia. Permesso
+/// Toglie una spesa col suo giustificativo, scollegando la riga della banca. Permesso
 /// `ledger.manage`.
 #[utoipa::path(delete, path = "/expenses/{expense}", tag = "ledger", params(("expense" = Uuid, Path)),
     security(("session" = [])),
@@ -114,24 +115,7 @@ pub async fn destroy(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     current.authorize(LedgerPolicy::manage, ()).await?;
-    ensure_unreconciled("expense_id", id).await?;
-    unclassify("expense", id).await?;
-    // il file sparisce con la pulizia notturna dei media senza riga
-    db::table("media")
-        .filter(
-            col("model_type").eq(Collection::ExpenseAttachment.model_type())
-                & col("model_id").eq(id),
-        )
-        .delete()
-        .await?;
-    if db::table("expense")
-        .filter(col("id").eq(id))
-        .delete()
-        .await?
-        == 0
-    {
-        return Err(AppError::NotFound.into());
-    }
+    remove("expense", id, current.id).await?;
     Ok(NoContent)
 }
 

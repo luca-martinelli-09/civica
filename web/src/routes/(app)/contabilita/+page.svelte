@@ -22,16 +22,23 @@
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
 	import PaymentMenu from '#lib/components/accounting/payment-menu.svelte';
 	import BulkDialog, { type BulkItem } from '#lib/components/accounting/bulk-dialog.svelte';
-	import { elsewhere, methodLabel, paymentState, sources } from '#lib/movements.js';
+	import {
+		editable,
+		editableFields,
+		elsewhere,
+		methodLabel,
+		paymentState,
+		sources
+	} from '#lib/movements.js';
 	import { downloadCsv, euros } from '#lib/csv.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import ChargeDialog from '#lib/components/accounting/charge-dialog.svelte';
 	import EntryDialog from '#lib/components/accounting/entry-dialog.svelte';
-	import MovementDeleteDialog, {
-		removable
-	} from '#lib/components/accounting/movement-delete-dialog.svelte';
+	import MovementDeleteDialog from '#lib/components/accounting/movement-delete-dialog.svelte';
+	import MovementEditDialog from '#lib/components/accounting/movement-edit-dialog.svelte';
+	import { impactOf } from '#lib/components/accounting/movement-impact.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
@@ -248,6 +255,8 @@
 		action: string;
 		destructive?: boolean;
 		reason?: boolean;
+		notes?: string[];
+		input?: 'method' | 'day';
 		items: BulkItem[];
 		run: (key: string, reason: string) => Promise<unknown>;
 	};
@@ -258,31 +267,94 @@
 	const asPayment = (mv: Schemas['Movement']) =>
 		mv.source === 'payment' ? paymentOf.get(mv.source_id) : undefined;
 	let bulkAccount = $state('');
-	function bulkAssign() {
+	let bulkMethod = $state('');
+	let bulkDay = $state('');
+	// un giroconto ha due righe: una sola voce per movimento
+	const chosenOnce = $derived([...new Map(chosen.map((mv) => [key(mv), mv])).values()]);
+	const staffOnly = (mv: Schemas['Movement']) => elsewhere[mv.source]?.() ?? m.bulk_not_removable();
+	/** Correzione in blocco: prima cosa tocca (banca, documenti, addebiti), poi riga per riga. */
+	async function bulkEdit(
+		b: Omit<Bulk, 'items' | 'run' | 'notes'>,
+		skip: (mv: Schemas['Movement']) => string | undefined,
+		body: () => Schemas['MovementEdit'] | null,
+		removing = false
+	) {
+		const items = chosenOnce.map((mv) => ({
+			key: key(mv),
+			label: label(mv),
+			skip: editable.has(mv.source) ? skip(mv) : staffOnly(mv)
+		}));
+		const todo = chosenOnce.filter((mv, i) => !items[i].skip);
+		let notes: string[];
+		try {
+			const impacts = todo.length ? await impactOf(todo) : [];
+			const bank = impacts.filter((i) => i.bank_booked_on).length;
+			const docs = impacts.filter((i) => i.documents.length).length;
+			const charges = impacts.filter((i) => i.charges > 0).length;
+			notes = [
+				...(bank ? [m.bulk_impact_bank({ count: bank })] : []),
+				...(docs ? [m.bulk_impact_documents({ count: docs })] : []),
+				...(removing && charges ? [m.bulk_impact_charges({ count: charges })] : [])
+			];
+		} catch (e) {
+			failed(e);
+			return;
+		}
 		startBulk({
-			title: m.bulk_account_title({
-				name: active.find((a) => a.id === bulkAccount)?.name ?? ''
-			}),
-			action: m.ledger_set_account(),
-			items: chosen.map((mv) => ({
-				key: mv.source_id,
-				label: label(mv),
-				skip: mv.source !== 'payment' ? notPayment : undefined
-			})),
-			run: (id) =>
-				api('/movements/classify', {
-					method: 'POST',
-					body: {
-						movements: [{ source: 'payment', source_id: id }],
-						add_tag_ids: [],
-						remove_tag_ids: [],
-						cost_center_id: null,
-						clear_cost_center: false,
-						cash_account_id: bulkAccount
-					} satisfies Schemas['ClassifyInput']
-				})
+			...b,
+			notes,
+			items,
+			run: async (k) => {
+				const [source, id] = k.split(':');
+				const r = await api<Schemas['MovementImpact']>(`/movements/${source}/${id}`, {
+					method: removing ? 'DELETE' : 'PATCH',
+					...(removing ? {} : { body: body() })
+				});
+				return r.bank_booked_on
+					? m.movement_unlinked_short({ day: date(r.bank_booked_on) })
+					: undefined;
+			}
 		});
 	}
+	const bulkAssign = () =>
+		bulkEdit(
+			{
+				title: m.bulk_account_title({
+					name: active.find((a) => a.id === bulkAccount)?.name ?? ''
+				}),
+				action: m.ledger_set_account()
+			},
+			(mv) =>
+				mv.cash_account_id === bulkAccount
+					? m.bulk_same_value()
+					: editableFields[mv.source].account
+						? undefined
+						: m.bulk_no_account(),
+			() => ({ cash_account_id: bulkAccount })
+		);
+	const bulkMethodChange = () => (
+		(bulkMethod = chosen.flatMap((mv) => editableFields[mv.source]?.methods ?? [])[0] ?? ''),
+		bulkEdit(
+			{ title: m.bulk_method_title(), action: m.bulk_method_action(), input: 'method' },
+			(mv) => (editableFields[mv.source].methods.length ? undefined : m.bulk_no_method()),
+			() => ({ method: bulkMethod })
+		)
+	);
+	const bulkDayChange = () => (
+		(bulkDay = new Date().toISOString().slice(0, 10)),
+		bulkEdit(
+			{ title: m.bulk_day_title(), action: m.bulk_day_action(), input: 'day' },
+			(mv) => (editableFields[mv.source].day ? undefined : m.bulk_fee_day()),
+			() => ({ day: bulkDay })
+		)
+	);
+	const bulkDelete = () =>
+		bulkEdit(
+			{ title: m.bulk_delete_title(), action: m.ledger_delete(), destructive: true },
+			() => undefined,
+			() => null,
+			true
+		);
 	function bulkVoid() {
 		startBulk({
 			title: m.bulk_void_title(),
@@ -329,22 +401,6 @@
 					method: 'POST',
 					body: { reason, amount_cents: null } satisfies Schemas['CreditNoteInput']
 				})
-		});
-	}
-	function bulkDelete() {
-		startBulk({
-			title: m.bulk_delete_title(),
-			action: m.ledger_delete(),
-			destructive: true,
-			items: [...new Map(chosen.map((mv) => [key(mv), mv])).values()].map((mv) => ({
-				key: key(mv),
-				label: label(mv),
-				skip: removable[mv.source] ? undefined : m.bulk_not_removable()
-			})),
-			run: (k) => {
-				const [source, id] = k.split(':');
-				return api(`${removable[source]}/${id}`, { method: 'DELETE' });
-			}
 		});
 	}
 	function exportSelection() {
@@ -401,6 +457,16 @@
 		entryOpen = true;
 	}
 	let chargeOpen = $state(false);
+	let editing = $state<Schemas['Movement'] | null>(null);
+	let editOpen = $state(false);
+	function startEdit(mv: Schemas['Movement']) {
+		if (mv.source === 'expense')
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- pagina da resolve() più il parametro
+			return goto(`${resolve('/(app)/contabilita/spesa')}?modifica=${mv.source_id}`);
+		if (mv.source === 'cash_entry') return startEntry(mv);
+		editing = mv;
+		editOpen = true;
+	}
 	let removing = $state<Schemas['Movement'] | null>(null);
 	let removeOpen = $state(false);
 	const detail = (mv: Schemas['Movement']) =>
@@ -518,11 +584,26 @@
 	{/if}
 {/snippet}
 
+{#snippet fixItems(mv: Schemas['Movement'])}
+	{#if editable.has(mv.source)}
+		<DropdownMenu.Item onSelect={() => startEdit(mv)}>{m.ledger_edit()}</DropdownMenu.Item>
+		<DropdownMenu.Item variant="destructive" onSelect={() => ((removing = mv), (removeOpen = true))}
+			>{m.ledger_delete()}</DropdownMenu.Item
+		>
+	{:else if elsewhere[mv.source]}
+		<DropdownMenu.Item disabled>
+			<span class="text-xs whitespace-normal">{elsewhere[mv.source]()}</span>
+		</DropdownMenu.Item>
+	{/if}
+{/snippet}
+
 {#snippet rowMenu(row: MoneyRow<Schemas['Movement']>)}
 	{@const mv = row.item}
 	{@const p = asPayment(mv)}
 	{#if p && actions}
-		<PaymentMenu payment={p} {actions} label={row.title}>{@render openItems(mv)}</PaymentMenu>
+		<PaymentMenu payment={p} {actions} label={row.title}
+			>{@render openItems(mv)}{@render fixItems(mv)}</PaymentMenu
+		>
 	{:else}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
@@ -539,18 +620,6 @@
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end">
 				{@render openItems(mv)}
-				{#if mv.source === 'expense'}
-					<DropdownMenu.Item>
-						{#snippet child({ props })}
-							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- pagina da resolve() più il parametro -->
-							<a {...props} href={`${resolve('/(app)/contabilita/spesa')}?modifica=${mv.source_id}`}
-								>{m.ledger_edit()}</a
-							>
-						{/snippet}
-					</DropdownMenu.Item>
-				{:else if mv.source === 'cash_entry'}
-					<DropdownMenu.Item onSelect={() => startEntry(mv)}>{m.ledger_edit()}</DropdownMenu.Item>
-				{/if}
 				{#if attached.has(mv.source_id)}
 					<DropdownMenu.Item>
 						{#snippet child({ props })}
@@ -561,19 +630,8 @@
 						{/snippet}
 					</DropdownMenu.Item>
 				{/if}
-				{#if removable[mv.source]}
-					<DropdownMenu.Separator />
-					<DropdownMenu.Item
-						variant="destructive"
-						onSelect={() => ((removing = mv), (removeOpen = true))}
-						>{m.ledger_delete()}</DropdownMenu.Item
-					>
-				{:else if elsewhere[mv.source]}
-					<DropdownMenu.Separator />
-					<DropdownMenu.Item disabled>
-						<span class="text-xs whitespace-normal">{elsewhere[mv.source]()}</span>
-					</DropdownMenu.Item>
-				{/if}
+				<DropdownMenu.Separator />
+				{@render fixItems(mv)}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	{/if}
@@ -668,7 +726,7 @@
 					{m.ledger_set_center()}
 				</Button>
 			{/if}
-			{#if chosenPayments.length && active.length}
+			{#if chosen.some((mv) => editableFields[mv.source]?.account) && active.length}
 				<Choice
 					class="w-fit"
 					aria-label={m.ledger_account()}
@@ -705,6 +763,14 @@
 						onSelect={() => classify({ remove_tag_ids: [bulkTag] })}
 						>{m.ledger_remove_tag()}</DropdownMenu.Item
 					>
+					<DropdownMenu.Item
+						disabled={!chosen.some((mv) => editableFields[mv.source]?.methods.length)}
+						onSelect={bulkMethodChange}>{m.bulk_method_action()}…</DropdownMenu.Item
+					>
+					<DropdownMenu.Item
+						disabled={!chosen.some((mv) => editableFields[mv.source]?.day)}
+						onSelect={bulkDayChange}>{m.bulk_day_action()}…</DropdownMenu.Item
+					>
 					<DropdownMenu.Separator />
 					<DropdownMenu.Item
 						variant="destructive"
@@ -718,7 +784,7 @@
 					>
 					<DropdownMenu.Item
 						variant="destructive"
-						disabled={!chosen.some((mv) => removable[mv.source])}
+						disabled={!chosen.some((mv) => editable.has(mv.source))}
 						onSelect={bulkDelete}>{m.ledger_delete()}</DropdownMenu.Item
 					>
 				</DropdownMenu.Content>
@@ -775,6 +841,7 @@
 <EntryDialog bind:open={entryOpen} accounts={active} editing={entryEditing} />
 <ChargeDialog bind:open={chargeOpen} />
 <MovementDeleteDialog bind:open={removeOpen} movement={removing} />
+<MovementEditDialog bind:open={editOpen} movement={editing} accounts={active} />
 <PaymentActions bind:this={actions} />
 {#if bulk}
 	<BulkDialog
@@ -783,10 +850,32 @@
 		actionLabel={bulk.action}
 		destructive={bulk.destructive}
 		reason={bulk.reason}
+		notes={bulk.notes}
 		items={bulk.items}
 		run={bulk.run}
 		ondone={() => (selected = [])}
-	/>
+	>
+		{#snippet input()}
+			{#if bulk?.input === 'method'}
+				{@const methods = [
+					...new Set(chosen.flatMap((mv) => editableFields[mv.source]?.methods ?? []))
+				]}
+				<Field.Field>
+					<Field.FieldLabel for="bulk-method">{m.ledger_method()}</Field.FieldLabel>
+					<Choice
+						id="bulk-method"
+						items={methods.map((c) => ({ value: c, label: methodLabel(c) }))}
+						bind:value={bulkMethod}
+					/>
+				</Field.Field>
+			{:else if bulk?.input === 'day'}
+				<Field.Field>
+					<Field.FieldLabel for="bulk-day">{m.ledger_date()}</Field.FieldLabel>
+					<DatePicker id="bulk-day" required bind:value={bulkDay} />
+				</Field.Field>
+			{/if}
+		{/snippet}
+	</BulkDialog>
 {/if}
 
 <FormDialog bind:open={tagOpen} title={m.ledger_new_tag()} onsubmit={saveTag}>

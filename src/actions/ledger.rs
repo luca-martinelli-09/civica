@@ -312,25 +312,6 @@ pub(crate) async fn classify(
     Ok(())
 }
 
-/// Un movimento a mano (`expense_id`, `cash_entry_id`, `cash_transfer_id`) si cambia o si toglie
-/// solo se nessun movimento della banca lo riconcilia: l'estratto conto resterebbe senza riscontro.
-pub(crate) async fn ensure_unreconciled(column: &'static str, id: Uuid) -> Result<(), AppError> {
-    // SQL: colonna scelta dal chiamante fra le tre di bank_transaction
-    let hit: Option<(NaiveDate,)> = crate::sql::query_built(&format!(
-        "select booked_on from bank_transaction where {column} = $1 order by booked_on limit 1"
-    ))
-    .bind(id)
-    .optional()
-    .await?;
-    match hit {
-        Some((day,)) => Err(invalid(format!(
-            "riconciliato col movimento della banca del {}: non si modifica né si toglie",
-            day.format("%d/%m/%Y")
-        ))),
-        None => Ok(()),
-    }
-}
-
 /// Toglie tag e centro di costo di un movimento, prima di riclassificarlo o di toglierlo.
 pub(crate) async fn unclassify(source: &str, id: Uuid) -> laravel::Result<()> {
     for table in ["cost_center_link", "tag_link"] {

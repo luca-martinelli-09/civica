@@ -47,6 +47,7 @@ mod lingue;
 mod mcp;
 mod media;
 mod modelli;
+mod movimenti;
 mod notifiche;
 mod offerte;
 mod organi;

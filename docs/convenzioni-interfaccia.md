@@ -59,6 +59,9 @@ della piattaforma, che hanno un'impaginazione propria.
 | Azioni distruttive o che chiudono qualcosa | Sempre una conferma: `RowMenu` con `remove`, `ConfirmDialog` o `FormDialog destructive`. Vale anche per terminare una relazione, revocare un ruolo, togliere una foto. Mai `confirm()` del browser. |
 | Esito | Toast di `FormDialog`/`FormPage`. Un'azione a un clic il cui effetto si vede subito (un interruttore) non dà toast; le altre sì (`toast()` da `lib/toast.svelte.ts`). |
 | Errori dell'API | `ErrorAlert` con il messaggio tradotto (`ApiError.message`), vicino a ciò che è fallito; nei moduli `formError` e gli errori sotto il campo (`lib/field-errors.ts`). Mai un `catch` che svuota lo stato in silenzio: un 403 atteso si distingue e si dice. Il toast non porta errori. |
+| Avvisi che non bloccano | Correggere o togliere qualcosa che ha conseguenze altrove non si rifiuta: la conferma le dice prima (`MovementImpact` per i movimenti) e l'esito le ripete. Un documento fiscale emesso (ricevuta, fattura) non cambia mai con il movimento: l'avviso dice che si riemette o si storna a parte. Si blocca solo ciò che romperebbe i conti (un rimborso più alto dell'incasso). |
+| Collegamenti che si sciolgono da soli | Un movimento abbinato a una riga della banca che cambia importo, data, conto o metodo, o che si toglie, si scollega da sé: la conferma lo annuncia, il toast (o la nota della riga nelle azioni in blocco) dice da quale riga, e la riga torna da abbinare. Per scollegare a mano c'è «Scollega» nel ⋯ della riga abbinata e sulla sua pagina in Banca. |
+| Azioni in blocco | `BulkDialog`: prima il riepilogo (quante righe, quante saltate e perché, e con `notes` cosa succederà: abbinati che si scollegano, documenti che restano, addebiti che tornano da pagare), poi il valore da dare (`input`), poi l'esito riga per riga. |
 | Attesa | Il pulsante che aspetta mostra lo `Spinner` e si disabilita; una card che carica dal browser mostra `Skeleton`. |
 
 ## Formati

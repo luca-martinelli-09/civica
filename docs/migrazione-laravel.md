@@ -970,3 +970,22 @@ Progetto in `docs/superpowers/specs/2026-12-10-anagrafica-unica-design.md`, sche
   servono.
 - **Dati d'esempio**: i codici fiscali degli enti d'esempio hanno ora la cifra di controllo
   giusta (prima il salvataggio dell'ente dava `legal_entity.tax_code_invalid`).
+
+## Contabilità: bozze, TD04, invio per email, movimenti liberi
+
+- **Bozze delle fatture** (migrazione 0018, `invoice_draft`): numero e data solo all'emissione,
+  che tiene lo stesso id; `fiscal_document` resta immutabile.
+- **Nota di credito TD04** collegata alla fattura elettronica (sezionale `fe`, numero `NC…`), per
+  tutto, un importo o alcune righe.
+- **Invio del PDF per email** (migrazione 0019, `document_email`) di fatture, note di credito e
+  preventivi, dalla coda dei messaggi; il testo lo scrive chi invia (`document-email` non è fra i
+  modelli che l'ente personalizza).
+- **Movimenti liberi** (`actions::movement_edits`, `PATCH`/`DELETE /movements/{source}/{id}`,
+  `POST /movements/impact`, `DELETE /bank/transactions/{id}/match`): incassi (anche di quote e
+  iscrizioni), commissioni, rimborsi, spese, movimenti a mano e giroconti si correggono e si
+  tolgono. Niente più `ensure_unreconciled`: la riga della banca si scollega da sé; ricevute e
+  fatture non cambiano (l'avviso lo dice); l'incasso tolto passa ad annullato senza nota di
+  credito, coi suoi rimborsi; se scende o sparisce, le ripartizioni si riducono dalle rate più
+  lontane, le quote non più pagate tolgono il periodo nato dal pagamento e il socio si ricalcola.
+  Restano fuori compensi e rimborsi spese (da Collaboratori) e le prenotazioni già confermate da un
+  incasso tolto (non tornano «trattenute»).

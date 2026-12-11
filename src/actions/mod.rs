@@ -39,6 +39,7 @@ pub mod lists;
 pub mod loans;
 pub mod media;
 pub mod memberships;
+pub mod movement_edits;
 pub mod notifications;
 pub mod oauth;
 pub mod offer_types;

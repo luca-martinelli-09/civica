@@ -11,6 +11,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import MovementImpact from '#lib/components/accounting/movement-impact.svelte';
 	import type { PageProps } from './$types';
 
 	/** Spesa con giustificativo, su una pagina sua. */
@@ -107,6 +108,7 @@
 	cancelHref={back}
 	onsubmit={saveExpense}
 >
+	{#if data.impact}<MovementImpact impact={data.impact} />{/if}
 	<FormSection title={m.ledger_section_expense()}>
 		<Field.Field class="md:col-span-2">
 			<Field.FieldLabel for="ex-desc">{m.ledger_description_label()}</Field.FieldLabel>

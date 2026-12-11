@@ -15,7 +15,8 @@ const methods: Record<string, () => string> = {
 	voucher: m.payment_method_voucher,
 	card: m.payment_method_card,
 	sepa_debit: m.payment_method_sepa,
-	other: m.payment_method_other
+	other: m.payment_method_other,
+	provider: m.refund_method_provider
 };
 export const methodLabel = (code: string | null | undefined) =>
 	code ? (methods[code]?.() ?? code) : '';
@@ -45,11 +46,43 @@ export function paymentState(p: Schemas['PersonPayment']): State {
 	return { label: m.pay_status_received(), variant: 'secondary' };
 }
 
-/** Dove si corregge un movimento che non nasce in prima nota. */
+/** Dove si corregge un movimento che non si corregge dalla prima nota. */
 export const elsewhere: Record<string, () => string> = {
-	payment_fee: m.ledger_fix_payment,
-	refund: m.ledger_fix_payment,
 	compensation: m.ledger_fix_staff,
-	expense_claim: m.ledger_fix_staff,
-	cash_transfer: m.ledger_fix_transfer
+	expense_claim: m.ledger_fix_staff
+};
+
+/** Le origini che si correggono e si tolgono dalla prima nota. */
+export const editable = new Set([
+	'payment',
+	'payment_fee',
+	'refund',
+	'expense',
+	'cash_entry',
+	'cash_transfer'
+]);
+
+/** I campi che ogni origine lascia cambiare. */
+export const editableFields: Record<
+	string,
+	{ day: boolean; account: boolean; methods: string[]; party: boolean; description: boolean }
+> = {
+	payment: {
+		day: true,
+		account: true,
+		methods: ['cash', 'bank_transfer', 'pos', 'check', 'card', 'sepa_debit', 'voucher', 'other'],
+		party: true,
+		description: true
+	},
+	payment_fee: { day: false, account: false, methods: [], party: false, description: false },
+	refund: {
+		day: true,
+		account: false,
+		methods: ['bank_transfer', 'cash', 'provider'],
+		party: false,
+		description: true
+	},
+	expense: { day: true, account: true, methods: [], party: true, description: true },
+	cash_entry: { day: true, account: true, methods: [], party: false, description: true },
+	cash_transfer: { day: true, account: false, methods: [], party: false, description: true }
 };

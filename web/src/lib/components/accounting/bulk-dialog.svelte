@@ -14,6 +14,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { Snippet } from 'svelte';
 
 	/**
 	 * Un'azione su più righe: prima il riepilogo (quante si fanno, quante si saltano e perché),
@@ -26,6 +27,8 @@
 		destructive = false,
 		items,
 		reason = false,
+		notes = [],
+		input,
 		run,
 		ondone
 	}: {
@@ -36,6 +39,11 @@
 		items: BulkItem[];
 		/** Chiede un motivo, passato a ogni chiamata. */
 		reason?: boolean;
+		/** Cosa succederà, in righe (abbinati in banca che si scollegano, documenti che restano…). */
+		notes?: string[];
+		/** Il valore da dare a tutte le righe (un conto, una data…), chiesto prima di partire. */
+		input?: Snippet;
+		/** Una riga; se restituisce un testo, è la nota del suo esito. */
 		run: (key: string, reason: string) => Promise<unknown>;
 		ondone?: () => void;
 	} = $props();
@@ -63,8 +71,12 @@
 		phase = 'running';
 		for (const item of todo) {
 			try {
-				await run(item.key, why);
-				outcomes.push({ label: item.label, ok: true });
+				const note = await run(item.key, why);
+				outcomes.push({
+					label: item.label,
+					ok: true,
+					message: typeof note === 'string' ? note : undefined
+				});
 			} catch (e) {
 				outcomes.push({ label: item.label, ok: false, message: message(e) });
 			}
@@ -92,6 +104,12 @@
 			</Dialog.Header>
 
 			{#if phase === 'confirm'}
+				{#if notes.length && todo.length}
+					<ul class="flex list-disc flex-col gap-1 pl-5 text-sm">
+						{#each notes as note (note)}<li>{note}</li>{/each}
+					</ul>
+				{/if}
+				{#if input && todo.length}{@render input()}{/if}
 				{#if skipped.length}
 					<div class="flex flex-col gap-1 text-sm">
 						<p class="font-medium">{m.bulk_skipped()}</p>

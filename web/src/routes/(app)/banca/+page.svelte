@@ -26,6 +26,7 @@
 	let { data }: PageProps = $props();
 
 	const open = $derived(data.transactions.filter((t) => !t.assigned));
+	let unmatching = $state<Schemas['BankTransaction'] | null>(null);
 	// con più entità il nome del conto dice anche di chi è
 	const bankLabel = (a: Schemas['BankAccount']) =>
 		data.entities.length > 1
@@ -156,7 +157,18 @@
 	{/if}
 {/snippet}
 {#snippet rowMenu(t: Schemas['BankTransaction'])}
-	{#if !t.assigned}
+	{#if t.assigned}
+		<RowMenu
+			name={t.description}
+			actions={[
+				{
+					label: m.bank_open_row(),
+					href: `${resolve('/(app)/banca/[id]', { id: t.id })}?conto=${data.account?.id}`
+				},
+				{ label: m.bank_unmatch(), onselect: () => (unmatching = t) }
+			]}
+		/>
+	{:else}
 		<RowMenu
 			name={t.description}
 			actions={[
@@ -239,3 +251,12 @@
 		</Field.Field>
 	</Field.FieldGroup>
 </FormDialog>
+
+<FormDialog
+	bind:open={() => !!unmatching, (v) => !v && (unmatching = null)}
+	destructive
+	title={m.bank_unmatch_title()}
+	description={m.bank_unmatch_hint()}
+	submitLabel={m.bank_unmatch()}
+	onsubmit={() => api(`/bank/transactions/${unmatching?.id}/match`, { method: 'DELETE' })}
+/>

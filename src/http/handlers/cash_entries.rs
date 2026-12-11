@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 use laravel::model::create;
 
-use crate::actions::ledger::{classify, ensure_unreconciled, invalid, unclassify};
+use crate::actions::ledger::{classify, invalid, unclassify};
+use crate::actions::movement_edits::{remove, unlink_bank};
 use crate::auth::CurrentAccount;
 use crate::error::{AppError, ErrorBody};
 use crate::models::{self, LedgerPolicy};
@@ -52,7 +53,7 @@ pub async fn store(
     Ok(Created(crate::http::handlers::structure::Saved { id }))
 }
 
-/// Modifica un movimento a mano; non se la banca lo riconcilia. Permesso `ledger.manage`.
+/// Modifica un movimento a mano; la riga della banca che lo riconcilia si scollega. Permesso `ledger.manage`.
 #[utoipa::path(put, path = "/cash-entries/{cash_entry}", tag = "ledger", params(("cash_entry" = Uuid, Path)),
     request_body = CashEntryInput, security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`ledger.invalid` (con `detail`)"),
@@ -66,7 +67,7 @@ pub async fn update(
         return Err(invalid("importo e descrizione").into());
     }
     current.authorize(LedgerPolicy::manage, ()).await?;
-    ensure_unreconciled("cash_entry_id", id).await?;
+    unlink_bank("cash_entry", id).await?;
     let done = db::table("cash_entry")
         .filter(col("id").eq(id))
         .update(laravel::db::values! {
@@ -84,7 +85,7 @@ pub async fn update(
     Ok(NoContent)
 }
 
-/// Toglie un movimento a mano; non se la banca lo riconcilia. Permesso `ledger.manage`.
+/// Toglie un movimento a mano, scollegando la riga della banca. Permesso `ledger.manage`.
 #[utoipa::path(delete, path = "/cash-entries/{cash_entry}", tag = "ledger", params(("cash_entry" = Uuid, Path)),
     security(("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "`ledger.invalid` (con `detail`)"),
@@ -94,15 +95,6 @@ pub async fn destroy(
     Params(id): Params<Uuid>,
 ) -> laravel::Result<NoContent> {
     current.authorize(LedgerPolicy::manage, ()).await?;
-    ensure_unreconciled("cash_entry_id", id).await?;
-    unclassify("cash_entry", id).await?;
-    if db::table("cash_entry")
-        .filter(col("id").eq(id))
-        .delete()
-        .await?
-        == 0
-    {
-        return Err(AppError::NotFound.into());
-    }
+    remove("cash_entry", id, current.id).await?;
     Ok(NoContent)
 }

@@ -889,7 +889,11 @@ export interface paths {
          *     Permesso `payment.record`.
          */
         post: operations["bank_transaction_matches.store"];
-        delete?: never;
+        /**
+         * Scollega una riga dell'estratto conto dal suo movimento (incasso, spesa, movimento a mano o
+         *     giroconto), che resta com'è: la riga torna da abbinare. Permesso `payment.record`.
+         */
+        delete: operations["bank_transaction_matches.destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1251,10 +1255,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Modifica un movimento a mano; non se la banca lo riconcilia. Permesso `ledger.manage`. */
+        /** Modifica un movimento a mano; la riga della banca che lo riconcilia si scollega. Permesso `ledger.manage`. */
         put: operations["cash_entries.update"];
         post?: never;
-        /** Toglie un movimento a mano; non se la banca lo riconcilia. Permesso `ledger.manage`. */
+        /** Toglie un movimento a mano, scollegando la riga della banca. Permesso `ledger.manage`. */
         delete: operations["cash_entries.destroy"];
         options?: never;
         head?: never;
@@ -1289,7 +1293,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Toglie un giroconto; non se la banca lo riconcilia. Si corregge togliendolo e rifacendolo.
+         * Toglie un giroconto, scollegando la riga della banca. Si corregge anche con
+         *     `PATCH /movements/cash_transfer/{id}`.
          *     Permesso `ledger.manage`.
          */
         delete: operations["cash_transfers.destroy"];
@@ -2660,13 +2665,13 @@ export interface paths {
         };
         get?: never;
         /**
-         * Modifica una spesa, coi suoi tag e centro di costo; non se la banca la riconcilia. Permesso
+         * Modifica una spesa, coi suoi tag e centro di costo; la riga della banca che la riconcilia si scollega. Permesso
          *     `ledger.manage`.
          */
         put: operations["expenses.update"];
         post?: never;
         /**
-         * Toglie una spesa col suo giustificativo; non se la banca la riconcilia. Permesso
+         * Toglie una spesa col suo giustificativo, scollegando la riga della banca. Permesso
          *     `ledger.manage`.
          */
         delete: operations["expenses.destroy"];
@@ -4335,6 +4340,51 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/movements/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prima di correggere o togliere: per ogni movimento la riga della banca che si scollega, le
+         *     ricevute che non cambiano, gli addebiti che pagava. Permesso `ledger.manage`.
+         */
+        post: operations["movement_edits.impact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/movements/{source}/{source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Toglie un movimento, scollegando la riga della banca. Un incasso passa ad annullato senza nota
+         *     di credito (la ricevuta resta: si storna a parte), coi suoi rimborsi; le rate tornano da pagare.
+         */
+        delete: operations["movement_edits.destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * Corregge un movimento: i campi dati, gli altri restano. Se cambiano importo, data, conto o
+         *     metodo, la riga della banca abbinata si scollega (`bank_booked_on` nella risposta); ricevute e
+         *     fatture restano come sono; un incasso che scende riapre le rate e ricalcola i soci.
+         */
+        patch: operations["movement_edits.update"];
         trace?: never;
     };
     "/network": {
@@ -10627,13 +10677,18 @@ export interface components {
             /** Format: uuid */
             legal_entity_id: string;
         };
+        /** @description Classificazione nuova di un movimento: sostituisce tag e centro di costo. */
+        Classification: {
+            /** Format: uuid */
+            cost_center_id?: string | null;
+            tag_ids?: string[];
+        };
         ClassifyInput: {
             /** @description Tag da aggiungere. */
             add_tag_ids?: string[];
             /**
              * Format: uuid
-             * @description Conto su cui è arrivato l'incasso: solo per gli incassi fuori da una chiusura di cassa e non
-             *     riscontrati in banca.
+             * @description Conto su cui è arrivato l'incasso (solo incassi); la riga della banca abbinata si scollega.
              */
             cash_account_id?: string | null;
             clear_cost_center?: boolean;
@@ -12030,6 +12085,9 @@ export interface components {
             /** @description I widget nell'ordine scelto; quelli assenti sono nascosti. Null torna al predefinito. */
             widgets?: string[] | null;
         };
+        ImpactInput: {
+            movements: components["schemas"]["MovementRef"][];
+        };
         ImportColumn: {
             /** @description Campo della scheda, uno di quelli dell'esportazione. */
             field: string;
@@ -12979,6 +13037,52 @@ export interface components {
             tags: string[];
             /** @description Giroconto: fuori dai totali di entrate e uscite. */
             transfer: boolean;
+        };
+        /** @description I campi da cambiare; quelli assenti (o null) restano come sono. */
+        MovementEdit: {
+            /**
+             * Format: int64
+             * @description Importo senza segno, in centesimi: il verso resta quello del movimento.
+             */
+            amount_cents?: number | null;
+            /**
+             * Format: uuid
+             * @description Il conto (incassi, spese, movimenti a mano).
+             */
+            cash_account_id?: string | null;
+            classification?: null | components["schemas"]["Classification"];
+            /** Format: date */
+            day?: string | null;
+            /** @description Nota dell'incasso, motivo del rimborso, descrizione di spese e movimenti a mano. */
+            description?: string | null;
+            /** @description Il metodo (incassi e rimborsi). */
+            method?: string | null;
+            /**
+             * Format: uuid
+             * @description Chi paga (incassi) o il fornitore in anagrafica (spese).
+             */
+            party_id?: string | null;
+        };
+        /** @description Cosa tocca correggere o togliere un movimento: lo si mostra prima, e lo si restituisce dopo. */
+        MovementImpact: {
+            /**
+             * Format: date
+             * @description Il giorno della riga della banca abbinata: si scollega se cambiano importo, data, conto o
+             *     metodo, o se il movimento si toglie. Nella risposta di una modifica, la riga scollegata.
+             */
+            bank_booked_on?: string | null;
+            /**
+             * Format: int64
+             * @description Addebiti pagati dall'incasso, che tornano da pagare se l'importo scende o l'incasso sparisce.
+             */
+            charges: number;
+            /** @description Ricevute e documenti fiscali dell'incasso (`2026/0012`): non cambiano. */
+            documents: string[];
+            /** @description L'incasso o il rimborso è in una chiusura di cassa, che resta come è stata contata. */
+            in_closing: boolean;
+            source: string;
+            /** Format: uuid */
+            source_id: string;
         };
         MovementRef: {
             source: string;
@@ -18282,6 +18386,42 @@ export interface operations {
             };
             /** @description `payment.invalid` (con `detail`) */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "bank_transaction_matches.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `payment.invalid`: la riga non è abbinata */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25835,6 +25975,120 @@ export interface operations {
                 content?: never;
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "movement_edits.impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImpactInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovementImpact"][];
+                };
+            };
+            /** @description `ledger.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "movement_edits.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovementImpact"];
+                };
+            };
+            /** @description `ledger.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "movement_edits.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MovementEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovementImpact"];
+                };
+            };
+            /** @description `ledger.invalid` (con `detail`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

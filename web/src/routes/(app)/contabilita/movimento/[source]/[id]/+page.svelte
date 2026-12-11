@@ -2,17 +2,17 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import EntryDialog from '#lib/components/accounting/entry-dialog.svelte';
-	import MovementDeleteDialog, {
-		removable
-	} from '#lib/components/accounting/movement-delete-dialog.svelte';
+	import MovementDeleteDialog from '#lib/components/accounting/movement-delete-dialog.svelte';
+	import MovementEditDialog from '#lib/components/accounting/movement-edit-dialog.svelte';
 	import RowMenu from '#lib/components/app/row-menu.svelte';
 	import PageSection from '#lib/components/app/page-section.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import PaymentActions from '#lib/components/accounting/payment-actions.svelte';
 	import PaymentMenu from '#lib/components/accounting/payment-menu.svelte';
-	import { elsewhere, methodLabel, paymentState } from '#lib/movements.js';
+	import { editable, elsewhere, methodLabel, paymentState } from '#lib/movements.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { date } from '#lib/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -37,6 +37,7 @@
 	};
 	const active = $derived(data.accounts.accounts.filter((a) => a.active));
 	let entryOpen = $state(false);
+	let editOpen = $state(false);
 	let removeOpen = $state(false);
 	let actions = $state<PaymentActions>();
 	const personHref = $derived(
@@ -61,15 +62,21 @@
 		>
 	{:else if mv.source === 'cash_entry'}
 		<Button variant="outline" onclick={() => (entryOpen = true)}>{m.ledger_edit()}</Button>
+	{:else if editable.has(mv.source)}
+		<Button variant="outline" onclick={() => (editOpen = true)}>{m.ledger_edit()}</Button>
 	{/if}
-	{#if removable[mv.source]}
+	{#if editable.has(mv.source) && !data.payment}
 		<RowMenu
 			name={mv.counterpart ?? mv.description}
 			actions={[{ label: m.ledger_delete(), onselect: () => (removeOpen = true) }]}
 		/>
 	{/if}
 	{#if data.payment && actions}
-		<PaymentMenu payment={data.payment} {actions} label={mv.counterpart ?? mv.description} />
+		<PaymentMenu payment={data.payment} {actions} label={mv.counterpart ?? mv.description}>
+			<DropdownMenu.Item variant="destructive" onSelect={() => (removeOpen = true)}
+				>{m.ledger_delete()}</DropdownMenu.Item
+			>
+		</PaymentMenu>
 	{/if}
 </PageHeader>
 
@@ -184,5 +191,6 @@
 </PageSection>
 
 <EntryDialog bind:open={entryOpen} accounts={active} editing={mv} />
+<MovementEditDialog bind:open={editOpen} movement={mv} accounts={active} />
 <MovementDeleteDialog bind:open={removeOpen} movement={mv} ondone={() => goto(back)} />
 <PaymentActions bind:this={actions} />

@@ -35,11 +35,14 @@ pub async fn store(
     if reason.is_empty() {
         return Err(AppError::PaymentInvalid("motivo".into()).into());
     }
-    // SQL: lucchetto sull'addebito, con l'incassato ripartito sulle sue rate
+    // SQL: lucchetto sull'addebito, con l'incassato ripartito sulle sue rate (gli incassi annullati
+    // o tolti dalla prima nota non contano, come in `installment_status`)
     let (source, cancelled, allocated): (String, bool, i64) = crate::sql::query(
         "select c.source, c.cancelled_at is not null,
                 coalesce((select sum(pa.amount_cents) from payment_allocation pa
-                          join installment i on i.id = pa.installment_id where i.charge_id = c.id), 0)::bigint
+                          join installment i on i.id = pa.installment_id
+                          join payment y on y.id = pa.payment_id and y.status = 'succeeded'
+                          where i.charge_id = c.id), 0)::bigint
          from charge c where c.id = $1 for update",
     )
     .bind(id)

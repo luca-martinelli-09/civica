@@ -6,6 +6,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import MovementImpact, { impactOf } from './movement-impact.svelte';
 
 	/** Entrata o uscita a mano su un conto (interessi, spese bancarie, un'entrata senza ricevuta);
 	 * con `editing` si corregge quella registrata, tenendo tag e centro di costo. */
@@ -20,9 +21,15 @@
 	} = $props();
 
 	let entry = $state({ account: '', direction: 'out', euros: 0, on: '', description: '' });
+	let impact = $state<Schemas['MovementImpact'] | null>(null);
 	$effect(() => {
+		impact = null;
 		if (!open) return;
 		const e = editing;
+		if (e)
+			impactOf([e])
+				.then(([i]) => (impact = i))
+				.catch(() => {});
 		entry = {
 			account: e?.cash_account_id ?? accounts[0]?.id ?? '',
 			direction: e && e.amount_cents > 0 ? 'in' : 'out',
@@ -52,6 +59,7 @@
 	onsubmit={save}
 >
 	<Field.FieldGroup>
+		<MovementImpact {impact} />
 		<Field.Field>
 			<Field.FieldLabel for="en-desc">{m.ledger_description_label()}</Field.FieldLabel>
 			<Input id="en-desc" required bind:value={entry.description} />

@@ -6,6 +6,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { money } from '#lib/revenue.js';
 	import AssignForm from './assign-form.svelte';
+	import { api } from '#lib/api.js';
+	import FormDialog from '#lib/components/app/form-dialog.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PageProps } from './$types';
 
 	/** «Assegna come…» su una pagina sua: la riga dell'estratto diventa il movimento che è davvero. */
@@ -13,6 +16,7 @@
 
 	const t = $derived(data.transaction);
 	const back = $derived(`${resolve('/(app)/banca')}?conto=${data.account.id}`);
+	let unmatching = $state(false);
 </script>
 
 <svelte:head><title>{m.bank_assign()} · {m.app_name()}</title></svelte:head>
@@ -25,6 +29,9 @@
 	{#if t.assigned}
 		<PageSection title={m.bank_matched()}>
 			<p class="text-sm">{t.matched_label}</p>
+			<Button variant="outline" class="w-fit" onclick={() => (unmatching = true)}
+				>{m.bank_unmatch()}</Button
+			>
 		</PageSection>
 	{:else}
 		{#key t.id}
@@ -40,3 +47,12 @@
 		{/key}
 	{/if}
 </FormLayout>
+
+<FormDialog
+	bind:open={unmatching}
+	destructive
+	title={m.bank_unmatch_title()}
+	description={m.bank_unmatch_hint()}
+	submitLabel={m.bank_unmatch()}
+	onsubmit={() => api(`/bank/transactions/${t.id}/match`, { method: 'DELETE' })}
+/>

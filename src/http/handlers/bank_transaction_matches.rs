@@ -104,3 +104,31 @@ pub async fn store(
         receipt: Some(receipt),
     }))
 }
+
+/// Scollega una riga dell'estratto conto dal suo movimento (incasso, spesa, movimento a mano o
+/// giroconto), che resta com'è: la riga torna da abbinare. Permesso `payment.record`.
+#[utoipa::path(delete, path = "/bank/transactions/{transaction}/match", tag = "money", params(("transaction" = Uuid, Path)),
+    security(("session" = [])),
+    responses((status = 204), (status = 400, body = ErrorBody, description = "`payment.invalid`: la riga non è abbinata"),
+              (status = 404, body = ErrorBody)))]
+pub async fn destroy(
+    current: CurrentAccount,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<laravel::http::NoContent> {
+    current.authorize(PaymentPolicy::record, ()).await?;
+    // SQL: le quattro colonne dell'abbinamento insieme, con lo stato di prima
+    let was: Option<bool> = crate::sql::query(
+        "update bank_transaction b set payment_id = null, expense_id = null, cash_entry_id = null,
+                cash_transfer_id = null, matched_at = null
+         from bank_transaction old where old.tenant_id = b.tenant_id and old.id = b.id and b.id = $1
+         returning num_nonnulls(old.payment_id, old.expense_id, old.cash_entry_id, old.cash_transfer_id) > 0",
+    )
+    .bind(id)
+    .scalar_optional()
+    .await?;
+    match was {
+        None => Err(AppError::NotFound.into()),
+        Some(false) => Err(AppError::PaymentInvalid("la riga non è abbinata".into()).into()),
+        Some(true) => Ok(laravel::http::NoContent),
+    }
+}

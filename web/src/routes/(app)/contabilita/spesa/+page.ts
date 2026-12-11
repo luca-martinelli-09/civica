@@ -17,5 +17,21 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const movement = movements[0] ?? null;
 	const expense = expenses.find((e) => e.id === id) ?? null;
 	if (id && (!movement || !expense)) error(404);
-	return { accounts, tags, centers, editing: movement && expense ? { movement, expense } : null };
+	// cosa tocca correggerla: la riga della banca che si scollega
+	const impact = movement
+		? (
+				await api<Schemas['MovementImpact'][]>('/movements/impact', {
+					fetch,
+					method: 'POST',
+					body: { movements: [{ source: 'expense', source_id: movement.source_id }] }
+				})
+			)[0]
+		: null;
+	return {
+		accounts,
+		tags,
+		centers,
+		impact,
+		editing: movement && expense ? { movement, expense } : null
+	};
 };
