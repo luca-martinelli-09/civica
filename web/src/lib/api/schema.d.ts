@@ -899,6 +899,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fatture, note di credito elettroniche, bozze e preventivi a pagine, coi filtri e l'ordine delle
+         *     colonne. Permesso `person.read`.
+         */
+        get: operations["billing_documents.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bodies": {
         parameters: {
             query?: never;
@@ -10154,6 +10174,88 @@ export interface components {
              */
             total: number;
         };
+        /** @description Una pagina dei documenti, con la somma e i destinatari. */
+        BillingDocumentPage: {
+            items: components["schemas"]["BillingDocumentRow"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            per_page: number;
+            /** @description I destinatari di tutti i documenti, per nome: le scelte del filtro. */
+            recipients: components["schemas"]["BillingRecipient"][];
+            /**
+             * Format: int64
+             * @description Documenti in tutto, con i filtri applicati.
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @description Somma degli importi di tutti i filtrati (le note di credito tolgono).
+             */
+            total_cents: number;
+        };
+        BillingDocumentRow: {
+            /**
+             * Format: int64
+             * @description Per una fattura: quanto ne è già stornato con note di credito.
+             */
+            credited_cents: number;
+            /**
+             * Format: date-time
+             * @description L'ultimo invio per email: quando e a chi.
+             */
+            emailed_at?: string | null;
+            emailed_to?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Per un preventivo: il numero della fattura che ne è nata. */
+            invoice_number?: string | null;
+            /**
+             * Format: date
+             * @description Vuota per le bozze.
+             */
+            issued_on?: string | null;
+            /** @description `invoice`, `credit_note` (nota di credito elettronica), `draft` (fattura in bozza) o `estimate`. */
+            kind: string;
+            /** Format: uuid */
+            legal_entity_id: string;
+            lines: components["schemas"]["InvoiceLine"][];
+            /** @description Del preventivo. */
+            notes?: string | null;
+            /** @description Vuoto per le bozze. */
+            number?: string | null;
+            /**
+             * Format: uuid
+             * @description Il destinatario in anagrafica; vuoto per le fatture di prima dell'anagrafica unica.
+             */
+            party_id?: string | null;
+            party_name?: string | null;
+            /** @description Per una nota di credito: il numero della fattura che storna. */
+            related_number?: string | null;
+            /**
+             * @description `issued` per fatture e note, `draft` per le bozze, per i preventivi `open`, `accepted`,
+             *     `rejected`, `invoiced`.
+             */
+            status: string;
+            /** @description Della bozza. */
+            tax_regime?: string | null;
+            /**
+             * Format: int64
+             * @description Negativo per le note di credito.
+             */
+            total_cents: number;
+            /**
+             * Format: date
+             * @description Del preventivo.
+             */
+            valid_until?: string | null;
+        };
+        /** @description Un destinatario dei documenti, per il filtro. */
+        BillingRecipient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         Body: {
             body_type: string;
             code: string;
@@ -19226,6 +19328,62 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "billing_documents.index": {
+        parameters: {
+            query?: {
+                /** @description `invoice`, `credit_note`, `draft`, `estimate`. */
+                kind?: string | null;
+                /** @description `issued`, `draft`, `open`, `accepted`, `rejected`, `invoiced`. */
+                status?: string | null;
+                /** @description Solo i documenti di questo destinatario. */
+                party_id?: string | null;
+                /** @description Emessi dal giorno, compreso (le bozze, senza data, restano fuori). */
+                from?: string | null;
+                /** @description Emessi fino al giorno, compreso. */
+                to?: string | null;
+                /** @description Importo minimo in centesimi (valore assoluto). */
+                amount_min?: number | null;
+                /** @description Importo massimo in centesimi (valore assoluto). */
+                amount_max?: number | null;
+                /** @description Inviati (o no) per email. */
+                emailed?: boolean | null;
+                /** @description Cerca in numero e destinatario (ogni parola). */
+                q?: string | null;
+                /**
+                 * @description `date` (predefinito `-date`), `number`, `recipient`, `amount` (in valore assoluto); `-`
+                 *     davanti per l'ordine inverso.
+                 */
+                sort?: string | null;
+                /** @description Da 1 (predefinito 1). */
+                page?: number;
+                /** @description Righe per pagina, da 1 a 200 (predefinito 25). */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDocumentPage"];
+                };
+            };
+            /** @description `request.invalid`: un filtro o un ordine che non si legge */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

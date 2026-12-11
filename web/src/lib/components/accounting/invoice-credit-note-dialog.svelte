@@ -10,14 +10,14 @@
 
 	/** Nota di credito elettronica (TD04) di una fattura emessa: tutto il residuo, un importo
 	 * (IVA compresa) o alcune righe della fattura. */
-	let { invoice = $bindable() }: { invoice: Schemas['InvoiceSummary'] | null } = $props();
+	let { invoice = $bindable() }: { invoice: Schemas['BillingDocumentRow'] | null } = $props();
 
 	let reason = $state('');
 	let mode = $state<'all' | 'amount' | 'lines'>('all');
 	let euros = $state<number | null>(null);
 	let picked = $state<boolean[]>([]);
 	// l'ultima fattura scelta resta mostrata mentre la finestra si chiude
-	let last = $state<Schemas['InvoiceSummary'] | null>(null);
+	let last = $state<Schemas['BillingDocumentRow'] | null>(null);
 	$effect(() => {
 		if (!invoice) return;
 		last = invoice;

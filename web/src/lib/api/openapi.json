@@ -2940,6 +2940,191 @@
         ]
       }
     },
+    "/billing-documents": {
+      "get": {
+        "tags": [
+          "money"
+        ],
+        "summary": "Fatture, note di credito elettroniche, bozze e preventivi a pagine, coi filtri e l'ordine delle\ncolonne. Permesso `person.read`.",
+        "operationId": "billing_documents.index",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "`invoice`, `credit_note`, `draft`, `estimate`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "`issued`, `draft`, `open`, `accepted`, `rejected`, `invoiced`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "party_id",
+            "in": "query",
+            "description": "Solo i documenti di questo destinatario.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Emessi dal giorno, compreso (le bozze, senza data, restano fuori).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Emessi fino al giorno, compreso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            }
+          },
+          {
+            "name": "amount_min",
+            "in": "query",
+            "description": "Importo minimo in centesimi (valore assoluto).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "amount_max",
+            "in": "query",
+            "description": "Importo massimo in centesimi (valore assoluto).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "emailed",
+            "in": "query",
+            "description": "Inviati (o no) per email.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Cerca in numero e destinatario (ogni parola).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`date` (predefinito `-date`), `number`, `recipient`, `amount` (in valore assoluto); `-`\ndavanti per l'ordine inverso.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Da 1 (predefinito 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Righe per pagina, da 1 a 200 (predefinito 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDocumentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`request.invalid`: un filtro o un ordine che non si legge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/bodies": {
       "get": {
         "tags": [
@@ -36424,6 +36609,195 @@
             "type": "integer",
             "format": "int64",
             "description": "Righe in tutto, con i filtri applicati."
+          }
+        }
+      },
+      "BillingDocumentPage": {
+        "type": "object",
+        "description": "Una pagina dei documenti, con la somma e i destinatari.",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "per_page",
+          "total_cents",
+          "recipients"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingDocumentRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingRecipient"
+            },
+            "description": "I destinatari di tutti i documenti, per nome: le scelte del filtro."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Documenti in tutto, con i filtri applicati."
+          },
+          "total_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Somma degli importi di tutti i filtrati (le note di credito tolgono)."
+          }
+        }
+      },
+      "BillingDocumentRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "legal_entity_id",
+          "total_cents",
+          "status",
+          "lines",
+          "credited_cents"
+        ],
+        "properties": {
+          "credited_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Per una fattura: quanto ne è già stornato con note di credito."
+          },
+          "emailed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "L'ultimo invio per email: quando e a chi."
+          },
+          "emailed_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Per un preventivo: il numero della fattura che ne è nata."
+          },
+          "issued_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Vuota per le bozze."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`invoice`, `credit_note` (nota di credito elettronica), `draft` (fattura in bozza) o `estimate`."
+          },
+          "legal_entity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            }
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Del preventivo."
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Vuoto per le bozze."
+          },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Il destinatario in anagrafica; vuoto per le fatture di prima dell'anagrafica unica."
+          },
+          "party_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "related_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Per una nota di credito: il numero della fattura che storna."
+          },
+          "status": {
+            "type": "string",
+            "description": "`issued` per fatture e note, `draft` per le bozze, per i preventivi `open`, `accepted`,\n`rejected`, `invoiced`."
+          },
+          "tax_regime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Della bozza."
+          },
+          "total_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Negativo per le note di credito."
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Del preventivo."
+          }
+        }
+      },
+      "BillingRecipient": {
+        "type": "object",
+        "description": "Un destinatario dei documenti, per il filtro.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
