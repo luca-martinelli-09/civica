@@ -20,7 +20,7 @@
 		bind:ref
 		data-slot="command-input"
 		class={cn(
-			'flex h-10 w-full min-w-0 bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',
+			'flex h-10 w-full min-w-0 bg-transparent py-3 text-base outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 lg:text-sm',
 			className
 		)}
 		{...restProps}
